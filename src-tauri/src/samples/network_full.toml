@@ -1,0 +1,24 @@
+# 完整示例：DHCP + 实验室 + 夜彩
+[network]
+default_interface = "Ethernet"
+
+[network.profiles.dhcp]
+name = "自动获取 IP（办公网）"
+mode = "dhcp"
+dns = "auto"
+
+[network.profiles.lab]
+name = "实验室固定 IP"
+mode = "static"
+ip = "192.168.10.100"
+mask = "255.255.255.0"
+gateway = "192.168.10.1"
+dns = ["8.8.8.8", "114.114.114.114"]
+
+[network.profiles.yecai]
+name = "夜彩网络"
+mode = "static"
+ip = "10.10.20.5"
+mask = "255.255.255.0"
+gateway = "10.10.20.1"
+dns = "auto"

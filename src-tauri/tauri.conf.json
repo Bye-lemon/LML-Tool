@@ -1,0 +1,55 @@
+{
+  "productName": "lml-tool",
+  "version": "0.1.0",
+  "identifier": "com.lml-tool.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "lml-tool",
+        "width": 900,
+        "height": 600,
+        "minWidth": 600,
+        "minHeight": 400
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [],
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": ""
+    },
+    "longDescription": "lml-tool 桌面端：EC2 / 网络 / 导航等工具",
+    "shortDescription": "lml-tool 桌面端",
+    "resources": [],
+    "category": "DeveloperTool",
+    "copyright": "",
+    "macOS": {
+      "frameworks": [],
+      "minimumSystemVersion": "",
+      "exceptionDomain": "",
+      "signingIdentity": null,
+      "providerShortName": null,
+      "entitlements": null
+    },
+    "externalBin": [],
+    "publisher": null
+  },
+  "plugins": {
+    "shell": {
+      "open": true
+    }
+  }
+}

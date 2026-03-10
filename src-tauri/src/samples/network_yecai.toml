@@ -1,0 +1,11 @@
+# 夜彩网络 - 固定 IP + 自动 DNS
+[network]
+default_interface = "Ethernet"
+
+[network.profiles.yecai]
+name = "夜彩网络"
+mode = "static"
+ip = "10.10.20.5"
+mask = "255.255.255.0"
+gateway = "10.10.20.1"
+dns = "auto"

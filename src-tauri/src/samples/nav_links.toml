@@ -1,0 +1,18 @@
+# 网页导航 - 常用链接
+[[groups]]
+name = "常用"
+[[groups.links]]
+label = "Google"
+url = "https://www.google.com"
+[[groups.links]]
+label = "GitHub"
+url = "https://github.com"
+[[groups.links]]
+label = "维基百科"
+url = "https://zh.wikipedia.org"
+
+[[groups]]
+name = "内网"
+[[groups.links]]
+label = "路由器"
+url = "http://192.168.1.1"

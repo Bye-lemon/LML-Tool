@@ -1,0 +1,8 @@
+# 办公网 - 自动获取 IP
+[network]
+default_interface = "Ethernet"
+
+[network.profiles.dhcp]
+name = "自动获取 IP（办公网）"
+mode = "dhcp"
+dns = "auto"

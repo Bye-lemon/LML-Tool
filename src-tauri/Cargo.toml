@@ -1,0 +1,27 @@
+[package]
+name = "lml-tool-desktop"
+version = "0.1.0"
+description = "lml-tool 桌面端（EC2 等）"
+edition = "2021"
+
+[lib]
+name = "lml_tool_desktop_lib"
+crate-type = ["lib", "cdylib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+dirs = "5"
+# 关闭 default-https-client 以避开 aws-lc-sys（Windows 上 MSVC 编译 C99 易失败），改用 rustls-ring 自建 client
+aws-config = { version = "1.4", default-features = false, features = ["rt-tokio"] }
+aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior-version-latest", "rt-tokio"] }
+aws-credential-types = "1.2"
+aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
+aws-smithy-runtime-api = { version = "1", features = ["client"] }

@@ -1,0 +1,9 @@
+{
+  "identifier": "default",
+  "description": "Main window: EC2 and future tools",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "shell:allow-open"
+  ]
+}

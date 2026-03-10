@@ -1,0 +1,12 @@
+# EC2 最小示例，请按项目 EC2 配置规范填写真实值
+[tenants.default]
+[tenants.default.aws]
+alias = "默认"
+region = "us-east-1"
+access_key_id = "YOUR_ACCESS_KEY"
+secret_access_key = "YOUR_SECRET_KEY"
+# session_token = ""
+
+[tenants.default.machines.server1]
+id = "i-xxxxxxxxx"
+alias = "我的实例"
