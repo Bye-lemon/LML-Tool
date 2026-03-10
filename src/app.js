@@ -1,7 +1,10 @@
 /**
- * lml-tool 桌面端：多工具布局（EC2、网络、网页导航），深浅色主题。
+ * lml-tool 桌面端：多工具布局（EC2、网络、网页导航、PDF 注释查看器），深浅色主题。
  */
 import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import * as pdfjsLib from "pdfjs-dist";
+import pdfjsWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 import {
   createRawEditor,
   parseTomlSafe,
@@ -11,7 +14,36 @@ import {
   EDITOR_MODE,
 } from "./config-editor.js";
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+
 const THEME_KEY = "lml-tool-theme";
+const ENABLED_TOOLS_KEY = "lml-tool-enabled-tools";
+
+function loadEnabledTools() {
+  try {
+    const raw = localStorage.getItem(ENABLED_TOOLS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const ids = parsed.filter((id) => typeof id === "string");
+    return new Set(ids);
+  } catch {
+    return null;
+  }
+}
+
+function saveEnabledTools(ids) {
+  try {
+    const arr = Array.isArray(ids) ? ids : Array.from(ids || []);
+    localStorage.setItem(ENABLED_TOOLS_KEY, JSON.stringify(arr));
+  } catch {
+    // ignore
+  }
+}
+
+function isTauriRuntime() {
+  return typeof window !== "undefined" && !!window.__TAURI_INTERNALS__;
+}
 
 function getTheme() {
   const saved = localStorage.getItem(THEME_KEY);
@@ -35,6 +67,7 @@ const TOOLS = [
   { id: "ec2", label: "EC2 机器", tags: ["云服务", "AWS"], desc: "管理 EC2 实例开关机、重启与状态" },
   { id: "net", label: "网络", tags: ["系统", "网络"], desc: "切换网卡 IP 配置（DHCP / 静态）" },
   { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "分组管理常用链接，一键打开" },
+  { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 中的注释与批注" },
 ];
 
 const NAV_ICONS = {
@@ -42,6 +75,7 @@ const NAV_ICONS = {
   ec2: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6v.01M6 18v.01"/></svg>',
   net: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   nav: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+  "pdf-viewer": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M16 13H8"/><path d="M16 17H8"/><polyline points="10 9 9 9 8 9"/></svg>',
 };
 
 const ICON_SETTINGS = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-1.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h1.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v1.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-1.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
@@ -70,6 +104,15 @@ export function initApp(root) {
   const btnSettings = root.querySelector("#btn-settings");
   const themeToggle = root.querySelector("#theme-toggle");
   const modalContainer = root.querySelector("#modal-container");
+
+  let enabledToolIds = loadEnabledTools();
+  if (!enabledToolIds) {
+    enabledToolIds = new Set(TOOLS.filter((t) => t.id !== "home").map((t) => t.id));
+  }
+
+  function isToolEnabled(id) {
+    return id === "home" || enabledToolIds.has(id);
+  }
 
   function showConfirm(title, message) {
     return new Promise((resolve) => {
@@ -155,26 +198,48 @@ export function initApp(root) {
   });
   updateThemeToggleIcon();
 
-  TOOLS.forEach((t) => {
-    const btn = document.createElement("button");
-    btn.innerHTML = (NAV_ICONS[t.id] || "") + `<span class="sidebar-nav-label">${t.label}</span>`;
-    btn.dataset.tool = t.id;
-    btn.title = t.label;
-    btn.setAttribute("aria-label", t.label);
-    if (t.disabled) btn.disabled = true;
-    btn.addEventListener("click", () => switchTool(t.id));
-    navEl.appendChild(btn);
-  });
+  function renderNavButtons() {
+    navEl.innerHTML = "";
+    TOOLS.forEach((t) => {
+      if (t.id !== "home" && !isToolEnabled(t.id)) return;
+      const btn = document.createElement("button");
+      btn.innerHTML = (NAV_ICONS[t.id] || "") + `<span class="sidebar-nav-label">${t.label}</span>`;
+      btn.dataset.tool = t.id;
+      btn.title = t.label;
+      btn.setAttribute("aria-label", t.label);
+      if (t.disabled) btn.disabled = true;
+      btn.addEventListener("click", () => switchTool(t.id));
+      navEl.appendChild(btn);
+    });
+  }
 
   let currentTool = "home";
   let settingsOpen = false;
+  renderNavButtons();
   updateNavActive();
+
+  function handleEnabledToolsChange(newIds) {
+    const next = new Set(newIds || []);
+    enabledToolIds = next;
+    saveEnabledTools(Array.from(enabledToolIds));
+    renderNavButtons();
+    if (!isToolEnabled(currentTool)) {
+      currentTool = "home";
+      renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
+    } else if (currentTool === "home" && !settingsOpen) {
+      renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
+    }
+    if (!settingsOpen) updateNavActive();
+  }
 
   btnSettings.addEventListener("click", () => {
     settingsOpen = true;
     root.querySelector("#nav")?.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
     btnSettings.classList.add("active");
-    renderSettings(mainEl);
+    renderSettings(mainEl, {
+      enabledToolIds,
+      onChangeEnabledTools: handleEnabledToolsChange,
+    });
   });
 
   function switchTool(id) {
@@ -183,10 +248,11 @@ export function initApp(root) {
     currentTool = id;
     updateNavActive();
     const modals = { showConfirm, showAlert };
-    if (id === "home") renderHome(mainEl, (toolId) => switchTool(toolId));
+    if (id === "home") renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
     else if (id === "ec2") renderEc2(mainEl, modals);
     else if (id === "nav") renderNav(mainEl);
     else if (id === "net") renderNet(mainEl, modals);
+    else if (id === "pdf-viewer") renderPdfViewer(mainEl, modals);
     else mainEl.innerHTML = `<p class="empty">${id} 功能待实现</p>`;
   }
 
@@ -198,11 +264,14 @@ export function initApp(root) {
   }
 
   const modals = { showConfirm, showAlert };
-  renderHome(mainEl, (toolId) => switchTool(toolId));
+  renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
 }
 
-function renderHome(container, onOpenTool) {
-  const toolList = TOOLS.filter((t) => t.id !== "home");
+function renderHome(container, onOpenTool, enabledToolIds) {
+  const enabledSet = enabledToolIds instanceof Set ? enabledToolIds : null;
+  const toolList = TOOLS.filter(
+    (t) => t.id !== "home" && (!enabledSet || enabledSet.has(t.id))
+  );
   const allTags = [...new Set(toolList.flatMap((t) => t.tags || []))].sort();
 
   container.innerHTML = `
@@ -654,12 +723,381 @@ async function renderNet(container, modals = {}) {
   }
 }
 
-function renderSettings(container) {
+function base64ToUint8Array(base64) {
+  const bin = atob(base64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+
+async function renderPdfViewer(container, modals = {}) {
+  const { showAlert } = modals;
+  container.innerHTML = `
+    <h1>PDF 注释查看器</h1>
+    <p class="nav-hint">选择或拖拽 PDF 文件后即可查看其中的注释与批注，支持按页、按注释浏览。</p>
+    <div id="pdf-dropzone" class="pdf-dropzone" tabindex="0" role="button" aria-label="拖拽或点击选择 PDF">
+      <div class="pdf-dropzone-inner">
+        <strong>拖拽或点击选择 PDF</strong>
+        <span>支持拖拽文件到此处，或点击本区域打开文件选择</span>
+      </div>
+    </div>
+    <div id="pdf-viewer-wrap" class="pdf-viewer-wrap" hidden>
+      <div class="pdf-viewer-main">
+        <div class="pdf-viewer-canvas-area">
+          <div class="pdf-viewer-toolbar">
+            <button type="button" class="btn" id="pdf-close-file" title="关闭当前 PDF" hidden>关闭文件</button>
+            <button type="button" class="btn btn-link" id="pdf-prev-page">上一页</button>
+            <span id="pdf-page-info" class="pdf-page-info">1 / 1</span>
+            <button type="button" class="btn btn-link" id="pdf-next-page">下一页</button>
+            <span class="pdf-zoom-wrap">
+              <button type="button" class="btn btn-link" id="pdf-zoom-out">−</button>
+              <span id="pdf-zoom-value">100%</span>
+              <button type="button" class="btn btn-link" id="pdf-zoom-in">+</button>
+            </span>
+          </div>
+          <div class="pdf-viewer-canvas-wrap">
+            <canvas id="pdf-canvas"></canvas>
+            <div id="pdf-annotation-overlay" class="pdf-annotation-overlay"></div>
+          </div>
+        </div>
+        <aside class="pdf-viewer-sidebar">
+          <h3 class="pdf-sidebar-title">注释列表</h3>
+          <div id="pdf-annotation-list" class="pdf-annotation-list"></div>
+          <div id="pdf-annotation-detail" class="pdf-annotation-detail">
+            <p class="empty">选中注释可查看详情</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  `;
+
+  const wrap = container.querySelector("#pdf-viewer-wrap");
+  const closeBtn = container.querySelector("#pdf-close-file");
+  const canvas = container.querySelector("#pdf-canvas");
+  const overlay = container.querySelector("#pdf-annotation-overlay");
+  const dropzone = container.querySelector("#pdf-dropzone");
+  const pageInfo = container.querySelector("#pdf-page-info");
+  const zoomValue = container.querySelector("#pdf-zoom-value");
+  const listEl = container.querySelector("#pdf-annotation-list");
+  const detailEl = container.querySelector("#pdf-annotation-detail");
+
+  let pdfDoc = null;
+  let totalPages = 0;
+  let currentPage = 1;
+  let scale = 1.2;
+  let allAnnotations = [];
+  let currentAnnotationIndex = -1;
+
+  async function openPdfFile() {
+    try {
+      if (!isTauriRuntime()) {
+        showAlert?.("无法打开系统文件对话框", "当前不在桌面端运行环境（Tauri）。请使用拖拽加载，或用 `npm run tauri dev` 启动桌面端。");
+        return;
+      }
+      let file = null;
+      try {
+        file = await openDialog({
+          multiple: false,
+          directory: false,
+          filters: [{ name: "PDF", extensions: ["pdf"] }],
+        });
+      } catch (_) {
+        file = null;
+      }
+      if (!file) file = await invoke("pick_pdf_file");
+      if (file) await loadPdfFromPath(file);
+    } catch (e) {
+      const msg = `选择文件失败：${String(e)}`;
+      showAlert?.("选择文件失败", msg);
+    }
+  }
+
+  async function loadPdfFromBytes(bytes) {
+    if (dropzone) dropzone.innerHTML = `<div class="pdf-dropzone-inner"><span class="loading"><span class="spinner"></span>加载中…</span></div>`;
+    try {
+      const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      pdfDoc = await pdfjsLib.getDocument({ data }).promise;
+      totalPages = pdfDoc.numPages;
+      allAnnotations = [];
+      for (let i = 1; i <= totalPages; i++) {
+        const page = await pdfDoc.getPage(i);
+        const anns = await page.getAnnotations();
+        anns.forEach((a) => {
+          allAnnotations.push({
+            pageNum: i,
+            subtype: a.subtype || "",
+            contents: a.contents || a.title || "",
+            rect: a.rect,
+            id: a.id,
+            annotation: a,
+            pageProxy: page,
+          });
+        });
+      }
+      if (dropzone) {
+        dropzone.hidden = true;
+        dropzone.innerHTML = `<div class="pdf-dropzone-inner"><strong>拖拽或点击选择 PDF</strong><span>支持拖拽文件到此处，或点击本区域打开文件选择</span></div>`;
+      }
+      wrap.hidden = false;
+      if (closeBtn) closeBtn.hidden = false;
+      currentPage = 1;
+      currentAnnotationIndex = -1;
+      renderAnnotationList();
+      renderPage();
+      updateAnnotationDetail(null);
+    } catch (e) {
+      const msg = `加载失败：${String(e)}`;
+      showAlert?.("加载失败", msg);
+      if (dropzone) {
+        dropzone.hidden = false;
+        dropzone.innerHTML = `<div class="pdf-dropzone-inner"><strong>拖拽或点击选择 PDF</strong><span>支持拖拽文件到此处，或点击本区域打开文件选择</span></div>`;
+      }
+    }
+  }
+
+  function closePdfFile() {
+    if (pdfDoc?.destroy) pdfDoc.destroy();
+    pdfDoc = null;
+    totalPages = 0;
+    currentPage = 1;
+    allAnnotations = [];
+    currentAnnotationIndex = -1;
+    // 清空 UI（列表/详情/画布/高亮/状态）
+    if (listEl) listEl.innerHTML = "";
+    updateAnnotationDetail(null);
+    if (overlay) overlay.innerHTML = "";
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    if (pageInfo) pageInfo.textContent = "1 / 1";
+    if (zoomValue) zoomValue.textContent = "100%";
+    if (closeBtn) closeBtn.hidden = true;
+    if (dropzone) {
+      dropzone.hidden = false;
+      dropzone.innerHTML = `<div class="pdf-dropzone-inner"><strong>拖拽或点击选择 PDF</strong><span>支持拖拽文件到此处，或点击本区域打开文件选择</span></div>`;
+    }
+    wrap.hidden = true;
+  }
+
+  async function loadPdfFromPath(path) {
+    const base64 = await invoke("read_file_as_base64", { path });
+    return loadPdfFromBytes(base64ToUint8Array(base64));
+  }
+
+  function renderAnnotationList() {
+    if (allAnnotations.length === 0) {
+      listEl.innerHTML = `<p class="empty">本 PDF 暂无注释</p>`;
+      return;
+    }
+    listEl.innerHTML = allAnnotations
+      .map(
+        (a, i) => `
+      <button type="button" class="pdf-annot-item ${i === currentAnnotationIndex ? "active" : ""}" data-index="${i}">
+        <span class="pdf-annot-page">第 ${a.pageNum} 页</span>
+        <span class="pdf-annot-type">${escapeHtml(a.subtype)}</span>
+        <span class="pdf-annot-preview">${escapeHtml((a.contents || "").slice(0, 40))}${(a.contents || "").length > 40 ? "…" : ""}</span>
+      </button>
+    `
+      )
+      .join("");
+    listEl.querySelectorAll(".pdf-annot-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentAnnotationIndex = Number(btn.dataset.index);
+        const a = allAnnotations[currentAnnotationIndex];
+        currentPage = a.pageNum;
+        renderPage();
+        renderAnnotationList();
+        updateAnnotationDetail(a);
+      });
+    });
+  }
+
+  function getAnnotationProperties(annotation) {
+    const o = {};
+    if (!annotation || typeof annotation !== "object") return o;
+    const skip = new Set(["pageProxy", "parent", "ref"]);
+    for (const key of Object.keys(annotation)) {
+      if (skip.has(key)) continue;
+      const v = annotation[key];
+      if (typeof v === "function") continue;
+      try {
+        if (v !== null && typeof v === "object" && (Array.isArray(v) || (v.constructor && v.constructor.name === "Object"))) {
+          o[key] = JSON.parse(JSON.stringify(v));
+        } else if (v !== null && typeof v === "object") {
+          o[key] = String(v);
+        } else {
+          o[key] = v;
+        }
+      } catch (_) {
+        o[key] = String(v);
+      }
+    }
+    return o;
+  }
+
+  function updateAnnotationDetail(annot) {
+    if (!annot) {
+      detailEl.innerHTML = `<p class="empty">选中注释可查看详情</p>`;
+      return;
+    }
+    const rectStr = annot.rect ? `[${annot.rect.map((n) => Math.round(n)).join(", ")}]` : "";
+    const props = getAnnotationProperties(annot.annotation);
+    const propsJson = JSON.stringify(props, null, 2);
+    detailEl.innerHTML = `
+      <div class="pdf-detail-block">
+        <h4 class="pdf-detail-heading">注释基本信息</h4>
+        <p><strong>页码</strong> ${annot.pageNum}</p>
+        <p><strong>类型</strong> ${escapeHtml(annot.subtype)}</p>
+        ${rectStr ? `<p><strong>区域</strong> ${rectStr}</p>` : ""}
+        ${annot.contents ? `<p><strong>内容</strong></p><pre class="pdf-detail-content">${escapeHtml(annot.contents)}</pre>` : ""}
+        <h4 class="pdf-detail-heading">完整属性</h4>
+        <pre class="pdf-detail-props">${escapeHtml(propsJson)}</pre>
+      </div>
+    `;
+  }
+
+  async function renderPage() {
+    if (!pdfDoc) return;
+    const page = await pdfDoc.getPage(currentPage);
+    const viewport = page.getViewport({ scale });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext("2d");
+    await page.render({
+      canvasContext: ctx,
+      viewport,
+    }).promise;
+
+    overlay.innerHTML = "";
+    overlay.style.width = viewport.width + "px";
+    overlay.style.height = viewport.height + "px";
+    const pageAnnots = allAnnotations.filter((a) => a.pageNum === currentPage);
+    pageAnnots.forEach((ann, i) => {
+      const rect = ann.rect;
+      if (!rect || rect.length < 4) return;
+      const div = document.createElement("div");
+      div.className = "pdf-annot-highlight" + (allAnnotations[currentAnnotationIndex] === ann ? " current" : "");
+      const [x1, y1, x2, y2] = rect;
+      const x = Math.min(x1, x2);
+      const w = Math.abs(x2 - x1);
+      const y = viewport.height - Math.max(y1, y2);
+      const h = Math.abs(y2 - y1);
+      // rect 为 PDF 坐标系（左下角原点），需要映射到 canvas（左上角原点）
+      div.style.left = x * viewport.scale + "px";
+      div.style.top = y * viewport.scale + "px";
+      div.style.width = w * viewport.scale + "px";
+      div.style.height = h * viewport.scale + "px";
+      overlay.appendChild(div);
+    });
+
+    pageInfo.textContent = `${currentPage} / ${totalPages}`;
+    zoomValue.textContent = Math.round(scale * 100) + "%";
+  }
+
+  dropzone?.addEventListener("click", () => {
+    if (wrap.hidden) openPdfFile();
+  });
+
+  container.querySelector("#pdf-close-file")?.addEventListener("click", closePdfFile);
+
+  container.querySelector("#pdf-prev-page")?.addEventListener("click", () => {
+    if (currentPage > 1) {
+      currentPage--;
+      renderPage();
+    }
+  });
+  container.querySelector("#pdf-next-page")?.addEventListener("click", () => {
+    if (currentPage < totalPages) {
+      currentPage++;
+      renderPage();
+    }
+  });
+  container.querySelector("#pdf-zoom-in")?.addEventListener("click", () => {
+    scale = Math.min(3, scale + 0.2);
+    renderPage();
+  });
+  container.querySelector("#pdf-zoom-out")?.addEventListener("click", () => {
+    scale = Math.max(0.5, scale - 0.2);
+    renderPage();
+  });
+
+  // HTML5 拖拽兜底（在浏览器环境通常拿不到真实路径，但能读取 File 字节）
+  function setDropzoneActive(active) {
+    if (!dropzone) return;
+    dropzone.classList.toggle("active", active);
+  }
+  const prevent = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  ["dragenter", "dragover"].forEach((name) => {
+    dropzone?.addEventListener(name, (e) => {
+      prevent(e);
+      setDropzoneActive(true);
+    });
+  });
+  ["dragleave", "dragend", "drop"].forEach((name) => {
+    dropzone?.addEventListener(name, (e) => {
+      prevent(e);
+      setDropzoneActive(false);
+    });
+  });
+  dropzone?.addEventListener("drop", async (e) => {
+    const files = e.dataTransfer?.files;
+    const f = files && files[0];
+    if (!f) return;
+    try {
+      // 在部分 WebView/环境里 file 可能带 path
+      const anyFile = /** @type {any} */ (f);
+      if (anyFile.path && isTauriRuntime()) {
+        await loadPdfFromPath(anyFile.path);
+        return;
+      }
+      const buf = await f.arrayBuffer();
+      await loadPdfFromBytes(new Uint8Array(buf));
+    } catch (err) {
+      showAlert?.("拖拽加载失败", String(err));
+    }
+  });
+
+  // Tauri 原生拖拽：可直接拿到文件路径（更可靠）
+  if (isTauriRuntime()) {
+    try {
+      const mod = await import("@tauri-apps/api/window");
+      const win = mod.getCurrentWindow?.();
+      if (win?.onDragDropEvent) {
+        await win.onDragDropEvent(async (event) => {
+          const payload = event?.payload || event;
+          const paths = payload?.paths || payload?.files || payload?.payload?.paths;
+          const type = payload?.type || payload?.event || payload?.payload?.type;
+          if (type === "drop" && Array.isArray(paths) && paths[0]) {
+            const p = String(paths[0]);
+            if (p.toLowerCase().endsWith(".pdf")) await loadPdfFromPath(p);
+          }
+        });
+      } else if (win?.listen) {
+        // 兼容：部分版本可能通过事件名派发
+        await win.listen("tauri://drop", async (e) => {
+          const paths = e?.payload?.paths || e?.payload;
+          if (Array.isArray(paths) && paths[0]) {
+            const p = String(paths[0]);
+            if (p.toLowerCase().endsWith(".pdf")) await loadPdfFromPath(p);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+}
+
+function renderSettings(container, options = {}) {
+  const { enabledToolIds = new Set(), onChangeEnabledTools } = options;
   const FEATURES = [
     { id: "ec2", label: "EC2", file: "ec2.toml", defaultSampleId: "ec2-minimal" },
     { id: "nav", label: "网页导航", file: "nav.toml", defaultSampleId: "nav-links" },
     { id: "network", label: "网络", file: "network.toml", defaultSampleId: "network-full" },
   ];
+  const FEATURE_TOGGLE_SECTION_ID = "feature-toggle";
 
   container.innerHTML = `
     <div class="settings-view">
@@ -667,12 +1105,22 @@ function renderSettings(container) {
         <h2 class="settings-sidebar-title">设置</h2>
         <nav class="settings-nav">
           <div class="settings-nav-group settings-nav-group-expandable">
-            <button type="button" class="settings-nav-group-title" id="settings-config-toggle" aria-expanded="true">
+            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="config" aria-expanded="true">
               <span class="settings-nav-group-icon">▼</span>
               配置文件管理
             </button>
-            <div class="settings-nav-group-children" id="settings-config-children">
+            <div class="settings-nav-group-children" data-settings-group-children="config">
               ${FEATURES.map((f) => `<button type="button" class="settings-nav-btn" data-section="${f.id}">${f.label}</button>`).join("")}
+            </div>
+          </div>
+
+          <div class="settings-nav-group settings-nav-group-expandable">
+            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="features" aria-expanded="true">
+              <span class="settings-nav-group-icon">▼</span>
+              功能管理
+            </button>
+            <div class="settings-nav-group-children" data-settings-group-children="features">
+              <button type="button" class="settings-nav-btn" data-section="${FEATURE_TOGGLE_SECTION_ID}">功能开关</button>
             </div>
           </div>
         </nav>
@@ -682,18 +1130,24 @@ function renderSettings(container) {
   `;
   const contentEl = container.querySelector("#settings-content");
   const navBtns = container.querySelectorAll(".settings-nav-btn");
-  const configToggle = container.querySelector("#settings-config-toggle");
-  const configChildren = container.querySelector("#settings-config-children");
 
-  configToggle.addEventListener("click", () => {
-    const expanded = configToggle.getAttribute("aria-expanded") !== "true";
-    configToggle.setAttribute("aria-expanded", expanded);
-    configChildren.classList.toggle("settings-nav-group-collapsed", !expanded);
-    configToggle.querySelector(".settings-nav-group-icon").textContent = expanded ? "▼" : "▶";
+  container.querySelectorAll("[data-settings-group-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-settings-group-toggle");
+      const expanded = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", expanded);
+      const children = container.querySelector(`[data-settings-group-children="${key}"]`);
+      children?.classList.toggle("settings-nav-group-collapsed", !expanded);
+      btn.querySelector(".settings-nav-group-icon").textContent = expanded ? "▼" : "▶";
+    });
   });
 
   function showSection(sectionId) {
     navBtns.forEach((b) => b.classList.toggle("active", b.dataset.section === sectionId));
+    if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
+      renderFeatureToggle(contentEl, enabledToolIds, onChangeEnabledTools);
+      return;
+    }
     const feature = FEATURES.find((f) => f.id === sectionId);
     if (feature) renderConfigByFeature(contentEl, feature);
   }
@@ -703,6 +1157,175 @@ function renderSettings(container) {
   });
 
   showSection(FEATURES[0].id);
+}
+
+function renderFeatureToggle(container, enabledToolIds, onChangeEnabledTools) {
+  const allTools = TOOLS.filter((t) => t.id !== "home");
+  const defaultEnabled = new Set(allTools.map((t) => t.id));
+  const enabledSet = enabledToolIds instanceof Set ? new Set(enabledToolIds) : new Set(defaultEnabled);
+
+  const enabledCount = Array.from(enabledSet).filter((id) => defaultEnabled.has(id)).length;
+  const totalCount = allTools.length;
+
+  container.innerHTML = `
+    <header class="settings-page-head">
+      <div class="settings-page-title-row">
+        <h1 class="settings-page-title">功能开关</h1>
+        <span class="settings-page-meta"><span class="settings-page-meta-dot"></span>已启用 <strong>${enabledCount}</strong> / ${totalCount}</span>
+      </div>
+      <p class="settings-hint">控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。</p>
+
+      <div class="feature-toggle-toolbar">
+        <div class="feature-toggle-search">
+          <input type="search" class="feature-toggle-search-input" id="feature-toggle-search" placeholder="搜索功能、标签…" aria-label="搜索功能" />
+          <button type="button" class="feature-toggle-search-clear" id="feature-toggle-search-clear" aria-label="清除搜索" title="清除">×</button>
+        </div>
+        <div class="feature-toggle-actions">
+          <button type="button" class="btn btn-link" id="feature-enable-all">全开</button>
+          <button type="button" class="btn btn-link" id="feature-disable-all">全关</button>
+          <button type="button" class="btn" id="feature-restore-default">恢复默认</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="feature-toggle-grid" id="feature-toggle-grid"></div>
+  `;
+
+  const grid = container.querySelector("#feature-toggle-grid");
+  const searchInput = container.querySelector("#feature-toggle-search");
+  const searchClear = container.querySelector("#feature-toggle-search-clear");
+  const btnAll = container.querySelector("#feature-enable-all");
+  const btnNone = container.querySelector("#feature-disable-all");
+  const btnDefault = container.querySelector("#feature-restore-default");
+
+  let q = "";
+
+  function toolMatches(t) {
+    if (!q) return true;
+    const hay = [t.label, t.desc || "", ...(t.tags || [])].join(" ").toLowerCase();
+    return hay.includes(q.toLowerCase());
+  }
+
+  function emitChange(nextSet) {
+    if (onChangeEnabledTools) onChangeEnabledTools(Array.from(nextSet));
+  }
+
+  function render() {
+    const list = allTools.filter(toolMatches);
+    if (!list.length) {
+      grid.innerHTML = `<div class="feature-toggle-empty"><p class="empty">未找到匹配的功能</p></div>`;
+      return;
+    }
+
+    grid.innerHTML = list
+      .map((t) => {
+        const checked = enabledSet.has(t.id);
+        const tags = (t.tags || []).slice(0, 3);
+        return `
+          <article class="feature-card" data-tool-id="${escapeHtml(t.id)}">
+            <div class="feature-card-head">
+              <div class="feature-card-icon" aria-hidden="true">${NAV_ICONS[t.id] || ""}</div>
+              <div class="feature-card-title-wrap">
+                <h3 class="feature-card-title">${escapeHtml(t.label)}</h3>
+                ${t.desc ? `<p class="feature-card-desc">${escapeHtml(t.desc)}</p>` : ""}
+              </div>
+              <label class="feature-switch" aria-label="切换 ${escapeHtml(t.label)}">
+                <input type="checkbox" class="feature-switch-input" data-tool-id="${escapeHtml(t.id)}" ${checked ? "checked" : ""} />
+                <span class="feature-switch-track" aria-hidden="true"></span>
+                <span class="feature-switch-thumb" aria-hidden="true"></span>
+              </label>
+            </div>
+            ${
+              tags.length
+                ? `<div class="feature-card-tags">${tags.map((tag) => `<span class="feature-card-tag">${escapeHtml(tag)}</span>`).join("")}</div>`
+                : `<div class="feature-card-tags feature-card-tags-empty"></div>`
+            }
+          </article>
+        `;
+      })
+      .join("");
+
+    grid.querySelectorAll(".feature-switch-input").forEach((input) => {
+      input.addEventListener("change", () => {
+        const id = input.dataset.toolId;
+        if (!id) return;
+        if (input.checked) enabledSet.add(id);
+        else enabledSet.delete(id);
+        emitChange(enabledSet);
+        renderMeta();
+      });
+    });
+
+    grid.querySelectorAll(".feature-card").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        const target = e.target;
+        if (target && (target.closest(".feature-switch") || target.closest(".feature-switch-input"))) return;
+        const id = card.dataset.toolId;
+        const input = card.querySelector(`.feature-switch-input[data-tool-id="${CSS.escape(id)}"]`);
+        if (input) {
+          input.checked = !input.checked;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+    });
+  }
+
+  function renderMeta() {
+    const meta = container.querySelector(".settings-page-meta");
+    if (!meta) return;
+    const count = Array.from(enabledSet).filter((id) => defaultEnabled.has(id)).length;
+    meta.innerHTML = `<span class="settings-page-meta-dot"></span>已启用 <strong>${count}</strong> / ${totalCount}`;
+  }
+
+  function updateClearVisibility() {
+    if (!searchClear) return;
+    searchClear.classList.toggle("visible", (searchInput?.value?.trim() || "").length > 0);
+  }
+
+  searchInput?.addEventListener("input", () => {
+    q = searchInput.value.trim();
+    updateClearVisibility();
+    render();
+  });
+  searchInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      searchInput.value = "";
+      q = "";
+      updateClearVisibility();
+      render();
+      searchInput.blur();
+    }
+  });
+  searchClear?.addEventListener("click", () => {
+    searchInput.value = "";
+    q = "";
+    updateClearVisibility();
+    render();
+    searchInput.focus();
+  });
+
+  btnAll?.addEventListener("click", () => {
+    allTools.forEach((t) => enabledSet.add(t.id));
+    emitChange(enabledSet);
+    renderMeta();
+    render();
+  });
+  btnNone?.addEventListener("click", () => {
+    enabledSet.clear();
+    emitChange(enabledSet);
+    renderMeta();
+    render();
+  });
+  btnDefault?.addEventListener("click", () => {
+    enabledSet.clear();
+    defaultEnabled.forEach((id) => enabledSet.add(id));
+    emitChange(enabledSet);
+    renderMeta();
+    render();
+  });
+
+  updateClearVisibility();
+  render();
 }
 
 function renderConfigByFeature(container, feature) {

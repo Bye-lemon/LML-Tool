@@ -6,6 +6,7 @@ use aws_sdk_ec2::Client as Ec2Client;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// 使用 rustls-ring 的 HTTPS 客户端（避免 Windows 上编译 aws-lc-sys）
@@ -612,11 +613,38 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// 读取本地文件为 base64，供前端 PDF 查看器等使用（路径通常来自系统文件选择对话框）
+#[tauri::command]
+fn read_file_as_base64(path: String) -> Result<String, String> {
+    let path = PathBuf::from(&path);
+    if !path.is_file() {
+        return Err("路径不是文件".to_string());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    use base64::Engine;
+    Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
+}
+
+/// 打开系统文件选择对话框（PDF），返回用户选择的路径；用于前端 dialog 失效时兜底
+#[tauri::command]
+async fn pick_pdf_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
+    app.dialog()
+        .file()
+        .add_filter("PDF", &["pdf"])
+        .pick_file(move |file| {
+            let path = file.map(|p| p.to_string());
+            let _ = tx.send(path);
+        });
+    rx.await.map_err(|_| "对话框返回失败".to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_config_dir,
             load_ec2_config,
@@ -630,6 +658,8 @@ pub fn run() {
             stop_ec2_instance,
             reboot_ec2_instance,
             open_url,
+            read_file_as_base64,
+            pick_pdf_file,
             init_config_dir,
             list_config_files,
             list_config_samples,

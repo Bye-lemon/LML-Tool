@@ -1,4 +1,5 @@
 # 使用 rsproxy 国内镜像，避免 crates.io 连接被重置
+
 [source.crates-io]
 replace-with = "rsproxy-sparse"
 
@@ -10,3 +11,8 @@ registry = "sparse+https://rsproxy.cn/index/"
 
 [net]
 git-fetch-with-cli = true
+
+# Rust 编译缓存（sccache）：加速重复/增量编译
+# 首次需安装：npm run rust:setup  或  cargo install sccache
+# [build]
+# rustc-wrapper = "sccache"
