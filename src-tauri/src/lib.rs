@@ -160,20 +160,27 @@ fn list_network_interfaces() -> Result<Vec<String>, String> {
     network::list_network_interfaces()
 }
 
-/// 应用指定 profile（可指定网卡覆盖配置中的 default_interface；Windows 自动请求管理员）
+/// 应用指定 profile（需在界面选择网卡；Windows 自动请求管理员）
+/// 在独立线程中执行，避免阻塞 UI
 #[tauri::command]
-fn apply_network_profile(profile_id: String, interface_override: Option<String>) -> Result<String, String> {
-    #[cfg(target_os = "windows")]
-    {
-        apply_network_profile_windows(&profile_id, interface_override.as_deref())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        network::apply_profile(
+async fn apply_network_profile(profile_id: String, interface_override: Option<String>) -> Result<String, String> {
+    let profile_id_clone = profile_id.clone();
+    let interface_override_clone = interface_override.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        return apply_network_profile_windows(&profile_id_clone, interface_override_clone.as_deref());
+        #[cfg(not(target_os = "windows"))]
+        return network::apply_profile(
             &network_config_path(),
-            &profile_id,
-            interface_override.as_deref(),
-        )
+            &profile_id_clone,
+            interface_override_clone.as_deref(),
+        );
+    })
+    .await;
+    match result {
+        Ok(Ok(msg)) => Ok(msg),
+        Ok(Err(e)) => Err(e),
+        Err(je) => Err(je.to_string()),
     }
 }
 
@@ -241,6 +248,52 @@ Start-Process -FilePath $exe -ArgumentList $argList -Verb RunAs -Wait
             Err("未知返回".to_string())
         }
         Err(_) => Err("未获得管理员权限或已取消 UAC，应用未执行。请重试并点「是」以允许更改。".to_string()),
+    }
+}
+
+/// 当前进程是否以管理员/root 权限运行（用于网络页提示）
+#[tauri::command]
+async fn is_process_elevated() -> Result<bool, String> {
+    let result = tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(target_os = "windows")]
+        {
+            let out = std::process::Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
+                ])
+                .output();
+            match out {
+                Ok(o) => {
+                    let stdout = String::from_utf8_lossy(&o.stdout);
+                    Ok(stdout.trim().eq_ignore_ascii_case("true"))
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let out = std::process::Command::new("sh").args(["-c", "id -u"]).output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    let s = String::from_utf8_lossy(&o.stdout).trim();
+                    Ok(s == "0")
+                }
+                _ => Ok(false),
+            }
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        {
+            Ok(false)
+        }
+    })
+    .await;
+    match result {
+        Ok(Ok(b)) => Ok(b),
+        Ok(Err(e)) => Err(e),
+        Err(je) => Err(je.to_string()),
     }
 }
 
@@ -532,24 +585,6 @@ pub struct ConfigSampleDto {
 fn list_config_samples() -> Result<Vec<ConfigSampleDto>, String> {
     Ok(vec![
         ConfigSampleDto {
-            id: "network-dhcp".to_string(),
-            name: "网络 - 办公网 DHCP".to_string(),
-            for_file: "network.toml".to_string(),
-            content: include_str!("samples/network_dhcp.toml").to_string(),
-        },
-        ConfigSampleDto {
-            id: "network-lab".to_string(),
-            name: "网络 - 实验室固定 IP".to_string(),
-            for_file: "network.toml".to_string(),
-            content: include_str!("samples/network_lab.toml").to_string(),
-        },
-        ConfigSampleDto {
-            id: "network-yecai".to_string(),
-            name: "网络 - 夜彩网络（固定 IP + 自动 DNS）".to_string(),
-            for_file: "network.toml".to_string(),
-            content: include_str!("samples/network_yecai.toml").to_string(),
-        },
-        ConfigSampleDto {
             id: "network-full".to_string(),
             name: "网络 - 完整示例（多 profile）".to_string(),
             for_file: "network.toml".to_string(),
@@ -589,6 +624,7 @@ pub fn run() {
             load_network_config,
             list_network_interfaces,
             apply_network_profile,
+            is_process_elevated,
             list_ec2_instances,
             start_ec2_instance,
             stop_ec2_instance,

@@ -1,5 +1,5 @@
 /**
- * lml-tool 桌面端：多工具布局（EC2、网络、网页导航），深浅色主题（深色 Dracula）。
+ * lml-tool 桌面端：多工具布局（EC2、网络、网页导航），深浅色主题。
  */
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -22,7 +22,7 @@ function getTheme() {
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = theme === "dark" ? "#282a36" : "#eceff4";
+  if (meta) meta.content = theme === "dark" ? "#0f0f10" : "#f5f4f0";
 }
 
 function setTheme(theme) {
@@ -31,12 +31,14 @@ function setTheme(theme) {
 }
 
 const TOOLS = [
-  { id: "ec2", label: "EC2 机器" },
-  { id: "net", label: "网络" },
-  { id: "nav", label: "网页导航" },
+  { id: "home", label: "Home" },
+  { id: "ec2", label: "EC2 机器", tags: ["云服务", "AWS"], desc: "管理 EC2 实例开关机、重启与状态" },
+  { id: "net", label: "网络", tags: ["系统", "网络"], desc: "切换网卡 IP 配置（DHCP / 静态）" },
+  { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "分组管理常用链接，一键打开" },
 ];
 
 const NAV_ICONS = {
+  home: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
   ec2: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6v.01M6 18v.01"/></svg>',
   net: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   nav: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
@@ -142,7 +144,7 @@ export function initApp(root) {
 
   function updateThemeToggleIcon() {
     themeToggle.innerHTML = getTheme() === "dark" ? SUN_ICON : MOON_ICON;
-    themeToggle.title = getTheme() === "dark" ? "切换为浅色" : "切换为深色 (Dracula)";
+    themeToggle.title = getTheme() === "dark" ? "切换为浅色" : "切换为深色";
   }
 
   themeToggle.addEventListener("click", () => {
@@ -164,7 +166,7 @@ export function initApp(root) {
     navEl.appendChild(btn);
   });
 
-  let currentTool = "ec2";
+  let currentTool = "home";
   let settingsOpen = false;
   updateNavActive();
 
@@ -181,7 +183,8 @@ export function initApp(root) {
     currentTool = id;
     updateNavActive();
     const modals = { showConfirm, showAlert };
-    if (id === "ec2") renderEc2(mainEl, modals);
+    if (id === "home") renderHome(mainEl, (toolId) => switchTool(toolId));
+    else if (id === "ec2") renderEc2(mainEl, modals);
     else if (id === "nav") renderNav(mainEl);
     else if (id === "net") renderNet(mainEl, modals);
     else mainEl.innerHTML = `<p class="empty">${id} 功能待实现</p>`;
@@ -195,7 +198,108 @@ export function initApp(root) {
   }
 
   const modals = { showConfirm, showAlert };
-  renderEc2(mainEl, modals);
+  renderHome(mainEl, (toolId) => switchTool(toolId));
+}
+
+function renderHome(container, onOpenTool) {
+  const toolList = TOOLS.filter((t) => t.id !== "home");
+  const allTags = [...new Set(toolList.flatMap((t) => t.tags || []))].sort();
+
+  container.innerHTML = `
+    <h1 class="home-title">工具</h1>
+    <div class="home-search-bar">
+      <span class="home-search-wrap">
+        <input type="search" class="home-search-input" id="home-search" placeholder="搜索工具…" aria-label="搜索工具" />
+        <button type="button" class="home-search-clear" id="home-search-clear" aria-label="清除搜索" title="清除">×</button>
+      </span>
+    </div>
+    <div class="home-tag-filter" id="home-tag-filter">
+      <button type="button" class="home-tag home-tag-all active" data-tag="">全部</button>
+      ${allTags.map((tag) => `<button type="button" class="home-tag" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join("")}
+    </div>
+    <div class="home-cards" id="home-cards"></div>
+  `;
+
+  const searchInput = container.querySelector("#home-search");
+  const searchClearBtn = container.querySelector("#home-search-clear");
+  const tagFilter = container.querySelector("#home-tag-filter");
+  const cardsWrap = container.querySelector("#home-cards");
+
+  let searchQuery = "";
+  let selectedTag = "";
+
+  function updateClearVisibility() {
+    if (searchClearBtn) searchClearBtn.classList.toggle("visible", (searchInput?.value?.trim() || "").length > 0);
+  }
+
+  function filterTools() {
+    return toolList.filter((t) => {
+      const matchSearch =
+        !searchQuery ||
+        [t.label, t.desc || "", ...(t.tags || [])].some((s) => s.toLowerCase().includes(searchQuery.toLowerCase()));
+      const matchTag = !selectedTag || (t.tags || []).includes(selectedTag);
+      return matchSearch && matchTag;
+    });
+  }
+
+  function renderCards() {
+    const list = filterTools();
+    cardsWrap.innerHTML = list
+      .map(
+        (t) => `
+      <button type="button" class="home-card" data-tool-id="${escapeHtml(t.id)}">
+        <span class="home-card-icon">${NAV_ICONS[t.id] || ""}</span>
+        <h3 class="home-card-title">${escapeHtml(t.label)}</h3>
+        ${t.desc ? `<p class="home-card-desc">${escapeHtml(t.desc)}</p>` : ""}
+        ${(t.tags || []).length ? `<div class="home-card-tags">${(t.tags || []).map((tag) => `<span class="home-card-tag">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}
+      </button>
+    `
+      )
+      .join("");
+
+    cardsWrap.querySelectorAll(".home-card").forEach((btn) => {
+      btn.addEventListener("click", () => onOpenTool(btn.dataset.toolId));
+    });
+  }
+
+  searchInput.addEventListener("input", () => {
+    searchQuery = searchInput.value.trim();
+    updateClearVisibility();
+    renderCards();
+  });
+
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      searchInput.value = "";
+      searchQuery = "";
+      updateClearVisibility();
+      renderCards();
+      searchInput.blur();
+    }
+  });
+
+  if (searchClearBtn) {
+    searchClearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      searchQuery = "";
+      updateClearVisibility();
+      renderCards();
+      searchInput.focus();
+    });
+  }
+
+  updateClearVisibility();
+
+  tagFilter.addEventListener("click", (e) => {
+    const tagBtn = e.target.closest(".home-tag");
+    if (!tagBtn) return;
+    tagFilter.querySelectorAll(".home-tag").forEach((b) => b.classList.remove("active"));
+    tagBtn.classList.add("active");
+    selectedTag = tagBtn.dataset.tag || "";
+    renderCards();
+  });
+
+  renderCards();
 }
 
 async function renderEc2(container, modals = {}) {
@@ -478,29 +582,39 @@ async function renderNet(container, modals = {}) {
     `;
     return;
   }
-  const defaultIface = cfg?.default_interface || "Ethernet";
   const profiles = cfg?.profiles || [];
   const ifaceOptions =
     interfaces.length > 0
-      ? interfaces.map((i) => `<option value="${escapeHtml(i)}" ${i === defaultIface ? "selected" : ""}>${escapeHtml(i)}</option>`).join("")
-      : `<option value="">${escapeHtml(defaultIface)}（配置默认）</option>`;
+      ? `<option value="">请选择网卡</option>` + interfaces.map((i) => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("")
+      : `<option value="">无可用网卡</option>`;
   container.innerHTML = `
     <h1>网络</h1>
-    <div class="toolbar">
+    <div class="toolbar net-toolbar">
       <label class="net-iface-label">选择网卡：</label>
       <select id="net-interface-select">${ifaceOptions}</select>
+      <span id="net-admin-status" class="net-admin-status" title="当前进程是否以管理员/root 运行">权限：检测中…</span>
     </div>
-    <p class="nav-hint">应用 profile 时将使用上方所选网卡（可多张网卡分别选不同 profile）。点击「应用」会请求管理员权限。</p>
+    <p class="nav-hint">应用 profile 时将使用上方所选网卡。点击「应用」会请求管理员权限（若当前非管理员）。</p>
     <div id="net-profiles"></div>
   `;
   const wrap = container.querySelector("#net-profiles");
   const ifaceSelect = container.querySelector("#net-interface-select");
-  if (interfaces.length > 0 && !ifaceSelect.querySelector(`option[value="${defaultIface}"]`)) {
-    const opt = document.createElement("option");
-    opt.value = defaultIface;
-    opt.textContent = defaultIface + "（配置默认）";
-    ifaceSelect.appendChild(opt);
-  }
+  const adminStatusEl = container.querySelector("#net-admin-status");
+
+  invoke("is_process_elevated")
+    .then((elevated) => {
+      if (adminStatusEl) {
+        adminStatusEl.textContent = elevated ? "当前权限：管理员" : "当前权限：普通用户";
+        adminStatusEl.classList.toggle("net-admin-elevated", elevated);
+        adminStatusEl.classList.toggle("net-admin-normal", !elevated);
+      }
+    })
+    .catch(() => {
+      if (adminStatusEl) {
+        adminStatusEl.textContent = "当前权限：未知";
+        adminStatusEl.classList.add("net-admin-unknown");
+      }
+    });
   if (profiles.length === 0) {
     wrap.innerHTML = `<p class="empty">未配置 profile。在 设置 → 网络 中用默认模板创建 <code>network.toml</code>。</p>`;
     return;
@@ -518,15 +632,22 @@ async function renderNet(container, modals = {}) {
     `;
     const btn = card.querySelector("button");
     btn.addEventListener("click", async () => {
-      const iface = ifaceSelect.value || null;
+      const iface = (ifaceSelect.value || "").trim();
+      if (!iface) {
+        showAlert("请选择网卡", "请先在上方选择要应用该 profile 的网卡。");
+        return;
+      }
+      const origText = btn.textContent;
       btn.disabled = true;
+      btn.textContent = "应用中…";
       try {
-        const msg = await invoke("apply_network_profile", { profileId: p.profile_id, interfaceOverride: iface || null });
-        btn.disabled = false;
+        const msg = await invoke("apply_network_profile", { profileId: p.profile_id, interfaceOverride: iface });
         showAlert("应用结果", msg);
       } catch (err) {
-        btn.disabled = false;
         showAlert("应用失败", String(err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
       }
     });
     wrap.appendChild(card);
@@ -591,6 +712,7 @@ function renderConfigByFeature(container, feature) {
   let formGetValue = null;
   let currentMode = RAW_MODE;
   let themeListener = null;
+  let lastLoadedContent = "";
 
   container.innerHTML = `
     <h1>${escapeHtml(title)}</h1>
@@ -601,6 +723,7 @@ function renderConfigByFeature(container, feature) {
         <button type="button" class="btn config-mode-btn btn-link" data-mode="editor" role="tab" aria-selected="false">Editor</button>
       </div>
       <button type="button" class="btn" id="config-use-default">用默认模板创建</button>
+      <button type="button" class="btn btn-link" id="config-reset" title="重置为上次加载的版本">重置</button>
     </div>
     <div id="config-raw-panel" class="config-panel config-panel-raw" role="tabpanel"></div>
     <div id="config-editor-panel" class="config-panel config-panel-editor" role="tabpanel" hidden></div>
@@ -612,6 +735,7 @@ function renderConfigByFeature(container, feature) {
 
   const dirEl = container.querySelector("#config-dir-path");
   const useDefaultBtn = container.querySelector("#config-use-default");
+  const resetBtn = container.querySelector("#config-reset");
   const saveBtn = container.querySelector("#config-save");
   const statusEl = container.querySelector("#config-save-status");
   const rawPanel = container.querySelector("#config-raw-panel");
@@ -681,8 +805,9 @@ function renderConfigByFeature(container, feature) {
   function loadContent() {
     invoke("read_config_file", { name: file })
       .then((content) => {
+        lastLoadedContent = content ?? "";
         statusEl.textContent = "";
-        setRawContent(content);
+        setRawContent(lastLoadedContent);
         rawPanel.hidden = false;
         editorPanel.hidden = true;
         currentMode = RAW_MODE;
@@ -694,11 +819,30 @@ function renderConfigByFeature(container, feature) {
         });
       })
       .catch((e) => {
+        lastLoadedContent = "";
         setRawContent("");
         statusEl.textContent = String(e);
         statusEl.style.color = "var(--color-danger)";
       });
   }
+
+  function resetToLoaded() {
+    setRawContent(lastLoadedContent);
+    if (currentMode === EDITOR_MODE) {
+      const data = parseTomlSafe(lastLoadedContent);
+      editorPanel.innerHTML = "";
+      const root = document.createElement("div");
+      root.className = "config-form-root";
+      editorPanel.appendChild(root);
+      const result = renderFormEditor(root, feature.id, data);
+      formGetValue = result.getValue;
+    }
+    statusEl.textContent = "已重置为上次加载的版本";
+    statusEl.style.color = "var(--color-success)";
+    setTimeout(() => { statusEl.textContent = ""; }, 2000);
+  }
+
+  resetBtn.addEventListener("click", resetToLoaded);
 
   loadContent();
 
@@ -717,6 +861,7 @@ function renderConfigByFeature(container, feature) {
     useDefaultBtn.disabled = true;
     try {
       await invoke("write_config_file", { name: file, content: defaultContent });
+      lastLoadedContent = defaultContent;
       setRawContent(defaultContent);
       statusEl.textContent = "已用默认模板写入 " + file;
       statusEl.style.color = "var(--color-success)";
@@ -733,6 +878,7 @@ function renderConfigByFeature(container, feature) {
     try {
       const content = getContentFromCurrentMode();
       await invoke("write_config_file", { name: file, content });
+      lastLoadedContent = content;
       statusEl.textContent = "已保存";
       statusEl.style.color = "var(--color-success)";
     } catch (e) {

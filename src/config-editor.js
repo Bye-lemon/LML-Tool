@@ -69,6 +69,9 @@ function esc(s) {
   return d.innerHTML;
 }
 
+const EYE_OFF_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+const EYE_ON_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
 /** 构建 EC2 表单：tenants[tenantId].aws + tenants[tenantId].machines */
 export function renderEc2Form(container, data) {
   const raw = data?.tenants || {};
@@ -105,8 +108,18 @@ export function renderEc2Form(container, data) {
         <input type="text" class="config-input" name="alias" placeholder="显示名" value="${esc(aws.alias)}" />
         <input type="text" class="config-input" name="region" placeholder="region (如 us-east-1)" value="${esc(aws.region)}" />
         <input type="text" class="config-input" name="access_key_id" placeholder="access_key_id" value="${esc(aws.access_key_id)}" />
-        <input type="password" class="config-input" name="secret_access_key" placeholder="secret_access_key" value="${esc(aws.secret_access_key)}" />
-        <input type="text" class="config-input" name="session_token" placeholder="session_token (可选)" value="${esc(aws.session_token)}" />
+        <div class="config-secret-wrap">
+          <input type="password" class="config-input" name="secret_access_key" placeholder="secret_access_key" value="${esc(aws.secret_access_key)}" autocomplete="off" />
+          <span class="config-secret-actions">
+            <button type="button" class="config-secret-toggle" title="显示/隐藏" aria-label="显示密钥">${EYE_OFF_ICON}</button>
+          </span>
+        </div>
+        <div class="config-secret-wrap">
+          <input type="password" class="config-input" name="session_token" placeholder="session_token (可选)" value="${esc(aws.session_token)}" autocomplete="off" />
+          <span class="config-secret-actions">
+            <button type="button" class="config-secret-toggle" title="显示/隐藏" aria-label="显示令牌">${EYE_OFF_ICON}</button>
+          </span>
+        </div>
       </div>
       <div class="config-form-sub">
         <label>机器列表</label>
@@ -142,6 +155,20 @@ export function renderEc2Form(container, data) {
       btn.addEventListener("click", () => btn.closest(".config-ec2-machine-row")?.remove());
     });
     block.querySelector(".config-remove-tenant").addEventListener("click", () => block.remove());
+
+    block.querySelectorAll(".config-secret-wrap").forEach((wrap) => {
+      const input = wrap.querySelector("input");
+      const toggleBtn = wrap.querySelector(".config-secret-toggle");
+      if (toggleBtn && input) {
+        toggleBtn.addEventListener("click", () => {
+          const isPass = input.type === "password";
+          input.type = isPass ? "text" : "password";
+          toggleBtn.innerHTML = isPass ? EYE_ON_ICON : EYE_OFF_ICON;
+          toggleBtn.setAttribute("aria-label", isPass ? "隐藏" : "显示");
+        });
+      }
+    });
+
     tenantsEl.appendChild(block);
   }
 
@@ -254,19 +281,14 @@ export function renderNavForm(container, data) {
   };
 }
 
-/** 构建 Network 表单：network.default_interface + network.profiles */
+/** 构建 Network 表单：network.profiles（已去掉默认网卡配置） */
 export function renderNetworkForm(container, data) {
   const net = data?.network || {};
-  const defaultInterface = net.default_interface ?? "Ethernet";
   const profiles = net.profiles || {};
   const profileIds = Object.keys(profiles);
   if (profileIds.length === 0) profileIds.push("dhcp");
 
   container.innerHTML = `
-    <div class="config-form-section">
-      <h3 class="config-form-section-title">默认网卡</h3>
-      <input type="text" class="config-input" id="config-network-default-iface" placeholder="Ethernet" value="${esc(defaultInterface)}" />
-    </div>
     <div class="config-form-section">
       <h3 class="config-form-section-title">配置剖面 (profiles)</h3>
       <p class="config-form-hint">每个 profile 可设为 dhcp 或 static；static 需填写 IP、掩码、网关。</p>
@@ -344,7 +366,6 @@ export function renderNetworkForm(container, data) {
 
   return {
     getValue: () => {
-      const default_interface = (container.querySelector("#config-network-default-iface")?.value ?? "").trim() || "Ethernet";
       const profilesOut = {};
       container.querySelectorAll(".config-network-profile").forEach((block) => {
         const profileId = (block.querySelector(".config-profile-id")?.value ?? "").trim() || "unnamed";
@@ -363,7 +384,7 @@ export function renderNetworkForm(container, data) {
         p.dns = dns;
         profilesOut[profileId] = p;
       });
-      return { network: { default_interface, profiles: profilesOut } };
+      return { network: { profiles: profilesOut } };
     },
   };
 }

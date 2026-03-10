@@ -1,7 +1,4 @@
-# 网络配置（参见项目 commands/net/配置规范.md）
-[network]
-default_interface = "Ethernet"
-
+# 网络配置（参见项目 docs/配置/network.md）
 [network.profiles.dhcp]
 name = "自动获取 IP（办公网）"
 mode = "dhcp"

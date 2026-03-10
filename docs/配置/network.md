@@ -6,18 +6,11 @@
 
 - 支持**固定 IP（static）**与 **DHCP（自动获取 IP）** 两种模式。
 - 支持**固定 DNS**（列表）与 **自动获取 DNS（auto）**。
-- 桌面端「网络」页展示配置的 profile 列表与当前默认网卡，可选择并「应用」某 profile（Windows 使用 netsh，Linux 使用 nmcli 等）。
+- 桌面端「网络」页展示配置的 profile 列表，需先选择网卡再点击「应用」某 profile（Windows 使用 netsh，Linux 使用 nmcli 等）。
 
 ## 配置结构
 
-### 全局默认
-
-```toml
-[network]
-default_interface = "Ethernet"
-```
-
-- **default_interface**：默认使用的网卡/连接名称（如 Windows 的 `"Ethernet"`、`"WLAN"`，Linux 的 `"eth0"`、`"wlan0"`）。应用 profile 时若不指定网卡则使用此项。
+配置中仅包含 **配置剖面（profiles）**，无默认网卡项；应用时在界面选择网卡。
 
 ### 配置剖面（profiles）
 
@@ -69,9 +62,6 @@ dns = "auto"
 ### 完整示例
 
 ```toml
-[network]
-default_interface = "Ethernet"
-
 [network.profiles.dhcp]
 name = "自动获取 IP（办公网）"
 mode = "dhcp"

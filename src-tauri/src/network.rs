@@ -92,7 +92,7 @@ fn parse_profile(profile_id: &str, data: &RawProfile) -> Option<NetworkProfileDt
 pub fn load_network_config(path: &Path) -> Result<NetworkConfigDto, Box<dyn std::error::Error + Send + Sync>> {
     if !path.exists() {
         return Ok(NetworkConfigDto {
-            default_interface: "Ethernet".to_string(),
+            default_interface: String::new(),
             profiles: vec![],
         });
     }
@@ -104,7 +104,7 @@ pub fn load_network_config(path: &Path) -> Result<NetworkConfigDto, Box<dyn std:
     });
     let default_interface = net
         .default_interface
-        .unwrap_or_else(|| "Ethernet".to_string());
+        .unwrap_or_default();
     let profiles = net
         .profiles
         .unwrap_or_default()
@@ -117,7 +117,7 @@ pub fn load_network_config(path: &Path) -> Result<NetworkConfigDto, Box<dyn std:
     })
 }
 
-/// 应用指定 profile：Windows 用 netsh，Linux 用 nmcli；interface_override 优先于配置中的 default_interface
+/// 应用指定 profile：Windows 用 netsh，Linux 用 nmcli；必须指定网卡（界面选择，配置中已去掉默认网卡）
 pub fn apply_profile(
     config_path: &Path,
     profile_id: &str,
@@ -130,8 +130,23 @@ pub fn apply_profile(
         .find(|p| p.profile_id == profile_id)
         .ok_or_else(|| format!("未找到 profile: {}", profile_id))?;
     let iface = interface_override
-        .unwrap_or(&cfg.default_interface)
-        .to_string();
+        .and_then(|s| {
+            let t = s.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        })
+        .or_else(|| {
+            let t = cfg.default_interface.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        })
+        .ok_or_else(|| "请选择要应用的网卡。".to_string())?;
 
     #[cfg(target_os = "windows")]
     {
@@ -218,6 +233,22 @@ fn list_interfaces_linux() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// 从 netsh 的 stdout/stderr 拼出可读错误详情（netsh 有时把错误写到 stdout）
+#[cfg(target_os = "windows")]
+fn netsh_error_detail(stdout: &[u8], stderr: &[u8]) -> String {
+    let s = String::from_utf8_lossy(stderr).trim().to_string();
+    let o = String::from_utf8_lossy(stdout).trim().to_string();
+    if !s.is_empty() && !o.is_empty() {
+        format!("{} | 标准输出: {}", s, o)
+    } else if !s.is_empty() {
+        s
+    } else if !o.is_empty() {
+        o
+    } else {
+        "无输出，请以管理员身份运行或检查网卡名称是否正确。".to_string()
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, String> {
     use std::process::Command;
@@ -233,7 +264,7 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
         if !out.status.success() {
             return Err(format!(
                 "netsh 设置 DHCP 失败: {}",
-                String::from_utf8_lossy(&out.stderr)
+                netsh_error_detail(&out.stdout, &out.stderr)
             ));
         }
         let out2 = Command::new("netsh")
@@ -247,7 +278,7 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
         if !out2.status.success() {
             return Err(format!(
                 "netsh 设置 DNS DHCP 失败: {}",
-                String::from_utf8_lossy(&out2.stderr)
+                netsh_error_detail(&out2.stdout, &out2.stderr)
             ));
         }
         return Ok(format!("已应用「{}」：DHCP", profile.name));
@@ -267,7 +298,7 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
     if !out.status.success() {
         return Err(format!(
             "netsh 设置静态 IP 失败（可能需管理员权限）: {}",
-            String::from_utf8_lossy(&out.stderr)
+            netsh_error_detail(&out.stdout, &out.stderr)
         ));
     }
     if profile.dns_display == "自动" {
@@ -282,7 +313,7 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
         if !out2.status.success() {
             return Err(format!(
                 "netsh 设置 DNS 失败: {}",
-                String::from_utf8_lossy(&out2.stderr)
+                netsh_error_detail(&out2.stdout, &out2.stderr)
             ));
         }
     } else {
@@ -301,7 +332,7 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
             if !out2.status.success() {
                 return Err(format!(
                     "netsh 设置 DNS 失败: {}",
-                    String::from_utf8_lossy(&out2.stderr)
+                    netsh_error_detail(&out2.stdout, &out2.stderr)
                 ));
             }
         }
@@ -318,7 +349,7 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
             if !out3.status.success() {
                 return Err(format!(
                     "netsh 添加备 DNS 失败: {}",
-                    String::from_utf8_lossy(&out3.stderr)
+                    netsh_error_detail(&out3.stdout, &out3.stderr)
                 ));
             }
         }

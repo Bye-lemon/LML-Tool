@@ -1,7 +1,4 @@
 # 完整示例：DHCP + 实验室 + 夜彩
-[network]
-default_interface = "Ethernet"
-
 [network.profiles.dhcp]
 name = "自动获取 IP（办公网）"
 mode = "dhcp"

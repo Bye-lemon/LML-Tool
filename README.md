@@ -60,7 +60,7 @@ npm run tauri build
 | 功能 | 配置文件 | 说明 |
 |------|----------|------|
 | EC2 | `ec2.toml` | 租户与 AWS 凭证、机器列表；开机、关机、强制关机、状态查询 |
-| 网络 | `network.toml` | 默认网卡、网络 profile（DHCP/固定 IP、DNS） |
+| 网络 | `network.toml` | 网络 profile（DHCP/固定 IP、DNS），应用时在界面选择网卡 |
 | 导航 | `nav.toml` | 分组与链接，点击在浏览器打开 |
 
 配置格式与字段说明见 **docs/配置/**：
