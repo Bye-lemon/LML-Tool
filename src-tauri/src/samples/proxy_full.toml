@@ -1,0 +1,18 @@
+# 本地代理配置（与系统「代理服务器」一致，仅 Windows）
+# 支持多 profile，应用后写入 HKCU\...\Internet Settings
+# 排除列表为分号分隔；bypass_local = true 表示本地(Intranet)地址不走代理
+
+[proxy]
+default_profile = "clash"
+
+[proxy.profiles.clash]
+name = "Clash 本地"
+server = "127.0.0.1:7890"
+bypass = "localhost;127.*;10.*;192.168.*;*.local"
+bypass_local = true
+
+[proxy.profiles.work]
+name = "公司代理"
+server = "proxy.company.com:8080"
+bypass = "*.company.com;*.internal"
+bypass_local = true

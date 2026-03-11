@@ -552,8 +552,8 @@ select,
   color: var(--text-primary);
   min-height: 40px;
   cursor: pointer;
-  appearance: none;
   -webkit-appearance: none;
+  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
@@ -626,6 +626,16 @@ select option {
 
 .btn-danger:hover:not(:disabled) {
   background: var(--color-danger-hover);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--color-primary-bg);
 }
 
 .btn-link {
@@ -1361,37 +1371,15 @@ td.alias-cell {
   box-shadow: var(--focus-glow);
 }
 
-/* Raw / Editor 模式切换 */
+/* 设置页配置编辑：Raw / Editor 使用与网络页一致的 Tab 样式 */
 .config-toolbar {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-md);
 }
 
-.config-mode-toggle {
-  display: flex;
-  gap: 0;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.config-mode-btn {
-  margin: 0;
-  border-radius: 0;
-  min-height: 36px;
-  padding: 8px 14px;
-}
-
-.config-mode-btn:not(.active) {
-  background: var(--bg-input);
-  color: var(--text-secondary);
-}
-
-.config-mode-btn.active {
-  background: var(--color-primary);
-  color: #fff;
-  border: none;
+.config-editor-tabs.net-tabs {
+  margin-bottom: 0;
 }
 
 .config-panel {
@@ -1471,6 +1459,97 @@ td.alias-cell {
   font-size: 12px;
   color: var(--text-secondary);
   margin-bottom: var(--space-xs);
+}
+
+/* 覆盖 .config-form-sub label 的默认 block 样式（开关需要 inline-flex） */
+.config-form-sub .config-form-check-label {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-primary);
+  font-size: 13px;
+  margin-bottom: var(--space-xs);
+}
+
+.config-form-sub .config-form-check-label.config-toggle {
+  gap: 10px;
+  width: 100%;
+  padding-left: 12px; /* 与 .config-input 的文字起始对齐 */
+  min-height: 38px; /* 与输入框高度更一致 */
+}
+
+.config-form-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  margin-top: var(--space-sm);
+  margin-bottom: var(--space-xs);
+}
+
+/* 代理配置：开关式复选框（更工具感，也更统一） */
+.config-form-check-label.config-toggle {
+  gap: 10px;
+}
+
+.config-form-check-label.config-toggle .config-form-checkbox {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.config-toggle-track {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.55));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+[data-theme="dark"] .config-toggle-track {
+  background: linear-gradient(180deg, rgba(24, 24, 27, 0.9), rgba(24, 24, 27, 0.6));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.config-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: var(--bg-card);
+  box-shadow: 0 2px 8px rgba(28, 25, 23, 0.16);
+  transition: transform var(--transition), background var(--transition), box-shadow var(--transition);
+}
+
+.config-form-check-label.config-toggle .config-form-checkbox:checked + .config-toggle-track {
+  border-color: rgba(13, 148, 136, 0.55);
+  background: linear-gradient(180deg, rgba(13, 148, 136, 0.22), rgba(13, 148, 136, 0.1));
+}
+
+.config-form-check-label.config-toggle .config-form-checkbox:checked + .config-toggle-track::after {
+  transform: translateY(-50%) translateX(18px);
+  box-shadow: 0 6px 18px rgba(13, 148, 136, 0.22);
+}
+
+.config-form-check-label.config-toggle:has(.config-form-checkbox:focus-visible) .config-toggle-track {
+  box-shadow: var(--focus-glow);
+  border-color: var(--color-primary);
+}
+
+.config-toggle-text {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .config-secret-wrap {
@@ -1659,6 +1738,137 @@ td.alias-cell {
 
 .net-admin-unknown {
   color: var(--text-tertiary);
+}
+
+/* 网络页 Tab：网络 IP / 本地代理 */
+.net-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: var(--space-xl);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.net-tab {
+  padding: var(--space-sm) var(--space-lg);
+  font-size: 14px;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition);
+}
+
+.net-tab:hover {
+  color: var(--text-primary);
+}
+
+.net-tab.active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.net-tab-panel {
+  display: block;
+}
+
+.net-tab-panel-hidden {
+  display: none;
+}
+
+.proxy-state {
+  margin-bottom: var(--space-md);
+  font-size: 14px;
+}
+
+.proxy-state-row {
+  align-items: flex-start;
+}
+
+.proxy-state-row #net-proxy-state-wrap {
+  display: flex;
+  align-items: flex-start;
+}
+
+.proxy-state {
+  line-height: 1.45;
+}
+
+.proxy-state-on {
+  color: var(--color-success);
+}
+
+.proxy-state-off {
+  color: var(--text-secondary);
+}
+
+.proxy-state-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.proxy-state-row .proxy-state,
+.proxy-state-row #net-proxy-state-wrap {
+  margin-bottom: 0;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.proxy-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  width: 36px;
+  min-width: 36px;
+  height: 32px;
+  min-height: 32px;
+  line-height: 1;
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.proxy-refresh-icon {
+  display: inline-flex;
+  opacity: 0.92;
+  transform-origin: 50% 50%;
+  transition: transform var(--transition), opacity var(--transition);
+}
+
+.proxy-refresh-btn:hover .proxy-refresh-icon {
+  opacity: 1;
+  transform: rotate(18deg);
+}
+
+.proxy-refresh-btn:active .proxy-refresh-icon {
+  transform: rotate(120deg);
+}
+
+.proxy-actions {
+  margin-bottom: var(--space-lg);
+}
+
+.proxy-profile-card {
+  margin-bottom: var(--space-md);
+}
+
+/* 设置页模型下载：与网络页一致的 Tab 样式 */
+.settings-section-tabs.net-tabs {
+  margin-bottom: var(--space-lg);
+}
+
+.settings-section-panel.net-tab-panel {
+  display: block;
 }
 
 /* ---------- PDF 注释查看器 ---------- */
@@ -1903,4 +2113,229 @@ td.alias-cell {
   max-height: 240px;
   overflow-y: auto;
   color: var(--text-secondary);
+}
+
+/* ========== 模型下载 ========== */
+.model-download-title {
+  margin: 0 0 var(--space-sm);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.model-download-desc {
+  margin: 0 0 var(--space-xl);
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  max-width: 56ch;
+}
+
+/* 工具页模型下载 Tab 与网络页统一使用 .net-tabs / .net-tab */
+.model-download-tabs.net-tabs {
+  margin-bottom: var(--space-xl);
+}
+
+.model-download-panels {
+  position: relative;
+}
+
+.model-download-panel.net-tab-panel {
+  display: block;
+  animation: mainReveal 0.25s ease-out;
+}
+
+.model-download-panel.net-tab-panel.net-tab-panel-hidden {
+  display: none;
+}
+
+.model-download-label {
+  display: block;
+  margin: var(--space-lg) 0 var(--space-sm);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.model-download-label:first-child {
+  margin-top: 0;
+}
+
+.model-download-input {
+  width: 100%;
+  max-width: 480px;
+  padding: var(--space-sm) var(--space-md);
+  font-size: 0.9375rem;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.model-download-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-glow);
+}
+
+.model-download-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.model-download-path-row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 560px;
+}
+
+.model-download-path-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.model-download-options {
+  margin: var(--space-lg) 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+}
+
+.model-download-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.model-download-check input {
+  accent-color: var(--color-primary);
+}
+
+.model-download-hint {
+  margin: var(--space-sm) 0 var(--space-lg);
+  font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+.model-download-progress-wrap {
+  margin: var(--space-lg) 0;
+  max-width: 560px;
+}
+
+.model-download-progress-bar-wrap {
+  height: 8px;
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.model-download-progress-bar {
+  height: 100%;
+  background: var(--color-primary);
+  border-radius: var(--radius-sm);
+  transition: width 0.15s ease;
+}
+
+.model-download-progress-text {
+  margin: var(--space-xs) 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.model-download-log-wrap {
+  margin: var(--space-md) 0;
+  max-width: 560px;
+  max-height: 200px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg-sidebar);
+}
+
+.model-download-log-content {
+  margin: 0;
+  padding: var(--space-md);
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: auto;
+  max-height: 180px;
+}
+
+.model-download-actions {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  margin-top: var(--space-lg);
+}
+
+.model-download-log {
+  margin-top: var(--space-xl);
+  padding: var(--space-md);
+  font-size: 0.875rem;
+  font-family: var(--font-mono);
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  min-height: 2.5em;
+}
+
+.model-download-log-error {
+  color: var(--color-danger);
+  background: var(--color-primary-bg);
+}
+
+/* 设置页 - 模型下载表单 */
+.model-download-settings-form .settings-form-row {
+  margin-bottom: var(--space-lg);
+}
+
+.model-download-settings-form .settings-form-label {
+  display: block;
+  margin-bottom: var(--space-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.model-download-settings-form .settings-form-input {
+  width: 100%;
+  max-width: 420px;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+
+.model-download-settings-form .settings-form-path-row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 480px;
+}
+
+.model-download-settings-form .settings-form-path-row .settings-form-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.model-download-settings-form .settings-form-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.model-download-settings-form .settings-save-status {
+  margin-left: var(--space-md);
+  font-size: 0.875rem;
 }

@@ -28,3 +28,7 @@ aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior
 aws-credential-types = "1.2"
 aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
+# 模型下载：Ollama 注册表拉取（与 EC2 一致用 rustls 避免 aws-lc）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+urlencoding = "2"
+futures-util = "0.3"

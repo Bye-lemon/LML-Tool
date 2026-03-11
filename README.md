@@ -61,12 +61,14 @@ npm run tauri build
 |------|----------|------|
 | EC2 | `ec2.toml` | 租户与 AWS 凭证、机器列表；开机、关机、强制关机、状态查询 |
 | 网络 | `network.toml` | 网络 profile（DHCP/固定 IP、DNS），应用时在界面选择网卡 |
+| 代理 | `proxy.toml` | 本地代理 profile（仅 Windows），应用/关闭系统代理 |
 | 导航 | `nav.toml` | 分组与链接，点击在浏览器打开 |
 
 配置格式与字段说明见 **docs/配置/**：
 
 - [EC2 配置规范](docs/配置/ec2.md)
 - [网络配置规范](docs/配置/network.md)
+- [本地代理配置规范](docs/配置/proxy.md)
 - [导航配置规范](docs/配置/nav.md)
 
 ## 开发与规范

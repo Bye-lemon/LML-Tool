@@ -6,6 +6,7 @@ use aws_sdk_ec2::Client as Ec2Client;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use tauri::Emitter;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -28,6 +29,9 @@ fn ec2_op_error_msg(e: impl ProvideErrorMetadata + std::fmt::Display) -> String 
 }
 
 mod config;
+mod hf_hub;
+mod models;
+mod ollama;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AwsCredsDto {
@@ -78,6 +82,14 @@ fn nav_config_path() -> PathBuf {
 
 fn network_config_path() -> PathBuf {
     config_dir().join("network.toml")
+}
+
+fn proxy_config_path() -> PathBuf {
+    config_dir().join("proxy.toml")
+}
+
+fn models_config_path() -> PathBuf {
+    config_dir().join("models.toml")
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -298,6 +310,26 @@ async fn is_process_elevated() -> Result<bool, String> {
     }
 }
 
+#[tauri::command]
+fn load_proxy_config() -> Result<proxy::ProxyConfigDto, String> {
+    proxy::load_proxy_config(&proxy_config_path()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn apply_proxy_profile(profile_id: String) -> Result<String, String> {
+    proxy::apply_proxy_profile(&proxy_config_path(), &profile_id)
+}
+
+#[tauri::command]
+fn disable_proxy() -> Result<String, String> {
+    proxy::disable_proxy()
+}
+
+#[tauri::command]
+fn get_current_proxy_state() -> Result<proxy::CurrentProxyStateDto, String> {
+    proxy::get_current_proxy_state()
+}
+
 fn default_nav_groups() -> Vec<NavGroupDto> {
     vec![NavGroupDto {
         name: "常用".to_string(),
@@ -315,6 +347,7 @@ struct NavConfigToml {
 }
 
 mod network;
+mod proxy;
 
 #[tauri::command]
 async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
@@ -509,7 +542,7 @@ async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(
 }
 
 /// 允许的配置文件名（防止路径穿越）
-const ALLOWED_CONFIG_FILES: &[&str] = &["ec2.toml", "nav.toml", "network.toml"];
+const ALLOWED_CONFIG_FILES: &[&str] = &["ec2.toml", "nav.toml", "network.toml", "proxy.toml"];
 
 fn allowed_config_path(name: &str) -> Result<PathBuf, String> {
     if ALLOWED_CONFIG_FILES.contains(&name) {
@@ -544,6 +577,7 @@ fn default_config_content(name: &str) -> &'static str {
         "ec2.toml" => "# EC2 租户与机器配置，参见项目 EC2 配置规范\n# [tenants]\n# [tenants.xxx]\n# aws = { ... }\n# machines = { ... }\n",
         "nav.toml" => "# 网页导航配置\n# [[groups]]\n# name = \"常用\"\n# [[groups.links]]\n# label = \"Google\"\n# url = \"https://www.google.com\"\n",
         "network.toml" => include_str!("samples/network_full.toml"),
+        "proxy.toml" => include_str!("samples/proxy_full.toml"),
         _ => "",
     }
 }
@@ -603,6 +637,12 @@ fn list_config_samples() -> Result<Vec<ConfigSampleDto>, String> {
             for_file: "nav.toml".to_string(),
             content: include_str!("samples/nav_links.toml").to_string(),
         },
+        ConfigSampleDto {
+            id: "proxy-full".to_string(),
+            name: "本地代理 - 示例（多 profile）".to_string(),
+            for_file: "proxy.toml".to_string(),
+            content: include_str!("samples/proxy_full.toml").to_string(),
+        },
     ])
 }
 
@@ -639,12 +679,134 @@ async fn pick_pdf_file(app: tauri::AppHandle) -> Result<Option<String>, String> 
     rx.await.map_err(|_| "对话框返回失败".to_string())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+// ---------- 模型下载 ----------
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ModelDownloadConfigDto {
+    pub default_save_path: String,
+    pub huggingface_token: String,
+    pub use_hf_mirror: bool,
+}
+
+#[tauri::command]
+fn load_model_download_config() -> Result<ModelDownloadConfigDto, String> {
+    let cfg = models::load(&models_config_path())?;
+    Ok(ModelDownloadConfigDto {
+        default_save_path: cfg.default_save_path,
+        huggingface_token: cfg.huggingface_token,
+        use_hf_mirror: cfg.use_hf_mirror,
+    })
+}
+
+#[tauri::command]
+fn save_model_download_config(cfg: ModelDownloadConfigDto) -> Result<(), String> {
+    let m = models::ModelDownloadConfig {
+        default_save_path: cfg.default_save_path,
+        huggingface_token: cfg.huggingface_token,
+        use_hf_mirror: cfg.use_hf_mirror,
+    };
+    models::save(&models_config_path(), &m)
+}
+
+/// HF 下载取消状态（暂停请求）
+pub struct HfDownloadState {
+    pub cancel_requested: std::sync::atomic::AtomicBool,
+}
+
+impl Default for HfDownloadState {
+    fn default() -> Self {
+        Self {
+            cancel_requested: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+}
+
+/// 请求暂停当前 HF 下载（当前文件完成后停止，再次点击「继续」可断点续传）
+#[tauri::command]
+fn request_hf_download_cancel(state: tauri::State<'_, HfDownloadState>) {
+    state.cancel_requested.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// 从 Hugging Face 下载模型/数据集（纯 Rust，支持断点续传、进度、暂停/继续、镜像）
+#[tauri::command]
+async fn download_hf_repo(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, HfDownloadState>,
+    repo_id: String,
+    local_dir: String,
+    token: Option<String>,
+    use_hf_mirror: bool,
+) -> Result<String, String> {
+    state.cancel_requested.store(false, std::sync::atomic::Ordering::Relaxed);
+
+    let repo_id = repo_id.trim();
+    if repo_id.is_empty() {
+        return Err("repo_id 不能为空".to_string());
+    }
+    let repo_id = normalize_hf_repo_id(repo_id);
+    let (repo_id, repo_type) = hf_hub::parse_repo_id_and_type(&repo_id);
+    let local_dir = std::path::PathBuf::from(local_dir.trim());
+    if local_dir.as_os_str().is_empty() {
+        return Err("保存路径不能为空".to_string());
+    }
+
+    let token = token
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("HF_TOKEN").ok());
+    let token_ref = token.as_deref();
+
+    let on_progress = |e: hf_hub::ProgressEvent| {
+        let _ = app.emit("hf-download-progress", &e);
+    };
+    let should_cancel = || state.cancel_requested.load(std::sync::atomic::Ordering::Relaxed);
+
+    hf_hub::snapshot_download(
+        &repo_id,
+        "main",
+        &repo_type,
+        &local_dir,
+        token_ref,
+        use_hf_mirror,
+        on_progress,
+        should_cancel,
+    )
+    .await
+}
+
+fn normalize_hf_repo_id(input: &str) -> String {
+    let s = input.trim();
+    if s.starts_with("https://huggingface.co/") {
+        let rest = s.trim_start_matches("https://huggingface.co/").trim_end_matches('/');
+        return rest.to_string();
+    }
+    if s.starts_with("http://huggingface.co/") {
+        let rest = s.trim_start_matches("http://huggingface.co/").trim_end_matches('/');
+        return rest.to_string();
+    }
+    s.to_string()
+}
+
+/// 从 Ollama 注册表拉取模型到指定目录（不依赖本地 Ollama）
+#[tauri::command]
+async fn download_ollama_model(model_ref: String, local_dir: String) -> Result<String, String> {
+    let model_ref = model_ref.trim();
+    if model_ref.is_empty() {
+        return Err("模型名不能为空".to_string());
+    }
+    let local_dir = std::path::PathBuf::from(local_dir.trim());
+    if local_dir.as_os_str().is_empty() {
+        return Err("保存路径不能为空".to_string());
+    }
+    let (repo, tag) = ollama::parse_model_ref_public(model_ref);
+    let dest = local_dir.join(format!("{}@{}", repo.replace('/', "_"), tag));
+    ollama::pull(model_ref, &dest).await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(HfDownloadState::default())
         .invoke_handler(tauri::generate_handler![
             get_config_dir,
             load_ec2_config,
@@ -653,6 +815,10 @@ pub fn run() {
             list_network_interfaces,
             apply_network_profile,
             is_process_elevated,
+            load_proxy_config,
+            apply_proxy_profile,
+            disable_proxy,
+            get_current_proxy_state,
             list_ec2_instances,
             start_ec2_instance,
             stop_ec2_instance,
@@ -665,6 +831,11 @@ pub fn run() {
             list_config_samples,
             read_config_file,
             write_config_file,
+            load_model_download_config,
+            save_model_download_config,
+            request_hf_download_cancel,
+            download_hf_repo,
+            download_ollama_model,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
