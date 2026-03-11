@@ -216,59 +216,125 @@ export function initApp(root) {
     });
   }
 
+  const TOOL_IDS = [...new Set([...TOOLS.map((t) => t.id), "settings"])];
+  /** @type {Map<string, HTMLDivElement>} */
+  const panels = new Map();
+  /** @type {Map<string, { initialized: boolean, init: Function }>} */
+  const toolRegistry = new Map();
+
+  function createPanels() {
+    mainEl.innerHTML = "";
+    panels.clear();
+    TOOL_IDS.forEach((id) => {
+      const panel = document.createElement("div");
+      panel.className = "tool-panel";
+      panel.dataset.tool = id;
+      panel.hidden = true;
+      mainEl.appendChild(panel);
+      panels.set(id, panel);
+    });
+  }
+
+  function getPanel(id) {
+    const panel = panels.get(id);
+    if (!panel) throw new Error(`missing panel for tool: ${id}`);
+    return panel;
+  }
+
+  function registerTools() {
+    toolRegistry.clear();
+    toolRegistry.set("home", {
+      initialized: false,
+      init: (panel) => renderHome(panel, (toolId) => switchTool(toolId), enabledToolIds),
+    });
+    toolRegistry.set("ec2", {
+      initialized: false,
+      init: (panel, modals) => renderEc2(panel, modals),
+    });
+    toolRegistry.set("nav", {
+      initialized: false,
+      init: (panel) => renderNav(panel),
+    });
+    toolRegistry.set("net", {
+      initialized: false,
+      init: (panel, modals) => renderNet(panel, modals),
+    });
+    toolRegistry.set("pdf-viewer", {
+      initialized: false,
+      init: (panel, modals) => renderPdfViewer(panel, modals),
+    });
+    toolRegistry.set("model-download", {
+      initialized: false,
+      init: (panel, modals) => renderModelDownload(panel, modals),
+    });
+    toolRegistry.set("settings", {
+      initialized: false,
+      init: (panel) =>
+        renderSettings(panel, {
+          enabledToolIds,
+          onChangeEnabledTools: handleEnabledToolsChange,
+        }),
+    });
+  }
+
   let currentTool = "home";
-  let settingsOpen = false;
   renderNavButtons();
   updateNavActive();
 
   function handleEnabledToolsChange(newIds) {
     const next = new Set(newIds || []);
-    enabledToolIds = next;
+    enabledToolIds.clear();
+    next.forEach((id) => enabledToolIds.add(id));
     saveEnabledTools(Array.from(enabledToolIds));
     renderNavButtons();
     if (!isToolEnabled(currentTool)) {
-      currentTool = "home";
-      renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
-    } else if (currentTool === "home" && !settingsOpen) {
-      renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
+      switchTool("home");
+      return;
     }
-    if (!settingsOpen) updateNavActive();
+    if (currentTool === "home") {
+      const homePanel = getPanel("home");
+      renderHome(homePanel, (toolId) => switchTool(toolId), enabledToolIds);
+    }
+    updateNavActive();
   }
 
   btnSettings.addEventListener("click", () => {
-    settingsOpen = true;
-    root.querySelector("#nav")?.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
-    btnSettings.classList.add("active");
-    renderSettings(mainEl, {
-      enabledToolIds,
-      onChangeEnabledTools: handleEnabledToolsChange,
-    });
+    switchTool("settings");
   });
 
   function switchTool(id) {
-    settingsOpen = false;
-    btnSettings?.classList.remove("active");
+    if (!TOOL_IDS.includes(id)) id = "home";
+
+    const modals = { showConfirm, showAlert };
+
+    // hide all panels
+    panels.forEach((panel) => {
+      panel.hidden = true;
+      panel.classList.remove("active");
+    });
+
     currentTool = id;
     updateNavActive();
-    const modals = { showConfirm, showAlert };
-    if (id === "home") renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
-    else if (id === "ec2") renderEc2(mainEl, modals);
-    else if (id === "nav") renderNav(mainEl);
-    else if (id === "net") renderNet(mainEl, modals);
-    else if (id === "pdf-viewer") renderPdfViewer(mainEl, modals);
-    else if (id === "model-download") renderModelDownload(mainEl, modals);
-    else mainEl.innerHTML = `<p class="empty">${id} 功能待实现</p>`;
+
+    const panel = getPanel(id);
+    const reg = toolRegistry.get(id);
+    if (reg && !reg.initialized) {
+      reg.initialized = true;
+      reg.init(panel, modals);
+    }
+    panel.hidden = false;
+    panel.classList.add("active");
   }
 
   function updateNavActive() {
-    if (settingsOpen) return;
-    navEl.querySelectorAll("button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tool === currentTool);
-    });
+    const isSettings = currentTool === "settings";
+    navEl.querySelectorAll("button").forEach((b) => b.classList.toggle("active", !isSettings && b.dataset.tool === currentTool));
+    btnSettings.classList.toggle("active", isSettings);
   }
 
-  const modals = { showConfirm, showAlert };
-  renderHome(mainEl, (toolId) => switchTool(toolId), enabledToolIds);
+  createPanels();
+  registerTools();
+  switchTool("home");
 }
 
 function renderHome(container, onOpenTool, enabledToolIds) {
