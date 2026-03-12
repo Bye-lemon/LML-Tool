@@ -2,7 +2,9 @@
  * lml-tool 桌面端：多工具布局（EC2、网络、网页导航、PDF 注释查看器），深浅色主题。
  */
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { TrayIcon } from "@tauri-apps/api/tray";
+import { Menu } from "@tauri-apps/api/menu";
+import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
@@ -69,7 +71,6 @@ const TOOLS = [
   { id: "net", label: "网络", tags: ["系统", "网络"], desc: "切换网卡 IP 配置（DHCP / 静态）" },
   { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "分组管理常用链接，一键打开" },
   { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 中的注释与批注" },
-  { id: "model-download", label: "模型下载", tags: ["AI", "模型"], desc: "从 Hugging Face / Ollama 下载模型与数据集，支持 hf_transfer、xet" },
 ];
 
 const NAV_ICONS = {
@@ -78,7 +79,6 @@ const NAV_ICONS = {
   net: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   nav: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
   "pdf-viewer": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M16 13H8"/><path d="M16 17H8"/><polyline points="10 9 9 9 8 9"/></svg>',
-  "model-download": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
 };
 
 const ICON_SETTINGS = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-1.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h1.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v1.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-1.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
@@ -88,6 +88,8 @@ const MOON_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20
 
 export function initApp(root) {
   applyTheme(getTheme());
+
+  setupTray().catch(() => {});
 
   root.innerHTML = `
     <aside class="sidebar">
@@ -263,10 +265,6 @@ export function initApp(root) {
       initialized: false,
       init: (panel, modals) => renderPdfViewer(panel, modals),
     });
-    toolRegistry.set("model-download", {
-      initialized: false,
-      init: (panel, modals) => renderModelDownload(panel, modals),
-    });
     toolRegistry.set("settings", {
       initialized: false,
       init: (panel) =>
@@ -335,6 +333,45 @@ export function initApp(root) {
   createPanels();
   registerTools();
   switchTool("home");
+}
+
+async function setupTray() {
+  if (!isTauriRuntime()) return;
+  try {
+    const menu = await Menu.new({
+      items: [
+        {
+          id: "open",
+          text: "打开窗口",
+          async action() {
+            try {
+              await invoke("show_main_window");
+            } catch {
+              // ignore
+            }
+          },
+        },
+        {
+          id: "quit",
+          text: "退出",
+          async action() {
+            try {
+              await invoke("quit_app");
+            } catch {
+              // ignore
+            }
+          },
+        },
+      ],
+    });
+    await TrayIcon.new({
+      menu,
+      menuOnLeftClick: true,
+      tooltip: "英平的工具箱",
+    });
+  } catch {
+    // ignore tray errors in non-supported environments
+  }
 }
 
 function renderHome(container, onOpenTool, enabledToolIds) {
@@ -706,36 +743,23 @@ async function renderNav(container) {
 async function renderNet(container, modals = {}) {
   const { showAlert } = modals;
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
-  let cfg = null;
-  let interfaces = [];
   let proxyCfg = null;
   let proxyState = null;
   try {
-    const [netCfg, ifs, pxCfg, pxState] = await Promise.all([
-      invoke("load_network_config"),
-      invoke("list_network_interfaces").catch(() => []),
+    const [pxCfg, pxState] = await Promise.all([
       invoke("load_proxy_config").catch(() => ({ default_profile: "", profiles: [] })),
       invoke("get_current_proxy_state").catch(() => null),
     ]);
-    cfg = netCfg;
-    interfaces = ifs;
     proxyCfg = pxCfg;
     proxyState = pxState;
   } catch (e) {
     container.innerHTML = `
       <h1>网络</h1>
       <p class="error">${escapeHtml(String(e))}</p>
-      <p class="empty">请确保 <code>~/.lml-tool/network.toml</code> 格式正确（参见配置规范）</p>
     `;
     return;
   }
-  const profiles = cfg?.profiles || [];
   const proxyProfiles = proxyCfg?.profiles || [];
-  const ifaceOptions =
-    interfaces.length > 0
-      ? `<option value="">请选择网卡</option>` + interfaces.map((i) => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("")
-      : `<option value="">无可用网卡</option>`;
-
   const proxyStateHtml =
     proxyState == null
       ? `<p class="nav-hint">当前系统代理状态不可用（仅 Windows 可读取）。</p>`
@@ -746,19 +770,10 @@ async function renderNet(container, modals = {}) {
   container.innerHTML = `
     <h1>网络</h1>
     <div class="net-tabs" role="tablist" aria-label="网络与代理">
-      <button type="button" class="net-tab active" role="tab" aria-selected="true" data-net-tab="ip">网络 IP</button>
-      <button type="button" class="net-tab" role="tab" aria-selected="false" data-net-tab="proxy">本地代理</button>
+      <button type="button" class="net-tab active" role="tab" aria-selected="true" data-net-tab="proxy">本地代理</button>
+      <button type="button" class="net-tab" role="tab" aria-selected="false" data-net-tab="ip">网络 IP</button>
     </div>
-    <div id="net-tab-ip" class="net-tab-panel" role="tabpanel">
-      <div class="toolbar net-toolbar">
-        <label class="net-iface-label">选择网卡：</label>
-        <select id="net-interface-select">${ifaceOptions}</select>
-        <span id="net-admin-status" class="net-admin-status" title="当前进程是否以管理员/root 运行">权限：检测中…</span>
-      </div>
-      <p class="nav-hint">应用 profile 时将使用上方所选网卡。点击「应用」会请求管理员权限（若当前非管理员）。</p>
-      <div id="net-profiles"></div>
-    </div>
-    <div id="net-tab-proxy" class="net-tab-panel net-tab-panel-hidden" role="tabpanel">
+    <div id="net-tab-proxy" class="net-tab-panel" role="tabpanel">
       <div class="proxy-state-row">
         <div id="net-proxy-state-wrap">${proxyStateHtml}</div>
         <button type="button" class="btn btn-outline btn-sm proxy-refresh-btn" id="net-proxy-refresh" title="重新查询当前系统代理状态" aria-label="刷新代理状态">
@@ -770,11 +785,18 @@ async function renderNet(container, modals = {}) {
           </span>
         </button>
       </div>
-      <div class="proxy-actions">
-        <button type="button" class="btn btn-outline" id="net-proxy-disable">关闭代理</button>
-      </div>
+      <div id="net-proxy-actions-wrap" class="proxy-actions">${proxyState && proxyState.enabled ? '<button type="button" class="btn btn-outline" id="net-proxy-disable">关闭代理</button>' : ""}</div>
       <p class="nav-hint">应用下方某一配置将启用对应代理；配置来自 <code>~/.lml-tool/proxy.toml</code>，可在设置中编辑。</p>
       <div id="net-proxy-profiles"></div>
+    </div>
+    <div id="net-tab-ip" class="net-tab-panel net-tab-panel-hidden" role="tabpanel">
+      <div class="toolbar net-toolbar">
+        <label class="net-iface-label">选择网卡：</label>
+        <select id="net-interface-select"><option value="">（切换到此 tab 时加载）</option></select>
+        <span id="net-admin-status" class="net-admin-status" title="当前进程是否以管理员/root 运行">权限：未加载</span>
+      </div>
+      <p class="nav-hint">应用 profile 时将使用上方所选网卡。点击「应用」会请求管理员权限（若当前非管理员）。</p>
+      <div id="net-profiles"></div>
     </div>
   `;
 
@@ -786,20 +808,48 @@ async function renderNet(container, modals = {}) {
   const proxyWrap = container.querySelector("#net-proxy-profiles");
   const ifaceSelect = container.querySelector("#net-interface-select");
   const adminStatusEl = container.querySelector("#net-admin-status");
-  const btnDisableProxy = container.querySelector("#net-proxy-disable");
   const proxyStateWrap = container.querySelector("#net-proxy-state-wrap");
+  const proxyActionsWrap = container.querySelector("#net-proxy-actions-wrap");
   const btnProxyRefresh = container.querySelector("#net-proxy-refresh");
 
-  function updateProxyStateDisplay(state) {
-    if (!proxyStateWrap) return;
-    if (state == null) {
-      proxyStateWrap.innerHTML = `<p class="proxy-state nav-hint">当前系统代理状态不可用（仅 Windows 可读取）。</p>`;
-      return;
+  let ipTabLoaded = false;
+  let ipTabLoading = false;
+
+  async function handleDisableProxy() {
+    const btn = proxyActionsWrap?.querySelector("#net-proxy-disable");
+    if (!btn) return;
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "关闭中…";
+    try {
+      const msg = await invoke("disable_proxy");
+      showAlert("已关闭代理", msg);
+      await refreshProxyState();
+    } catch (err) {
+      showAlert("关闭代理失败", String(err));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
     }
-    if (state.enabled) {
-      proxyStateWrap.innerHTML = `<p class="proxy-state proxy-state-on">当前代理：<strong>${escapeHtml(state.server)}</strong>${state.proxy_override ? `，排除：${escapeHtml(state.proxy_override)}` : ""}</p>`;
-    } else {
-      proxyStateWrap.innerHTML = `<p class="proxy-state proxy-state-off">当前未启用本地代理。</p>`;
+  }
+
+  function updateProxyStateDisplay(state) {
+    if (proxyStateWrap) {
+      if (state == null) {
+        proxyStateWrap.innerHTML = `<p class="proxy-state nav-hint">当前系统代理状态不可用（仅 Windows 可读取）。</p>`;
+      } else if (state.enabled) {
+        proxyStateWrap.innerHTML = `<p class="proxy-state proxy-state-on">当前代理：<strong>${escapeHtml(state.server)}</strong>${state.proxy_override ? `，排除：${escapeHtml(state.proxy_override)}` : ""}</p>`;
+      } else {
+        proxyStateWrap.innerHTML = `<p class="proxy-state proxy-state-off">当前未启用本地代理。</p>`;
+      }
+    }
+    if (proxyActionsWrap) {
+      if (state && state.enabled) {
+        proxyActionsWrap.innerHTML = '<button type="button" class="btn btn-outline" id="net-proxy-disable">关闭代理</button>';
+        proxyActionsWrap.querySelector("#net-proxy-disable")?.addEventListener("click", handleDisableProxy);
+      } else {
+        proxyActionsWrap.innerHTML = "";
+      }
     }
   }
 
@@ -816,6 +866,97 @@ async function renderNet(container, modals = {}) {
 
   btnProxyRefresh?.addEventListener("click", refreshProxyState);
 
+  async function loadIpTab() {
+    if (ipTabLoaded || ipTabLoading) return;
+    ipTabLoading = true;
+    if (adminStatusEl) adminStatusEl.textContent = "权限：加载中…";
+    if (ifaceSelect) {
+      ifaceSelect.innerHTML = '<option value="">加载中…</option>';
+      ifaceSelect.disabled = true;
+    }
+    if (wrap) wrap.innerHTML = '<p class="loading"><span class="spinner"></span>加载中…</p>';
+    try {
+      const [netCfg, interfaces] = await Promise.all([
+        invoke("load_network_config").catch(() => null),
+        invoke("list_network_interfaces").catch(() => []),
+      ]);
+      const cfg = netCfg;
+      const profiles = cfg?.profiles || [];
+      const ifaceOptions =
+        (interfaces && interfaces.length > 0)
+          ? `<option value="">请选择网卡</option>` + interfaces.map((i) => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("")
+          : `<option value="">无可用网卡</option>`;
+      if (ifaceSelect) {
+        ifaceSelect.innerHTML = ifaceOptions;
+        ifaceSelect.disabled = false;
+      }
+      invoke("is_process_elevated")
+        .then((elevated) => {
+          if (adminStatusEl) {
+            adminStatusEl.textContent = elevated ? "当前权限：管理员" : "当前权限：普通用户";
+            adminStatusEl.classList.toggle("net-admin-elevated", elevated);
+            adminStatusEl.classList.toggle("net-admin-normal", !elevated);
+          }
+        })
+        .catch(() => {
+          if (adminStatusEl) {
+            adminStatusEl.textContent = "当前权限：未知";
+            adminStatusEl.classList.add("net-admin-unknown");
+          }
+        });
+      if (wrap) {
+        if (profiles.length === 0) {
+          wrap.innerHTML = `<p class="empty">未配置 profile。在 设置 → 网络 中用默认模板创建 <code>network.toml</code>。</p>`;
+        } else {
+          wrap.innerHTML = "";
+          for (const p of profiles) {
+            const summary = p.mode === "dhcp" ? `DHCP，DNS ${p.dns_display}` : `${p.ip} / ${p.mask} / ${p.gateway}，DNS ${p.dns_display}`;
+            const card = document.createElement("div");
+            card.className = "net-profile-card";
+            card.innerHTML = `
+              <div class="net-profile-info">
+                <strong>${escapeHtml(p.name)}</strong>
+                <span class="net-profile-summary">${escapeHtml(summary)}</span>
+              </div>
+              <button type="button" class="btn" data-profile-id="${escapeHtml(p.profile_id)}">应用</button>
+            `;
+            const btn = card.querySelector("button");
+            btn.addEventListener("click", async () => {
+              const iface = (ifaceSelect?.value || "").trim();
+              if (!iface) {
+                showAlert("请选择网卡", "请先在上方选择要应用该 profile 的网卡。");
+                return;
+              }
+              const origText = btn.textContent;
+              btn.disabled = true;
+              btn.textContent = "应用中…";
+              try {
+                const msg = await invoke("apply_network_profile", { profileId: p.profile_id, interfaceOverride: iface });
+                showAlert("应用结果", msg);
+              } catch (err) {
+                showAlert("应用失败", String(err));
+              } finally {
+                btn.disabled = false;
+                btn.textContent = origText;
+              }
+            });
+            wrap.appendChild(card);
+          }
+        }
+      }
+      ipTabLoaded = true;
+    } catch (e) {
+      if (adminStatusEl) adminStatusEl.textContent = "权限：加载失败";
+      if (ifaceSelect) {
+        ifaceSelect.innerHTML = '<option value="">加载失败</option>';
+        ifaceSelect.disabled = false;
+      }
+      if (wrap) wrap.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+    } finally {
+      ipTabLoading = false;
+    }
+  }
+
   function switchNetTab(tab) {
     const isIp = tab === "ip";
     tabIp.classList.toggle("active", isIp);
@@ -824,78 +965,10 @@ async function renderNet(container, modals = {}) {
     tabProxy.setAttribute("aria-selected", !isIp ? "true" : "false");
     panelIp.classList.toggle("net-tab-panel-hidden", !isIp);
     panelProxy.classList.toggle("net-tab-panel-hidden", isIp);
+    if (isIp) loadIpTab();
   }
   tabIp.addEventListener("click", () => switchNetTab("ip"));
   tabProxy.addEventListener("click", () => switchNetTab("proxy"));
-
-  invoke("is_process_elevated")
-    .then((elevated) => {
-      if (adminStatusEl) {
-        adminStatusEl.textContent = elevated ? "当前权限：管理员" : "当前权限：普通用户";
-        adminStatusEl.classList.toggle("net-admin-elevated", elevated);
-        adminStatusEl.classList.toggle("net-admin-normal", !elevated);
-      }
-    })
-    .catch(() => {
-      if (adminStatusEl) {
-        adminStatusEl.textContent = "当前权限：未知";
-        adminStatusEl.classList.add("net-admin-unknown");
-      }
-    });
-
-  if (profiles.length === 0) {
-    wrap.innerHTML = `<p class="empty">未配置 profile。在 设置 → 网络 中用默认模板创建 <code>network.toml</code>。</p>`;
-  } else {
-    for (const p of profiles) {
-      const summary = p.mode === "dhcp" ? `DHCP，DNS ${p.dns_display}` : `${p.ip} / ${p.mask} / ${p.gateway}，DNS ${p.dns_display}`;
-      const card = document.createElement("div");
-      card.className = "net-profile-card";
-      card.innerHTML = `
-        <div class="net-profile-info">
-          <strong>${escapeHtml(p.name)}</strong>
-          <span class="net-profile-summary">${escapeHtml(summary)}</span>
-        </div>
-        <button type="button" class="btn" data-profile-id="${escapeHtml(p.profile_id)}">应用</button>
-      `;
-      const btn = card.querySelector("button");
-      btn.addEventListener("click", async () => {
-        const iface = (ifaceSelect.value || "").trim();
-        if (!iface) {
-          showAlert("请选择网卡", "请先在上方选择要应用该 profile 的网卡。");
-          return;
-        }
-        const origText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = "应用中…";
-        try {
-          const msg = await invoke("apply_network_profile", { profileId: p.profile_id, interfaceOverride: iface });
-          showAlert("应用结果", msg);
-        } catch (err) {
-          showAlert("应用失败", String(err));
-        } finally {
-          btn.disabled = false;
-          btn.textContent = origText;
-        }
-      });
-      wrap.appendChild(card);
-    }
-  }
-
-  btnDisableProxy.addEventListener("click", async () => {
-    const origText = btnDisableProxy.textContent;
-    btnDisableProxy.disabled = true;
-    btnDisableProxy.textContent = "关闭中…";
-    try {
-      const msg = await invoke("disable_proxy");
-      showAlert("已关闭代理", msg);
-      await refreshProxyState();
-    } catch (err) {
-      showAlert("关闭代理失败", String(err));
-    } finally {
-      btnDisableProxy.disabled = false;
-      btnDisableProxy.textContent = origText;
-    }
-  });
 
   if (proxyProfiles.length === 0) {
     proxyWrap.innerHTML = `<p class="empty">未配置代理 profile。在 设置 → 代理 中用默认模板创建 <code>proxy.toml</code>。</p>`;
@@ -1299,326 +1372,6 @@ async function renderPdfViewer(container, modals = {}) {
   }
 }
 
-async function renderModelDownload(container, modals = {}) {
-  const { showAlert } = modals;
-  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
-
-  let modelConfig = {
-    default_save_path: "",
-    huggingface_token: "",
-    use_hf_mirror: false,
-  };
-  try {
-    modelConfig = await invoke("load_model_download_config");
-  } catch (_) {}
-
-  const getSavePath = () => modelConfig.default_save_path || "";
-
-  container.innerHTML = `
-    <header class="page-header page-header-immersive">
-      <h1 class="model-download-title">模型下载</h1>
-      <p class="model-download-desc">从 Hugging Face / 数据集 或 Ollama 注册表下载模型，支持 hf_transfer、xet 加速。保存路径可在设置中配置，此处可覆盖。</p>
-    </header>
-    <div class="net-tabs model-download-tabs" role="tablist" aria-label="下载来源">
-      <button type="button" class="net-tab active" data-tab="hf" role="tab" aria-selected="true">Hugging Face</button>
-      <button type="button" class="net-tab" data-tab="ollama" role="tab" aria-selected="false">Ollama</button>
-    </div>
-    <div id="model-download-panels" class="model-download-panels">
-      <section id="panel-hf" class="model-download-panel net-tab-panel" role="tabpanel" aria-hidden="false">
-        <label class="model-download-label">模型 / 数据集 ID 或链接</label>
-        <input type="text" id="hf-repo-input" class="model-download-input" placeholder="例如：username/repo-name 或 https://huggingface.co/username/repo" />
-        <label class="model-download-label">保存路径（留空使用设置中的默认路径）</label>
-        <div class="model-download-path-row">
-          <input type="text" id="hf-path-input" class="model-download-input model-download-path-input" placeholder="${escapeHtml(getSavePath()) || "选择或输入保存目录"}" value="${escapeHtml(getSavePath())}" />
-          <button type="button" class="btn" id="hf-pick-dir">选择目录</button>
-        </div>
-        <p class="model-download-hint">需认证的模型将使用设置中的 Hugging Face Token。支持断点续传，可暂停后继续。</p>
-        <div id="hf-progress-wrap" class="model-download-progress-wrap" hidden>
-          <div class="model-download-progress-bar-wrap">
-            <div id="hf-progress-bar" class="model-download-progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" style="width: 0%"></div>
-          </div>
-          <p id="hf-progress-text" class="model-download-progress-text">0 / 0</p>
-        </div>
-        <div id="hf-log-wrap" class="model-download-log-wrap" hidden>
-          <pre id="hf-log-content" class="model-download-log-content"></pre>
-        </div>
-        <div class="model-download-actions">
-          <button type="button" class="btn btn-primary" id="hf-download-btn">下载</button>
-          <button type="button" class="btn" id="hf-pause-btn" hidden>暂停</button>
-        </div>
-      </section>
-      <section id="panel-ollama" class="model-download-panel net-tab-panel net-tab-panel-hidden" role="tabpanel" aria-hidden="true">
-        <label class="model-download-label">模型名（可带 tag）</label>
-        <input type="text" id="ollama-model-input" class="model-download-input" placeholder="例如：llama2 或 llama2:13b" />
-        <label class="model-download-label">保存路径（留空使用设置中的默认路径）</label>
-        <div class="model-download-path-row">
-          <input type="text" id="ollama-path-input" class="model-download-input model-download-path-input" placeholder="${escapeHtml(getSavePath()) || "选择或输入保存目录"}" value="${escapeHtml(getSavePath())}" />
-          <button type="button" class="btn" id="ollama-pick-dir">选择目录</button>
-        </div>
-        <p class="model-download-hint">直接从 Ollama 注册表拉取模型包，无需本地安装 Ollama。</p>
-        <button type="button" class="btn btn-primary" id="ollama-download-btn">下载</button>
-      </section>
-    </div>
-    <div id="model-download-log" class="model-download-log" aria-live="polite"></div>
-  `;
-
-  const tabs = container.querySelectorAll(".model-download-tabs .net-tab");
-  const panels = container.querySelectorAll(".model-download-panel");
-  const logEl = container.querySelector("#model-download-log");
-
-  function setLog(msg, isError = false) {
-    if (!logEl) return;
-    logEl.textContent = msg;
-    logEl.className = "model-download-log" + (isError ? " model-download-log-error" : "");
-  }
-
-  tabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const t = tab.dataset.tab;
-      tabs.forEach((tb) => {
-        const isActive = tb.dataset.tab === t;
-        tb.classList.toggle("active", isActive);
-        tb.setAttribute("aria-selected", isActive ? "true" : "false");
-      });
-      panels.forEach((p) => {
-        const id = p.id;
-        const visible = (id === "panel-hf" && t === "hf") || (id === "panel-ollama" && t === "ollama");
-        p.classList.toggle("net-tab-panel-hidden", !visible);
-        p.classList.toggle("active", visible);
-        p.setAttribute("aria-hidden", !visible);
-      });
-    });
-  });
-
-  async function pickDir(currentInputId) {
-    if (!isTauriRuntime()) {
-      showAlert("无法选择目录", "当前不在桌面端环境，请手动输入路径。");
-      return;
-    }
-    try {
-      const dir = await openDialog({ multiple: false, directory: true });
-      if (dir && container.querySelector(`#${currentInputId}`)) {
-        container.querySelector(`#${currentInputId}`).value = dir;
-      }
-    } catch (e) {
-      showAlert("选择目录失败", String(e));
-    }
-  }
-
-  container.querySelector("#hf-pick-dir")?.addEventListener("click", () => pickDir("hf-path-input"));
-  container.querySelector("#ollama-pick-dir")?.addEventListener("click", () => pickDir("ollama-path-input"));
-
-  const PAUSED_MSG = "__PAUSED__";
-  function formatBytes(n) {
-    if (n >= 1e9) return (n / 1e9).toFixed(2) + " GB";
-    if (n >= 1e6) return (n / 1e6).toFixed(2) + " MB";
-    if (n >= 1e3) return (n / 1e3).toFixed(2) + " KB";
-    return n + " B";
-  }
-
-  let unlistenHfProgress = null;
-  async function runHfDownload() {
-    const repoInput = container.querySelector("#hf-repo-input");
-    const pathInput = container.querySelector("#hf-path-input");
-    const repo = (repoInput?.value || "").trim();
-    const localDir = (pathInput?.value || "").trim() || modelConfig.default_save_path || "";
-    if (!repo) {
-      showAlert("请输入模型/数据集 ID 或链接", "例如：username/repo-name");
-      return;
-    }
-    if (!localDir) {
-      showAlert("请选择或输入保存路径", "可在设置中配置默认保存路径，或在此处点击「选择目录」。");
-      return;
-    }
-    const token = modelConfig.huggingface_token || undefined;
-    const progressWrap = container.querySelector("#hf-progress-wrap");
-    const progressBar = container.querySelector("#hf-progress-bar");
-    const progressText = container.querySelector("#hf-progress-text");
-    const logWrap = container.querySelector("#hf-log-wrap");
-    const logContent = container.querySelector("#hf-log-content");
-    const btn = container.querySelector("#hf-download-btn");
-    const pauseBtn = container.querySelector("#hf-pause-btn");
-
-    progressWrap?.removeAttribute("hidden");
-    logWrap?.removeAttribute("hidden");
-    if (logContent) logContent.textContent = "";
-    if (progressBar) {
-      progressBar.style.width = "0%";
-      progressBar.setAttribute("aria-valuenow", 0);
-    }
-    if (progressText) progressText.textContent = "0 / 0";
-    btn.disabled = true;
-    if (pauseBtn) {
-      pauseBtn.hidden = false;
-      pauseBtn.disabled = false;
-    }
-    setLog("正在获取文件列表…");
-
-    if (unlistenHfProgress) {
-      unlistenHfProgress();
-      unlistenHfProgress = null;
-    }
-    unlistenHfProgress = await listen("hf-download-progress", (ev) => {
-      const p = ev.payload || {};
-      const totalSize = p.total_size || 1;
-      const totalDone = p.total_done || 0;
-      const pct = totalSize > 0 ? Math.round((100 * totalDone) / totalSize) : 0;
-      if (progressBar) {
-        progressBar.style.width = pct + "%";
-        progressBar.setAttribute("aria-valuenow", pct);
-      }
-      if (progressText) progressText.textContent = formatBytes(totalDone) + " / " + formatBytes(totalSize) + " (" + pct + "%)";
-      if (logContent && p.log) {
-        logContent.textContent += (logContent.textContent ? "\n" : "") + p.log;
-        logContent.scrollTop = logContent.scrollHeight;
-      }
-    });
-
-    try {
-      const result = await invoke("download_hf_repo", {
-        repoId: repo,
-        localDir,
-        token: token || null,
-        useHfMirror: modelConfig.use_hf_mirror ?? false,
-      });
-      setLog("下载完成：" + result);
-      if (progressBar) {
-        progressBar.style.width = "100%";
-        progressBar.setAttribute("aria-valuenow", 100);
-      }
-    } catch (e) {
-      const msg = String(e);
-      if (msg === PAUSED_MSG) {
-        setLog("已暂停，可点击「继续」从断点续传");
-      } else {
-        setLog(msg, true);
-        showAlert("下载失败", msg);
-      }
-    } finally {
-      btn.disabled = false;
-      if (pauseBtn) pauseBtn.hidden = true;
-      if (unlistenHfProgress) {
-        unlistenHfProgress();
-        unlistenHfProgress = null;
-      }
-    }
-  }
-
-  container.querySelector("#hf-download-btn")?.addEventListener("click", runHfDownload);
-  container.querySelector("#hf-pause-btn")?.addEventListener("click", () => {
-    invoke("request_hf_download_cancel").catch(() => {});
-  });
-
-  container.querySelector("#ollama-download-btn")?.addEventListener("click", async () => {
-    const modelInput = container.querySelector("#ollama-model-input");
-    const pathInput = container.querySelector("#ollama-path-input");
-    const modelRef = (modelInput?.value || "").trim();
-    const localDir = (pathInput?.value || "").trim() || modelConfig.default_save_path || "";
-    if (!modelRef) {
-      showAlert("请输入模型名", "例如：llama2 或 codellama:34b");
-      return;
-    }
-    if (!localDir) {
-      showAlert("请选择或输入保存路径", "可在设置中配置默认保存路径，或在此处点击「选择目录」。");
-      return;
-    }
-    const btn = container.querySelector("#ollama-download-btn");
-    btn.disabled = true;
-    setLog("正在下载…");
-    try {
-      const result = await invoke("download_ollama_model", { modelRef, localDir });
-      setLog("下载完成：" + result);
-    } catch (e) {
-      setLog(String(e), true);
-      showAlert("下载失败", String(e));
-    }
-    btn.disabled = false;
-  });
-}
-
-async function renderModelDownloadSettings(container) {
-  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
-  let cfg = {
-    default_save_path: "",
-    huggingface_token: "",
-    use_hf_mirror: false,
-  };
-  try {
-    cfg = await invoke("load_model_download_config");
-  } catch (_) {}
-
-  container.innerHTML = `
-    <header class="settings-page-head">
-      <h1 class="settings-page-title">模型下载</h1>
-      <p class="settings-hint">配置模型/数据集的默认保存路径与 Hugging Face Token（下载需认证的模型时使用）。可选择使用 hf-mirror.com 镜像源。</p>
-    </header>
-    <div class="net-tabs settings-section-tabs" role="tablist" aria-label="模型下载">
-      <button type="button" class="net-tab active" role="tab" aria-selected="true" data-model-tab="path">保存路径与 Token</button>
-    </div>
-    <div class="net-tab-panel settings-section-panel" role="tabpanel">
-    <div class="settings-form model-download-settings-form">
-      <div class="settings-form-row">
-        <label class="settings-form-label">默认保存路径</label>
-        <div class="settings-form-path-row">
-          <input type="text" id="model-default-path" class="settings-form-input" value="${escapeHtml(cfg.default_save_path)}" placeholder="选择或输入默认保存目录" />
-          <button type="button" class="btn" id="model-pick-dir">选择目录</button>
-        </div>
-      </div>
-      <div class="settings-form-row">
-        <label class="settings-form-label">Hugging Face Token</label>
-        <input type="password" id="model-hf-token" class="settings-form-input" value="${escapeHtml(cfg.huggingface_token)}" placeholder="hf_xxx（可选，私有模型需填）" autocomplete="off" />
-      </div>
-      <div class="settings-form-row settings-form-checks">
-        <label class="model-download-check"><input type="checkbox" id="model-use-hf-mirror" ${cfg.use_hf_mirror ? "checked" : ""} /> 使用 HF 镜像（hf-mirror.com）下载</label>
-      </div>
-      <div class="settings-form-row">
-        <button type="button" class="btn btn-primary" id="model-save-config">保存</button>
-        <span id="model-save-status" class="settings-save-status"></span>
-      </div>
-    </div>
-    </div>
-  `;
-
-  const statusEl = container.querySelector("#model-save-status");
-  container.querySelector("#model-pick-dir")?.addEventListener("click", async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const dir = await openDialog({ multiple: false, directory: true });
-      if (dir && container.querySelector("#model-default-path")) {
-        container.querySelector("#model-default-path").value = dir;
-      }
-    } catch (_) {}
-  });
-
-  container.querySelector("#model-save-config")?.addEventListener("click", async () => {
-    const default_save_path = (container.querySelector("#model-default-path")?.value || "").trim();
-    const huggingface_token = (container.querySelector("#model-hf-token")?.value || "").trim();
-    const use_hf_mirror = container.querySelector("#model-use-hf-mirror")?.checked ?? false;
-    const btn = container.querySelector("#model-save-config");
-    btn.disabled = true;
-    if (statusEl) statusEl.textContent = "";
-    try {
-      await invoke("save_model_download_config", {
-        cfg: {
-          default_save_path,
-          huggingface_token,
-          use_hf_mirror,
-        },
-      });
-      if (statusEl) {
-        statusEl.textContent = "已保存";
-        statusEl.style.color = "var(--color-success)";
-      }
-    } catch (e) {
-      if (statusEl) {
-        statusEl.textContent = String(e);
-        statusEl.style.color = "var(--color-danger)";
-      }
-    }
-    btn.disabled = false;
-  });
-}
-
 function renderSettings(container, options = {}) {
   const { enabledToolIds = new Set(), onChangeEnabledTools } = options;
   const FEATURES = [
@@ -1628,7 +1381,7 @@ function renderSettings(container, options = {}) {
     { id: "proxy", label: "代理", file: "proxy.toml", defaultSampleId: "proxy-full" },
   ];
   const FEATURE_TOGGLE_SECTION_ID = "feature-toggle";
-  const MODEL_DOWNLOAD_SECTION_ID = "model-download";
+  const GENERAL_SECTION_ID = "general";
 
   container.innerHTML = `
     <div class="settings-view">
@@ -1636,22 +1389,21 @@ function renderSettings(container, options = {}) {
         <h2 class="settings-sidebar-title">设置</h2>
         <nav class="settings-nav">
           <div class="settings-nav-group settings-nav-group-expandable">
+            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="general" aria-expanded="true">
+              <span class="settings-nav-group-icon">▼</span>
+              通用
+            </button>
+            <div class="settings-nav-group-children" data-settings-group-children="general">
+              <button type="button" class="settings-nav-btn" data-section="${GENERAL_SECTION_ID}">通用</button>
+            </div>
+          </div>
+          <div class="settings-nav-group settings-nav-group-expandable">
             <button type="button" class="settings-nav-group-title" data-settings-group-toggle="config" aria-expanded="true">
               <span class="settings-nav-group-icon">▼</span>
               配置文件管理
             </button>
             <div class="settings-nav-group-children" data-settings-group-children="config">
               ${FEATURES.map((f) => `<button type="button" class="settings-nav-btn" data-section="${f.id}">${f.label}</button>`).join("")}
-            </div>
-          </div>
-
-          <div class="settings-nav-group settings-nav-group-expandable">
-            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="model" aria-expanded="true">
-              <span class="settings-nav-group-icon">▼</span>
-              模型下载
-            </button>
-            <div class="settings-nav-group-children" data-settings-group-children="model">
-              <button type="button" class="settings-nav-btn" data-section="${MODEL_DOWNLOAD_SECTION_ID}">保存路径与 Token</button>
             </div>
           </div>
 
@@ -1685,12 +1437,12 @@ function renderSettings(container, options = {}) {
 
   function showSection(sectionId) {
     navBtns.forEach((b) => b.classList.toggle("active", b.dataset.section === sectionId));
-    if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
-      renderFeatureToggle(contentEl, enabledToolIds, onChangeEnabledTools);
+    if (sectionId === GENERAL_SECTION_ID) {
+      renderGeneralSettings(contentEl);
       return;
     }
-    if (sectionId === MODEL_DOWNLOAD_SECTION_ID) {
-      renderModelDownloadSettings(contentEl);
+    if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
+      renderFeatureToggle(contentEl, enabledToolIds, onChangeEnabledTools);
       return;
     }
     const feature = FEATURES.find((f) => f.id === sectionId);
@@ -1702,6 +1454,205 @@ function renderSettings(container, options = {}) {
   });
 
   showSection(FEATURES[0].id);
+}
+
+async function renderGeneralSettings(container) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let settings = {
+    close_behavior: "to_tray",
+    autostart_enabled: false,
+    start_minimized: false,
+  };
+  try {
+    const cfg = await invoke("get_general_settings");
+    if (cfg && typeof cfg === "object") {
+      settings = {
+        close_behavior: cfg.close_behavior === "exit" ? "exit" : "to_tray",
+        autostart_enabled: !!cfg.autostart_enabled,
+        start_minimized: !!cfg.start_minimized,
+      };
+    }
+  } catch {
+    // ignore, keep defaults
+  }
+
+  let actualAutostart = null;
+  if (isTauriRuntime()) {
+    try {
+      actualAutostart = await isAutostartEnabled();
+    } catch {
+      actualAutostart = null;
+    }
+  }
+
+  container.innerHTML = `
+    <header class="settings-page-head">
+      <h1 class="settings-page-title">通用</h1>
+      <p class="settings-hint">控制应用在系统中的「存在感」：关闭窗口时的去留，以及开机时是否低调地在后台待命。</p>
+    </header>
+
+    <div class="general-settings-grid">
+      <section class="settings-section general-card">
+        <div class="settings-section-head">
+          <div>
+            <h2 class="settings-section-title">关闭行为</h2>
+            <p class="settings-section-subtitle">决定点右上角关闭时，应用是「躲起来」还是「真正退出」。</p>
+          </div>
+          <span class="settings-badge">${settings.close_behavior === "to_tray" ? "推荐：后台常驻" : "直接退出"}</span>
+        </div>
+        <div class="settings-section-body">
+          <div class="settings-form general-close-options">
+            <button type="button"
+              class="general-close-pill ${settings.close_behavior === "to_tray" ? "active" : ""}"
+              data-close-behavior="to_tray">
+              <span class="general-pill-title">收起到状态栏</span>
+              <span class="general-pill-desc">窗口关闭后保持在托盘常驻，下次打开更快。</span>
+            </button>
+            <button type="button"
+              class="general-close-pill ${settings.close_behavior === "exit" ? "active" : ""}"
+              data-close-behavior="exit">
+              <span class="general-pill-title">直接退出</span>
+              <span class="general-pill-desc">完全退出进程，释放资源，适合偶尔使用。</span>
+            </button>
+          </div>
+          <div class="general-mini-note">你仍然可以随时在托盘菜单中选择「退出」，强制结束应用。</div>
+        </div>
+        <div class="general-close-hidden-inputs" aria-hidden="true">
+          <label class="settings-radio">
+            <input type="radio" name="close-behavior" value="to_tray" ${settings.close_behavior === "to_tray" ? "checked" : ""} />
+            <span>关闭时收起到状态栏</span>
+          </label>
+          <label class="settings-radio">
+            <input type="radio" name="close-behavior" value="exit" ${settings.close_behavior === "exit" ? "checked" : ""} />
+            <span>关闭时直接退出应用</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section general-card">
+        <div class="settings-section-head">
+          <div>
+            <h2 class="settings-section-title">开机自启动</h2>
+            <p class="settings-section-subtitle">在你登录系统时自动拉起 lml-tool，并决定它以何种姿态出现。</p>
+          </div>
+          <span class="settings-badge settings-badge-soft">系统级配置</span>
+        </div>
+        <div class="settings-section-body">
+          <div class="settings-form">
+            <div class="settings-form-row settings-form-row-inline">
+              <label class="settings-switch">
+                <input type="checkbox" id="general-autostart" ${settings.autostart_enabled ? "checked" : ""} />
+                <span class="settings-switch-track" aria-hidden="true"></span>
+                <span class="settings-switch-thumb" aria-hidden="true"></span>
+                <span class="settings-switch-label">开机自启动</span>
+              </label>
+            </div>
+            <div class="settings-form-row settings-form-row-inline general-start-min-row">
+              <label class="settings-checkbox">
+                <input type="checkbox" id="general-start-minimized" ${settings.start_minimized ? "checked" : ""} />
+                <span class="settings-checkbox-box" aria-hidden="true"></span>
+                <span class="settings-checkbox-label">以最小化方式启动（仅托盘常驻，不主动弹出窗口）</span>
+              </label>
+            </div>
+          </div>
+          <p class="general-mini-note">
+            ${
+              actualAutostart == null
+                ? "当前无法检测系统中的自启动注册状态，但可在此切换开关。"
+                : `系统当前自启动状态：${
+                    actualAutostart ? "<strong>已注册</strong>（系统会在登录后自动启动本应用）" : "未注册"
+                  }`
+            }
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <div class="settings-form-row general-save-row">
+      <button type="button" class="btn btn-primary" id="general-save">保存</button>
+      <span id="general-save-status" class="settings-save-status"></span>
+    </div>
+  `;
+
+  const autostartCheckbox = container.querySelector("#general-autostart");
+  const startMinCheckbox = container.querySelector("#general-start-minimized");
+  const saveBtn = container.querySelector("#general-save");
+  const statusEl = container.querySelector("#general-save-status");
+
+  function updateStartMinEnabled() {
+    const enabled = autostartCheckbox.checked;
+    startMinCheckbox.disabled = !enabled;
+    if (!enabled) startMinCheckbox.checked = false;
+  }
+
+  updateStartMinEnabled();
+  autostartCheckbox.addEventListener("change", updateStartMinEnabled);
+
+  // pill 组映射到隐藏的 radio（用于保持原有保存逻辑）
+  const closePills = Array.from(container.querySelectorAll(".general-close-pill"));
+  closePills.forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const value = pill.dataset.closeBehavior;
+      closePills.forEach((p) => p.classList.toggle("active", p === pill));
+      const radios = Array.from(container.querySelectorAll('input[name="close-behavior"]'));
+      radios.forEach((r) => {
+        r.checked = r.value === value;
+      });
+    });
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    const radios = Array.from(container.querySelectorAll('input[name="close-behavior"]'));
+    const selected = radios.find((r) => r.checked);
+    const close_behavior = selected ? selected.value : "to_tray";
+    const autostart_enabled = !!autostartCheckbox.checked;
+    const start_minimized = !!startMinCheckbox.checked;
+
+    saveBtn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = "";
+      statusEl.style.color = "";
+    }
+
+    try {
+      await invoke("update_general_settings", {
+        cfg: {
+          close_behavior,
+          autostart_enabled,
+          start_minimized,
+        },
+      });
+
+      if (isTauriRuntime()) {
+        try {
+          if (autostart_enabled) {
+            await enableAutostart();
+          } else {
+            await disableAutostart();
+          }
+        } catch (e) {
+          if (statusEl) {
+            statusEl.textContent = `已保存配置，但更新系统自启动状态失败：${String(e)}`;
+            statusEl.style.color = "var(--color-danger)";
+          }
+          saveBtn.disabled = false;
+          return;
+        }
+      }
+
+      if (statusEl) {
+        statusEl.textContent = "已保存";
+        statusEl.style.color = "var(--color-success)";
+      }
+    } catch (e) {
+      if (statusEl) {
+        statusEl.textContent = String(e);
+        statusEl.style.color = "var(--color-danger)";
+      }
+    }
+
+    saveBtn.disabled = false;
+  });
 }
 
 function renderFeatureToggle(container, enabledToolIds, onChangeEnabledTools) {

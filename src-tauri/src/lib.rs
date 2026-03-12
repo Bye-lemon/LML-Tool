@@ -6,7 +6,7 @@ use aws_sdk_ec2::Client as Ec2Client;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use tauri::Emitter;
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -29,9 +29,6 @@ fn ec2_op_error_msg(e: impl ProvideErrorMetadata + std::fmt::Display) -> String 
 }
 
 mod config;
-mod hf_hub;
-mod models;
-mod ollama;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AwsCredsDto {
@@ -88,8 +85,43 @@ fn proxy_config_path() -> PathBuf {
     config_dir().join("proxy.toml")
 }
 
-fn models_config_path() -> PathBuf {
-    config_dir().join("models.toml")
+fn general_config_path() -> PathBuf {
+    config_dir().join("general.toml")
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct GeneralSettings {
+    pub close_behavior: String,    // "to_tray" | "exit"
+    pub autostart_enabled: bool,
+    pub start_minimized: bool,
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            close_behavior: "to_tray".to_string(),
+            autostart_enabled: false,
+            start_minimized: false,
+        }
+    }
+}
+
+fn load_general_settings() -> GeneralSettings {
+    let path = general_config_path();
+    let s = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(_) => return GeneralSettings::default(),
+    };
+    toml::from_str(&s).unwrap_or_else(|_| GeneralSettings::default())
+}
+
+fn save_general_settings(cfg: &GeneralSettings) -> Result<(), String> {
+    let path = general_config_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let s = toml::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    std::fs::write(&path, s).map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -665,6 +697,30 @@ fn read_file_as_base64(path: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
+#[tauri::command]
+fn get_general_settings() -> Result<GeneralSettings, String> {
+    Ok(load_general_settings())
+}
+
+#[tauri::command]
+fn update_general_settings(cfg: GeneralSettings) -> Result<(), String> {
+    save_general_settings(&cfg)
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        win.show().map_err(|e| e.to_string())?;
+        win.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// 打开系统文件选择对话框（PDF），返回用户选择的路径；用于前端 dialog 失效时兜底
 #[tauri::command]
 async fn pick_pdf_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
@@ -679,134 +735,15 @@ async fn pick_pdf_file(app: tauri::AppHandle) -> Result<Option<String>, String> 
     rx.await.map_err(|_| "对话框返回失败".to_string())
 }
 
-// ---------- 模型下载 ----------
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ModelDownloadConfigDto {
-    pub default_save_path: String,
-    pub huggingface_token: String,
-    pub use_hf_mirror: bool,
-}
-
-#[tauri::command]
-fn load_model_download_config() -> Result<ModelDownloadConfigDto, String> {
-    let cfg = models::load(&models_config_path())?;
-    Ok(ModelDownloadConfigDto {
-        default_save_path: cfg.default_save_path,
-        huggingface_token: cfg.huggingface_token,
-        use_hf_mirror: cfg.use_hf_mirror,
-    })
-}
-
-#[tauri::command]
-fn save_model_download_config(cfg: ModelDownloadConfigDto) -> Result<(), String> {
-    let m = models::ModelDownloadConfig {
-        default_save_path: cfg.default_save_path,
-        huggingface_token: cfg.huggingface_token,
-        use_hf_mirror: cfg.use_hf_mirror,
-    };
-    models::save(&models_config_path(), &m)
-}
-
-/// HF 下载取消状态（暂停请求）
-pub struct HfDownloadState {
-    pub cancel_requested: std::sync::atomic::AtomicBool,
-}
-
-impl Default for HfDownloadState {
-    fn default() -> Self {
-        Self {
-            cancel_requested: std::sync::atomic::AtomicBool::new(false),
-        }
-    }
-}
-
-/// 请求暂停当前 HF 下载（当前文件完成后停止，再次点击「继续」可断点续传）
-#[tauri::command]
-fn request_hf_download_cancel(state: tauri::State<'_, HfDownloadState>) {
-    state.cancel_requested.store(true, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// 从 Hugging Face 下载模型/数据集（纯 Rust，支持断点续传、进度、暂停/继续、镜像）
-#[tauri::command]
-async fn download_hf_repo(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, HfDownloadState>,
-    repo_id: String,
-    local_dir: String,
-    token: Option<String>,
-    use_hf_mirror: bool,
-) -> Result<String, String> {
-    state.cancel_requested.store(false, std::sync::atomic::Ordering::Relaxed);
-
-    let repo_id = repo_id.trim();
-    if repo_id.is_empty() {
-        return Err("repo_id 不能为空".to_string());
-    }
-    let repo_id = normalize_hf_repo_id(repo_id);
-    let (repo_id, repo_type) = hf_hub::parse_repo_id_and_type(&repo_id);
-    let local_dir = std::path::PathBuf::from(local_dir.trim());
-    if local_dir.as_os_str().is_empty() {
-        return Err("保存路径不能为空".to_string());
-    }
-
-    let token = token
-        .filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("HF_TOKEN").ok());
-    let token_ref = token.as_deref();
-
-    let on_progress = |e: hf_hub::ProgressEvent| {
-        let _ = app.emit("hf-download-progress", &e);
-    };
-    let should_cancel = || state.cancel_requested.load(std::sync::atomic::Ordering::Relaxed);
-
-    hf_hub::snapshot_download(
-        &repo_id,
-        "main",
-        &repo_type,
-        &local_dir,
-        token_ref,
-        use_hf_mirror,
-        on_progress,
-        should_cancel,
-    )
-    .await
-}
-
-fn normalize_hf_repo_id(input: &str) -> String {
-    let s = input.trim();
-    if s.starts_with("https://huggingface.co/") {
-        let rest = s.trim_start_matches("https://huggingface.co/").trim_end_matches('/');
-        return rest.to_string();
-    }
-    if s.starts_with("http://huggingface.co/") {
-        let rest = s.trim_start_matches("http://huggingface.co/").trim_end_matches('/');
-        return rest.to_string();
-    }
-    s.to_string()
-}
-
-/// 从 Ollama 注册表拉取模型到指定目录（不依赖本地 Ollama）
-#[tauri::command]
-async fn download_ollama_model(model_ref: String, local_dir: String) -> Result<String, String> {
-    let model_ref = model_ref.trim();
-    if model_ref.is_empty() {
-        return Err("模型名不能为空".to_string());
-    }
-    let local_dir = std::path::PathBuf::from(local_dir.trim());
-    if local_dir.as_os_str().is_empty() {
-        return Err("保存路径不能为空".to_string());
-    }
-    let (repo, tag) = ollama::parse_model_ref_public(model_ref);
-    let dest = local_dir.join(format!("{}@{}", repo.replace('/', "_"), tag));
-    ollama::pull(model_ref, &dest).await
-}
-
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(HfDownloadState::default())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .invoke_handler(tauri::generate_handler![
             get_config_dir,
             load_ec2_config,
@@ -831,12 +768,29 @@ pub fn run() {
             list_config_samples,
             read_config_file,
             write_config_file,
-            load_model_download_config,
-            save_model_download_config,
-            request_hf_download_cancel,
-            download_hf_repo,
-            download_ollama_model,
+            get_general_settings,
+            update_general_settings,
+            quit_app,
+            show_main_window,
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let settings = load_general_settings();
+                if settings.close_behavior == "to_tray" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .setup(|app| {
+            let settings = load_general_settings();
+            if settings.start_minimized {
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.hide();
+                }
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

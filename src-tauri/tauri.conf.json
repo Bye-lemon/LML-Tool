@@ -1,5 +1,5 @@
 {
-  "productName": "lml-tool",
+  "productName": "英平的工具箱",
   "version": "0.1.0",
   "identifier": "com.lml-tool.desktop",
   "build": {
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "lml-tool",
+        "title": "英平的工具箱",
         "width": 900,
         "height": 600,
         "minWidth": 600,
@@ -25,14 +25,17 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": [],
+    "icon": ["icons/icon.ico"],
     "windows": {
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
-      "timestampUrl": ""
+      "timestampUrl": "",
+      "wix": {
+        "language": "zh-CN"
+      }
     },
-    "longDescription": "lml-tool 桌面端：EC2 / 网络 / 导航等工具",
-    "shortDescription": "lml-tool 桌面端",
+    "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",
+    "shortDescription": "英平的工具箱",
     "resources": [],
     "category": "DeveloperTool",
     "copyright": "",
