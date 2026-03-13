@@ -22,6 +22,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 const THEME_KEY = "lml-tool-theme";
 const ENABLED_TOOLS_KEY = "lml-tool-enabled-tools";
 
+/** 标题后附加「?」悬停浮窗说明（规范：所有页统一使用） */
+function titleWithHint(title, hint) {
+  const q = typeof hint === "string" && hint ? hint : "";
+  return `${escapeHtml(title)}<abbr class="hint-trigger" title="${escapeHtml(q)}" aria-label="说明">?</abbr>`;
+}
+
 function loadEnabledTools() {
   try {
     const raw = localStorage.getItem(ENABLED_TOOLS_KEY);
@@ -89,7 +95,8 @@ const MOON_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20
 export function initApp(root) {
   applyTheme(getTheme());
 
-  setupTray().catch(() => {});
+  // 延迟创建托盘，确保后端 invoke 已就绪后再请求 MCP 状态并构建菜单
+  setTimeout(() => setupTray().catch(() => {}), 100);
 
   root.innerHTML = `
     <aside class="sidebar">
@@ -335,36 +342,67 @@ export function initApp(root) {
   switchTool("home");
 }
 
+let trayIconRef = null;
+
+async function buildTrayMenu() {
+  let mcpEnabled = false;
+  try {
+    mcpEnabled = await invoke("get_mcp_enabled");
+  } catch {
+    // ignore
+  }
+  const items = [
+    {
+      id: "open",
+      text: "打开窗口",
+      async action() {
+        try {
+          await invoke("show_main_window");
+        } catch {
+          // ignore
+        }
+      },
+    },
+    {
+      id: "mcp-status",
+      text: `MCP 服务：${mcpEnabled ? "已开" : "已关"}`,
+      action: () => {},
+    },
+    {
+      id: "mcp-toggle",
+      text: "切换 MCP 服务",
+      async action() {
+        try {
+          await invoke("toggle_mcp_server");
+          if (trayIconRef) {
+            const newMenu = await buildTrayMenu();
+            await trayIconRef.setMenu(newMenu);
+          }
+        } catch {
+          // ignore
+        }
+      },
+    },
+    {
+      id: "quit",
+      text: "退出",
+      async action() {
+        try {
+          await invoke("quit_app");
+        } catch {
+          // ignore
+        }
+      },
+    },
+  ];
+  return Menu.new({ items });
+}
+
 async function setupTray() {
   if (!isTauriRuntime()) return;
   try {
-    const menu = await Menu.new({
-      items: [
-        {
-          id: "open",
-          text: "打开窗口",
-          async action() {
-            try {
-              await invoke("show_main_window");
-            } catch {
-              // ignore
-            }
-          },
-        },
-        {
-          id: "quit",
-          text: "退出",
-          async action() {
-            try {
-              await invoke("quit_app");
-            } catch {
-              // ignore
-            }
-          },
-        },
-      ],
-    });
-    await TrayIcon.new({
+    const menu = await buildTrayMenu();
+    trayIconRef = await TrayIcon.new({
       menu,
       menuOnLeftClick: true,
       tooltip: "英平的工具箱",
@@ -1382,6 +1420,8 @@ function renderSettings(container, options = {}) {
   ];
   const FEATURE_TOGGLE_SECTION_ID = "feature-toggle";
   const GENERAL_SECTION_ID = "general";
+  const MCP_SECTION_ID = "mcp";
+  const INTEGRATION_SECTION_ID = "mcp-integration";
 
   container.innerHTML = `
     <div class="settings-view">
@@ -1395,6 +1435,16 @@ function renderSettings(container, options = {}) {
             </button>
             <div class="settings-nav-group-children" data-settings-group-children="general">
               <button type="button" class="settings-nav-btn" data-section="${GENERAL_SECTION_ID}">通用</button>
+            </div>
+          </div>
+          <div class="settings-nav-group settings-nav-group-expandable">
+            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="mcp" aria-expanded="true">
+              <span class="settings-nav-group-icon">▼</span>
+              MCP 服务
+            </button>
+            <div class="settings-nav-group-children" data-settings-group-children="mcp">
+              <button type="button" class="settings-nav-btn" data-section="${MCP_SECTION_ID}">MCP 服务</button>
+              <button type="button" class="settings-nav-btn" data-section="${INTEGRATION_SECTION_ID}">一键集成</button>
             </div>
           </div>
           <div class="settings-nav-group settings-nav-group-expandable">
@@ -1439,6 +1489,14 @@ function renderSettings(container, options = {}) {
     navBtns.forEach((b) => b.classList.toggle("active", b.dataset.section === sectionId));
     if (sectionId === GENERAL_SECTION_ID) {
       renderGeneralSettings(contentEl);
+      return;
+    }
+    if (sectionId === MCP_SECTION_ID) {
+      renderMcpSettings(contentEl);
+      return;
+    }
+    if (sectionId === INTEGRATION_SECTION_ID) {
+      renderIntegrationSettings(contentEl);
       return;
     }
     if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
@@ -1486,89 +1544,51 @@ async function renderGeneralSettings(container) {
   }
 
   container.innerHTML = `
-    <header class="settings-page-head">
+    <header class="general-page-head">
       <h1 class="settings-page-title">通用</h1>
-      <p class="settings-hint">控制应用在系统中的「存在感」：关闭窗口时的去留，以及开机时是否低调地在后台待命。</p>
+      <p class="general-page-hint">关闭行为与自启动，系统级配置。</p>
     </header>
 
-    <div class="general-settings-grid">
-      <section class="settings-section general-card">
-        <div class="settings-section-head">
-          <div>
-            <h2 class="settings-section-title">关闭行为</h2>
-            <p class="settings-section-subtitle">决定点右上角关闭时，应用是「躲起来」还是「真正退出」。</p>
-          </div>
-          <span class="settings-badge">${settings.close_behavior === "to_tray" ? "推荐：后台常驻" : "直接退出"}</span>
-        </div>
-        <div class="settings-section-body">
-          <div class="settings-form general-close-options">
-            <button type="button"
-              class="general-close-pill ${settings.close_behavior === "to_tray" ? "active" : ""}"
-              data-close-behavior="to_tray">
-              <span class="general-pill-title">收起到状态栏</span>
-              <span class="general-pill-desc">窗口关闭后保持在托盘常驻，下次打开更快。</span>
-            </button>
-            <button type="button"
-              class="general-close-pill ${settings.close_behavior === "exit" ? "active" : ""}"
-              data-close-behavior="exit">
-              <span class="general-pill-title">直接退出</span>
-              <span class="general-pill-desc">完全退出进程，释放资源，适合偶尔使用。</span>
-            </button>
-          </div>
-          <div class="general-mini-note">你仍然可以随时在托盘菜单中选择「退出」，强制结束应用。</div>
-        </div>
-        <div class="general-close-hidden-inputs" aria-hidden="true">
-          <label class="settings-radio">
-            <input type="radio" name="close-behavior" value="to_tray" ${settings.close_behavior === "to_tray" ? "checked" : ""} />
-            <span>关闭时收起到状态栏</span>
+    <div class="general-blocks">
+      <section class="general-block" aria-labelledby="general-close-title">
+        <h2 id="general-close-title" class="general-block-title">${titleWithHint("关闭行为", "点关闭按钮时：收起到托盘或直接退出。")}</h2>
+        <div class="general-option-list" role="radiogroup" aria-label="关闭行为">
+          <label class="general-option-row ${settings.close_behavior === "to_tray" ? "is-selected" : ""}">
+            <input type="radio" name="close-behavior" value="to_tray" ${settings.close_behavior === "to_tray" ? "checked" : ""} class="general-option-radio" />
+            <span class="general-option-key">收起到托盘</span>
+            <span class="general-option-desc">窗口关闭后保持在托盘，可再次打开</span>
           </label>
-          <label class="settings-radio">
-            <input type="radio" name="close-behavior" value="exit" ${settings.close_behavior === "exit" ? "checked" : ""} />
-            <span>关闭时直接退出应用</span>
+          <label class="general-option-row ${settings.close_behavior === "exit" ? "is-selected" : ""}">
+            <input type="radio" name="close-behavior" value="exit" ${settings.close_behavior === "exit" ? "checked" : ""} class="general-option-radio" />
+            <span class="general-option-key">直接退出</span>
+            <span class="general-option-desc">完全退出进程</span>
           </label>
         </div>
+        <p class="general-block-note">托盘菜单中仍可随时选择「退出」。</p>
       </section>
 
-      <section class="settings-section general-card">
-        <div class="settings-section-head">
-          <div>
-            <h2 class="settings-section-title">开机自启动</h2>
-            <p class="settings-section-subtitle">在你登录系统时自动拉起 lml-tool，并决定它以何种姿态出现。</p>
-          </div>
-          <span class="settings-badge settings-badge-soft">系统级配置</span>
+      <section class="general-block" aria-labelledby="general-autostart-title">
+        <h2 id="general-autostart-title" class="general-block-title">${titleWithHint("开机自启动", "登录系统时是否自动启动本应用。")}</h2>
+        <div class="general-switch-rows">
+          <label class="general-switch-row">
+            <input type="checkbox" id="general-autostart" ${settings.autostart_enabled ? "checked" : ""} class="general-option-cb" />
+            <span class="settings-switch-track" aria-hidden="true"></span>
+            <span class="settings-switch-thumb" aria-hidden="true"></span>
+            <span class="general-option-key">开机自启动</span>
+          </label>
+          <label class="general-switch-row general-switch-row-sub">
+            <input type="checkbox" id="general-start-minimized" ${settings.start_minimized ? "checked" : ""} class="general-option-cb" />
+            <span class="settings-checkbox-box" aria-hidden="true"></span>
+            <span class="general-option-desc">启动时最小化（仅托盘，不弹窗）</span>
+          </label>
         </div>
-        <div class="settings-section-body">
-          <div class="settings-form">
-            <div class="settings-form-row settings-form-row-inline">
-              <label class="settings-switch">
-                <input type="checkbox" id="general-autostart" ${settings.autostart_enabled ? "checked" : ""} />
-                <span class="settings-switch-track" aria-hidden="true"></span>
-                <span class="settings-switch-thumb" aria-hidden="true"></span>
-                <span class="settings-switch-label">开机自启动</span>
-              </label>
-            </div>
-            <div class="settings-form-row settings-form-row-inline general-start-min-row">
-              <label class="settings-checkbox">
-                <input type="checkbox" id="general-start-minimized" ${settings.start_minimized ? "checked" : ""} />
-                <span class="settings-checkbox-box" aria-hidden="true"></span>
-                <span class="settings-checkbox-label">以最小化方式启动（仅托盘常驻，不主动弹出窗口）</span>
-              </label>
-            </div>
-          </div>
-          <p class="general-mini-note">
-            ${
-              actualAutostart == null
-                ? "当前无法检测系统中的自启动注册状态，但可在此切换开关。"
-                : `系统当前自启动状态：${
-                    actualAutostart ? "<strong>已注册</strong>（系统会在登录后自动启动本应用）" : "未注册"
-                  }`
-            }
-          </p>
-        </div>
+        <p class="general-block-note">
+          ${actualAutostart == null ? "无法检测系统自启动注册状态。" : (actualAutostart ? "当前：已注册" : "当前：未注册")}
+        </p>
       </section>
     </div>
 
-    <div class="settings-form-row general-save-row">
+    <div class="general-save-row">
       <button type="button" class="btn btn-primary" id="general-save">保存</button>
       <span id="general-save-status" class="settings-save-status"></span>
     </div>
@@ -1588,16 +1608,11 @@ async function renderGeneralSettings(container) {
   updateStartMinEnabled();
   autostartCheckbox.addEventListener("change", updateStartMinEnabled);
 
-  // pill 组映射到隐藏的 radio（用于保持原有保存逻辑）
-  const closePills = Array.from(container.querySelectorAll(".general-close-pill"));
-  closePills.forEach((pill) => {
-    pill.addEventListener("click", () => {
-      const value = pill.dataset.closeBehavior;
-      closePills.forEach((p) => p.classList.toggle("active", p === pill));
-      const radios = Array.from(container.querySelectorAll('input[name="close-behavior"]'));
-      radios.forEach((r) => {
-        r.checked = r.value === value;
-      });
+  container.querySelectorAll(".general-option-radio").forEach((radio) => {
+    radio.addEventListener("change", () => {
+      container.querySelectorAll(".general-option-row").forEach((row) => row.classList.remove("is-selected"));
+      const row = radio.closest(".general-option-row");
+      if (row) row.classList.add("is-selected");
     });
   });
 
@@ -1653,6 +1668,352 @@ async function renderGeneralSettings(container) {
 
     saveBtn.disabled = false;
   });
+}
+
+function getDefaultMcpToolIdsFromLegacy(cfg) {
+  const ids = [];
+  if (cfg.mcp_tools_ec2 !== false) {
+    ids.push("ec2_list_tenants", "ec2_list_instances", "ec2_start_instance", "ec2_stop_instance", "ec2_reboot_instance");
+  }
+  if (cfg.mcp_tools_network !== false) {
+    ids.push("network_list_interfaces", "network_list_profiles", "network_apply_profile");
+  }
+  if (cfg.mcp_tools_proxy !== false) {
+    ids.push("proxy_list_profiles", "proxy_apply", "proxy_disable", "proxy_get_state");
+  }
+  return ids.length ? ids : [
+    "ec2_list_tenants", "ec2_list_instances", "ec2_start_instance", "ec2_stop_instance", "ec2_reboot_instance",
+    "network_list_interfaces", "network_list_profiles", "network_apply_profile",
+    "proxy_list_profiles", "proxy_apply", "proxy_disable", "proxy_get_state",
+  ];
+}
+
+async function renderMcpSettings(container) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let settings = {
+    mcp_enabled: false,
+    mcp_port: 12806,
+    mcp_tool_ids: null,
+    mcp_tools_ec2: true,
+    mcp_tools_network: true,
+    mcp_tools_proxy: true,
+    mcp_auth_token: null,
+  };
+  let categories = [];
+  try {
+    const [cfg, cats] = await Promise.all([
+      invoke("get_general_settings"),
+      invoke("get_mcp_tool_categories"),
+    ]);
+    if (cfg && typeof cfg === "object") {
+      settings = {
+        mcp_enabled: !!cfg.mcp_enabled,
+        mcp_port: typeof cfg.mcp_port === "number" ? cfg.mcp_port : 12806,
+        mcp_tool_ids: Array.isArray(cfg.mcp_tool_ids) ? cfg.mcp_tool_ids : null,
+        mcp_tools_ec2: cfg.mcp_tools_ec2 !== false,
+        mcp_tools_network: cfg.mcp_tools_network !== false,
+        mcp_tools_proxy: cfg.mcp_tools_proxy !== false,
+        mcp_auth_token: typeof cfg.mcp_auth_token === "string" && cfg.mcp_auth_token ? cfg.mcp_auth_token : null,
+      };
+    }
+    if (Array.isArray(cats)) categories = cats;
+  } catch {
+    // keep defaults
+  }
+
+  const enabledSet = new Set(
+    settings.mcp_tool_ids?.length
+      ? settings.mcp_tool_ids
+      : getDefaultMcpToolIdsFromLegacy(settings)
+  );
+
+  const tabs = [
+    { id: "base", label: "基础" },
+    ...categories.map((c) => ({ id: c.id, label: c.label })),
+  ];
+  const panelsHtml = [
+    `
+    <div id="mcp-panel-base" class="mcp-panel net-tab-panel" role="tabpanel">
+      <div class="mcp-base-block">
+        <div class="mcp-base-row">
+          <label class="settings-switch mcp-switch">
+            <input type="checkbox" id="mcp-enabled" ${settings.mcp_enabled ? "checked" : ""} />
+            <span class="settings-switch-track" aria-hidden="true"></span>
+            <span class="settings-switch-thumb" aria-hidden="true"></span>
+            <span class="settings-switch-label">启用 MCP 服务</span>
+          </label>
+        </div>
+        <div class="mcp-base-row mcp-port-row">
+          <div class="mcp-port-wrap">
+            <span class="mcp-port-label" id="mcp-port-label">端口</span>
+            <span class="mcp-port-input-wrap">
+              <input type="number" id="mcp-port" min="1" max="65535" value="${settings.mcp_port}" class="mcp-port-input" aria-labelledby="mcp-port-label" />
+              <span class="mcp-port-suffix" aria-hidden="true">1–65535</span>
+            </span>
+          </div>
+        </div>
+        <div class="mcp-base-row mcp-auth-row">
+          <label class="settings-switch mcp-switch">
+            <input type="checkbox" id="mcp-auth-enabled" ${settings.mcp_auth_token ? "checked" : ""} />
+            <span class="settings-switch-track" aria-hidden="true"></span>
+            <span class="settings-switch-thumb" aria-hidden="true"></span>
+            <span class="settings-switch-label">MCP 鉴权（Token）</span>
+          </label>
+        </div>
+        <div id="mcp-auth-block" class="mcp-auth-block ${settings.mcp_auth_token ? "" : "hidden"}">
+          <div class="mcp-auth-token-row">
+            <span class="mcp-auth-label">Token</span>
+            <code id="mcp-auth-token-display" class="mcp-auth-token-display" title="${settings.mcp_auth_token ? "点击复制" : ""}">${settings.mcp_auth_token ? "••••••••" + settings.mcp_auth_token.slice(-4) : "未设置"}</code>
+            <button type="button" class="btn btn-outline btn-sm" id="mcp-auth-generate">生成新 Token</button>
+            <button type="button" class="btn btn-outline btn-sm" id="mcp-auth-copy">复制</button>
+          </div>
+          <p class="mcp-auth-hint">启用后，客户端需在请求头 <code>Authorization: Bearer &lt;token&gt;</code> 或 <code>X-MCP-Auth</code> 中携带 Token；一键集成时会写入各客户端配置。</p>
+        </div>
+      </div>
+      <p class="mcp-hint">保存后立即生效。鉴权开启时，请在一键集成中重新「集成」以写入 Token。</p>
+    </div>
+    `,
+    ...categories.map(
+      (cat) => `
+    <div id="mcp-panel-${escapeHtml(cat.id)}" class="mcp-panel net-tab-panel net-tab-panel-hidden" role="tabpanel">
+      <div class="mcp-tool-actions">
+        <button type="button" class="btn btn-link mcp-tool-action" data-mcp-category="${escapeHtml(cat.id)}" data-action="all">全选</button>
+        <button type="button" class="btn btn-link mcp-tool-action" data-mcp-category="${escapeHtml(cat.id)}" data-action="none">取消</button>
+      </div>
+      <ul class="mcp-tool-list" aria-label="${escapeHtml(cat.label)} 工具">
+        ${cat.tools
+          .map(
+            (t) => `
+        <li class="mcp-tool-row">
+          <label class="mcp-tool-label">
+            <input type="checkbox" class="mcp-tool-cb" data-tool-id="${escapeHtml(t.id)}" ${enabledSet.has(t.id) ? "checked" : ""} />
+            <span class="mcp-tool-id">${escapeHtml(t.id)}</span>
+            <span class="mcp-tool-name">${escapeHtml(t.name)}</span>
+            <span class="mcp-tool-desc">${escapeHtml(t.description)}</span>
+          </label>
+        </li>`
+          )
+          .join("")}
+      </ul>
+    </div>
+    `
+    ),
+  ].join("");
+
+  container.innerHTML = `
+    <header class="mcp-page-head">
+      <h1 class="settings-page-title">MCP 服务</h1>
+      <p class="mcp-page-hint">对外提供 Model Context Protocol，供 Cursor、Claude 等通过 JSON-RPC 调用本机能力。勾选要暴露的工具。</p>
+    </header>
+
+    <div class="mcp-tabs net-tabs" role="tablist" aria-label="MCP 配置">
+      ${tabs.map((t, i) => `<button type="button" class="net-tab mcp-tab ${i === 0 ? "active" : ""}" role="tab" aria-selected="${i === 0}" data-mcp-tab="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`).join("")}
+    </div>
+
+    <div class="mcp-panels">
+      ${panelsHtml}
+    </div>
+
+    <div class="mcp-footer">
+      <button type="button" class="btn btn-primary" id="mcp-save">保存</button>
+      <span id="mcp-save-status" class="settings-save-status"></span>
+    </div>
+  `;
+
+  const tabBtns = container.querySelectorAll(".mcp-tab");
+  const panels = container.querySelectorAll(".mcp-panel");
+  const saveBtn = container.querySelector("#mcp-save");
+  const statusEl = container.querySelector("#mcp-save-status");
+
+  let currentMcpAuthToken = settings.mcp_auth_token;
+  const authBlock = container.querySelector("#mcp-auth-block");
+  const authEnabledCb = container.querySelector("#mcp-auth-enabled");
+  const tokenDisplay = container.querySelector("#mcp-auth-token-display");
+
+  function updateAuthBlockVisibility() {
+    const on = !!authEnabledCb?.checked;
+    authBlock?.classList.toggle("hidden", !on);
+  }
+  function updateTokenDisplay(masked = true) {
+    if (!tokenDisplay) return;
+    if (currentMcpAuthToken) {
+      tokenDisplay.textContent = masked ? "••••••••" + currentMcpAuthToken.slice(-4) : currentMcpAuthToken;
+      tokenDisplay.title = "点击复制";
+    } else {
+      tokenDisplay.textContent = "未设置";
+      tokenDisplay.title = "";
+    }
+  }
+
+  authEnabledCb?.addEventListener("change", updateAuthBlockVisibility);
+  updateAuthBlockVisibility();
+
+  container.querySelector("#mcp-auth-generate")?.addEventListener("click", async () => {
+    try {
+      const token = await invoke("generate_mcp_auth_token");
+      currentMcpAuthToken = token;
+      updateTokenDisplay(true);
+      if (statusEl) {
+        statusEl.textContent = "已生成新 Token，请复制保存；保存设置后生效。";
+        statusEl.style.color = "var(--color-success)";
+      }
+    } catch (e) {
+      if (statusEl) {
+        statusEl.textContent = String(e);
+        statusEl.style.color = "var(--color-danger)";
+      }
+    }
+  });
+  container.querySelector("#mcp-auth-copy")?.addEventListener("click", async () => {
+    if (!currentMcpAuthToken) return;
+    try {
+      await navigator.clipboard.writeText(currentMcpAuthToken);
+      if (statusEl) {
+        statusEl.textContent = "已复制到剪贴板";
+        statusEl.style.color = "var(--color-success)";
+      }
+    } catch {
+      if (statusEl) statusEl.textContent = "复制失败";
+    }
+  });
+  tokenDisplay?.addEventListener("click", async () => {
+    if (!currentMcpAuthToken) return;
+    try {
+      await navigator.clipboard.writeText(currentMcpAuthToken);
+      if (statusEl) {
+        statusEl.textContent = "已复制到剪贴板";
+        statusEl.style.color = "var(--color-success)";
+      }
+    } catch {}
+  });
+
+  function switchMcpTab(id) {
+    tabBtns.forEach((btn, i) => {
+      const isActive = btn.dataset.mcpTab === id;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-selected", isActive);
+    });
+    panels.forEach((panel) => {
+      const panelId = panel.id.replace("mcp-panel-", "");
+      panel.classList.toggle("net-tab-panel-hidden", panelId !== id);
+    });
+  }
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener("click", () => switchMcpTab(btn.dataset.mcpTab));
+  });
+
+  container.querySelectorAll(".mcp-tool-action").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const categoryId = btn.dataset.mcpCategory;
+      const action = btn.dataset.action;
+      const panel = container.querySelector(`#mcp-panel-${categoryId}`);
+      if (!panel) return;
+      const checkboxes = panel.querySelectorAll(".mcp-tool-cb");
+      checkboxes.forEach((cb) => {
+        cb.checked = action === "all";
+      });
+    });
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    const mcpEnabled = !!container.querySelector("#mcp-enabled").checked;
+    const portInput = container.querySelector("#mcp-port");
+    let mcpPort = parseInt(portInput.value, 10);
+    if (Number.isNaN(mcpPort) || mcpPort < 1 || mcpPort > 65535) {
+      mcpPort = 12806;
+    }
+    const checked = container.querySelectorAll(".mcp-tool-cb:checked");
+    const mcpToolIds = Array.from(checked).map((cb) => cb.dataset.toolId);
+    const mcpAuthEnabled = !!authEnabledCb?.checked;
+
+    saveBtn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = "正在保存并应用…";
+      statusEl.style.color = "var(--text-secondary)";
+    }
+    try {
+      const current = await invoke("get_general_settings");
+      const cfg = {
+        ...current,
+        mcp_enabled: mcpEnabled,
+        mcp_port: mcpPort,
+        mcp_tool_ids: mcpToolIds,
+        mcp_auth_token: mcpAuthEnabled ? (currentMcpAuthToken || current?.mcp_auth_token || null) : null,
+      };
+      await invoke("save_mcp_settings_and_restart", { cfg });
+      if (statusEl) {
+        statusEl.textContent = "已保存，MCP 已应用";
+        statusEl.style.color = "var(--color-success)";
+      }
+    } catch (e) {
+      if (statusEl) {
+        statusEl.textContent = String(e);
+        statusEl.style.color = "var(--color-danger)";
+      }
+    }
+    saveBtn.disabled = false;
+  });
+}
+
+async function loadIntegrationList(containerEl) {
+  const listEl = containerEl?.querySelector("#mcp-integration-list");
+  if (!listEl) return;
+  try {
+    const targets = await invoke("get_integration_targets");
+    if (!targets || targets.length === 0) {
+      listEl.innerHTML = "<p class=\"empty\">当前平台暂无预设智能体配置路径。</p>";
+      return;
+    }
+    listEl.innerHTML = targets
+      .map(
+        (t) => `
+    <div class="mcp-integration-row">
+      <div class="mcp-integration-info">
+        <strong>${escapeHtml(t.name)}</strong>
+        <span class="mcp-integration-path">${escapeHtml(t.config_path)}</span>
+        <span class="mcp-integration-status ${t.integrated ? "is-integrated" : ""}">${t.integrated ? "已集成" : "未集成"}</span>
+      </div>
+      <div class="mcp-integration-actions">
+        ${t.integrated ? `<button type="button" class="btn btn-outline btn-sm mcp-integration-btn" data-agent-id="${escapeHtml(t.id)}" data-action="remove">注销</button>` : `<button type="button" class="btn btn-primary btn-sm mcp-integration-btn" data-agent-id="${escapeHtml(t.id)}" data-action="apply">集成</button>`}
+      </div>
+    </div>`
+      )
+      .join("");
+    listEl.querySelectorAll(".mcp-integration-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const agentId = btn.dataset.agentId;
+        const action = btn.dataset.action;
+        btn.disabled = true;
+        try {
+          if (action === "apply") await invoke("integration_apply", { agentId });
+          else await invoke("integration_remove", { agentId });
+          await loadIntegrationList(containerEl);
+        } catch (e) {
+          const statusEl = containerEl?.querySelector("#mcp-save-status") ?? containerEl?.querySelector("#mcp-integration-status");
+          if (statusEl) {
+            statusEl.textContent = String(e);
+            statusEl.style.color = "var(--color-danger)";
+          }
+        }
+        btn.disabled = false;
+      });
+    });
+  } catch (e) {
+    listEl.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+  }
+}
+
+function renderIntegrationSettings(container) {
+  container.innerHTML = `
+    <header class="settings-page-head">
+      <h1 class="settings-page-title">一键集成</h1>
+      <p class="mcp-integration-hint">将本 MCP 服务写入各智能体的配置文件，或从配置中注销。仅修改对应文件中的 lml-tool 条目，不影响其他配置。</p>
+    </header>
+    <div id="mcp-integration-list" class="mcp-integration-list"><span class="loading">加载中…</span></div>
+    <p id="mcp-integration-status" class="settings-save-status" aria-live="polite"></p>
+  `;
+  loadIntegrationList(container);
 }
 
 function renderFeatureToggle(container, enabledToolIds, onChangeEnabledTools) {

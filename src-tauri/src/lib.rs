@@ -5,7 +5,7 @@ use aws_sdk_ec2::error::ProvideErrorMetadata;
 use aws_sdk_ec2::Client as Ec2Client;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -63,13 +63,13 @@ pub struct InstanceRow {
     pub ip: String,
 }
 
-fn config_dir() -> PathBuf {
+pub(crate) fn config_dir() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".lml-tool")
 }
 
-fn ec2_config_path() -> PathBuf {
+pub(crate) fn ec2_config_path() -> PathBuf {
     config_dir().join("ec2.toml")
 }
 
@@ -77,11 +77,11 @@ fn nav_config_path() -> PathBuf {
     config_dir().join("nav.toml")
 }
 
-fn network_config_path() -> PathBuf {
+pub(crate) fn network_config_path() -> PathBuf {
     config_dir().join("network.toml")
 }
 
-fn proxy_config_path() -> PathBuf {
+pub(crate) fn proxy_config_path() -> PathBuf {
     config_dir().join("proxy.toml")
 }
 
@@ -89,11 +89,37 @@ fn general_config_path() -> PathBuf {
     config_dir().join("general.toml")
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneralSettings {
     pub close_behavior: String,    // "to_tray" | "exit"
     pub autostart_enabled: bool,
     pub start_minimized: bool,
+    /// MCP 服务是否启用
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    /// MCP 服务监听端口，默认 12806
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+    /// 对外暴露的 MCP 工具 ID 列表；空或未设置时表示全部启用。与旧版兼容：若未设置则用 mcp_tools_ec2/network/proxy 推导
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_tool_ids: Option<Vec<String>>,
+    /// 已废弃，仅用于读取旧配置后推导 mcp_tool_ids
+    #[serde(default = "default_true")]
+    pub mcp_tools_ec2: bool,
+    #[serde(default = "default_true")]
+    pub mcp_tools_network: bool,
+    #[serde(default = "default_true")]
+    pub mcp_tools_proxy: bool,
+    /// MCP 鉴权：非空时要求客户端在请求头或 query 中携带此 token
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_auth_token: Option<String>,
+}
+
+fn default_mcp_port() -> u16 {
+    12806
+}
+fn default_true() -> bool {
+    true
 }
 
 impl Default for GeneralSettings {
@@ -102,8 +128,39 @@ impl Default for GeneralSettings {
             close_behavior: "to_tray".to_string(),
             autostart_enabled: false,
             start_minimized: false,
+            mcp_enabled: false,
+            mcp_port: 12806,
+            mcp_tool_ids: None,
+            mcp_tools_ec2: true,
+            mcp_tools_network: true,
+            mcp_tools_proxy: true,
+            mcp_auth_token: None,
         }
     }
+}
+
+/// 返回当前生效的 MCP 工具 ID 列表（用于 MCP 与前端）；兼容旧配置
+pub fn effective_mcp_tool_ids(settings: &GeneralSettings) -> Vec<String> {
+    if let Some(ref ids) = settings.mcp_tool_ids {
+        if ids.is_empty() {
+            return mcp::ALL_MCP_TOOL_IDS.iter().map(|s| (*s).to_string()).collect();
+        }
+        return ids.clone();
+    }
+    let mut out = Vec::new();
+    if settings.mcp_tools_ec2 {
+        out.extend(mcp::EC2_TOOL_IDS.iter().map(|s| (*s).to_string()));
+    }
+    if settings.mcp_tools_network {
+        out.extend(mcp::NETWORK_TOOL_IDS.iter().map(|s| (*s).to_string()));
+    }
+    if settings.mcp_tools_proxy {
+        out.extend(mcp::PROXY_TOOL_IDS.iter().map(|s| (*s).to_string()));
+    }
+    if out.is_empty() {
+        out = mcp::ALL_MCP_TOOL_IDS.iter().map(|s| (*s).to_string()).collect();
+    }
+    out
 }
 
 fn load_general_settings() -> GeneralSettings {
@@ -379,10 +436,11 @@ struct NavConfigToml {
 }
 
 mod network;
+mod mcp;
 mod proxy;
 
-#[tauri::command]
-async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
+/// 供 MCP 与 Tauri 共用的 EC2 实例列表实现
+pub(crate) async fn list_ec2_instances_impl(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
     let path = ec2_config_path();
     let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
     let tenant = tenants
@@ -416,6 +474,11 @@ async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, Strin
         });
     }
     Ok(rows)
+}
+
+#[tauri::command]
+async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
+    list_ec2_instances_impl(tenant_id).await
 }
 
 async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Option<String> {
@@ -482,8 +545,8 @@ async fn describe_instance_info(client: &Ec2Client, instance_id: &str) -> Option
     None
 }
 
-#[tauri::command]
-async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+/// 供 MCP 与 Tauri 共用的 EC2 开机实现
+pub(crate) async fn start_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
     let path = ec2_config_path();
     let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
     let tenant = tenants
@@ -513,7 +576,12 @@ async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<()
 }
 
 #[tauri::command]
-async fn stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
+async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+    start_ec2_instance_impl(tenant_id, instance_id).await
+}
+
+/// 供 MCP 与 Tauri 共用的 EC2 关机实现
+pub(crate) async fn stop_ec2_instance_impl(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
     let path = ec2_config_path();
     let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
     let tenant = tenants
@@ -544,7 +612,12 @@ async fn stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) 
 }
 
 #[tauri::command]
-async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+async fn stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
+    stop_ec2_instance_impl(tenant_id, instance_id, force).await
+}
+
+/// 供 MCP 与 Tauri 共用的 EC2 重启实现
+pub(crate) async fn reboot_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
     let path = ec2_config_path();
     let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
     let tenant = tenants
@@ -571,6 +644,11 @@ async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(
         .await
         .map_err(ec2_op_error_msg)?;
     Ok(())
+}
+
+#[tauri::command]
+async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+    reboot_ec2_instance_impl(tenant_id, instance_id).await
 }
 
 /// 允许的配置文件名（防止路径穿越）
@@ -712,6 +790,311 @@ fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+/// MCP 服务运行时状态：用于不重启应用即可启停
+pub struct McpState {
+    /// 发送后当前 MCP 服务循环会退出
+    pub shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+}
+
+impl Default for McpState {
+    fn default() -> Self {
+        Self {
+            shutdown_tx: Mutex::new(None),
+        }
+    }
+}
+
+/// 内部：根据当前已写入的通用设置重启 MCP 服务（仅做启停与 spawn，不写盘）
+fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
+    let settings = load_general_settings();
+
+    {
+        let mut guard = state.shutdown_tx.lock().map_err(|e| e.to_string())?;
+        if let Some(tx) = guard.take() {
+            let _ = tx.send(());
+        }
+    }
+
+    if settings.mcp_enabled {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        {
+            let mut guard = state.shutdown_tx.lock().map_err(|e| e.to_string())?;
+            *guard = Some(tx);
+        }
+        let s = settings.clone();
+        tauri::async_runtime::spawn(async move {
+            // 给旧进程一点时间释放端口，减少 bind 失败或“未响应”感
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            if let Err(e) = mcp::run_server(s, rx).await {
+                eprintln!("MCP server error: {}", e);
+            }
+        });
+    }
+
+    Ok(())
+}
+
+/// 根据当前通用设置重启 MCP 服务（启停/端口/工具变更立即生效）；不自动写入任何智能体配置
+#[tauri::command]
+fn restart_mcp_server(state: tauri::State<McpState>) -> Result<(), String> {
+    do_restart_mcp_server(&state)
+}
+
+/// 保存通用设置并重启 MCP（写盘在后台执行，不阻塞 UI）
+#[tauri::command]
+async fn save_mcp_settings_and_restart(
+    state: tauri::State<'_, McpState>,
+    cfg: GeneralSettings,
+) -> Result<(), String> {
+    let cfg = std::sync::Arc::new(cfg);
+    let cfg_clone = std::sync::Arc::clone(&cfg);
+    tauri::async_runtime::spawn_blocking(move || save_general_settings(cfg_clone.as_ref()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    do_restart_mcp_server(&state)
+}
+
+/// 一键集成：支持的智能体及其配置路径（按当前端口写入/移除 lml-tool）
+#[derive(Debug, Serialize)]
+pub struct IntegrationTargetDto {
+    pub id: String,
+    pub name: String,
+    /// 配置文件绝对路径
+    pub config_path: String,
+    /// 当前是否已集成（配置里包含 lml-tool）
+    pub integrated: bool,
+}
+
+fn integration_targets(_port: u16) -> Vec<(String, String, PathBuf)> {
+    let mut out = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        out.push((
+            "cursor".to_string(),
+            "Cursor".to_string(),
+            home.join(".cursor").join("mcp.json"),
+        ));
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(config) = dirs::config_dir() {
+        out.push((
+            "claude_desktop".to_string(),
+            "Claude Desktop".to_string(),
+            config.join("Claude").join("claude_desktop_config.json"),
+        ));
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = dirs::home_dir() {
+        out.push((
+            "claude_desktop".to_string(),
+            "Claude Desktop".to_string(),
+            home.join("Library")
+                .join("Application Support")
+                .join("Claude")
+                .join("claude_desktop_config.json"),
+        ));
+    }
+    out
+}
+
+/// 读取配置文件中是否已包含 lml-tool
+fn integration_check(path: &std::path::Path) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let s = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    let root: serde_json::Value = match serde_json::from_str(&s) {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
+    let servers = root.get("mcpServers").and_then(|v| v.as_object());
+    match servers {
+        Some(m) => m.contains_key("lml-tool"),
+        None => false,
+    }
+}
+
+/// 向指定智能体配置文件追加/更新 lml-tool 条目（保留原有内容）；若提供 auth_token 则写入 headers 供客户端鉴权
+fn integration_apply_to_path(
+    path: &std::path::Path,
+    port: u16,
+    auth_token: Option<&str>,
+) -> Result<(), String> {
+    let url = format!("http://127.0.0.1:{}", port);
+    let mut root: serde_json::Value = if path.exists() {
+        let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        serde_json::from_str(&s).map_err(|e| e.to_string())?
+    } else {
+        serde_json::Value::Object(serde_json::Map::new())
+    };
+    let obj = root.as_object_mut().ok_or("配置不是对象")?;
+    let servers = obj
+        .entry("mcpServers".to_string())
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+    let servers = servers.as_object_mut().ok_or("mcpServers 不是对象")?;
+    let mut entry = serde_json::Map::new();
+    entry.insert("url".to_string(), serde_json::Value::String(url));
+    if let Some(t) = auth_token {
+        if !t.is_empty() {
+            entry.insert(
+                "headers".to_string(),
+                serde_json::json!({ "Authorization": format!("Bearer {}", t) }),
+            );
+        }
+    }
+    servers.insert("lml-tool".to_string(), serde_json::Value::Object(entry));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let body = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    std::fs::write(path, body).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 从指定配置文件仅移除 lml-tool 条目（不改动其他键）
+fn integration_remove_from_path(path: &std::path::Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut root: serde_json::Value = serde_json::from_str(&s).map_err(|e| e.to_string())?;
+    let obj = root.as_object_mut().ok_or("配置不是对象")?;
+    if let Some(servers) = obj.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+        servers.remove("lml-tool");
+    }
+    let body = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    std::fs::write(path, body).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_integration_targets() -> Result<Vec<IntegrationTargetDto>, String> {
+    let settings = load_general_settings();
+    let port = settings.mcp_port;
+    let targets = integration_targets(port);
+    let mut out = Vec::new();
+    for (id, name, path) in targets {
+        let integrated = integration_check(&path);
+        out.push(IntegrationTargetDto {
+            config_path: path.to_string_lossy().to_string(),
+            id,
+            name,
+            integrated,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn integration_apply(agent_id: String) -> Result<(), String> {
+    let settings = load_general_settings();
+    let port = settings.mcp_port;
+    let auth_token = settings.mcp_auth_token.as_deref();
+    let targets = integration_targets(port);
+    let path = targets
+        .into_iter()
+        .find(|(id, _, _)| *id == agent_id)
+        .map(|(_, _, p)| p)
+        .ok_or_else(|| "未知智能体".to_string())?;
+    integration_apply_to_path(&path, port, auth_token)
+}
+
+#[tauri::command]
+fn integration_remove(agent_id: String) -> Result<(), String> {
+    let settings = load_general_settings();
+    let _ = settings;
+    let targets = integration_targets(0);
+    let path = targets
+        .into_iter()
+        .find(|(id, _, _)| *id == agent_id)
+        .map(|(_, _, p)| p)
+        .ok_or_else(|| "未知智能体".to_string())?;
+    integration_remove_from_path(&path)
+}
+
+/// 返回当前 MCP 是否启用（供托盘等显示）
+#[tauri::command]
+fn get_mcp_enabled() -> Result<bool, String> {
+    Ok(load_general_settings().mcp_enabled)
+}
+
+/// 切换 MCP 开关并重启服务（供托盘「切换 MCP」使用）
+#[tauri::command]
+fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> {
+    let mut settings = load_general_settings();
+    settings.mcp_enabled = !settings.mcp_enabled;
+    save_general_settings(&settings).map_err(|e| e.to_string())?;
+    restart_mcp_server(state)?;
+    Ok(settings.mcp_enabled)
+}
+
+/// 生成新的 MCP 鉴权 token 并写入配置，返回新 token（仅此次明文返回，请妥善复制后保存）
+#[tauri::command]
+fn generate_mcp_auth_token() -> Result<String, String> {
+    use base64::Engine;
+    let mut buf = [0u8; 24];
+    getrandom::getrandom(&mut buf).map_err(|e| e.to_string())?;
+    let token = base64::engine::general_purpose::STANDARD.encode(&buf);
+    let mut settings = load_general_settings();
+    settings.mcp_auth_token = Some(token.clone());
+    save_general_settings(&settings).map_err(|e| e.to_string())?;
+    Ok(token)
+}
+
+/// 返回 MCP 工具分类与每个工具的 id/名称/描述，供设置页子 tab 渲染
+#[tauri::command]
+fn get_mcp_tool_categories() -> Vec<McpToolCategory> {
+    vec![
+        McpToolCategory {
+            id: "ec2".to_string(),
+            label: "EC2".to_string(),
+            tools: vec![
+                McpToolItem { id: "ec2_list_tenants".to_string(), name: "列租户".to_string(), description: "列出配置中的租户，用于后续指定 tenant_id".to_string() },
+                McpToolItem { id: "ec2_list_instances".to_string(), name: "列实例".to_string(), description: "列出指定租户下的实例状态、类型、IP".to_string() },
+                McpToolItem { id: "ec2_start_instance".to_string(), name: "开机".to_string(), description: "启动指定 EC2 实例".to_string() },
+                McpToolItem { id: "ec2_stop_instance".to_string(), name: "关机".to_string(), description: "停止实例，可选强制".to_string() },
+                McpToolItem { id: "ec2_reboot_instance".to_string(), name: "重启".to_string(), description: "重启指定 EC2 实例".to_string() },
+            ],
+        },
+        McpToolCategory {
+            id: "network".to_string(),
+            label: "网卡".to_string(),
+            tools: vec![
+                McpToolItem { id: "network_list_interfaces".to_string(), name: "列网卡".to_string(), description: "本机网卡接口名称列表".to_string() },
+                McpToolItem { id: "network_list_profiles".to_string(), name: "列 profile".to_string(), description: "网络配置 profile（network.toml）".to_string() },
+                McpToolItem { id: "network_apply_profile".to_string(), name: "应用 profile".to_string(), description: "应用指定 profile 到指定网卡".to_string() },
+            ],
+        },
+        McpToolCategory {
+            id: "proxy".to_string(),
+            label: "代理".to_string(),
+            tools: vec![
+                McpToolItem { id: "proxy_list_profiles".to_string(), name: "列 profile".to_string(), description: "代理配置 profile（proxy.toml）".to_string() },
+                McpToolItem { id: "proxy_apply".to_string(), name: "应用代理".to_string(), description: "应用指定代理 profile".to_string() },
+                McpToolItem { id: "proxy_disable".to_string(), name: "关闭代理".to_string(), description: "关闭系统代理".to_string() },
+                McpToolItem { id: "proxy_get_state".to_string(), name: "当前状态".to_string(), description: "获取当前系统代理状态".to_string() },
+            ],
+        },
+    ]
+}
+
+#[derive(Debug, Serialize)]
+pub struct McpToolCategory {
+    pub id: String,
+    pub label: String,
+    pub tools: Vec<McpToolItem>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct McpToolItem {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+}
+
 #[tauri::command]
 fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("main") {
@@ -744,6 +1127,7 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .manage(McpState::default())
         .invoke_handler(tauri::generate_handler![
             get_config_dir,
             load_ec2_config,
@@ -770,6 +1154,15 @@ pub fn run() {
             write_config_file,
             get_general_settings,
             update_general_settings,
+            restart_mcp_server,
+            save_mcp_settings_and_restart,
+            get_mcp_tool_categories,
+            get_integration_targets,
+            integration_apply,
+            integration_remove,
+            get_mcp_enabled,
+            toggle_mcp_server,
+            generate_mcp_auth_token,
             quit_app,
             show_main_window,
         ])
@@ -788,6 +1181,20 @@ pub fn run() {
                 if let Some(main) = app.get_webview_window("main") {
                     let _ = main.hide();
                 }
+            }
+            let state = app.state::<McpState>();
+            if settings.mcp_enabled {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                {
+                    let mut guard = state.shutdown_tx.lock().expect("mcp state lock");
+                    *guard = Some(tx);
+                }
+                let s = settings.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = mcp::run_server(s.clone(), rx).await {
+                        eprintln!("MCP server error: {}", e);
+                    }
+                });
             }
             Ok(())
         })
