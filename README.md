@@ -23,6 +23,13 @@ npm run tauri dev
 
 首次会编译 Rust 并启动前端开发服务器；修改前端会热更新，修改 Rust 后需重新运行上述命令。
 
+### 测试
+
+```powershell
+npm test
+cd src-tauri; cargo test --lib
+```
+
 ### 构建安装包（含 Windows 可安装包）
 
 在**项目根目录**执行：

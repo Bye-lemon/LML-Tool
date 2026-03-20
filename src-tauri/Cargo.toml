@@ -12,7 +12,7 @@ crate-type = ["lib", "cdylib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
@@ -24,6 +24,7 @@ dirs = "5"
 base64 = "0.22"
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "net", "io-util", "macros", "time"] }
 getrandom = "0.2"
+httparse = "1"
 # 关闭 default-https-client 以避开 aws-lc-sys（Windows 上 MSVC 编译 C99 易失败），改用 rustls-ring 自建 client
 aws-config = { version = "1.4", default-features = false, features = ["rt-tokio"] }
 aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior-version-latest", "rt-tokio"] }

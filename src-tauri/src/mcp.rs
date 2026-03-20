@@ -1,24 +1,6 @@
 //! MCP (Model Context Protocol) 服务：在指定端口提供 HTTP JSON-RPC，对外暴露 EC2、网卡、代理等工具。
 
-/// 按类别划分的工具 ID，供设置页子 tab 与默认推导使用
-pub const EC2_TOOL_IDS: &[&str] = &[
-    "ec2_list_tenants",
-    "ec2_list_instances",
-    "ec2_start_instance",
-    "ec2_stop_instance",
-    "ec2_reboot_instance",
-];
-pub const NETWORK_TOOL_IDS: &[&str] = &[
-    "network_list_interfaces",
-    "network_list_profiles",
-    "network_apply_profile",
-];
-pub const PROXY_TOOL_IDS: &[&str] = &[
-    "proxy_list_profiles",
-    "proxy_apply",
-    "proxy_disable",
-    "proxy_get_state",
-];
+/// 全部 MCP 工具 ID（单一来源）；分类列表由下方函数切片，避免重复书写字符串
 pub const ALL_MCP_TOOL_IDS: &[&str] = &[
     "ec2_list_tenants",
     "ec2_list_instances",
@@ -34,17 +16,36 @@ pub const ALL_MCP_TOOL_IDS: &[&str] = &[
     "proxy_get_state",
 ];
 
-use crate::{
+#[inline]
+pub fn ec2_tool_ids() -> &'static [&'static str] {
+    &ALL_MCP_TOOL_IDS[0..5]
+}
+
+#[inline]
+pub fn network_tool_ids() -> &'static [&'static str] {
+    &ALL_MCP_TOOL_IDS[5..8]
+}
+
+#[inline]
+pub fn proxy_tool_ids() -> &'static [&'static str] {
+    &ALL_MCP_TOOL_IDS[8..12]
+}
+
+use crate::audit::mcp_audit_log;
+use crate::ec2::{
     list_ec2_instances_impl, reboot_ec2_instance_impl, start_ec2_instance_impl, stop_ec2_instance_impl,
-    ec2_config_path, network_config_path, proxy_config_path, GeneralSettings, InstanceRow,
-    TenantDto, mcp_audit_log,
+    InstanceRow,
 };
+use crate::ec2_model::TenantDto;
+use crate::paths::{ec2_config_path, network_config_path, proxy_config_path};
+use crate::GeneralSettings;
 use crate::config;
 use crate::network;
 use crate::proxy;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
+use httparse::{Request, Status};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -167,7 +168,7 @@ async fn handle_tools_call(
         crate::effective_mcp_tool_ids(settings).into_iter().collect();
     if !enabled.contains(name) {
         return Err(format!("工具未暴露: {}", name));
-    }
+    };
 
     let obj = args.as_object().ok_or("arguments 必须为对象")?;
     let get = |k: &str| obj.get(k).and_then(|v| v.as_str()).map(String::from);
@@ -312,31 +313,32 @@ async fn handle_tools_call(
     result
 }
 
+fn json_rpc_serialize(v: &serde_json::Value) -> String {
+    serde_json::to_string(v).unwrap_or_else(|_| {
+        r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"internal serialization"}}"#
+            .to_string()
+    })
+}
+
 /// 处理单条 JSON-RPC 请求，返回 JSON-RPC 响应 body（无 id 的 notification 不返回）
 async fn handle_jsonrpc(body: &str, settings: &GeneralSettings) -> Option<String> {
     let req: JsonRpcRequest = match serde_json::from_str(body) {
         Ok(r) => r,
         Err(_) => {
-            return Some(
-                serde_json::to_string(&json!({
-                    "jsonrpc": "2.0",
-                    "id": null,
-                    "error": { "code": -32700, "message": "Parse error" }
-                }))
-                .unwrap(),
-            );
+            return Some(json_rpc_serialize(&json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": { "code": -32700, "message": "Parse error" }
+            })));
         }
     };
     let id = req.id.clone();
     if id.is_none() && !req.method.starts_with("notifications/") {
-        return Some(
-            serde_json::to_string(&json!({
-                "jsonrpc": "2.0",
-                "id": null,
-                "error": { "code": -32600, "message": "Invalid request: id required" }
-            }))
-            .unwrap(),
-        );
+        return Some(json_rpc_serialize(&json!({
+            "jsonrpc": "2.0",
+            "id": null,
+            "error": { "code": -32600, "message": "Invalid request: id required" }
+        })));
     }
 
     let result = match req.method.as_str() {
@@ -351,45 +353,39 @@ async fn handle_jsonrpc(body: &str, settings: &GeneralSettings) -> Option<String
                     "version": "0.1.0"
                 }
             });
-            Some(Ok(serde_json::to_string(&res).unwrap()))
+            Some(Ok(json_rpc_serialize(&res)))
         }
         "tools/list" => {
             let tools = tools_to_protocol(settings);
             let res = json!({ "tools": tools });
-            Some(Ok(serde_json::to_string(&res).unwrap()))
+            Some(Ok(json_rpc_serialize(&res)))
         }
         "tools/call" => {
             let params = match req.params.as_ref().and_then(|p| p.as_object()) {
                 Some(o) => o,
                 None => {
-                    return Some(
-                        serde_json::to_string(&json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "error": { "code": -32602, "message": "params 必须为对象" }
-                        }))
-                        .unwrap(),
-                    );
+                    return Some(json_rpc_serialize(&json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": { "code": -32602, "message": "params 必须为对象" }
+                    })));
                 }
             };
             let name = match params.get("name").and_then(|v| v.as_str()) {
                 Some(n) => n.to_string(),
                 None => {
-                    return Some(
-                        serde_json::to_string(&json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "error": { "code": -32602, "message": "params.name 必填" }
-                        }))
-                        .unwrap(),
-                    );
+                    return Some(json_rpc_serialize(&json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": { "code": -32602, "message": "params.name 必填" }
+                    })));
                 }
             };
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             match handle_tools_call(&name, &arguments, settings).await {
                 Ok(text) => {
                     let content = json!([{ "type": "text", "text": text }]);
-                    Some(Ok(serde_json::to_string(&json!({ "content": content })).unwrap()))
+                    Some(Ok(json_rpc_serialize(&json!({ "content": content }))))
                 }
                 Err(e) => Some(Err(e)),
             }
@@ -413,36 +409,52 @@ async fn handle_jsonrpc(body: &str, settings: &GeneralSettings) -> Option<String
     Some(serde_json::to_string(&response).unwrap_or_default())
 }
 
-/// 从 HTTP 请求头与请求行中提取客户端提供的鉴权 token（Bearer / X-MCP-Auth / query token=）
-fn extract_request_token(request_line: &str, headers_block: &str) -> Option<String> {
-    for line in headers_block.lines().skip(1) {
-        let line = line.trim();
-        if line.len() > 14 && line[..14].eq_ignore_ascii_case("Authorization:") {
-            let v = line[14..].trim();
-            if v.len() > 7 && v[..7].eq_ignore_ascii_case("Bearer ") {
-                let t = v[7..].trim();
+/// MCP HTTP 鉴权 token 提取（优先顺序：Authorization: Bearer / X-MCP-Auth / query token=）
+fn extract_request_token(path: &str, headers: &[httparse::Header<'_>]) -> Option<String> {
+    for h in headers {
+        if h.name.eq_ignore_ascii_case("authorization") {
+            if let Ok(v) = std::str::from_utf8(h.value) {
+                let v = v.trim();
+                if v.len() > 7 && v[..7].eq_ignore_ascii_case("Bearer ") {
+                    let t = v[7..].trim();
+                    if !t.is_empty() {
+                        return Some(t.to_string());
+                    }
+                }
+            }
+        } else if h.name.eq_ignore_ascii_case("x-mcp-auth") {
+            if let Ok(v) = std::str::from_utf8(h.value) {
+                let t = v.trim();
                 if !t.is_empty() {
                     return Some(t.to_string());
                 }
             }
         }
-        if line.len() > 11 && line[..11].eq_ignore_ascii_case("X-MCP-Auth:") {
-            let t = line[11..].trim();
-            if !t.is_empty() {
-                return Some(t.to_string());
-            }
-        }
     }
+
     // POST /path?token=xxx HTTP/1.1
-    let path_query = request_line.split_whitespace().nth(1)?;
-    let query = path_query.split('?').nth(1)?;
+    let query = path.split('?').nth(1)?;
     for pair in query.split('&') {
-        let (k, v) = match pair.find('=') {
-            Some(i) => (pair[..i].trim(), pair[i + 1..].trim()),
-            None => continue,
-        };
+        let mut it = pair.splitn(2, '=');
+        let k = it.next().unwrap_or("").trim();
+        let v = it.next().unwrap_or("").trim();
         if k.eq_ignore_ascii_case("token") && !v.is_empty() {
             return Some(v.to_string());
+        }
+    }
+    None
+}
+
+/// MCP HTTP 请求体最大字节数（JSON-RPC 单请求，防止恶意大包占内存）
+const MAX_MCP_BODY_BYTES: usize = 256 * 1024;
+const MAX_MCP_HEADER_BYTES: usize = 16 * 1024;
+
+fn parse_content_length(headers: &[httparse::Header<'_>]) -> Option<usize> {
+    for h in headers {
+        if h.name.eq_ignore_ascii_case("content-length") {
+            if let Ok(v) = std::str::from_utf8(h.value) {
+                return v.trim().parse().ok();
+            }
         }
     }
     None
@@ -453,56 +465,107 @@ async fn serve_connection(
     mut stream: tokio::net::TcpStream,
     settings: Arc<GeneralSettings>,
 ) {
-    let mut buf = [0u8; 8192];
-    let n = match stream.read(&mut buf).await {
-        Ok(0) => return,
-        Ok(n) => n,
-        Err(_) => return,
-    };
-    let head = match std::str::from_utf8(&buf[..n]) {
-        Ok(h) => h,
-        Err(_) => return,
-    };
-    let (headers, rest) = match head.find("\r\n\r\n") {
-        Some(i) => (&head[..i], &head[i + 4..]),
-        None => return,
-    };
-    let request_line = headers.lines().next().unwrap_or("");
-    if !request_line.starts_with("POST ") {
-        let resp = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        let _ = stream.write_all(resp.as_bytes()).await;
-        return;
-    }
-    // 若配置了 MCP 鉴权 token，要求请求必须携带且一致
-    if let Some(ref expected) = settings.mcp_auth_token {
-        if !expected.is_empty() {
-            let provided = extract_request_token(request_line, headers);
-            if provided.as_deref() != Some(expected.as_str()) {
-                // 记录一次鉴权失败，但不泄露完整 token
-                mcp_audit_log(
-                    "auth_failed",
-                    json!({
-                        "has_token": provided.is_some(),
-                        "provided_len": provided.as_ref().map(|s| s.len()).unwrap_or(0),
-                    }),
-                );
-                let resp = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    let mut buf: Vec<u8> = Vec::with_capacity(8192);
+    let mut tmp = [0u8; 4096];
+
+    // 读取并解析到完整 HTTP 头（body 可能已跟在后面，一并处理）
+    let (header_len, declared) = loop {
+        let n = match stream.read(&mut tmp).await {
+            Ok(0) => return,
+            Ok(n) => n,
+            Err(_) => return,
+        };
+        buf.extend_from_slice(&tmp[..n]);
+        if buf.len() > MAX_MCP_HEADER_BYTES {
+            let resp =
+                "HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(resp.as_bytes()).await;
+            return;
+        }
+
+        let mut headers = [httparse::EMPTY_HEADER; 32];
+        let mut req = Request::new(&mut headers);
+
+        match req.parse(&buf) {
+            Ok(Status::Complete(n)) => {
+                let method = req.method.unwrap_or("").to_string();
+                let path = req.path.unwrap_or("/").to_string();
+
+                if method != "POST" {
+                    let resp = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                    return;
+                }
+
+                let declared = parse_content_length(req.headers);
+
+                // 若配置了 MCP 鉴权 token，要求请求必须携带且一致（这里在读取 body 前完成）
+                if let Some(ref expected) = settings.mcp_auth_token {
+                    if !expected.is_empty() {
+                        let provided_token = extract_request_token(&path, req.headers);
+                        if provided_token.as_deref() != Some(expected.as_str()) {
+                            // 记录一次鉴权失败，但不泄露完整 token
+                            mcp_audit_log(
+                                "auth_failed",
+                                json!({
+                                    "has_token": provided_token.is_some(),
+                                    "provided_len": provided_token.as_ref().map(|s| s.len()).unwrap_or(0),
+                                }),
+                            );
+                            let resp = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                            let _ = stream.write_all(resp.as_bytes()).await;
+                            return;
+                        }
+                    }
+                }
+
+                break (n, declared);
+            }
+            Ok(Status::Partial) => continue,
+            Err(_) => {
+                let resp = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                 let _ = stream.write_all(resp.as_bytes()).await;
                 return;
             }
         }
-    }
-    let mut body = rest.as_bytes().to_vec();
-    if body.len() < head.len() - (headers.len() + 4) {
-        let mut extra = vec![0u8; 4096];
-        while let Ok(k) = stream.read(&mut extra).await {
-            if k == 0 {
-                break;
-            }
-            body.extend_from_slice(&extra[..k]);
+    };
+
+    let mut body = if buf.len() > header_len {
+        buf[header_len..].to_vec()
+    } else {
+        vec![]
+    };
+
+    if let Some(len) = declared {
+        if len > MAX_MCP_BODY_BYTES {
+            let resp = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(resp.as_bytes()).await;
+            return;
         }
+
+        while body.len() < len {
+            let k = match stream.read(&mut tmp).await {
+                Ok(0) => break,
+                Ok(k) => k,
+                Err(_) => break,
+            };
+            body.extend_from_slice(&tmp[..k]);
+            if body.len() > MAX_MCP_BODY_BYTES {
+                let resp = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let _ = stream.write_all(resp.as_bytes()).await;
+                return;
+            }
+        }
+
+        if body.len() < len {
+            return;
+        }
+        body.truncate(len);
+    } else if body.len() > MAX_MCP_BODY_BYTES {
+        body.truncate(MAX_MCP_BODY_BYTES);
     }
-    let body_str = match String::from_utf8(body) {
+
+    let body_str = match std::str::from_utf8(&body) {
         Ok(s) => s,
         Err(_) => return,
     };
@@ -510,6 +573,7 @@ async fn serve_connection(
         Some(r) => r,
         None => return,
     };
+
     let status = "HTTP/1.1 200 OK\r\n";
     let ctype = "Content-Type: application/json; charset=utf-8\r\n";
     let clen = format!("Content-Length: {}\r\n", response_body.len());
@@ -519,6 +583,32 @@ async fn serve_connection(
     let _ = stream.write_all(clen.as_bytes()).await;
     let _ = stream.write_all(conn.as_bytes()).await;
     let _ = stream.write_all(response_body.as_bytes()).await;
+}
+
+#[cfg(test)]
+mod tool_id_tests {
+    use super::ALL_MCP_TOOL_IDS;
+
+    #[test]
+    fn category_slices_cover_all_tool_ids() {
+        let n_ec2 = super::ec2_tool_ids().len();
+        let n_net = super::network_tool_ids().len();
+        let n_proxy = super::proxy_tool_ids().len();
+        assert_eq!(n_ec2 + n_net + n_proxy, ALL_MCP_TOOL_IDS.len());
+        let mut i = 0;
+        for id in super::ec2_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+        for id in super::network_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+        for id in super::proxy_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+    }
 }
 
 /// 启动 MCP 服务：绑定端口，循环接受连接；收到 shutdown 信号时退出

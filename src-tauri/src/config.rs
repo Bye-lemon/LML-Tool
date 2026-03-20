@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use crate::{AwsCredsDto, MachineDto, TenantDto};
+use crate::ec2_model::{AwsCredsDto, MachineDto, TenantDto};
 
 #[derive(Debug, Deserialize)]
 struct RawToml {

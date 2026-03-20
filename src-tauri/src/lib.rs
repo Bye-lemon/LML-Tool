@@ -1,149 +1,25 @@
-use aws_credential_types::Credentials;
-use aws_smithy_http_client::{tls, Builder as HttpBuilder};
-use aws_sdk_ec2::config::{Builder as Ec2ConfigBuilder, Region};
-use aws_sdk_ec2::error::ProvideErrorMetadata;
-use aws_sdk_ec2::Client as Ec2Client;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-/// 使用 rustls-ring 的 HTTPS 客户端（避免 Windows 上编译 aws-lc-sys）
-fn ec2_http_client() -> &'static aws_smithy_runtime_api::client::http::SharedHttpClient {
-    static CLIENT: OnceLock<aws_smithy_runtime_api::client::http::SharedHttpClient> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        HttpBuilder::new()
-            .tls_provider(tls::Provider::Rustls(tls::rustls_provider::CryptoMode::Ring))
-            .build_https()
-    })
-}
-
-/// 将 EC2 操作错误转为用户可读字符串（优先使用 AWS 返回的 code + message）
-fn ec2_op_error_msg(e: impl ProvideErrorMetadata + std::fmt::Display) -> String {
-    let meta = e.meta();
-    let code = meta.code().unwrap_or("Error");
-    let msg = meta.message().unwrap_or("未知错误");
-    format!("{}: {}", code, msg)
-}
-
+mod paths;
+mod audit;
+mod ec2_model;
 mod config;
+mod ec2;
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AwsCredsDto {
-    pub alias: String,
-    pub region: String,
-    pub access_key_id: String,
-    pub secret_access_key: String,
-    pub session_token: Option<String>,
-}
+pub use ec2::{InstanceDetail, InstanceRow};
+pub use ec2_model::{AwsCredsDto, MachineDto, TenantDto};
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct MachineDto {
-    pub key: String,
-    pub id: String,
-    pub alias: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct TenantDto {
-    pub tenant_id: String,
-    pub aws: AwsCredsDto,
-    pub machines: Vec<MachineDto>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct InstanceRow {
-    pub id: String,
-    pub alias: String,
-    #[serde(rename = "type")]
-    pub instance_type: String,
-    pub state: String,
-    pub ip: String,
-}
-
-/// EC2 实例详情（用于详情弹窗）
-#[derive(Debug, Serialize)]
-pub struct InstanceDetail {
-    pub id: String,
-    pub alias: String,
-    #[serde(rename = "type")]
-    pub instance_type: String,
-    pub state: String,
-    pub public_ip: String,
-    pub private_ip: String,
-    pub security_groups: Vec<String>,
-    pub availability_zone: String,
-}
-
-pub(crate) fn config_dir() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".lml-tool")
-}
-
-/// 日志目录：~/.lml-tool/logs（与配置目录区分一级子目录）
-fn log_dir() -> PathBuf {
-    config_dir().join("logs")
-}
-
-fn write_log_line(filename: &str, kind: &str, data: serde_json::Value) {
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs_f64();
-    let record = json!({
-        "ts": ts,
-        "kind": kind,
-        "data": data,
-    });
-    let dir = log_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(filename))
-    {
-        if let Ok(line) = serde_json::to_string(&record) {
-            let _ = writeln!(file, "{}", line);
-        }
-    }
-}
-
-/// 一般操作审计日志（例如网络、代理、EC2 等）
-pub(crate) fn audit_log(kind: &str, data: serde_json::Value) {
-    write_log_line("operations.log", kind, data);
-}
-
-/// MCP 单独审计日志（除了一般日志外额外记录）
-pub(crate) fn mcp_audit_log(kind: &str, data: serde_json::Value) {
-    write_log_line("mcp.log", kind, data);
-}
-
-pub(crate) fn ec2_config_path() -> PathBuf {
-    config_dir().join("ec2.toml")
-}
-
-fn nav_config_path() -> PathBuf {
-    config_dir().join("nav.toml")
-}
-
-pub(crate) fn network_config_path() -> PathBuf {
-    config_dir().join("network.toml")
-}
-
-pub(crate) fn proxy_config_path() -> PathBuf {
-    config_dir().join("proxy.toml")
-}
-
-fn general_config_path() -> PathBuf {
-    config_dir().join("general.toml")
-}
+use crate::audit::audit_log;
+use crate::paths::{
+    config_dir, ec2_config_path, general_config_path, nav_config_path, network_config_path,
+    proxy_config_path,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneralSettings {
@@ -205,13 +81,13 @@ pub fn effective_mcp_tool_ids(settings: &GeneralSettings) -> Vec<String> {
     }
     let mut out = Vec::new();
     if settings.mcp_tools_ec2 {
-        out.extend(mcp::EC2_TOOL_IDS.iter().map(|s| (*s).to_string()));
+        out.extend(mcp::ec2_tool_ids().iter().map(|s| (*s).to_string()));
     }
     if settings.mcp_tools_network {
-        out.extend(mcp::NETWORK_TOOL_IDS.iter().map(|s| (*s).to_string()));
+        out.extend(mcp::network_tool_ids().iter().map(|s| (*s).to_string()));
     }
     if settings.mcp_tools_proxy {
-        out.extend(mcp::PROXY_TOOL_IDS.iter().map(|s| (*s).to_string()));
+        out.extend(mcp::proxy_tool_ids().iter().map(|s| (*s).to_string()));
     }
     if out.is_empty() {
         out = mcp::ALL_MCP_TOOL_IDS.iter().map(|s| (*s).to_string()).collect();
@@ -586,46 +462,9 @@ mod network;
 mod mcp;
 mod proxy;
 
-/// 供 MCP 与 Tauri 共用的 EC2 实例列表实现
-pub(crate) async fn list_ec2_instances_impl(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
-    let path = ec2_config_path();
-    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
-    let tenant = tenants
-        .iter()
-        .find(|t| t.tenant_id == tenant_id)
-        .ok_or_else(|| "租户不存在".to_string())?;
-    let creds = Credentials::new(
-        &tenant.aws.access_key_id,
-        &tenant.aws.secret_access_key,
-        tenant.aws.session_token.clone(),
-        None,
-        "lml-tool-ec2",
-    );
-    let region = Region::new(tenant.aws.region.clone());
-    let cfg = Ec2ConfigBuilder::default()
-        .region(region)
-        .credentials_provider(creds)
-        .http_client(ec2_http_client().clone())
-        .build();
-    let client = Ec2Client::from_conf(cfg);
-    let mut rows = Vec::new();
-    for m in &tenant.machines {
-        let state = describe_instance_state(&client, &m.id).await.unwrap_or_else(|| "unknown".to_string());
-        let (itype, ip) = describe_instance_info(&client, &m.id).await.unwrap_or(("-".to_string(), "-".to_string()));
-        rows.push(InstanceRow {
-            id: m.id.clone(),
-            alias: m.alias.clone(),
-            instance_type: itype,
-            state,
-            ip,
-        });
-    }
-    Ok(rows)
-}
-
 #[tauri::command]
 async fn get_ec2_instance_detail(tenant_id: String, instance_id: String) -> Result<InstanceDetail, String> {
-    let res = get_ec2_instance_detail_impl(tenant_id.clone(), instance_id.clone()).await;
+    let res = ec2::get_ec2_instance_detail_impl(tenant_id.clone(), instance_id.clone()).await;
     if res.is_ok() {
         audit_log(
             "get_ec2_instance_detail",
@@ -641,7 +480,7 @@ async fn get_ec2_instance_detail(tenant_id: String, instance_id: String) -> Resu
 
 #[tauri::command]
 async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
-    let res = list_ec2_instances_impl(tenant_id.clone()).await;
+    let res = ec2::list_ec2_instances_impl(tenant_id.clone()).await;
     match &res {
         Ok(rows) => {
             audit_log(
@@ -667,182 +506,9 @@ async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, Strin
     res
 }
 
-async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Option<String> {
-    let out = client
-        .describe_instances()
-        .instance_ids(instance_id)
-        .send()
-        .await
-        .ok()?;
-    for r in out.reservations() {
-        for i in r.instances() {
-            let name = i
-                .state()
-                .and_then(|s| s.name())
-                .map(|n| format!("{n:?}").to_lowercase());
-            return Some(name.unwrap_or_else(|| "unknown".to_string()));
-        }
-    }
-    None
-}
-
-/// 规范化实例类型显示：小写、下划线改点，无点时在尺寸后缀前插入点（如 c32xlarge -> c3.2xlarge）
-fn normalize_instance_type(s: &str) -> String {
-    let s = s.to_lowercase().replace('_', ".");
-    if s.contains('.') {
-        return s;
-    }
-    const SUFFIXES: &[&str] = &[
-        "8xlarge", "4xlarge", "2xlarge", "xlarge", "large", "medium", "small", "micro", "nano",
-        "metal",
-    ];
-    for suffix in SUFFIXES {
-        if let Some(rest) = s.strip_suffix(suffix) {
-            if rest.is_empty() {
-                return s;
-            }
-            return format!("{}.{}", rest, suffix);
-        }
-    }
-    s
-}
-
-async fn describe_instance_info(client: &Ec2Client, instance_id: &str) -> Option<(String, String)> {
-    let out = client
-        .describe_instances()
-        .instance_ids(instance_id)
-        .send()
-        .await
-        .ok()?;
-    for r in out.reservations() {
-        for i in r.instances() {
-            let itype = i
-                .instance_type()
-                .map(|t| normalize_instance_type(&format!("{t:?}")))
-                .unwrap_or_else(|| "-".to_string());
-            let ip = i
-                .public_ip_address()
-                .map(|s| s.to_string())
-                .or_else(|| i.private_ip_address().map(|s| s.to_string()))
-                .unwrap_or_else(|| "-".to_string());
-            return Some((itype, ip));
-        }
-    }
-    None
-}
-
-/// 获取 EC2 实例详情（内部 IP、安全组、可用区等）
-pub(crate) async fn get_ec2_instance_detail_impl(
-    tenant_id: String,
-    instance_id: String,
-) -> Result<InstanceDetail, String> {
-    let path = ec2_config_path();
-    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
-    let tenant = tenants
-        .iter()
-        .find(|t| t.tenant_id == tenant_id)
-        .ok_or_else(|| "租户不存在".to_string())?;
-    let machine = tenant
-        .machines
-        .iter()
-        .find(|m| m.id == instance_id)
-        .ok_or_else(|| "实例不在配置中".to_string())?;
-    let creds = Credentials::new(
-        &tenant.aws.access_key_id,
-        &tenant.aws.secret_access_key,
-        tenant.aws.session_token.clone(),
-        None,
-        "lml-tool-ec2",
-    );
-    let region = Region::new(tenant.aws.region.clone());
-    let cfg = Ec2ConfigBuilder::default()
-        .region(region)
-        .credentials_provider(creds)
-        .http_client(ec2_http_client().clone())
-        .build();
-    let client = Ec2Client::from_conf(cfg);
-    let out = client
-        .describe_instances()
-        .instance_ids(&instance_id)
-        .send()
-        .await
-        .map_err(ec2_op_error_msg)?;
-    for r in out.reservations() {
-        for i in r.instances() {
-            let state = i
-                .state()
-                .and_then(|s| s.name())
-                .map(|n| format!("{n:?}").to_lowercase())
-                .unwrap_or_else(|| "unknown".to_string());
-            let itype = i
-                .instance_type()
-                .map(|t| normalize_instance_type(&format!("{t:?}")))
-                .unwrap_or_else(|| "-".to_string());
-            let public_ip = i
-                .public_ip_address()
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "-".to_string());
-            let private_ip = i
-                .private_ip_address()
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "-".to_string());
-            let security_groups: Vec<String> = i
-                .security_groups()
-                .iter()
-                .filter_map(|g| g.group_name().or_else(|| g.group_id()).map(String::from))
-                .collect();
-            let availability_zone = i
-                .placement()
-                .and_then(|p| p.availability_zone().map(String::from))
-                .unwrap_or_else(|| "-".to_string());
-            return Ok(InstanceDetail {
-                id: instance_id,
-                alias: machine.alias.clone(),
-                instance_type: itype,
-                state,
-                public_ip,
-                private_ip,
-                security_groups,
-                availability_zone,
-            });
-        }
-    }
-    Err("未找到实例".to_string())
-}
-
-/// 供 MCP 与 Tauri 共用的 EC2 开机实现
-pub(crate) async fn start_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
-    let path = ec2_config_path();
-    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
-    let tenant = tenants
-        .iter()
-        .find(|t| t.tenant_id == tenant_id)
-        .ok_or_else(|| "租户不存在".to_string())?;
-    let creds = Credentials::new(
-        &tenant.aws.access_key_id,
-        &tenant.aws.secret_access_key,
-        tenant.aws.session_token.clone(),
-        None,
-        "lml-tool-ec2",
-    );
-    let cfg = Ec2ConfigBuilder::default()
-        .region(Region::new(tenant.aws.region.clone()))
-        .credentials_provider(creds)
-        .http_client(ec2_http_client().clone())
-        .build();
-    let client = Ec2Client::from_conf(cfg);
-    client
-        .start_instances()
-        .instance_ids(&instance_id)
-        .send()
-        .await
-        .map_err(ec2_op_error_msg)?;
-    Ok(())
-}
-
 #[tauri::command]
 async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
-    let res = start_ec2_instance_impl(tenant_id.clone(), instance_id.clone()).await;
+    let res = ec2::start_ec2_instance_impl(tenant_id.clone(), instance_id.clone()).await;
     match &res {
         Ok(()) => {
             audit_log(
@@ -867,42 +533,11 @@ async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<()
         }
     }
     res
-}
-
-/// 供 MCP 与 Tauri 共用的 EC2 关机实现
-pub(crate) async fn stop_ec2_instance_impl(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
-    let path = ec2_config_path();
-    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
-    let tenant = tenants
-        .iter()
-        .find(|t| t.tenant_id == tenant_id)
-        .ok_or_else(|| "租户不存在".to_string())?;
-    let creds = Credentials::new(
-        &tenant.aws.access_key_id,
-        &tenant.aws.secret_access_key,
-        tenant.aws.session_token.clone(),
-        None,
-        "lml-tool-ec2",
-    );
-    let cfg = Ec2ConfigBuilder::default()
-        .region(Region::new(tenant.aws.region.clone()))
-        .credentials_provider(creds)
-        .http_client(ec2_http_client().clone())
-        .build();
-    let client = Ec2Client::from_conf(cfg);
-    client
-        .stop_instances()
-        .instance_ids(&instance_id)
-        .force(force)
-        .send()
-        .await
-        .map_err(ec2_op_error_msg)?;
-    Ok(())
 }
 
 #[tauri::command]
 async fn stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
-    let res = stop_ec2_instance_impl(tenant_id.clone(), instance_id.clone(), force).await;
+    let res = ec2::stop_ec2_instance_impl(tenant_id.clone(), instance_id.clone(), force).await;
     match &res {
         Ok(()) => {
             audit_log(
@@ -931,39 +566,9 @@ async fn stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) 
     res
 }
 
-/// 供 MCP 与 Tauri 共用的 EC2 重启实现
-pub(crate) async fn reboot_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
-    let path = ec2_config_path();
-    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
-    let tenant = tenants
-        .iter()
-        .find(|t| t.tenant_id == tenant_id)
-        .ok_or_else(|| "租户不存在".to_string())?;
-    let creds = Credentials::new(
-        &tenant.aws.access_key_id,
-        &tenant.aws.secret_access_key,
-        tenant.aws.session_token.clone(),
-        None,
-        "lml-tool-ec2",
-    );
-    let cfg = Ec2ConfigBuilder::default()
-        .region(Region::new(tenant.aws.region.clone()))
-        .credentials_provider(creds)
-        .http_client(ec2_http_client().clone())
-        .build();
-    let client = Ec2Client::from_conf(cfg);
-    client
-        .reboot_instances()
-        .instance_ids(&instance_id)
-        .send()
-        .await
-        .map_err(ec2_op_error_msg)?;
-    Ok(())
-}
-
 #[tauri::command]
 async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
-    let res = reboot_ec2_instance_impl(tenant_id.clone(), instance_id.clone()).await;
+    let res = ec2::reboot_ec2_instance_impl(tenant_id.clone(), instance_id.clone()).await;
     match &res {
         Ok(()) => {
             audit_log(
@@ -1062,7 +667,8 @@ fn read_config_file(name: String) -> Result<String, String> {
 #[tauri::command]
 fn write_config_file(name: String, content: String) -> Result<(), String> {
     let path = allowed_config_path(&name)?;
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    let parent = path.parent().ok_or_else(|| "配置文件路径缺少父目录".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let res = std::fs::write(&path, content).map_err(|e| e.to_string());
     match &res {
         Ok(()) => {
@@ -1158,14 +764,66 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     res
 }
 
-/// 读取本地文件为 base64，供前端 PDF 查看器等使用（路径通常来自系统文件选择对话框）
+/// 允许 `read_file_as_base64` 读取的 PDF 规范路径（由 `pick_pdf_file` 或 `sync_pdf_read_allowlist` 设置）
+#[derive(Clone, Default)]
+struct PdfPickAllowlist {
+    canonical_path: Arc<Mutex<Option<PathBuf>>>,
+}
+
+/// 将路径登记为当前可读的 PDF（需为真实 `.pdf` 文件）。用于插件对话框、拖拽等与 `pick_pdf_file` 并列的入口。
 #[tauri::command]
-fn read_file_as_base64(path: String) -> Result<String, String> {
-    let path = PathBuf::from(&path);
-    if !path.is_file() {
+fn sync_pdf_read_allowlist(path: String, allow: tauri::State<'_, PdfPickAllowlist>) -> Result<(), String> {
+    let requested = PathBuf::from(path.trim());
+    let c = requested
+        .canonicalize()
+        .map_err(|_| "路径无效或不可访问".to_string())?;
+    if !c.is_file() {
         return Err("路径不是文件".to_string());
     }
-    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let ext = c
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if ext != "pdf" {
+        return Err("仅支持 .pdf 文件".to_string());
+    }
+    let mut g = allow
+        .canonical_path
+        .lock()
+        .map_err(|_| "内部锁错误".to_string())?;
+    *g = Some(c);
+    Ok(())
+}
+
+/// 读取本地文件为 base64，供 PDF 查看器使用。**仅允许读取已登记且路径一致的 PDF**（见 `sync_pdf_read_allowlist` / `pick_pdf_file`）。
+#[tauri::command]
+fn read_file_as_base64(path: String, allow: tauri::State<'_, PdfPickAllowlist>) -> Result<String, String> {
+    const MAX_BYTES: u64 = 64 * 1024 * 1024;
+    let requested = PathBuf::from(path.trim());
+    let requested_canon = requested
+        .canonicalize()
+        .map_err(|_| "路径无效或不可访问".to_string())?;
+    if !requested_canon.is_file() {
+        return Err("路径不是文件".to_string());
+    }
+    let allowed = allow
+        .canonical_path
+        .lock()
+        .map_err(|_| "内部锁错误".to_string())?;
+    let expect = allowed
+        .as_ref()
+        .ok_or_else(|| "请先在应用内通过「选择 PDF」选定文件后再读取".to_string())?;
+    if *expect != requested_canon {
+        return Err("只能读取最近一次通过本应用选中的 PDF 文件".to_string());
+    }
+    let len = std::fs::metadata(&requested_canon)
+        .map_err(|e| e.to_string())?
+        .len();
+    if len > MAX_BYTES {
+        return Err(format!("文件过大（超过 {} MB）", MAX_BYTES / 1024 / 1024));
+    }
+    let bytes = std::fs::read(&requested_canon).map_err(|e| e.to_string())?;
     use base64::Engine;
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
@@ -1670,15 +1328,26 @@ fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// 打开系统文件选择对话框（PDF），返回用户选择的路径；用于前端 dialog 失效时兜底
+/// 打开系统文件选择对话框（PDF），返回用户选择的路径；用于前端 dialog 失效时兜底。成功选择后会更新可供 `read_file_as_base64` 读取的允许路径。
 #[tauri::command]
-async fn pick_pdf_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+async fn pick_pdf_file(
+    app: tauri::AppHandle,
+    allow: tauri::State<'_, PdfPickAllowlist>,
+) -> Result<Option<String>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
+    let allow_inner = allow.canonical_path.clone();
     app.dialog()
         .file()
         .add_filter("PDF", &["pdf"])
         .pick_file(move |file| {
             let path = file.map(|p| p.to_string());
+            if let Some(ref s) = path {
+                if let Ok(canon) = PathBuf::from(s).canonicalize() {
+                    if let Ok(mut g) = allow_inner.lock() {
+                        *g = Some(canon);
+                    }
+                }
+            }
             let _ = tx.send(path);
         });
     rx.await.map_err(|_| "对话框返回失败".to_string())
@@ -1694,6 +1363,7 @@ pub fn run() {
             None,
         ))
         .manage(McpState::default())
+        .manage(PdfPickAllowlist::default())
         .invoke_handler(tauri::generate_handler![
             get_config_dir,
             load_ec2_config,
@@ -1713,6 +1383,7 @@ pub fn run() {
             reboot_ec2_instance,
             open_url,
             read_file_as_base64,
+            sync_pdf_read_allowlist,
             pick_pdf_file,
             init_config_dir,
             list_config_files,
@@ -1753,7 +1424,10 @@ pub fn run() {
             if settings.mcp_enabled {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 {
-                    let mut guard = state.shutdown_tx.lock().expect("mcp state lock");
+                    let mut guard = match state.shutdown_tx.lock() {
+                        Ok(g) => g,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
                     *guard = Some(tx);
                 }
                 let s = settings.clone();
@@ -1766,5 +1440,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .unwrap_or_else(|e| {
+            eprintln!("error while running tauri application: {}", e);
+        });
 }
