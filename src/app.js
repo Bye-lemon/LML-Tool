@@ -89,6 +89,17 @@ const NAV_ICONS = {
 
 const ICON_SETTINGS = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-1.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h1.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v1.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-1.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
+/** 设置里保存某配置文件后派发，用于刷新依赖该文件的工具页 */
+const LML_CONFIG_CHANGED_EVENT = "lml-config-changed";
+
+/** 设置「配置文件管理」中的 feature.id → 需刷新的侧边栏工具 id（与 toolRegistry 一致） */
+const CONFIG_FEATURE_TO_TOOL_IDS = {
+  ec2: ["ec2"],
+  nav: ["nav"],
+  network: ["net"],
+  proxy: ["net"],
+};
+
 const SUN_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
 const MOON_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
@@ -232,6 +243,10 @@ export function initApp(root) {
     });
   }
 
+  function buildModals() {
+    return { showConfirm, showAlert, showEc2Detail };
+  }
+
   function escapeHtml(s) {
     const div = document.createElement("div");
     div.textContent = s;
@@ -324,6 +339,27 @@ export function initApp(root) {
   }
 
   let currentTool = "home";
+
+  function invalidateToolPanelsForSavedConfig(featureId) {
+    const ids = CONFIG_FEATURE_TO_TOOL_IDS[featureId];
+    if (!ids?.length) return;
+    const modals = buildModals();
+    for (const id of [...new Set(ids)]) {
+      const reg = toolRegistry.get(id);
+      if (!reg) continue;
+      reg.initialized = false;
+      if (currentTool === id) {
+        reg.init(getPanel(id), modals);
+        reg.initialized = true;
+      }
+    }
+  }
+
+  document.addEventListener(LML_CONFIG_CHANGED_EVENT, (e) => {
+    const fid = e.detail?.featureId;
+    if (fid) invalidateToolPanelsForSavedConfig(fid);
+  });
+
   renderNavButtons();
   updateNavActive();
 
@@ -351,7 +387,7 @@ export function initApp(root) {
   function switchTool(id) {
     if (!TOOL_IDS.includes(id)) id = "home";
 
-    const modals = { showConfirm, showAlert, showEc2Detail };
+    const modals = buildModals();
 
     // hide all panels
     panels.forEach((panel) => {
@@ -2410,6 +2446,7 @@ function renderConfigByFeature(container, feature) {
       setRawContent(defaultContent);
       statusEl.textContent = "已用默认模板写入 " + file;
       statusEl.style.color = "var(--color-success)";
+      document.dispatchEvent(new CustomEvent(LML_CONFIG_CHANGED_EVENT, { detail: { featureId: feature.id } }));
     } catch (e) {
       statusEl.textContent = String(e);
       statusEl.style.color = "var(--color-danger)";
@@ -2426,6 +2463,7 @@ function renderConfigByFeature(container, feature) {
       lastLoadedContent = content;
       statusEl.textContent = "已保存";
       statusEl.style.color = "var(--color-success)";
+      document.dispatchEvent(new CustomEvent(LML_CONFIG_CHANGED_EVENT, { detail: { featureId: feature.id } }));
     } catch (e) {
       statusEl.textContent = String(e);
       statusEl.style.color = "var(--color-danger)";
