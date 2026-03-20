@@ -1,6 +1,6 @@
 {
   "productName": "英平的工具箱",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.lml-tool.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
