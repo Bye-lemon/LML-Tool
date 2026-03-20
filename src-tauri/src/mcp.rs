@@ -37,7 +37,7 @@ pub const ALL_MCP_TOOL_IDS: &[&str] = &[
 use crate::{
     list_ec2_instances_impl, reboot_ec2_instance_impl, start_ec2_instance_impl, stop_ec2_instance_impl,
     ec2_config_path, network_config_path, proxy_config_path, GeneralSettings, InstanceRow,
-    TenantDto,
+    TenantDto, mcp_audit_log,
 };
 use crate::config;
 use crate::network;
@@ -172,7 +172,7 @@ async fn handle_tools_call(
     let obj = args.as_object().ok_or("arguments 必须为对象")?;
     let get = |k: &str| obj.get(k).and_then(|v| v.as_str()).map(String::from);
 
-    match name {
+    let result = match name {
         "ec2_list_tenants" => {
             let path = ec2_config_path();
             let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
@@ -281,7 +281,35 @@ async fn handle_tools_call(
             Ok(serde_json::to_string_pretty(&state).unwrap_or_else(|_| "{}".to_string()))
         }
         _ => Err(format!("未知工具: {}", name)),
+    };
+
+    match &result {
+        Ok(text) => {
+            // 为避免日志过大，仅记录内容前 256 个字符
+            let preview: String = text.chars().take(256).collect();
+            mcp_audit_log(
+                "tools_call",
+                json!({
+                    "name": name,
+                    "arguments": args,
+                    "status": "ok",
+                    "result_preview": preview,
+                }),
+            );
+        }
+        Err(err) => {
+            mcp_audit_log(
+                "tools_call",
+                json!({
+                    "name": name,
+                    "arguments": args,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
     }
+    result
 }
 
 /// 处理单条 JSON-RPC 请求，返回 JSON-RPC 响应 body（无 id 的 notification 不返回）
@@ -450,6 +478,14 @@ async fn serve_connection(
         if !expected.is_empty() {
             let provided = extract_request_token(request_line, headers);
             if provided.as_deref() != Some(expected.as_str()) {
+                // 记录一次鉴权失败，但不泄露完整 token
+                mcp_audit_log(
+                    "auth_failed",
+                    json!({
+                        "has_token": provided.is_some(),
+                        "provided_len": provided.as_ref().map(|s| s.len()).unwrap_or(0),
+                    }),
+                );
                 let resp = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                 let _ = stream.write_all(resp.as_bytes()).await;
                 return;

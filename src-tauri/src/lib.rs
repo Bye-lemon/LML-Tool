@@ -4,8 +4,12 @@ use aws_sdk_ec2::config::{Builder as Ec2ConfigBuilder, Region};
 use aws_sdk_ec2::error::ProvideErrorMetadata;
 use aws_sdk_ec2::Client as Ec2Client;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -63,10 +67,62 @@ pub struct InstanceRow {
     pub ip: String,
 }
 
+/// EC2 实例详情（用于详情弹窗）
+#[derive(Debug, Serialize)]
+pub struct InstanceDetail {
+    pub id: String,
+    pub alias: String,
+    #[serde(rename = "type")]
+    pub instance_type: String,
+    pub state: String,
+    pub public_ip: String,
+    pub private_ip: String,
+    pub security_groups: Vec<String>,
+    pub availability_zone: String,
+}
+
 pub(crate) fn config_dir() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".lml-tool")
+}
+
+/// 日志目录：~/.lml-tool/logs（与配置目录区分一级子目录）
+fn log_dir() -> PathBuf {
+    config_dir().join("logs")
+}
+
+fn write_log_line(filename: &str, kind: &str, data: serde_json::Value) {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64();
+    let record = json!({
+        "ts": ts,
+        "kind": kind,
+        "data": data,
+    });
+    let dir = log_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(filename))
+    {
+        if let Ok(line) = serde_json::to_string(&record) {
+            let _ = writeln!(file, "{}", line);
+        }
+    }
+}
+
+/// 一般操作审计日志（例如网络、代理、EC2 等）
+pub(crate) fn audit_log(kind: &str, data: serde_json::Value) {
+    write_log_line("operations.log", kind, data);
+}
+
+/// MCP 单独审计日志（除了一般日志外额外记录）
+pub(crate) fn mcp_audit_log(kind: &str, data: serde_json::Value) {
+    write_log_line("mcp.log", kind, data);
 }
 
 pub(crate) fn ec2_config_path() -> PathBuf {
@@ -178,7 +234,29 @@ fn save_general_settings(cfg: &GeneralSettings) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let s = toml::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    let res = std::fs::write(&path, s).map_err(|e| e.to_string());
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "save_general_settings",
+                json!({
+                    "path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "save_general_settings",
+                json!({
+                    "path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -279,11 +357,36 @@ async fn apply_network_profile(profile_id: String, interface_override: Option<St
         );
     })
     .await;
-    match result {
+    let outcome = match result {
         Ok(Ok(msg)) => Ok(msg),
         Ok(Err(e)) => Err(e),
         Err(je) => Err(je.to_string()),
+    };
+    match &outcome {
+        Ok(msg) => {
+            audit_log(
+                "apply_network_profile",
+                json!({
+                    "profile_id": profile_id,
+                    "interface_override": interface_override,
+                    "status": "ok",
+                    "message": msg,
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "apply_network_profile",
+                json!({
+                    "profile_id": profile_id,
+                    "interface_override": interface_override,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
     }
+    outcome
 }
 
 #[cfg(target_os = "windows")]
@@ -406,12 +509,56 @@ fn load_proxy_config() -> Result<proxy::ProxyConfigDto, String> {
 
 #[tauri::command]
 fn apply_proxy_profile(profile_id: String) -> Result<String, String> {
-    proxy::apply_proxy_profile(&proxy_config_path(), &profile_id)
+    let res = proxy::apply_proxy_profile(&proxy_config_path(), &profile_id);
+    match &res {
+        Ok(msg) => {
+            audit_log(
+                "apply_proxy_profile",
+                json!({
+                    "profile_id": profile_id,
+                    "status": "ok",
+                    "message": msg,
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "apply_proxy_profile",
+                json!({
+                    "profile_id": profile_id,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 #[tauri::command]
 fn disable_proxy() -> Result<String, String> {
-    proxy::disable_proxy()
+    let res = proxy::disable_proxy();
+    match &res {
+        Ok(msg) => {
+            audit_log(
+                "disable_proxy",
+                json!({
+                    "status": "ok",
+                    "message": msg,
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "disable_proxy",
+                json!({
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 #[tauri::command]
@@ -477,8 +624,47 @@ pub(crate) async fn list_ec2_instances_impl(tenant_id: String) -> Result<Vec<Ins
 }
 
 #[tauri::command]
+async fn get_ec2_instance_detail(tenant_id: String, instance_id: String) -> Result<InstanceDetail, String> {
+    let res = get_ec2_instance_detail_impl(tenant_id.clone(), instance_id.clone()).await;
+    if res.is_ok() {
+        audit_log(
+            "get_ec2_instance_detail",
+            json!({
+                "tenant_id": tenant_id,
+                "instance_id": instance_id,
+                "status": "ok",
+            }),
+        );
+    }
+    res
+}
+
+#[tauri::command]
 async fn list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
-    list_ec2_instances_impl(tenant_id).await
+    let res = list_ec2_instances_impl(tenant_id.clone()).await;
+    match &res {
+        Ok(rows) => {
+            audit_log(
+                "list_ec2_instances",
+                json!({
+                    "tenant_id": tenant_id,
+                    "status": "ok",
+                    "instance_count": rows.len(),
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "list_ec2_instances",
+                json!({
+                    "tenant_id": tenant_id,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Option<String> {
@@ -545,6 +731,85 @@ async fn describe_instance_info(client: &Ec2Client, instance_id: &str) -> Option
     None
 }
 
+/// 获取 EC2 实例详情（内部 IP、安全组、可用区等）
+pub(crate) async fn get_ec2_instance_detail_impl(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<InstanceDetail, String> {
+    let path = ec2_config_path();
+    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
+    let tenant = tenants
+        .iter()
+        .find(|t| t.tenant_id == tenant_id)
+        .ok_or_else(|| "租户不存在".to_string())?;
+    let machine = tenant
+        .machines
+        .iter()
+        .find(|m| m.id == instance_id)
+        .ok_or_else(|| "实例不在配置中".to_string())?;
+    let creds = Credentials::new(
+        &tenant.aws.access_key_id,
+        &tenant.aws.secret_access_key,
+        tenant.aws.session_token.clone(),
+        None,
+        "lml-tool-ec2",
+    );
+    let region = Region::new(tenant.aws.region.clone());
+    let cfg = Ec2ConfigBuilder::default()
+        .region(region)
+        .credentials_provider(creds)
+        .http_client(ec2_http_client().clone())
+        .build();
+    let client = Ec2Client::from_conf(cfg);
+    let out = client
+        .describe_instances()
+        .instance_ids(&instance_id)
+        .send()
+        .await
+        .map_err(ec2_op_error_msg)?;
+    for r in out.reservations() {
+        for i in r.instances() {
+            let state = i
+                .state()
+                .and_then(|s| s.name())
+                .map(|n| format!("{n:?}").to_lowercase())
+                .unwrap_or_else(|| "unknown".to_string());
+            let itype = i
+                .instance_type()
+                .map(|t| normalize_instance_type(&format!("{t:?}")))
+                .unwrap_or_else(|| "-".to_string());
+            let public_ip = i
+                .public_ip_address()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "-".to_string());
+            let private_ip = i
+                .private_ip_address()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "-".to_string());
+            let security_groups: Vec<String> = i
+                .security_groups()
+                .iter()
+                .filter_map(|g| g.group_name().or_else(|| g.group_id()).map(String::from))
+                .collect();
+            let availability_zone = i
+                .placement()
+                .and_then(|p| p.availability_zone().map(String::from))
+                .unwrap_or_else(|| "-".to_string());
+            return Ok(InstanceDetail {
+                id: instance_id,
+                alias: machine.alias.clone(),
+                instance_type: itype,
+                state,
+                public_ip,
+                private_ip,
+                security_groups,
+                availability_zone,
+            });
+        }
+    }
+    Err("未找到实例".to_string())
+}
+
 /// 供 MCP 与 Tauri 共用的 EC2 开机实现
 pub(crate) async fn start_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
     let path = ec2_config_path();
@@ -577,7 +842,31 @@ pub(crate) async fn start_ec2_instance_impl(tenant_id: String, instance_id: Stri
 
 #[tauri::command]
 async fn start_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
-    start_ec2_instance_impl(tenant_id, instance_id).await
+    let res = start_ec2_instance_impl(tenant_id.clone(), instance_id.clone()).await;
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "start_ec2_instance",
+                json!({
+                    "tenant_id": tenant_id,
+                    "instance_id": instance_id,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "start_ec2_instance",
+                json!({
+                    "tenant_id": tenant_id,
+                    "instance_id": instance_id,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 /// 供 MCP 与 Tauri 共用的 EC2 关机实现
@@ -613,7 +902,33 @@ pub(crate) async fn stop_ec2_instance_impl(tenant_id: String, instance_id: Strin
 
 #[tauri::command]
 async fn stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
-    stop_ec2_instance_impl(tenant_id, instance_id, force).await
+    let res = stop_ec2_instance_impl(tenant_id.clone(), instance_id.clone(), force).await;
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "stop_ec2_instance",
+                json!({
+                    "tenant_id": tenant_id,
+                    "instance_id": instance_id,
+                    "force": force,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "stop_ec2_instance",
+                json!({
+                    "tenant_id": tenant_id,
+                    "instance_id": instance_id,
+                    "force": force,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 /// 供 MCP 与 Tauri 共用的 EC2 重启实现
@@ -648,7 +963,31 @@ pub(crate) async fn reboot_ec2_instance_impl(tenant_id: String, instance_id: Str
 
 #[tauri::command]
 async fn reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
-    reboot_ec2_instance_impl(tenant_id, instance_id).await
+    let res = reboot_ec2_instance_impl(tenant_id.clone(), instance_id.clone()).await;
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "reboot_ec2_instance",
+                json!({
+                    "tenant_id": tenant_id,
+                    "instance_id": instance_id,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "reboot_ec2_instance",
+                json!({
+                    "tenant_id": tenant_id,
+                    "instance_id": instance_id,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 /// 允许的配置文件名（防止路径穿越）
@@ -675,11 +1014,20 @@ fn init_config_dir() -> Result<String, String> {
             created.push(*name);
         }
     }
-    Ok(if created.is_empty() {
+    let msg = if created.is_empty() {
         "配置目录已存在，未创建新文件".to_string()
     } else {
         format!("已创建: {}", created.join(", "))
-    })
+    };
+    audit_log(
+        "init_config_dir",
+        json!({
+            "dir": dir,
+            "created": created,
+            "message": msg,
+        }),
+    );
+    Ok(msg)
 }
 
 fn default_config_content(name: &str) -> &'static str {
@@ -715,7 +1063,31 @@ fn read_config_file(name: String) -> Result<String, String> {
 fn write_config_file(name: String, content: String) -> Result<(), String> {
     let path = allowed_config_path(&name)?;
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    std::fs::write(&path, content).map_err(|e| e.to_string())
+    let res = std::fs::write(&path, content).map_err(|e| e.to_string());
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "write_config_file",
+                json!({
+                    "name": name,
+                    "path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "write_config_file",
+                json!({
+                    "name": name,
+                    "path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 #[derive(Debug, Serialize)]
@@ -758,9 +1130,32 @@ fn list_config_samples() -> Result<Vec<ConfigSampleDto>, String> {
 
 #[tauri::command]
 fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    app.opener()
+    let res = app
+        .opener()
         .open_url(&url, None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string());
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "open_url",
+                json!({
+                    "url": url,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "open_url",
+                json!({
+                    "url": url,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 /// 读取本地文件为 base64，供前端 PDF 查看器等使用（路径通常来自系统文件选择对话框）
@@ -782,11 +1177,32 @@ fn get_general_settings() -> Result<GeneralSettings, String> {
 
 #[tauri::command]
 fn update_general_settings(cfg: GeneralSettings) -> Result<(), String> {
-    save_general_settings(&cfg)
+    let res = save_general_settings(&cfg);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "update_general_settings",
+                json!({
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "update_general_settings",
+                json!({
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
+    audit_log("quit_app", json!({ "reason": "user_initiated" }));
     app.exit(0);
 }
 
@@ -837,7 +1253,27 @@ fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
 /// 根据当前通用设置重启 MCP 服务（启停/端口/工具变更立即生效）；不自动写入任何智能体配置
 #[tauri::command]
 fn restart_mcp_server(state: tauri::State<McpState>) -> Result<(), String> {
-    do_restart_mcp_server(&state)
+    let res = do_restart_mcp_server(&state);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "restart_mcp_server",
+                json!({
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "restart_mcp_server",
+                json!({
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 /// 保存通用设置并重启 MCP（写盘在后台执行，不阻塞 UI）
@@ -848,11 +1284,41 @@ async fn save_mcp_settings_and_restart(
 ) -> Result<(), String> {
     let cfg = std::sync::Arc::new(cfg);
     let cfg_clone = std::sync::Arc::clone(&cfg);
-    tauri::async_runtime::spawn_blocking(move || save_general_settings(cfg_clone.as_ref()))
+    let save_res = tauri::async_runtime::spawn_blocking(move || save_general_settings(cfg_clone.as_ref()))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
-    do_restart_mcp_server(&state)
+        .map_err(|e| e.to_string());
+    if let Err(err) = &save_res {
+        audit_log(
+            "save_mcp_settings",
+            json!({
+                "status": "error",
+                "error": err,
+            }),
+        );
+        return save_res;
+    }
+    let restart_res = do_restart_mcp_server(&state);
+    match &restart_res {
+        Ok(()) => {
+            audit_log(
+                "save_mcp_settings_and_restart",
+                json!({
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "save_mcp_settings_and_restart",
+                json!({
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    restart_res
 }
 
 /// 一键集成：支持的智能体及其配置路径（按当前端口写入/移除 lml-tool）
@@ -999,7 +1465,31 @@ fn integration_apply(agent_id: String) -> Result<(), String> {
         .find(|(id, _, _)| *id == agent_id)
         .map(|(_, _, p)| p)
         .ok_or_else(|| "未知智能体".to_string())?;
-    integration_apply_to_path(&path, port, auth_token)
+    let res = integration_apply_to_path(&path, port, auth_token);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "integration_apply",
+                json!({
+                    "agent_id": agent_id,
+                    "config_path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "integration_apply",
+                json!({
+                    "agent_id": agent_id,
+                    "config_path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 #[tauri::command]
@@ -1012,7 +1502,31 @@ fn integration_remove(agent_id: String) -> Result<(), String> {
         .find(|(id, _, _)| *id == agent_id)
         .map(|(_, _, p)| p)
         .ok_or_else(|| "未知智能体".to_string())?;
-    integration_remove_from_path(&path)
+    let res = integration_remove_from_path(&path);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "integration_remove",
+                json!({
+                    "agent_id": agent_id,
+                    "config_path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "integration_remove",
+                json!({
+                    "agent_id": agent_id,
+                    "config_path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
 }
 
 /// 返回当前 MCP 是否启用（供托盘等显示）
@@ -1026,9 +1540,41 @@ fn get_mcp_enabled() -> Result<bool, String> {
 fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> {
     let mut settings = load_general_settings();
     settings.mcp_enabled = !settings.mcp_enabled;
-    save_general_settings(&settings).map_err(|e| e.to_string())?;
-    restart_mcp_server(state)?;
-    Ok(settings.mcp_enabled)
+    if let Err(err) = save_general_settings(&settings).map_err(|e| e.to_string()) {
+        audit_log(
+            "toggle_mcp_server",
+            json!({
+                "enabled": settings.mcp_enabled,
+                "status": "error",
+                "error": err,
+            }),
+        );
+        return Err(err);
+    }
+    let enabled = settings.mcp_enabled;
+    let restart_res = restart_mcp_server(state);
+    match &restart_res {
+        Ok(()) => {
+            audit_log(
+                "toggle_mcp_server",
+                json!({
+                    "enabled": enabled,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "toggle_mcp_server",
+                json!({
+                    "enabled": enabled,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    restart_res.map(|_| enabled)
 }
 
 /// 生成新的 MCP 鉴权 token 并写入配置，返回新 token（仅此次明文返回，请妥善复制后保存）
@@ -1040,8 +1586,28 @@ fn generate_mcp_auth_token() -> Result<String, String> {
     let token = base64::engine::general_purpose::STANDARD.encode(&buf);
     let mut settings = load_general_settings();
     settings.mcp_auth_token = Some(token.clone());
-    save_general_settings(&settings).map_err(|e| e.to_string())?;
-    Ok(token)
+    let res = save_general_settings(&settings).map_err(|e| e.to_string());
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "generate_mcp_auth_token",
+                json!({
+                    "status": "ok",
+                }),
+            );
+            Ok(token)
+        }
+        Err(err) => {
+            audit_log(
+                "generate_mcp_auth_token",
+                json!({
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+            Err(err.clone())
+        }
+    }
 }
 
 /// 返回 MCP 工具分类与每个工具的 id/名称/描述，供设置页子 tab 渲染
@@ -1141,6 +1707,7 @@ pub fn run() {
             disable_proxy,
             get_current_proxy_state,
             list_ec2_instances,
+            get_ec2_instance_detail,
             start_ec2_instance,
             stop_ec2_instance,
             reboot_ec2_instance,

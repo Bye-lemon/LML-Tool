@@ -895,6 +895,71 @@ td.alias-cell {
   min-width: 72px;
 }
 
+/* ========== EC2 实例详情弹窗 ========== */
+.modal-dialog--detail {
+  max-width: 480px;
+  min-width: 320px;
+}
+
+.ec2-detail-body {
+  margin: 0 0 var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.ec2-detail-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  font-size: 14px;
+}
+
+.ec2-detail-label {
+  flex-shrink: 0;
+  width: 80px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.ec2-detail-value {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.ec2-detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.ec2-detail-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(13, 148, 136, 0.2);
+}
+
+[data-theme="dark"] .ec2-detail-tag {
+  border-color: rgba(45, 212, 191, 0.25);
+}
+
+.ec2-detail-empty {
+  color: var(--text-tertiary);
+}
+
+/* 详情按钮：触控目标 ≥44px（ui-design 规范） */
+.btn-detail {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 /* ========== 网页导航：卡片网格 ========== */
 .nav-hint {
   color: var(--text-secondary);

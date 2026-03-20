@@ -191,6 +191,47 @@ export function initApp(root) {
     });
   }
 
+  function showEc2Detail(detail) {
+    return new Promise((resolve) => {
+      const sgTags = (detail.security_groups || []).length
+        ? (detail.security_groups || []).map((s) => `<span class="ec2-detail-tag">${escapeHtml(s)}</span>`).join("")
+        : '<span class="ec2-detail-empty">-</span>';
+      modalContainer.innerHTML = `
+        <div class="modal-overlay" data-modal="ec2-detail">
+          <div class="modal-dialog modal-dialog--detail" role="dialog" aria-modal="true" aria-labelledby="ec2-detail-title">
+            <h3 id="ec2-detail-title" class="modal-title">${escapeHtml(detail.alias)} — ${escapeHtml(detail.id)}</h3>
+            <div class="ec2-detail-body">
+              <div class="ec2-detail-row"><span class="ec2-detail-label">状态</span><span class="status-${detail.state}">${escapeHtml(detail.state)}</span></div>
+              <div class="ec2-detail-row"><span class="ec2-detail-label">内部 IP</span><span class="ec2-detail-value tabular-nums">${escapeHtml(detail.private_ip)}</span></div>
+              <div class="ec2-detail-row"><span class="ec2-detail-label">公网 IP</span><span class="ec2-detail-value tabular-nums">${escapeHtml(detail.public_ip)}</span></div>
+              <div class="ec2-detail-row"><span class="ec2-detail-label">实例类型</span><span>${escapeHtml(detail.type)}</span></div>
+              <div class="ec2-detail-row"><span class="ec2-detail-label">可用区</span><span>${escapeHtml(detail.availability_zone)}</span></div>
+              <div class="ec2-detail-row"><span class="ec2-detail-label">安全组</span><div class="ec2-detail-tags">${sgTags}</div></div>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-primary modal-close">关闭</button>
+            </div>
+          </div>
+        </div>
+      `;
+      modalContainer.removeAttribute("aria-hidden");
+      const overlay = modalContainer.querySelector(".modal-overlay");
+      const closeBtn = overlay.querySelector(".modal-close");
+      const close = () => {
+        modalContainer.innerHTML = "";
+        modalContainer.setAttribute("aria-hidden", "true");
+        resolve();
+      };
+      closeBtn.addEventListener("click", close);
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+      const key = (e) => {
+        if (e.key === "Escape") { close(); document.removeEventListener("keydown", key); }
+      };
+      document.addEventListener("keydown", key);
+      closeBtn.focus();
+    });
+  }
+
   function escapeHtml(s) {
     const div = document.createElement("div");
     div.textContent = s;
@@ -310,7 +351,7 @@ export function initApp(root) {
   function switchTool(id) {
     if (!TOOL_IDS.includes(id)) id = "home";
 
-    const modals = { showConfirm, showAlert };
+    const modals = { showConfirm, showAlert, showEc2Detail };
 
     // hide all panels
     panels.forEach((panel) => {
@@ -517,7 +558,7 @@ function renderHome(container, onOpenTool, enabledToolIds) {
 }
 
 async function renderEc2(container, modals = {}) {
-  const { showConfirm, showAlert } = modals;
+  const { showConfirm, showAlert, showEc2Detail } = modals;
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
 
   let tenants = [];
@@ -606,6 +647,7 @@ async function renderEc2(container, modals = {}) {
                 <td><span class="status-${r.state}">${r.state}</span></td>
                 <td>${r.ip}</td>
                 <td class="actions">
+                  <button class="btn btn-detail" type="button" title="查看详情">详情</button>
                   ${r.state === "stopped" ? `<button class="btn btn-start">开机</button>` : ""}
                   ${r.state === "running" ? `<button class="btn btn-stop">关机</button> <button class="btn btn-danger btn-force">强制关机</button> <button class="btn btn-reboot">重启</button>` : ""}
                   ${r.state === "stopping" ? `<button class="btn btn-danger btn-force">强制关机</button>` : ""}
@@ -619,6 +661,24 @@ async function renderEc2(container, modals = {}) {
       </div>
     `;
 
+    tableWrap.querySelectorAll(".btn-detail").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        const row = e.target.closest("tr");
+        const instanceId = row.dataset.instanceId;
+        const tenantId = row.dataset.tenantId;
+        btn.disabled = true;
+        btn.textContent = "加载中…";
+        try {
+          const detail = await invoke("get_ec2_instance_detail", { tenantId, instanceId });
+          if (showEc2Detail) showEc2Detail(detail);
+        } catch (err) {
+          showAlert("获取详情失败", String(err));
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "详情";
+        }
+      });
+    });
     tableWrap.querySelectorAll(".btn-start").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const row = e.target.closest("tr");
