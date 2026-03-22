@@ -2252,8 +2252,13 @@ async function renderTranslate(container) {
 
   container.innerHTML = `
     <div class="translate-page translate-page--with-history">
+    <div class="translate-page translate-page--with-history">
       <header class="translate-head">
         <h1 class="translate-title">翻译</h1>
+        <button type="button" class="btn translate-history-toggle" id="translate-history-toggle" title="翻译历史">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>翻译历史</span>
+        </button>
         <button type="button" class="btn translate-history-toggle" id="translate-history-toggle" title="翻译历史">
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>翻译历史</span>
@@ -2284,6 +2289,7 @@ async function renderTranslate(container) {
           </div>
           <div class="translate-col translate-card">
             <label class="translate-area-label">译文</label>
+            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
             <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
           </div>
         </div>
@@ -2371,9 +2377,11 @@ async function renderTranslate(container) {
   const panelNormal = container.querySelector("#translate-panel-normal");
   const panelTri = container.querySelector("#translate-panel-tri");
   let currentTranslateTab = "normal";
+  let currentTranslateTab = "normal";
   tabBtns.forEach((btn) =>
     btn.addEventListener("click", () => {
       const tab = btn.dataset.translateTab;
+      currentTranslateTab = tab;
       currentTranslateTab = tab;
       const isNormal = tab === "normal";
       tabBtns.forEach((b) => {
@@ -2626,6 +2634,7 @@ async function renderTranslate(container) {
 
   container.querySelector("#translate-run").addEventListener("click", () => runNormalTranslate());
 
+  /* -- Tri-language translate -- */
   /* -- Tri-language translate -- */
   const triZh = container.querySelector("#translate-tri-zh");
   const triJa = container.querySelector("#translate-tri-ja");

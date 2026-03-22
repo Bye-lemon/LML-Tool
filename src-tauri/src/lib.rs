@@ -390,8 +390,8 @@ async fn is_process_elevated() -> Result<bool, String> {
             let out = std::process::Command::new("sh").args(["-c", "id -u"]).output();
             match out {
                 Ok(o) if o.status.success() => {
-                    let s = String::from_utf8_lossy(&o.stdout).trim();
-                    Ok(s == "0")
+                    let stdout = String::from_utf8_lossy(&o.stdout);
+                    Ok(stdout.trim() == "0")
                 }
                 _ => Ok(false),
             }
