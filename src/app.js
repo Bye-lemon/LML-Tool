@@ -1571,6 +1571,72 @@ function resolveTranslateProviderId(llmCfg) {
   return provs[0]?.id || null;
 }
 
+/* ---- Translation History (localStorage) ---- */
+const TRANSLATE_HISTORY_KEY = "lml-tool-translate-history";
+const TRANSLATE_HISTORY_MAX = 200;
+
+function loadTranslateHistory() {
+  try {
+    const raw = localStorage.getItem(TRANSLATE_HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function saveTranslateHistory(arr) {
+  try {
+    localStorage.setItem(TRANSLATE_HISTORY_KEY, JSON.stringify(arr.slice(0, TRANSLATE_HISTORY_MAX)));
+  } catch { /* quota */ }
+}
+
+function addTranslateHistoryEntry(entry) {
+  const hist = loadTranslateHistory();
+  entry.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  entry.ts = Date.now();
+  entry.fav = false;
+  hist.unshift(entry);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function toggleTranslateHistoryFav(id) {
+  const hist = loadTranslateHistory();
+  const item = hist.find((h) => h.id === id);
+  if (item) item.fav = !item.fav;
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function deleteTranslateHistoryItem(id) {
+  let hist = loadTranslateHistory();
+  hist = hist.filter((h) => h.id !== id);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function clearTranslateHistory(favOnly) {
+  if (favOnly) { saveTranslateHistory([]); return []; }
+  const hist = loadTranslateHistory().filter((h) => h.fav);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function fmtHistoryTime(ts) {
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function historyModeLabel(mode) {
+  return mode === "tri" ? "中日英三语" : "普通翻译";
+}
+
+function truncateText(txt, max = 60) {
+  if (!txt) return "";
+  return txt.length > max ? txt.slice(0, max) + "…" : txt;
+}
+
 async function renderTranslate(container) {
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
 
@@ -1606,71 +1672,110 @@ async function renderTranslate(container) {
   const srcLangOpts = `<option value="auto">自适应源语言</option>${langOpts}`;
 
   container.innerHTML = `
-    <div class="translate-page">
+    <div class="translate-page translate-page--with-history">
       <header class="translate-head">
         <h1 class="translate-title">翻译</h1>
+        <button type="button" class="btn translate-history-toggle" id="translate-history-toggle" title="翻译历史">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>翻译历史</span>
+        </button>
       </header>
 
-      <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
-        <button type="button" class="net-tab active" role="tab" aria-selected="true" data-translate-tab="normal">选择语言</button>
-        <button type="button" class="net-tab" role="tab" aria-selected="false" data-translate-tab="tri">中日英三语</button>
-      </div>
+      <div class="translate-body-wrap">
+        <div class="translate-main-area">
+          <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
+            <button type="button" class="net-tab active" role="tab" aria-selected="true" data-translate-tab="normal">选择语言</button>
+            <button type="button" class="net-tab" role="tab" aria-selected="false" data-translate-tab="tri">中日英三语</button>
+          </div>
 
-      <div id="translate-panel-normal" class="net-tab-panel translate-panel" role="tabpanel">
-        <div class="translate-row translate-row-lang">
-          <label>源语言 <select id="translate-src-lang" class="translate-select">${srcLangOpts}</select></label>
-          <span class="translate-arrow" aria-hidden="true">→</span>
-          <label>目标语言 <select id="translate-tgt-lang" class="translate-select">${langOpts}</select></label>
-          <label>自动识别方式
-            <select id="translate-detect-method" class="translate-select">
-              <option value="llm">大模型检测</option>
-              <option value="franc">franc 本地检测</option>
-            </select>
-          </label>
-        </div>
-        <div class="translate-split">
-          <div class="translate-col translate-card">
-            <label class="translate-area-label">原文</label>
-            <textarea id="translate-src-text" class="translate-textarea" rows="10" placeholder="输入要翻译的文本…"></textarea>
-            <div class="translate-actions-row">
-              <button type="button" class="btn btn-primary" id="translate-run">翻译</button>
-              <span id="translate-normal-status" class="settings-save-status"></span>
+          <div id="translate-panel-normal" class="net-tab-panel translate-panel" role="tabpanel">
+            <div class="translate-row translate-row-lang">
+              <label>源语言 <select id="translate-src-lang" class="translate-select">${srcLangOpts}</select></label>
+              <span class="translate-arrow" aria-hidden="true">→</span>
+              <label>目标语言 <select id="translate-tgt-lang" class="translate-select">${langOpts}</select></label>
+              <label>自动识别方式
+                <select id="translate-detect-method" class="translate-select">
+                  <option value="llm">大模型检测</option>
+                  <option value="franc">franc 本地检测</option>
+                </select>
+              </label>
+            </div>
+            <div class="translate-split">
+              <div class="translate-col translate-card">
+                <label class="translate-area-label">原文</label>
+                <textarea id="translate-src-text" class="translate-textarea" rows="10" placeholder="输入要翻译的文本…"></textarea>
+                <div class="translate-actions-row">
+                  <button type="button" class="btn btn-primary" id="translate-run">翻译</button>
+                  <span id="translate-normal-status" class="settings-save-status"></span>
+                </div>
+              </div>
+              <div class="translate-col translate-card">
+                <label class="translate-area-label">译文</label>
+                <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
+              </div>
             </div>
           </div>
-          <div class="translate-col translate-card">
-            <label class="translate-area-label">译文</label>
-            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" readonly placeholder="译文将显示在此"></textarea>
-          </div>
-        </div>
-      </div>
 
-      <div id="translate-panel-tri" class="net-tab-panel net-tab-panel-hidden translate-panel" role="tabpanel">
-        <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 0.65 秒后自动填充另外两种语言。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
-        <div class="translate-tri-grid">
-          <div class="translate-tri-cell translate-card">
-            <label class="translate-area-label">中文</label>
-            <textarea id="translate-tri-zh" class="translate-textarea" rows="8" data-locale="zh"></textarea>
-          </div>
-          <div class="translate-tri-cell translate-card">
-            <label class="translate-area-label">日本語</label>
-            <textarea id="translate-tri-ja" class="translate-textarea" rows="8" data-locale="ja"></textarea>
-          </div>
-          <div class="translate-tri-cell translate-card">
-            <label class="translate-area-label">English</label>
-            <textarea id="translate-tri-en" class="translate-textarea" rows="8" data-locale="en"></textarea>
+          <div id="translate-panel-tri" class="net-tab-panel net-tab-panel-hidden translate-panel" role="tabpanel">
+            <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 0.65 秒后自动填充另外两种语言。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
+            <div class="translate-tri-grid">
+              <div class="translate-tri-cell translate-card">
+                <label class="translate-area-label">中文</label>
+                <textarea id="translate-tri-zh" class="translate-textarea" rows="8" data-locale="zh"></textarea>
+              </div>
+              <div class="translate-tri-cell translate-card">
+                <label class="translate-area-label">日本語</label>
+                <textarea id="translate-tri-ja" class="translate-textarea" rows="8" data-locale="ja"></textarea>
+              </div>
+              <div class="translate-tri-cell translate-card">
+                <label class="translate-area-label">English</label>
+                <textarea id="translate-tri-en" class="translate-textarea" rows="8" data-locale="en"></textarea>
+              </div>
+            </div>
+            <p id="translate-tri-status" class="settings-save-status" aria-live="polite"></p>
           </div>
         </div>
-        <p id="translate-tri-status" class="settings-save-status" aria-live="polite"></p>
+
+        <aside class="translate-history-panel" id="translate-history-panel" aria-hidden="true">
+          <div class="translate-history-header">
+            <h2 class="translate-history-title">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              翻译历史
+            </h2>
+            <button type="button" class="translate-history-close" id="translate-history-close" title="关闭">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="translate-history-toolbar">
+            <input type="text" class="translate-history-search" id="translate-history-search" placeholder="搜索历史…" />
+            <div class="translate-history-filter-row">
+              <select class="translate-select translate-history-filter" id="translate-history-filter">
+                <option value="all">全部</option>
+                <option value="fav">收藏</option>
+                <option value="normal">普通翻译</option>
+                <option value="tri">中日英三语</option>
+              </select>
+              <button type="button" class="btn btn-sm translate-history-clear" id="translate-history-clear" title="清空历史">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                清空历史
+              </button>
+            </div>
+          </div>
+          <div class="translate-history-list" id="translate-history-list"></div>
+        </aside>
       </div>
     </div>
   `;
 
+  /* -- Tab switching -- */
   const tabBtns = container.querySelectorAll("[data-translate-tab]");
   const panelNormal = container.querySelector("#translate-panel-normal");
   const panelTri = container.querySelector("#translate-panel-tri");
+  let currentTranslateTab = "normal";
   tabBtns.forEach((btn) =>
     btn.addEventListener("click", () => {
       const tab = btn.dataset.translateTab;
+      currentTranslateTab = tab;
       const isNormal = tab === "normal";
       tabBtns.forEach((b) => {
         const on = b.dataset.translateTab === tab;
@@ -1682,6 +1787,151 @@ async function renderTranslate(container) {
     }),
   );
 
+  /* -- History panel toggle -- */
+  const historyPanel = container.querySelector("#translate-history-panel");
+  const historyToggleBtn = container.querySelector("#translate-history-toggle");
+  const historyCloseBtn = container.querySelector("#translate-history-close");
+  const historyListEl = container.querySelector("#translate-history-list");
+  const historySearchEl = container.querySelector("#translate-history-search");
+  const historyFilterEl = container.querySelector("#translate-history-filter");
+  const historyClearBtn = container.querySelector("#translate-history-clear");
+
+  function setHistoryOpen(open) {
+    historyPanel.classList.toggle("translate-history-panel--open", open);
+    historyPanel.setAttribute("aria-hidden", open ? "false" : "true");
+    historyToggleBtn.classList.toggle("active", open);
+    if (open) refreshHistoryList();
+  }
+  historyToggleBtn.addEventListener("click", () => {
+    const isOpen = historyPanel.classList.contains("translate-history-panel--open");
+    setHistoryOpen(!isOpen);
+  });
+  historyCloseBtn.addEventListener("click", () => setHistoryOpen(false));
+
+  function buildHistoryItemHtml(item) {
+    const favCls = item.fav ? "translate-history-fav--active" : "";
+    const modeTag = item.mode === "tri" ? "中日英" : `${translateLangLabel(item.srcLang || "auto")} → ${translateLangLabel(item.tgtLang || "")}`;
+    let preview = "";
+    if (item.mode === "tri") {
+      const parts = [];
+      if (item.zh) parts.push(`中: ${truncateText(item.zh, 30)}`);
+      if (item.ja) parts.push(`日: ${truncateText(item.ja, 30)}`);
+      if (item.en) parts.push(`英: ${truncateText(item.en, 30)}`);
+      preview = parts.join("<br>");
+    } else {
+      preview = `<span class="translate-history-src">${escapeHtml(truncateText(item.srcText, 50))}</span>
+        <span class="translate-history-arrow">→</span>
+        <span class="translate-history-tgt">${escapeHtml(truncateText(item.tgtText, 50))}</span>`;
+    }
+    return `
+      <div class="translate-history-item" data-history-id="${item.id}">
+        <div class="translate-history-item-head">
+          <span class="translate-history-mode-tag">${escapeHtml(modeTag)}</span>
+          <span class="translate-history-time">${fmtHistoryTime(item.ts)}</span>
+          <div class="translate-history-item-actions">
+            <button type="button" class="translate-history-fav ${favCls}" data-fav-id="${item.id}" title="${item.fav ? "取消收藏" : "收藏"}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="${item.fav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+            <button type="button" class="translate-history-del" data-del-id="${item.id}" title="删除">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="translate-history-item-body" data-restore-id="${item.id}">${preview}</div>
+      </div>`;
+  }
+
+  function refreshHistoryList() {
+    const hist = loadTranslateHistory();
+    const filter = historyFilterEl.value;
+    const search = (historySearchEl.value || "").trim().toLowerCase();
+    const filtered = hist.filter((h) => {
+      if (filter === "fav" && !h.fav) return false;
+      if (filter === "normal" && h.mode !== "normal") return false;
+      if (filter === "tri" && h.mode !== "tri") return false;
+      if (search) {
+        const haystack = [h.srcText, h.tgtText, h.zh, h.ja, h.en].filter(Boolean).join(" ").toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    });
+    if (!filtered.length) {
+      historyListEl.innerHTML = `<p class="translate-history-empty">暂无翻译历史</p>`;
+      return;
+    }
+    historyListEl.innerHTML = filtered.map(buildHistoryItemHtml).join("");
+  }
+
+  historySearchEl.addEventListener("input", () => refreshHistoryList());
+  historyFilterEl.addEventListener("change", () => refreshHistoryList());
+  historyClearBtn.addEventListener("click", () => {
+    const hist = loadTranslateHistory();
+    if (!hist.length) return;
+    const hasFav = hist.some((h) => h.fav);
+    if (hasFav) {
+      if (!confirm("确认清空所有历史？（收藏的记录也会被清除）")) return;
+      clearTranslateHistory(true);
+    } else {
+      if (!confirm("确认清空所有翻译历史？")) return;
+      clearTranslateHistory(true);
+    }
+    refreshHistoryList();
+  });
+
+  historyListEl.addEventListener("click", (e) => {
+    const favBtn = e.target.closest("[data-fav-id]");
+    if (favBtn) {
+      toggleTranslateHistoryFav(favBtn.dataset.favId);
+      refreshHistoryList();
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-id]");
+    if (delBtn) {
+      deleteTranslateHistoryItem(delBtn.dataset.delId);
+      refreshHistoryList();
+      return;
+    }
+    const restoreEl = e.target.closest("[data-restore-id]");
+    if (restoreEl) {
+      restoreHistoryItem(restoreEl.dataset.restoreId);
+    }
+  });
+
+  function restoreHistoryItem(id) {
+    const hist = loadTranslateHistory();
+    const item = hist.find((h) => h.id === id);
+    if (!item) return;
+    if (item.mode === "tri") {
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === "tri";
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.add("net-tab-panel-hidden");
+      panelTri.classList.remove("net-tab-panel-hidden");
+      currentTranslateTab = "tri";
+      if (item.zh != null) container.querySelector("#translate-tri-zh").value = item.zh;
+      if (item.ja != null) container.querySelector("#translate-tri-ja").value = item.ja;
+      if (item.en != null) container.querySelector("#translate-tri-en").value = item.en;
+    } else {
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === "normal";
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.remove("net-tab-panel-hidden");
+      panelTri.classList.add("net-tab-panel-hidden");
+      currentTranslateTab = "normal";
+      if (item.srcLang) container.querySelector("#translate-src-lang").value = item.srcLang;
+      if (item.tgtLang) container.querySelector("#translate-tgt-lang").value = item.tgtLang;
+      container.querySelector("#translate-src-text").value = item.srcText || "";
+      container.querySelector("#translate-tgt-text").value = item.tgtText || "";
+      syncDetectMethodEnabled();
+    }
+    setHistoryOpen(false);
+  }
+
+  /* -- Normal translate -- */
   async function runNormalTranslate() {
     const src = container.querySelector("#translate-src-lang").value;
     const tgt = container.querySelector("#translate-tgt-lang").value;
@@ -1742,6 +1992,14 @@ async function renderTranslate(container) {
       tgtTa.value = out || "";
       st.textContent = "完成";
       st.style.color = "var(--color-success)";
+      addTranslateHistoryEntry({
+        mode: "normal",
+        srcLang: src,
+        tgtLang: tgt,
+        srcText: text,
+        tgtText: out || "",
+      });
+      if (historyPanel.classList.contains("translate-history-panel--open")) refreshHistoryList();
     } catch (e) {
       st.textContent = String(e);
       st.style.color = "var(--color-danger)";
@@ -1764,6 +2022,7 @@ async function renderTranslate(container) {
   syncDetectMethodEnabled();
   container.querySelector("#translate-run").addEventListener("click", () => runNormalTranslate());
 
+  /* -- Tri-language translate -- */
   const triZh = container.querySelector("#translate-tri-zh");
   const triJa = container.querySelector("#translate-tri-ja");
   const triEn = container.querySelector("#translate-tri-en");
@@ -1838,6 +2097,13 @@ No markdown, no code fences, no explanation — JSON only.`;
       if (typeof data.en === "string" && source !== "en") setTriProgrammatic(triEn, data.en);
       triStatus.textContent = "完成";
       triStatus.style.color = "var(--color-success)";
+      addTranslateHistoryEntry({
+        mode: "tri",
+        zh: data.zh || triZh.value,
+        ja: data.ja || triJa.value,
+        en: data.en || triEn.value,
+      });
+      if (historyPanel.classList.contains("translate-history-panel--open")) refreshHistoryList();
     } catch (e) {
       if (seq !== triSeq) return;
       triStatus.textContent = String(e);
