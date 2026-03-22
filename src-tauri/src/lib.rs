@@ -12,6 +12,8 @@ mod ec2_model;
 mod config;
 mod ec2;
 mod llm;
+mod translate;
+mod webstack_mirror;
 
 pub use ec2::{InstanceDetail, InstanceRow};
 pub use ec2_model::{AwsCredsDto, MachineDto, TenantDto};
@@ -19,7 +21,7 @@ pub use ec2_model::{AwsCredsDto, MachineDto, TenantDto};
 use crate::audit::audit_log;
 use crate::paths::{
     config_dir, ec2_config_path, general_config_path, llm_config_path, nav_config_path,
-    network_config_path, proxy_config_path,
+    network_config_path, proxy_config_path, translate_config_path,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,6 +48,12 @@ pub struct GeneralSettings {
     /// MCP 鉴权：非空时要求客户端在请求头或 query 中携带此 token
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_auth_token: Option<String>,
+    /// 在线导航镜像 YAML 源（建议使用 raw.githubusercontent.com 等直链）
+    #[serde(default = "default_webstack_mirror_url")]
+    pub webstack_mirror_url: String,
+    /// 自动同步间隔（分钟），0 表示仅手动同步
+    #[serde(default)]
+    pub webstack_sync_interval_minutes: u32,
 }
 
 fn default_mcp_port() -> u16 {
@@ -53,6 +61,10 @@ fn default_mcp_port() -> u16 {
 }
 fn default_true() -> bool {
     true
+}
+
+fn default_webstack_mirror_url() -> String {
+    "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml".to_string()
 }
 
 impl Default for GeneralSettings {
@@ -68,6 +80,8 @@ impl Default for GeneralSettings {
             mcp_tools_network: true,
             mcp_tools_proxy: true,
             mcp_auth_token: None,
+            webstack_mirror_url: default_webstack_mirror_url(),
+            webstack_sync_interval_minutes: 0,
         }
     }
 }
@@ -178,6 +192,22 @@ fn get_config_dir() -> String {
 #[tauri::command]
 fn load_ec2_config() -> Result<Vec<TenantDto>, String> {
     config::load_ec2_config(&ec2_config_path()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn load_webstack_mirror_cache() -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
+    webstack_mirror::load_webstack_mirror_cache()
+}
+
+#[tauri::command]
+async fn sync_webstack_mirror() -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
+    let url = load_general_settings().webstack_mirror_url.clone();
+    webstack_mirror::sync_webstack_mirror_from_url(&url).await
+}
+
+#[tauri::command]
+async fn cache_webstack_logo(url: String) -> Result<String, String> {
+    webstack_mirror::cache_webstack_logo_url(&url).await
 }
 
 #[tauri::command]
@@ -1633,6 +1663,39 @@ fn save_llm_settings(cfg: llm::LlmSettings) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_translate_settings() -> Result<translate::TranslateSettings, String> {
+    translate::load_translate_settings()
+}
+
+#[tauri::command]
+fn save_translate_settings(cfg: translate::TranslateSettings) -> Result<(), String> {
+    let path = translate_config_path();
+    let res = translate::save_translate_settings(&cfg);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "save_translate_settings",
+                json!({
+                    "path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "save_translate_settings",
+                json!({
+                    "path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
+}
+
+#[tauri::command]
 async fn llm_chat(
     provider_id: Option<String>,
     model: Option<String>,
@@ -1670,6 +1733,9 @@ pub fn run() {
             get_config_dir,
             load_ec2_config,
             load_nav_config,
+            load_webstack_mirror_cache,
+            sync_webstack_mirror,
+            cache_webstack_logo,
             load_network_config,
             list_network_interfaces,
             apply_network_profile,
@@ -1711,6 +1777,8 @@ pub fn run() {
             get_llm_settings,
             get_llm_provider_presets,
             save_llm_settings,
+            get_translate_settings,
+            save_translate_settings,
             llm_chat,
             llm_test_provider,
         ])

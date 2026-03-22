@@ -22,6 +22,7 @@ clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
+serde_yaml = "0.9"
 dirs = "5"
 base64 = "0.22"
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "net", "io-util", "macros", "time"] }
@@ -34,6 +35,7 @@ aws-credential-types = "1.2"
 aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sha2 = "0.10"
 
 [[bin]]
 name = "lml-tool"

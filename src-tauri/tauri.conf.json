@@ -12,14 +12,14 @@
     "windows": [
       {
         "title": "英平的工具箱",
-        "width": 900,
-        "height": 600,
-        "minWidth": 600,
-        "minHeight": 400
+        "width": 1920,
+        "height": 1080,
+        "minWidth": 1024,
+        "minHeight": 600
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-eval' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173; connect-src 'self' http://localhost:5173 http://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:5173; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; worker-src 'self' blob:"
+      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-eval' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173; connect-src 'self' data: blob: https: http: ws: wss: http://localhost:5173 http://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:5173; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob:"
     }
   },
   "bundle": {

@@ -58,6 +58,12 @@ pub struct LlmSettings {
     /// 翻译工具默认 Provider（未指定时回退到 default_provider_id）
     #[serde(default)]
     pub translation_provider_id: Option<String>,
+    /// PageAgent 页面自动化专用 Provider（未指定时回退到 default_provider_id）
+    #[serde(default)]
+    pub page_agent_provider_id: Option<String>,
+    /// PageAgent 专用模型名（非空时覆盖该 Provider 的 default_model）
+    #[serde(default)]
+    pub page_agent_model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

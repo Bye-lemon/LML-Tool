@@ -1,7 +1,7 @@
 /**
  * lml-tool 桌面端：多工具布局（EC2、网络、网页导航、PDF 注释查看器），深浅色主题。
  */
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { TrayIcon } from "@tauri-apps/api/tray";
 import { Menu } from "@tauri-apps/api/menu";
 import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
@@ -10,6 +10,7 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 import { franc } from "franc-min";
 import trayIconIcoUrl from "../src-tauri/icons/icon.ico?url";
+import { PageAgent } from "page-agent";
 import {
   createRawEditor,
   parseTomlSafe,
@@ -30,6 +31,7 @@ import {
   TOOLS,
   NAV_ICONS,
   ICON_SETTINGS,
+  ICON_PAGE_AGENT,
   LML_CONFIG_CHANGED_EVENT,
   CONFIG_FEATURE_TO_TOOL_IDS,
   SUN_ICON,
@@ -37,6 +39,116 @@ import {
 } from "./app/meta.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+
+const DEFAULT_WEBSTACK_MIRROR_URL =
+  "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml";
+
+let webstackMirrorSyncIntervalId = null;
+
+/** PageAgent 实例（面板挂在 document.body，离开应用时释放） */
+let homePageAgentRef = null;
+let homePageAgentKey = "";
+let homePageAgentUnloadRegistered = false;
+let homePageAgentPanelVisible = false;
+/** @type {HTMLButtonElement | null} */
+let pageAgentToggleBtnRef = null;
+
+function syncPageAgentToggleButton() {
+  const btn = pageAgentToggleBtnRef;
+  if (!btn) return;
+  btn.title = homePageAgentPanelVisible ? "隐藏页面自动化" : "页面自动化";
+  btn.setAttribute("aria-pressed", homePageAgentPanelVisible ? "true" : "false");
+  btn.setAttribute("aria-label", homePageAgentPanelVisible ? "隐藏页面自动化面板" : "显示页面自动化面板");
+  btn.classList.toggle("active", homePageAgentPanelVisible);
+}
+
+function clearWebstackMirrorSyncTimer() {
+  if (webstackMirrorSyncIntervalId != null) {
+    clearInterval(webstackMirrorSyncIntervalId);
+    webstackMirrorSyncIntervalId = null;
+  }
+}
+
+const LML_WEBSTACK_MIRROR_UPDATED = "lml-webstack-mirror-updated";
+
+/** 设置中同步镜像后刷新在线导航区（若已打开过网页导航） */
+let refreshWebstackMirrorView = null;
+
+function scheduleMirrorLogoHydration(root) {
+  if (!root) return;
+  if (!root.querySelector(".nav-mirror-logo-slot[data-logo-url]")) return;
+  const run = () => {
+    runMirrorLogoHydration(root).catch(() => {});
+  };
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(run, { timeout: 1500 });
+  } else {
+    setTimeout(run, 32);
+  }
+}
+
+async function runMirrorLogoHydration(root) {
+  const slots = [...root.querySelectorAll(".nav-mirror-logo-slot[data-logo-url]")];
+  if (!slots.length) return;
+  const byUrl = new Map();
+  for (const slot of slots) {
+    const u = slot.getAttribute("data-logo-url");
+    if (!u) continue;
+    if (!byUrl.has(u)) byUrl.set(u, []);
+    byUrl.get(u).push(slot);
+  }
+  const urls = [...byUrl.keys()];
+  const nWorkers = Math.min(4, Math.max(1, urls.length));
+  let next = 0;
+
+  async function worker() {
+    for (;;) {
+      const idx = next;
+      next += 1;
+      if (idx >= urls.length) break;
+      const url = urls[idx];
+      const list = byUrl.get(url) || [];
+      try {
+        if (isTauriRuntime()) {
+          const fsPath = await invoke("cache_webstack_logo", { url });
+          const src = convertFileSrc(fsPath);
+          for (const slot of list) {
+            if (!slot.isConnected) continue;
+            const fb = slot.querySelector(".nav-mirror-card-logo-fallback");
+            const img = document.createElement("img");
+            img.className = "nav-mirror-card-logo";
+            img.alt = "";
+            img.width = 40;
+            img.height = 40;
+            img.decoding = "async";
+            img.src = src;
+            if (fb) fb.replaceWith(img);
+            else slot.insertBefore(img, slot.firstChild);
+          }
+        } else {
+          for (const slot of list) {
+            if (!slot.isConnected) continue;
+            const fb = slot.querySelector(".nav-mirror-card-logo-fallback");
+            const img = document.createElement("img");
+            img.className = "nav-mirror-card-logo";
+            img.alt = "";
+            img.width = 40;
+            img.height = 40;
+            img.decoding = "async";
+            img.referrerPolicy = "no-referrer";
+            img.src = url;
+            if (fb) fb.replaceWith(img);
+            else slot.insertBefore(img, slot.firstChild);
+          }
+        }
+      } catch {
+        /* 保留占位，不阻塞导航 */
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: nWorkers }, () => worker()));
+}
 
 export function initApp(root) {
   applyTheme(getTheme());
@@ -49,6 +161,7 @@ export function initApp(root) {
       <h2>工具</h2>
       <nav id="nav"></nav>
       <div class="sidebar-footer">
+        <button type="button" class="sidebar-btn" id="btn-page-agent" title="页面自动化" aria-pressed="false" aria-label="显示页面自动化面板">${ICON_PAGE_AGENT}</button>
         <button type="button" class="sidebar-btn" id="btn-settings" title="设置">${ICON_SETTINGS}</button>
         <button type="button" class="theme-toggle" id="theme-toggle" title="切换深浅色" aria-label="切换深浅色"></button>
       </div>
@@ -59,6 +172,7 @@ export function initApp(root) {
 
   const navEl = root.querySelector("#nav");
   const mainEl = root.querySelector("#main");
+  const btnPageAgent = root.querySelector("#btn-page-agent");
   const btnSettings = root.querySelector("#btn-settings");
   const themeToggle = root.querySelector("#theme-toggle");
   const modalContainer = root.querySelector("#modal-container");
@@ -195,6 +309,35 @@ export function initApp(root) {
   });
   updateThemeToggleIcon();
 
+  if (btnPageAgent) {
+    pageAgentToggleBtnRef = btnPageAgent;
+    syncPageAgentToggleButton();
+    btnPageAgent.addEventListener("click", async () => {
+      if (homePageAgentRef?.disposed) homePageAgentPanelVisible = false;
+      btnPageAgent.disabled = true;
+      try {
+        const res = await ensureHomePageAgentFromSettings();
+        if (!res.ok) {
+          await showAlert("页面自动化", res.message);
+          return;
+        }
+        const { agent } = res;
+        if (homePageAgentPanelVisible) {
+          agent.panel?.hide?.();
+          homePageAgentPanelVisible = false;
+        } else {
+          agent.panel?.show?.();
+          homePageAgentPanelVisible = true;
+        }
+      } catch (e) {
+        await showAlert("页面自动化", String(e));
+      } finally {
+        btnPageAgent.disabled = false;
+        syncPageAgentToggleButton();
+      }
+    });
+  }
+
   function renderNavButtons() {
     navEl.innerHTML = "";
     TOOLS.forEach((t) => {
@@ -293,6 +436,10 @@ export function initApp(root) {
     if (fid) invalidateToolPanelsForSavedConfig(fid);
   });
 
+  document.addEventListener(LML_WEBSTACK_MIRROR_UPDATED, () => {
+    refreshWebstackMirrorView?.();
+  });
+
   renderNavButtons();
   updateNavActive();
 
@@ -319,6 +466,11 @@ export function initApp(root) {
 
   function switchTool(id) {
     if (!TOOL_IDS.includes(id)) id = "home";
+
+    if (currentTool === "nav" && id !== "nav") {
+      clearWebstackMirrorSyncTimer();
+      refreshWebstackMirrorView = null;
+    }
 
     const modals = buildModals();
 
@@ -472,6 +624,125 @@ async function setupTray() {
   } catch {
     // ignore tray errors in non-supported environments
   }
+}
+
+function disposeHomePageAgent() {
+  if (!homePageAgentRef) return;
+  try {
+    // 用户点面板「X」时会先 dispose agent（并移除面板 DOM），避免二次 dispose 抛错
+    if (!homePageAgentRef.disposed) {
+      homePageAgentRef.panel?.dispose?.();
+      homePageAgentRef.dispose?.();
+    }
+  } catch {
+    /* ignore */
+  }
+  homePageAgentRef = null;
+  homePageAgentKey = "";
+  homePageAgentPanelVisible = false;
+  syncPageAgentToggleButton();
+}
+
+function registerHomePageAgentUnloadOnce() {
+  if (homePageAgentUnloadRegistered || typeof window === "undefined") return;
+  homePageAgentUnloadRegistered = true;
+  window.addEventListener("beforeunload", () => disposeHomePageAgent());
+}
+
+function pageAgentResolveProvider(cfg) {
+  const c = normalizeLlmSettings(cfg);
+  const did = c.page_agent_provider_id;
+  if (did) {
+    const hit = c.providers.find((p) => p.id === did);
+    if (hit) return hit;
+  }
+  const id = c.default_provider_id;
+  if (id) {
+    const hit = c.providers.find((p) => p.id === id);
+    if (hit) return hit;
+  }
+  return c.providers[0] || null;
+}
+
+function pageAgentResolveModel(cfg, provider) {
+  const c = normalizeLlmSettings(cfg);
+  const o = c.page_agent_model != null ? String(c.page_agent_model).trim() : "";
+  if (o) return o;
+  return String(provider?.default_model || "").trim();
+}
+
+/** PageAgent 请求 ${baseURL}/chat/completions，需去掉末尾 /chat/completions 并保留 …/v1 */
+function normalizeOpenAiBaseUrlForPageAgent(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  let s = raw.trim();
+  if (s.endsWith("#")) s = s.slice(0, -1).trim();
+  s = s.replace(/\/+$/, "");
+  const suf = "/chat/completions";
+  if (s.endsWith(suf)) s = s.slice(0, -suf.length).replace(/\/+$/, "");
+  if (!s.endsWith("/v1")) s = `${s}/v1`;
+  return s;
+}
+
+function getPageAgentReadyFromLlmCfg(cfg) {
+  const p = pageAgentResolveProvider(cfg);
+  if (!p) {
+    return { ok: false, message: "请先在设置 → Agent 服务中添加至少一个 Provider。" };
+  }
+  if (p.protocol !== "openai_chat") {
+    return {
+      ok: false,
+      message:
+        "PageAgent 仅支持 OpenAI 兼容接口。请在「当前模型 → PageAgent」中选用 OpenAI 协议 Provider，或将全局默认改为 OpenAI 兼容（参见文档）。",
+    };
+  }
+  const baseURL = normalizeOpenAiBaseUrlForPageAgent(p.base_url);
+  const model = pageAgentResolveModel(cfg, p);
+  if (!baseURL) return { ok: false, message: "所选 Provider 的接口地址无效。" };
+  if (!model) return { ok: false, message: "请填写 PageAgent 专用模型，或在对应 Provider 中设置「默认模型」。" };
+  if (!String(p.api_key || "").trim()) return { ok: false, message: "所选 Provider 尚未填写 API Key。" };
+  return { ok: true, provider: p, baseURL, model };
+}
+
+function makeHomePageAgentCacheKey(info) {
+  return `${info.provider.id}|${info.baseURL}|${info.model}`;
+}
+
+async function ensureHomePageAgentFromSettings() {
+  let llmCfg;
+  try {
+    llmCfg = await invoke("get_llm_settings");
+  } catch (e) {
+    return { ok: false, message: String(e) };
+  }
+  const info = getPageAgentReadyFromLlmCfg(llmCfg);
+  if (!info.ok) return info;
+  const key = makeHomePageAgentCacheKey(info);
+  if (homePageAgentRef && !homePageAgentRef.disposed && homePageAgentKey === key) {
+    return { ok: true, agent: homePageAgentRef };
+  }
+  disposeHomePageAgent();
+  registerHomePageAgentUnloadOnce();
+  const agent = new PageAgent({
+    baseURL: info.baseURL,
+    model: info.model,
+    apiKey: info.provider.api_key,
+    language: "zh-CN",
+    instructions: {
+      system:
+        "你是「英平的工具箱」桌面应用内的页面自动化助手，通过页面上标注的交互元素索引完成点击、输入、选择、滚动等操作。界面包含左侧工具导航与主内容区。用简短中文说明进展；不确定时先观察再操作。",
+    },
+  });
+  homePageAgentRef = agent;
+  homePageAgentKey = key;
+  agent.addEventListener("dispose", () => {
+    homePageAgentPanelVisible = false;
+    if (homePageAgentRef === agent) {
+      homePageAgentRef = null;
+      homePageAgentKey = "";
+    }
+    syncPageAgentToggleButton();
+  });
+  return { ok: true, agent };
 }
 
 function renderHome(container, onOpenTool, enabledToolIds) {
@@ -821,46 +1092,277 @@ async function renderEc2(container, modals = {}) {
 }
 
 async function renderNav(container) {
+  clearWebstackMirrorSyncTimer();
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+
   let groups = [];
+  let groupsError = null;
   try {
     groups = await invoke("load_nav_config");
   } catch (e) {
-    container.innerHTML = `
-      <h1>网页导航</h1>
-      <p class="error">${String(e)}</p>
-      <p class="empty">可创建 ~/.lml-tool/nav.toml 配置导航链接（参见 README）</p>
-    `;
-    return;
+    groupsError = String(e);
   }
-  if (!groups || groups.length === 0) {
-    container.innerHTML = `
-      <h1>网页导航</h1>
-      <p class="empty">暂无导航，请在 ~/.lml-tool/nav.toml 中配置，或使用默认链接</p>
-    `;
-    return;
-  }
+
   container.innerHTML = `
     <h1>网页导航</h1>
-    <p class="nav-hint">点击链接将在系统默认浏览器中打开</p>
-    <div id="nav-groups"></div>
+    <div class="net-tabs nav-page-tabs" role="tablist" aria-label="导航来源">
+      <button type="button" class="net-tab active" role="tab" data-nav-tab="local" aria-selected="true">本地导航</button>
+      <button type="button" class="net-tab" role="tab" data-nav-tab="online" aria-selected="false">在线导航镜像</button>
+    </div>
+    <div id="nav-panel-local" class="net-tab-panel nav-tab-panel" role="tabpanel">
+      <div id="nav-local-inner"></div>
+    </div>
+    <div id="nav-panel-online" class="net-tab-panel nav-tab-panel net-tab-panel-hidden" role="tabpanel">
+      <div class="nav-mirror-layout">
+        <aside id="nav-mirror-toc" class="nav-mirror-toc nav-mirror-toc--hidden" aria-label="在线镜像目录"></aside>
+        <div class="nav-mirror-main">
+          <div id="nav-mirror-body"></div>
+        </div>
+      </div>
+    </div>
   `;
-  const wrap = container.querySelector("#nav-groups");
-  for (const g of groups) {
-    const section = document.createElement("section");
-    section.className = "nav-group";
-    section.innerHTML = `<h2 class="nav-group-title">${escapeHtml(g.name)}</h2><div class="nav-links"></div>`;
-    const linksEl = section.querySelector(".nav-links");
-    for (const link of g.links || []) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn btn-link";
-      btn.textContent = link.label;
-      btn.dataset.url = link.url;
-      btn.addEventListener("click", () => invoke("open_url", { url: link.url }));
-      linksEl.appendChild(btn);
+
+  const panelLocal = container.querySelector("#nav-panel-local");
+  const panelOnline = container.querySelector("#nav-panel-online");
+  const tabLocal = container.querySelector('[data-nav-tab="local"]');
+  const tabOnline = container.querySelector('[data-nav-tab="online"]');
+  const localInner = container.querySelector("#nav-local-inner");
+  const mirrorBody = container.querySelector("#nav-mirror-body");
+  const mirrorMain = container.querySelector(".nav-mirror-main");
+  const mirrorToc = container.querySelector("#nav-mirror-toc");
+
+  function scrollMirrorTargetIntoMain(scrollEl, targetEl) {
+    if (!scrollEl || !targetEl) return;
+    const cr = scrollEl.getBoundingClientRect();
+    const tr = targetEl.getBoundingClientRect();
+    const nextTop = scrollEl.scrollTop + (tr.top - cr.top) - 16;
+    scrollEl.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
+  }
+
+  function buildMirrorTocHtml(sections) {
+    const headingsOrder = [];
+    const byHeading = new Map();
+    for (let i = 0; i < sections.length; i++) {
+      const sec = sections[i];
+      const id = `nav-mirror-sec-${i}`;
+      const h = sec.heading || "";
+      if (!byHeading.has(h)) {
+        byHeading.set(h, []);
+        headingsOrder.push(h);
+      }
+      byHeading.get(h).push({ id, sub: (sec.subheading || "").trim() });
     }
-    wrap.appendChild(section);
+    let html = `<div class="nav-mirror-toc-kicker">目录</div>`;
+    for (const h of headingsOrder) {
+      const entries = byHeading.get(h);
+      const showL2 = entries.length > 1 || (entries.length === 1 && entries[0].sub);
+      html += `<div class="nav-mirror-toc-group">`;
+      html += `<button type="button" class="nav-mirror-toc-l1" data-target="${entries[0].id}">${escapeHtml(h)}</button>`;
+      if (showL2) {
+        entries.forEach((e, j) => {
+          const label = e.sub || (entries.length > 1 ? `条目 ${j + 1}` : h);
+          html += `<button type="button" class="nav-mirror-toc-l2" data-target="${e.id}">${escapeHtml(label)}</button>`;
+        });
+      }
+      html += `</div>`;
+    }
+    return html;
+  }
+
+  function bindMirrorToc(tocRoot, scrollContainer) {
+    tocRoot.querySelectorAll("[data-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-target");
+        if (!id || !scrollContainer) return;
+        const el = scrollContainer.querySelector(`#${id}`);
+        scrollMirrorTargetIntoMain(scrollContainer, el);
+        tocRoot.querySelectorAll(".nav-mirror-toc-l1, .nav-mirror-toc-l2").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+      });
+    });
+  }
+
+  function renderLocalPanel() {
+    if (groupsError) {
+      localInner.innerHTML = `
+        <p class="error">${escapeHtml(groupsError)}</p>
+        <p class="empty">可创建 ~/.lml-tool/nav.toml 配置导航链接（参见 README）</p>
+      `;
+      return;
+    }
+    if (!groups || groups.length === 0) {
+      localInner.innerHTML = `<p class="empty">暂无导航，请在 ~/.lml-tool/nav.toml 中配置，或使用默认链接</p>`;
+      return;
+    }
+    localInner.innerHTML = `<p class="nav-hint">点击链接将在系统默认浏览器中打开</p><div id="nav-groups"></div>`;
+    const wrap = localInner.querySelector("#nav-groups");
+    for (const g of groups) {
+      const section = document.createElement("section");
+      section.className = "nav-group";
+      section.innerHTML = `<h2 class="nav-group-title">${escapeHtml(g.name)}</h2><div class="nav-links"></div>`;
+      const linksEl = section.querySelector(".nav-links");
+      for (const link of g.links || []) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-link";
+        btn.textContent = link.label;
+        btn.dataset.url = link.url;
+        btn.addEventListener("click", () => invoke("open_url", { url: link.url }));
+        linksEl.appendChild(btn);
+      }
+      wrap.appendChild(section);
+    }
+  }
+
+  function bindMirrorCardClicks(root) {
+    root.querySelectorAll(".nav-mirror-card[data-url]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const u = btn.getAttribute("data-url");
+        if (u) invoke("open_url", { url: u });
+      });
+    });
+  }
+
+  function renderMirrorPayload(payload) {
+    const errBanner =
+      payload?.last_sync_error && (!payload?.sections || payload.sections.length === 0)
+        ? `<p class="error nav-mirror-banner">${escapeHtml(payload.last_sync_error)}</p>`
+        : payload?.last_sync_error
+          ? `<p class="settings-hint-warn nav-mirror-banner">${escapeHtml(payload.last_sync_error)}</p>`
+          : "";
+    if (!payload?.sections?.length) {
+      if (mirrorToc) {
+        mirrorToc.innerHTML = "";
+        mirrorToc.classList.add("nav-mirror-toc--hidden");
+      }
+      mirrorBody.innerHTML =
+        errBanner +
+        `<p class="empty nav-mirror-empty">暂无镜像数据。请在 <strong>设置 → 通用 → 在线导航镜像</strong> 中点击「立即同步在线导航」，或配置自动同步间隔。</p>`;
+      return;
+    }
+    if (mirrorToc) {
+      mirrorToc.innerHTML = buildMirrorTocHtml(payload.sections);
+      mirrorToc.classList.remove("nav-mirror-toc--hidden");
+      bindMirrorToc(mirrorToc, mirrorMain);
+    }
+    const blocks = payload.sections
+      .map((sec, i) => {
+        const sub = sec.subheading
+          ? `<h3 class="nav-mirror-sub">${escapeHtml(sec.subheading)}</h3>`
+          : "";
+        const cards = (sec.items || [])
+          .map((item) => {
+            const logo = item.logo
+              ? `<span class="nav-mirror-card-logo-wrap nav-mirror-logo-slot" data-logo-url="${escapeHtml(item.logo)}"><span class="nav-mirror-card-logo-fallback" aria-hidden="true"></span></span>`
+              : `<span class="nav-mirror-card-logo-wrap"><span class="nav-mirror-card-logo-fallback" aria-hidden="true"></span></span>`;
+            const desc = item.description
+              ? `<span class="nav-mirror-card-desc">${escapeHtml(item.description)}</span>`
+              : "";
+            return `<button type="button" class="nav-mirror-card" data-url="${escapeHtml(item.url)}">
+        ${logo}
+        <span class="nav-mirror-card-title">${escapeHtml(item.title)}</span>
+        ${desc}
+      </button>`;
+          })
+          .join("");
+        return `<section class="nav-mirror-block" id="nav-mirror-sec-${i}">
+      <h2 class="nav-group-title nav-mirror-taxonomy">${escapeHtml(sec.heading)}</h2>
+      ${sub}
+      <div class="nav-mirror-cards">${cards}</div>
+    </section>`;
+      })
+      .join("");
+    mirrorBody.innerHTML = errBanner + blocks;
+    bindMirrorCardClicks(mirrorBody);
+    scheduleMirrorLogoHydration(mirrorBody);
+  }
+
+  async function showMirrorFromCache() {
+    try {
+      const payload = await invoke("load_webstack_mirror_cache");
+      renderMirrorPayload(payload);
+    } catch (e) {
+      if (mirrorToc) {
+        mirrorToc.innerHTML = "";
+        mirrorToc.classList.add("nav-mirror-toc--hidden");
+      }
+      mirrorBody.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+    }
+  }
+
+  async function maybeAutoSyncIfStale() {
+    let intervalMin = 0;
+    try {
+      const gen = await invoke("get_general_settings");
+      intervalMin =
+        gen && typeof gen.webstack_sync_interval_minutes === "number" ? gen.webstack_sync_interval_minutes : 0;
+    } catch {
+      intervalMin = 0;
+    }
+    if (intervalMin <= 0) return;
+    let payload = null;
+    try {
+      payload = await invoke("load_webstack_mirror_cache");
+    } catch {
+      return;
+    }
+    const last = payload?.fetched_at_ms;
+    const stale = last == null || Date.now() - last > intervalMin * 60 * 1000;
+    if (stale) {
+      try {
+        const fresh = await invoke("sync_webstack_mirror");
+        renderMirrorPayload(fresh);
+      } catch {
+        /* 保留缓存 UI */
+      }
+    }
+  }
+
+  function switchNavTab(which) {
+    const isOnline = which === "online";
+    tabLocal.classList.toggle("active", !isOnline);
+    tabOnline.classList.toggle("active", isOnline);
+    tabLocal.setAttribute("aria-selected", (!isOnline).toString());
+    tabOnline.setAttribute("aria-selected", isOnline.toString());
+    panelLocal.classList.toggle("net-tab-panel-hidden", isOnline);
+    panelOnline.classList.toggle("net-tab-panel-hidden", !isOnline);
+    if (isOnline) {
+      showMirrorFromCache().then(() => maybeAutoSyncIfStale());
+    }
+  }
+
+  tabLocal.addEventListener("click", () => switchNavTab("local"));
+  tabOnline.addEventListener("click", () => switchNavTab("online"));
+
+  renderLocalPanel();
+
+  refreshWebstackMirrorView = async () => {
+    try {
+      const payload = await invoke("load_webstack_mirror_cache");
+      renderMirrorPayload(payload);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  let intervalMin = 0;
+  try {
+    const gen = await invoke("get_general_settings");
+    intervalMin =
+      gen && typeof gen.webstack_sync_interval_minutes === "number" ? gen.webstack_sync_interval_minutes : 0;
+  } catch {
+    intervalMin = 0;
+  }
+  if (intervalMin > 0) {
+    webstackMirrorSyncIntervalId = setInterval(() => {
+      invoke("sync_webstack_mirror")
+        .then((payload) => {
+          if (!panelOnline.classList.contains("net-tab-panel-hidden")) {
+            renderMirrorPayload(payload);
+          }
+        })
+        .catch(() => {});
+    }, intervalMin * 60 * 1000);
   }
 }
 
@@ -1571,12 +2073,141 @@ function resolveTranslateProviderId(llmCfg) {
   return provs[0]?.id || null;
 }
 
+function defaultTranslateModesSeed() {
+  return [
+    {
+      id: "general",
+      label: "常规",
+      system_prompt: "You are a professional translator.",
+      tri_system_prompt:
+        'You only output compact JSON objects. You maintain a tri-lingual pad (Chinese zh, Japanese ja, English en): follow user instructions exactly and return valid JSON with keys "zh", "ja", "en" only.',
+    },
+    {
+      id: "tech",
+      label: "科技",
+      system_prompt:
+        "You are a professional technical translator. Preserve terminology, units, and code identifiers accurately; prefer industry-standard equivalents.",
+      tri_system_prompt:
+        'You only output compact JSON objects. You are a technical translator for a tri-lingual pad (zh, ja, en). Preserve terminology and identifiers; return valid JSON with keys "zh", "ja", "en" only.',
+    },
+    {
+      id: "business",
+      label: "商务",
+      system_prompt:
+        "You are a professional business translator. Use formal, natural register appropriate for corporate communication.",
+      tri_system_prompt:
+        'You only output compact JSON objects. You are a business translator for a tri-lingual pad (zh, ja, en). Use appropriate formal tone; return valid JSON with keys "zh", "ja", "en" only.',
+    },
+  ];
+}
+
+function normalizeTranslateSettings(raw) {
+  const o = raw && typeof raw === "object" ? raw : {};
+  let modes = Array.isArray(o.modes)
+    ? o.modes
+        .map((m) => ({
+          id: String(m.id || "").trim(),
+          label: String(m.label || "").trim(),
+          system_prompt: String(m.system_prompt ?? ""),
+          tri_system_prompt: String(m.tri_system_prompt ?? ""),
+        }))
+        .filter((m) => m.id)
+    : [];
+  let debounce = parseFloat(o.tri_debounce_secs);
+  if (!Number.isFinite(debounce)) debounce = 0.65;
+  debounce = Math.min(5, Math.max(0.2, debounce));
+  const detect = o.default_detect_method === "llm" ? "llm" : "franc";
+  if (!modes.length) modes = defaultTranslateModesSeed();
+  const dm = typeof o.default_mode_id === "string" ? o.default_mode_id.trim() : "";
+  const default_mode_id = dm && modes.some((m) => m.id === dm) ? dm : modes[0].id;
+  return {
+    default_detect_method: detect,
+    tri_debounce_secs: debounce,
+    default_mode_id,
+    modes,
+  };
+}
+
+/* ---- Translation History (localStorage) ---- */
+const TRANSLATE_HISTORY_KEY = "lml-tool-translate-history";
+const TRANSLATE_HISTORY_MAX = 200;
+
+function loadTranslateHistory() {
+  try {
+    const raw = localStorage.getItem(TRANSLATE_HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function saveTranslateHistory(arr) {
+  try {
+    localStorage.setItem(TRANSLATE_HISTORY_KEY, JSON.stringify(arr.slice(0, TRANSLATE_HISTORY_MAX)));
+  } catch { /* quota */ }
+}
+
+function addTranslateHistoryEntry(entry) {
+  const hist = loadTranslateHistory();
+  entry.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  entry.ts = Date.now();
+  entry.fav = false;
+  hist.unshift(entry);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function toggleTranslateHistoryFav(id) {
+  const hist = loadTranslateHistory();
+  const item = hist.find((h) => h.id === id);
+  if (item) item.fav = !item.fav;
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function deleteTranslateHistoryItem(id) {
+  let hist = loadTranslateHistory();
+  hist = hist.filter((h) => h.id !== id);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function clearTranslateHistory(favOnly) {
+  if (favOnly) { saveTranslateHistory([]); return []; }
+  const hist = loadTranslateHistory().filter((h) => h.fav);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function fmtHistoryTime(ts) {
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function historyModeLabel(mode) {
+  return mode === "tri" ? "中日英三语" : "普通翻译";
+}
+
+function truncateText(txt, max = 60) {
+  if (!txt) return "";
+  return txt.length > max ? txt.slice(0, max) + "…" : txt;
+}
+
 async function renderTranslate(container) {
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
 
   let llmCfg = { providers: [], default_provider_id: null };
   try {
     llmCfg = await invoke("get_llm_settings");
+  } catch (e) {
+    container.innerHTML = `<div class="translate-page"><h1>翻译</h1><p class="error">${escapeHtml(String(e))}</p></div>`;
+    return;
+  }
+
+  let translateCfg;
+  try {
+    translateCfg = normalizeTranslateSettings(await invoke("get_translate_settings"));
   } catch (e) {
     container.innerHTML = `<div class="translate-page"><h1>翻译</h1><p class="error">${escapeHtml(String(e))}</p></div>`;
     return;
@@ -1604,11 +2235,29 @@ async function renderTranslate(container) {
 
   const langOpts = TRANSLATE_LANGS.map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`).join("");
   const srcLangOpts = `<option value="auto">自适应源语言</option>${langOpts}`;
+  const selectedModeId =
+    translateCfg.default_mode_id && translateCfg.modes.some((m) => m.id === translateCfg.default_mode_id)
+      ? translateCfg.default_mode_id
+      : translateCfg.modes[0].id;
+  const modeOptsHtml = translateCfg.modes
+    .map(
+      (m) =>
+        `<option value="${escapeHtml(m.id)}"${m.id === selectedModeId ? " selected" : ""}>${escapeHtml(m.label || m.id)}</option>`,
+    )
+    .join("");
+  const triDebounceMs = Math.round(translateCfg.tri_debounce_secs * 1000);
+  const triSecsLabel = Number.isInteger(translateCfg.tri_debounce_secs)
+    ? String(translateCfg.tri_debounce_secs)
+    : translateCfg.tri_debounce_secs.toFixed(2).replace(/\.?0+$/, "");
 
   container.innerHTML = `
-    <div class="translate-page">
+    <div class="translate-page translate-page--with-history">
       <header class="translate-head">
         <h1 class="translate-title">翻译</h1>
+        <button type="button" class="btn translate-history-toggle" id="translate-history-toggle" title="翻译历史">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>翻译历史</span>
+        </button>
       </header>
 
       <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
@@ -1618,16 +2267,12 @@ async function renderTranslate(container) {
 
       <div id="translate-panel-normal" class="net-tab-panel translate-panel" role="tabpanel">
         <div class="translate-row translate-row-lang">
+          <label>翻译模式 <select id="translate-mode" class="translate-select">${modeOptsHtml}</select></label>
           <label>源语言 <select id="translate-src-lang" class="translate-select">${srcLangOpts}</select></label>
           <span class="translate-arrow" aria-hidden="true">→</span>
           <label>目标语言 <select id="translate-tgt-lang" class="translate-select">${langOpts}</select></label>
-          <label>自动识别方式
-            <select id="translate-detect-method" class="translate-select">
-              <option value="llm">大模型检测</option>
-              <option value="franc">franc 本地检测</option>
-            </select>
-          </label>
         </div>
+        <p class="settings-hint translate-detect-hint">源语言为「自适应」时，使用设置中的识别方式（当前：<strong>${translateCfg.default_detect_method === "llm" ? "大模型检测" : "franc 本地检测"}</strong>）。可在 <strong>设置 → Agent 服务 → 翻译 → 基本设置</strong> 中修改。</p>
         <div class="translate-split">
           <div class="translate-col translate-card">
             <label class="translate-area-label">原文</label>
@@ -1639,13 +2284,13 @@ async function renderTranslate(container) {
           </div>
           <div class="translate-col translate-card">
             <label class="translate-area-label">译文</label>
-            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" readonly placeholder="译文将显示在此"></textarea>
+            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
           </div>
         </div>
       </div>
 
       <div id="translate-panel-tri" class="net-tab-panel net-tab-panel-hidden translate-panel" role="tabpanel">
-        <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 0.65 秒后自动填充另外两种语言。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
+        <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 ${escapeHtml(triSecsLabel)} 秒后自动填充另外两种语言（可在 <strong>设置 → Agent 服务 → 翻译</strong> 中调整）。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
         <div class="translate-tri-grid">
           <div class="translate-tri-cell translate-card">
             <label class="translate-area-label">中文</label>
@@ -1665,12 +2310,71 @@ async function renderTranslate(container) {
     </div>
   `;
 
+  /* -- History modal: mount directly on document.body to escape all parent overflow/layout -- */
+  let historyModalRoot = document.getElementById("translate-history-modal-root");
+  if (historyModalRoot) historyModalRoot.remove();
+  historyModalRoot = document.createElement("div");
+  historyModalRoot.id = "translate-history-modal-root";
+  historyModalRoot.innerHTML = `
+    <div class="th-modal-overlay" id="th-modal-overlay">
+      <div class="th-modal" role="dialog" aria-modal="true" aria-label="翻译历史">
+        <div class="th-modal-header">
+          <h2 class="th-modal-title">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            翻译历史
+          </h2>
+          <button type="button" class="th-modal-close" id="th-modal-close" title="关闭">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="th-modal-toolbar">
+          <input type="text" class="th-modal-search" id="th-modal-search" placeholder="搜索翻译历史…" />
+          <div class="th-modal-filter-row">
+            <select class="translate-select th-modal-filter" id="th-modal-filter">
+              <option value="all">全部</option>
+              <option value="fav">收藏</option>
+              <option value="normal">普通翻译</option>
+              <option value="tri">中日英三语</option>
+            </select>
+            <button type="button" class="btn btn-sm th-modal-clear-btn" id="th-modal-clear" title="清空历史">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              清空历史
+            </button>
+          </div>
+        </div>
+        <div class="th-modal-list" id="th-modal-list"></div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(historyModalRoot);
+
+  function getActiveTranslateMode() {
+    const sel = container.querySelector("#translate-mode");
+    const id = sel?.value || translateCfg.modes[0]?.id;
+    return translateCfg.modes.find((m) => m.id === id) || translateCfg.modes[0];
+  }
+
+  function systemPromptForNormal() {
+    const m = getActiveTranslateMode();
+    const t = (m?.system_prompt || "").trim();
+    return t || "You are a professional translator.";
+  }
+
+  function systemPromptForTri() {
+    const m = getActiveTranslateMode();
+    const t = (m?.tri_system_prompt || "").trim();
+    return t || "You only output compact JSON objects.";
+  }
+
+  /* -- Tab switching -- */
   const tabBtns = container.querySelectorAll("[data-translate-tab]");
   const panelNormal = container.querySelector("#translate-panel-normal");
   const panelTri = container.querySelector("#translate-panel-tri");
+  let currentTranslateTab = "normal";
   tabBtns.forEach((btn) =>
     btn.addEventListener("click", () => {
       const tab = btn.dataset.translateTab;
+      currentTranslateTab = tab;
       const isNormal = tab === "normal";
       tabBtns.forEach((b) => {
         const on = b.dataset.translateTab === tab;
@@ -1682,10 +2386,169 @@ async function renderTranslate(container) {
     }),
   );
 
+  /* -- History modal toggle -- */
+  const historyOverlay = document.getElementById("th-modal-overlay");
+  const historyToggleBtn = container.querySelector("#translate-history-toggle");
+  const historyCloseBtn = document.getElementById("th-modal-close");
+  const historyListEl = document.getElementById("th-modal-list");
+  const historySearchEl = document.getElementById("th-modal-search");
+  const historyFilterEl = document.getElementById("th-modal-filter");
+  const historyClearBtn = document.getElementById("th-modal-clear");
+
+  function setHistoryOpen(open) {
+    historyOverlay.classList.toggle("th-modal-overlay--open", open);
+    historyToggleBtn.classList.toggle("active", open);
+    if (open) {
+      refreshHistoryList();
+      historySearchEl.focus();
+    }
+  }
+  historyToggleBtn.addEventListener("click", () => {
+    const isOpen = historyOverlay.classList.contains("th-modal-overlay--open");
+    setHistoryOpen(!isOpen);
+  });
+  historyCloseBtn.addEventListener("click", () => setHistoryOpen(false));
+  historyOverlay.addEventListener("click", (e) => {
+    if (e.target === historyOverlay) setHistoryOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && historyOverlay.classList.contains("th-modal-overlay--open")) {
+      setHistoryOpen(false);
+    }
+  });
+
+  function buildHistoryItemHtml(item) {
+    const favCls = item.fav ? "translate-history-fav--active" : "";
+    const modeTag =
+      item.mode === "tri"
+        ? item.translateModeLabel
+          ? `${item.translateModeLabel} · 中日英`
+          : "中日英"
+        : `${item.translateModeLabel ? `${item.translateModeLabel} · ` : ""}${translateLangLabel(item.srcLang || "auto")} → ${translateLangLabel(item.tgtLang || "")}`;
+    let preview = "";
+    if (item.mode === "tri") {
+      const parts = [];
+      if (item.zh) parts.push(`中: ${truncateText(item.zh, 30)}`);
+      if (item.ja) parts.push(`日: ${truncateText(item.ja, 30)}`);
+      if (item.en) parts.push(`英: ${truncateText(item.en, 30)}`);
+      preview = parts.join("<br>");
+    } else {
+      preview = `<span class="translate-history-src">${escapeHtml(truncateText(item.srcText, 50))}</span>
+        <span class="translate-history-arrow">→</span>
+        <span class="translate-history-tgt">${escapeHtml(truncateText(item.tgtText, 50))}</span>`;
+    }
+    return `
+      <div class="translate-history-item" data-history-id="${item.id}">
+        <div class="translate-history-item-head">
+          <span class="translate-history-mode-tag">${escapeHtml(modeTag)}</span>
+          <span class="translate-history-time">${fmtHistoryTime(item.ts)}</span>
+          <div class="translate-history-item-actions">
+            <button type="button" class="translate-history-fav ${favCls}" data-fav-id="${item.id}" title="${item.fav ? "取消收藏" : "收藏"}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="${item.fav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+            <button type="button" class="translate-history-del" data-del-id="${item.id}" title="删除">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="translate-history-item-body" data-restore-id="${item.id}">${preview}</div>
+      </div>`;
+  }
+
+  function refreshHistoryList() {
+    const hist = loadTranslateHistory();
+    const filter = historyFilterEl.value;
+    const search = (historySearchEl.value || "").trim().toLowerCase();
+    const filtered = hist.filter((h) => {
+      if (filter === "fav" && !h.fav) return false;
+      if (filter === "normal" && h.mode !== "normal") return false;
+      if (filter === "tri" && h.mode !== "tri") return false;
+      if (search) {
+        const haystack = [h.srcText, h.tgtText, h.zh, h.ja, h.en].filter(Boolean).join(" ").toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    });
+    if (!filtered.length) {
+      historyListEl.innerHTML = `<p class="translate-history-empty">暂无翻译历史</p>`;
+      return;
+    }
+    historyListEl.innerHTML = filtered.map(buildHistoryItemHtml).join("");
+  }
+
+  historySearchEl.addEventListener("input", () => refreshHistoryList());
+  historyFilterEl.addEventListener("change", () => refreshHistoryList());
+  historyClearBtn.addEventListener("click", () => {
+    const hist = loadTranslateHistory();
+    if (!hist.length) return;
+    const hasFav = hist.some((h) => h.fav);
+    if (hasFav) {
+      if (!confirm("确认清空所有历史？（收藏的记录也会被清除）")) return;
+      clearTranslateHistory(true);
+    } else {
+      if (!confirm("确认清空所有翻译历史？")) return;
+      clearTranslateHistory(true);
+    }
+    refreshHistoryList();
+  });
+
+  historyListEl.addEventListener("click", (e) => {
+    const favBtn = e.target.closest("[data-fav-id]");
+    if (favBtn) {
+      toggleTranslateHistoryFav(favBtn.dataset.favId);
+      refreshHistoryList();
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-id]");
+    if (delBtn) {
+      deleteTranslateHistoryItem(delBtn.dataset.delId);
+      refreshHistoryList();
+      return;
+    }
+    const restoreEl = e.target.closest("[data-restore-id]");
+    if (restoreEl) {
+      restoreHistoryItem(restoreEl.dataset.restoreId);
+    }
+  });
+
+  function restoreHistoryItem(id) {
+    const hist = loadTranslateHistory();
+    const item = hist.find((h) => h.id === id);
+    if (!item) return;
+    if (item.mode === "tri") {
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === "tri";
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.add("net-tab-panel-hidden");
+      panelTri.classList.remove("net-tab-panel-hidden");
+      currentTranslateTab = "tri";
+      if (item.zh != null) container.querySelector("#translate-tri-zh").value = item.zh;
+      if (item.ja != null) container.querySelector("#translate-tri-ja").value = item.ja;
+      if (item.en != null) container.querySelector("#translate-tri-en").value = item.en;
+    } else {
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === "normal";
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.remove("net-tab-panel-hidden");
+      panelTri.classList.add("net-tab-panel-hidden");
+      currentTranslateTab = "normal";
+      if (item.srcLang) container.querySelector("#translate-src-lang").value = item.srcLang;
+      if (item.tgtLang) container.querySelector("#translate-tgt-lang").value = item.tgtLang;
+      container.querySelector("#translate-src-text").value = item.srcText || "";
+      container.querySelector("#translate-tgt-text").value = item.tgtText || "";
+    }
+    setHistoryOpen(false);
+  }
+
+  /* -- Normal translate -- */
   async function runNormalTranslate() {
     const src = container.querySelector("#translate-src-lang").value;
     const tgt = container.querySelector("#translate-tgt-lang").value;
-    const detectMethod = container.querySelector("#translate-detect-method").value;
+    const detectMethod = translateCfg.default_detect_method;
     const text = container.querySelector("#translate-src-text").value.trim();
     const st = container.querySelector("#translate-normal-status");
     const tgtTa = container.querySelector("#translate-tgt-text");
@@ -1730,11 +2593,12 @@ async function renderTranslate(container) {
         st.textContent = "翻译中…";
       }
       st.style.color = "";
+      const modeSnap = getActiveTranslateMode();
       const out = await invoke("llm_chat", {
         provider_id: activeProviderId,
         model: null,
         messages: [
-          { role: "system", content: "You are a professional translator." },
+          { role: "system", content: systemPromptForNormal() },
           { role: "user", content: userPrompt },
         ],
         json_mode: false,
@@ -1742,6 +2606,16 @@ async function renderTranslate(container) {
       tgtTa.value = out || "";
       st.textContent = "完成";
       st.style.color = "var(--color-success)";
+      addTranslateHistoryEntry({
+        mode: "normal",
+        srcLang: src,
+        tgtLang: tgt,
+        srcText: text,
+        tgtText: out || "",
+        translateModeId: modeSnap?.id,
+        translateModeLabel: modeSnap?.label || modeSnap?.id,
+      });
+      if (historyOverlay.classList.contains("th-modal-overlay--open")) refreshHistoryList();
     } catch (e) {
       st.textContent = String(e);
       st.style.color = "var(--color-danger)";
@@ -1750,20 +2624,9 @@ async function renderTranslate(container) {
     }
   }
 
-  function syncDetectMethodEnabled() {
-    const srcEl = container.querySelector("#translate-src-lang");
-    const detectEl = container.querySelector("#translate-detect-method");
-    if (!srcEl || !detectEl) return;
-    const enabled = srcEl.value === "auto";
-    detectEl.disabled = !enabled;
-    detectEl.style.opacity = enabled ? "" : "0.7";
-    detectEl.style.cursor = enabled ? "" : "not-allowed";
-  }
-
-  container.querySelector("#translate-src-lang").addEventListener("change", syncDetectMethodEnabled);
-  syncDetectMethodEnabled();
   container.querySelector("#translate-run").addEventListener("click", () => runNormalTranslate());
 
+  /* -- Tri-language translate -- */
   const triZh = container.querySelector("#translate-tri-zh");
   const triJa = container.querySelector("#translate-tri-ja");
   const triEn = container.querySelector("#translate-tri-en");
@@ -1814,11 +2677,12 @@ Return ONLY a valid JSON object with keys "zh", "ja", "en" (all three required).
 No markdown, no code fences, no explanation — JSON only.`;
 
     try {
+      const modeSnap = getActiveTranslateMode();
       const out = await invoke("llm_chat", {
         provider_id: activeProviderId,
         model: null,
         messages: [
-          { role: "system", content: "You only output compact JSON objects." },
+          { role: "system", content: systemPromptForTri() },
           { role: "user", content: userPrompt },
         ],
         json_mode: true,
@@ -1838,6 +2702,15 @@ No markdown, no code fences, no explanation — JSON only.`;
       if (typeof data.en === "string" && source !== "en") setTriProgrammatic(triEn, data.en);
       triStatus.textContent = "完成";
       triStatus.style.color = "var(--color-success)";
+      addTranslateHistoryEntry({
+        mode: "tri",
+        zh: data.zh || triZh.value,
+        ja: data.ja || triJa.value,
+        en: data.en || triEn.value,
+        translateModeId: modeSnap?.id,
+        translateModeLabel: modeSnap?.label || modeSnap?.id,
+      });
+      if (historyOverlay.classList.contains("th-modal-overlay--open")) refreshHistoryList();
     } catch (e) {
       if (seq !== triSeq) return;
       triStatus.textContent = String(e);
@@ -1852,7 +2725,7 @@ No markdown, no code fences, no explanation — JSON only.`;
     el.addEventListener("input", () => {
       if (triProgrammatic) return;
       clearTimeout(triDebounce);
-      triDebounce = setTimeout(() => runTriFrom(loc), 650);
+      triDebounce = setTimeout(() => runTriFrom(loc), triDebounceMs);
     });
   });
 }
@@ -1862,6 +2735,9 @@ function normalizeLlmSettings(cfg) {
   if (!Array.isArray(out.providers)) out.providers = [];
   if (out.default_provider_id === undefined) out.default_provider_id = null;
   if (out.translation_provider_id === undefined) out.translation_provider_id = null;
+  if (out.page_agent_provider_id === undefined) out.page_agent_provider_id = null;
+  if (out.page_agent_model === undefined) out.page_agent_model = null;
+  else if (out.page_agent_model === "") out.page_agent_model = null;
   return out;
 }
 
@@ -1948,6 +2824,7 @@ function makeLlmProviderId() {
 }
 
 async function renderLlmProviderAddSettings(container, options = {}) {
+  const embedded = !!options.embedded;
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
   let cfg;
   try {
@@ -1975,13 +2852,20 @@ async function renderLlmProviderAddSettings(container, options = {}) {
     ),
   );
 
-  container.innerHTML = `
-    <header class="settings-page-head">
+  const headBlock = embedded
+    ? ""
+    : `
+    <header class="settings-page-head settings-console-head">
+      <span class="settings-console-kicker">provider</span>
       <h1 class="settings-page-title">${editingProvider ? "编辑 Provider" : "添加 Provider"}</h1>
-      <p class="settings-hint">Kimi / MiniMax / Xiaomi MiMo 的 OpenAI 与 Anthropic 默认参数已内置，常见场景只需填写 API Key。</p>
-    </header>
-    <section class="llm-section llm-form-section">
-      <h2 class="general-block-title" id="llm-form-title">${editingProvider ? "编辑 Provider" : "添加 Provider"}</h2>
+      <p class="settings-console-lead">Kimi / MiniMax / Xiaomi MiMo 的 OpenAI 与 Anthropic 默认参数已内置，常见场景只需填写 API Key。</p>
+    </header>`;
+
+  container.innerHTML = `
+    ${headBlock}
+    <section class="llm-section llm-form-section settings-console-block">
+      <h2 class="settings-console-block-title" id="llm-form-title">${editingProvider ? "编辑 Provider" : "新建 Provider"}</h2>
+      <p class="settings-console-block-hint">接口地址、密钥与默认模型；保存后写入 llm 配置。</p>
       <input type="hidden" id="llm-edit-id" value="${escapeHtml(editingProvider ? editingProvider.id : "")}" />
       <div class="llm-form-grid">
         <label>预设 Provider
@@ -2287,6 +3171,8 @@ async function renderLlmProviderAddSettings(container, options = {}) {
 }
 
 async function renderLlmModelListSettings(container, options = {}) {
+  const embedded = !!options.embedded;
+  const onOpenAddTab = typeof options.onOpenAddTab === "function" ? options.onOpenAddTab : null;
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
   let cfg;
   try {
@@ -2299,7 +3185,12 @@ async function renderLlmModelListSettings(container, options = {}) {
   function paint() {
     const listHtml =
       cfg.providers.length === 0
-        ? `<p class="settings-hint">尚未添加 Provider。请先前往「添加 Provider」。</p>`
+        ? onOpenAddTab
+          ? `<div class="llm-empty-console">
+          <p class="settings-console-lead">尚未配置任何 Provider。</p>
+          <button type="button" class="btn btn-primary" id="llm-open-add-tab">添加 Provider</button>
+        </div>`
+          : `<p class="settings-hint">尚未添加 Provider。请先在侧栏进入「添加 Provider」。</p>`
         : `<ul class="llm-provider-list">
             ${cfg.providers
               .map(
@@ -2324,31 +3215,50 @@ async function renderLlmModelListSettings(container, options = {}) {
     const llmPickOpts =
       `<option value="">（未指定）</option>` +
       cfg.providers.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}</option>`).join("");
+    const llmPickOptsPageAgent =
+      `<option value="">（同全局默认 LLM）</option>` +
+      cfg.providers.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}</option>`).join("");
+
+    const headHtml = embedded
+      ? ""
+      : `
+      <header class="settings-page-head settings-console-head">
+        <span class="settings-console-kicker">llm.toml</span>
+        <h1 class="settings-page-title">当前模型</h1>
+        <p class="settings-console-lead">管理已添加的 Provider、全局默认、翻译与 PageAgent 专用项。删除或默认项变更后请点击保存。</p>
+      </header>`;
 
     container.innerHTML = `
-      <header class="settings-page-head">
-        <h1 class="settings-page-title">当前模型</h1>
-        <p class="settings-hint">管理已添加的 Provider、默认模型与翻译默认 Provider。删除或默认项变更后请点击保存。</p>
-      </header>
-      <section class="llm-section">
-        <h2 class="general-block-title">已配置 Provider</h2>
+      ${headHtml}
+      <section class="llm-section settings-console-block">
+        <h2 class="settings-console-block-title">已配置 Provider</h2>
         ${listHtml}
       </section>
-      <section class="llm-section">
-        <h2 class="general-block-title">默认 LLM</h2>
-        <p class="settings-hint">全局默认 Provider；未单独配置翻译 LLM 时会回退到此项。</p>
-        <label class="llm-default-row">默认 LLM（全局）
+      <section class="llm-section settings-console-block">
+        <h2 class="settings-console-block-title">默认 LLM</h2>
+        <p class="settings-console-block-hint">全局默认 Provider；未单独配置翻译 LLM 时会回退到此项。</p>
+        <label class="llm-default-row settings-field-label">默认 LLM（全局）
           <select id="llm-default-provider" class="translate-select llm-default-select">${llmPickOpts}</select>
         </label>
       </section>
-      <section class="llm-section">
-        <h2 class="general-block-title">翻译 LLM</h2>
-        <p class="settings-hint">仅影响翻译工具页的初始选中。</p>
-        <label class="llm-default-row">翻译默认 Provider
+      <section class="llm-section settings-console-block">
+        <h2 class="settings-console-block-title">翻译 LLM</h2>
+        <p class="settings-console-block-hint">仅影响翻译工具页的初始选中。</p>
+        <label class="llm-default-row settings-field-label">翻译默认 Provider
           <select id="llm-translation-provider" class="translate-select llm-default-select">${llmPickOpts}</select>
         </label>
       </section>
-      <div class="llm-save-all-row">
+      <section class="llm-section settings-console-block">
+        <h2 class="settings-console-block-title">PageAgent</h2>
+        <p class="settings-console-block-hint">首页「页面自动化」与 PageAgent 面板使用；须为 OpenAI 兼容 Provider。未指定 Provider 时与「默认 LLM」相同。</p>
+        <label class="llm-default-row settings-field-label">专用 Provider
+          <select id="llm-page-agent-provider" class="translate-select llm-default-select">${llmPickOptsPageAgent}</select>
+        </label>
+        <label class="llm-default-row settings-field-label llm-page-agent-model-label">专用模型（可选）
+          <input type="text" id="llm-page-agent-model" class="settings-input llm-page-agent-model-input" placeholder="留空则使用该 Provider 的默认模型" autocomplete="off" />
+        </label>
+      </section>
+      <div class="llm-save-all-row settings-console-foot">
         <button type="button" class="btn btn-primary" id="llm-save-config">保存配置到文件</button>
         <span id="llm-save-config-status" class="settings-save-status"></span>
       </div>
@@ -2356,13 +3266,22 @@ async function renderLlmModelListSettings(container, options = {}) {
 
     const defSel = container.querySelector("#llm-default-provider");
     const transSel = container.querySelector("#llm-translation-provider");
+    const pageAgentProvSel = container.querySelector("#llm-page-agent-provider");
+    const pageAgentModelInp = container.querySelector("#llm-page-agent-model");
     if (cfg.default_provider_id) defSel.value = cfg.default_provider_id;
     if (cfg.translation_provider_id) transSel.value = cfg.translation_provider_id;
+    if (cfg.page_agent_provider_id && pageAgentProvSel) pageAgentProvSel.value = cfg.page_agent_provider_id;
+    if (pageAgentModelInp) pageAgentModelInp.value = cfg.page_agent_model || "";
+
+    const openAddBtn = container.querySelector("#llm-open-add-tab");
+    if (openAddBtn && onOpenAddTab) {
+      openAddBtn.addEventListener("click", () => onOpenAddTab());
+    }
 
     container.querySelectorAll(".llm-edit").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-id");
-        if (typeof options.onEditProvider === "function" && id) {
+        if (id && typeof options.onEditProvider === "function") {
           options.onEditProvider(id);
         }
       });
@@ -2375,6 +3294,7 @@ async function renderLlmModelListSettings(container, options = {}) {
         cfg.providers = cfg.providers.filter((p) => p.id !== id);
         if (cfg.default_provider_id === id) cfg.default_provider_id = null;
         if (cfg.translation_provider_id === id) cfg.translation_provider_id = null;
+        if (cfg.page_agent_provider_id === id) cfg.page_agent_provider_id = null;
         paint();
       });
     });
@@ -2382,6 +3302,9 @@ async function renderLlmModelListSettings(container, options = {}) {
     container.querySelector("#llm-save-config").addEventListener("click", async () => {
       cfg.default_provider_id = container.querySelector("#llm-default-provider").value || null;
       cfg.translation_provider_id = container.querySelector("#llm-translation-provider").value || null;
+      cfg.page_agent_provider_id = container.querySelector("#llm-page-agent-provider")?.value || null;
+      const pam = container.querySelector("#llm-page-agent-model")?.value?.trim() || "";
+      cfg.page_agent_model = pam || null;
       const statusEl = container.querySelector("#llm-save-config-status");
       const btn = container.querySelector("#llm-save-config");
       statusEl.textContent = "";
@@ -2401,6 +3324,295 @@ async function renderLlmModelListSettings(container, options = {}) {
   paint();
 }
 
+async function renderLlmSettings(container) {
+  container.innerHTML = `
+    <div class="llm-settings-page settings-page-lab">
+      <header class="settings-console-head">
+        <span class="settings-console-kicker">llm.toml</span>
+        <h1 class="settings-page-title">大模型</h1>
+        <p class="settings-console-lead">管理 Provider、全局默认、翻译与 PageAgent 专用模型；在「添加 Provider」中接入新网关或编辑已有项。</p>
+      </header>
+      <div class="settings-inner-tabs net-tabs llm-settings-net-tabs" role="tablist" aria-label="大模型配置">
+        <button type="button" class="net-tab active" role="tab" aria-selected="true" data-llm-tab="models">当前模型</button>
+        <button type="button" class="net-tab" role="tab" aria-selected="false" data-llm-tab="add">添加 Provider</button>
+      </div>
+      <div id="llm-panel-models" class="net-tab-panel llm-settings-tab-panel" role="tabpanel">
+        <div id="llm-settings-host-models"></div>
+      </div>
+      <div id="llm-panel-add" class="net-tab-panel llm-settings-tab-panel net-tab-panel-hidden" role="tabpanel">
+        <div id="llm-settings-host-add"></div>
+      </div>
+    </div>
+  `;
+
+  const hostModels = container.querySelector("#llm-settings-host-models");
+  const hostAdd = container.querySelector("#llm-settings-host-add");
+  const tabBtns = container.querySelectorAll("[data-llm-tab]");
+  const panelModels = container.querySelector("#llm-panel-models");
+  const panelAdd = container.querySelector("#llm-panel-add");
+
+  let lastLlmTab = "models";
+
+  function switchLlmTab(tab) {
+    tabBtns.forEach((btn) => {
+      const on = btn.dataset.llmTab === tab;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panelModels.classList.toggle("net-tab-panel-hidden", tab !== "models");
+    panelAdd.classList.toggle("net-tab-panel-hidden", tab !== "add");
+  }
+
+  async function mountModels() {
+    await renderLlmModelListSettings(hostModels, {
+      embedded: true,
+      onEditProvider(id) {
+        lastLlmTab = "add";
+        switchLlmTab("add");
+        renderLlmProviderAddSettings(hostAdd, { embedded: true, editProviderId: id });
+      },
+      onOpenAddTab() {
+        lastLlmTab = "add";
+        switchLlmTab("add");
+        renderLlmProviderAddSettings(hostAdd, { embedded: true });
+      },
+    });
+  }
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const tab = btn.dataset.llmTab;
+      if (!tab) return;
+      if (tab === "models") {
+        switchLlmTab("models");
+        lastLlmTab = "models";
+        await mountModels();
+        return;
+      }
+      if (tab === "add") {
+        switchLlmTab("add");
+        if (lastLlmTab === "models") {
+          await renderLlmProviderAddSettings(hostAdd, { embedded: true });
+        }
+        lastLlmTab = "add";
+      }
+    });
+  });
+
+  await mountModels();
+}
+
+async function renderTranslateSettings(container) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let cfg;
+  try {
+    cfg = normalizeTranslateSettings(await invoke("get_translate_settings"));
+  } catch (e) {
+    container.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="translate-settings-page ts-settings-lab">
+      <header class="settings-console-head">
+        <span class="settings-console-kicker">translate.toml</span>
+        <h1 class="settings-page-title">翻译</h1>
+        <p class="settings-console-lead">独立配置文件，与 LLM Provider 分离；基本项与提示词分栏维护。</p>
+      </header>
+
+      <div class="ts-settings-tabs net-tabs settings-inner-tabs" role="tablist" aria-label="翻译配置分区">
+        <button type="button" class="net-tab active" role="tab" aria-selected="true" data-ts-settings-tab="basics">基本设置</button>
+        <button type="button" class="net-tab" role="tab" aria-selected="false" data-ts-settings-tab="prompts">提示词与模式</button>
+      </div>
+
+      <div id="ts-panel-basics" class="net-tab-panel ts-settings-panel" role="tabpanel">
+        <div class="ts-settings-panel-inner">
+          <h2 class="ts-settings-panel-title settings-console-block-title">行为与默认值</h2>
+          <div class="translate-settings-base-grid">
+            <label class="llm-default-row settings-field-label">自适应源语言识别（翻译页源语言选「自适应」时生效，默认 franc）
+              <select id="ts-detect" class="translate-select llm-default-select">
+                <option value="llm"${cfg.default_detect_method === "llm" ? " selected" : ""}>大模型检测</option>
+                <option value="franc"${cfg.default_detect_method === "franc" ? " selected" : ""}>franc 本地检测</option>
+              </select>
+            </label>
+            <label class="llm-default-row settings-field-label">中日英互译：输入停顿（秒，0.2–5）
+              <input type="number" id="ts-debounce" class="translate-input llm-default-select" min="0.2" max="5" step="0.05" />
+            </label>
+            <label class="llm-default-row settings-field-label">打开翻译页时默认选中的模式
+              <select id="ts-default-mode" class="translate-select llm-default-select"></select>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div id="ts-panel-prompts" class="net-tab-panel ts-settings-panel net-tab-panel-hidden" role="tabpanel">
+        <div class="ts-settings-panel-inner">
+          <h2 class="ts-settings-panel-title settings-console-block-title">模式与 System 提示词</h2>
+          <p class="settings-console-block-hint ts-prompts-intro">每种模式各有两条 system 提示：普通翻译、中日英 JSON。可自行添加模式（内部 id 须唯一，建议英文 slug）。</p>
+          <div id="ts-modes-list" class="ts-modes-list"></div>
+          <div class="ts-modes-actions">
+            <button type="button" class="btn ts-add-mode-btn" id="ts-add-mode">添加模式</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="ts-settings-footer settings-console-foot">
+        <div class="ts-settings-footer-inner">
+          <button type="button" class="btn btn-primary" id="ts-save">保存翻译配置</button>
+          <span id="ts-save-status" class="settings-save-status"></span>
+        </div>
+      </footer>
+    </div>
+  `;
+
+  const tsTabBtns = container.querySelectorAll("[data-ts-settings-tab]");
+  const tsPanelBasics = container.querySelector("#ts-panel-basics");
+  const tsPanelPrompts = container.querySelector("#ts-panel-prompts");
+  tsTabBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tsSettingsTab;
+      tsTabBtns.forEach((b) => {
+        const on = b.dataset.tsSettingsTab === tab;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      const isBasics = tab === "basics";
+      tsPanelBasics.classList.toggle("net-tab-panel-hidden", !isBasics);
+      tsPanelPrompts.classList.toggle("net-tab-panel-hidden", isBasics);
+    });
+  });
+
+  container.querySelector("#ts-debounce").value = String(cfg.tri_debounce_secs);
+
+  const modesListEl = container.querySelector("#ts-modes-list");
+  const defaultModeSelect = container.querySelector("#ts-default-mode");
+
+  function appendModeCard(m) {
+    const card = document.createElement("div");
+    card.className = "ts-mode-card";
+    card.setAttribute("data-ts-mode", "");
+    card.innerHTML = `
+      <div class="ts-mode-card-head">
+        <label>内部 id（唯一）<input type="text" class="translate-input ts-mode-id" spellcheck="false" autocomplete="off" /></label>
+        <label>显示名称<input type="text" class="translate-input ts-mode-label" autocomplete="off" /></label>
+        <button type="button" class="btn btn-link ts-mode-remove">删除</button>
+      </div>
+      <label class="ts-mode-prompt-label">普通翻译 · system 提示词
+        <textarea class="translate-textarea ts-mode-sys" rows="3"></textarea>
+      </label>
+      <label class="ts-mode-prompt-label">中日英 · system 提示词（须约束只输出 JSON，含 zh、ja、en）
+        <textarea class="translate-textarea ts-mode-tri" rows="4"></textarea>
+      </label>
+    `;
+    card.querySelector(".ts-mode-id").value = m.id;
+    card.querySelector(".ts-mode-label").value = m.label;
+    card.querySelector(".ts-mode-sys").value = m.system_prompt;
+    card.querySelector(".ts-mode-tri").value = m.tri_system_prompt;
+    modesListEl.appendChild(card);
+  }
+
+  function rebuildDefaultModeOptions() {
+    const rows = modesListEl.querySelectorAll("[data-ts-mode]");
+    const cur = defaultModeSelect.value;
+    const opts = [];
+    rows.forEach((row) => {
+      const id = row.querySelector(".ts-mode-id")?.value?.trim() || "";
+      const label = row.querySelector(".ts-mode-label")?.value?.trim() || id;
+      if (id) opts.push({ id, label });
+    });
+    defaultModeSelect.innerHTML = opts
+      .map((o) => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.label || o.id)}</option>`)
+      .join("");
+    if (opts.some((o) => o.id === cur)) defaultModeSelect.value = cur;
+    else if (opts.some((o) => o.id === cfg.default_mode_id)) defaultModeSelect.value = cfg.default_mode_id;
+    else if (opts.length) defaultModeSelect.value = opts[0].id;
+  }
+
+  cfg.modes.forEach((m) => appendModeCard(m));
+  rebuildDefaultModeOptions();
+  if (cfg.default_mode_id && [...defaultModeSelect.options].some((o) => o.value === cfg.default_mode_id)) {
+    defaultModeSelect.value = cfg.default_mode_id;
+  }
+
+  container.querySelector("#ts-add-mode").addEventListener("click", () => {
+    const seed = defaultTranslateModesSeed()[0];
+    const id = `custom_${Date.now().toString(36)}`;
+    appendModeCard({
+      id,
+      label: "自定义模式",
+      system_prompt: seed.system_prompt,
+      tri_system_prompt: seed.tri_system_prompt,
+    });
+    rebuildDefaultModeOptions();
+    defaultModeSelect.value = id;
+  });
+
+  modesListEl.addEventListener("click", (e) => {
+    const rm = e.target.closest(".ts-mode-remove");
+    if (!rm) return;
+    const card = rm.closest("[data-ts-mode]");
+    const n = modesListEl.querySelectorAll("[data-ts-mode]").length;
+    if (n <= 1) {
+      alert("至少保留一个翻译模式。");
+      return;
+    }
+    card.remove();
+    rebuildDefaultModeOptions();
+  });
+
+  modesListEl.addEventListener("input", (e) => {
+    if (e.target?.classList?.contains("ts-mode-id") || e.target?.classList?.contains("ts-mode-label")) {
+      rebuildDefaultModeOptions();
+    }
+  });
+
+  container.querySelector("#ts-save").addEventListener("click", async () => {
+    const statusEl = container.querySelector("#ts-save-status");
+    const btn = container.querySelector("#ts-save");
+    const rows = modesListEl.querySelectorAll("[data-ts-mode]");
+    const modes = Array.from(rows).map((row) => ({
+      id: row.querySelector(".ts-mode-id")?.value?.trim() || "",
+      label: row.querySelector(".ts-mode-label")?.value?.trim() || "",
+      system_prompt: row.querySelector(".ts-mode-sys")?.value ?? "",
+      tri_system_prompt: row.querySelector(".ts-mode-tri")?.value ?? "",
+    }));
+    if (modes.some((m) => !m.id)) {
+      if (statusEl) {
+        statusEl.textContent = "请为每个模式填写内部 id";
+        statusEl.style.color = "var(--color-danger)";
+      }
+      return;
+    }
+    let debounce = parseFloat(container.querySelector("#ts-debounce").value);
+    if (!Number.isFinite(debounce)) debounce = 0.65;
+    debounce = Math.min(5, Math.max(0.2, debounce));
+    const payload = {
+      default_detect_method: container.querySelector("#ts-detect").value === "franc" ? "franc" : "llm",
+      tri_debounce_secs: debounce,
+      default_mode_id: container.querySelector("#ts-default-mode").value || null,
+      modes,
+    };
+    btn.disabled = true;
+    if (statusEl) {
+      statusEl.textContent = "";
+      statusEl.style.color = "";
+    }
+    try {
+      await invoke("save_translate_settings", { cfg: payload });
+      if (statusEl) {
+        statusEl.textContent = "已保存";
+        statusEl.style.color = "var(--color-success)";
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = String(err);
+        statusEl.style.color = "var(--color-danger)";
+      }
+    }
+    btn.disabled = false;
+  });
+}
+
 function renderSettings(container, options = {}) {
   const { enabledToolIds = new Set(), onChangeEnabledTools } = options;
   const FEATURES = [
@@ -2413,8 +3625,8 @@ function renderSettings(container, options = {}) {
   const GENERAL_SECTION_ID = "general";
   const MCP_SECTION_ID = "mcp";
   const AGENT_INTEGRATION_SECTION_ID = "agent-integration";
-  const LLM_PROVIDER_SECTION_ID = "llm-provider-add";
-  const LLM_MODELS_SECTION_ID = "llm-models";
+  const LLM_SETTINGS_SECTION_ID = "llm";
+  const TRANSLATE_SETTINGS_SECTION_ID = "translate-settings";
 
   container.innerHTML = `
     <div class="settings-view">
@@ -2438,8 +3650,8 @@ function renderSettings(container, options = {}) {
             <div class="settings-nav-group-children" data-settings-group-children="agent">
               <button type="button" class="settings-nav-btn" data-section="${MCP_SECTION_ID}">MCP 服务</button>
               <button type="button" class="settings-nav-btn" data-section="${AGENT_INTEGRATION_SECTION_ID}">AI 集成</button>
-              <button type="button" class="settings-nav-btn" data-section="${LLM_PROVIDER_SECTION_ID}">添加 Provider</button>
-              <button type="button" class="settings-nav-btn" data-section="${LLM_MODELS_SECTION_ID}">当前模型</button>
+              <button type="button" class="settings-nav-btn" data-section="${LLM_SETTINGS_SECTION_ID}">大模型</button>
+              <button type="button" class="settings-nav-btn" data-section="${TRANSLATE_SETTINGS_SECTION_ID}">翻译</button>
             </div>
           </div>
           <div class="settings-nav-group settings-nav-group-expandable">
@@ -2494,17 +3706,12 @@ function renderSettings(container, options = {}) {
       renderAgentIntegrationSettings(contentEl);
       return;
     }
-    if (sectionId === LLM_PROVIDER_SECTION_ID) {
-      renderLlmProviderAddSettings(contentEl);
+    if (sectionId === LLM_SETTINGS_SECTION_ID) {
+      renderLlmSettings(contentEl);
       return;
     }
-    if (sectionId === LLM_MODELS_SECTION_ID) {
-      renderLlmModelListSettings(contentEl, {
-        onEditProvider(providerId) {
-          renderLlmProviderAddSettings(contentEl, { editProviderId: providerId });
-          navBtns.forEach((b) => b.classList.toggle("active", b.dataset.section === LLM_PROVIDER_SECTION_ID));
-        },
-      });
+    if (sectionId === TRANSLATE_SETTINGS_SECTION_ID) {
+      renderTranslateSettings(contentEl);
       return;
     }
     if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
@@ -2528,6 +3735,8 @@ async function renderGeneralSettings(container) {
     close_behavior: "to_tray",
     autostart_enabled: false,
     start_minimized: false,
+    webstack_mirror_url: DEFAULT_WEBSTACK_MIRROR_URL,
+    webstack_sync_interval_minutes: 0,
   };
   try {
     const cfg = await invoke("get_general_settings");
@@ -2536,6 +3745,12 @@ async function renderGeneralSettings(container) {
         close_behavior: cfg.close_behavior === "exit" ? "exit" : "to_tray",
         autostart_enabled: !!cfg.autostart_enabled,
         start_minimized: !!cfg.start_minimized,
+        webstack_mirror_url:
+          typeof cfg.webstack_mirror_url === "string" && cfg.webstack_mirror_url.trim()
+            ? cfg.webstack_mirror_url.trim()
+            : DEFAULT_WEBSTACK_MIRROR_URL,
+        webstack_sync_interval_minutes:
+          typeof cfg.webstack_sync_interval_minutes === "number" ? cfg.webstack_sync_interval_minutes : 0,
       };
     }
   } catch {
@@ -2552,9 +3767,10 @@ async function renderGeneralSettings(container) {
   }
 
   container.innerHTML = `
-    <header class="general-page-head">
+    <header class="settings-console-head general-page-head">
+      <span class="settings-console-kicker">general</span>
       <h1 class="settings-page-title">通用</h1>
-      <p class="general-page-hint">关闭行为与自启动，系统级配置。</p>
+      <p class="settings-console-lead general-page-hint">关闭行为与自启动，系统级配置。</p>
     </header>
 
     <div class="general-blocks">
@@ -2594,9 +3810,30 @@ async function renderGeneralSettings(container) {
           ${actualAutostart == null ? "无法检测系统自启动注册状态。" : (actualAutostart ? "当前：已注册" : "当前：未注册")}
         </p>
       </section>
+
+      <section class="general-block" aria-labelledby="general-webstack-title">
+        <h2 id="general-webstack-title" class="general-block-title">${titleWithHint("在线导航镜像", "从 webstack 风格 YAML 同步「网页导航 → 在线导航镜像」卡片；请填写可直链下载的 raw 地址（不要用 GitHub blob 网页链接）。")}</h2>
+        <div class="general-webstack-field">
+          <label class="general-webstack-label" for="general-webstack-url">镜像 URL</label>
+          <input type="text" id="general-webstack-url" class="general-webstack-input" value="${escapeHtml(settings.webstack_mirror_url)}" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="general-webstack-field">
+          <label class="general-webstack-label" for="general-webstack-sync">同步间隔（分钟）</label>
+          <input type="number" id="general-webstack-sync" class="general-webstack-input general-webstack-input-narrow" min="0" max="10080" step="1" value="${Number(settings.webstack_sync_interval_minutes)}" />
+          <span class="general-webstack-suffix">0 表示不自动拉取，需点击下方按钮手动同步</span>
+        </div>
+        <div class="general-webstack-field general-webstack-sync-row">
+          <span class="general-webstack-label">镜像数据</span>
+          <div class="general-webstack-sync-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="general-webstack-sync-now">立即同步在线导航</button>
+            <span id="general-webstack-sync-now-status" class="general-webstack-sync-now-status" aria-live="polite"></span>
+          </div>
+        </div>
+        <p class="general-block-note">与 MCP 等选项保存在同一文件 general.toml；保存本页时会合并当前已有配置，不会清空其他项。</p>
+      </section>
     </div>
 
-    <div class="general-save-row">
+    <div class="general-save-row settings-console-foot">
       <button type="button" class="btn btn-primary" id="general-save">保存</button>
       <span id="general-save-status" class="settings-save-status"></span>
     </div>
@@ -2604,8 +3841,61 @@ async function renderGeneralSettings(container) {
 
   const autostartCheckbox = container.querySelector("#general-autostart");
   const startMinCheckbox = container.querySelector("#general-start-minimized");
+  const webstackUrlInput = container.querySelector("#general-webstack-url");
+  const webstackSyncInput = container.querySelector("#general-webstack-sync");
+  const webstackSyncNowBtn = container.querySelector("#general-webstack-sync-now");
+  const webstackSyncNowStatus = container.querySelector("#general-webstack-sync-now-status");
   const saveBtn = container.querySelector("#general-save");
   const statusEl = container.querySelector("#general-save-status");
+
+  if (webstackSyncNowBtn) {
+    webstackSyncNowBtn.addEventListener("click", async () => {
+      webstackSyncNowBtn.disabled = true;
+      if (webstackSyncNowStatus) {
+        webstackSyncNowStatus.textContent = "同步中…";
+        webstackSyncNowStatus.style.color = "";
+      }
+      try {
+        const urlRaw = (webstackUrlInput?.value || "").trim() || DEFAULT_WEBSTACK_MIRROR_URL;
+        const syncN = Math.min(10080, Math.max(0, parseInt(webstackSyncInput?.value, 10) || 0));
+        const current = await invoke("get_general_settings").catch(() => ({}));
+        const merged =
+          current && typeof current === "object"
+            ? { ...current }
+            : {
+                close_behavior: "to_tray",
+                autostart_enabled: false,
+                start_minimized: false,
+                mcp_enabled: false,
+                mcp_port: 12806,
+                mcp_tool_ids: null,
+                mcp_tools_ec2: true,
+                mcp_tools_network: true,
+                mcp_tools_proxy: true,
+                mcp_auth_token: null,
+                webstack_mirror_url: DEFAULT_WEBSTACK_MIRROR_URL,
+                webstack_sync_interval_minutes: 0,
+              };
+        merged.webstack_mirror_url = urlRaw;
+        merged.webstack_sync_interval_minutes = syncN;
+        await invoke("update_general_settings", { cfg: merged });
+
+        await invoke("sync_webstack_mirror");
+        if (webstackSyncNowStatus) {
+          webstackSyncNowStatus.textContent = "已同步（镜像 URL 与间隔已写入配置）";
+          webstackSyncNowStatus.style.color = "var(--color-success)";
+        }
+        document.dispatchEvent(new CustomEvent(LML_WEBSTACK_MIRROR_UPDATED));
+      } catch (e) {
+        if (webstackSyncNowStatus) {
+          webstackSyncNowStatus.textContent = String(e);
+          webstackSyncNowStatus.style.color = "var(--color-danger)";
+        }
+      } finally {
+        webstackSyncNowBtn.disabled = false;
+      }
+    });
+  }
 
   function updateStartMinEnabled() {
     const enabled = autostartCheckbox.checked;
@@ -2638,13 +3928,33 @@ async function renderGeneralSettings(container) {
     }
 
     try {
-      await invoke("update_general_settings", {
-        cfg: {
-          close_behavior,
-          autostart_enabled,
-          start_minimized,
-        },
-      });
+      const current = await invoke("get_general_settings").catch(() => ({}));
+      const merged =
+        current && typeof current === "object"
+          ? { ...current }
+          : {
+              close_behavior: "to_tray",
+              autostart_enabled: false,
+              start_minimized: false,
+              mcp_enabled: false,
+              mcp_port: 12806,
+              mcp_tool_ids: null,
+              mcp_tools_ec2: true,
+              mcp_tools_network: true,
+              mcp_tools_proxy: true,
+              mcp_auth_token: null,
+              webstack_mirror_url: DEFAULT_WEBSTACK_MIRROR_URL,
+              webstack_sync_interval_minutes: 0,
+            };
+      merged.close_behavior = close_behavior;
+      merged.autostart_enabled = autostart_enabled;
+      merged.start_minimized = start_minimized;
+      const urlRaw = (webstackUrlInput?.value || "").trim();
+      merged.webstack_mirror_url = urlRaw || DEFAULT_WEBSTACK_MIRROR_URL;
+      const syncN = Math.min(10080, Math.max(0, parseInt(webstackSyncInput?.value, 10) || 0));
+      merged.webstack_sync_interval_minutes = syncN;
+
+      await invoke("update_general_settings", { cfg: merged });
 
       if (isTauriRuntime()) {
         try {
@@ -2809,12 +4119,13 @@ async function renderMcpSettings(container) {
   ].join("");
 
   container.innerHTML = `
-    <header class="mcp-page-head">
+    <header class="settings-console-head mcp-page-head">
+      <span class="settings-console-kicker">mcp</span>
       <h1 class="settings-page-title">MCP 服务</h1>
-      <p class="mcp-page-hint">对外提供 Model Context Protocol，供 Cursor、Claude 等通过 JSON-RPC 调用本机能力。勾选要暴露的工具。</p>
+      <p class="settings-console-lead mcp-page-hint">对外提供 Model Context Protocol，供 Cursor、Claude 等通过 JSON-RPC 调用本机能力。勾选要暴露的工具。</p>
     </header>
 
-    <div class="mcp-tabs net-tabs" role="tablist" aria-label="MCP 配置">
+    <div class="mcp-tabs net-tabs settings-inner-tabs" role="tablist" aria-label="MCP 配置">
       ${tabs.map((t, i) => `<button type="button" class="net-tab mcp-tab ${i === 0 ? "active" : ""}" role="tab" aria-selected="${i === 0}" data-mcp-tab="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`).join("")}
     </div>
 
@@ -2822,7 +4133,7 @@ async function renderMcpSettings(container) {
       ${panelsHtml}
     </div>
 
-    <div class="mcp-footer">
+    <div class="mcp-footer settings-console-foot">
       <button type="button" class="btn btn-primary" id="mcp-save">保存</button>
       <span id="mcp-save-status" class="settings-save-status"></span>
     </div>
@@ -3067,12 +4378,13 @@ async function loadSkillIntegrationList(containerEl) {
 
 function renderAgentIntegrationSettings(container) {
   container.innerHTML = `
-    <header class="settings-page-head">
+    <header class="settings-console-head settings-page-head">
+      <span class="settings-console-kicker">integration</span>
       <h1 class="settings-page-title">AI 集成</h1>
-      <p class="mcp-integration-hint">集中管理 AI 对 <code>lml-tool</code> 的集成能力。</p>
+      <p class="settings-console-lead mcp-integration-hint">集中管理 AI 对 <code>lml-tool</code> 的集成能力。</p>
     </header>
 
-    <div class="net-tabs" role="tablist" aria-label="AI 集成">
+    <div class="net-tabs settings-inner-tabs" role="tablist" aria-label="AI 集成">
       <button type="button" class="net-tab active" role="tab" aria-selected="true" data-ai-tab="skill">Skill 一键集成</button>
       <button type="button" class="net-tab" role="tab" aria-selected="false" data-ai-tab="mcp">MCP 一键集成</button>
     </div>
@@ -3116,14 +4428,15 @@ function renderFeatureToggle(container, enabledToolIds, onChangeEnabledTools) {
   const totalCount = allTools.length;
 
   container.innerHTML = `
-    <header class="settings-page-head">
+    <header class="settings-console-head settings-page-head">
+      <span class="settings-console-kicker">features</span>
       <div class="settings-page-title-row">
         <h1 class="settings-page-title">功能开关</h1>
         <span class="settings-page-meta"><span class="settings-page-meta-dot"></span>已启用 <strong>${enabledCount}</strong> / ${totalCount}</span>
       </div>
-      <p class="settings-hint">控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。</p>
+      <p class="settings-console-lead settings-hint">控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。</p>
 
-      <div class="feature-toggle-toolbar">
+      <div class="feature-toggle-toolbar settings-console-toolbar">
         <div class="feature-toggle-search">
           <input type="search" class="feature-toggle-search-input" id="feature-toggle-search" placeholder="搜索功能、标签…" aria-label="搜索功能" />
           <button type="button" class="feature-toggle-search-clear" id="feature-toggle-search-clear" aria-label="清除搜索" title="清除">×</button>
@@ -3286,9 +4599,12 @@ function renderConfigByFeature(container, feature) {
   let lastLoadedContent = "";
 
   container.innerHTML = `
-    <h1>${escapeHtml(title)}</h1>
-    <p class="settings-hint">配置文件：<code id="config-dir-path">...</code> / <strong>${escapeHtml(file)}</strong></p>
-    <div class="toolbar config-toolbar">
+    <header class="settings-console-head config-feature-head">
+      <span class="settings-console-kicker">${escapeHtml(file)}</span>
+      <h1 class="settings-page-title">${escapeHtml(title)}</h1>
+      <p class="settings-console-lead">目录 <code id="config-dir-path">…</code> · 当前文件 <strong>${escapeHtml(file)}</strong></p>
+    </header>
+    <div class="toolbar config-toolbar settings-console-toolbar">
       <div class="net-tabs config-editor-tabs" role="tablist" aria-label="编辑模式">
         <button type="button" class="net-tab active" data-mode="raw" role="tab" aria-selected="true">Raw</button>
         <button type="button" class="net-tab" data-mode="editor" role="tab" aria-selected="false">Editor</button>
@@ -3298,9 +4614,9 @@ function renderConfigByFeature(container, feature) {
     </div>
     <div id="config-raw-panel" class="config-panel config-panel-raw net-tab-panel" role="tabpanel"></div>
     <div id="config-editor-panel" class="config-panel config-panel-editor net-tab-panel net-tab-panel-hidden" role="tabpanel"></div>
-    <div class="toolbar config-save-bar">
-      <button type="button" class="btn" id="config-save">保存</button>
-      <span id="config-save-status"></span>
+    <div class="toolbar config-save-bar settings-console-foot">
+      <button type="button" class="btn btn-primary" id="config-save">保存</button>
+      <span id="config-save-status" class="settings-save-status"></span>
     </div>
   `;
 

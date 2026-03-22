@@ -24,6 +24,8 @@
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "codemirror": "^5.65.21",
     "franc-min": "^6.2.0",
-    "pdfjs-dist": "^5.5.207"
+    "page-agent": "^1.6.1",
+    "pdfjs-dist": "^5.5.207",
+    "zod": "^4.3.6"
   }
 }
