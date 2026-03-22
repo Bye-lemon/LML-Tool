@@ -1571,6 +1571,72 @@ function resolveTranslateProviderId(llmCfg) {
   return provs[0]?.id || null;
 }
 
+/* ---- Translation History (localStorage) ---- */
+const TRANSLATE_HISTORY_KEY = "lml-tool-translate-history";
+const TRANSLATE_HISTORY_MAX = 200;
+
+function loadTranslateHistory() {
+  try {
+    const raw = localStorage.getItem(TRANSLATE_HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function saveTranslateHistory(arr) {
+  try {
+    localStorage.setItem(TRANSLATE_HISTORY_KEY, JSON.stringify(arr.slice(0, TRANSLATE_HISTORY_MAX)));
+  } catch { /* quota */ }
+}
+
+function addTranslateHistoryEntry(entry) {
+  const hist = loadTranslateHistory();
+  entry.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  entry.ts = Date.now();
+  entry.fav = false;
+  hist.unshift(entry);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function toggleTranslateHistoryFav(id) {
+  const hist = loadTranslateHistory();
+  const item = hist.find((h) => h.id === id);
+  if (item) item.fav = !item.fav;
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function deleteTranslateHistoryItem(id) {
+  let hist = loadTranslateHistory();
+  hist = hist.filter((h) => h.id !== id);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function clearTranslateHistory(favOnly) {
+  if (favOnly) { saveTranslateHistory([]); return []; }
+  const hist = loadTranslateHistory().filter((h) => h.fav);
+  saveTranslateHistory(hist);
+  return hist;
+}
+
+function fmtHistoryTime(ts) {
+  const d = new Date(ts);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function historyModeLabel(mode) {
+  return mode === "tri" ? "中日英三语" : "普通翻译";
+}
+
+function truncateText(txt, max = 60) {
+  if (!txt) return "";
+  return txt.length > max ? txt.slice(0, max) + "…" : txt;
+}
+
 async function renderTranslate(container) {
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
 
@@ -1606,9 +1672,13 @@ async function renderTranslate(container) {
   const srcLangOpts = `<option value="auto">自适应源语言</option>${langOpts}`;
 
   container.innerHTML = `
-    <div class="translate-page">
+    <div class="translate-page translate-page--with-history">
       <header class="translate-head">
         <h1 class="translate-title">翻译</h1>
+        <button type="button" class="btn translate-history-toggle" id="translate-history-toggle" title="翻译历史">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>翻译历史</span>
+        </button>
       </header>
 
       <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
@@ -1639,7 +1709,7 @@ async function renderTranslate(container) {
           </div>
           <div class="translate-col translate-card">
             <label class="translate-area-label">译文</label>
-            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" readonly placeholder="译文将显示在此"></textarea>
+            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
           </div>
         </div>
       </div>
@@ -1665,12 +1735,53 @@ async function renderTranslate(container) {
     </div>
   `;
 
+  /* -- History modal: mount directly on document.body to escape all parent overflow/layout -- */
+  let historyModalRoot = document.getElementById("translate-history-modal-root");
+  if (historyModalRoot) historyModalRoot.remove();
+  historyModalRoot = document.createElement("div");
+  historyModalRoot.id = "translate-history-modal-root";
+  historyModalRoot.innerHTML = `
+    <div class="th-modal-overlay" id="th-modal-overlay">
+      <div class="th-modal" role="dialog" aria-modal="true" aria-label="翻译历史">
+        <div class="th-modal-header">
+          <h2 class="th-modal-title">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            翻译历史
+          </h2>
+          <button type="button" class="th-modal-close" id="th-modal-close" title="关闭">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="th-modal-toolbar">
+          <input type="text" class="th-modal-search" id="th-modal-search" placeholder="搜索翻译历史…" />
+          <div class="th-modal-filter-row">
+            <select class="translate-select th-modal-filter" id="th-modal-filter">
+              <option value="all">全部</option>
+              <option value="fav">收藏</option>
+              <option value="normal">普通翻译</option>
+              <option value="tri">中日英三语</option>
+            </select>
+            <button type="button" class="btn btn-sm th-modal-clear-btn" id="th-modal-clear" title="清空历史">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              清空历史
+            </button>
+          </div>
+        </div>
+        <div class="th-modal-list" id="th-modal-list"></div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(historyModalRoot);
+
+  /* -- Tab switching -- */
   const tabBtns = container.querySelectorAll("[data-translate-tab]");
   const panelNormal = container.querySelector("#translate-panel-normal");
   const panelTri = container.querySelector("#translate-panel-tri");
+  let currentTranslateTab = "normal";
   tabBtns.forEach((btn) =>
     btn.addEventListener("click", () => {
       const tab = btn.dataset.translateTab;
+      currentTranslateTab = tab;
       const isNormal = tab === "normal";
       tabBtns.forEach((b) => {
         const on = b.dataset.translateTab === tab;
@@ -1682,6 +1793,161 @@ async function renderTranslate(container) {
     }),
   );
 
+  /* -- History modal toggle -- */
+  const historyOverlay = document.getElementById("th-modal-overlay");
+  const historyToggleBtn = container.querySelector("#translate-history-toggle");
+  const historyCloseBtn = document.getElementById("th-modal-close");
+  const historyListEl = document.getElementById("th-modal-list");
+  const historySearchEl = document.getElementById("th-modal-search");
+  const historyFilterEl = document.getElementById("th-modal-filter");
+  const historyClearBtn = document.getElementById("th-modal-clear");
+
+  function setHistoryOpen(open) {
+    historyOverlay.classList.toggle("th-modal-overlay--open", open);
+    historyToggleBtn.classList.toggle("active", open);
+    if (open) {
+      refreshHistoryList();
+      historySearchEl.focus();
+    }
+  }
+  historyToggleBtn.addEventListener("click", () => {
+    const isOpen = historyOverlay.classList.contains("th-modal-overlay--open");
+    setHistoryOpen(!isOpen);
+  });
+  historyCloseBtn.addEventListener("click", () => setHistoryOpen(false));
+  historyOverlay.addEventListener("click", (e) => {
+    if (e.target === historyOverlay) setHistoryOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && historyOverlay.classList.contains("th-modal-overlay--open")) {
+      setHistoryOpen(false);
+    }
+  });
+
+  function buildHistoryItemHtml(item) {
+    const favCls = item.fav ? "translate-history-fav--active" : "";
+    const modeTag = item.mode === "tri" ? "中日英" : `${translateLangLabel(item.srcLang || "auto")} → ${translateLangLabel(item.tgtLang || "")}`;
+    let preview = "";
+    if (item.mode === "tri") {
+      const parts = [];
+      if (item.zh) parts.push(`中: ${truncateText(item.zh, 30)}`);
+      if (item.ja) parts.push(`日: ${truncateText(item.ja, 30)}`);
+      if (item.en) parts.push(`英: ${truncateText(item.en, 30)}`);
+      preview = parts.join("<br>");
+    } else {
+      preview = `<span class="translate-history-src">${escapeHtml(truncateText(item.srcText, 50))}</span>
+        <span class="translate-history-arrow">→</span>
+        <span class="translate-history-tgt">${escapeHtml(truncateText(item.tgtText, 50))}</span>`;
+    }
+    return `
+      <div class="translate-history-item" data-history-id="${item.id}">
+        <div class="translate-history-item-head">
+          <span class="translate-history-mode-tag">${escapeHtml(modeTag)}</span>
+          <span class="translate-history-time">${fmtHistoryTime(item.ts)}</span>
+          <div class="translate-history-item-actions">
+            <button type="button" class="translate-history-fav ${favCls}" data-fav-id="${item.id}" title="${item.fav ? "取消收藏" : "收藏"}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="${item.fav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </button>
+            <button type="button" class="translate-history-del" data-del-id="${item.id}" title="删除">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="translate-history-item-body" data-restore-id="${item.id}">${preview}</div>
+      </div>`;
+  }
+
+  function refreshHistoryList() {
+    const hist = loadTranslateHistory();
+    const filter = historyFilterEl.value;
+    const search = (historySearchEl.value || "").trim().toLowerCase();
+    const filtered = hist.filter((h) => {
+      if (filter === "fav" && !h.fav) return false;
+      if (filter === "normal" && h.mode !== "normal") return false;
+      if (filter === "tri" && h.mode !== "tri") return false;
+      if (search) {
+        const haystack = [h.srcText, h.tgtText, h.zh, h.ja, h.en].filter(Boolean).join(" ").toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    });
+    if (!filtered.length) {
+      historyListEl.innerHTML = `<p class="translate-history-empty">暂无翻译历史</p>`;
+      return;
+    }
+    historyListEl.innerHTML = filtered.map(buildHistoryItemHtml).join("");
+  }
+
+  historySearchEl.addEventListener("input", () => refreshHistoryList());
+  historyFilterEl.addEventListener("change", () => refreshHistoryList());
+  historyClearBtn.addEventListener("click", () => {
+    const hist = loadTranslateHistory();
+    if (!hist.length) return;
+    const hasFav = hist.some((h) => h.fav);
+    if (hasFav) {
+      if (!confirm("确认清空所有历史？（收藏的记录也会被清除）")) return;
+      clearTranslateHistory(true);
+    } else {
+      if (!confirm("确认清空所有翻译历史？")) return;
+      clearTranslateHistory(true);
+    }
+    refreshHistoryList();
+  });
+
+  historyListEl.addEventListener("click", (e) => {
+    const favBtn = e.target.closest("[data-fav-id]");
+    if (favBtn) {
+      toggleTranslateHistoryFav(favBtn.dataset.favId);
+      refreshHistoryList();
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-id]");
+    if (delBtn) {
+      deleteTranslateHistoryItem(delBtn.dataset.delId);
+      refreshHistoryList();
+      return;
+    }
+    const restoreEl = e.target.closest("[data-restore-id]");
+    if (restoreEl) {
+      restoreHistoryItem(restoreEl.dataset.restoreId);
+    }
+  });
+
+  function restoreHistoryItem(id) {
+    const hist = loadTranslateHistory();
+    const item = hist.find((h) => h.id === id);
+    if (!item) return;
+    if (item.mode === "tri") {
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === "tri";
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.add("net-tab-panel-hidden");
+      panelTri.classList.remove("net-tab-panel-hidden");
+      currentTranslateTab = "tri";
+      if (item.zh != null) container.querySelector("#translate-tri-zh").value = item.zh;
+      if (item.ja != null) container.querySelector("#translate-tri-ja").value = item.ja;
+      if (item.en != null) container.querySelector("#translate-tri-en").value = item.en;
+    } else {
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === "normal";
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.remove("net-tab-panel-hidden");
+      panelTri.classList.add("net-tab-panel-hidden");
+      currentTranslateTab = "normal";
+      if (item.srcLang) container.querySelector("#translate-src-lang").value = item.srcLang;
+      if (item.tgtLang) container.querySelector("#translate-tgt-lang").value = item.tgtLang;
+      container.querySelector("#translate-src-text").value = item.srcText || "";
+      container.querySelector("#translate-tgt-text").value = item.tgtText || "";
+      syncDetectMethodEnabled();
+    }
+    setHistoryOpen(false);
+  }
+
+  /* -- Normal translate -- */
   async function runNormalTranslate() {
     const src = container.querySelector("#translate-src-lang").value;
     const tgt = container.querySelector("#translate-tgt-lang").value;
@@ -1742,6 +2008,14 @@ async function renderTranslate(container) {
       tgtTa.value = out || "";
       st.textContent = "完成";
       st.style.color = "var(--color-success)";
+      addTranslateHistoryEntry({
+        mode: "normal",
+        srcLang: src,
+        tgtLang: tgt,
+        srcText: text,
+        tgtText: out || "",
+      });
+      if (historyOverlay.classList.contains("th-modal-overlay--open")) refreshHistoryList();
     } catch (e) {
       st.textContent = String(e);
       st.style.color = "var(--color-danger)";
@@ -1764,6 +2038,7 @@ async function renderTranslate(container) {
   syncDetectMethodEnabled();
   container.querySelector("#translate-run").addEventListener("click", () => runNormalTranslate());
 
+  /* -- Tri-language translate -- */
   const triZh = container.querySelector("#translate-tri-zh");
   const triJa = container.querySelector("#translate-tri-ja");
   const triEn = container.querySelector("#translate-tri-en");
@@ -1838,6 +2113,13 @@ No markdown, no code fences, no explanation — JSON only.`;
       if (typeof data.en === "string" && source !== "en") setTriProgrammatic(triEn, data.en);
       triStatus.textContent = "完成";
       triStatus.style.color = "var(--color-success)";
+      addTranslateHistoryEntry({
+        mode: "tri",
+        zh: data.zh || triZh.value,
+        ja: data.ja || triJa.value,
+        en: data.en || triEn.value,
+      });
+      if (historyOverlay.classList.contains("th-modal-overlay--open")) refreshHistoryList();
     } catch (e) {
       if (seq !== triSeq) return;
       triStatus.textContent = String(e);
