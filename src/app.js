@@ -1681,90 +1681,87 @@ async function renderTranslate(container) {
         </button>
       </header>
 
-      <div class="translate-body-wrap">
-        <div class="translate-main-area">
-          <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
-            <button type="button" class="net-tab active" role="tab" aria-selected="true" data-translate-tab="normal">选择语言</button>
-            <button type="button" class="net-tab" role="tab" aria-selected="false" data-translate-tab="tri">中日英三语</button>
-          </div>
+      <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
+        <button type="button" class="net-tab active" role="tab" aria-selected="true" data-translate-tab="normal">选择语言</button>
+        <button type="button" class="net-tab" role="tab" aria-selected="false" data-translate-tab="tri">中日英三语</button>
+      </div>
 
-          <div id="translate-panel-normal" class="net-tab-panel translate-panel" role="tabpanel">
-            <div class="translate-row translate-row-lang">
-              <label>源语言 <select id="translate-src-lang" class="translate-select">${srcLangOpts}</select></label>
-              <span class="translate-arrow" aria-hidden="true">→</span>
-              <label>目标语言 <select id="translate-tgt-lang" class="translate-select">${langOpts}</select></label>
-              <label>自动识别方式
-                <select id="translate-detect-method" class="translate-select">
-                  <option value="llm">大模型检测</option>
-                  <option value="franc">franc 本地检测</option>
-                </select>
-              </label>
-            </div>
-            <div class="translate-split">
-              <div class="translate-col translate-card">
-                <label class="translate-area-label">原文</label>
-                <textarea id="translate-src-text" class="translate-textarea" rows="10" placeholder="输入要翻译的文本…"></textarea>
-                <div class="translate-actions-row">
-                  <button type="button" class="btn btn-primary" id="translate-run">翻译</button>
-                  <span id="translate-normal-status" class="settings-save-status"></span>
-                </div>
-              </div>
-              <div class="translate-col translate-card">
-                <label class="translate-area-label">译文</label>
-                <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
-              </div>
+      <div id="translate-panel-normal" class="net-tab-panel translate-panel" role="tabpanel">
+        <div class="translate-row translate-row-lang">
+          <label>源语言 <select id="translate-src-lang" class="translate-select">${srcLangOpts}</select></label>
+          <span class="translate-arrow" aria-hidden="true">→</span>
+          <label>目标语言 <select id="translate-tgt-lang" class="translate-select">${langOpts}</select></label>
+          <label>自动识别方式
+            <select id="translate-detect-method" class="translate-select">
+              <option value="llm">大模型检测</option>
+              <option value="franc">franc 本地检测</option>
+            </select>
+          </label>
+        </div>
+        <div class="translate-split">
+          <div class="translate-col translate-card">
+            <label class="translate-area-label">原文</label>
+            <textarea id="translate-src-text" class="translate-textarea" rows="10" placeholder="输入要翻译的文本…"></textarea>
+            <div class="translate-actions-row">
+              <button type="button" class="btn btn-primary" id="translate-run">翻译</button>
+              <span id="translate-normal-status" class="settings-save-status"></span>
             </div>
           </div>
-
-          <div id="translate-panel-tri" class="net-tab-panel net-tab-panel-hidden translate-panel" role="tabpanel">
-            <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 0.65 秒后自动填充另外两种语言。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
-            <div class="translate-tri-grid">
-              <div class="translate-tri-cell translate-card">
-                <label class="translate-area-label">中文</label>
-                <textarea id="translate-tri-zh" class="translate-textarea" rows="8" data-locale="zh"></textarea>
-              </div>
-              <div class="translate-tri-cell translate-card">
-                <label class="translate-area-label">日本語</label>
-                <textarea id="translate-tri-ja" class="translate-textarea" rows="8" data-locale="ja"></textarea>
-              </div>
-              <div class="translate-tri-cell translate-card">
-                <label class="translate-area-label">English</label>
-                <textarea id="translate-tri-en" class="translate-textarea" rows="8" data-locale="en"></textarea>
-              </div>
-            </div>
-            <p id="translate-tri-status" class="settings-save-status" aria-live="polite"></p>
+          <div class="translate-col translate-card">
+            <label class="translate-area-label">译文</label>
+            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" placeholder="译文将显示在此"></textarea>
           </div>
         </div>
+      </div>
 
-        <aside class="translate-history-panel" id="translate-history-panel" aria-hidden="true">
-          <div class="translate-history-header">
-            <h2 class="translate-history-title">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              翻译历史
-            </h2>
-            <button type="button" class="translate-history-close" id="translate-history-close" title="关闭">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+      <div id="translate-panel-tri" class="net-tab-panel net-tab-panel-hidden translate-panel" role="tabpanel">
+        <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 0.65 秒后自动填充另外两种语言。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
+        <div class="translate-tri-grid">
+          <div class="translate-tri-cell translate-card">
+            <label class="translate-area-label">中文</label>
+            <textarea id="translate-tri-zh" class="translate-textarea" rows="8" data-locale="zh"></textarea>
           </div>
-          <div class="translate-history-toolbar">
-            <input type="text" class="translate-history-search" id="translate-history-search" placeholder="搜索历史…" />
-            <div class="translate-history-filter-row">
-              <select class="translate-select translate-history-filter" id="translate-history-filter">
-                <option value="all">全部</option>
-                <option value="fav">收藏</option>
-                <option value="normal">普通翻译</option>
-                <option value="tri">中日英三语</option>
-              </select>
-              <button type="button" class="btn btn-sm translate-history-clear" id="translate-history-clear" title="清空历史">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                清空历史
-              </button>
-            </div>
+          <div class="translate-tri-cell translate-card">
+            <label class="translate-area-label">日本語</label>
+            <textarea id="translate-tri-ja" class="translate-textarea" rows="8" data-locale="ja"></textarea>
           </div>
-          <div class="translate-history-list" id="translate-history-list"></div>
-        </aside>
+          <div class="translate-tri-cell translate-card">
+            <label class="translate-area-label">English</label>
+            <textarea id="translate-tri-en" class="translate-textarea" rows="8" data-locale="en"></textarea>
+          </div>
+        </div>
+        <p id="translate-tri-status" class="settings-save-status" aria-live="polite"></p>
       </div>
     </div>
+
+    <div class="translate-history-backdrop" id="translate-history-backdrop"></div>
+    <aside class="translate-history-drawer" id="translate-history-panel" aria-hidden="true">
+      <div class="translate-history-header">
+        <h2 class="translate-history-title">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          翻译历史
+        </h2>
+        <button type="button" class="translate-history-close" id="translate-history-close" title="关闭">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="translate-history-toolbar">
+        <input type="text" class="translate-history-search" id="translate-history-search" placeholder="搜索历史…" />
+        <div class="translate-history-filter-row">
+          <select class="translate-select translate-history-filter" id="translate-history-filter">
+            <option value="all">全部</option>
+            <option value="fav">收藏</option>
+            <option value="normal">普通翻译</option>
+            <option value="tri">中日英三语</option>
+          </select>
+          <button type="button" class="btn btn-sm translate-history-clear" id="translate-history-clear" title="清空历史">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            清空历史
+          </button>
+        </div>
+      </div>
+      <div class="translate-history-list" id="translate-history-list"></div>
+    </aside>
   `;
 
   /* -- Tab switching -- */
@@ -1787,8 +1784,9 @@ async function renderTranslate(container) {
     }),
   );
 
-  /* -- History panel toggle -- */
+  /* -- History drawer toggle -- */
   const historyPanel = container.querySelector("#translate-history-panel");
+  const historyBackdrop = container.querySelector("#translate-history-backdrop");
   const historyToggleBtn = container.querySelector("#translate-history-toggle");
   const historyCloseBtn = container.querySelector("#translate-history-close");
   const historyListEl = container.querySelector("#translate-history-list");
@@ -1797,16 +1795,18 @@ async function renderTranslate(container) {
   const historyClearBtn = container.querySelector("#translate-history-clear");
 
   function setHistoryOpen(open) {
-    historyPanel.classList.toggle("translate-history-panel--open", open);
+    historyPanel.classList.toggle("translate-history-drawer--open", open);
+    historyBackdrop.classList.toggle("translate-history-backdrop--visible", open);
     historyPanel.setAttribute("aria-hidden", open ? "false" : "true");
     historyToggleBtn.classList.toggle("active", open);
     if (open) refreshHistoryList();
   }
   historyToggleBtn.addEventListener("click", () => {
-    const isOpen = historyPanel.classList.contains("translate-history-panel--open");
+    const isOpen = historyPanel.classList.contains("translate-history-drawer--open");
     setHistoryOpen(!isOpen);
   });
   historyCloseBtn.addEventListener("click", () => setHistoryOpen(false));
+  historyBackdrop.addEventListener("click", () => setHistoryOpen(false));
 
   function buildHistoryItemHtml(item) {
     const favCls = item.fav ? "translate-history-fav--active" : "";
@@ -1999,7 +1999,7 @@ async function renderTranslate(container) {
         srcText: text,
         tgtText: out || "",
       });
-      if (historyPanel.classList.contains("translate-history-panel--open")) refreshHistoryList();
+      if (historyPanel.classList.contains("translate-history-drawer--open")) refreshHistoryList();
     } catch (e) {
       st.textContent = String(e);
       st.style.color = "var(--color-danger)";
@@ -2103,7 +2103,7 @@ No markdown, no code fences, no explanation — JSON only.`;
         ja: data.ja || triJa.value,
         en: data.en || triEn.value,
       });
-      if (historyPanel.classList.contains("translate-history-panel--open")) refreshHistoryList();
+      if (historyPanel.classList.contains("translate-history-drawer--open")) refreshHistoryList();
     } catch (e) {
       if (seq !== triSeq) return;
       triStatus.textContent = String(e);
