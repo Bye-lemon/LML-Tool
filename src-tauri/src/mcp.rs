@@ -350,7 +350,7 @@ async fn handle_jsonrpc(body: &str, settings: &GeneralSettings) -> Option<String
                 },
                 "serverInfo": {
                     "name": "lml-tool",
-                    "version": "0.1.1"
+                    "version": env!("CARGO_PKG_VERSION")
                 }
             });
             Some(Ok(json_rpc_serialize(&res)))

@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "0.1.1"
+version = "0.2.0"
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
 default-run = "lml-tool-desktop"
