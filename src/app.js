@@ -1733,36 +1733,45 @@ async function renderTranslate(container) {
         <p id="translate-tri-status" class="settings-save-status" aria-live="polite"></p>
       </div>
     </div>
+  `;
 
-    <div class="translate-history-backdrop" id="translate-history-backdrop"></div>
-    <aside class="translate-history-drawer" id="translate-history-panel" aria-hidden="true">
-      <div class="translate-history-header">
-        <h2 class="translate-history-title">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          翻译历史
-        </h2>
-        <button type="button" class="translate-history-close" id="translate-history-close" title="关闭">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <div class="translate-history-toolbar">
-        <input type="text" class="translate-history-search" id="translate-history-search" placeholder="搜索历史…" />
-        <div class="translate-history-filter-row">
-          <select class="translate-select translate-history-filter" id="translate-history-filter">
-            <option value="all">全部</option>
-            <option value="fav">收藏</option>
-            <option value="normal">普通翻译</option>
-            <option value="tri">中日英三语</option>
-          </select>
-          <button type="button" class="btn btn-sm translate-history-clear" id="translate-history-clear" title="清空历史">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            清空历史
+  /* -- History modal: mount directly on document.body to escape all parent overflow/layout -- */
+  let historyModalRoot = document.getElementById("translate-history-modal-root");
+  if (historyModalRoot) historyModalRoot.remove();
+  historyModalRoot = document.createElement("div");
+  historyModalRoot.id = "translate-history-modal-root";
+  historyModalRoot.innerHTML = `
+    <div class="th-modal-overlay" id="th-modal-overlay">
+      <div class="th-modal" role="dialog" aria-modal="true" aria-label="翻译历史">
+        <div class="th-modal-header">
+          <h2 class="th-modal-title">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            翻译历史
+          </h2>
+          <button type="button" class="th-modal-close" id="th-modal-close" title="关闭">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
+        <div class="th-modal-toolbar">
+          <input type="text" class="th-modal-search" id="th-modal-search" placeholder="搜索翻译历史…" />
+          <div class="th-modal-filter-row">
+            <select class="translate-select th-modal-filter" id="th-modal-filter">
+              <option value="all">全部</option>
+              <option value="fav">收藏</option>
+              <option value="normal">普通翻译</option>
+              <option value="tri">中日英三语</option>
+            </select>
+            <button type="button" class="btn btn-sm th-modal-clear-btn" id="th-modal-clear" title="清空历史">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              清空历史
+            </button>
+          </div>
+        </div>
+        <div class="th-modal-list" id="th-modal-list"></div>
       </div>
-      <div class="translate-history-list" id="translate-history-list"></div>
-    </aside>
+    </div>
   `;
+  document.body.appendChild(historyModalRoot);
 
   /* -- Tab switching -- */
   const tabBtns = container.querySelectorAll("[data-translate-tab]");
@@ -1784,29 +1793,36 @@ async function renderTranslate(container) {
     }),
   );
 
-  /* -- History drawer toggle -- */
-  const historyPanel = container.querySelector("#translate-history-panel");
-  const historyBackdrop = container.querySelector("#translate-history-backdrop");
+  /* -- History modal toggle -- */
+  const historyOverlay = document.getElementById("th-modal-overlay");
   const historyToggleBtn = container.querySelector("#translate-history-toggle");
-  const historyCloseBtn = container.querySelector("#translate-history-close");
-  const historyListEl = container.querySelector("#translate-history-list");
-  const historySearchEl = container.querySelector("#translate-history-search");
-  const historyFilterEl = container.querySelector("#translate-history-filter");
-  const historyClearBtn = container.querySelector("#translate-history-clear");
+  const historyCloseBtn = document.getElementById("th-modal-close");
+  const historyListEl = document.getElementById("th-modal-list");
+  const historySearchEl = document.getElementById("th-modal-search");
+  const historyFilterEl = document.getElementById("th-modal-filter");
+  const historyClearBtn = document.getElementById("th-modal-clear");
 
   function setHistoryOpen(open) {
-    historyPanel.classList.toggle("translate-history-drawer--open", open);
-    historyBackdrop.classList.toggle("translate-history-backdrop--visible", open);
-    historyPanel.setAttribute("aria-hidden", open ? "false" : "true");
+    historyOverlay.classList.toggle("th-modal-overlay--open", open);
     historyToggleBtn.classList.toggle("active", open);
-    if (open) refreshHistoryList();
+    if (open) {
+      refreshHistoryList();
+      historySearchEl.focus();
+    }
   }
   historyToggleBtn.addEventListener("click", () => {
-    const isOpen = historyPanel.classList.contains("translate-history-drawer--open");
+    const isOpen = historyOverlay.classList.contains("th-modal-overlay--open");
     setHistoryOpen(!isOpen);
   });
   historyCloseBtn.addEventListener("click", () => setHistoryOpen(false));
-  historyBackdrop.addEventListener("click", () => setHistoryOpen(false));
+  historyOverlay.addEventListener("click", (e) => {
+    if (e.target === historyOverlay) setHistoryOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && historyOverlay.classList.contains("th-modal-overlay--open")) {
+      setHistoryOpen(false);
+    }
+  });
 
   function buildHistoryItemHtml(item) {
     const favCls = item.fav ? "translate-history-fav--active" : "";
@@ -1999,7 +2015,7 @@ async function renderTranslate(container) {
         srcText: text,
         tgtText: out || "",
       });
-      if (historyPanel.classList.contains("translate-history-drawer--open")) refreshHistoryList();
+      if (historyOverlay.classList.contains("th-modal-overlay--open")) refreshHistoryList();
     } catch (e) {
       st.textContent = String(e);
       st.style.color = "var(--color-danger)";
@@ -2103,7 +2119,7 @@ No markdown, no code fences, no explanation — JSON only.`;
         ja: data.ja || triJa.value,
         en: data.en || triEn.value,
       });
-      if (historyPanel.classList.contains("translate-history-drawer--open")) refreshHistoryList();
+      if (historyOverlay.classList.contains("th-modal-overlay--open")) refreshHistoryList();
     } catch (e) {
       if (seq !== triSeq) return;
       triStatus.textContent = String(e);

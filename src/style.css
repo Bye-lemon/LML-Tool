@@ -3196,7 +3196,7 @@ td.alias-cell {
   100% { width: 1em; }
 }
 
-/* ---------- 翻译历史抽屉（右侧悬浮） ---------- */
+/* ---------- 翻译历史悬浮窗 ---------- */
 .translate-page--with-history .translate-head {
   display: flex;
   align-items: center;
@@ -3229,128 +3229,124 @@ td.alias-cell {
   color: var(--color-primary);
 }
 
-/* backdrop */
-.translate-history-backdrop {
+/* overlay */
+.th-modal-overlay {
   display: none;
   position: fixed;
   inset: 0;
-  z-index: 900;
-  background: rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  transition: opacity 0.22s ease;
-  opacity: 0;
+  z-index: 9000;
+  background: rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  align-items: center;
+  justify-content: center;
 }
 
-.translate-history-backdrop--visible {
-  display: block;
-  opacity: 1;
+.th-modal-overlay--open {
+  display: flex;
 }
 
-[data-theme="dark"] .translate-history-backdrop--visible {
-  background: rgba(0, 0, 0, 0.4);
+[data-theme="dark"] .th-modal-overlay {
+  background: rgba(0, 0, 0, 0.5);
 }
 
-/* drawer panel */
-.translate-history-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 910;
-  width: 380px;
-  max-width: 92vw;
+/* floating modal */
+.th-modal {
+  width: 680px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 80px);
   background: var(--bg-page);
-  border-left: 1px solid var(--border-light);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  transform: translateX(100%);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
+  animation: thModalIn 0.22s ease-out;
 }
 
-.translate-history-drawer--open {
-  transform: translateX(0);
+@keyframes thModalIn {
+  from { opacity: 0; transform: scale(0.95) translateY(10px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-.translate-history-header {
+.th-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-lg) var(--space-xl) var(--space-md);
+  padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--border-light);
   flex-shrink: 0;
 }
 
-.translate-history-title {
-  font-size: 1rem;
+.th-modal-title {
+  font-size: 1.05rem;
   font-weight: 600;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
   margin: 0;
   color: var(--text-primary);
-  white-space: nowrap;
 }
 
-.translate-history-close {
+.th-modal-close {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border: none;
   background: none;
   color: var(--text-tertiary);
   cursor: pointer;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   transition: color var(--transition), background-color var(--transition);
 }
 
-.translate-history-close:hover {
+.th-modal-close:hover {
   color: var(--color-danger);
   background: rgba(185, 28, 28, 0.08);
 }
 
-.translate-history-toolbar {
+.th-modal-toolbar {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  padding: 0 var(--space-xl) var(--space-md);
+  padding: var(--space-md) var(--space-xl);
   flex-shrink: 0;
 }
 
-.translate-history-search {
+.th-modal-search {
   width: 100%;
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
   background: var(--bg-input);
   color: var(--text-primary);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-family: inherit;
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 
-.translate-history-search:focus {
+.th-modal-search:focus {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: var(--focus-glow);
 }
 
-.translate-history-filter-row {
+.th-modal-filter-row {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
 }
 
-.translate-history-filter {
+.th-modal-filter {
   flex: 1;
   font-size: 0.8125rem;
   padding: var(--space-xs) var(--space-sm);
 }
 
-.translate-history-clear {
+.th-modal-clear-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -3365,31 +3361,31 @@ td.alias-cell {
   transition: border-color var(--transition), background-color var(--transition), color var(--transition);
 }
 
-.translate-history-clear:hover {
+.th-modal-clear-btn:hover {
   background: rgba(185, 28, 28, 0.08);
   border-color: var(--color-danger);
 }
 
-[data-theme="dark"] .translate-history-clear:hover {
+[data-theme="dark"] .th-modal-clear-btn:hover {
   background: rgba(248, 113, 113, 0.1);
 }
 
-.translate-history-list {
+.th-modal-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
   flex: 1;
   overflow-y: auto;
-  padding: 0 var(--space-xl) var(--space-xl);
+  padding: var(--space-md) var(--space-xl) var(--space-xl);
 }
 
-.translate-history-list::-webkit-scrollbar {
+.th-modal-list::-webkit-scrollbar {
   width: 5px;
 }
-.translate-history-list::-webkit-scrollbar-track {
+.th-modal-list::-webkit-scrollbar-track {
   background: transparent;
 }
-.translate-history-list::-webkit-scrollbar-thumb {
+.th-modal-list::-webkit-scrollbar-thumb {
   background: var(--border-light);
   border-radius: 999px;
 }
@@ -3397,8 +3393,8 @@ td.alias-cell {
 .translate-history-empty {
   text-align: center;
   color: var(--text-tertiary);
-  font-size: 0.8125rem;
-  padding: var(--space-2xl) 0;
+  font-size: 0.875rem;
+  padding: var(--space-2xl) var(--space-md);
 }
 
 .translate-history-item {
@@ -3407,7 +3403,7 @@ td.alias-cell {
   background: var(--bg-card);
   padding: var(--space-sm) var(--space-md);
   transition: border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
-  animation: mainReveal 0.2s ease-out;
+  animation: mainReveal 0.18s ease-out;
 }
 
 .translate-history-item:hover {
@@ -3450,8 +3446,8 @@ td.alias-cell {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border: none;
   background: none;
   cursor: pointer;
