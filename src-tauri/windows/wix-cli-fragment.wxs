@@ -1,0 +1,26 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="CliShimComponent" Guid="*">
+        <File Id="CliShimPath" Source="$(var.SourceDir)" Name="lml-tool.exe" KeyPath="yes" Checksum="yes" />
+        <RegistryValue Root="HKCU" Key="Software\lml-tool\英平的工具箱" Name="Cli Shim" Type="integer" Value="1" />
+        <!-- Ensure MSI actually updates PATH (user scope, same as NSIS behavior) -->
+        <Environment
+          Id="SetCliToPath"
+          Name="PATH"
+          Action="set"
+          System="no"
+          Part="last"
+          Separator=";"
+          Value="[INSTALLDIR]" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+
+  <Fragment>
+    <FeatureRef Id="Environment">
+      <ComponentRef Id="CliShimComponent" />
+    </FeatureRef>
+  </Fragment>
+</Wix>
+

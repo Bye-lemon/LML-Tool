@@ -30,8 +30,12 @@
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
       "timestampUrl": "",
+      "nsis": {
+        "installerHooks": "./windows/nsis-hooks.nsh"
+      },
       "wix": {
-        "language": "zh-CN"
+        "language": "zh-CN",
+        "fragmentPaths": ["./windows/wix-cli-fragment.wxs"]
       }
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",

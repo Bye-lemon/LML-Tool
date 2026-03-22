@@ -8,6 +8,7 @@ import { enable as enableAutostart, disable as disableAutostart, isEnabled as is
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
+import { franc } from "franc-min";
 import trayIconIcoUrl from "../src-tauri/icons/icon.ico?url";
 import {
   createRawEditor,
@@ -255,6 +256,10 @@ export function initApp(root) {
     toolRegistry.set("pdf-viewer", {
       initialized: false,
       init: (panel, modals) => renderPdfViewer(panel, modals),
+    });
+    toolRegistry.set("translate", {
+      initialized: false,
+      init: (panel, modals) => renderTranslate(panel, modals),
     });
     toolRegistry.set("settings", {
       initialized: false,
@@ -1502,6 +1507,900 @@ async function renderPdfViewer(container, modals = {}) {
   }
 }
 
+const TRANSLATE_LANGS = [
+  { code: "zh", label: "中文" },
+  { code: "en", label: "English" },
+  { code: "ja", label: "日本語" },
+  { code: "ko", label: "한국어" },
+  { code: "fr", label: "Français" },
+  { code: "de", label: "Deutsch" },
+  { code: "es", label: "Español" },
+  { code: "ru", label: "Русский" },
+];
+
+function parseLlmJsonResponse(raw) {
+  let t = String(raw || "").trim();
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) t = fence[1].trim();
+  return JSON.parse(t);
+}
+
+function translateLangLabel(code) {
+  const x = TRANSLATE_LANGS.find((l) => l.code === code);
+  return x ? x.label : code;
+}
+
+function mapFrancIso3ToAppLang(iso3) {
+  if (!iso3 || iso3 === "und") return null;
+  const table = {
+    cmn: "zh",
+    zho: "zh",
+    jpn: "ja",
+    eng: "en",
+    kor: "ko",
+    fra: "fr",
+    fre: "fr",
+    deu: "de",
+    ger: "de",
+    spa: "es",
+    rus: "ru",
+  };
+  return table[iso3] || null;
+}
+
+function detectLangByFranc(text) {
+  const raw = String(text || "").trim();
+  if (raw.length < 3) return null;
+  try {
+    const iso3 = franc(raw, {
+      minLength: 3,
+      only: ["cmn", "zho", "jpn", "eng", "kor", "fra", "deu", "spa", "rus"],
+    });
+    return mapFrancIso3ToAppLang(iso3);
+  } catch {
+    return null;
+  }
+}
+
+/** 翻译页下拉默认选中：翻译 LLM → 全局默认 LLM → 列表第一项 */
+function resolveTranslateProviderId(llmCfg) {
+  const provs = llmCfg.providers || [];
+  const has = (pid) => pid && provs.some((p) => p.id === pid);
+  if (has(llmCfg.translation_provider_id)) return llmCfg.translation_provider_id;
+  if (has(llmCfg.default_provider_id)) return llmCfg.default_provider_id;
+  return provs[0]?.id || null;
+}
+
+async function renderTranslate(container) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+
+  let llmCfg = { providers: [], default_provider_id: null };
+  try {
+    llmCfg = await invoke("get_llm_settings");
+  } catch (e) {
+    container.innerHTML = `<div class="translate-page"><h1>翻译</h1><p class="error">${escapeHtml(String(e))}</p></div>`;
+    return;
+  }
+
+  if (!llmCfg.providers?.length) {
+    container.innerHTML = `
+      <div class="translate-page">
+        <h1 class="translate-title">翻译</h1>
+        <p class="settings-hint">请先在 <strong>设置 → Agent 服务 → 添加 Provider</strong> 中添加至少一个 Provider。</p>
+      </div>`;
+    return;
+  }
+
+  const activeProviderId = resolveTranslateProviderId(llmCfg);
+  const activeProvider = llmCfg.providers.find((p) => p.id === activeProviderId) || null;
+  if (!activeProvider) {
+    container.innerHTML = `
+      <div class="translate-page">
+        <h1 class="translate-title">翻译</h1>
+        <p class="settings-hint">请先在 <strong>设置 → Agent 服务 → 当前模型</strong> 里配置默认项。</p>
+      </div>`;
+    return;
+  }
+
+  const langOpts = TRANSLATE_LANGS.map((l) => `<option value="${l.code}">${escapeHtml(l.label)}</option>`).join("");
+  const srcLangOpts = `<option value="auto">自适应源语言</option>${langOpts}`;
+
+  container.innerHTML = `
+    <div class="translate-page">
+      <header class="translate-head">
+        <h1 class="translate-title">翻译</h1>
+      </header>
+
+      <div class="net-tabs translate-tabs" role="tablist" aria-label="翻译模式">
+        <button type="button" class="net-tab active" role="tab" aria-selected="true" data-translate-tab="normal">选择语言</button>
+        <button type="button" class="net-tab" role="tab" aria-selected="false" data-translate-tab="tri">中日英三语</button>
+      </div>
+
+      <div id="translate-panel-normal" class="net-tab-panel translate-panel" role="tabpanel">
+        <div class="translate-row translate-row-lang">
+          <label>源语言 <select id="translate-src-lang" class="translate-select">${srcLangOpts}</select></label>
+          <span class="translate-arrow" aria-hidden="true">→</span>
+          <label>目标语言 <select id="translate-tgt-lang" class="translate-select">${langOpts}</select></label>
+          <label>自动识别方式
+            <select id="translate-detect-method" class="translate-select">
+              <option value="llm">大模型检测</option>
+              <option value="franc">franc 本地检测</option>
+            </select>
+          </label>
+        </div>
+        <div class="translate-split">
+          <div class="translate-col translate-card">
+            <label class="translate-area-label">原文</label>
+            <textarea id="translate-src-text" class="translate-textarea" rows="10" placeholder="输入要翻译的文本…"></textarea>
+            <div class="translate-actions-row">
+              <button type="button" class="btn btn-primary" id="translate-run">翻译</button>
+              <span id="translate-normal-status" class="settings-save-status"></span>
+            </div>
+          </div>
+          <div class="translate-col translate-card">
+            <label class="translate-area-label">译文</label>
+            <textarea id="translate-tgt-text" class="translate-textarea" rows="10" readonly placeholder="译文将显示在此"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div id="translate-panel-tri" class="net-tab-panel net-tab-panel-hidden translate-panel" role="tabpanel">
+        <p class="settings-hint translate-tri-hint">在任一语言框中输入，停顿约 0.65 秒后自动填充另外两种语言。OpenAI 兼容 Provider 会启用 JSON 模式；Anthropic 仅依赖提示词。</p>
+        <div class="translate-tri-grid">
+          <div class="translate-tri-cell translate-card">
+            <label class="translate-area-label">中文</label>
+            <textarea id="translate-tri-zh" class="translate-textarea" rows="8" data-locale="zh"></textarea>
+          </div>
+          <div class="translate-tri-cell translate-card">
+            <label class="translate-area-label">日本語</label>
+            <textarea id="translate-tri-ja" class="translate-textarea" rows="8" data-locale="ja"></textarea>
+          </div>
+          <div class="translate-tri-cell translate-card">
+            <label class="translate-area-label">English</label>
+            <textarea id="translate-tri-en" class="translate-textarea" rows="8" data-locale="en"></textarea>
+          </div>
+        </div>
+        <p id="translate-tri-status" class="settings-save-status" aria-live="polite"></p>
+      </div>
+    </div>
+  `;
+
+  const tabBtns = container.querySelectorAll("[data-translate-tab]");
+  const panelNormal = container.querySelector("#translate-panel-normal");
+  const panelTri = container.querySelector("#translate-panel-tri");
+  tabBtns.forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.translateTab;
+      const isNormal = tab === "normal";
+      tabBtns.forEach((b) => {
+        const on = b.dataset.translateTab === tab;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panelNormal.classList.toggle("net-tab-panel-hidden", !isNormal);
+      panelTri.classList.toggle("net-tab-panel-hidden", isNormal);
+    }),
+  );
+
+  async function runNormalTranslate() {
+    const src = container.querySelector("#translate-src-lang").value;
+    const tgt = container.querySelector("#translate-tgt-lang").value;
+    const detectMethod = container.querySelector("#translate-detect-method").value;
+    const text = container.querySelector("#translate-src-text").value.trim();
+    const st = container.querySelector("#translate-normal-status");
+    const tgtTa = container.querySelector("#translate-tgt-text");
+    const srcTa = container.querySelector("#translate-src-text");
+    const runBtn = container.querySelector("#translate-run");
+    const splitCards = container.querySelectorAll(".translate-split .translate-card");
+    const setBusy = (busy) => {
+      runBtn.disabled = busy;
+      srcTa.classList.toggle("is-translating", busy);
+      tgtTa.classList.toggle("is-translating", busy);
+      splitCards.forEach((c) => c.classList.toggle("is-translating", busy));
+      st.classList.toggle("status-pending", busy);
+    };
+    st.textContent = "";
+    tgtTa.value = "";
+    if (!text) {
+      st.textContent = "请输入原文";
+      st.style.color = "var(--color-warning)";
+      return;
+    }
+    if (src !== "auto" && src === tgt) {
+      st.textContent = "源语言与目标语言相同";
+      st.style.color = "var(--color-warning)";
+      return;
+    }
+    let resolvedSrc = src;
+    if (src === "auto" && detectMethod === "franc") {
+      resolvedSrc = detectLangByFranc(text) || "auto";
+    }
+    const userPrompt = resolvedSrc === "auto"
+      ? `Detect the source language of the text, then translate it to ${translateLangLabel(tgt)}. Output ONLY the translation, no notes or markdown.\n\n---\n${text}`
+      : `Translate the following text from ${translateLangLabel(resolvedSrc)} to ${translateLangLabel(tgt)}. Output ONLY the translation, no notes or markdown.\n\n---\n${text}`;
+    try {
+      setBusy(true);
+      if (src === "auto" && detectMethod === "franc") {
+        st.textContent = resolvedSrc === "auto"
+          ? "翻译中…（franc 未识别，回退大模型检测）"
+          : `翻译中…（franc 检测为 ${translateLangLabel(resolvedSrc)}）`;
+      } else if (src === "auto") {
+        st.textContent = "翻译中…（大模型检测源语言）";
+      } else {
+        st.textContent = "翻译中…";
+      }
+      st.style.color = "";
+      const out = await invoke("llm_chat", {
+        provider_id: activeProviderId,
+        model: null,
+        messages: [
+          { role: "system", content: "You are a professional translator." },
+          { role: "user", content: userPrompt },
+        ],
+        json_mode: false,
+      });
+      tgtTa.value = out || "";
+      st.textContent = "完成";
+      st.style.color = "var(--color-success)";
+    } catch (e) {
+      st.textContent = String(e);
+      st.style.color = "var(--color-danger)";
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function syncDetectMethodEnabled() {
+    const srcEl = container.querySelector("#translate-src-lang");
+    const detectEl = container.querySelector("#translate-detect-method");
+    if (!srcEl || !detectEl) return;
+    const enabled = srcEl.value === "auto";
+    detectEl.disabled = !enabled;
+    detectEl.style.opacity = enabled ? "" : "0.7";
+    detectEl.style.cursor = enabled ? "" : "not-allowed";
+  }
+
+  container.querySelector("#translate-src-lang").addEventListener("change", syncDetectMethodEnabled);
+  syncDetectMethodEnabled();
+  container.querySelector("#translate-run").addEventListener("click", () => runNormalTranslate());
+
+  const triZh = container.querySelector("#translate-tri-zh");
+  const triJa = container.querySelector("#translate-tri-ja");
+  const triEn = container.querySelector("#translate-tri-en");
+  const triStatus = container.querySelector("#translate-tri-status");
+  const triMap = { zh: triZh, ja: triJa, en: triEn };
+  let triDebounce = null;
+  let triSeq = 0;
+  let triProgrammatic = false;
+
+  function setTriProgrammatic(el, val) {
+    triProgrammatic = true;
+    el.value = val;
+    triProgrammatic = false;
+  }
+
+  const SOURCE_LABELS = { zh: "中文", ja: "日本語", en: "English" };
+
+  async function runTriFrom(source) {
+    const ta = triMap[source];
+    const raw = (ta?.value || "").trim();
+    if (!raw) {
+      triStatus.textContent = "";
+      return;
+    }
+    const triCards = container.querySelectorAll(".translate-tri-cell");
+    const setTriBusy = (busy) => {
+      triStatus.classList.toggle("status-pending", busy);
+      triCards.forEach((c) => c.classList.toggle("is-translating", busy));
+      Object.values(triMap).forEach((taNode) => taNode.classList.toggle("is-translating", busy));
+    };
+    setTriBusy(true);
+    triSeq += 1;
+    const seq = triSeq;
+    triStatus.textContent = "翻译中…";
+    triStatus.style.color = "";
+    const userPrompt = `You maintain a tri-lingual pad (Chinese zh, Japanese ja, English en).
+
+The user is editing the ${SOURCE_LABELS[source]} field. Their current text is:
+
+---
+${raw}
+---
+
+Return ONLY a valid JSON object with keys "zh", "ja", "en" (all three required). Each value is the full text in that language for the same meaning.
+- For key "${source}", copy the user's text exactly (after trim).
+- For the other two keys, provide natural translations.
+
+No markdown, no code fences, no explanation — JSON only.`;
+
+    try {
+      const out = await invoke("llm_chat", {
+        provider_id: activeProviderId,
+        model: null,
+        messages: [
+          { role: "system", content: "You only output compact JSON objects." },
+          { role: "user", content: userPrompt },
+        ],
+        json_mode: true,
+      });
+      if (seq !== triSeq) return;
+      let data;
+      try {
+        data = parseLlmJsonResponse(out);
+      } catch {
+        triStatus.textContent = "无法解析模型返回的 JSON，请重试或更换模型";
+        triStatus.style.color = "var(--color-danger)";
+        setTriBusy(false);
+        return;
+      }
+      if (typeof data.zh === "string" && source !== "zh") setTriProgrammatic(triZh, data.zh);
+      if (typeof data.ja === "string" && source !== "ja") setTriProgrammatic(triJa, data.ja);
+      if (typeof data.en === "string" && source !== "en") setTriProgrammatic(triEn, data.en);
+      triStatus.textContent = "完成";
+      triStatus.style.color = "var(--color-success)";
+    } catch (e) {
+      if (seq !== triSeq) return;
+      triStatus.textContent = String(e);
+      triStatus.style.color = "var(--color-danger)";
+    } finally {
+      if (seq === triSeq) setTriBusy(false);
+    }
+  }
+
+  ["zh", "ja", "en"].forEach((loc) => {
+    const el = triMap[loc];
+    el.addEventListener("input", () => {
+      if (triProgrammatic) return;
+      clearTimeout(triDebounce);
+      triDebounce = setTimeout(() => runTriFrom(loc), 650);
+    });
+  });
+}
+
+function normalizeLlmSettings(cfg) {
+  const out = cfg && typeof cfg === "object" ? cfg : {};
+  if (!Array.isArray(out.providers)) out.providers = [];
+  if (out.default_provider_id === undefined) out.default_provider_id = null;
+  if (out.translation_provider_id === undefined) out.translation_provider_id = null;
+  return out;
+}
+
+function llmMaskKey(k) {
+  const s = String(k || "");
+  if (!s.length) return "（未设置）";
+  if (s.length <= 8) return "••••";
+  return `••••${s.slice(-4)}`;
+}
+
+function llmProtocolLabel(protocol) {
+  return protocol === "anthropic_messages" ? "Anthropic" : "OpenAI 兼容";
+}
+
+function buildLlmPresetFallbacks() {
+  return [
+    {
+      provider_key: "kimi",
+      provider_name: "Kimi",
+      protocol: "openai_chat",
+      base_url: "https://api.kimi.com/v1",
+      default_model: "kimi-for-coding",
+      name_template: "Kimi (OpenAI)",
+    },
+    {
+      provider_key: "kimi",
+      provider_name: "Kimi",
+      protocol: "anthropic_messages",
+      base_url: "https://api.moonshot.cn/anthropic",
+      default_model: "kimi-k2.5",
+      name_template: "Kimi (Anthropic)",
+    },
+    {
+      provider_key: "minimax",
+      provider_name: "MiniMax",
+      protocol: "openai_chat",
+      base_url: "https://api.minimaxi.com/v1",
+      default_model: "MiniMax-M2.5",
+      name_template: "MiniMax (OpenAI)",
+    },
+    {
+      provider_key: "minimax",
+      provider_name: "MiniMax",
+      protocol: "anthropic_messages",
+      base_url: "https://api.minimaxi.com/anthropic",
+      default_model: "MiniMax-M2.5",
+      name_template: "MiniMax (Anthropic)",
+    },
+    {
+      provider_key: "xiaomi_mimo",
+      provider_name: "Xiaomi MiMo",
+      protocol: "openai_chat",
+      base_url: "https://api.xiaomimimo.com/v1",
+      default_model: "mimo-v2-flash",
+      name_template: "Xiaomi MiMo (OpenAI)",
+    },
+    {
+      provider_key: "xiaomi_mimo",
+      provider_name: "Xiaomi MiMo",
+      protocol: "anthropic_messages",
+      base_url: "https://api.xiaomimimo.com/anthropic",
+      default_model: "mimo-v2-flash",
+      name_template: "Xiaomi MiMo (Anthropic)",
+    },
+  ];
+}
+
+async function loadLlmProviderPresets() {
+  try {
+    const presets = await invoke("get_llm_provider_presets");
+    if (Array.isArray(presets) && presets.length) {
+      return presets;
+    }
+  } catch {
+    // fallback to builtin defaults
+  }
+  return buildLlmPresetFallbacks();
+}
+
+function makeLlmProviderId() {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `p-${Date.now()}`;
+}
+
+async function renderLlmProviderAddSettings(container, options = {}) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let cfg;
+  try {
+    cfg = normalizeLlmSettings(await invoke("get_llm_settings"));
+  } catch (e) {
+    container.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+    return;
+  }
+  const presetList = await loadLlmProviderPresets();
+  const editProviderId = typeof options.editProviderId === "string" ? options.editProviderId : "";
+  const editingProvider = editProviderId ? cfg.providers.find((p) => p.id === editProviderId) : null;
+
+  const providerMap = new Map();
+  presetList.forEach((item) => {
+    const key = String(item.provider_key || "");
+    if (!key) return;
+    if (!providerMap.has(key)) {
+      providerMap.set(key, String(item.provider_name || key));
+    }
+  });
+
+  const providerOptions = [`<option value="custom">自定义</option>`].concat(
+    [...providerMap.entries()].map(
+      ([key, name]) => `<option value="${escapeHtml(key)}">${escapeHtml(name)}</option>`,
+    ),
+  );
+
+  container.innerHTML = `
+    <header class="settings-page-head">
+      <h1 class="settings-page-title">${editingProvider ? "编辑 Provider" : "添加 Provider"}</h1>
+      <p class="settings-hint">Kimi / MiniMax / Xiaomi MiMo 的 OpenAI 与 Anthropic 默认参数已内置，常见场景只需填写 API Key。</p>
+    </header>
+    <section class="llm-section llm-form-section">
+      <h2 class="general-block-title" id="llm-form-title">${editingProvider ? "编辑 Provider" : "添加 Provider"}</h2>
+      <input type="hidden" id="llm-edit-id" value="${escapeHtml(editingProvider ? editingProvider.id : "")}" />
+      <div class="llm-form-grid">
+        <label>预设 Provider
+          <select id="llm-preset-provider" class="translate-select">
+            ${providerOptions.join("")}
+          </select>
+        </label>
+        <label>接口协议
+          <select id="llm-protocol" class="translate-select">
+            <option value="openai_chat">OpenAI 兼容</option>
+            <option value="anthropic_messages">Anthropic</option>
+          </select>
+        </label>
+        <label id="llm-minimax-region-wrap" style="display:none;">MiniMax 地区
+          <select id="llm-minimax-region" class="translate-select">
+            <option value="cn">中国区（minimaxi.com）</option>
+            <option value="en">海外（minimax.io）</option>
+          </select>
+        </label>
+        <label>显示名称 <input type="text" id="llm-name" class="translate-input" placeholder="如 公司网关" /></label>
+        <label class="llm-span-2">Base URL <input type="text" id="llm-base-url" class="translate-input" placeholder="https://api.openai.com" /></label>
+        <label class="llm-span-2">API Key <input type="password" id="llm-api-key" class="translate-input" autocomplete="off" placeholder="编辑时留空表示不改" /></label>
+        <label>默认模型 <input type="text" id="llm-default-model" class="translate-input" placeholder="gpt-4o-mini" /></label>
+        <label id="llm-max-tokens-wrap">max_tokens（Anthropic，可选）
+          <input type="number" id="llm-max-tokens" class="translate-input" min="1" placeholder="4096" />
+        </label>
+      </div>
+      <div class="llm-form-actions">
+        <button type="button" class="btn btn-primary" id="llm-save-provider">${editingProvider ? "保存修改" : "新增并保存"}</button>
+        <button type="button" class="btn" id="llm-test-provider">测试连接</button>
+        <button type="button" class="btn" id="llm-reset-form">重置</button>
+      </div>
+      <p id="llm-form-status" class="settings-save-status"></p>
+    </section>
+  `;
+
+  const presetProviderEl = container.querySelector("#llm-preset-provider");
+  const protocolEl = container.querySelector("#llm-protocol");
+  const nameEl = container.querySelector("#llm-name");
+  const baseUrlEl = container.querySelector("#llm-base-url");
+  const apiKeyEl = container.querySelector("#llm-api-key");
+  const modelEl = container.querySelector("#llm-default-model");
+  const maxTokensWrapEl = container.querySelector("#llm-max-tokens-wrap");
+  const maxTokensEl = container.querySelector("#llm-max-tokens");
+  const statusEl = container.querySelector("#llm-form-status");
+  const saveBtn = container.querySelector("#llm-save-provider");
+  const testBtn = container.querySelector("#llm-test-provider");
+  const resetBtn = container.querySelector("#llm-reset-form");
+  const minimaxRegionWrapEl = container.querySelector("#llm-minimax-region-wrap");
+  const minimaxRegionEl = container.querySelector("#llm-minimax-region");
+
+  const presetByPair = new Map();
+  presetList.forEach((item) => {
+    presetByPair.set(`${item.provider_key}::${item.protocol}`, item);
+  });
+
+  function syncMaxTokensVisibility() {
+    maxTokensWrapEl.style.display = protocolEl.value === "anthropic_messages" ? "" : "none";
+  }
+
+  function resolveMiniMaxBaseUrlByProtocol(protocol, region) {
+    if (protocol === "anthropic_messages") {
+      return region === "en" ? "https://api.minimax.io/anthropic" : "https://api.minimaxi.com/anthropic";
+    }
+    return region === "en" ? "https://api.minimax.io/v1" : "https://api.minimaxi.com/v1";
+  }
+
+  function inferMiniMaxRegionFromUrl(url) {
+    const u = String(url || "");
+    return u.includes("minimax.io") ? "en" : "cn";
+  }
+
+  function syncMiniMaxRegionVisibility() {
+    const show = presetProviderEl.value === "minimax";
+    minimaxRegionWrapEl.style.display = show ? "" : "none";
+    if (!show) minimaxRegionEl.value = "cn";
+  }
+
+  function applyPresetIfMatched() {
+    const providerKey = presetProviderEl.value;
+    if (providerKey === "custom") return;
+    const preset = presetByPair.get(`${providerKey}::${protocolEl.value}`);
+    if (!preset) return;
+    const providerName = preset.provider_name || providerKey;
+    if (providerKey === "minimax") {
+      const region = minimaxRegionEl.value || "cn";
+      nameEl.value = `MiniMax ${region === "en" ? "EN" : "CN"} (${llmProtocolLabel(preset.protocol)})`;
+      baseUrlEl.value = resolveMiniMaxBaseUrlByProtocol(protocolEl.value, region);
+    } else {
+      nameEl.value = preset.name_template || `${providerName} (${llmProtocolLabel(preset.protocol)})`;
+      baseUrlEl.value = preset.base_url || "";
+    }
+    modelEl.value = preset.default_model || "";
+    if (protocolEl.value !== "anthropic_messages") {
+      maxTokensEl.value = "";
+    }
+  }
+
+  function inferPresetKey(provider) {
+    if (!provider || !provider.base_url) return "custom";
+    const url = String(provider.base_url);
+    if (url.includes("api.kimi.com") || url.includes("moonshot")) return "kimi";
+    if (url.includes("minimax")) return "minimax";
+    if (url.includes("xiaomimimo")) return "xiaomi_mimo";
+    return "custom";
+  }
+
+  if (editingProvider) {
+    presetProviderEl.value = inferPresetKey(editingProvider);
+    if (presetProviderEl.value === "minimax") {
+      minimaxRegionEl.value = inferMiniMaxRegionFromUrl(editingProvider.base_url || "");
+    }
+    protocolEl.value = editingProvider.protocol || "openai_chat";
+    nameEl.value = editingProvider.name || "";
+    baseUrlEl.value = editingProvider.base_url || "";
+    modelEl.value = editingProvider.default_model || "";
+    maxTokensEl.value =
+      editingProvider.max_tokens != null && editingProvider.max_tokens !== undefined
+        ? String(editingProvider.max_tokens)
+        : "";
+  } else {
+    presetProviderEl.value = "kimi";
+    protocolEl.value = "openai_chat";
+    applyPresetIfMatched();
+  }
+  syncMiniMaxRegionVisibility();
+  syncMaxTokensVisibility();
+
+  presetProviderEl.addEventListener("change", () => {
+    syncMiniMaxRegionVisibility();
+    applyPresetIfMatched();
+    syncMaxTokensVisibility();
+  });
+  minimaxRegionEl.addEventListener("change", () => {
+    if (presetProviderEl.value === "minimax") {
+      applyPresetIfMatched();
+    }
+  });
+  protocolEl.addEventListener("change", () => {
+    applyPresetIfMatched();
+    syncMaxTokensVisibility();
+  });
+  resetBtn.addEventListener("click", () => {
+    statusEl.textContent = "";
+    if (editingProvider) {
+      protocolEl.value = editingProvider.protocol || "openai_chat";
+      presetProviderEl.value = inferPresetKey(editingProvider);
+      minimaxRegionEl.value = inferMiniMaxRegionFromUrl(editingProvider.base_url || "");
+      nameEl.value = editingProvider.name || "";
+      baseUrlEl.value = editingProvider.base_url || "";
+      modelEl.value = editingProvider.default_model || "";
+      maxTokensEl.value =
+        editingProvider.max_tokens != null && editingProvider.max_tokens !== undefined
+          ? String(editingProvider.max_tokens)
+          : "";
+      apiKeyEl.value = "";
+    } else {
+      presetProviderEl.value = "kimi";
+      protocolEl.value = "openai_chat";
+      minimaxRegionEl.value = "cn";
+      applyPresetIfMatched();
+      apiKeyEl.value = "";
+      maxTokensEl.value = "";
+    }
+    syncMiniMaxRegionVisibility();
+    syncMaxTokensVisibility();
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    statusEl.textContent = "";
+    const idEdit = container.querySelector("#llm-edit-id").value.trim();
+    const protocol = protocolEl.value;
+    const name = nameEl.value.trim();
+    const base_url = baseUrlEl.value.trim();
+    let api_key = apiKeyEl.value;
+    const default_model = modelEl.value.trim();
+    const maxTokRaw = maxTokensEl.value.trim();
+    if (!name || !base_url) {
+      statusEl.textContent = "请填写名称与 Base URL";
+      statusEl.style.color = "var(--color-danger)";
+      return;
+    }
+    let max_tokens = null;
+    if (protocol === "anthropic_messages" && maxTokRaw) {
+      const n = parseInt(maxTokRaw, 10);
+      if (Number.isNaN(n) || n < 1) {
+        statusEl.textContent = "max_tokens 无效";
+        statusEl.style.color = "var(--color-danger)";
+        return;
+      }
+      max_tokens = n;
+    }
+    const prev = idEdit ? cfg.providers.find((p) => p.id === idEdit) : null;
+    if (idEdit && !api_key && prev) api_key = prev.api_key || "";
+    if (!idEdit && !api_key) {
+      statusEl.textContent = "请填写 API Key";
+      statusEl.style.color = "var(--color-danger)";
+      return;
+    }
+    const entry = {
+      id: idEdit || makeLlmProviderId(),
+      name,
+      protocol,
+      base_url,
+      api_key: api_key || "",
+      default_model,
+      max_tokens,
+      ...(prev && prev.anthropic_version ? { anthropic_version: prev.anthropic_version } : {}),
+    };
+    if (idEdit) {
+      const idx = cfg.providers.findIndex((p) => p.id === idEdit);
+      if (idx >= 0) cfg.providers[idx] = entry;
+    } else {
+      cfg.providers.push(entry);
+    }
+    saveBtn.disabled = true;
+    try {
+      await invoke("save_llm_settings", { cfg });
+      statusEl.textContent = idEdit ? "Provider 已保存" : "Provider 已添加并保存";
+      statusEl.style.color = "var(--color-success)";
+      if (!idEdit) {
+        apiKeyEl.value = "";
+      }
+    } catch (e) {
+      statusEl.textContent = String(e);
+      statusEl.style.color = "var(--color-danger)";
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  testBtn.addEventListener("click", async () => {
+    statusEl.textContent = "";
+    const idEdit = container.querySelector("#llm-edit-id").value.trim();
+    const protocol = protocolEl.value;
+    const name = nameEl.value.trim();
+    const base_url = baseUrlEl.value.trim();
+    let api_key = apiKeyEl.value;
+    const default_model = modelEl.value.trim();
+    const maxTokRaw = maxTokensEl.value.trim();
+    if (!base_url) {
+      statusEl.textContent = "请先填写 Base URL";
+      statusEl.style.color = "var(--color-warning)";
+      return;
+    }
+    if (!default_model) {
+      statusEl.textContent = "请先填写默认模型";
+      statusEl.style.color = "var(--color-warning)";
+      return;
+    }
+    const prev = idEdit ? cfg.providers.find((p) => p.id === idEdit) : null;
+    if (idEdit && !api_key && prev) api_key = prev.api_key || "";
+    if (!api_key) {
+      statusEl.textContent = "请先填写 API Key";
+      statusEl.style.color = "var(--color-warning)";
+      return;
+    }
+    let max_tokens = null;
+    if (protocol === "anthropic_messages" && maxTokRaw) {
+      const n = parseInt(maxTokRaw, 10);
+      if (Number.isNaN(n) || n < 1) {
+        statusEl.textContent = "max_tokens 无效";
+        statusEl.style.color = "var(--color-danger)";
+        return;
+      }
+      max_tokens = n;
+    }
+    const provider = {
+      id: idEdit || "test-provider",
+      name: name || "test-provider",
+      protocol,
+      base_url,
+      api_key,
+      default_model,
+      max_tokens,
+      ...(prev && prev.anthropic_version ? { anthropic_version: prev.anthropic_version } : {}),
+    };
+    testBtn.disabled = true;
+    saveBtn.disabled = true;
+    statusEl.textContent = "测试连接中…";
+    statusEl.style.color = "";
+    try {
+      const result = await invoke("llm_test_provider", { provider });
+      if (result && typeof result === "object") {
+        const connectivity = result.connectivity || "未验证";
+        const auth = result.auth || "未验证";
+        const modelState = result.model || "未验证";
+        const detail = result.detail || "";
+        statusEl.textContent = `网络连通：${connectivity}｜鉴权：${auth}｜模型：${modelState}${detail ? `｜${detail}` : ""}`;
+        statusEl.style.color = result.success ? "var(--color-success)" : "var(--color-warning)";
+      } else {
+        statusEl.textContent = "连接结果未知，请重试";
+        statusEl.style.color = "var(--color-warning)";
+      }
+    } catch (e) {
+      statusEl.textContent = String(e);
+      statusEl.style.color = "var(--color-danger)";
+    } finally {
+      testBtn.disabled = false;
+      saveBtn.disabled = false;
+    }
+  });
+}
+
+async function renderLlmModelListSettings(container, options = {}) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let cfg;
+  try {
+    cfg = normalizeLlmSettings(await invoke("get_llm_settings"));
+  } catch (e) {
+    container.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+    return;
+  }
+
+  function paint() {
+    const listHtml =
+      cfg.providers.length === 0
+        ? `<p class="settings-hint">尚未添加 Provider。请先前往「添加 Provider」。</p>`
+        : `<ul class="llm-provider-list">
+            ${cfg.providers
+              .map(
+                (p) => `
+              <li class="llm-provider-row" data-id="${escapeHtml(p.id)}">
+                <div class="llm-provider-summary">
+                  <strong>${escapeHtml(p.name || p.id)}</strong>
+                  <span class="llm-provider-meta">${llmProtocolLabel(p.protocol)}</span>
+                  <code class="llm-provider-url">${escapeHtml(p.base_url || "")}</code>
+                  <span class="llm-provider-model">${escapeHtml(p.default_model || "（无默认模型）")}</span>
+                  <span class="llm-provider-key">${escapeHtml(llmMaskKey(p.api_key))}</span>
+                </div>
+                <div class="llm-provider-actions">
+                  <button type="button" class="btn btn-link llm-edit" data-id="${escapeHtml(p.id)}">编辑</button>
+                  <button type="button" class="btn btn-link llm-del" data-id="${escapeHtml(p.id)}">删除</button>
+                </div>
+              </li>`,
+              )
+              .join("")}
+          </ul>`;
+
+    const llmPickOpts =
+      `<option value="">（未指定）</option>` +
+      cfg.providers.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}</option>`).join("");
+
+    container.innerHTML = `
+      <header class="settings-page-head">
+        <h1 class="settings-page-title">当前模型</h1>
+        <p class="settings-hint">管理已添加的 Provider、默认模型与翻译默认 Provider。删除或默认项变更后请点击保存。</p>
+      </header>
+      <section class="llm-section">
+        <h2 class="general-block-title">已配置 Provider</h2>
+        ${listHtml}
+      </section>
+      <section class="llm-section">
+        <h2 class="general-block-title">默认 LLM</h2>
+        <p class="settings-hint">全局默认 Provider；未单独配置翻译 LLM 时会回退到此项。</p>
+        <label class="llm-default-row">默认 LLM（全局）
+          <select id="llm-default-provider" class="translate-select llm-default-select">${llmPickOpts}</select>
+        </label>
+      </section>
+      <section class="llm-section">
+        <h2 class="general-block-title">翻译 LLM</h2>
+        <p class="settings-hint">仅影响翻译工具页的初始选中。</p>
+        <label class="llm-default-row">翻译默认 Provider
+          <select id="llm-translation-provider" class="translate-select llm-default-select">${llmPickOpts}</select>
+        </label>
+      </section>
+      <div class="llm-save-all-row">
+        <button type="button" class="btn btn-primary" id="llm-save-config">保存配置到文件</button>
+        <span id="llm-save-config-status" class="settings-save-status"></span>
+      </div>
+    `;
+
+    const defSel = container.querySelector("#llm-default-provider");
+    const transSel = container.querySelector("#llm-translation-provider");
+    if (cfg.default_provider_id) defSel.value = cfg.default_provider_id;
+    if (cfg.translation_provider_id) transSel.value = cfg.translation_provider_id;
+
+    container.querySelectorAll(".llm-edit").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        if (typeof options.onEditProvider === "function" && id) {
+          options.onEditProvider(id);
+        }
+      });
+    });
+
+    container.querySelectorAll(".llm-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        if (!confirm("删除该 Provider？")) return;
+        cfg.providers = cfg.providers.filter((p) => p.id !== id);
+        if (cfg.default_provider_id === id) cfg.default_provider_id = null;
+        if (cfg.translation_provider_id === id) cfg.translation_provider_id = null;
+        paint();
+      });
+    });
+
+    container.querySelector("#llm-save-config").addEventListener("click", async () => {
+      cfg.default_provider_id = container.querySelector("#llm-default-provider").value || null;
+      cfg.translation_provider_id = container.querySelector("#llm-translation-provider").value || null;
+      const statusEl = container.querySelector("#llm-save-config-status");
+      const btn = container.querySelector("#llm-save-config");
+      statusEl.textContent = "";
+      btn.disabled = true;
+      try {
+        await invoke("save_llm_settings", { cfg });
+        statusEl.textContent = "已保存";
+        statusEl.style.color = "var(--color-success)";
+      } catch (e) {
+        statusEl.textContent = String(e);
+        statusEl.style.color = "var(--color-danger)";
+      }
+      btn.disabled = false;
+    });
+  }
+
+  paint();
+}
+
 function renderSettings(container, options = {}) {
   const { enabledToolIds = new Set(), onChangeEnabledTools } = options;
   const FEATURES = [
@@ -1513,7 +2412,9 @@ function renderSettings(container, options = {}) {
   const FEATURE_TOGGLE_SECTION_ID = "feature-toggle";
   const GENERAL_SECTION_ID = "general";
   const MCP_SECTION_ID = "mcp";
-  const INTEGRATION_SECTION_ID = "mcp-integration";
+  const AGENT_INTEGRATION_SECTION_ID = "agent-integration";
+  const LLM_PROVIDER_SECTION_ID = "llm-provider-add";
+  const LLM_MODELS_SECTION_ID = "llm-models";
 
   container.innerHTML = `
     <div class="settings-view">
@@ -1530,13 +2431,15 @@ function renderSettings(container, options = {}) {
             </div>
           </div>
           <div class="settings-nav-group settings-nav-group-expandable">
-            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="mcp" aria-expanded="true">
+            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="agent" aria-expanded="true">
               <span class="settings-nav-group-icon">▼</span>
-              MCP 服务
+              Agent 服务
             </button>
-            <div class="settings-nav-group-children" data-settings-group-children="mcp">
+            <div class="settings-nav-group-children" data-settings-group-children="agent">
               <button type="button" class="settings-nav-btn" data-section="${MCP_SECTION_ID}">MCP 服务</button>
-              <button type="button" class="settings-nav-btn" data-section="${INTEGRATION_SECTION_ID}">一键集成</button>
+              <button type="button" class="settings-nav-btn" data-section="${AGENT_INTEGRATION_SECTION_ID}">AI 集成</button>
+              <button type="button" class="settings-nav-btn" data-section="${LLM_PROVIDER_SECTION_ID}">添加 Provider</button>
+              <button type="button" class="settings-nav-btn" data-section="${LLM_MODELS_SECTION_ID}">当前模型</button>
             </div>
           </div>
           <div class="settings-nav-group settings-nav-group-expandable">
@@ -1587,8 +2490,21 @@ function renderSettings(container, options = {}) {
       renderMcpSettings(contentEl);
       return;
     }
-    if (sectionId === INTEGRATION_SECTION_ID) {
-      renderIntegrationSettings(contentEl);
+    if (sectionId === AGENT_INTEGRATION_SECTION_ID) {
+      renderAgentIntegrationSettings(contentEl);
+      return;
+    }
+    if (sectionId === LLM_PROVIDER_SECTION_ID) {
+      renderLlmProviderAddSettings(contentEl);
+      return;
+    }
+    if (sectionId === LLM_MODELS_SECTION_ID) {
+      renderLlmModelListSettings(contentEl, {
+        onEditProvider(providerId) {
+          renderLlmProviderAddSettings(contentEl, { editProviderId: providerId });
+          navBtns.forEach((b) => b.classList.toggle("active", b.dataset.section === LLM_PROVIDER_SECTION_ID));
+        },
+      });
       return;
     }
     if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
@@ -2096,15 +3012,98 @@ async function loadIntegrationList(containerEl) {
   }
 }
 
-function renderIntegrationSettings(container) {
+async function loadSkillIntegrationList(containerEl) {
+  const listEl = containerEl?.querySelector("#skill-integration-list");
+  if (!listEl) return;
+  try {
+    const targets = await invoke("get_skill_integration_targets");
+    if (!targets || targets.length === 0) {
+      listEl.innerHTML = "<p class=\"empty\">当前平台暂无预设 Skill 集成目标。</p>";
+      return;
+    }
+    listEl.innerHTML = targets
+      .map(
+        (t) => `
+    <div class="mcp-integration-row">
+      <div class="mcp-integration-info">
+        <strong>${escapeHtml(t.name)}</strong>
+        <span class="mcp-integration-path">${escapeHtml(t.skill_path)}</span>
+        <span class="mcp-integration-status ${t.integrated ? "is-integrated" : ""}">${t.integrated ? "已集成" : "未集成"}</span>
+      </div>
+      <div class="mcp-integration-actions">
+        ${t.integrated ? `<button type="button" class="btn btn-outline btn-sm skill-integration-btn" data-agent-id="${escapeHtml(t.id)}" data-action="remove">移除 Skill</button>` : `<button type="button" class="btn btn-primary btn-sm skill-integration-btn" data-agent-id="${escapeHtml(t.id)}" data-action="apply">集成 Skill</button>`}
+      </div>
+    </div>`
+      )
+      .join("");
+    listEl.querySelectorAll(".skill-integration-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const agentId = btn.dataset.agentId;
+        const action = btn.dataset.action;
+        btn.disabled = true;
+        try {
+          if (action === "apply") await invoke("skill_integration_apply", { agentId });
+          else await invoke("skill_integration_remove", { agentId });
+          await loadSkillIntegrationList(containerEl);
+          const statusEl = containerEl?.querySelector("#skill-integration-status");
+          if (statusEl) {
+            statusEl.textContent = action === "apply" ? "Skill 已集成" : "Skill 已移除";
+            statusEl.style.color = "var(--color-success)";
+          }
+        } catch (e) {
+          const statusEl = containerEl?.querySelector("#skill-integration-status");
+          if (statusEl) {
+            statusEl.textContent = String(e);
+            statusEl.style.color = "var(--color-danger)";
+          }
+        }
+        btn.disabled = false;
+      });
+    });
+  } catch (e) {
+    listEl.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+  }
+}
+
+function renderAgentIntegrationSettings(container) {
   container.innerHTML = `
     <header class="settings-page-head">
-      <h1 class="settings-page-title">一键集成</h1>
-      <p class="mcp-integration-hint">将本 MCP 服务写入各智能体的配置文件，或从配置中注销。仅修改对应文件中的 lml-tool 条目，不影响其他配置。</p>
+      <h1 class="settings-page-title">AI 集成</h1>
+      <p class="mcp-integration-hint">集中管理 AI 对 <code>lml-tool</code> 的集成能力。</p>
     </header>
-    <div id="mcp-integration-list" class="mcp-integration-list"><span class="loading">加载中…</span></div>
-    <p id="mcp-integration-status" class="settings-save-status" aria-live="polite"></p>
+
+    <div class="net-tabs" role="tablist" aria-label="AI 集成">
+      <button type="button" class="net-tab active" role="tab" aria-selected="true" data-ai-tab="skill">Skill 一键集成</button>
+      <button type="button" class="net-tab" role="tab" aria-selected="false" data-ai-tab="mcp">MCP 一键集成</button>
+    </div>
+
+    <div id="ai-integration-panel-skill" class="net-tab-panel" role="tabpanel">
+      <p class="mcp-integration-hint">将 lml CLI Skill 写入各智能体默认技能路径，帮助 AI 优先通过 <code>lml-tool</code> 命令执行任务。</p>
+      <div id="skill-integration-list" class="mcp-integration-list"><span class="loading">加载中…</span></div>
+      <p id="skill-integration-status" class="settings-save-status" aria-live="polite"></p>
+    </div>
+
+    <div id="ai-integration-panel-mcp" class="net-tab-panel net-tab-panel-hidden" role="tabpanel">
+      <p class="mcp-integration-hint">将本 MCP 服务写入各智能体配置文件，或从配置中注销。仅修改对应文件中的 lml-tool 条目，不影响其他配置。</p>
+      <div id="mcp-integration-list" class="mcp-integration-list"><span class="loading">加载中…</span></div>
+      <p id="mcp-integration-status" class="settings-save-status" aria-live="polite"></p>
+    </div>
   `;
+  const tabBtns = container.querySelectorAll("[data-ai-tab]");
+  const panelSkill = container.querySelector("#ai-integration-panel-skill");
+  const panelMcp = container.querySelector("#ai-integration-panel-mcp");
+  function switchTab(tab) {
+    const isSkill = tab === "skill";
+    tabBtns.forEach((btn) => {
+      const active = btn.dataset.aiTab === tab;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    panelSkill?.classList.toggle("net-tab-panel-hidden", !isSkill);
+    panelMcp?.classList.toggle("net-tab-panel-hidden", isSkill);
+  }
+  tabBtns.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.aiTab)));
+  loadSkillIntegrationList(container);
   loadIntegrationList(container);
 }
 

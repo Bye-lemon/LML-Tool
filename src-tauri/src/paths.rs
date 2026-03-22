@@ -27,3 +27,7 @@ pub(crate) fn proxy_config_path() -> PathBuf {
 pub(crate) fn general_config_path() -> PathBuf {
     config_dir().join("general.toml")
 }
+
+pub(crate) fn llm_config_path() -> PathBuf {
+    config_dir().join("llm.toml")
+}

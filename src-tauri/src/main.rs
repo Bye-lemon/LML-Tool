@@ -2,6 +2,18 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    let exe_stem = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let first_arg = args.get(1).map(|s| s.as_str()).unwrap_or("");
+    let is_cli_cmd = matches!(first_arg, "ec2" | "network" | "proxy" | "config");
+    if exe_stem == "lml-tool" || is_cli_cmd {
+        let code = lml_tool_desktop_lib::cli::run_cli_from_args(args);
+        std::process::exit(code);
+    }
+
     let mut profile_id = None;
     let mut result_file = None;
     let mut interface_override = None;

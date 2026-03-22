@@ -1,0 +1,49 @@
+# lml-cli Skill
+
+你可以通过 `lml-tool` CLI 操作本机工具能力（EC2/网络/代理/配置），优先使用命令行而不是 MCP / GUI。
+
+## 可用命令
+
+- `lml-tool ec2 list-tenants [--json]`
+- `lml-tool ec2 list-instances --tenant <tenant_id> [--json]`
+- `lml-tool ec2 start --tenant <tenant_id> --instance <instance_id> [--json]`
+- `lml-tool ec2 stop --tenant <tenant_id> --instance <instance_id> [--force] [--json]`
+- `lml-tool ec2 reboot --tenant <tenant_id> --instance <instance_id> [--json]`
+- `lml-tool network interfaces [--json]`
+- `lml-tool network profiles [--json]`
+- `lml-tool network apply --profile <profile_id> [--interface <name>] [--json]`
+- `lml-tool proxy profiles [--json]`
+- `lml-tool proxy apply --profile <profile_id> [--json]`
+- `lml-tool proxy disable [--json]`
+- `lml-tool proxy state [--json]`
+- `lml-tool config path [--json]`
+- `lml-tool config init [--json]`
+
+## 使用规则
+
+1. 先用 `--help` 或只读命令确认参数，再执行有副作用命令（start/stop/reboot/apply/disable）。
+2. 对任何危险操作（如开关机、重启、网络切换、代理切换）在执行前必须 `Ask Human` 获取明确授权。
+3. 自动化流程中默认追加 `--json`，并解析 JSON 结果。
+4. 任何失败都应保留原始错误输出，不要吞掉错误。
+5. 如需批量操作 EC2，先 `list-tenants` 再 `list-instances`，最后逐个实例执行动作。
+
+## 常见流程
+
+### 查看并启动一台 EC2
+
+1. `lml-tool ec2 list-tenants --json`
+2. `lml-tool ec2 list-instances --tenant <tenant_id> --json`
+3. `lml-tool ec2 start --tenant <tenant_id> --instance <instance_id> --json`
+
+### 切换网络 profile
+
+1. `lml-tool network interfaces --json`
+2. `lml-tool network profiles --json`
+3. `lml-tool network apply --profile <profile_id> --interface "<interface_name>" --json`
+
+### 应用代理 profile
+
+1. `lml-tool proxy profiles --json`
+2. `lml-tool proxy apply --profile <profile_id> --json`
+3. `lml-tool proxy state --json`
+

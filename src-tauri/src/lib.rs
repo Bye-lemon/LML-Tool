@@ -11,14 +11,15 @@ mod audit;
 mod ec2_model;
 mod config;
 mod ec2;
+mod llm;
 
 pub use ec2::{InstanceDetail, InstanceRow};
 pub use ec2_model::{AwsCredsDto, MachineDto, TenantDto};
 
 use crate::audit::audit_log;
 use crate::paths::{
-    config_dir, ec2_config_path, general_config_path, nav_config_path, network_config_path,
-    proxy_config_path,
+    config_dir, ec2_config_path, general_config_path, llm_config_path, nav_config_path,
+    network_config_path, proxy_config_path,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -461,6 +462,7 @@ struct NavConfigToml {
 mod network;
 mod mcp;
 mod proxy;
+pub mod cli;
 
 #[tauri::command]
 async fn get_ec2_instance_detail(tenant_id: String, instance_id: String) -> Result<InstanceDetail, String> {
@@ -633,6 +635,82 @@ fn init_config_dir() -> Result<String, String> {
         }),
     );
     Ok(msg)
+}
+
+#[derive(Debug, Serialize)]
+pub struct CliTenantSummary {
+    pub tenant_id: String,
+    pub alias: String,
+    pub region: String,
+    pub machine_count: usize,
+}
+
+pub fn cli_config_dir() -> PathBuf {
+    config_dir()
+}
+
+pub fn cli_init_config_dir() -> Result<String, String> {
+    init_config_dir()
+}
+
+pub fn cli_load_ec2_tenants() -> Result<Vec<CliTenantSummary>, String> {
+    let path = ec2_config_path();
+    let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
+    Ok(tenants
+        .into_iter()
+        .map(|t| CliTenantSummary {
+            tenant_id: t.tenant_id,
+            alias: t.aws.alias,
+            region: t.aws.region,
+            machine_count: t.machines.len(),
+        })
+        .collect())
+}
+
+pub async fn cli_list_ec2_instances(tenant_id: String) -> Result<Vec<InstanceRow>, String> {
+    ec2::list_ec2_instances_impl(tenant_id).await
+}
+
+pub async fn cli_start_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+    ec2::start_ec2_instance_impl(tenant_id, instance_id).await
+}
+
+pub async fn cli_stop_ec2_instance(tenant_id: String, instance_id: String, force: bool) -> Result<(), String> {
+    ec2::stop_ec2_instance_impl(tenant_id, instance_id, force).await
+}
+
+pub async fn cli_reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
+    ec2::reboot_ec2_instance_impl(tenant_id, instance_id).await
+}
+
+pub fn cli_list_network_interfaces() -> Result<Vec<String>, String> {
+    network::list_network_interfaces()
+}
+
+pub fn cli_list_network_profiles() -> Result<Vec<NetworkProfileDto>, String> {
+    let cfg = network::load_network_config(&network_config_path()).map_err(|e| e.to_string())?;
+    Ok(cfg.profiles)
+}
+
+pub fn cli_apply_network_profile(profile_id: String, interface: Option<String>) -> Result<String, String> {
+    network::apply_profile(&network_config_path(), &profile_id, interface.as_deref())
+}
+
+pub fn cli_list_proxy_profiles() -> Result<Vec<proxy::ProxyProfileDto>, String> {
+    let cfg = proxy::load_proxy_config(&proxy_config_path()).map_err(|e| e.to_string())?;
+    Ok(cfg.profiles)
+}
+
+pub fn cli_apply_proxy_profile(profile_id: String) -> Result<String, String> {
+    proxy::apply_proxy_profile(&proxy_config_path(), &profile_id)
+}
+
+pub fn cli_disable_proxy() -> Result<String, String> {
+    proxy::disable_proxy()
+}
+
+pub fn cli_proxy_state() -> Result<proxy::CurrentProxyStateDto, String> {
+    proxy::get_current_proxy_state()
 }
 
 fn default_config_content(name: &str) -> &'static str {
@@ -990,6 +1068,18 @@ pub struct IntegrationTargetDto {
     pub integrated: bool,
 }
 
+#[derive(Debug, Serialize)]
+pub struct SkillIntegrationTargetDto {
+    pub id: String,
+    pub name: String,
+    /// Skill 文件绝对路径
+    pub skill_path: String,
+    /// 当前是否已集成（文件存在且包含 lml-cli Skill 标识）
+    pub integrated: bool,
+}
+
+const LML_SKILL_SENTINEL: &str = "# lml-cli Skill";
+
 fn integration_targets(_port: u16) -> Vec<(String, String, PathBuf)> {
     let mut out = Vec::new();
     if let Some(home) = dirs::home_dir() {
@@ -1094,6 +1184,58 @@ fn integration_remove_from_path(path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+fn skill_integration_targets() -> Vec<(String, String, PathBuf)> {
+    let mut out = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        out.push((
+            "cursor_skill".to_string(),
+            "Cursor（Skill）".to_string(),
+            home.join(".cursor").join("skills").join("lml-cli").join("SKILL.md"),
+        ));
+        out.push((
+            "codex_skill".to_string(),
+            "Codex（技能）".to_string(),
+            home.join(".codex").join("skills").join("lml-cli").join("SKILL.md"),
+        ));
+    }
+    out
+}
+
+fn lml_cli_skill_template() -> &'static str {
+    include_str!("samples/lml_cli_skill.md")
+}
+
+fn skill_integration_check(path: &std::path::Path) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let s = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(_) => return false,
+    };
+    s.contains(LML_SKILL_SENTINEL)
+}
+
+fn skill_integration_apply_to_path(path: &std::path::Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, lml_cli_skill_template()).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn skill_integration_remove_from_path(path: &std::path::Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn legacy_cursor_rule_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join(".cursor").join("rules").join("lml-cli-skill.mdc"))
+}
+
 #[tauri::command]
 fn get_integration_targets() -> Result<Vec<IntegrationTargetDto>, String> {
     let settings = load_general_settings();
@@ -1104,6 +1246,22 @@ fn get_integration_targets() -> Result<Vec<IntegrationTargetDto>, String> {
         let integrated = integration_check(&path);
         out.push(IntegrationTargetDto {
             config_path: path.to_string_lossy().to_string(),
+            id,
+            name,
+            integrated,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn get_skill_integration_targets() -> Result<Vec<SkillIntegrationTargetDto>, String> {
+    let targets = skill_integration_targets();
+    let mut out = Vec::new();
+    for (id, name, path) in targets {
+        let integrated = skill_integration_check(&path);
+        out.push(SkillIntegrationTargetDto {
+            skill_path: path.to_string_lossy().to_string(),
             id,
             name,
             integrated,
@@ -1178,6 +1336,89 @@ fn integration_remove(agent_id: String) -> Result<(), String> {
                 json!({
                     "agent_id": agent_id,
                     "config_path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
+}
+
+#[tauri::command]
+fn skill_integration_apply(agent_id: String) -> Result<(), String> {
+    let targets = skill_integration_targets();
+    let path = targets
+        .into_iter()
+        .find(|(id, _, _)| *id == agent_id)
+        .map(|(_, _, p)| p)
+        .ok_or_else(|| "未知智能体".to_string())?;
+
+    // 兼容旧版本：如果用户之前集成过 Cursor rules 版本，顺便清掉，避免残留干扰。
+    if agent_id == "cursor_skill" {
+        if let Some(p) = legacy_cursor_rule_path() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    let res = skill_integration_apply_to_path(&path);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "skill_integration_apply",
+                json!({
+                    "agent_id": agent_id,
+                    "skill_path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "skill_integration_apply",
+                json!({
+                    "agent_id": agent_id,
+                    "skill_path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
+}
+
+#[tauri::command]
+fn skill_integration_remove(agent_id: String) -> Result<(), String> {
+    let targets = skill_integration_targets();
+    let path = targets
+        .into_iter()
+        .find(|(id, _, _)| *id == agent_id)
+        .map(|(_, _, p)| p)
+        .ok_or_else(|| "未知智能体".to_string())?;
+
+    if agent_id == "cursor_skill" {
+        if let Some(p) = legacy_cursor_rule_path() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    let res = skill_integration_remove_from_path(&path);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "skill_integration_remove",
+                json!({
+                    "agent_id": agent_id,
+                    "skill_path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "skill_integration_remove",
+                json!({
+                    "agent_id": agent_id,
+                    "skill_path": path,
                     "status": "error",
                     "error": err,
                 }),
@@ -1353,6 +1594,67 @@ async fn pick_pdf_file(
     rx.await.map_err(|_| "对话框返回失败".to_string())
 }
 
+#[tauri::command]
+fn get_llm_settings() -> Result<llm::LlmSettings, String> {
+    llm::load_settings()
+}
+
+#[tauri::command]
+fn get_llm_provider_presets() -> Vec<llm::LlmProviderPreset> {
+    llm::get_provider_presets()
+}
+
+#[tauri::command]
+fn save_llm_settings(cfg: llm::LlmSettings) -> Result<(), String> {
+    let path = llm_config_path();
+    let res = llm::save_settings(&cfg);
+    match &res {
+        Ok(()) => {
+            audit_log(
+                "save_llm_settings",
+                json!({
+                    "path": path,
+                    "status": "ok",
+                }),
+            );
+        }
+        Err(err) => {
+            audit_log(
+                "save_llm_settings",
+                json!({
+                    "path": path,
+                    "status": "error",
+                    "error": err,
+                }),
+            );
+        }
+    }
+    res
+}
+
+#[tauri::command]
+async fn llm_chat(
+    provider_id: Option<String>,
+    model: Option<String>,
+    messages: Vec<llm::ChatMessageDto>,
+    json_mode: Option<bool>,
+) -> Result<String, String> {
+    let settings = llm::load_settings()?;
+    llm::chat_completion(
+        &settings,
+        provider_id,
+        model,
+        messages,
+        json_mode.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn llm_test_provider(provider: llm::LlmProvider) -> Result<llm::LlmConnectionTestResult, String> {
+    llm::test_provider_connection_detailed(&provider).await
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -1398,11 +1700,19 @@ pub fn run() {
             get_integration_targets,
             integration_apply,
             integration_remove,
+            get_skill_integration_targets,
+            skill_integration_apply,
+            skill_integration_remove,
             get_mcp_enabled,
             toggle_mcp_server,
             generate_mcp_auth_token,
             quit_app,
             show_main_window,
+            get_llm_settings,
+            get_llm_provider_presets,
+            save_llm_settings,
+            llm_chat,
+            llm_test_provider,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

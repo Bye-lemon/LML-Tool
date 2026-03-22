@@ -23,6 +23,7 @@
     "@tauri-apps/plugin-autostart": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "codemirror": "^5.65.21",
+    "franc-min": "^6.2.0",
     "pdfjs-dist": "^5.5.207"
   }
 }

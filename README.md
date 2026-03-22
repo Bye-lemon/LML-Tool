@@ -48,6 +48,57 @@ npm run tauri build
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
 
+## CLI 使用
+
+从源码直接运行 CLI（在项目根目录）：
+
+```powershell
+cargo run --manifest-path src-tauri/Cargo.toml --bin lml-tool -- --help
+```
+
+常用命令示例：
+
+```powershell
+# EC2
+lml-tool ec2 list-tenants
+lml-tool ec2 list-instances --tenant tenant-dev
+lml-tool ec2 start --tenant tenant-dev --instance i-0123456789
+
+# 网络
+lml-tool network interfaces
+lml-tool network profiles
+lml-tool network apply --profile office --interface "Ethernet"
+
+# 代理
+lml-tool proxy profiles
+lml-tool proxy apply --profile corp
+lml-tool proxy state
+
+# 配置
+lml-tool config path
+lml-tool config init
+```
+
+可选参数：
+
+- `--json`：以 JSON 输出结果，便于脚本调用
+
+### Windows 安装后 PATH 说明
+
+- 使用 NSIS 安装程序安装后，会在安装目录生成 `lml-tool.exe`（CLI 入口），并自动将安装目录写入当前用户 `PATH`。
+- 使用 MSI（WiX）安装程序安装后，同样会在安装目录包含 `lml-tool.exe`，并通过安装项将目录加入 `PATH`。
+- 需要新开一个终端窗口后，`lml-tool` 命令才会生效。
+- 卸载时会自动移除该 `PATH` 条目。
+
+## AI Skill 集成
+
+设置页新增了 **Skill 一键集成**，可为常用智能体写入 `lml-tool` CLI 使用指引（不含 MCP）：
+
+- Cursor：写入技能路径 `~/.cursor/skills/lml-cli/SKILL.md`，在 Cursor 中可直接用 `/lml-cli` 调用
+- Codex：写入技能路径 `~/.codex/skills/lml-cli/SKILL.md`
+
+集成后，AI 可直接根据 Skill 优先调用 `lml-tool` 命令（如 EC2/网络/代理操作）。
+
 ## 项目结构
 
 | 路径 | 说明 |
