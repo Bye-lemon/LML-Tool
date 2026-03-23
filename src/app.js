@@ -1,7 +1,7 @@
 /**
  * lml-tool 桌面端：多工具布局（EC2、网络、网页导航、PDF 注释查看器），深浅色主题。
  */
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { TrayIcon } from "@tauri-apps/api/tray";
 import { Menu } from "@tauri-apps/api/menu";
 import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
@@ -22,7 +22,8 @@ import {
 import {
   applyTheme,
   getTheme,
-  setTheme,
+  getThemeMode,
+  setThemeMode,
   loadEnabledTools,
   saveEnabledTools,
   isTauriRuntime,
@@ -34,8 +35,6 @@ import {
   ICON_PAGE_AGENT,
   LML_CONFIG_CHANGED_EVENT,
   CONFIG_FEATURE_TO_TOOL_IDS,
-  SUN_ICON,
-  MOON_ICON,
 } from "./app/meta.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -44,6 +43,12 @@ const DEFAULT_WEBSTACK_MIRROR_URL =
   "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml";
 
 let webstackMirrorSyncIntervalId = null;
+/** 在线导航图标前端缓存：url -> data/blob/http src */
+const webstackLogoSrcCache = new Map();
+/** 正在加载中的图标请求去重：url -> Promise<string> */
+const webstackLogoInFlight = new Map();
+/** 短时失败退避，避免每次切页都重复请求失败地址：url -> retryAt(ms) */
+const webstackLogoRetryAt = new Map();
 
 /** PageAgent 实例（面板挂在 document.body，离开应用时释放） */
 let homePageAgentRef = null;
@@ -70,6 +75,7 @@ function clearWebstackMirrorSyncTimer() {
 }
 
 const LML_WEBSTACK_MIRROR_UPDATED = "lml-webstack-mirror-updated";
+const SIDEBAR_EXPANDED_KEY = "lml-tool-sidebar-expanded";
 
 /** 设置中同步镜像后刷新在线导航区（若已打开过网页导航） */
 let refreshWebstackMirrorView = null;
@@ -101,6 +107,67 @@ async function runMirrorLogoHydration(root) {
   const nWorkers = Math.min(4, Math.max(1, urls.length));
   let next = 0;
 
+  function applyLogoToSlots(list, src) {
+    for (const slot of list) {
+      if (!slot.isConnected) continue;
+      const existing = slot.querySelector(".nav-mirror-card-logo");
+      if (existing) {
+        if (existing.getAttribute("src") !== src) existing.setAttribute("src", src);
+        continue;
+      }
+      const fb = slot.querySelector(".nav-mirror-card-logo-fallback");
+      const img = document.createElement("img");
+      img.className = "nav-mirror-card-logo";
+      img.alt = "";
+      img.width = 40;
+      img.height = 40;
+      img.decoding = "async";
+      if (!isTauriRuntime()) img.referrerPolicy = "no-referrer";
+      img.src = src;
+      if (fb) fb.replaceWith(img);
+      else slot.insertBefore(img, slot.firstChild);
+    }
+  }
+
+  async function resolveLogoSrc(url) {
+    const cached = webstackLogoSrcCache.get(url);
+    if (cached) return cached;
+
+    const now = Date.now();
+    const retryAt = webstackLogoRetryAt.get(url) || 0;
+    if (retryAt > now) throw new Error("logo backoff");
+
+    const inFlight = webstackLogoInFlight.get(url);
+    if (inFlight) return inFlight;
+
+    const p = (async () => {
+      if (isTauriRuntime()) {
+        return await invoke("cache_webstack_logo", { url });
+      }
+      return url;
+    })();
+    webstackLogoInFlight.set(url, p);
+    try {
+      const src = await p;
+      if (typeof src === "string" && src) {
+        webstackLogoSrcCache.set(url, src);
+        webstackLogoRetryAt.delete(url);
+      }
+      return src;
+    } catch (e) {
+      webstackLogoRetryAt.set(url, Date.now() + 2 * 60 * 1000);
+      throw e;
+    } finally {
+      webstackLogoInFlight.delete(url);
+    }
+  }
+
+  // 先同步命中缓存，切页返回时可立即显示
+  for (const url of urls) {
+    const src = webstackLogoSrcCache.get(url);
+    if (src) applyLogoToSlots(byUrl.get(url) || [], src);
+  }
+
   async function worker() {
     for (;;) {
       const idx = next;
@@ -109,38 +176,8 @@ async function runMirrorLogoHydration(root) {
       const url = urls[idx];
       const list = byUrl.get(url) || [];
       try {
-        if (isTauriRuntime()) {
-          const fsPath = await invoke("cache_webstack_logo", { url });
-          const src = convertFileSrc(fsPath);
-          for (const slot of list) {
-            if (!slot.isConnected) continue;
-            const fb = slot.querySelector(".nav-mirror-card-logo-fallback");
-            const img = document.createElement("img");
-            img.className = "nav-mirror-card-logo";
-            img.alt = "";
-            img.width = 40;
-            img.height = 40;
-            img.decoding = "async";
-            img.src = src;
-            if (fb) fb.replaceWith(img);
-            else slot.insertBefore(img, slot.firstChild);
-          }
-        } else {
-          for (const slot of list) {
-            if (!slot.isConnected) continue;
-            const fb = slot.querySelector(".nav-mirror-card-logo-fallback");
-            const img = document.createElement("img");
-            img.className = "nav-mirror-card-logo";
-            img.alt = "";
-            img.width = 40;
-            img.height = 40;
-            img.decoding = "async";
-            img.referrerPolicy = "no-referrer";
-            img.src = url;
-            if (fb) fb.replaceWith(img);
-            else slot.insertBefore(img, slot.firstChild);
-          }
-        }
+        const src = await resolveLogoSrc(url);
+        if (src) applyLogoToSlots(list, src);
       } catch {
         /* 保留占位，不阻塞导航 */
       }
@@ -153,6 +190,19 @@ async function runMirrorLogoHydration(root) {
 export function initApp(root) {
   applyTheme(getTheme());
 
+  const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const onSystemThemeChange = () => {
+    if (getThemeMode() !== "system") return;
+    const resolved = getTheme();
+    applyTheme(resolved);
+    document.dispatchEvent(new CustomEvent("lml-theme-change", { detail: { theme: resolved } }));
+  };
+  if (typeof systemThemeQuery.addEventListener === "function") {
+    systemThemeQuery.addEventListener("change", onSystemThemeChange);
+  } else if (typeof systemThemeQuery.addListener === "function") {
+    systemThemeQuery.addListener(onSystemThemeChange);
+  }
+
   // 延迟创建托盘，确保后端 invoke 已就绪后再请求 MCP 状态并构建菜单
   setTimeout(() => setupTray().catch(() => {}), 100);
 
@@ -161,9 +211,12 @@ export function initApp(root) {
       <h2>工具</h2>
       <nav id="nav"></nav>
       <div class="sidebar-footer">
-        <button type="button" class="sidebar-btn" id="btn-page-agent" title="页面自动化" aria-pressed="false" aria-label="显示页面自动化面板">${ICON_PAGE_AGENT}</button>
-        <button type="button" class="sidebar-btn" id="btn-settings" title="设置">${ICON_SETTINGS}</button>
-        <button type="button" class="theme-toggle" id="theme-toggle" title="切换深浅色" aria-label="切换深浅色"></button>
+        <button type="button" class="sidebar-btn" id="btn-page-agent" title="页面自动化" aria-pressed="false" aria-label="显示页面自动化面板">${ICON_PAGE_AGENT}<span class="sidebar-btn-label">页面自动化</span></button>
+        <button type="button" class="sidebar-btn" id="btn-settings" title="设置">${ICON_SETTINGS}<span class="sidebar-btn-label">设置</span></button>
+        <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-pressed="false" aria-label="展开导航栏" title="展开导航栏">
+          <span class="sidebar-toggle-icon" aria-hidden="true">>></span>
+          <span class="sidebar-toggle-label">展开导航</span>
+        </button>
       </div>
     </aside>
     <main class="main"><div class="main-inner" id="main"></div></main>
@@ -172,10 +225,44 @@ export function initApp(root) {
 
   const navEl = root.querySelector("#nav");
   const mainEl = root.querySelector("#main");
+  const sidebarEl = root.querySelector(".sidebar");
+  const sidebarToggle = root.querySelector("#sidebar-toggle");
   const btnPageAgent = root.querySelector("#btn-page-agent");
   const btnSettings = root.querySelector("#btn-settings");
-  const themeToggle = root.querySelector("#theme-toggle");
   const modalContainer = root.querySelector("#modal-container");
+
+  function loadSidebarExpanded() {
+    try {
+      return localStorage.getItem(SIDEBAR_EXPANDED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function setSidebarExpanded(expanded) {
+    if (!sidebarEl || !sidebarToggle) return;
+    sidebarEl.classList.toggle("is-expanded", expanded);
+    root.style.setProperty("--shell-sidebar-current-w", expanded ? "var(--shell-sidebar-expanded-w)" : "var(--shell-sidebar-w)");
+    sidebarToggle.setAttribute("aria-pressed", expanded ? "true" : "false");
+    sidebarToggle.setAttribute("aria-label", expanded ? "收起导航栏" : "展开导航栏");
+    sidebarToggle.title = expanded ? "收起导航栏" : "展开导航栏";
+    const icon = sidebarToggle.querySelector(".sidebar-toggle-icon");
+    const label = sidebarToggle.querySelector(".sidebar-toggle-label");
+    if (icon) icon.textContent = expanded ? "<<" : ">>";
+    if (label) label.textContent = expanded ? "收起导航" : "展开导航";
+  }
+
+  let sidebarExpanded = loadSidebarExpanded();
+  setSidebarExpanded(sidebarExpanded);
+  sidebarToggle?.addEventListener("click", () => {
+    sidebarExpanded = !sidebarExpanded;
+    setSidebarExpanded(sidebarExpanded);
+    try {
+      localStorage.setItem(SIDEBAR_EXPANDED_KEY, sidebarExpanded ? "1" : "0");
+    } catch {
+      // ignore
+    }
+  });
 
   let enabledToolIds = loadEnabledTools();
   if (!enabledToolIds) {
@@ -295,19 +382,6 @@ export function initApp(root) {
   function buildModals() {
     return { showConfirm, showAlert, showEc2Detail };
   }
-
-  function updateThemeToggleIcon() {
-    themeToggle.innerHTML = getTheme() === "dark" ? SUN_ICON : MOON_ICON;
-    themeToggle.title = getTheme() === "dark" ? "切换为浅色" : "切换为深色";
-  }
-
-  themeToggle.addEventListener("click", () => {
-    const next = getTheme() === "dark" ? "light" : "dark";
-    setTheme(next);
-    updateThemeToggleIcon();
-    document.dispatchEvent(new CustomEvent("lml-theme-change", { detail: { theme: next } }));
-  });
-  updateThemeToggleIcon();
 
   if (btnPageAgent) {
     pageAgentToggleBtnRef = btnPageAgent;
@@ -3736,6 +3810,7 @@ async function renderGeneralSettings(container) {
     close_behavior: "to_tray",
     autostart_enabled: false,
     start_minimized: false,
+    theme_mode: getThemeMode(),
     webstack_mirror_url: DEFAULT_WEBSTACK_MIRROR_URL,
     webstack_sync_interval_minutes: 0,
   };
@@ -3746,6 +3821,7 @@ async function renderGeneralSettings(container) {
         close_behavior: cfg.close_behavior === "exit" ? "exit" : "to_tray",
         autostart_enabled: !!cfg.autostart_enabled,
         start_minimized: !!cfg.start_minimized,
+        theme_mode: getThemeMode(),
         webstack_mirror_url:
           typeof cfg.webstack_mirror_url === "string" && cfg.webstack_mirror_url.trim()
             ? cfg.webstack_mirror_url.trim()
@@ -3775,6 +3851,28 @@ async function renderGeneralSettings(container) {
     </header>
 
     <div class="general-blocks">
+      <section class="general-block" aria-labelledby="general-theme-title">
+        <h2 id="general-theme-title" class="general-block-title">${titleWithHint("外观主题", "应用使用亮色、暗色，或跟随系统主题。")}</h2>
+        <div class="general-option-list" role="radiogroup" aria-label="外观主题">
+          <label class="general-option-row ${settings.theme_mode === "light" ? "is-selected" : ""}">
+            <input type="radio" name="general-theme" value="light" ${settings.theme_mode === "light" ? "checked" : ""} class="general-option-radio" />
+            <span class="general-option-key">亮色模式</span>
+            <span class="general-option-desc">浅色背景，适合白天环境</span>
+          </label>
+          <label class="general-option-row ${settings.theme_mode === "dark" ? "is-selected" : ""}">
+            <input type="radio" name="general-theme" value="dark" ${settings.theme_mode === "dark" ? "checked" : ""} class="general-option-radio" />
+            <span class="general-option-key">暗色模式</span>
+            <span class="general-option-desc">深色背景，适合夜间或低光环境</span>
+          </label>
+          <label class="general-option-row ${settings.theme_mode === "system" ? "is-selected" : ""}">
+            <input type="radio" name="general-theme" value="system" ${settings.theme_mode === "system" ? "checked" : ""} class="general-option-radio" />
+            <span class="general-option-key">跟随系统</span>
+            <span class="general-option-desc">随系统外观自动切换亮暗主题</span>
+          </label>
+        </div>
+        <p class="general-block-note">切换后立即生效，并记住当前主题模式。</p>
+      </section>
+
       <section class="general-block" aria-labelledby="general-close-title">
         <h2 id="general-close-title" class="general-block-title">${titleWithHint("关闭行为", "点关闭按钮时：收起到托盘或直接退出。")}</h2>
         <div class="general-option-list" role="radiogroup" aria-label="关闭行为">
@@ -3848,6 +3946,7 @@ async function renderGeneralSettings(container) {
   const webstackSyncNowStatus = container.querySelector("#general-webstack-sync-now-status");
   const saveBtn = container.querySelector("#general-save");
   const statusEl = container.querySelector("#general-save-status");
+  const themeRadios = Array.from(container.querySelectorAll('input[name="general-theme"]'));
 
   if (webstackSyncNowBtn) {
     webstackSyncNowBtn.addEventListener("click", async () => {
@@ -3909,9 +4008,18 @@ async function renderGeneralSettings(container) {
 
   container.querySelectorAll(".general-option-radio").forEach((radio) => {
     radio.addEventListener("change", () => {
-      container.querySelectorAll(".general-option-row").forEach((row) => row.classList.remove("is-selected"));
+      const group = radio.closest(".general-option-list");
+      if (!group) return;
+      group.querySelectorAll(".general-option-row").forEach((row) => row.classList.remove("is-selected"));
       const row = radio.closest(".general-option-row");
       if (row) row.classList.add("is-selected");
+    });
+  });
+
+  themeRadios.forEach((radio) => {
+    radio.addEventListener("change", () => {
+      const resolved = setThemeMode(radio.value);
+      document.dispatchEvent(new CustomEvent("lml-theme-change", { detail: { theme: resolved } }));
     });
   });
 
@@ -3921,6 +4029,10 @@ async function renderGeneralSettings(container) {
     const close_behavior = selected ? selected.value : "to_tray";
     const autostart_enabled = !!autostartCheckbox.checked;
     const start_minimized = !!startMinCheckbox.checked;
+    const themeChecked = themeRadios.find((r) => r.checked);
+    const theme_mode = themeChecked?.value === "light" || themeChecked?.value === "dark" ? themeChecked.value : "system";
+    const resolved = setThemeMode(theme_mode);
+    document.dispatchEvent(new CustomEvent("lml-theme-change", { detail: { theme: resolved } }));
 
     saveBtn.disabled = true;
     if (statusEl) {
@@ -4610,14 +4722,30 @@ function renderConfigByFeature(container, feature) {
         <button type="button" class="net-tab active" data-mode="raw" role="tab" aria-selected="true">Raw</button>
         <button type="button" class="net-tab" data-mode="editor" role="tab" aria-selected="false">Editor</button>
       </div>
-      <button type="button" class="btn" id="config-use-default">用默认模板创建</button>
-      <button type="button" class="btn btn-link" id="config-reset" title="重置为上次加载的版本">重置</button>
     </div>
     <div id="config-raw-panel" class="config-panel config-panel-raw net-tab-panel" role="tabpanel"></div>
     <div id="config-editor-panel" class="config-panel config-panel-editor net-tab-panel net-tab-panel-hidden" role="tabpanel"></div>
-    <div class="toolbar config-save-bar settings-console-foot">
-      <button type="button" class="btn btn-primary" id="config-save">保存</button>
-      <span id="config-save-status" class="settings-save-status"></span>
+    <div class="toolbar config-save-bar settings-console-foot" id="config-save-bar">
+      <button
+        type="button"
+        class="btn btn-link config-save-toggle"
+        id="config-save-toggle"
+        aria-expanded="true"
+        title="折叠底部工具条"
+      >
+        <span class="config-save-toggle-icon" aria-hidden="true">▾</span>
+        <span class="config-save-toggle-text">收起</span>
+      </button>
+      <div class="config-save-content">
+        <div class="config-save-actions">
+          <button type="button" class="btn" id="config-use-default">用默认模板创建</button>
+          <button type="button" class="btn btn-link" id="config-reset" title="重置为上次加载的版本">重置</button>
+        </div>
+        <div class="config-save-actions">
+          <button type="button" class="btn btn-primary" id="config-save">保存</button>
+          <span id="config-save-status" class="settings-save-status"></span>
+        </div>
+      </div>
     </div>
   `;
 
@@ -4626,12 +4754,40 @@ function renderConfigByFeature(container, feature) {
   const resetBtn = container.querySelector("#config-reset");
   const saveBtn = container.querySelector("#config-save");
   const statusEl = container.querySelector("#config-save-status");
+  const saveBarEl = container.querySelector("#config-save-bar");
+  const saveToggleBtn = container.querySelector("#config-save-toggle");
+  const saveToggleTextEl = container.querySelector(".config-save-toggle-text");
   const rawPanel = container.querySelector("#config-raw-panel");
   const editorPanel = container.querySelector("#config-editor-panel");
   const modeBtns = container.querySelectorAll(".net-tab[data-mode]");
+  const CONFIG_SAVE_BAR_COLLAPSED_KEY = "lml_config_save_bar_collapsed";
 
   invoke("get_config_dir").then((path) => {
     dirEl.textContent = path;
+  });
+
+  function setSaveBarCollapsed(collapsed) {
+    if (!saveBarEl) return;
+    saveBarEl.classList.toggle("is-collapsed", !!collapsed);
+    if (saveToggleBtn) saveToggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    if (saveToggleTextEl) saveToggleTextEl.textContent = collapsed ? "展开" : "收起";
+    if (saveToggleBtn) saveToggleBtn.title = collapsed ? "展开底部工具条" : "折叠底部工具条";
+    try {
+      localStorage.setItem(CONFIG_SAVE_BAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch (_) {}
+  }
+
+  try {
+    const stored = localStorage.getItem(CONFIG_SAVE_BAR_COLLAPSED_KEY);
+    const collapsed = stored == null ? true : stored === "1";
+    setSaveBarCollapsed(collapsed);
+  } catch (_) {
+    setSaveBarCollapsed(true);
+  }
+
+  saveToggleBtn?.addEventListener("click", () => {
+    const collapsed = saveBarEl?.classList.contains("is-collapsed");
+    setSaveBarCollapsed(!collapsed);
   });
 
   function getContentFromCurrentMode() {

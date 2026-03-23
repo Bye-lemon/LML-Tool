@@ -49,6 +49,11 @@ export function getTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+export function getThemeMode() {
+  const saved = localStorage.getItem(THEME_KEY);
+  return saved === "dark" || saved === "light" ? saved : "system";
+}
+
 export function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -58,6 +63,17 @@ export function applyTheme(theme) {
 export function setTheme(theme) {
   localStorage.setItem(THEME_KEY, theme);
   applyTheme(theme);
+}
+
+export function setThemeMode(mode) {
+  if (mode === "dark" || mode === "light") {
+    setTheme(mode);
+    return mode;
+  }
+  localStorage.removeItem(THEME_KEY);
+  const resolved = getTheme();
+  applyTheme(resolved);
+  return resolved;
 }
 
 export const TOOLS = [

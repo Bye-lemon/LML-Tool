@@ -261,7 +261,7 @@ fn logo_cache_key(url: &str) -> String {
 }
 
 fn logo_existing_cached_path(dir: &Path, key: &str) -> Option<PathBuf> {
-    for ext in [".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".svg", ".bin"] {
+    for ext in [".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".svg"] {
         let p = dir.join(format!("{}{}", key, ext));
         if p.is_file() {
             return Some(p);
@@ -312,7 +312,55 @@ fn ext_from_url_path(path: &str) -> Option<&'static str> {
     }
 }
 
-/// 将远程 Logo 下载到系统缓存目录下 `lml-tool/webstack-logos/`，命中缓存则直接返回本地路径（供前端 `convertFileSrc`）。
+fn ext_from_bytes(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 8 && bytes[..8] == [137, 80, 78, 71, 13, 10, 26, 10] {
+        return Some(".png");
+    }
+    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return Some(".jpg");
+    }
+    if bytes.len() >= 6 && (&bytes[..6] == b"GIF87a" || &bytes[..6] == b"GIF89a") {
+        return Some(".gif");
+    }
+    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some(".webp");
+    }
+    if bytes.len() >= 4 && bytes[..4] == [0x00, 0x00, 0x01, 0x00] {
+        return Some(".ico");
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        let head = text
+            .trim_start_matches('\u{feff}')
+            .trim_start()
+            .to_lowercase();
+        if head.starts_with("<svg")
+            || head.starts_with("<?xml") && head.contains("<svg")
+        {
+            return Some(".svg");
+        }
+    }
+    None
+}
+
+fn mime_from_ext(ext: &str) -> Option<&'static str> {
+    match ext {
+        ".svg" => Some("image/svg+xml"),
+        ".png" => Some("image/png"),
+        ".jpg" | ".jpeg" => Some("image/jpeg"),
+        ".webp" => Some("image/webp"),
+        ".gif" => Some("image/gif"),
+        ".ico" => Some("image/x-icon"),
+        _ => None,
+    }
+}
+
+fn image_data_url(bytes: &[u8], ext: &str) -> Result<String, String> {
+    let mime = mime_from_ext(ext).ok_or_else(|| "不支持的图标格式".to_string())?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:{};base64,{}", mime, b64))
+}
+
+/// 将远程 Logo 下载到系统缓存目录下 `lml-tool/webstack-logos/`，命中缓存则直接返回 data URL（前端可直接渲染）。
 pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
     const MAX_BYTES: usize = 512 * 1024;
 
@@ -332,7 +380,17 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
 
     let key = logo_cache_key(trimmed);
     if let Some(p) = logo_existing_cached_path(&dir, &key) {
-        return Ok(p.to_string_lossy().to_string());
+        let ext = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| format!(".{}", s.to_lowercase()))
+            .ok_or_else(|| "缓存图标扩展名无效".to_string())?;
+        let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+        return image_data_url(&bytes, &ext);
+    }
+    let legacy_bin = dir.join(format!("{}.bin", key));
+    if legacy_bin.is_file() {
+        let _ = std::fs::remove_file(legacy_bin);
     }
 
     let client = reqwest::Client::builder()
@@ -358,11 +416,12 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
 
     let ext = ext_from_content_type(ct.as_str())
         .or_else(|| ext_from_url_path(parsed.path()))
-        .unwrap_or(".bin");
+        .or_else(|| ext_from_bytes(bytes.as_ref()))
+        .ok_or_else(|| "Logo 格式无法识别，已跳过缓存".to_string())?;
 
     let path = dir.join(format!("{}{}", key, ext));
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().to_string())
+    image_data_url(bytes.as_ref(), ext)
 }
 
 #[cfg(test)]
