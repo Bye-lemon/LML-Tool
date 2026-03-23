@@ -23,7 +23,10 @@
     "@tauri-apps/plugin-autostart": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "codemirror": "^5.65.21",
+    "dompurify": "^3.3.3",
     "franc-min": "^6.2.0",
+    "highlight.js": "^11.11.1",
+    "marked": "^17.0.5",
     "page-agent": "^1.6.1",
     "pdfjs-dist": "^5.5.207",
     "zod": "^4.3.6"

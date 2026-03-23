@@ -19,6 +19,7 @@ import {
   RAW_MODE,
   EDITOR_MODE,
 } from "./config-editor.js";
+import { renderChat } from "./chat/chat-page.js";
 import {
   applyTheme,
   getTheme,
@@ -273,7 +274,7 @@ export function initApp(root) {
     return id === "home" || enabledToolIds.has(id);
   }
 
-  function showConfirm(title, message) {
+  function showConfirm(title, message, options = {}) {
     return new Promise((resolve) => {
       modalContainer.innerHTML = `
         <div class="modal-overlay" data-modal="confirm">
@@ -281,8 +282,8 @@ export function initApp(root) {
             <h3 id="modal-title" class="modal-title">${escapeHtml(title)}</h3>
             <p id="modal-desc" class="modal-desc">${escapeHtml(message)}</p>
             <div class="modal-actions">
-              <button type="button" class="btn btn-primary modal-confirm">确定</button>
-              <button type="button" class="btn modal-cancel">取消</button>
+              <button type="button" class="btn ${options.danger ? "btn-danger" : "btn-primary"} modal-confirm">${escapeHtml(options.confirmText || "确定")}</button>
+              <button type="button" class="btn modal-cancel">${escapeHtml(options.cancelText || "取消")}</button>
             </div>
           </div>
         </div>
@@ -307,7 +308,7 @@ export function initApp(root) {
     });
   }
 
-  function showAlert(title, message) {
+  function showAlert(title, message, options = {}) {
     return new Promise((resolve) => {
       modalContainer.innerHTML = `
         <div class="modal-overlay" data-modal="alert">
@@ -315,7 +316,7 @@ export function initApp(root) {
             <h3 id="modal-title" class="modal-title">${escapeHtml(title)}</h3>
             <p id="modal-desc" class="modal-desc">${escapeHtml(message)}</p>
             <div class="modal-actions">
-              <button type="button" class="btn btn-primary modal-ok">确定</button>
+              <button type="button" class="btn btn-primary modal-ok">${escapeHtml(options.okText || "确定")}</button>
             </div>
           </div>
         </div>
@@ -335,6 +336,46 @@ export function initApp(root) {
       };
       document.addEventListener("keydown", key);
       okBtn.focus();
+    });
+  }
+
+  function showPrompt(title, message, options = {}) {
+    return new Promise((resolve) => {
+      modalContainer.innerHTML = `
+        <div class="modal-overlay" data-modal="prompt">
+          <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+            <h3 id="modal-title" class="modal-title">${escapeHtml(title)}</h3>
+            <p id="modal-desc" class="modal-desc">${escapeHtml(message)}</p>
+            <div class="modal-input-wrap">
+              <input class="translate-input modal-input" id="modal-input" value="${escapeHtml(options.value || "")}" placeholder="${escapeHtml(options.placeholder || "")}" />
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-primary modal-confirm">${escapeHtml(options.confirmText || "确定")}</button>
+              <button type="button" class="btn modal-cancel">${escapeHtml(options.cancelText || "取消")}</button>
+            </div>
+          </div>
+        </div>
+      `;
+      modalContainer.removeAttribute("aria-hidden");
+      const overlay = modalContainer.querySelector(".modal-overlay");
+      const inputEl = overlay.querySelector("#modal-input");
+      const confirmBtn = overlay.querySelector(".modal-confirm");
+      const cancelBtn = overlay.querySelector(".modal-cancel");
+      const close = (result) => {
+        modalContainer.innerHTML = "";
+        modalContainer.setAttribute("aria-hidden", "true");
+        resolve(result);
+      };
+      confirmBtn.addEventListener("click", () => close(inputEl.value));
+      cancelBtn.addEventListener("click", () => close(null));
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(null); });
+      const key = (e) => {
+        if (e.key === "Escape") { close(null); document.removeEventListener("keydown", key); }
+        if (e.key === "Enter") { close(inputEl.value); document.removeEventListener("keydown", key); }
+      };
+      document.addEventListener("keydown", key);
+      inputEl.focus();
+      inputEl.select();
     });
   }
 
@@ -380,7 +421,7 @@ export function initApp(root) {
   }
 
   function buildModals() {
-    return { showConfirm, showAlert, showEc2Detail };
+    return { showConfirm, showAlert, showPrompt, showEc2Detail };
   }
 
   if (btnPageAgent) {
@@ -461,6 +502,10 @@ export function initApp(root) {
     toolRegistry.set("ec2", {
       initialized: false,
       init: (panel, modals) => renderEc2(panel, modals),
+    });
+    toolRegistry.set("chat", {
+      initialized: false,
+      init: (panel, modals) => renderChat(panel, modals),
     });
     toolRegistry.set("nav", {
       initialized: false,

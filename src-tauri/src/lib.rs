@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use tauri::Emitter;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -12,6 +13,7 @@ mod ec2_model;
 mod config;
 mod ec2;
 mod llm;
+mod chat;
 mod translate;
 mod webstack_mirror;
 
@@ -1718,6 +1720,186 @@ async fn llm_test_provider(provider: llm::LlmProvider) -> Result<llm::LlmConnect
     llm::test_provider_connection_detailed(&provider).await
 }
 
+#[tauri::command]
+fn chat_get_settings() -> Result<chat::ChatSettings, String> {
+    chat::load_chat_settings()
+}
+
+#[tauri::command]
+fn chat_save_settings(cfg: chat::ChatSettings) -> Result<(), String> {
+    chat::save_chat_settings(&cfg)
+}
+
+#[tauri::command]
+fn chat_list_assistants() -> Result<Vec<chat::Assistant>, String> {
+    chat::list_assistants()
+}
+
+#[tauri::command]
+fn chat_create_assistant(input: chat::CreateAssistantInput) -> Result<chat::Assistant, String> {
+    chat::create_assistant(input)
+}
+
+#[tauri::command]
+fn chat_update_assistant(assistant: chat::Assistant) -> Result<chat::Assistant, String> {
+    chat::update_assistant(assistant)
+}
+
+#[tauri::command]
+fn chat_delete_assistant(assistant_id: String) -> Result<(), String> {
+    chat::delete_assistant(assistant_id)
+}
+
+#[tauri::command]
+fn chat_list_topics(assistant_id: Option<String>, include_archived: Option<bool>) -> Result<Vec<chat::Topic>, String> {
+    chat::list_topics(assistant_id, include_archived.unwrap_or(false))
+}
+
+#[tauri::command]
+fn chat_create_topic(input: chat::CreateTopicInput) -> Result<chat::Topic, String> {
+    chat::create_topic(input)
+}
+
+#[tauri::command]
+fn chat_rename_topic(topic_id: String, title: String) -> Result<chat::Topic, String> {
+    chat::rename_topic(topic_id, title)
+}
+
+#[tauri::command]
+fn chat_delete_topic(topic_id: String) -> Result<(), String> {
+    chat::delete_topic(topic_id)
+}
+
+#[tauri::command]
+fn chat_set_topic_archived(topic_id: String, archived: bool) -> Result<chat::Topic, String> {
+    chat::set_topic_archived(topic_id, archived)
+}
+
+#[tauri::command]
+fn chat_set_topic_model_override(topic_id: String, model_override: Option<String>) -> Result<chat::Topic, String> {
+    chat::set_topic_model_override(topic_id, model_override)
+}
+
+#[tauri::command]
+fn chat_clear_topic_messages(topic_id: String, keep_last_n: Option<usize>) -> Result<(), String> {
+    chat::clear_topic_messages(topic_id, keep_last_n.unwrap_or(0))
+}
+
+#[tauri::command]
+fn chat_get_topic_messages(topic_id: String) -> Result<Vec<chat::Message>, String> {
+    chat::get_topic_messages(topic_id)
+}
+
+#[tauri::command]
+fn chat_estimate_tokens(text: String) -> Result<u32, String> {
+    Ok(chat::estimate_tokens(text))
+}
+
+#[tauri::command]
+async fn chat_web_search(query: String, limit: Option<usize>) -> Result<Vec<chat::SearchResultItem>, String> {
+    chat::web_search(query, limit.unwrap_or(5)).await
+}
+
+#[tauri::command]
+fn chat_kb_add_document(title: String, content: String) -> Result<usize, String> {
+    chat::kb_add_document(title, content)
+}
+
+#[tauri::command]
+fn chat_kb_search(query: String, limit: Option<usize>) -> Result<Vec<chat::KnowledgeChunk>, String> {
+    chat::kb_search(query, limit.unwrap_or(5))
+}
+
+#[tauri::command]
+async fn chat_mcp_list_tools() -> Result<Vec<serde_json::Value>, String> {
+    let settings = load_general_settings();
+    chat::mcp_list_tools(&settings).await
+}
+
+#[tauri::command]
+async fn chat_mcp_call_tool(name: String, arguments: serde_json::Value) -> Result<serde_json::Value, String> {
+    let settings = load_general_settings();
+    chat::mcp_call_tool(&settings, name, arguments).await
+}
+
+#[tauri::command]
+async fn chat_send(input: chat::ChatSendInput) -> Result<chat::ChatSendOutput, String> {
+    let settings = load_general_settings();
+    chat::chat_send(input, &settings).await
+}
+
+#[tauri::command]
+async fn chat_send_stream_start(
+    app: tauri::AppHandle,
+    input: chat::ChatSendInput,
+) -> Result<chat::ChatStreamStartOutput, String> {
+    let settings = load_general_settings();
+    chat::chat_send_stream_start(app, input, &settings).await
+}
+
+#[tauri::command]
+fn chat_stop_stream(app: tauri::AppHandle, stream_id: String) -> Result<bool, String> {
+    let stopped = chat::stop_stream(stream_id.clone())?;
+    if stopped {
+        let _ = app.emit(
+            "chat_stream_stopped",
+            chat::ChatStreamStoppedEvent {
+                stream_id: stream_id.clone(),
+            },
+        );
+    }
+    Ok(stopped)
+}
+
+#[tauri::command]
+async fn chat_regenerate(
+    app: tauri::AppHandle,
+    input: chat::ChatRegenerateInput,
+) -> Result<chat::ChatStreamStartOutput, String> {
+    let settings = load_general_settings();
+    chat::regenerate(app, input, &settings).await
+}
+
+#[tauri::command]
+fn chat_fork_from_message(input: chat::ChatForkInput) -> Result<chat::Topic, String> {
+    chat::fork_from_message(input)
+}
+
+#[tauri::command]
+fn chat_list_branches(root_topic_id: String) -> Result<Vec<chat::Topic>, String> {
+    chat::list_branches(root_topic_id)
+}
+
+#[tauri::command]
+fn chat_adopt_branch_result(input: chat::ChatAdoptInput) -> Result<chat::Message, String> {
+    chat::adopt_branch_result(input)
+}
+
+#[tauri::command]
+fn chat_save_snapshot(snapshot: chat::ChatSnapshot) -> Result<(), String> {
+    chat::save_chat_snapshot(snapshot)
+}
+
+#[tauri::command]
+fn chat_load_snapshot() -> Result<Option<chat::ChatSnapshot>, String> {
+    chat::load_chat_snapshot()
+}
+
+#[tauri::command]
+fn chat_clear_snapshot() -> Result<(), String> {
+    chat::clear_chat_snapshot()
+}
+
+#[tauri::command]
+fn chat_export_topic(topic_id: String, format: Option<String>) -> Result<String, String> {
+    chat::export_topic(topic_id, format.unwrap_or_else(|| "markdown".to_string()))
+}
+
+#[tauri::command]
+fn chat_metrics() -> Result<serde_json::Value, String> {
+    chat::chat_metrics()
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -1781,6 +1963,38 @@ pub fn run() {
             save_translate_settings,
             llm_chat,
             llm_test_provider,
+            chat_get_settings,
+            chat_save_settings,
+            chat_list_assistants,
+            chat_create_assistant,
+            chat_update_assistant,
+            chat_delete_assistant,
+            chat_list_topics,
+            chat_create_topic,
+            chat_rename_topic,
+            chat_delete_topic,
+            chat_set_topic_archived,
+            chat_set_topic_model_override,
+            chat_clear_topic_messages,
+            chat_get_topic_messages,
+            chat_estimate_tokens,
+            chat_web_search,
+            chat_kb_add_document,
+            chat_kb_search,
+            chat_mcp_list_tools,
+            chat_mcp_call_tool,
+            chat_send,
+            chat_send_stream_start,
+            chat_stop_stream,
+            chat_regenerate,
+            chat_fork_from_message,
+            chat_list_branches,
+            chat_adopt_branch_result,
+            chat_save_snapshot,
+            chat_load_snapshot,
+            chat_clear_snapshot,
+            chat_export_topic,
+            chat_metrics,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

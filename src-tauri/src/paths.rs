@@ -44,6 +44,26 @@ pub(crate) fn translate_config_path() -> PathBuf {
     config_dir().join("translate.toml")
 }
 
+pub(crate) fn chat_store_path() -> PathBuf {
+    config_dir().join("chat_store.json")
+}
+
+pub(crate) fn chat_settings_path() -> PathBuf {
+    config_dir().join("chat_settings.toml")
+}
+
+pub(crate) fn chat_kb_path() -> PathBuf {
+    config_dir().join("chat_kb.json")
+}
+
+pub(crate) fn chat_snapshot_path() -> PathBuf {
+    config_dir().join("chat_snapshot.json")
+}
+
+pub(crate) fn chat_exports_dir() -> PathBuf {
+    config_dir().join("chat_exports")
+}
+
 pub(crate) fn webstack_mirror_cache_path() -> PathBuf {
     app_cache_dir().join("webstack_mirror_cache.json")
 }
