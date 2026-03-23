@@ -191,6 +191,20 @@ async function runMirrorLogoHydration(root) {
 export function initApp(root) {
   applyTheme(getTheme());
 
+  // 桌面端：优先使用后端持久化的主题模式（避免 localStorage 丢失导致“回到默认”）
+  if (isTauriRuntime()) {
+    invoke("get_general_settings")
+      .then((cfg) => {
+        // 如果用户本地已经明确指定了 light/dark，就优先保留本地选择（兼容老版本未持久化的情况）
+        if (getThemeMode() !== "system") return;
+        const mode = cfg?.theme_mode;
+        if (mode !== "light" && mode !== "dark" && mode !== "system") return;
+        const resolved = setThemeMode(mode);
+        document.dispatchEvent(new CustomEvent("lml-theme-change", { detail: { theme: resolved } }));
+      })
+      .catch(() => {});
+  }
+
   const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
   const onSystemThemeChange = () => {
     if (getThemeMode() !== "system") return;
@@ -3866,7 +3880,13 @@ async function renderGeneralSettings(container) {
         close_behavior: cfg.close_behavior === "exit" ? "exit" : "to_tray",
         autostart_enabled: !!cfg.autostart_enabled,
         start_minimized: !!cfg.start_minimized,
-        theme_mode: getThemeMode(),
+          theme_mode:
+            getThemeMode() !== "system"
+              ? getThemeMode()
+              : typeof cfg.theme_mode === "string" &&
+                  (cfg.theme_mode === "light" || cfg.theme_mode === "dark" || cfg.theme_mode === "system")
+                ? cfg.theme_mode
+                : getThemeMode(),
         webstack_mirror_url:
           typeof cfg.webstack_mirror_url === "string" && cfg.webstack_mirror_url.trim()
             ? cfg.webstack_mirror_url.trim()
@@ -4011,6 +4031,7 @@ async function renderGeneralSettings(container) {
                 close_behavior: "to_tray",
                 autostart_enabled: false,
                 start_minimized: false,
+                theme_mode: getThemeMode(),
                 mcp_enabled: false,
                 mcp_port: 12806,
                 mcp_tool_ids: null,
@@ -4094,6 +4115,7 @@ async function renderGeneralSettings(container) {
               close_behavior: "to_tray",
               autostart_enabled: false,
               start_minimized: false,
+                  theme_mode: getThemeMode(),
               mcp_enabled: false,
               mcp_port: 12806,
               mcp_tool_ids: null,
@@ -4107,6 +4129,7 @@ async function renderGeneralSettings(container) {
       merged.close_behavior = close_behavior;
       merged.autostart_enabled = autostart_enabled;
       merged.start_minimized = start_minimized;
+      merged.theme_mode = theme_mode;
       const urlRaw = (webstackUrlInput?.value || "").trim();
       merged.webstack_mirror_url = urlRaw || DEFAULT_WEBSTACK_MIRROR_URL;
       const syncN = Math.min(10080, Math.max(0, parseInt(webstackSyncInput?.value, 10) || 0));

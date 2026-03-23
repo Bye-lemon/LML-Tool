@@ -532,7 +532,14 @@ pub fn get_topic_messages(topic_id: String) -> Result<Vec<Message>, String> {
 
 pub fn estimate_tokens(text: String) -> u32 {
     let chars = text.chars().count() as u32;
-    (chars / 4).max(1)
+    // 维持与前端 `estimateTokensLocal` 的一致性：
+    // - 空串：返回 0
+    // - 非空：按 chars/4 取向上取整（ceil），且至少为 1
+    if chars == 0 {
+        0
+    } else {
+        (chars + 3) / 4
+    }
 }
 
 pub fn load_chat_settings() -> Result<ChatSettings, String> {
@@ -1830,5 +1837,22 @@ mod tests {
         assert_eq!(repaired.root_topic_id, None);
         assert_eq!(repaired.forked_from_topic_id, None);
         assert_eq!(repaired.fork_anchor_message_id, None);
+    }
+
+    #[test]
+    fn estimate_tokens_matches_frontend() {
+        // 空串：前端返回 0
+        assert_eq!(estimate_tokens("".to_string()), 0);
+
+        // 1~4 chars：向上取整后为 1
+        assert_eq!(estimate_tokens("a".to_string()), 1);
+        assert_eq!(estimate_tokens("1234".to_string()), 1);
+
+        // 5 chars：ceil(5/4)=2
+        assert_eq!(estimate_tokens("12345".to_string()), 2);
+
+        // 大长度：ceil(chars/4)
+        let s = "x".repeat(40);
+        assert_eq!(estimate_tokens(s), 10);
     }
 }

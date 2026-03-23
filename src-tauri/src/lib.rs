@@ -31,6 +31,9 @@ pub struct GeneralSettings {
     pub close_behavior: String,    // "to_tray" | "exit"
     pub autostart_enabled: bool,
     pub start_minimized: bool,
+    /// 外观主题模式：light | dark | system
+    #[serde(default = "default_theme_mode")]
+    pub theme_mode: String,
     /// MCP 服务是否启用
     #[serde(default)]
     pub mcp_enabled: bool,
@@ -65,6 +68,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_theme_mode() -> String {
+    "system".to_string()
+}
+
 fn default_webstack_mirror_url() -> String {
     "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml".to_string()
 }
@@ -75,6 +82,7 @@ impl Default for GeneralSettings {
             close_behavior: "to_tray".to_string(),
             autostart_enabled: false,
             start_minimized: false,
+            theme_mode: default_theme_mode(),
             mcp_enabled: false,
             mcp_port: 12806,
             mcp_tool_ids: None,
