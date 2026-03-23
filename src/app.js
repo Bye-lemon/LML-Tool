@@ -138,7 +138,7 @@ async function runMirrorLogoHydration(root) {
     if (retryAt > now) throw new Error("logo backoff");
 
     const inFlight = webstackLogoInFlight.get(url);
-    if (inFlight) return inFlight;
+    if (inFlight) return await inFlight;
 
     const p = (async () => {
       if (isTauriRuntime()) {
