@@ -1266,6 +1266,7 @@ pub async fn chat_send_stream_start(
     let stream_id_clone = stream_id.clone();
     let topic_id_clone = topic.id.clone();
     let user_id_clone = user_message.id.clone();
+    let user_topic_title = user_message.content.chars().take(24).collect::<String>();
     let provider_clone = provider.clone();
     let model_clone = model.clone();
     let mut messages_for_task = llm_messages.clone();
@@ -1323,13 +1324,7 @@ pub async fn chat_send_stream_start(
                     if let Some(topic_mut) = writable.topics.iter_mut().find(|t| t.id == topic_id_clone) {
                         topic_mut.updated_at = now_ts();
                         if topic_mut.title == "新话题" {
-                            topic_mut.title = assistant_message
-                                .content
-                                .chars()
-                                .take(24)
-                                .collect::<String>()
-                                .trim()
-                                .to_string();
+                            topic_mut.title = user_topic_title.clone();
                         }
                     }
                     write_store_inner(&writable)?;
@@ -1721,10 +1716,11 @@ pub async fn regenerate(
         }
     });
     register_stream(&stream_id_for_registry, join)?;
+    let token_estimate = estimate_tokens(parent_user.content.clone());
     Ok(ChatStreamStartOutput {
         stream_id,
         user_message: parent_user,
-        token_estimate: estimate_tokens("regenerate".to_string()),
+        token_estimate,
     })
 }
 

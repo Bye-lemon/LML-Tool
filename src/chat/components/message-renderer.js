@@ -16,13 +16,29 @@ marked.setOptions({
 function withLineNumbers(codeEl) {
   const raw = codeEl.textContent || "";
   const lines = raw.replace(/\n$/, "").split("\n");
-  const html = lines
-    .map(
-      (line, idx) =>
-        `<span class="chat-code-line"><span class="chat-code-ln">${idx + 1}</span><span class="chat-code-tx">${line || " "}</span></span>`,
-    )
-    .join("");
-  codeEl.innerHTML = html;
+  // IMPORTANT:
+  // 用 textContent 构建 DOM，避免把代码行内容（包含 &, <, >, " 等）直接拼进 innerHTML
+  // 导致 HTML 结构被破坏或潜在注入风险。
+  while (codeEl.firstChild) codeEl.removeChild(codeEl.firstChild);
+
+  const frag = document.createDocumentFragment();
+  for (const [idx, line] of lines.entries()) {
+    const outer = document.createElement("span");
+    outer.className = "chat-code-line";
+
+    const ln = document.createElement("span");
+    ln.className = "chat-code-ln";
+    ln.textContent = String(idx + 1);
+
+    const tx = document.createElement("span");
+    tx.className = "chat-code-tx";
+    tx.textContent = line || " ";
+
+    outer.appendChild(ln);
+    outer.appendChild(tx);
+    frag.appendChild(outer);
+  }
+  codeEl.appendChild(frag);
 }
 
 function applyCodeSettings(root, settings) {
