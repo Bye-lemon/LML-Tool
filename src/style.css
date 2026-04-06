@@ -1585,6 +1585,60 @@ td.alias-cell {
   color: var(--color-primary);
 }
 
+.quotation-page,
+.quotation-editor,
+.quotation-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.quotation-toolbar,
+.quotation-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.quotation-toolbar .settings-input {
+  min-width: min(360px, 100%);
+}
+
+.quotation-table input,
+.quotation-table select,
+.quote-cell-input {
+  min-width: 120px;
+}
+
+.quotation-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) 1fr;
+  gap: var(--space-lg);
+}
+
+.quotation-template-list,
+.quotation-template-editor {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-elev-1);
+  padding: var(--space-md);
+}
+
+.quotation-template-list-head,
+.quotation-template-type-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+
+.quotation-template-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .settings-nav-group-title {
   display: flex;
   align-items: center;

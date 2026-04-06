@@ -537,6 +537,10 @@ export function initApp(root) {
       initialized: false,
       init: (panel, modals) => renderTranslate(panel, modals),
     });
+    toolRegistry.set("quotation", {
+      initialized: false,
+      init: (panel, modals) => renderQuotation(panel, modals),
+    });
     toolRegistry.set("settings", {
       initialized: false,
       init: (panel) =>
@@ -2957,6 +2961,31 @@ function makeLlmProviderId() {
     : `p-${Date.now()}`;
 }
 
+function makeQuoteId() {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `q-${Date.now()}`;
+}
+
+function fmtQuoteDate(ts) {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "-";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function quoteRound3(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 1000) / 1000;
+}
+
+function quoteCeilJhc(unitPrice) {
+  const n = Number(unitPrice);
+  if (!Number.isFinite(n)) return 0;
+  return Math.ceil(n / 0.92);
+}
+
 async function renderLlmProviderAddSettings(container, options = {}) {
   const embedded = !!options.embedded;
   container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
@@ -3761,6 +3790,7 @@ function renderSettings(container, options = {}) {
   const AGENT_INTEGRATION_SECTION_ID = "agent-integration";
   const LLM_SETTINGS_SECTION_ID = "llm";
   const TRANSLATE_SETTINGS_SECTION_ID = "translate-settings";
+  const QUOTATION_SETTINGS_SECTION_ID = "quotation-settings";
 
   container.innerHTML = `
     <div class="settings-view">
@@ -3807,6 +3837,15 @@ function renderSettings(container, options = {}) {
               <button type="button" class="settings-nav-btn" data-section="${FEATURE_TOGGLE_SECTION_ID}">功能开关</button>
             </div>
           </div>
+          <div class="settings-nav-group settings-nav-group-expandable">
+            <button type="button" class="settings-nav-group-title" data-settings-group-toggle="quotation" aria-expanded="true">
+              <span class="settings-nav-group-icon">▼</span>
+              报价
+            </button>
+            <div class="settings-nav-group-children" data-settings-group-children="quotation">
+              <button type="button" class="settings-nav-btn" data-section="${QUOTATION_SETTINGS_SECTION_ID}">报价设置</button>
+            </div>
+          </div>
         </nav>
       </aside>
       <section class="settings-content" id="settings-content"></section>
@@ -3848,6 +3887,10 @@ function renderSettings(container, options = {}) {
       renderTranslateSettings(contentEl);
       return;
     }
+    if (sectionId === QUOTATION_SETTINGS_SECTION_ID) {
+      renderQuotationSettings(contentEl);
+      return;
+    }
     if (sectionId === FEATURE_TOGGLE_SECTION_ID) {
       renderFeatureToggle(contentEl, enabledToolIds, onChangeEnabledTools);
       return;
@@ -3860,7 +3903,7 @@ function renderSettings(container, options = {}) {
     btn.addEventListener("click", () => showSection(btn.dataset.section));
   });
 
-  showSection(FEATURES[0].id);
+  showSection(QUOTATION_SETTINGS_SECTION_ID);
 }
 
 async function renderGeneralSettings(container) {
@@ -5005,5 +5048,621 @@ function renderConfigByFeature(container, feature) {
       statusEl.style.color = "var(--color-danger)";
     }
     saveBtn.disabled = false;
+  });
+}
+
+function formatQuoteNumber(n, digits = 3) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "0";
+  return v.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function formatQuoteDate(ts) {
+  const d = new Date(ts || Date.now());
+  if (Number.isNaN(d.getTime())) return "-";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function renderQuotation(container, modals = {}) {
+  const { showAlert, showConfirm } = modals;
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let settings;
+  let list;
+  try {
+    [settings, list] = await Promise.all([invoke("quote_get_settings"), invoke("quote_list")]);
+  } catch (e) {
+    container.innerHTML = `<div class="translate-page"><h1>报价</h1><p class="error">${escapeHtml(String(e))}</p></div>`;
+    return;
+  }
+  let rows = Array.isArray(list) ? [...list] : [];
+  const templates = Array.isArray(settings?.price_templates) ? settings.price_templates : [];
+  const templateMap = new Map(templates.map((t) => [t.id, t.name]));
+
+  container.innerHTML = `
+    <div class="quotation-page">
+      <header class="settings-console-head">
+        <span class="settings-console-kicker">quotation</span>
+        <h1 class="settings-page-title">报价</h1>
+        <p class="settings-console-lead">查看报价履历、创建新报价或导入模板。</p>
+      </header>
+      <div class="quotation-toolbar">
+        <input id="quote-search" class="settings-input" placeholder="搜索项目名 / 客户名 / 版本" />
+        <select id="quote-template-filter" class="settings-select">
+          <option value="">全部模板</option>
+          ${templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join("")}
+        </select>
+        <select id="quote-jhc-filter" class="settings-select">
+          <option value="">JHC：全部</option>
+          <option value="1">仅考虑JHC</option>
+          <option value="0">仅不考虑JHC</option>
+        </select>
+        <select id="quote-sort" class="settings-select">
+          <option value="created_desc">发起时间（新→旧）</option>
+          <option value="created_asc">发起时间（旧→新）</option>
+          <option value="price_desc">总价（高→低）</option>
+          <option value="person_months_desc">总人月（高→低）</option>
+        </select>
+        <button type="button" id="quote-new" class="btn btn-primary">新建报价</button>
+        <button type="button" id="quote-import" class="btn btn-outline">按模板导入</button>
+      </div>
+      <div id="quotation-table-wrap"></div>
+    </div>
+  `;
+
+  const searchInput = container.querySelector("#quote-search");
+  const templateFilter = container.querySelector("#quote-template-filter");
+  const jhcFilter = container.querySelector("#quote-jhc-filter");
+  const sortSelect = container.querySelector("#quote-sort");
+  const wrap = container.querySelector("#quotation-table-wrap");
+
+  function getFilteredRows() {
+    const q = (searchInput.value || "").trim().toLowerCase();
+    const tf = templateFilter.value;
+    const jv = jhcFilter.value;
+    const sorted = rows.filter((r) => {
+      if (tf && r.template_id !== tf) return false;
+      if (jv && String(r.include_jhc ? 1 : 0) !== jv) return false;
+      if (!q) return true;
+      return [r.project_name, r.customer_name, r.version].some((s) => String(s || "").toLowerCase().includes(q));
+    });
+    const mode = sortSelect.value;
+    sorted.sort((a, b) => {
+      if (mode === "created_asc") return (a.created_at || "").localeCompare(b.created_at || "");
+      if (mode === "price_desc") return (b.total_price_with_jhc || b.total_price || 0) - (a.total_price_with_jhc || a.total_price || 0);
+      if (mode === "person_months_desc") return (b.total_person_months || 0) - (a.total_person_months || 0);
+      return (b.created_at || "").localeCompare(a.created_at || "");
+    });
+    return sorted;
+  }
+
+  function renderTable() {
+    const filtered = getFilteredRows();
+    if (!filtered.length) {
+      wrap.innerHTML = `<p class="empty">暂无报价记录</p>`;
+      return;
+    }
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>项目名</th>
+              <th>客户名</th>
+              <th>版本</th>
+              <th>发起时间</th>
+              <th>总人月</th>
+              <th>总价（万円）</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered
+              .map(
+                (r) => `
+              <tr>
+                <td>${escapeHtml(r.project_name || "-")}</td>
+                <td>${escapeHtml(r.customer_name || "-")}</td>
+                <td>${escapeHtml(r.version || "-")}</td>
+                <td>${escapeHtml(formatQuoteDate(r.created_at))}</td>
+                <td class="tabular-nums">${escapeHtml(formatQuoteNumber(r.total_person_months || 0))}</td>
+                <td class="tabular-nums">${escapeHtml(formatQuoteNumber(r.include_jhc ? r.total_price_with_jhc : r.total_price, 3))}</td>
+                <td>
+                  <button type="button" class="btn btn-sm btn-outline quote-edit" data-id="${escapeHtml(r.id)}">编辑</button>
+                  <button type="button" class="btn btn-sm btn-outline quote-export-zh" data-id="${escapeHtml(r.id)}">导出中文</button>
+                  <button type="button" class="btn btn-sm btn-outline quote-export-ja" data-id="${escapeHtml(r.id)}">导出日文</button>
+                  <button type="button" class="btn btn-sm btn-danger quote-delete" data-id="${escapeHtml(r.id)}">删除</button>
+                </td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    wrap.querySelectorAll(".quote-edit").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-id");
+        await renderQuotationEditor(container, id, modals);
+      });
+    });
+    wrap.querySelectorAll(".quote-delete").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-id");
+        if (!id) return;
+        const ok = await showConfirm?.("删除报价", "确认删除该报价？此操作不可撤销。", { danger: true });
+        if (!ok) return;
+        try {
+          await invoke("quote_delete", { quoteId: id });
+          rows = rows.filter((x) => x.id !== id);
+          renderTable();
+        } catch (e) {
+          await showAlert?.("删除失败", String(e));
+        }
+      });
+    });
+    wrap.querySelectorAll(".quote-export-zh").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const id = btn.getAttribute("data-id");
+          await invoke("quote_export_excel", { quoteId: id, language: "zh", targetPath: null });
+          await showAlert?.("导出完成", "中文 Excel 已导出到默认目录。");
+        } catch (e) {
+          await showAlert?.("导出失败", String(e));
+        }
+      });
+    });
+    wrap.querySelectorAll(".quote-export-ja").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const id = btn.getAttribute("data-id");
+          await invoke("quote_export_excel", { quoteId: id, language: "ja", targetPath: null });
+          await showAlert?.("导出完成", "日文 Excel 已导出到默认目录。");
+        } catch (e) {
+          await showAlert?.("导出失败", String(e));
+        }
+      });
+    });
+  }
+
+  [searchInput, templateFilter, jhcFilter, sortSelect].forEach((el) => el.addEventListener("input", renderTable));
+  [templateFilter, jhcFilter, sortSelect].forEach((el) => el.addEventListener("change", renderTable));
+
+  container.querySelector("#quote-new").addEventListener("click", async () => {
+    if (!templates.length) {
+      await showAlert?.("无法新建", "请先在 设置 → 报价设置 中新增至少一个人员价格模板。");
+      return;
+    }
+    const defaultTemplateId = templates[0].id;
+    const projectName = await modals.showPrompt?.("新建报价", "请输入项目名", { placeholder: "项目名" });
+    if (!projectName) return;
+    const customerName = await modals.showPrompt?.("新建报价", "请输入客户名", { placeholder: "客户名" });
+    if (!customerName) return;
+    const version = await modals.showPrompt?.("新建报价", "请输入报价版本", { placeholder: "v1" });
+    if (!version) return;
+    try {
+      const detail = await invoke("quote_create", {
+        input: {
+          project_name: projectName,
+          customer_name: customerName,
+          version,
+          template_id: defaultTemplateId,
+          category_depth: 1,
+          include_jhc: false,
+        },
+      });
+      await renderQuotationEditor(container, detail.meta.id, modals);
+    } catch (e) {
+      await showAlert?.("创建失败", String(e));
+    }
+  });
+
+  container.querySelector("#quote-import").addEventListener("click", async () => {
+    try {
+      const file = await openDialog({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Excel", extensions: ["xlsx"] }],
+      });
+      if (!file) return;
+      const projectName = await modals.showPrompt?.("模板导入", "请输入项目名", { placeholder: "项目名" });
+      if (!projectName) return;
+      const customerName = await modals.showPrompt?.("模板导入", "请输入客户名", { placeholder: "客户名" });
+      if (!customerName) return;
+      const version = await modals.showPrompt?.("模板导入", "请输入报价版本", { placeholder: "v1" });
+      if (!version) return;
+      const detail = await invoke("quote_import_from_excel", {
+        path: file,
+        meta: { project_name: projectName, customer_name: customerName, version },
+      });
+      await renderQuotationEditor(container, detail.meta.id, modals);
+    } catch (e) {
+      await showAlert?.("导入失败", String(e));
+    }
+  });
+
+  renderTable();
+}
+
+async function renderQuotationEditor(container, quoteId, modals = {}) {
+  const { showAlert } = modals;
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let detail;
+  let settings;
+  try {
+    [detail, settings] = await Promise.all([invoke("quote_get", { quoteId }), invoke("quote_get_settings")]);
+  } catch (e) {
+    container.innerHTML = `<div class="translate-page"><h1>报价编辑</h1><p class="error">${escapeHtml(String(e))}</p></div>`;
+    return;
+  }
+  const template = (settings.price_templates || []).find((t) => t.id === detail.meta.template_id);
+  const currentTemplate = detail.override_template || template;
+  let rows = Array.isArray(detail.rows) ? [...detail.rows] : [];
+  const visibility = { work_detail: true, remark: true, ...(detail.column_visibility || {}) };
+  const depth = Number(detail.meta.category_depth || 1);
+  const includeJhc = !!detail.meta.include_jhc;
+
+  container.innerHTML = `
+    <div class="quotation-editor">
+      <header class="settings-console-head">
+        <span class="settings-console-kicker">quotation-editor</span>
+        <h1 class="settings-page-title">${escapeHtml(detail.meta.project_name)} / ${escapeHtml(detail.meta.customer_name)} / ${escapeHtml(detail.meta.version)}</h1>
+      </header>
+      <div class="quotation-editor-toolbar">
+        <button type="button" class="btn btn-outline" id="quote-back">返回列表</button>
+        <button type="button" class="btn btn-outline" id="quote-add-row">新增工作项</button>
+        <button type="button" class="btn btn-outline" id="quote-toggle-detail">切换工作项详细列</button>
+        <button type="button" class="btn btn-outline" id="quote-toggle-remark">切换备注列</button>
+        <button type="button" class="btn btn-outline" id="quote-adjust-template">临时调价</button>
+        <button type="button" class="btn btn-primary" id="quote-save">保存</button>
+        <button type="button" class="btn btn-outline" id="quote-export-zh">导出中文</button>
+        <button type="button" class="btn btn-outline" id="quote-export-ja">导出日文</button>
+      </div>
+      <div id="quote-editor-table-wrap"></div>
+    </div>
+  `;
+
+  const wrap = container.querySelector("#quote-editor-table-wrap");
+  const personTypeOptions = (currentTemplate?.person_types || []).map((p) => p.type_name);
+  const personTypeMap = new Map((currentTemplate?.person_types || []).map((p) => [p.type_name, Number(p.unit_price_man_yen || 0)]));
+
+  function recalc(row) {
+    const pm = Number(row.person_months || 0);
+    const unit = Number(personTypeMap.get(row.person_type) || 0);
+    row.unit_price = unit;
+    row.unit_price_with_jhc = Math.ceil(unit / 0.92);
+    row.total_price = Number((unit * pm).toFixed(3));
+    row.total_price_with_jhc = Number((row.unit_price_with_jhc * pm).toFixed(3));
+  }
+
+  function addRow() {
+    const categories = Array.from({ length: Math.max(0, depth - 1) }, () => "");
+    rows.push({
+      seq: rows.length + 1,
+      categories,
+      work_item: "",
+      work_detail: "",
+      person_months: 0,
+      person_type: personTypeOptions[0] || "",
+      unit_price: 0,
+      unit_price_with_jhc: 0,
+      total_price: 0,
+      total_price_with_jhc: 0,
+      remark: "",
+    });
+    recalc(rows[rows.length - 1]);
+    renderTable();
+  }
+
+  function renderTable() {
+    rows.forEach((r, idx) => {
+      r.seq = idx + 1;
+      recalc(r);
+    });
+    const categoryHeaders = Array.from({ length: Math.max(0, depth - 1) }, (_, i) => `<th>${i + 1}级分类</th>`).join("");
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table class="quotation-table">
+          <thead>
+            <tr>
+              <th>序号</th>
+              ${categoryHeaders}
+              <th>工作项</th>
+              ${visibility.work_detail ? "<th>工作项详细</th>" : ""}
+              <th>工数（人月）</th>
+              <th>人员类型</th>
+              <th>单价（万円）</th>
+              ${includeJhc ? "<th>单价+JHC（万円）</th>" : ""}
+              <th>总价（万円）</th>
+              ${includeJhc ? "<th>总价+JHC（万円）</th>" : ""}
+              ${visibility.remark ? "<th>备注</th>" : ""}
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map((r, idx) => {
+                const categoryCells = (r.categories || [])
+                  .map(
+                    (c, ci) => `<td><input class="settings-input quote-cell-input" data-field="cat-${ci}" data-row="${idx}" value="${escapeHtml(c || "")}" /></td>`
+                  )
+                  .join("");
+                return `
+                <tr>
+                  <td class="tabular-nums">${idx + 1}</td>
+                  ${categoryCells}
+                  <td><input class="settings-input quote-cell-input" data-field="work_item" data-row="${idx}" value="${escapeHtml(r.work_item || "")}" /></td>
+                  ${visibility.work_detail ? `<td><input class="settings-input quote-cell-input" data-field="work_detail" data-row="${idx}" value="${escapeHtml(r.work_detail || "")}" /></td>` : ""}
+                  <td><input class="settings-input quote-cell-input" data-field="person_months" data-row="${idx}" type="number" step="0.001" value="${escapeHtml(String(r.person_months ?? 0))}" /></td>
+                  <td>
+                    <select class="settings-select quote-cell-input" data-field="person_type" data-row="${idx}">
+                      ${personTypeOptions.map((p) => `<option value="${escapeHtml(p)}" ${p === r.person_type ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+                    </select>
+                  </td>
+                  <td class="tabular-nums">${escapeHtml(String(r.unit_price || 0))}</td>
+                  ${includeJhc ? `<td class="tabular-nums">${escapeHtml(String(r.unit_price_with_jhc || 0))}</td>` : ""}
+                  <td class="tabular-nums">${escapeHtml(formatQuoteNumber(r.total_price || 0))}</td>
+                  ${includeJhc ? `<td class="tabular-nums">${escapeHtml(formatQuoteNumber(r.total_price_with_jhc || 0))}</td>` : ""}
+                  ${visibility.remark ? `<td><input class="settings-input quote-cell-input" data-field="remark" data-row="${idx}" value="${escapeHtml(r.remark || "")}" /></td>` : ""}
+                  <td><button type="button" class="btn btn-sm btn-danger quote-row-del" data-row="${idx}">删除</button></td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    wrap.querySelectorAll(".quote-cell-input").forEach((el) => {
+      el.addEventListener("input", () => {
+        const idx = Number(el.getAttribute("data-row"));
+        const field = el.getAttribute("data-field");
+        if (!rows[idx]) return;
+        const value = el.value;
+        if (field?.startsWith("cat-")) {
+          const ci = Number(field.split("-")[1] || 0);
+          const cats = Array.isArray(rows[idx].categories) ? rows[idx].categories : [];
+          cats[ci] = value;
+          rows[idx].categories = cats;
+        } else if (field === "person_months") {
+          rows[idx].person_months = Number(value || 0);
+        } else {
+          rows[idx][field] = value;
+        }
+        recalc(rows[idx]);
+      });
+    });
+    wrap.querySelectorAll(".quote-row-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.getAttribute("data-row"));
+        rows.splice(i, 1);
+        renderTable();
+      });
+    });
+  }
+
+  container.querySelector("#quote-back").addEventListener("click", () => renderQuotation(container, modals));
+  container.querySelector("#quote-add-row").addEventListener("click", addRow);
+  container.querySelector("#quote-toggle-detail").addEventListener("click", () => {
+    visibility.work_detail = !visibility.work_detail;
+    renderTable();
+  });
+  container.querySelector("#quote-toggle-remark").addEventListener("click", () => {
+    visibility.remark = !visibility.remark;
+    renderTable();
+  });
+  container.querySelector("#quote-adjust-template").addEventListener("click", async () => {
+    if (!currentTemplate?.person_types?.length) {
+      await showAlert?.("提示", "当前模板没有可调整的人员类型。");
+      return;
+    }
+    const copy = JSON.parse(JSON.stringify(currentTemplate));
+    for (const p of copy.person_types) {
+      const nextVal = await modals.showPrompt?.("临时调价", `请输入 ${p.type_name} 的单价（万円）`, {
+        value: String(p.unit_price_man_yen || 0),
+      });
+      if (nextVal == null) continue;
+      p.unit_price_man_yen = Math.max(0, parseInt(nextVal, 10) || 0);
+    }
+    detail.override_template = copy;
+    await invoke("quote_save_sheet", {
+      input: {
+        quote_id: quoteId,
+        rows,
+        column_visibility: visibility,
+        override_template: copy,
+      },
+    });
+    await renderQuotationEditor(container, quoteId, modals);
+  });
+  container.querySelector("#quote-save").addEventListener("click", async () => {
+    try {
+      await invoke("quote_save_sheet", {
+        input: {
+          quote_id: quoteId,
+          rows,
+          column_visibility: visibility,
+          override_template: detail.override_template || null,
+        },
+      });
+      await showAlert?.("保存成功", "报价已保存。");
+    } catch (e) {
+      await showAlert?.("保存失败", String(e));
+    }
+  });
+  container.querySelector("#quote-export-zh").addEventListener("click", async () => {
+    try {
+      await invoke("quote_export_excel", { quoteId, language: "zh", targetPath: null });
+      await showAlert?.("导出完成", "中文 Excel 已导出。");
+    } catch (e) {
+      await showAlert?.("导出失败", String(e));
+    }
+  });
+  container.querySelector("#quote-export-ja").addEventListener("click", async () => {
+    try {
+      await invoke("quote_export_excel", { quoteId, language: "ja", targetPath: null });
+      await showAlert?.("导出完成", "日文 Excel 已导出。");
+    } catch (e) {
+      await showAlert?.("导出失败", String(e));
+    }
+  });
+
+  if (!rows.length) addRow();
+  else renderTable();
+}
+
+async function renderQuotationSettings(container) {
+  container.innerHTML = `<p class="loading"><span class="spinner"></span>加载中…</p>`;
+  let settings;
+  try {
+    settings = await invoke("quote_get_settings");
+  } catch (e) {
+    container.innerHTML = `<p class="error">${escapeHtml(String(e))}</p>`;
+    return;
+  }
+  let templates = Array.isArray(settings.price_templates) ? [...settings.price_templates] : [];
+  let activeTemplateId = templates[0]?.id || "";
+
+  container.innerHTML = `
+    <div class="quotation-settings-page">
+      <header class="settings-console-head">
+        <span class="settings-console-kicker">quotation-settings</span>
+        <h1 class="settings-page-title">报价设置</h1>
+        <p class="settings-console-lead">管理人员价格体系模板，可增删人员类型与价格。</p>
+      </header>
+      <div class="quotation-settings-layout">
+        <aside class="quotation-template-list" id="quotation-template-list"></aside>
+        <section class="quotation-template-editor" id="quotation-template-editor"></section>
+      </div>
+      <div class="settings-console-foot">
+        <button class="btn btn-primary" id="quote-settings-save">保存设置</button>
+        <span class="settings-save-status" id="quote-settings-status"></span>
+      </div>
+    </div>
+  `;
+  const listEl = container.querySelector("#quotation-template-list");
+  const editorEl = container.querySelector("#quotation-template-editor");
+  const statusEl = container.querySelector("#quote-settings-status");
+
+  function ensureActive() {
+    if (!templates.length) {
+      activeTemplateId = "";
+      return;
+    }
+    if (!templates.some((t) => t.id === activeTemplateId)) activeTemplateId = templates[0].id;
+  }
+
+  function renderList() {
+    ensureActive();
+    listEl.innerHTML = `
+      <div class="quotation-template-list-head">
+        <button type="button" class="btn btn-outline btn-sm" id="quote-template-add">新增模板</button>
+      </div>
+      <div class="quotation-template-items">
+        ${templates
+          .map(
+            (t) => `<button type="button" class="settings-nav-btn ${t.id === activeTemplateId ? "active" : ""}" data-tpl-id="${escapeHtml(t.id)}">${escapeHtml(t.name)}</button>`
+          )
+          .join("")}
+      </div>
+    `;
+    listEl.querySelectorAll("[data-tpl-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeTemplateId = btn.getAttribute("data-tpl-id");
+        renderList();
+        renderEditor();
+      });
+    });
+    listEl.querySelector("#quote-template-add")?.addEventListener("click", () => {
+      const id = `tpl-${Date.now()}`;
+      templates.push({ id, name: `模板 ${templates.length + 1}`, person_types: [] });
+      activeTemplateId = id;
+      renderList();
+      renderEditor();
+    });
+  }
+
+  function renderEditor() {
+    ensureActive();
+    const tpl = templates.find((t) => t.id === activeTemplateId);
+    if (!tpl) {
+      editorEl.innerHTML = `<p class="empty">暂无模板</p>`;
+      return;
+    }
+    editorEl.innerHTML = `
+      <div class="general-block">
+        <label class="settings-field-label">模板名称
+          <input id="quote-template-name" class="settings-input" value="${escapeHtml(tpl.name || "")}" />
+        </label>
+        <div class="quotation-template-type-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="quote-type-add">新增人员类型</button>
+          <button type="button" class="btn btn-danger btn-sm" id="quote-template-del">删除模板</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>人员类型</th><th>价格（万円）</th><th>操作</th></tr></thead>
+            <tbody>
+              ${(tpl.person_types || [])
+                .map(
+                  (p, idx) => `
+                <tr>
+                  <td><input class="settings-input quote-type-input" data-field="type_name" data-idx="${idx}" value="${escapeHtml(p.type_name || "")}" /></td>
+                  <td><input class="settings-input quote-type-input" data-field="unit_price_man_yen" data-idx="${idx}" type="number" min="0" step="1" value="${escapeHtml(String(p.unit_price_man_yen || 0))}" /></td>
+                  <td><button type="button" class="btn btn-danger btn-sm quote-type-del" data-idx="${idx}">删除</button></td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    editorEl.querySelector("#quote-template-name").addEventListener("input", (e) => {
+      tpl.name = e.target.value;
+      renderList();
+    });
+    editorEl.querySelector("#quote-type-add")?.addEventListener("click", () => {
+      tpl.person_types = Array.isArray(tpl.person_types) ? tpl.person_types : [];
+      tpl.person_types.push({ type_name: "新类型", unit_price_man_yen: 0 });
+      renderEditor();
+    });
+    editorEl.querySelector("#quote-template-del")?.addEventListener("click", () => {
+      templates = templates.filter((t) => t.id !== tpl.id);
+      ensureActive();
+      renderList();
+      renderEditor();
+    });
+    editorEl.querySelectorAll(".quote-type-input").forEach((el) => {
+      el.addEventListener("input", () => {
+        const idx = Number(el.getAttribute("data-idx"));
+        const field = el.getAttribute("data-field");
+        const item = tpl.person_types?.[idx];
+        if (!item) return;
+        if (field === "unit_price_man_yen") item.unit_price_man_yen = Math.max(0, parseInt(el.value, 10) || 0);
+        else item.type_name = el.value;
+      });
+    });
+    editorEl.querySelectorAll(".quote-type-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-idx"));
+        tpl.person_types.splice(idx, 1);
+        renderEditor();
+      });
+    });
+  }
+
+  renderList();
+  renderEditor();
+
+  container.querySelector("#quote-settings-save").addEventListener("click", async () => {
+    try {
+      await invoke("quote_save_settings", { cfg: { price_templates: templates } });
+      statusEl.textContent = "已保存";
+      statusEl.style.color = "var(--color-success)";
+    } catch (e) {
+      statusEl.textContent = String(e);
+      statusEl.style.color = "var(--color-danger)";
+    }
   });
 }

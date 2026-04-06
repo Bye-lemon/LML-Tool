@@ -36,6 +36,8 @@ aws-smithy-http-client = { version = "1", default-features = false, features = [
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 sha2 = "0.10"
+rust_xlsxwriter = "0.79"
+calamine = "0.31"
 
 [[bin]]
 name = "lml-tool"

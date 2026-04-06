@@ -64,6 +64,22 @@ pub(crate) fn chat_exports_dir() -> PathBuf {
     config_dir().join("chat_exports")
 }
 
+pub(crate) fn quote_settings_path() -> PathBuf {
+    config_dir().join("quote_settings.json")
+}
+
+pub(crate) fn quote_data_dir() -> PathBuf {
+    config_dir().join("quotes")
+}
+
+pub(crate) fn quote_index_path() -> PathBuf {
+    quote_data_dir().join("index.json")
+}
+
+pub(crate) fn quote_item_path(quote_id: &str) -> PathBuf {
+    quote_data_dir().join(format!("{}.json", quote_id))
+}
+
 pub(crate) fn webstack_mirror_cache_path() -> PathBuf {
     app_cache_dir().join("webstack_mirror_cache.json")
 }

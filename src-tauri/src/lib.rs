@@ -15,6 +15,7 @@ mod ec2;
 mod llm;
 mod chat;
 mod translate;
+mod quotation;
 mod webstack_mirror;
 
 pub use ec2::{InstanceDetail, InstanceRow};
@@ -25,6 +26,56 @@ use crate::paths::{
     config_dir, ec2_config_path, general_config_path, llm_config_path, nav_config_path,
     network_config_path, proxy_config_path, translate_config_path,
 };
+
+#[tauri::command]
+fn quote_get_settings() -> Result<quotation::QuoteSettings, String> {
+    quotation::get_settings()
+}
+
+#[tauri::command]
+fn quote_save_settings(cfg: quotation::QuoteSettings) -> Result<(), String> {
+    quotation::save_settings(&cfg)
+}
+
+#[tauri::command]
+fn quote_list() -> Result<Vec<quotation::QuoteListItem>, String> {
+    quotation::list_quotes()
+}
+
+#[tauri::command]
+fn quote_create(input: quotation::QuoteCreateInput) -> Result<quotation::QuoteDetail, String> {
+    quotation::create_quote(input)
+}
+
+#[tauri::command]
+fn quote_get(quote_id: String) -> Result<quotation::QuoteDetail, String> {
+    quotation::get_quote(&quote_id)
+}
+
+#[tauri::command]
+fn quote_update_meta(input: quotation::QuoteUpdateMetaInput) -> Result<quotation::QuoteDetail, String> {
+    quotation::update_quote_meta(input)
+}
+
+#[tauri::command]
+fn quote_save_sheet(input: quotation::QuoteSaveSheetInput) -> Result<quotation::QuoteDetail, String> {
+    quotation::save_quote_sheet(input)
+}
+
+#[tauri::command]
+fn quote_delete(quote_id: String) -> Result<(), String> {
+    quotation::delete_quote(&quote_id)
+}
+
+#[tauri::command]
+fn quote_export_excel(quote_id: String, language: String, target_path: Option<String>) -> Result<String, String> {
+    quotation::export_quote_excel(&quote_id, &language, target_path.as_deref())
+}
+
+#[tauri::command]
+fn quote_import_from_excel(path: String, meta: quotation::QuoteImportMetaInput) -> Result<quotation::QuoteDetail, String> {
+    quotation::import_quote_excel(&path, meta)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneralSettings {
@@ -1969,6 +2020,16 @@ pub fn run() {
             save_llm_settings,
             get_translate_settings,
             save_translate_settings,
+            quote_get_settings,
+            quote_save_settings,
+            quote_list,
+            quote_create,
+            quote_get,
+            quote_update_meta,
+            quote_save_sheet,
+            quote_delete,
+            quote_export_excel,
+            quote_import_from_excel,
             llm_chat,
             llm_test_provider,
             chat_get_settings,
