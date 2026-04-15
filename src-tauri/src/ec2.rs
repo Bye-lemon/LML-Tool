@@ -102,7 +102,7 @@ async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Optio
         .await
         .ok()?;
     for r in out.reservations() {
-        for i in r.instances() {
+        if let Some(i) = r.instances().first() {
             let name = i
                 .state()
                 .and_then(|s| s.name())
@@ -142,7 +142,7 @@ async fn describe_instance_info(client: &Ec2Client, instance_id: &str) -> Option
         .await
         .ok()?;
     for r in out.reservations() {
-        for i in r.instances() {
+        if let Some(i) = r.instances().first() {
             let itype = i
                 .instance_type()
                 .map(|t| normalize_instance_type(&format!("{t:?}")))
@@ -195,7 +195,7 @@ pub(crate) async fn get_ec2_instance_detail_impl(
         .await
         .map_err(ec2_op_error_msg)?;
     for r in out.reservations() {
-        for i in r.instances() {
+        if let Some(i) = r.instances().first() {
             let state = i
                 .state()
                 .and_then(|s| s.name())

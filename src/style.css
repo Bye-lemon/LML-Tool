@@ -1,6 +1,6 @@
-/* lml-tool — 工业感双主题：Outfit + JetBrains Mono，单色强调 */
+/* lml-tool 鈥?宸ヤ笟鎰熷弻涓婚锛歄utfit + JetBrains Mono锛屽崟鑹插己璋?*/
 
-/* ---------- 浅色主题：暖纸底 + 深侧栏 ---------- */
+/* ---------- 娴呰壊涓婚锛氭殩绾稿簳 + 娣变晶鏍?---------- */
 :root {
   --color-primary: #0d9488;
   --color-primary-hover: #0f766e;
@@ -52,7 +52,7 @@
   --font-sans: "Outfit", "Noto Sans SC", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Noto Sans SC", ui-monospace, monospace;
 
-  /* 工业风壳层：大屏参考 1920×1080，随视口缩放 */
+  /* 宸ヤ笟椋庡３灞傦細澶у睆鍙傝€?1920脳1080锛岄殢瑙嗗彛缂╂斁 */
   --shell-sidebar-w: 76px;
   --shell-sidebar-expanded-w: 220px;
   --shell-sidebar-current-w: var(--shell-sidebar-w);
@@ -63,7 +63,7 @@
   --viewport-work: 100dvh;
 }
 
-/* ---------- 深色主题 ---------- */
+/* ---------- 娣辫壊涓婚 ---------- */
 [data-theme="dark"] {
   --color-primary: #2dd4bf;
   --color-primary-hover: #5eead4;
@@ -137,7 +137,7 @@ body {
   letter-spacing: 0.01em;
 }
 
-/* 表单与按钮统一继承 body 字体，避免系统默认字体 */
+/* 琛ㄥ崟涓庢寜閽粺涓€缁ф壙 body 瀛椾綋锛岄伩鍏嶇郴缁熼粯璁ゅ瓧浣?*/
 button,
 input,
 select,
@@ -163,7 +163,7 @@ textarea {
   }
 }
 
-/* ========== 侧栏：工业控制台窄轨 ========== */
+/* ========== 渚ф爮锛氬伐涓氭帶鍒跺彴绐勮建 ========== */
 .sidebar {
   width: var(--shell-sidebar-current-w);
   flex-shrink: 0;
@@ -389,7 +389,7 @@ textarea {
   transform: translateX(0);
 }
 
-/* ========== 主内容区：工业工作台（左强调线 + 随视口适配宽度） ========== */
+/* ========== 涓诲唴瀹瑰尯锛氬伐涓氬伐浣滃彴锛堝乏寮鸿皟绾?+ 闅忚鍙ｉ€傞厤瀹藉害锛?========== */
 .main {
   position: relative;
   flex: 1;
@@ -430,7 +430,7 @@ textarea {
   animation: mainReveal 0.35s ease-out;
 }
 
-/* 必须压过 :has() 等对 display 的设定，否则「设置」面板会参与排版，滚动后出现设置页 */
+/* 蹇呴』鍘嬭繃 :has() 绛夊 display 鐨勮瀹氾紝鍚﹀垯銆岃缃€嶉潰鏉夸細鍙備笌鎺掔増锛屾粴鍔ㄥ悗鍑虹幇璁剧疆椤?*/
 .tool-panel[hidden] {
   display: none !important;
 }
@@ -453,7 +453,7 @@ textarea {
   min-height: 0;
 }
 
-/* 网页导航：占满主区高度，在线镜像右侧单独滚动（子窗口感） */
+/* 缃戦〉瀵艰埅锛氬崰婊′富鍖洪珮搴︼紝鍦ㄧ嚎闀滃儚鍙充晶鍗曠嫭婊氬姩锛堝瓙绐楀彛鎰燂級 */
 .tool-panel:not([hidden]):has(.nav-page-tabs) {
   display: flex;
   flex-direction: column;
@@ -497,7 +497,7 @@ textarea {
   color: var(--text-primary);
 }
 
-/* ========== Home 页：搜索 + 标签筛选 + 工具卡片 ========== */
+/* ========== Home 椤碉細鎼滅储 + 鏍囩绛涢€?+ 宸ュ叿鍗＄墖 ========== */
 .home-title {
   margin: 0 0 var(--space-xl);
   font-size: clamp(1.35rem, 1.1rem + 0.5vw, 1.65rem);
@@ -688,7 +688,7 @@ textarea {
   margin-top: auto;
 }
 
-/* 标签形状：左侧带缺口的 tag 造型 */
+/* 鏍囩褰㈢姸锛氬乏渚у甫缂哄彛鐨?tag 閫犲瀷 */
 .home-card-tag {
   display: inline-block;
   padding: 2px 8px 2px 10px;
@@ -699,7 +699,7 @@ textarea {
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
 }
 
-/* 沉浸式标题栏：与主内容同背景，无独立色块 */
+/* 娌夋蹈寮忔爣棰樻爮锛氫笌涓诲唴瀹瑰悓鑳屾櫙锛屾棤鐙珛鑹插潡 */
 .page-header-immersive {
   background: transparent;
   margin: 0 0 var(--space-lg);
@@ -737,7 +737,7 @@ textarea {
   flex-wrap: wrap;
 }
 
-/* ---------- 下拉框：统一设计系统字体与样式 ---------- */
+/* ---------- 涓嬫媺妗嗭細缁熶竴璁捐绯荤粺瀛椾綋涓庢牱寮?---------- */
 select,
 .toolbar select,
 .config-input[class*="config-dns-mode"],
@@ -788,7 +788,7 @@ select option {
   color: var(--text-primary);
 }
 
-/* ========== 按钮 ========== */
+/* ========== 鎸夐挳 ========== */
 .btn {
   padding: 10px 18px;
   border: none;
@@ -851,7 +851,7 @@ select option {
   border-color: var(--color-primary);
 }
 
-/* ========== 表格：卡片化 ========== */
+/* ========== 琛ㄦ牸锛氬崱鐗囧寲 ========== */
 .table-wrap {
   background: var(--bg-card);
   border-radius: var(--radius-lg);
@@ -894,7 +894,7 @@ th {
   color: var(--text-tertiary);
 }
 
-/* EC2 等表格：控制台条表头 */
+/* EC2 绛夎〃鏍硷細鎺у埗鍙版潯琛ㄥご */
 .table-wrap thead {
   background: linear-gradient(
     175deg,
@@ -969,7 +969,7 @@ td.alias-cell {
   flex-shrink: 0;
 }
 
-/* ========== 空态 / 错误 / 加载 ========== */
+/* ========== 绌烘€?/ 閿欒 / 鍔犺浇 ========== */
 .empty,
 .error {
   padding: var(--space-2xl);
@@ -1033,7 +1033,7 @@ td.alias-cell {
   }
 }
 
-/* ========== 全局模态框（确认 / 提示） ========== */
+/* ========== 鍏ㄥ眬妯℃€佹锛堢‘璁?/ 鎻愮ず锛?========== */
 .modal-container {
   position: fixed;
   inset: 0;
@@ -1148,7 +1148,7 @@ td.alias-cell {
   width: 100%;
 }
 
-/* ========== EC2 实例详情弹窗 ========== */
+/* ========== EC2 瀹炰緥璇︽儏寮圭獥 ========== */
 .modal-dialog--detail {
   max-width: 480px;
   min-width: 320px;
@@ -1207,13 +1207,13 @@ td.alias-cell {
   color: var(--text-tertiary);
 }
 
-/* 详情按钮：触控目标 ≥44px（ui-design 规范） */
+/* 璇︽儏鎸夐挳锛氳Е鎺х洰鏍?鈮?4px锛坲i-design 瑙勮寖锛?*/
 .btn-detail {
   min-height: 44px;
   min-width: 44px;
 }
 
-/* ========== 网页导航：卡片网格 ========== */
+/* ========== 缃戦〉瀵艰埅锛氬崱鐗囩綉鏍?========== */
 .nav-hint {
   color: var(--text-secondary);
   font-size: 13px;
@@ -1247,7 +1247,7 @@ td.alias-cell {
   margin-top: 0;
 }
 
-/* 在线镜像：左目录固定栏 + 右侧独立滚动（子 frame 感） */
+/* 鍦ㄧ嚎闀滃儚锛氬乏鐩綍鍥哄畾鏍?+ 鍙充晶鐙珛婊氬姩锛堝瓙 frame 鎰燂級 */
 .nav-mirror-layout {
   flex: 1;
   min-height: 0;
@@ -1510,7 +1510,7 @@ td.alias-cell {
   color: var(--text-primary);
 }
 
-/* ========== 设置页：工业控制台双栏 ========== */
+/* ========== 璁剧疆椤碉細宸ヤ笟鎺у埗鍙板弻鏍?========== */
 .settings-view {
   display: flex;
   flex: 1;
@@ -1686,7 +1686,7 @@ td.alias-cell {
   box-shadow: 0 0 0 3px var(--color-primary-bg);
 }
 
-/* 设置页：统一控制台顶栏、分块与底栏 */
+/* 璁剧疆椤碉細缁熶竴鎺у埗鍙伴《鏍忋€佸垎鍧椾笌搴曟爮 */
 .settings-console-head {
   margin-bottom: var(--space-lg);
   padding: var(--space-lg) var(--space-xl);
@@ -1843,7 +1843,7 @@ td.alias-cell {
   margin-bottom: var(--space-md);
 }
 
-/* 通用设置页：工程师风格（左线块 + 选项行） */
+/* 閫氱敤璁剧疆椤碉細宸ョ▼甯堥鏍硷紙宸︾嚎鍧?+ 閫夐」琛岋級 */
 .general-page-head {
   margin-bottom: var(--space-xl);
 }
@@ -1898,7 +1898,7 @@ td.alias-cell {
   color: var(--text-tertiary);
 }
 
-/* 标题后小问号：圆圈图标，悬停浮窗显示说明，全站统一 */
+/* 鏍囬鍚庡皬闂彿锛氬渾鍦堝浘鏍囷紝鎮仠娴獥鏄剧ず璇存槑锛屽叏绔欑粺涓€ */
 .hint-trigger {
   display: inline-flex;
   align-items: center;
@@ -2139,7 +2139,7 @@ td.alias-cell {
   gap: var(--space-md);
 }
 
-/* ========== 功能开关页 ========== */
+/* ========== 鍔熻兘寮€鍏抽〉 ========== */
 .feature-toggle-toolbar {
   display: flex;
   align-items: center;
@@ -2312,7 +2312,7 @@ td.alias-cell {
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
 }
 
-/* 开关（switch） */
+/* 寮€鍏筹紙switch锛?*/
 .feature-switch {
   position: relative;
   display: inline-flex;
@@ -2426,7 +2426,7 @@ td.alias-cell {
   box-shadow: var(--focus-glow);
 }
 
-/* 设置页配置编辑：Raw / Editor 使用与网络页一致的 Tab 样式 */
+/* 璁剧疆椤甸厤缃紪杈戯細Raw / Editor 浣跨敤涓庣綉缁滈〉涓€鑷寸殑 Tab 鏍峰紡 */
 .config-toolbar {
   align-items: center;
   gap: var(--space-sm);
@@ -2558,7 +2558,7 @@ td.alias-cell {
   align-items: center;
 }
 
-/* 配置页容器有左侧导轨（padding + border），折叠手柄做中心补偿 */
+/* 閰嶇疆椤靛鍣ㄦ湁宸︿晶瀵艰建锛坧adding + border锛夛紝鎶樺彔鎵嬫焺鍋氫腑蹇冭ˉ鍋?*/
 .settings-page-lab .config-save-bar.is-collapsed {
   transform: translateX(calc(-0.5 * (var(--space-sm) + 3px)));
 }
@@ -2603,7 +2603,7 @@ td.alias-cell {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--border-light) 45%, transparent);
 }
 
-/* 表单编辑器通用 */
+/* 琛ㄥ崟缂栬緫鍣ㄩ€氱敤 */
 .config-form-root {
   max-width: min(1480px, 100%);
   margin: 0 auto;
@@ -2746,7 +2746,7 @@ td.alias-cell {
   margin-bottom: var(--space-xs);
 }
 
-/* 覆盖 .config-form-sub label 的默认 block 样式（开关需要 inline-flex） */
+/* 瑕嗙洊 .config-form-sub label 鐨勯粯璁?block 鏍峰紡锛堝紑鍏抽渶瑕?inline-flex锛?*/
 .config-form-sub .config-form-check-label {
   display: inline-flex;
   align-items: center;
@@ -2758,8 +2758,8 @@ td.alias-cell {
 .config-form-sub .config-form-check-label.config-toggle {
   gap: 10px;
   width: 100%;
-  padding-left: 12px; /* 与 .config-input 的文字起始对齐 */
-  min-height: 38px; /* 与输入框高度更一致 */
+  padding-left: 12px; /* 涓?.config-input 鐨勬枃瀛楄捣濮嬪榻?*/
+  min-height: 38px; /* 涓庤緭鍏ユ楂樺害鏇翠竴鑷?*/
 }
 
 .config-form-check-label {
@@ -2773,7 +2773,7 @@ td.alias-cell {
   margin-bottom: var(--space-xs);
 }
 
-/* 代理配置：开关式复选框（更工具感，也更统一） */
+/* 浠ｇ悊閰嶇疆锛氬紑鍏冲紡澶嶉€夋锛堟洿宸ュ叿鎰燂紝涔熸洿缁熶竴锛?*/
 .config-form-check-label.config-toggle {
   gap: 10px;
 }
@@ -2958,7 +2958,7 @@ td.alias-cell {
   font-size: 13px;
 }
 
-/* ========== 网络 Profile 卡片 ========== */
+/* ========== 缃戠粶 Profile 鍗＄墖 ========== */
 .net-profile-card {
   display: flex;
   align-items: center;
@@ -3029,7 +3029,7 @@ td.alias-cell {
   color: var(--text-tertiary);
 }
 
-/* 全局 Tab：工业胶囊轨（网络 / 翻译 / MCP / 集成等） */
+/* 鍏ㄥ眬 Tab锛氬伐涓氳兌鍥婅建锛堢綉缁?/ 缈昏瘧 / MCP / 闆嗘垚绛夛級 */
 .net-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -3041,7 +3041,7 @@ td.alias-cell {
   border: 1px solid var(--border-light);
 }
 
-/* 与翻译页一致：Tab 在轨内等分拉伸 */
+/* 涓庣炕璇戦〉涓€鑷达細Tab 鍦ㄨ建鍐呯瓑鍒嗘媺浼?*/
 .net-tabs > .net-tab {
   flex: 1 1 160px;
   text-align: center;
@@ -3162,7 +3162,7 @@ td.alias-cell {
   margin-bottom: var(--space-md);
 }
 
-/* 设置页模型下载：与网络页一致的 Tab 样式 */
+/* 璁剧疆椤垫ā鍨嬩笅杞斤細涓庣綉缁滈〉涓€鑷寸殑 Tab 鏍峰紡 */
 .settings-section-tabs.net-tabs {
   margin-bottom: var(--space-lg);
 }
@@ -3171,7 +3171,7 @@ td.alias-cell {
   display: block;
 }
 
-/* ---------- MCP 设置页：子 tab + 工具列表（工业风、少卡片） ---------- */
+/* ---------- MCP 璁剧疆椤碉細瀛?tab + 宸ュ叿鍒楄〃锛堝伐涓氶銆佸皯鍗＄墖锛?---------- */
 .mcp-page-head {
   margin-bottom: var(--space-xl);
 }
@@ -3495,7 +3495,7 @@ td.alias-cell {
   gap: var(--space-md);
 }
 
-/* ---------- PDF 注释查看器 ---------- */
+/* ---------- PDF 娉ㄩ噴鏌ョ湅鍣?---------- */
 .pdf-viewer-actions {
   margin-bottom: var(--space-lg);
 }
@@ -3757,7 +3757,7 @@ td.alias-cell {
   color: var(--text-secondary);
 }
 
-/* ========== 模型下载 ========== */
+/* ========== 妯″瀷涓嬭浇 ========== */
 .model-download-title {
   margin: 0 0 var(--space-sm);
   font-size: 1.5rem;
@@ -3774,7 +3774,7 @@ td.alias-cell {
   max-width: 56ch;
 }
 
-/* 工具页模型下载 Tab 与网络页统一使用 .net-tabs / .net-tab */
+/* 宸ュ叿椤垫ā鍨嬩笅杞?Tab 涓庣綉缁滈〉缁熶竴浣跨敤 .net-tabs / .net-tab */
 .model-download-tabs.net-tabs {
   margin-bottom: var(--space-xl);
 }
@@ -3935,7 +3935,7 @@ td.alias-cell {
   background: var(--color-primary-bg);
 }
 
-/* 设置页 - 模型下载表单 */
+/* 璁剧疆椤?- 妯″瀷涓嬭浇琛ㄥ崟 */
 .model-download-settings-form .settings-form-row {
   margin-bottom: var(--space-lg);
 }
@@ -3982,7 +3982,7 @@ td.alias-cell {
   font-size: 0.875rem;
 }
 
-/* ---------- 翻译工具 ---------- */
+/* ---------- 缈昏瘧宸ュ叿 ---------- */
 .translate-page {
   padding: var(--space-lg) clamp(var(--space-md), 2vw, var(--space-2xl));
   max-width: min(1380px, 100%);
@@ -4253,7 +4253,7 @@ td.alias-cell {
   100% { width: 1em; }
 }
 
-/* ---------- 设置：翻译（translate.toml）— 工业控制台 + Tab ---------- */
+/* ---------- 璁剧疆锛氱炕璇戯紙translate.toml锛夆€?宸ヤ笟鎺у埗鍙?+ Tab ---------- */
 .translate-settings-page {
   max-width: min(1380px, 100%);
   margin: 0 auto;
@@ -4418,7 +4418,7 @@ td.alias-cell {
   background: color-mix(in oklab, var(--color-primary) 12%, var(--bg-card));
 }
 
-/* 翻译工具页：识别方式仅来自设置 */
+/* 缈昏瘧宸ュ叿椤碉細璇嗗埆鏂瑰紡浠呮潵鑷缃?*/
 .translate-detect-hint {
   margin: 0 0 var(--space-md);
   max-width: 52rem;
@@ -4432,7 +4432,7 @@ td.alias-cell {
   font-weight: 600;
 }
 
-/* ---------- 翻译历史悬浮窗 ---------- */
+/* ---------- 缈昏瘧鍘嗗彶鎮诞绐?---------- */
 .translate-page--with-history .translate-head {
   display: flex;
   align-items: center;
@@ -4745,7 +4745,7 @@ td.alias-cell {
   color: var(--color-primary);
 }
 
-/* ---------- 设置 LLM 管理 ---------- */
+/* ---------- 璁剧疆 LLM 绠＄悊 ---------- */
 .llm-section {
   margin-bottom: var(--space-xl);
 }
@@ -4888,1177 +4888,4 @@ td.alias-cell {
   flex-wrap: wrap;
   padding-top: var(--space-lg);
   border-top: 1px solid var(--border-light);
-}
-
-/* ---------- Chat ---------- */
-.chat-shell {
-  display: grid;
-  grid-template-columns: 320px 1fr;
-  gap: var(--space-lg);
-  min-height: calc(var(--viewport-work) - 2 * var(--main-pad-y) - 96px);
-}
-
-.chat-left,
-.chat-main {
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-lg);
-  background: var(--bg-card);
-  box-shadow: var(--shadow-sm);
-}
-
-.chat-left {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.chat-left-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border-bottom: 1px solid var(--border-light);
-}
-
-.chat-left-head h1 {
-  margin: 0;
-  font-size: 1.125rem;
-}
-
-.chat-assistant-row {
-  padding: var(--space-md);
-  display: grid;
-  gap: var(--space-sm);
-}
-
-.chat-assistant-list {
-  display: grid;
-  gap: 6px;
-}
-
-.chat-assistant-card {
-  width: 100%;
-  border: 1px solid var(--border-light);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--bg-card) 97%, #000 3%);
-  color: var(--text-secondary);
-  padding: 8px 10px;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--transition), background var(--transition), transform var(--transition);
-}
-
-.chat-assistant-card:hover {
-  border-color: var(--color-primary);
-  color: var(--text-primary);
-  transform: translateY(-1px);
-}
-
-.chat-assistant-card.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-bg);
-  color: var(--color-primary);
-}
-
-.chat-assistant-avatar {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-}
-
-.chat-assistant-avatar.tone-0 { background: #6366f1; }
-.chat-assistant-avatar.tone-1 { background: #0ea5e9; }
-.chat-assistant-avatar.tone-2 { background: #14b8a6; }
-.chat-assistant-avatar.tone-3 { background: #f59e0b; }
-.chat-assistant-avatar.tone-4 { background: #ef4444; }
-.chat-assistant-avatar.tone-5 { background: #8b5cf6; }
-
-.chat-assistant-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-
-.chat-assistant-count {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  padding: 0 7px;
-  line-height: 18px;
-}
-
-.chat-topic-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-sm);
-  overflow: auto;
-}
-
-.chat-left-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--border-light);
-}
-
-.chat-left-tab {
-  border: 1px solid var(--border-light);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 6px 8px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.chat-left-tab.active {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-primary-bg);
-}
-
-.chat-left-panels {
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-.chat-left-panel {
-  height: 100%;
-  min-height: 0;
-}
-
-.chat-left-panel.hidden {
-  display: none;
-}
-
-.chat-local-settings {
-  padding: var(--space-md);
-  display: grid;
-  gap: var(--space-sm);
-}
-
-.chat-local-settings label {
-  display: grid;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.chat-setting-check {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-}
-
-.chat-topic-item {
-  width: 100%;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  text-align: left;
-  cursor: pointer;
-  padding: 10px 12px;
-  transition: background var(--transition), color var(--transition);
-}
-
-.chat-topic-item:hover {
-  background: var(--bg-card-hover);
-}
-
-.chat-topic-item.active {
-  background: var(--color-primary-bg);
-  color: var(--color-primary);
-}
-
-.chat-empty-hint {
-  margin: 0;
-  padding: var(--space-sm);
-  color: var(--text-tertiary);
-}
-
-.chat-main {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  min-height: 0;
-}
-
-.chat-main-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border-bottom: 1px solid var(--border-light);
-  flex-wrap: wrap;
-}
-
-.chat-main-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-}
-
-.chat-main-actions .btn.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-bg);
-  color: var(--color-primary);
-}
-
-.chat-message-list {
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-}
-
-.chat-msg {
-  max-width: min(860px, 92%);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  padding: var(--space-sm) var(--space-md);
-  box-shadow: var(--shadow-sm);
-}
-
-.chat-msg header {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  margin-bottom: var(--space-xs);
-}
-
-.chat-msg pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: var(--font-sans);
-  color: var(--text-primary);
-}
-
-.chat-msg-user {
-  margin-left: auto;
-  background: color-mix(in oklab, var(--color-primary) 8%, var(--bg-card));
-}
-
-.chat-msg-assistant {
-  margin-right: auto;
-}
-
-.chat-input-wrap {
-  border-top: 1px solid var(--border-light);
-  padding: var(--space-md);
-  display: grid;
-  gap: var(--space-sm);
-}
-
-.chat-input {
-  width: 100%;
-  resize: vertical;
-  min-height: 72px;
-}
-
-.chat-input-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  justify-content: space-between;
-}
-
-.chat-input-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--bg-card) 96%, #000 4%);
-}
-
-.chat-icon-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color var(--transition), background var(--transition), color var(--transition), transform var(--transition);
-}
-
-.chat-icon-btn:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-primary-bg);
-  transform: translateY(-1px);
-}
-
-.chat-icon-btn.active {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-primary-bg);
-}
-
-.chat-icon-svg {
-  width: 16px;
-  height: 16px;
-}
-
-.chat-token {
-  margin-left: auto;
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-
-.chat-empty {
-  padding: var(--space-lg);
-  color: var(--text-tertiary);
-}
-
-@media (max-width: 1100px) {
-  .chat-shell {
-    grid-template-columns: 1fr;
-  }
-}
-
-.chat-assistant-actions {
-  display: flex;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
-}
-
-.chat-inline-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.chat-model-input {
-  min-width: 220px;
-}
-
-.chat-topic-row {
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 2px;
-}
-
-.chat-topic-row.active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-bg);
-}
-
-.chat-topic-row .chat-topic-item {
-  padding: 8px 10px;
-}
-
-.chat-topic-actions {
-  display: flex;
-  gap: 4px;
-  padding: 0 8px 6px;
-}
-
-.chat-topic-op {
-  border: none;
-  background: transparent;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.chat-topic-op:hover {
-  color: var(--color-primary);
-}
-
-.chat-topic-op.danger:hover {
-  color: var(--color-danger);
-}
-
-.chat-md :where(p, ul, ol, pre, blockquote, h1, h2, h3, h4) {
-  margin: 0 0 8px;
-}
-
-.chat-md pre {
-  margin: 0;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-  padding: 8px;
-  background: color-mix(in oklab, var(--bg-card) 86%, #000 14%);
-  overflow: auto;
-}
-
-.chat-md-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-}
-
-.chat-md-table-wrap table {
-  min-width: 100%;
-  width: max-content;
-  border-collapse: collapse;
-}
-
-.chat-code-nowrap {
-  white-space: pre;
-}
-
-.chat-code-details > summary {
-  cursor: pointer;
-  color: var(--text-secondary);
-  margin-bottom: 4px;
-}
-
-.chat-code-line {
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 8px;
-}
-
-.chat-code-ln {
-  -webkit-user-select: none;
-  user-select: none;
-  color: var(--text-tertiary);
-  text-align: right;
-  padding-right: 8px;
-  border-right: 1px solid var(--border-light);
-}
-
-.chat-msg-body ul,
-.chat-msg-body ol {
-  padding-left: 20px;
-}
-
-.chat-msg-body blockquote {
-  margin: 8px 0;
-  padding-left: 10px;
-  border-left: 3px solid var(--border-light);
-  color: var(--text-secondary);
-}
-
-.chat-msg-attachments {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  color: var(--text-tertiary);
-}
-
-.chat-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.chat-attachment-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  background: var(--bg-card-hover);
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.chat-attachment-chip button {
-  border: none;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  padding: 0;
-}
-
-.chat-list-style .chat-msg {
-  max-width: 100%;
-  margin: 0;
-}
-
-.chat-shell-branch .chat-main {
-  grid-template-rows: auto auto 1fr auto;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.chat-main-head-branch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: var(--space-md);
-  border-bottom: 1px solid var(--border-light);
-  background: color-mix(in oklab, var(--bg-card) 92%, #000 8%);
-}
-
-.chat-shell-branch {
-  height: calc(var(--viewport-work) - 2 * var(--main-pad-y) - 96px);
-  max-height: calc(var(--viewport-work) - 2 * var(--main-pad-y) - 96px);
-  min-height: 560px;
-  overflow: hidden;
-  position: relative;
-}
-
-.chat-send-mode-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  padding: 10px var(--space-md);
-  border-bottom: 1px solid var(--border-light);
-  flex-wrap: wrap;
-  background: color-mix(in oklab, var(--bg-card) 95%, #000 5%);
-}
-
-.chat-mode-segment {
-  display: inline-flex;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  padding: 2px;
-  background: var(--bg-card);
-}
-
-.chat-mode-segment-bottom {
-  margin-left: auto;
-}
-
-.chat-mode-segment label {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.chat-mode-segment input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.chat-mode-segment label:has(input:checked) {
-  background: var(--color-primary-bg);
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.chat-tool-chip {
-  height: 30px;
-  padding: 0 12px;
-}
-
-.chat-panels {
-  display: flex;
-  align-items: stretch;
-  gap: var(--space-md);
-  padding: var(--space-md);
-  overflow-x: auto;
-  overflow-y: hidden;
-  min-height: 0;
-  overscroll-behavior: contain;
-}
-
-.chat-panels::after {
-  content: "";
-  flex: 0 0 2px;
-}
-
-.chat-panels.single-panel {
-  overflow-x: hidden;
-}
-
-.chat-panels.single-panel::after {
-  display: none;
-}
-
-.chat-panels.single-panel .chat-branch-panel {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: none;
-}
-
-.chat-main .chat-input-wrap {
-  border-top: 1px solid var(--border-light);
-  background: color-mix(in oklab, var(--bg-card) 94%, #000 6%);
-  padding: 10px 12px 12px;
-  border-radius: 14px;
-  margin: 0 10px 10px;
-  box-shadow: 0 8px 20px color-mix(in oklab, #000 12%, transparent);
-}
-
-.chat-main-head-branch .chat-main-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.chat-main-head-branch .btn {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-}
-
-.chat-main-actions-compact .btn {
-  min-width: 58px;
-}
-
-.chat-head-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.chat-head-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--color-primary) 26%, var(--border-light));
-  background: color-mix(in oklab, var(--color-primary) 12%, var(--bg-card));
-  color: var(--color-primary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.chat-head-topic {
-  font-size: 13px;
-  color: var(--text-primary);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-assistant-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-}
-
-.chat-assistant-modal-overlay {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in oklab, #0b1220 45%, transparent);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-
-.chat-assistant-modal-card {
-  width: min(620px, calc(100vw - 32px));
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-xl);
-  overflow: hidden;
-}
-
-.chat-assistant-modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.chat-assistant-modal-head h3 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.chat-assistant-modal-body {
-  padding: 12px 14px;
-  display: grid;
-  gap: 10px;
-}
-
-.chat-assistant-modal-body label {
-  display: grid;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.chat-assistant-modal-body textarea.chat-input {
-  margin: 0;
-}
-
-.chat-assistant-modal-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--border-light);
-}
-
-.chat-more-wrap {
-  position: relative;
-}
-
-.chat-more-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 190px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-  box-shadow: var(--shadow-md);
-  padding: 6px;
-  display: grid;
-  gap: 2px;
-  z-index: 20;
-}
-
-.chat-more-menu.hidden {
-  display: none;
-}
-
-.chat-more-item {
-  border: none;
-  background: transparent;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.chat-more-item:hover {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
-}
-
-.chat-more-item.danger:hover {
-  color: var(--color-danger);
-}
-
-.chat-branch-panel {
-  flex: 0 0 min(560px, 72vw);
-  max-width: min(620px, 76vw);
-  min-width: 420px;
-  height: 100%;
-  min-height: 0;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--bg-card) 96%, #000 4%);
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-  overflow: hidden;
-}
-
-.chat-branch-panel.focused {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 25%, transparent);
-}
-
-.chat-branch-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border-light);
-  flex-wrap: wrap;
-  background: color-mix(in oklab, var(--bg-card) 93%, #000 7%);
-}
-
-.chat-branch-head strong {
-  font-size: 13px;
-}
-
-.chat-main-topic-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  color: var(--color-primary);
-  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-primary) 36%, transparent);
-}
-
-.chat-branch-head .chat-topic-op:first-of-type {
-  margin-left: auto;
-}
-
-.chat-branch-model-row {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(220px, 1.2fr);
-  gap: var(--space-md);
-  padding: 8px var(--space-md);
-  border-bottom: 1px solid var(--border-light);
-  background: color-mix(in oklab, var(--bg-card) 95%, #000 5%);
-}
-
-.chat-branch-model-row .translate-select,
-.chat-branch-model-row .translate-input {
-  width: 100%;
-  min-width: 0;
-}
-
-.chat-branch-topic-id {
-  color: var(--text-tertiary);
-  font-size: 11px;
-  font-family: var(--font-mono);
-}
-
-.chat-branch-model-row label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  min-width: 0;
-}
-
-.chat-branch-messages {
-  overflow: auto;
-  padding: var(--space-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  min-height: 0;
-  overscroll-behavior: contain;
-}
-
-.chat-branch-messages .chat-msg {
-  max-width: 100%;
-}
-
-.chat-panel-composer {
-  border-top: 1px solid var(--border-light);
-  padding: 4px 8px 6px;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 4px;
-  align-items: end;
-  background: color-mix(in oklab, var(--bg-card) 96%, #000 4%);
-}
-
-.chat-scope-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.chat-scope-head.compact {
-  grid-column: 1 / -1;
-}
-
-.chat-scope-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 2px 8px;
-  border: 1px solid var(--border-light);
-}
-
-.chat-scope-badge.global {
-  color: #075985;
-  background: color-mix(in oklab, #0ea5e9 20%, transparent);
-  border-color: color-mix(in oklab, #0ea5e9 35%, var(--border-light));
-}
-
-.chat-scope-badge.branch {
-  color: #115e59;
-  background: color-mix(in oklab, #14b8a6 18%, transparent);
-  border-color: color-mix(in oklab, #14b8a6 35%, var(--border-light));
-}
-
-.chat-scope-text {
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-
-.chat-panel-tools {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.chat-panel-attachments {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chat-panel-input {
-  width: 100%;
-  min-height: 34px;
-  max-height: 70px;
-  resize: none;
-  border-radius: 9px;
-  border: 1px solid var(--border-light);
-  background: color-mix(in oklab, var(--bg-card) 98%, #000 2%);
-  color: var(--text-primary);
-  padding: 6px 8px;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.chat-panel-composer .btn {
-  border-radius: 999px;
-}
-
-.chat-panel-quick-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px;
-  align-items: end;
-}
-
-.chat-panel-quick-send {
-  min-width: 40px;
-  width: 36px;
-  height: 32px;
-  padding: 0;
-}
-
-.chat-msg-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.chat-msg-meta {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  font-family: var(--font-mono);
-  white-space: nowrap;
-}
-
-.chat-msg-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 4px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(2px);
-  transition: opacity var(--transition), transform var(--transition);
-}
-
-.chat-msg-op {
-  border: 1px solid var(--border-light);
-  background: color-mix(in oklab, var(--bg-card) 96%, #000 4%);
-  color: var(--text-secondary);
-  border-radius: 999px;
-  padding: 1px 7px;
-  font-size: 10px;
-  cursor: pointer;
-}
-
-.chat-msg-op:hover {
-  color: var(--text-primary);
-  border-color: var(--color-primary);
-}
-
-.chat-msg-variant-index {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.chat-msg-assistant:hover .chat-msg-actions,
-.chat-msg-assistant:focus-within .chat-msg-actions,
-.chat-msg-assistant.selected .chat-msg-actions,
-.chat-msg-user:hover .chat-msg-actions,
-.chat-msg-user:focus-within .chat-msg-actions {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-@media (hover: none) {
-  .chat-msg-actions {
-    opacity: 1;
-    pointer-events: auto;
-    transform: none;
-  }
-}
-
-.chat-main .chat-input {
-  resize: none;
-  min-height: 88px;
-  max-height: 180px;
-  border-radius: 12px;
-  border-color: color-mix(in oklab, var(--border-light) 74%, transparent);
-  background: color-mix(in oklab, var(--bg-card) 98%, #000 2%);
-}
-
-.chat-panel-modal {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-}
-
-.chat-panel-modal.hidden {
-  display: none;
-}
-
-.chat-panel-modal-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: color-mix(in oklab, #0b1120 46%, transparent);
-}
-
-.chat-panel-modal-card {
-  width: min(1100px, 96vw);
-  height: min(82vh, 900px);
-  border: 1px solid var(--border-light);
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--bg-card) 96%, #000 4%);
-  box-shadow: 0 20px 42px color-mix(in oklab, #000 30%, transparent);
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  overflow: hidden;
-}
-
-.chat-panel-modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.chat-panel-modal-head > div {
-  display: grid;
-  gap: 4px;
-}
-
-.chat-panel-modal-messages {
-  overflow: auto;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.chat-panel-modal-composer {
-  border-top: 1px solid var(--border-light);
-  background: color-mix(in oklab, var(--bg-card) 95%, #000 5%);
-  padding: 10px 12px;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.chat-panel-modal-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 8px;
-  align-items: end;
-}
-
-.chat-send-icon-btn {
-  min-width: 40px;
-  width: 40px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-#chat-send {
-  border-radius: 999px;
-  box-shadow: 0 6px 16px color-mix(in oklab, #0f766e 22%, transparent);
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--color-primary) 76%, #0f172a 24%),
-    color-mix(in oklab, var(--color-primary) 64%, #111827 36%)
-  );
-  border-color: color-mix(in oklab, var(--color-primary) 55%, #0f172a 45%);
-  color: #ecfffb;
-}
-
-#chat-send:hover {
-  transform: translateY(-1px);
-}
-
-.chat-shell-branch .btn-primary {
-  background: color-mix(in oklab, var(--color-primary) 72%, #0f172a 28%);
-  border-color: color-mix(in oklab, var(--color-primary) 54%, #111827 46%);
-  color: #ecfffb;
-}
-
-.chat-shell-branch .btn-primary:hover {
-  background: color-mix(in oklab, var(--color-primary) 78%, #0f172a 22%);
-}
-
-
-@media (max-width: 1360px) {
-  .chat-shell-branch {
-    grid-template-columns: 280px 1fr;
-  }
-  .chat-branch-panel {
-    min-width: 360px;
-    flex-basis: min(520px, 86vw);
-  }
-}
-
-@media (max-width: 1100px) {
-  .chat-shell-branch {
-    grid-template-columns: 1fr;
-    height: auto;
-    max-height: none;
-    min-height: calc(var(--viewport-work) - 2 * var(--main-pad-y) - 96px);
-  }
-  .chat-left {
-    max-height: 300px;
-  }
-  .chat-main {
-    min-height: 0;
-  }
-  .chat-branch-panel {
-    min-width: 320px;
-  }
-}
-
-.chat-msg.selected {
-  outline: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
 }

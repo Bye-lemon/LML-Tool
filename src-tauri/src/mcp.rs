@@ -585,32 +585,6 @@ async fn serve_connection(
     let _ = stream.write_all(response_body.as_bytes()).await;
 }
 
-#[cfg(test)]
-mod tool_id_tests {
-    use super::ALL_MCP_TOOL_IDS;
-
-    #[test]
-    fn category_slices_cover_all_tool_ids() {
-        let n_ec2 = super::ec2_tool_ids().len();
-        let n_net = super::network_tool_ids().len();
-        let n_proxy = super::proxy_tool_ids().len();
-        assert_eq!(n_ec2 + n_net + n_proxy, ALL_MCP_TOOL_IDS.len());
-        let mut i = 0;
-        for id in super::ec2_tool_ids() {
-            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
-            i += 1;
-        }
-        for id in super::network_tool_ids() {
-            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
-            i += 1;
-        }
-        for id in super::proxy_tool_ids() {
-            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
-            i += 1;
-        }
-    }
-}
-
 /// 启动 MCP 服务：绑定端口，循环接受连接；收到 shutdown 信号时退出
 pub async fn run_server(
     settings: GeneralSettings,
@@ -636,4 +610,30 @@ pub async fn run_server(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tool_id_tests {
+    use super::ALL_MCP_TOOL_IDS;
+
+    #[test]
+    fn category_slices_cover_all_tool_ids() {
+        let n_ec2 = super::ec2_tool_ids().len();
+        let n_net = super::network_tool_ids().len();
+        let n_proxy = super::proxy_tool_ids().len();
+        assert_eq!(n_ec2 + n_net + n_proxy, ALL_MCP_TOOL_IDS.len());
+        let mut i = 0;
+        for id in super::ec2_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+        for id in super::network_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+        for id in super::proxy_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+    }
 }

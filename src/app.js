@@ -19,7 +19,6 @@ import {
   RAW_MODE,
   EDITOR_MODE,
 } from "./config-editor.js";
-import { renderChat } from "./chat/chat-page.js";
 import {
   applyTheme,
   getTheme,
@@ -516,10 +515,6 @@ export function initApp(root) {
     toolRegistry.set("ec2", {
       initialized: false,
       init: (panel, modals) => renderEc2(panel, modals),
-    });
-    toolRegistry.set("chat", {
-      initialized: false,
-      init: (panel, modals) => renderChat(panel, modals),
     });
     toolRegistry.set("nav", {
       initialized: false,

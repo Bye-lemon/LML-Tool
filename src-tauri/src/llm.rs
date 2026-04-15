@@ -260,10 +260,10 @@ fn resolve_url(protocol: &LlmProtocol, base_url: &str) -> Result<String, String>
     }
 }
 
-fn pick_provider<'a>(
-    settings: &'a LlmSettings,
+fn pick_provider(
+    settings: &LlmSettings,
     provider_id: Option<String>,
-) -> Result<&'a LlmProvider, String> {
+) -> Result<&LlmProvider, String> {
     let id = provider_id
         .as_deref()
         .or(settings.default_provider_id.as_deref())

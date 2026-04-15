@@ -294,7 +294,7 @@ fn ext_from_content_type(ct: &str) -> Option<&'static str> {
 }
 
 fn ext_from_url_path(path: &str) -> Option<&'static str> {
-    let seg = path.split('?').next()?.split('/').last()?.to_lowercase();
+    let seg = path.split('?').next()?.split('/').next_back()?.to_lowercase();
     if seg.ends_with(".svg") {
         Some(".svg")
     } else if seg.ends_with(".png") {
