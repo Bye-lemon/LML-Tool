@@ -1,4 +1,4 @@
-// 解析 ~/.lml-tool/ec2.toml，与 docs/配置/ec2.md 一致
+// 解析 ~/.lml-tool/config.toml 中的 [tenants.*] 段，与 docs/配置/ec2.md 一致
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -32,7 +32,9 @@ struct RawMachine {
     alias: String,
 }
 
-pub fn load_ec2_config(path: &Path) -> Result<Vec<TenantDto>, Box<dyn std::error::Error + Send + Sync>> {
+pub fn load_ec2_config(
+    path: &Path,
+) -> Result<Vec<TenantDto>, Box<dyn std::error::Error + Send + Sync>> {
     if !path.exists() {
         return Ok(vec![]);
     }
@@ -47,7 +49,10 @@ pub fn load_ec2_config(path: &Path) -> Result<Vec<TenantDto>, Box<dyn std::error
         };
         let aws_dto = AwsCredsDto {
             alias: aws.alias.clone().unwrap_or(tid.clone()),
-            region: aws.region.clone().unwrap_or_else(|| "us-east-1".to_string()),
+            region: aws
+                .region
+                .clone()
+                .unwrap_or_else(|| "us-east-1".to_string()),
             access_key_id: aws.access_key_id.clone(),
             secret_access_key: aws.secret_access_key.clone(),
             session_token: aws.session_token.clone(),

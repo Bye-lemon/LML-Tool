@@ -13,10 +13,13 @@ use crate::paths::ec2_config_path;
 
 /// 使用 rustls-ring 的 HTTPS 客户端（避免 Windows 上编译 aws-lc-sys）
 fn ec2_http_client() -> &'static aws_smithy_runtime_api::client::http::SharedHttpClient {
-    static CLIENT: OnceLock<aws_smithy_runtime_api::client::http::SharedHttpClient> = OnceLock::new();
+    static CLIENT: OnceLock<aws_smithy_runtime_api::client::http::SharedHttpClient> =
+        OnceLock::new();
     CLIENT.get_or_init(|| {
         HttpBuilder::new()
-            .tls_provider(tls::Provider::Rustls(tls::rustls_provider::CryptoMode::Ring))
+            .tls_provider(tls::Provider::Rustls(
+                tls::rustls_provider::CryptoMode::Ring,
+            ))
             .build_https()
     })
 }
@@ -238,7 +241,10 @@ pub(crate) async fn get_ec2_instance_detail_impl(
 }
 
 /// 供 MCP 与 Tauri 共用的 EC2 开机实现
-pub(crate) async fn start_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
+pub(crate) async fn start_ec2_instance_impl(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<(), String> {
     let path = ec2_config_path();
     let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
     let tenant = tenants
@@ -303,7 +309,10 @@ pub(crate) async fn stop_ec2_instance_impl(
 }
 
 /// 供 MCP 与 Tauri 共用的 EC2 重启实现
-pub(crate) async fn reboot_ec2_instance_impl(tenant_id: String, instance_id: String) -> Result<(), String> {
+pub(crate) async fn reboot_ec2_instance_impl(
+    tenant_id: String,
+    instance_id: String,
+) -> Result<(), String> {
     let path = ec2_config_path();
     let tenants = config::load_ec2_config(&path).map_err(|e| e.to_string())?;
     let tenant = tenants

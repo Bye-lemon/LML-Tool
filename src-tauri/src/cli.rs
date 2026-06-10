@@ -2,7 +2,11 @@ use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
 
 #[derive(Parser, Debug)]
-#[command(name = "lml-tool", version, about = "lml-tool CLI（EC2/网络/代理）")]
+#[command(
+    name = "lml-tool",
+    version,
+    about = "lml-tool CLI（EC2/网络/代理/环境变量）"
+)]
 struct Cli {
     #[arg(long, global = true, help = "JSON 输出")]
     json: bool,
@@ -15,6 +19,7 @@ enum Commands {
     Ec2(Ec2Command),
     Network(NetworkCommand),
     Proxy(ProxyCommand),
+    Env(EnvCommand),
     Config(ConfigCommand),
 }
 
@@ -86,6 +91,28 @@ enum ProxySubcommand {
     },
     Disable,
     State,
+}
+
+#[derive(Args, Debug)]
+#[command(name = "env", about = "用户级环境变量 profile")]
+struct EnvCommand {
+    #[command(subcommand)]
+    command: EnvSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum EnvSubcommand {
+    Profiles,
+    State {
+        #[arg(long)]
+        manager: Option<String>,
+    },
+    Apply {
+        #[arg(long)]
+        manager: String,
+        #[arg(long)]
+        profile: String,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -272,6 +299,46 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     }
                 }
             },
+            Commands::Env(cmd) => match cmd.command {
+                EnvSubcommand::Profiles => {
+                    let cfg = crate::cli_load_env_config()?;
+                    if json {
+                        print_json(&cfg);
+                    } else {
+                        for m in cfg.managers {
+                            println!("[{}] active={}", m.manager, m.active);
+                            for p in m.profiles {
+                                println!("  {}\t{}\t{}", p.profile_id, p.name, p.summary);
+                            }
+                        }
+                    }
+                }
+                EnvSubcommand::State { manager } => {
+                    let rows = crate::cli_get_env_states(manager)?;
+                    if json {
+                        print_json(&rows);
+                    } else {
+                        for row in rows {
+                            println!(
+                                "{}\teffective={}\tsource={}\tactive={}\tmatched={}",
+                                row.manager,
+                                row.effective_value,
+                                row.effective_source,
+                                row.active_profile_id,
+                                row.matched_profile_id.as_deref().unwrap_or("-")
+                            );
+                        }
+                    }
+                }
+                EnvSubcommand::Apply { manager, profile } => {
+                    let msg = crate::cli_apply_env_profile(manager, profile)?;
+                    if json {
+                        print_json(&OkMessage { message: msg });
+                    } else {
+                        println!("{msg}");
+                    }
+                }
+            },
             Commands::Config(cmd) => match cmd.command {
                 ConfigSubcommand::Path => {
                     let p = crate::cli_config_dir();
@@ -306,4 +373,3 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
         }
     }
 }
-

@@ -64,7 +64,9 @@ fn parse_profile(profile_id: &str, p: &RawProxyProfile) -> Option<ProxyProfileDt
     })
 }
 
-pub fn load_proxy_config(path: &Path) -> Result<ProxyConfigDto, Box<dyn std::error::Error + Send + Sync>> {
+pub fn load_proxy_config(
+    path: &Path,
+) -> Result<ProxyConfigDto, Box<dyn std::error::Error + Send + Sync>> {
     if !path.exists() {
         return Ok(ProxyConfigDto {
             default_profile: String::new(),
@@ -92,7 +94,11 @@ pub fn load_proxy_config(path: &Path) -> Result<ProxyConfigDto, Box<dyn std::err
 
 /// 仅 Windows：通过 reg add 设置代理
 #[cfg(target_os = "windows")]
-fn set_proxy_registry(enable: bool, server: Option<&str>, override_list: Option<&str>) -> Result<(), String> {
+fn set_proxy_registry(
+    enable: bool,
+    server: Option<&str>,
+    override_list: Option<&str>,
+) -> Result<(), String> {
     use std::process::Command;
     let enable_dword = if enable { "1" } else { "0" };
     let out = Command::new("reg")
@@ -160,7 +166,11 @@ fn set_proxy_registry(enable: bool, server: Option<&str>, override_list: Option<
 }
 
 #[cfg(not(target_os = "windows"))]
-fn set_proxy_registry(_enable: bool, _server: Option<&str>, _override_list: Option<&str>) -> Result<(), String> {
+fn set_proxy_registry(
+    _enable: bool,
+    _server: Option<&str>,
+    _override_list: Option<&str>,
+) -> Result<(), String> {
     Err("本地代理管理仅支持 Windows".to_string())
 }
 
@@ -177,10 +187,7 @@ fn build_proxy_override(bypass: &str, bypass_local: bool) -> String {
     parts.join(";")
 }
 
-pub fn apply_proxy_profile(
-    config_path: &Path,
-    profile_id: &str,
-) -> Result<String, String> {
+pub fn apply_proxy_profile(config_path: &Path, profile_id: &str) -> Result<String, String> {
     let cfg = load_proxy_config(config_path).map_err(|e| e.to_string())?;
     let profile = cfg
         .profiles
@@ -189,7 +196,10 @@ pub fn apply_proxy_profile(
         .ok_or_else(|| "未找到该代理 profile".to_string())?;
     let override_list = build_proxy_override(&profile.bypass_raw, profile.bypass_local);
     set_proxy_registry(true, Some(&profile.server), Some(&override_list))?;
-    Ok(format!("已应用代理「{}」：{}", profile.name, profile.server))
+    Ok(format!(
+        "已应用代理「{}」：{}",
+        profile.name, profile.server
+    ))
 }
 
 pub fn disable_proxy() -> Result<String, String> {
@@ -243,7 +253,10 @@ pub fn get_current_proxy_state() -> Result<CurrentProxyStateDto, String> {
         .map_err(|e| e.to_string())?;
     if out.status.success() {
         let stdout = String::from_utf8_lossy(&out.stdout);
-        if let Some(line) = stdout.lines().find(|l| l.trim().starts_with("ProxyOverride")) {
+        if let Some(line) = stdout
+            .lines()
+            .find(|l| l.trim().starts_with("ProxyOverride"))
+        {
             let line = line.trim();
             if let Some(pos) = line.find("REG_SZ") {
                 proxy_override = line[pos + 6..].trim().to_string();

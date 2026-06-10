@@ -1,6 +1,6 @@
 # EC2 配置规范
 
-配置文件路径：**`~/.lml-tool/ec2.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\ec2.toml`）。
+配置位于 **`~/.lml-tool/config.toml`** 的 **`[tenants.*]`** 段（原独立文件 `ec2.toml` 已合并，见 [config.md](config.md)）。
 
 ## 功能说明
 

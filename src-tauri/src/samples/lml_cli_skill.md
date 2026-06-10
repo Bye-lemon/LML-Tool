@@ -1,6 +1,11 @@
+---
+name: lml-cli
+description: 通过 lml-tool CLI 操作本机 EC2、网络、代理、镜像源与配置。在用户需要管理 EC2 实例、切换网络/代理 profile、或查询 lml-tool 配置时使用。
+---
+
 # lml-cli Skill
 
-你可以通过 `lml-tool` CLI 操作本机工具能力（EC2/网络/代理/配置），优先使用命令行而不是 MCP / GUI。
+你可以通过 `lml-tool` CLI 操作本机工具能力（EC2/网络/代理/镜像源/配置），优先使用命令行而不是 MCP / GUI。
 
 ## 可用命令
 
@@ -16,6 +21,9 @@
 - `lml-tool proxy apply --profile <profile_id> [--json]`
 - `lml-tool proxy disable [--json]`
 - `lml-tool proxy state [--json]`
+- `lml-tool env profiles [--json]`
+- `lml-tool env state [--manager npm|pip|uv|rustup|openai] [--json]`
+- `lml-tool env apply --manager <id> --profile <profile_id> [--json]`
 - `lml-tool config path [--json]`
 - `lml-tool config init [--json]`
 
@@ -47,3 +55,8 @@
 2. `lml-tool proxy apply --profile <profile_id> --json`
 3. `lml-tool proxy state --json`
 
+### 切换包管理器镜像
+
+1. `lml-tool env profiles --json`
+2. `lml-tool env state --json`
+3. `lml-tool env apply --manager npm --profile npmmirror --json`

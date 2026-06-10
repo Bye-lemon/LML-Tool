@@ -16,32 +16,38 @@ pub(crate) fn config_dir() -> PathBuf {
         .join(".lml-tool")
 }
 
+/// 统一配置文件路径（~/.lml-tool/config.toml）
+pub(crate) fn config_path() -> PathBuf {
+    config_dir().join("config.toml")
+}
+
 pub(crate) fn ec2_config_path() -> PathBuf {
-    config_dir().join("ec2.toml")
+    config_path()
 }
 
 pub(crate) fn nav_config_path() -> PathBuf {
-    config_dir().join("nav.toml")
+    config_path()
 }
 
 pub(crate) fn network_config_path() -> PathBuf {
-    config_dir().join("network.toml")
+    config_path()
 }
 
 pub(crate) fn proxy_config_path() -> PathBuf {
-    config_dir().join("proxy.toml")
+    config_path()
 }
 
 pub(crate) fn general_config_path() -> PathBuf {
-    config_dir().join("general.toml")
+    config_path()
 }
 
+#[allow(dead_code)]
 pub(crate) fn llm_config_path() -> PathBuf {
-    config_dir().join("llm.toml")
+    config_path()
 }
 
-pub(crate) fn translate_config_path() -> PathBuf {
-    config_dir().join("translate.toml")
+pub(crate) fn env_config_path() -> PathBuf {
+    config_path()
 }
 
 pub(crate) fn webstack_mirror_cache_path() -> PathBuf {

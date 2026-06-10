@@ -1,34 +1,34 @@
 # 网页导航配置规范
 
-配置文件路径：**`~/.lml-tool/nav.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\nav.toml`）。
+配置位于 **`~/.lml-tool/config.toml`** 的 **`[[nav.groups]]`** 段（原独立文件 `nav.toml` 已合并，见 [config.md](config.md)）。
 
 ## 功能说明
 
 - 按**分组（groups）**组织链接，桌面端「导航」页展示分组与链接，点击后在默认浏览器中打开对应 URL。
-- 若文件不存在或为空，应用会使用内置默认链接（如 Google、GitHub、维基等）；创建 `nav.toml` 后即使用自定义配置。
+- 若 `[[nav.groups]]` 段不存在或为空，应用会使用内置默认链接（如 Google、GitHub、维基等）；配置后即使用自定义内容。
 
 ## 配置结构
 
-使用 TOML 的**表数组**：先定义若干分组，每个分组下再定义多条链接。
+在 `config.toml` 中使用 **`[[nav.groups]]`** 表数组；设置页「网页导航」编辑器保存时写入该段（界面片段为 `[[groups]]`，合并后变为 `[[nav.groups]]`）。
 
 ### 分组与链接
 
 ```toml
-[[groups]]
+[[nav.groups]]
 name = "开发"
-[[groups.links]]
+[[nav.groups.links]]
 label = "GitHub"
 url = "https://github.com"
-[[groups.links]]
+[[nav.groups.links]]
 label = "Stack Overflow"
 url = "https://stackoverflow.com"
 
-[[groups]]
+[[nav.groups]]
 name = "文档"
-[[groups.links]]
+[[nav.groups.links]]
 label = "Python"
 url = "https://docs.python.org"
-[[groups.links]]
+[[nav.groups.links]]
 label = "Tauri"
 url = "https://v2.tauri.app"
 ```

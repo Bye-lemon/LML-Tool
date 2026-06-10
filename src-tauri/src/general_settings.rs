@@ -1,0 +1,213 @@
+//! `[general]` 段读写与 MCP 工具 ID 推导。
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::audit::{audit_command_err, audit_command_ok};
+use crate::mcp;
+use crate::paths::general_config_path;
+use crate::unified_config;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GeneralSettings {
+    pub close_behavior: String,
+    pub autostart_enabled: bool,
+    pub start_minimized: bool,
+    #[serde(default = "default_theme_mode")]
+    pub theme_mode: String,
+    #[serde(default = "default_ui_skin")]
+    pub ui_skin: String,
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_tool_ids: Option<Vec<String>>,
+    #[serde(default = "default_true", skip_serializing)]
+    pub mcp_tools_ec2: bool,
+    #[serde(default = "default_true", skip_serializing)]
+    pub mcp_tools_network: bool,
+    #[serde(default = "default_true", skip_serializing)]
+    pub mcp_tools_proxy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_auth_token: Option<String>,
+    #[serde(default = "default_webstack_mirror_url")]
+    pub webstack_mirror_url: String,
+    #[serde(default)]
+    pub webstack_sync_interval_minutes: u32,
+}
+
+fn default_mcp_port() -> u16 {
+    12806
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_theme_mode() -> String {
+    "system".to_string()
+}
+
+fn default_ui_skin() -> String {
+    "industrial".to_string()
+}
+
+fn default_webstack_mirror_url() -> String {
+    "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml"
+        .to_string()
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            close_behavior: "to_tray".to_string(),
+            autostart_enabled: false,
+            start_minimized: false,
+            theme_mode: default_theme_mode(),
+            ui_skin: default_ui_skin(),
+            mcp_enabled: false,
+            mcp_port: 12806,
+            mcp_tool_ids: None,
+            mcp_tools_ec2: true,
+            mcp_tools_network: true,
+            mcp_tools_proxy: true,
+            mcp_auth_token: None,
+            webstack_mirror_url: default_webstack_mirror_url(),
+            webstack_sync_interval_minutes: 0,
+        }
+    }
+}
+
+pub fn effective_mcp_tool_ids(settings: &GeneralSettings) -> Vec<String> {
+    if let Some(ref ids) = settings.mcp_tool_ids {
+        if ids.is_empty() {
+            return mcp::ALL_MCP_TOOL_IDS
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect();
+        }
+        return ids.clone();
+    }
+    let mut out = Vec::new();
+    if settings.mcp_tools_ec2 {
+        out.extend(mcp::ec2_tool_ids().iter().map(|s| (*s).to_string()));
+    }
+    if settings.mcp_tools_network {
+        out.extend(mcp::network_tool_ids().iter().map(|s| (*s).to_string()));
+    }
+    if settings.mcp_tools_proxy {
+        out.extend(mcp::proxy_tool_ids().iter().map(|s| (*s).to_string()));
+    }
+    if out.is_empty() {
+        out = mcp::ALL_MCP_TOOL_IDS
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+    }
+    out
+}
+
+#[derive(Debug, Deserialize)]
+struct GeneralConfigRoot {
+    general: Option<GeneralSettings>,
+}
+
+pub fn load_general_settings() -> GeneralSettings {
+    let path = general_config_path();
+    let s = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(_) => return GeneralSettings::default(),
+    };
+    if let Ok(root) = toml::from_str::<GeneralConfigRoot>(&s) {
+        if let Some(g) = root.general {
+            return g;
+        }
+    }
+    toml::from_str(&s).unwrap_or_else(|_| GeneralSettings::default())
+}
+
+pub fn save_general_settings(cfg: &GeneralSettings) -> Result<(), String> {
+    let path = general_config_path();
+    let inner = toml::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    let snippet = format!("[general]\n{inner}");
+    let res = unified_config::write_section("general.toml", &snippet);
+    match &res {
+        Ok(()) => audit_command_ok("save_general_settings", json!({ "path": path })),
+        Err(err) => audit_command_err("save_general_settings", json!({ "path": path }), err),
+    }
+    res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp;
+
+    #[test]
+    fn legacy_mcp_tools_ec2_false_excludes_ec2_from_effective_ids() {
+        let toml_str = r#"
+close_behavior = "to_tray"
+autostart_enabled = false
+start_minimized = false
+mcp_tools_ec2 = false
+mcp_tools_network = true
+mcp_tools_proxy = true
+"#;
+        let settings: GeneralSettings = toml::from_str(toml_str).unwrap();
+        let ids = effective_mcp_tool_ids(&settings);
+        for id in mcp::ec2_tool_ids() {
+            assert!(
+                !ids.iter().any(|x| x == *id),
+                "ec2 tool {id} should be excluded"
+            );
+        }
+        assert!(ids.iter().any(|id| id.starts_with("network_")));
+        assert!(ids.iter().any(|id| id.starts_with("proxy_")));
+    }
+
+    #[test]
+    fn serialize_omits_deprecated_mcp_tools_flags() {
+        let cfg = GeneralSettings {
+            mcp_tools_ec2: false,
+            mcp_tools_network: true,
+            mcp_tools_proxy: false,
+            ..Default::default()
+        };
+        let inner = toml::to_string_pretty(&cfg).unwrap();
+        assert!(!inner.contains("mcp_tools_ec2"));
+        assert!(!inner.contains("mcp_tools_network"));
+        assert!(!inner.contains("mcp_tools_proxy"));
+    }
+
+    #[test]
+    fn mcp_tool_ids_takes_precedence_over_legacy_flags() {
+        let settings = GeneralSettings {
+            mcp_tools_ec2: true,
+            mcp_tool_ids: Some(vec!["proxy_get_state".to_string()]),
+            ..Default::default()
+        };
+        assert_eq!(
+            effective_mcp_tool_ids(&settings),
+            vec!["proxy_get_state".to_string()]
+        );
+    }
+
+    #[test]
+    fn deserialize_general_section_with_legacy_flags() {
+        let root = r#"
+[general]
+close_behavior = "to_tray"
+autostart_enabled = false
+start_minimized = false
+mcp_tools_ec2 = false
+"#;
+        let parsed: GeneralConfigRoot = toml::from_str(root).unwrap();
+        let g = parsed.general.expect("general section");
+        assert!(!g.mcp_tools_ec2);
+        let ids = effective_mcp_tool_ids(&g);
+        for id in mcp::ec2_tool_ids() {
+            assert!(!ids.iter().any(|x| x == *id));
+        }
+    }
+}

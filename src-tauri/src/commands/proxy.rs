@@ -1,0 +1,62 @@
+use serde_json::json;
+
+use crate::audit::{audit_command_err, audit_command_ok};
+use crate::paths::proxy_config_path;
+use crate::proxy;
+
+#[tauri::command]
+pub fn load_proxy_config() -> Result<proxy::ProxyConfigDto, String> {
+    proxy::load_proxy_config(&proxy_config_path()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn apply_proxy_profile(profile_id: String) -> Result<String, String> {
+    let res = proxy::apply_proxy_profile(&proxy_config_path(), &profile_id);
+    match &res {
+        Ok(msg) => audit_command_ok(
+            "apply_proxy_profile",
+            json!({
+                "profile_id": profile_id,
+                "message": msg,
+            }),
+        ),
+        Err(err) => audit_command_err(
+            "apply_proxy_profile",
+            json!({ "profile_id": profile_id }),
+            err,
+        ),
+    }
+    res
+}
+
+#[tauri::command]
+pub fn disable_proxy() -> Result<String, String> {
+    let res = proxy::disable_proxy();
+    match &res {
+        Ok(msg) => audit_command_ok("disable_proxy", json!({ "message": msg })),
+        Err(err) => audit_command_err("disable_proxy", json!({}), err),
+    }
+    res
+}
+
+#[tauri::command]
+pub fn get_current_proxy_state() -> Result<proxy::CurrentProxyStateDto, String> {
+    proxy::get_current_proxy_state()
+}
+
+pub fn cli_list_proxy_profiles() -> Result<Vec<proxy::ProxyProfileDto>, String> {
+    let cfg = proxy::load_proxy_config(&proxy_config_path()).map_err(|e| e.to_string())?;
+    Ok(cfg.profiles)
+}
+
+pub fn cli_apply_proxy_profile(profile_id: String) -> Result<String, String> {
+    proxy::apply_proxy_profile(&proxy_config_path(), &profile_id)
+}
+
+pub fn cli_disable_proxy() -> Result<String, String> {
+    proxy::disable_proxy()
+}
+
+pub fn cli_proxy_state() -> Result<proxy::CurrentProxyStateDto, String> {
+    proxy::get_current_proxy_state()
+}

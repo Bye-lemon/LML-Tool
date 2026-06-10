@@ -89,7 +89,9 @@ fn parse_profile(profile_id: &str, data: &RawProfile) -> Option<NetworkProfileDt
     })
 }
 
-pub fn load_network_config(path: &Path) -> Result<NetworkConfigDto, Box<dyn std::error::Error + Send + Sync>> {
+pub fn load_network_config(
+    path: &Path,
+) -> Result<NetworkConfigDto, Box<dyn std::error::Error + Send + Sync>> {
     if !path.exists() {
         return Ok(NetworkConfigDto {
             default_interface: String::new(),
@@ -102,9 +104,7 @@ pub fn load_network_config(path: &Path) -> Result<NetworkConfigDto, Box<dyn std:
         default_interface: None,
         profiles: None,
     });
-    let default_interface = net
-        .default_interface
-        .unwrap_or_default();
+    let default_interface = net.default_interface.unwrap_or_default();
     let profiles = net
         .profiles
         .unwrap_or_default()
@@ -255,7 +255,10 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
     if profile.mode == "dhcp" {
         let out = Command::new("netsh")
             .args([
-                "interface", "ip", "set", "address",
+                "interface",
+                "ip",
+                "set",
+                "address",
                 &format!("name={}", iface),
                 "dhcp",
             ])
@@ -269,7 +272,10 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
         }
         let out2 = Command::new("netsh")
             .args([
-                "interface", "ip", "set", "dns",
+                "interface",
+                "ip",
+                "set",
+                "dns",
                 &format!("name={}", iface),
                 "dhcp",
             ])
@@ -286,7 +292,10 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
     // static
     let out = Command::new("netsh")
         .args([
-            "interface", "ip", "set", "address",
+            "interface",
+            "ip",
+            "set",
+            "address",
             &format!("name={}", iface),
             "static",
             &profile.ip,
@@ -304,7 +313,10 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
     if profile.dns_display == "自动" {
         let out2 = Command::new("netsh")
             .args([
-                "interface", "ip", "set", "dns",
+                "interface",
+                "ip",
+                "set",
+                "dns",
                 &format!("name={}", iface),
                 "dhcp",
             ])
@@ -318,11 +330,19 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
         }
     } else {
         // 固定 DNS：先设主 DNS，再设备 DNS（若有）
-        let dns_list: Vec<&str> = profile.dns_display.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let dns_list: Vec<&str> = profile
+            .dns_display
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
         if let Some(first) = dns_list.first() {
             let out2 = Command::new("netsh")
                 .args([
-                    "interface", "ip", "set", "dns",
+                    "interface",
+                    "ip",
+                    "set",
+                    "dns",
                     &format!("name={}", iface),
                     "static",
                     first,
@@ -339,7 +359,10 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
         for (i, dns) in dns_list.iter().enumerate().skip(1) {
             let out3 = Command::new("netsh")
                 .args([
-                    "interface", "ip", "add", "dns",
+                    "interface",
+                    "ip",
+                    "add",
+                    "dns",
                     &format!("name={}", iface),
                     dns,
                     &(i + 1).to_string(),
@@ -354,7 +377,10 @@ fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, Str
             }
         }
     }
-    Ok(format!("已应用「{}」：{} {}", profile.name, profile.ip, profile.dns_display))
+    Ok(format!(
+        "已应用「{}」：{} {}",
+        profile.name, profile.ip, profile.dns_display
+    ))
 }
 
 #[cfg(target_os = "linux")]
@@ -364,10 +390,13 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
     if profile.mode == "dhcp" {
         let out = Command::new("nmcli")
             .args([
-                "connection", "modify",
+                "connection",
+                "modify",
                 &conn,
-                "ipv4.method", "auto",
-                "ipv4.ignore-auto-dns", "no",
+                "ipv4.method",
+                "auto",
+                "ipv4.ignore-auto-dns",
+                "no",
             ])
             .output()
             .map_err(|e| e.to_string())?;
@@ -401,7 +430,12 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
         profile.gateway.clone(),
     ];
     if profile.dns_display != "自动" {
-        let dns_list: Vec<&str> = profile.dns_display.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let dns_list: Vec<&str> = profile
+            .dns_display
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
         if !dns_list.is_empty() {
             args.push("ipv4.dns".to_string());
             args.push(dns_list.join(","));
@@ -409,7 +443,10 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
             args.push("yes".to_string());
         }
     }
-    let out = Command::new("nmcli").args(&args).output().map_err(|e| e.to_string())?;
+    let out = Command::new("nmcli")
+        .args(&args)
+        .output()
+        .map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err(format!(
             "nmcli 设置静态 IP 失败: {}",
@@ -426,7 +463,10 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
             String::from_utf8_lossy(&out2.stderr)
         ));
     }
-    Ok(format!("已应用「{}」：{} {}", profile.name, profile.ip, profile.dns_display))
+    Ok(format!(
+        "已应用「{}」：{} {}",
+        profile.name, profile.ip, profile.dns_display
+    ))
 }
 
 #[cfg(target_os = "linux")]

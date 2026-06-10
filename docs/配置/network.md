@@ -1,6 +1,6 @@
 # 网络配置规范
 
-配置文件路径：**`~/.lml-tool/network.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\network.toml`）。
+配置位于 **`~/.lml-tool/config.toml`** 的 **`[network.*]`** 段（原独立文件 `network.toml` 已合并，见 [config.md](config.md)）。
 
 ## 功能说明
 

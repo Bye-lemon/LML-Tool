@@ -33,7 +33,7 @@
 └── README.md               # 根 README
 ```
 
-- **配置目录**：所有读写均在 `~/.lml-tool/`（`ec2.toml`、`network.toml`、`nav.toml`），见 [项目规范](项目规范.md) 与 [docs/配置/](配置/)。
+- **配置目录**：所有读写均在 `~/.lml-tool/config.toml`（各功能对应一个段），见 [项目规范](项目规范.md) 与 [docs/配置/config.md](配置/config.md)。
 
 ## Tauri 命令一览
 
@@ -51,11 +51,11 @@
 | `start_ec2_instance` | 开机 | EC2 页 |
 | `stop_ec2_instance` | 关机（含 force） | EC2 页 |
 | `open_url` | 在系统默认浏览器打开 URL | 导航页、链接 |
-| `init_config_dir` | 创建配置目录并可选写入空配置模板 | 设置页 |
-| `list_config_files` | 允许的配置文件名列表 | 设置页 |
+| `init_config_dir` | 创建配置目录并写入默认 `config.toml` | 设置页 |
+| `list_config_files` | 允许的配置虚拟文件名列表（含 `config.toml`） | 设置页 |
 | `list_config_samples` | 内置配置示例（id/name/for_file/content） | 设置页 |
-| `read_config_file` | 按文件名读 ~/.lml-tool/{name} | 设置页编辑 |
-| `write_config_file` | 按文件名写 ~/.lml-tool/{name} | 设置页保存 |
+| `read_config_file` | 读配置片段或完整 `config.toml` | 设置页编辑 |
+| `write_config_file` | 合并写入片段或覆盖完整 `config.toml` | 设置页保存 |
 | `sync_pdf_read_allowlist` | 将路径登记为当前唯一可读 PDF（须为真实 `.pdf`） | PDF 页在对话框/拖拽获得路径后、调用 `read_file_as_base64` 之前 |
 | `read_file_as_base64` | 读取已登记路径的 PDF 为 base64（有大小上限） | PDF 查看器 |
 | `pick_pdf_file` | 原生文件选择并登记允许路径 | PDF 页兜底选文件 |
@@ -69,7 +69,7 @@
 
 ## 如何扩展新功能（例如新增「某工具」）
 
-1. **配置**（若需要）：在 `docs/配置/` 下新增配置规范；若需新配置文件，在 `lib.rs` 的 `ALLOWED_CONFIG_FILES` 与 `allowed_config_path` 中加入新文件名。
+1. **配置**（若需要）：在 `docs/配置/` 下新增配置规范；若需新配置段，在 `unified_config.rs` 的 `SECTION_VIRTUAL_FILES`、`read_section` / `write_section` 与 `is_allowed_config_file` 中注册虚拟文件名（如 `foo.toml`）。
 2. **后端**：在 `lib.rs`（或新 mod）中实现 `#[tauri::command]`，并在 `invoke_handler![]` 中注册。
 3. **前端**：在 `src/app/meta.js` 的 `TOOLS` 中增加一项，在 `app.js` 的 `switchTool` 中增加分支并实现对应 `renderXxx(mainEl)`，在 `renderXxx` 内按需 `invoke("新命令名", args)`。
 

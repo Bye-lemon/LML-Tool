@@ -1,51 +1,25 @@
-//! MCP (Model Context Protocol) 服务：在指定端口提供 HTTP JSON-RPC，对外暴露 EC2、网卡、代理等工具。
+//! MCP (Model Context Protocol) 服务：在指定端口提供 HTTP JSON-RPC，对外暴露 EC2、网卡、代理、环境变量等工具。
 
-/// 全部 MCP 工具 ID（单一来源）；分类列表由下方函数切片，避免重复书写字符串
-pub const ALL_MCP_TOOL_IDS: &[&str] = &[
-    "ec2_list_tenants",
-    "ec2_list_instances",
-    "ec2_start_instance",
-    "ec2_stop_instance",
-    "ec2_reboot_instance",
-    "network_list_interfaces",
-    "network_list_profiles",
-    "network_apply_profile",
-    "proxy_list_profiles",
-    "proxy_apply",
-    "proxy_disable",
-    "proxy_get_state",
-];
+pub mod catalog;
 
-#[inline]
-pub fn ec2_tool_ids() -> &'static [&'static str] {
-    &ALL_MCP_TOOL_IDS[0..5]
-}
-
-#[inline]
-pub fn network_tool_ids() -> &'static [&'static str] {
-    &ALL_MCP_TOOL_IDS[5..8]
-}
-
-#[inline]
-pub fn proxy_tool_ids() -> &'static [&'static str] {
-    &ALL_MCP_TOOL_IDS[8..12]
-}
+pub use catalog::{ec2_tool_ids, network_tool_ids, proxy_tool_ids, ALL_MCP_TOOL_IDS};
 
 use crate::audit::mcp_audit_log;
+use crate::config;
 use crate::ec2::{
-    list_ec2_instances_impl, reboot_ec2_instance_impl, start_ec2_instance_impl, stop_ec2_instance_impl,
-    InstanceRow,
+    list_ec2_instances_impl, reboot_ec2_instance_impl, start_ec2_instance_impl,
+    stop_ec2_instance_impl, InstanceRow,
 };
 use crate::ec2_model::TenantDto;
-use crate::paths::{ec2_config_path, network_config_path, proxy_config_path};
-use crate::GeneralSettings;
-use crate::config;
 use crate::network;
+use crate::paths::{ec2_config_path, env_config_path, network_config_path, proxy_config_path};
+use crate::pkg_env;
 use crate::proxy;
+use crate::GeneralSettings;
+use httparse::{Request, Status};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
-use httparse::{Request, Status};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -70,74 +44,21 @@ struct JsonRpcRequest {
 
 /// 所有工具定义（名称 + 描述 + schema），按 ID 过滤后对外暴露
 fn all_tools_definitions() -> Vec<McpTool> {
-    vec![
-        McpTool {
-            name: "ec2_list_tenants".to_string(),
-            description: "列出 EC2 配置中的租户（tenant）列表，用于后续指定 tenant_id 查询实例".to_string(),
-            input_schema: json!({"type": "object", "properties": {}, "required": []}),
-        },
-        McpTool {
-            name: "ec2_list_instances".to_string(),
-            description: "列出指定租户下的 EC2 实例（状态、类型、IP 等）".to_string(),
-            input_schema: json!({"type": "object", "properties": {"tenant_id": {"type": "string", "description": "租户 ID"}}, "required": ["tenant_id"]}),
-        },
-        McpTool {
-            name: "ec2_start_instance".to_string(),
-            description: "启动指定 EC2 实例".to_string(),
-            input_schema: json!({"type": "object", "properties": {"tenant_id": {"type": "string"}, "instance_id": {"type": "string"}}, "required": ["tenant_id", "instance_id"]}),
-        },
-        McpTool {
-            name: "ec2_stop_instance".to_string(),
-            description: "停止指定 EC2 实例，可选强制关机".to_string(),
-            input_schema: json!({"type": "object", "properties": {"tenant_id": {"type": "string"}, "instance_id": {"type": "string"}, "force": {"type": "boolean", "default": false}}, "required": ["tenant_id", "instance_id"]}),
-        },
-        McpTool {
-            name: "ec2_reboot_instance".to_string(),
-            description: "重启指定 EC2 实例".to_string(),
-            input_schema: json!({"type": "object", "properties": {"tenant_id": {"type": "string"}, "instance_id": {"type": "string"}}, "required": ["tenant_id", "instance_id"]}),
-        },
-        McpTool {
-            name: "network_list_interfaces".to_string(),
-            description: "列出本机网卡接口名称列表".to_string(),
-            input_schema: json!({"type": "object", "properties": {}, "required": []}),
-        },
-        McpTool {
-            name: "network_list_profiles".to_string(),
-            description: "列出网络配置中的 profile 列表（来自 network.toml）".to_string(),
-            input_schema: json!({"type": "object", "properties": {}, "required": []}),
-        },
-        McpTool {
-            name: "network_apply_profile".to_string(),
-            description: "应用指定网络 profile 到指定网卡（需管理员权限时可能失败）".to_string(),
-            input_schema: json!({"type": "object", "properties": {"profile_id": {"type": "string"}, "interface": {"type": "string", "description": "网卡名称"}}, "required": ["profile_id", "interface"]}),
-        },
-        McpTool {
-            name: "proxy_list_profiles".to_string(),
-            description: "列出代理配置中的 profile 列表（来自 proxy.toml）".to_string(),
-            input_schema: json!({"type": "object", "properties": {}, "required": []}),
-        },
-        McpTool {
-            name: "proxy_apply".to_string(),
-            description: "应用指定代理 profile（仅 Windows 系统代理）".to_string(),
-            input_schema: json!({"type": "object", "properties": {"profile_id": {"type": "string"}}, "required": ["profile_id"]}),
-        },
-        McpTool {
-            name: "proxy_disable".to_string(),
-            description: "关闭系统代理".to_string(),
-            input_schema: json!({"type": "object", "properties": {}, "required": []}),
-        },
-        McpTool {
-            name: "proxy_get_state".to_string(),
-            description: "获取当前系统代理状态".to_string(),
-            input_schema: json!({"type": "object", "properties": {}, "required": []}),
-        },
-    ]
+    catalog::tool_specs()
+        .iter()
+        .map(|spec| McpTool {
+            name: spec.id.to_string(),
+            description: spec.description.to_string(),
+            input_schema: catalog::input_schema_for(spec.id),
+        })
+        .collect()
 }
 
 /// 构建当前设置下对外暴露的 MCP 工具列表（按 mcp_tool_ids 或旧版三开关过滤）
 fn build_tools_list(settings: &GeneralSettings) -> Vec<McpTool> {
-    let enabled: std::collections::HashSet<String> =
-        crate::effective_mcp_tool_ids(settings).into_iter().collect();
+    let enabled: std::collections::HashSet<String> = crate::effective_mcp_tool_ids(settings)
+        .into_iter()
+        .collect();
     all_tools_definitions()
         .into_iter()
         .filter(|t| enabled.contains(&t.name))
@@ -164,8 +85,9 @@ async fn handle_tools_call(
     args: &serde_json::Value,
     settings: &GeneralSettings,
 ) -> Result<String, String> {
-    let enabled: std::collections::HashSet<String> =
-        crate::effective_mcp_tool_ids(settings).into_iter().collect();
+    let enabled: std::collections::HashSet<String> = crate::effective_mcp_tool_ids(settings)
+        .into_iter()
+        .collect();
     if !enabled.contains(name) {
         return Err(format!("工具未暴露: {}", name));
     };
@@ -274,12 +196,30 @@ async fn handle_tools_call(
             let path = proxy_config_path();
             proxy::apply_proxy_profile(&path, &profile_id).map_err(|e| e.to_string())
         }
-        "proxy_disable" => {
-            proxy::disable_proxy().map_err(|e| e.to_string())
-        }
+        "proxy_disable" => proxy::disable_proxy().map_err(|e| e.to_string()),
         "proxy_get_state" => {
             let state = proxy::get_current_proxy_state().map_err(|e| e.to_string())?;
             Ok(serde_json::to_string_pretty(&state).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "env_list_profiles" => {
+            let cfg = pkg_env::load_env_config(&env_config_path()).map_err(|e| e.to_string())?;
+            Ok(serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "env_get_state" => {
+            let manager = get("manager");
+            let states = pkg_env::get_env_states(&env_config_path()).map_err(|e| e.to_string())?;
+            let filtered: Vec<_> = if let Some(m) = manager {
+                states.into_iter().filter(|s| s.manager == m).collect()
+            } else {
+                states
+            };
+            Ok(serde_json::to_string_pretty(&filtered).unwrap_or_else(|_| "[]".to_string()))
+        }
+        "env_apply_profile" => {
+            let manager = get("manager").ok_or("缺少 manager")?;
+            let profile_id = get("profile_id").ok_or("缺少 profile_id")?;
+            pkg_env::apply_env_profile(&env_config_path(), &manager, &profile_id)
+                .map_err(|e| e.to_string())
         }
         _ => Err(format!("未知工具: {}", name)),
     };
@@ -461,10 +401,7 @@ fn parse_content_length(headers: &[httparse::Header<'_>]) -> Option<usize> {
 }
 
 /// 单连接处理：解析 HTTP，校验鉴权（若配置了 token），取 body，按 JSON-RPC 处理，写回 HTTP 响应
-async fn serve_connection(
-    mut stream: tokio::net::TcpStream,
-    settings: Arc<GeneralSettings>,
-) {
+async fn serve_connection(mut stream: tokio::net::TcpStream, settings: Arc<GeneralSettings>) {
     let mut buf: Vec<u8> = Vec::with_capacity(8192);
     let mut tmp = [0u8; 4096];
 
@@ -523,7 +460,8 @@ async fn serve_connection(
             }
             Ok(Status::Partial) => continue,
             Err(_) => {
-                let resp = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let resp =
+                    "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                 let _ = stream.write_all(resp.as_bytes()).await;
                 return;
             }
@@ -538,7 +476,8 @@ async fn serve_connection(
 
     if let Some(len) = declared {
         if len > MAX_MCP_BODY_BYTES {
-            let resp = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let resp =
+                "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             let _ = stream.write_all(resp.as_bytes()).await;
             return;
         }
@@ -610,30 +549,4 @@ pub async fn run_server(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tool_id_tests {
-    use super::ALL_MCP_TOOL_IDS;
-
-    #[test]
-    fn category_slices_cover_all_tool_ids() {
-        let n_ec2 = super::ec2_tool_ids().len();
-        let n_net = super::network_tool_ids().len();
-        let n_proxy = super::proxy_tool_ids().len();
-        assert_eq!(n_ec2 + n_net + n_proxy, ALL_MCP_TOOL_IDS.len());
-        let mut i = 0;
-        for id in super::ec2_tool_ids() {
-            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
-            i += 1;
-        }
-        for id in super::network_tool_ids() {
-            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
-            i += 1;
-        }
-        for id in super::proxy_tool_ids() {
-            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
-            i += 1;
-        }
-    }
 }

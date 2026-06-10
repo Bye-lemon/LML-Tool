@@ -1,0 +1,73 @@
+# 用户级环境变量 profile：一级为类别，二级为 profile
+# CLI：lml-tool env apply --manager npm --profile npmmirror
+
+[env.npm]
+active = "npmmirror"
+
+[env.npm.profiles.official]
+name = "官方 npm"
+registry = ""
+
+[env.npm.profiles.npmmirror]
+name = "npmmirror"
+registry = "https://registry.npmmirror.com"
+
+[env.pip]
+active = "tuna"
+
+[env.pip.profiles.official]
+name = "官方 PyPI"
+index_url = ""
+
+[env.pip.profiles.tuna]
+name = "清华 TUNA"
+index_url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+trusted_host = "pypi.tuna.tsinghua.edu.cn"
+
+[env.pip.profiles.aliyun]
+name = "阿里云 PyPI"
+index_url = "https://mirrors.aliyun.com/pypi/simple/"
+trusted_host = "mirrors.aliyun.com"
+
+[env.uv]
+active = "tuna"
+
+[env.uv.profiles.official]
+name = "官方 PyPI"
+index_url = ""
+
+[env.uv.profiles.tuna]
+name = "清华 TUNA"
+index_url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+
+[env.rustup]
+active = "rsproxy"
+
+[env.rustup.profiles.official]
+name = "官方 static.rust-lang.org"
+dist_server = ""
+
+[env.rustup.profiles.rsproxy]
+name = "RsProxy 工具链"
+dist_server = "https://rsproxy.cn"
+update_root = "https://rsproxy.cn/rustup"
+
+[env.rustup.profiles.ustc]
+name = "中科大 Rust 静态资源"
+dist_server = "https://mirrors.ustc.edu.cn/rust-static"
+update_root = "https://mirrors.ustc.edu.cn/rust-static/rustup"
+
+[env.openai]
+active = "official"
+
+[env.openai.profiles.official]
+name = "OpenAI 官方"
+base_url = "https://api.openai.com/v1"
+api_key = ""
+org_id = ""
+
+[env.openai.profiles.custom]
+name = "自定义兼容网关"
+base_url = "https://your-gateway.example.com/v1"
+api_key = ""
+org_id = ""

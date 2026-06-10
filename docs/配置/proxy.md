@@ -1,6 +1,6 @@
 # 本地代理配置规范
 
-配置文件路径：**`~/.lml-tool/proxy.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\proxy.toml`）。
+配置位于 **`~/.lml-tool/config.toml`** 的 **`[proxy.*]`** 段（原独立文件 `proxy.toml` 已合并，见 [config.md](config.md)）。
 
 ## 功能说明
 

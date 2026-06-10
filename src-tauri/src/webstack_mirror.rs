@@ -6,8 +6,8 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 use crate::paths::{
-    migrate_legacy_webstack_logos_dir, migrate_legacy_webstack_mirror_cache_json, webstack_logos_cache_dir,
-    webstack_mirror_cache_path,
+    migrate_legacy_webstack_logos_dir, migrate_legacy_webstack_mirror_cache_json,
+    webstack_logos_cache_dir, webstack_mirror_cache_path,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,7 +78,10 @@ fn link_to_dto(l: YamlLink) -> WebstackMirrorItemDto {
         .description
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let logo = l.logo.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let logo = l
+        .logo
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     WebstackMirrorItemDto {
         title: l.title.trim().to_string(),
         url: l.url.trim().to_string(),
@@ -95,7 +98,11 @@ fn yaml_rows_to_sections(rows: Vec<YamlTaxonomy>) -> Vec<WebstackMirrorSectionDt
             continue;
         }
         if let Some(links) = row.links {
-            let items: Vec<WebstackMirrorItemDto> = links.into_iter().map(link_to_dto).filter(|i| !i.url.is_empty()).collect();
+            let items: Vec<WebstackMirrorItemDto> = links
+                .into_iter()
+                .map(link_to_dto)
+                .filter(|i| !i.url.is_empty())
+                .collect();
             if !items.is_empty() {
                 out.push(WebstackMirrorSectionDto {
                     heading: heading.clone(),
@@ -136,7 +143,8 @@ fn parse_webstack_yaml(text: &str) -> Result<Vec<WebstackMirrorSectionDto>, Stri
     } else {
         trimmed
     };
-    let rows: Vec<YamlTaxonomy> = serde_yaml::from_str(to_parse).map_err(|e| format!("YAML 解析失败: {}", e))?;
+    let rows: Vec<YamlTaxonomy> =
+        serde_yaml::from_str(to_parse).map_err(|e| format!("YAML 解析失败: {}", e))?;
     Ok(yaml_rows_to_sections(rows))
 }
 
@@ -184,7 +192,9 @@ pub fn load_webstack_mirror_cache() -> Result<WebstackMirrorPayloadDto, String> 
 }
 
 /// 从网络拉取并更新缓存；失败时保留原缓存内容并写入 last_sync_error。
-pub async fn sync_webstack_mirror_from_url(source_url: &str) -> Result<WebstackMirrorPayloadDto, String> {
+pub async fn sync_webstack_mirror_from_url(
+    source_url: &str,
+) -> Result<WebstackMirrorPayloadDto, String> {
     let url = source_url.trim();
     if url.is_empty() {
         return Err("镜像 URL 为空，请在通用设置中填写。".to_string());
@@ -200,7 +210,11 @@ pub async fn sync_webstack_mirror_from_url(source_url: &str) -> Result<WebstackM
     let text = match fetch_result {
         Ok(resp) => {
             if !resp.status().is_success() {
-                Err(format!("HTTP {} {}", resp.status().as_u16(), resp.status().canonical_reason().unwrap_or("")))
+                Err(format!(
+                    "HTTP {} {}",
+                    resp.status().as_u16(),
+                    resp.status().canonical_reason().unwrap_or("")
+                ))
             } else {
                 resp.text().await.map_err(|e| e.to_string())
             }
@@ -228,7 +242,11 @@ pub async fn sync_webstack_mirror_from_url(source_url: &str) -> Result<WebstackM
     }
 }
 
-fn merge_error_keep_cache(url: &str, now_ms: i64, err: String) -> Result<WebstackMirrorPayloadDto, String> {
+fn merge_error_keep_cache(
+    url: &str,
+    now_ms: i64,
+    err: String,
+) -> Result<WebstackMirrorPayloadDto, String> {
     let prev = read_cache_disk()?;
     let cache = if let Some(mut c) = prev {
         c.source_url = url.to_string();
@@ -294,7 +312,12 @@ fn ext_from_content_type(ct: &str) -> Option<&'static str> {
 }
 
 fn ext_from_url_path(path: &str) -> Option<&'static str> {
-    let seg = path.split('?').next()?.split('/').next_back()?.to_lowercase();
+    let seg = path
+        .split('?')
+        .next()?
+        .split('/')
+        .next_back()?
+        .to_lowercase();
     if seg.ends_with(".svg") {
         Some(".svg")
     } else if seg.ends_with(".png") {
@@ -333,9 +356,7 @@ fn ext_from_bytes(bytes: &[u8]) -> Option<&'static str> {
             .trim_start_matches('\u{feff}')
             .trim_start()
             .to_lowercase();
-        if head.starts_with("<svg")
-            || head.starts_with("<?xml") && head.contains("<svg")
-        {
+        if head.starts_with("<svg") || head.starts_with("<?xml") && head.contains("<svg") {
             return Some(".svg");
         }
     }
@@ -399,7 +420,11 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    let resp = client.get(trimmed).send().await.map_err(|e| e.to_string())?;
+    let resp = client
+        .get(trimmed)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("Logo 下载失败 HTTP {}", resp.status().as_u16()));
     }

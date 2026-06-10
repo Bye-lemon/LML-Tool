@@ -17,7 +17,7 @@ export default defineConfig({
   build: {
     outDir: "dist",
     target: "esnext",
-    minify: false,
+    minify: true,
     sourcemap: true,
   },
 });
