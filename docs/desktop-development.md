@@ -6,12 +6,18 @@
 
 ```
 .
-├── src/                    # 前端（Vite）
-│   ├── main.js             # 入口，挂载到 #app
-│   ├── app.js              # 主布局：侧栏 + 主区，EC2/网络/导航/设置 的渲染与事件
-│   ├── app/meta.js         # 主题、TOOLS、图标与配置变更事件名等元数据
-│   ├── style.css           # 全局样式
-│   └── index.html
+├── src/                    # 前端（Vite + React + Tailwind + shadcn/ui）
+│   ├── main.tsx            # React 入口
+│   ├── App.tsx             # 应用壳：侧栏、工具切换、全局 Dialog
+│   ├── index.css           # Tailwind + shadcn 主题变量
+│   ├── legacy-compat.css   # 设置页 / config-editor 表单布局兼容样式
+│   ├── lib/tools.ts        # 主题、TOOLS、皮肤与跨页事件常量
+│   ├── components/ui/      # shadcn/ui 组件
+│   ├── components/layout/  # AppSidebar、ConfirmProvider、ToolPageHead
+│   ├── pages/              # 各工具页 React 组件（lazy 加载）
+│   ├── app/                # tray、page-agent、webstack（保留 JS 模块）
+│   └── config-editor/      # TOML Raw/表单编辑器（Settings 复用）
+├── index.html
 ├── src-tauri/              # Tauri 后端（Rust）
 │   ├── src/
 │   │   ├── lib.rs          # 主库：Tauri 命令注册、导航/网络/设置/MCP 等
@@ -64,14 +70,15 @@
 
 ## 前端与后端分工
 
-- **前端**（`src/app.js` 等）：侧栏切换、页面渲染、表单与按钮事件、调用 `invoke(...)` 获取数据或执行操作。
-- **后端**（Rust）：读写在 `~/.lml-tool/` 的 TOML、调用 AWS EC2 API、执行 netsh/nmcli、通过 `tauri_plugin_opener` 打开 URL。**不**调用任何 Python 或外部 CLI。
+- **前端**（`src/App.tsx`、`src/pages/*`）：React 组件、shadcn/ui 交互、调用 `invoke(...)`。
+- **后端**（Rust）：读写在 `~/.lml-tool/` 的 TOML、调用 AWS EC2 API、执行 netsh/nmcli、通过 `tauri_plugin_opener` 打开 URL。
 
 ## 如何扩展新功能（例如新增「某工具」）
 
-1. **配置**（若需要）：在 `docs/配置/` 下新增配置规范；若需新配置段，在 `unified_config.rs` 的 `SECTION_VIRTUAL_FILES`、`read_section` / `write_section` 与 `is_allowed_config_file` 中注册虚拟文件名（如 `foo.toml`）。
-2. **后端**：在 `lib.rs`（或新 mod）中实现 `#[tauri::command]`，并在 `invoke_handler![]` 中注册。
-3. **前端**：在 `src/app/meta.js` 的 `TOOLS` 中增加一项，在 `app.js` 的 `switchTool` 中增加分支并实现对应 `renderXxx(mainEl)`，在 `renderXxx` 内按需 `invoke("新命令名", args)`。
+1. **配置**（若需要）：在 `docs/配置/` 下新增配置规范；若需新配置段，在 Rust 侧注册虚拟文件名。
+2. **Rust**：在 `src-tauri/src/lib.rs` 实现并注册 `#[tauri::command]`。
+3. **前端**：在 `src/lib/tools.ts` 的 `TOOLS` 增加条目；在 `src/pages/` 新建 `XxxPage.tsx`；在 `src/App.tsx` 的 `renderPage` 与 lazy import 中注册。
+4. **样式**：优先使用 Tailwind + shadcn 组件；若 config-editor 表单需 legacy 类名，在 `legacy-compat.css` 补充。
 
 ## 开发与构建
 

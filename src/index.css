@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@import "./skins/neon-shrine.css";
+@import "./skins/dracula.css";
+@import "./legacy-compat.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: "Outfit", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans SC", ui-monospace, monospace;
+}
+
+:root {
+  --background: 40 20% 96%;
+  --foreground: 24 10% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 24 10% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 24 10% 10%;
+  --primary: 174 84% 29%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 40 10% 92%;
+  --secondary-foreground: 24 10% 10%;
+  --muted: 40 10% 92%;
+  --muted-foreground: 25 5% 45%;
+  --accent: 174 84% 29%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 72% 41%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 30 6% 90%;
+  --input: 30 6% 90%;
+  --ring: 174 84% 29%;
+  --radius: 0.625rem;
+  --shell-sidebar-w: 76px;
+  --shell-sidebar-expanded-w: 220px;
+  --shell-sidebar-current-w: var(--shell-sidebar-w);
+}
+
+.dark {
+  --background: 240 5% 6%;
+  --foreground: 40 10% 96%;
+  --card: 240 4% 10%;
+  --card-foreground: 40 10% 96%;
+  --popover: 240 4% 10%;
+  --popover-foreground: 40 10% 96%;
+  --primary: 174 76% 50%;
+  --primary-foreground: 240 5% 6%;
+  --secondary: 240 4% 16%;
+  --secondary-foreground: 40 10% 96%;
+  --muted: 240 4% 16%;
+  --muted-foreground: 30 5% 65%;
+  --accent: 174 76% 50%;
+  --accent-foreground: 240 5% 6%;
+  --destructive: 0 62% 70%;
+  --destructive-foreground: 240 5% 6%;
+  --border: 240 4% 18%;
+  --input: 240 4% 18%;
+  --ring: 174 76% 50%;
+}
+
+* {
+  border-color: hsl(var(--border));
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+#app {
+  min-height: 100dvh;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+.status-running { color: hsl(142 76% 36%); }
+.status-stopped { color: hsl(var(--muted-foreground)); }
+.status-stopping, .status-pending { color: hsl(38 92% 50%); }
