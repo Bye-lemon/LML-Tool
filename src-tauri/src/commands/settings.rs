@@ -105,7 +105,9 @@ fn integration_remove_from_path(
     format: IntegrationFormat,
 ) -> Result<(), String> {
     match format {
-        IntegrationFormat::Json | IntegrationFormat::JsonClaudeCode => integration_remove_json(path),
+        IntegrationFormat::Json | IntegrationFormat::JsonClaudeCode => {
+            integration_remove_json(path)
+        }
         IntegrationFormat::Yaml => integration_remove_yaml(path),
         IntegrationFormat::Toml => integration_remove_toml(path),
     }
@@ -148,7 +150,10 @@ fn integration_apply_json(
     let servers = servers.as_object_mut().ok_or("mcpServers 不是对象")?;
     let mut entry = serde_json::Map::new();
     if claude_code_http {
-        entry.insert("type".to_string(), serde_json::Value::String("http".to_string()));
+        entry.insert(
+            "type".to_string(),
+            serde_json::Value::String("http".to_string()),
+        );
     }
     entry.insert("url".to_string(), serde_json::Value::String(url));
     if let Some(t) = auth_token.filter(|t| !t.is_empty()) {
@@ -210,9 +215,7 @@ fn integration_apply_yaml(
     } else {
         serde_yaml::Value::Mapping(serde_yaml::Mapping::new())
     };
-    let obj = root
-        .as_mapping_mut()
-        .ok_or("Hermes 配置不是 YAML 对象")?;
+    let obj = root.as_mapping_mut().ok_or("Hermes 配置不是 YAML 对象")?;
     let servers = obj
         .entry(serde_yaml::Value::String("mcp_servers".to_string()))
         .or_insert_with(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
@@ -250,9 +253,7 @@ fn integration_remove_yaml(path: &std::path::Path) -> Result<(), String> {
     }
     let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut root: serde_yaml::Value = serde_yaml::from_str(&s).map_err(|e| e.to_string())?;
-    let obj = root
-        .as_mapping_mut()
-        .ok_or("Hermes 配置不是 YAML 对象")?;
+    let obj = root.as_mapping_mut().ok_or("Hermes 配置不是 YAML 对象")?;
     if let Some(servers) = obj
         .get_mut(serde_yaml::Value::String("mcp_servers".to_string()))
         .and_then(|v| v.as_mapping_mut())
@@ -306,15 +307,9 @@ fn integration_apply_toml(
             "Authorization".to_string(),
             toml::Value::String(format!("Bearer {}", t)),
         );
-        entry.insert(
-            "http_headers".to_string(),
-            toml::Value::Table(headers),
-        );
+        entry.insert("http_headers".to_string(), toml::Value::Table(headers));
     }
-    servers.insert(
-        LML_MCP_SERVER_KEY.to_string(),
-        toml::Value::Table(entry),
-    );
+    servers.insert(LML_MCP_SERVER_KEY.to_string(), toml::Value::Table(entry));
     let body = toml::to_string_pretty(&root).map_err(|e| e.to_string())?;
     std::fs::write(path, body).map_err(|e| e.to_string())?;
     Ok(())
