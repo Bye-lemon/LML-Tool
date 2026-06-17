@@ -1,0 +1,43 @@
+import { cn } from "@/lib/utils";
+
+const sizeMap = {
+  xs: { box: "h-3 w-3", border: "border-[1.5px]", inner: "border-[1.5px]" },
+  sm: { box: "h-4 w-4", border: "border-2", inner: "border-[1.5px]" },
+  md: { box: "h-5 w-5", border: "border-2", inner: "border-2" },
+  lg: { box: "h-7 w-7", border: "border-[2.5px]", inner: "border-2" },
+} as const;
+
+interface SpinnerProps {
+  size?: keyof typeof sizeMap;
+  label?: string;
+  className?: string;
+  labelClassName?: string;
+}
+
+export function Spinner({ size = "md", label, className, labelClassName }: SpinnerProps) {
+  const s = sizeMap[size];
+
+  return (
+    <span className={cn("inline-flex items-center gap-2.5", className)} role="status" aria-live="polite">
+      <span className={cn("relative inline-flex shrink-0", s.box)}>
+        <span
+          className={cn(
+            "absolute inset-0 animate-spin rounded-full border-primary/15 border-t-primary",
+            s.border
+          )}
+        />
+        <span
+          className={cn(
+            "absolute inset-[18%] animate-spin rounded-full border-transparent border-b-primary/35 [animation-direction:reverse] [animation-duration:1.35s]",
+            s.inner
+          )}
+        />
+      </span>
+      {label ? (
+        <span className={cn("text-sm text-muted-foreground animate-pulse-soft", labelClassName)}>{label}</span>
+      ) : (
+        <span className="sr-only">加载中</span>
+      )}
+    </span>
+  );
+}

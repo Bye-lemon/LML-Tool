@@ -85,6 +85,25 @@ Tauri 会检测到本地已存在 `WixTools314`，不再从 GitHub 下载。
 
 ---
 
+## MSI：可选 CLI PATH（WiX 自定义页）
+
+MSI 安装包在「选择安装目录」之后会显示 **命令行 PATH** 页面，用户可勾选「将安装目录添加到 PATH」。相关文件：
+
+| 文件 | 作用 |
+|------|------|
+| `src-tauri/windows/wix/main.wxs` | 基于 Tauri 模板的自定义安装 UI 流程 |
+| `src-tauri/windows/wix-cli-fragment.wxs` | CLI shim 与条件 PATH 组件 |
+| `src-tauri/windows/wix-cli-ui.wxs` | 可选 PATH 对话框与 `ADDCLIINSTALLDIRTOPATH` 属性 |
+| `src-tauri/windows/wix/locales/zh-CN.wxl` | 中文安装向导文案 |
+
+静默安装示例：
+
+```powershell
+msiexec /i "英平的工具箱_2.3.0_x64_zh-CN.msi" ADDCLIINSTALLDIRTOPATH=1
+```
+
+---
+
 ## 可选：使用 GitHub 镜像（不手动放 WiX 时）
 
 若希望仍由 Tauri 自动下载、只是换镜像源，可在打包前设置环境变量（二选一或组合使用）：

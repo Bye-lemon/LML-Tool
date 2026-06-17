@@ -1,26 +1,41 @@
-import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  MoreHorizontal,
+  Power,
+  PowerOff,
+  RefreshCw,
+  RotateCw,
+  ServerCrash,
+  Info,
+} from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { PageShell } from "@/components/layout/PageShell";
+import { LoadingOverlay } from "@/components/layout/motion";
+import { TablePageSkeleton, TableRowsSkeleton } from "@/components/layout/PageSkeletons";
+import { Spinner } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { Ec2InstanceTable } from "@/components/ec2/Ec2InstanceTable";
+import { StatusBadge } from "@/components/layout/StatusBadge";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  useEc2RebootMutation,
+  useEc2StartMutation,
+  useEc2StopMutation,
+} from "@/hooks/useMutations";
+import { useEc2Instances, useEc2Tenants } from "@/hooks/useQueries";
+import { getEc2InstanceDetail } from "@/lib/tauri-commands";
+import { notifyOperationError } from "@/lib/feedback";
 import type { Ec2Detail } from "@/types/modals";
-import { cn } from "@/lib/utils";
-
-interface Ec2Tenant {
-  tenant_id: string;
-  aws: { alias: string };
-}
-
-interface Ec2InstanceRow {
-  id: string;
-  alias: string;
-  type: string;
-  state: string;
-  ip: string;
-}
 
 function safeState(s: string | null | undefined): string {
   const v = String(s ?? "").toLowerCase();
@@ -29,65 +44,26 @@ function safeState(s: string | null | undefined): string {
 }
 
 export default function Ec2Page() {
-  const { showConfirm, showAlert, showEc2Detail } = useModals();
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [configError, setConfigError] = useState<string | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
-  const [tenants, setTenants] = useState<Ec2Tenant[]>([]);
+  const { showConfirm, showEc2Detail } = useModals();
+  const startMutation = useEc2StartMutation();
+  const stopMutation = useEc2StopMutation();
+  const rebootMutation = useEc2RebootMutation();
+  const { data: tenants, isLoading: tenantsLoading, error: tenantsError } = useEc2Tenants();
   const [selectedTenantId, setSelectedTenantId] = useState("");
-  const [instances, setInstances] = useState<Ec2InstanceRow[]>([]);
-  const [tableLoading, setTableLoading] = useState(false);
+  const {
+    data: instances = [],
+    isLoading: instancesLoading,
+    isFetching: instancesFetching,
+    error: instancesError,
+    refetch: refetchInstances,
+  } = useEc2Instances(selectedTenantId);
   const [actionKey, setActionKey] = useState<string | null>(null);
 
-  const loadInstances = useCallback(async (tenantId: string) => {
-    setTableLoading(true);
-    try {
-      const rows = await invoke<Ec2InstanceRow[]>("list_ec2_instances", { tenantId });
-      setInstances(rows);
-      setListError(null);
-      return rows;
-    } catch (e) {
-      setInstances([]);
-      setListError(String(e));
-      return [];
-    } finally {
-      setTableLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setInitialLoading(true);
-      setConfigError(null);
-      try {
-        const loaded = await invoke<Ec2Tenant[]>("load_ec2_config");
-        if (cancelled) return;
-        setTenants(loaded);
-        if (loaded.length > 0) {
-          const tid = loaded[0].tenant_id;
-          setSelectedTenantId(tid);
-          await loadInstances(tid);
-        }
-      } catch (e) {
-        if (!cancelled) setConfigError(String(e));
-      } finally {
-        if (!cancelled) setInitialLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [loadInstances]);
-
-  const refreshTable = () => {
-    if (selectedTenantId) void loadInstances(selectedTenantId);
-  };
-
-  const onTenantChange = (tid: string) => {
-    setSelectedTenantId(tid);
-    void loadInstances(tid);
-  };
+    if (tenants?.length && !selectedTenantId) {
+      setSelectedTenantId(tenants[0].tenant_id);
+    }
+  }, [tenants, selectedTenantId]);
 
   const withAction = async (key: string, fn: () => Promise<void>) => {
     setActionKey(key);
@@ -101,20 +77,19 @@ export default function Ec2Page() {
   const handleDetail = (tenantId: string, instanceId: string) =>
     withAction(`${instanceId}:detail`, async () => {
       try {
-        const detail = await invoke<Ec2Detail>("get_ec2_instance_detail", { tenantId, instanceId });
-        await showEc2Detail(detail);
+        const detail = await getEc2InstanceDetail(tenantId, instanceId);
+        await showEc2Detail(detail as Ec2Detail);
       } catch (err) {
-        await showAlert("获取详情失败", String(err));
+        notifyOperationError("获取详情失败", err);
       }
     });
 
   const handleStart = (tenantId: string, instanceId: string) =>
     withAction(`${instanceId}:start`, async () => {
       try {
-        await invoke("start_ec2_instance", { tenantId, instanceId });
-        await loadInstances(tenantId);
+        await startMutation.mutateAsync({ tenantId, instanceId });
       } catch (err) {
-        await showAlert("开机失败", String(err));
+        notifyOperationError("开机失败", err);
       }
     });
 
@@ -124,10 +99,9 @@ export default function Ec2Page() {
     if (!ok) return;
     await withAction(`${instanceId}:${force ? "force" : "stop"}`, async () => {
       try {
-        await invoke("stop_ec2_instance", { tenantId, instanceId, force });
-        await loadInstances(tenantId);
+        await stopMutation.mutateAsync({ tenantId, instanceId, force });
       } catch (err) {
-        await showAlert("操作失败", String(err));
+        notifyOperationError("操作失败", err);
       }
     });
   };
@@ -137,41 +111,54 @@ export default function Ec2Page() {
     if (!ok) return;
     await withAction(`${instanceId}:reboot`, async () => {
       try {
-        await invoke("reboot_ec2_instance", { tenantId, instanceId });
-        await loadInstances(tenantId);
+        await rebootMutation.mutateAsync({ tenantId, instanceId });
       } catch (err) {
-        await showAlert("重启失败", String(err));
+        notifyOperationError("重启失败", err);
       }
     });
   };
 
-  if (initialLoading) {
+  const configError = tenantsError ? String(tenantsError) : null;
+  const listError = instancesError ? String(instancesError) : null;
+  const tableLoading = instancesLoading || instancesFetching;
+
+  if (tenantsLoading) {
     return (
-      <div className="mx-auto flex max-w-6xl items-center gap-2 p-6 text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        加载中…
-      </div>
+      <PageShell noEnter>
+        <TablePageSkeleton />
+      </PageShell>
     );
   }
 
   if (configError) {
     return (
-      <div className="mx-auto max-w-6xl p-6">
+      <PageShell>
         <ToolPageHead kicker="EC2" title="EC2 机器" lead="管理 config.toml 中 [tenants] 段的 AWS 租户与实例。" />
-        <p className="text-sm text-destructive">{configError}</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          请确保已在 ~/.lml-tool/config.toml 中配置 EC2（[tenants] 段，参见项目配置规范）
-        </p>
-      </div>
+        <EmptyState
+          icon={ServerCrash}
+          variant="error"
+          title="配置加载失败"
+          description={
+            <>
+              {configError}
+              <br />
+              请确保已在 <code>~/.lml-tool/config.toml</code> 中配置 EC2（[tenants] 段）
+            </>
+          }
+        />
+      </PageShell>
     );
   }
 
-  if (tenants.length === 0) {
+  if (!tenants?.length) {
     return (
-      <div className="mx-auto max-w-6xl p-6">
+      <PageShell>
         <ToolPageHead kicker="EC2" title="EC2 机器" lead="管理 config.toml 中 [tenants] 段的 AWS 租户与实例。" />
-        <p className="text-sm text-muted-foreground">未找到租户配置，请在 ~/.lml-tool/config.toml 的 [tenants] 段中配置</p>
-      </div>
+        <EmptyState
+          title="未找到租户配置"
+          description="请在 ~/.lml-tool/config.toml 的 [tenants] 段中配置 AWS 租户。"
+        />
+      </PageShell>
     );
   }
 
@@ -180,16 +167,18 @@ export default function Ec2Page() {
     label: t.aws?.alias || t.tenant_id,
   }));
 
+  const busy = (id: string, suffix: string) => actionKey === `${id}:${suffix}`;
+
   return (
-    <div className="mx-auto max-w-6xl p-6">
+    <PageShell>
       <ToolPageHead
         kicker="EC2"
         title="EC2 机器"
         lead="切换租户查看实例列表，支持启停、重启与详情查看。"
         actions={
           <>
-            <Select value={selectedTenantId} onValueChange={onTenantChange}>
-              <SelectTrigger className="w-[200px]" aria-label="选择租户">
+            <Select value={selectedTenantId} onValueChange={setSelectedTenantId}>
+              <SelectTrigger className="w-[220px]" aria-label="选择租户">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -200,125 +189,110 @@ export default function Ec2Page() {
                 ))}
               </SelectContent>
             </Select>
-            <Button type="button" variant="outline" onClick={refreshTable} disabled={tableLoading}>
+            <Button type="button" variant="outline" onClick={() => void refetchInstances()} disabled={tableLoading}>
               {tableLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Spinner size="sm" />
                   刷新中…
                 </>
               ) : (
-                "刷新"
+                <>
+                  <RefreshCw className="h-4 w-4" />
+                  刷新
+                </>
               )}
             </Button>
           </>
         }
       />
 
-      {listError && <p className="mb-4 text-sm text-destructive">{listError}</p>}
+      {listError && (
+        <EmptyState variant="error" title="实例列表加载失败" description={listError} className="mb-4 py-8" />
+      )}
 
-      {tableLoading ? (
-        <div className="flex items-center gap-2 py-8 text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          加载中…
-        </div>
-      ) : instances.length === 0 ? (
-        <p className="text-sm text-muted-foreground">该租户下暂无实例或无法拉取</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>别名</TableHead>
-              <TableHead>实例 ID</TableHead>
-              <TableHead>类型</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>IP</TableHead>
-              <TableHead>操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {instances.map((row) => {
-              const state = safeState(row.state);
-              const busy = (suffix: string) => actionKey === `${row.id}:${suffix}`;
-              return (
-                <TableRow key={row.id}>
-                  <TableCell className="max-w-[160px] truncate" title={row.alias}>
-                    {row.alias}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{row.id}</TableCell>
-                  <TableCell>{row.type}</TableCell>
-                  <TableCell>
-                    <span className={cn(`status-${state}`)}>{state}</span>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{row.ip}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
+      {tableLoading && instances.length === 0 ? (
+        <TableRowsSkeleton rows={4} />
+      ) : instances.length === 0 && !listError ? (
+        <EmptyState title="该租户下暂无实例" description="无法拉取实例或当前租户未配置任何机器。" />
+      ) : instances.length > 0 ? (
+        <Card className="relative overflow-hidden">
+          <LoadingOverlay show={instancesFetching && instances.length > 0} label="刷新列表…" />
+          <CardContent className="p-0">
+            <Ec2InstanceTable
+              instances={instances}
+              renderStatus={(row) => <StatusBadge state={safeState(row.state)} />}
+              renderActions={(row) => {
+                const isRunning = row.state === "running";
+                const isStopped = row.state === "stopped";
+                const isStopping = row.state === "stopping";
+                return (
+                  <div className="flex justify-end gap-1">
+                    {isStopped && (
                       <Button
                         type="button"
-                        variant="outline"
                         size="sm"
                         disabled={!!actionKey}
-                        onClick={() => handleDetail(selectedTenantId, row.id)}
+                        onClick={() => handleStart(selectedTenantId, row.id)}
                       >
-                        {busy("detail") ? "加载中…" : "详情"}
+                        {busy(row.id, "start") ? <Spinner size="xs" /> : <Power className="h-3.5 w-3.5" />}
+                        开机
                       </Button>
-                      {row.state === "stopped" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={!!actionKey}
-                          onClick={() => handleStart(selectedTenantId, row.id)}
-                        >
-                          {busy("start") ? "请求中…" : "开机"}
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="outline" size="sm" disabled={!!actionKey} aria-label="更多操作">
+                          {actionKey?.startsWith(`${row.id}:`) ? (
+                            <Spinner size="xs" />
+                          ) : (
+                            <MoreHorizontal className="h-4 w-4" />
+                          )}
                         </Button>
-                      )}
-                      {row.state === "running" && (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={!!actionKey}
-                            onClick={() => handleStop(selectedTenantId, row.id, row.alias, false)}
-                          >
-                            {busy("stop") ? "请求中…" : "关机"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            disabled={!!actionKey}
-                            onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
-                          >
-                            {busy("force") ? "请求中…" : "强制关机"}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={!!actionKey}
-                            onClick={() => handleReboot(selectedTenantId, row.id, row.alias)}
-                          >
-                            {busy("reboot") ? "请求中…" : "重启"}
-                          </Button>
-                        </>
-                      )}
-                      {row.state === "stopping" && (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          disabled={!!actionKey}
-                          onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
-                        >
-                          {busy("force") ? "请求中…" : "强制关机"}
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
-    </div>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleDetail(selectedTenantId, row.id)}>
+                          <Info className="h-4 w-4" />
+                          查看详情
+                        </DropdownMenuItem>
+                        {isRunning && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => handleStop(selectedTenantId, row.id, row.alias, false)}>
+                              <PowerOff className="h-4 w-4" />
+                              关机
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleReboot(selectedTenantId, row.id, row.alias)}>
+                              <RotateCw className="h-4 w-4" />
+                              重启
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
+                            >
+                              强制关机
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                        {isStopping && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
+                            >
+                              强制关机
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                );
+              }}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+    </PageShell>
   );
 }

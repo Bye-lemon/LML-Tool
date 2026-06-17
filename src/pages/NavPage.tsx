@@ -1,48 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { Bookmark, ExternalLink, Globe2 } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { PageShell } from "@/components/layout/PageShell";
+import { TabsPageSkeleton, NavMirrorSkeleton } from "@/components/layout/PageSkeletons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { VirtualScrollList } from "@/components/layout/VirtualScrollList";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { notifyOperationError } from "@/lib/feedback";
+import { openUrl } from "@/lib/tauri-commands";
 import {
   assignWebstackMirrorSyncInterval,
   clearWebstackMirrorSyncTimer,
   scheduleMirrorLogoHydration,
   setRefreshWebstackMirrorView,
-} from "../app/webstack.js";
-
-interface NavLinkDto {
-  label: string;
-  url: string;
-}
-
-interface NavGroupDto {
-  name: string;
-  links: NavLinkDto[];
-}
-
-interface WebstackMirrorItemDto {
-  title: string;
-  url: string;
-  logo?: string | null;
-  description?: string | null;
-}
-
-interface WebstackMirrorSectionDto {
-  heading: string;
-  subheading?: string | null;
-  items: WebstackMirrorItemDto[];
-}
-
-interface WebstackMirrorPayloadDto {
-  source_url: string;
-  fetched_at_ms?: number | null;
-  sections: WebstackMirrorSectionDto[];
-  last_sync_error?: string | null;
-}
-
-interface GeneralSettings {
-  webstack_sync_interval_minutes?: number;
-}
+} from "@/app/webstack";
+import { useSyncWebstackMutation } from "@/hooks/useMutations";
+import { useGeneralSettingsQuery, useNavLinksQuery, useWebstackCacheQuery } from "@/hooks/useQueries";
+import type { NavGroupDto, WebstackMirrorPayloadDto, WebstackMirrorSectionDto } from "@/types/nav";
 
 type NavTab = "local" | "online";
 
@@ -86,42 +65,66 @@ function scrollMirrorTargetIntoMain(scrollEl: HTMLElement | null, targetEl: HTML
   scrollEl.scrollTo({ top: Math.max(0, nextTop), behavior: "smooth" });
 }
 
-function LocalNavPanel({ groups, groupsError }: { groups: NavGroupDto[]; groupsError: string | null }) {
+function LocalNavPanel({
+  groups,
+  groupsError,
+  onRetry,
+  onOpenUrl,
+}: {
+  groups: NavGroupDto[];
+  groupsError: unknown;
+  onRetry?: () => void;
+  onOpenUrl: (url: string) => void;
+}) {
   if (groupsError) {
-    return (
-      <>
-        <p className="error">{groupsError}</p>
-        <p className="empty">可在 ~/.lml-tool/config.toml 的 [[nav.groups]] 段配置导航链接（参见 README）</p>
-      </>
-    );
+    return <QueryErrorState title="加载本地导航失败" error={groupsError} onRetry={onRetry} />;
   }
 
   if (!groups.length) {
-    return <p className="empty">暂无导航，请在 config.toml 的 [[nav.groups]] 段配置，或使用默认链接</p>;
+    return (
+      <EmptyState
+        icon={Bookmark}
+        title="暂无本地导航"
+        description="请在 config.toml 的 [[nav.groups]] 段配置，或使用默认链接。"
+      />
+    );
   }
 
   return (
-    <>
-      <p className="nav-hint">点击链接将在系统默认浏览器中打开</p>
-      {groups.map((g) => (
-        <section key={g.name} className="nav-group">
-          <h2 className="nav-group-title">{g.name}</h2>
-          <div className="nav-links">
-            {(g.links ?? []).map((link) => (
-              <Button
-                key={`${g.name}-${link.url}`}
-                type="button"
-                variant="link"
-                className="btn-link h-auto px-0"
-                onClick={() => invoke("open_url", { url: link.url })}
-              >
-                {link.label}
-              </Button>
-            ))}
-          </div>
-        </section>
-      ))}
-    </>
+    <div className="space-y-5">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <ExternalLink className="h-4 w-4" />
+        点击链接将在系统默认浏览器中打开
+      </p>
+      <VirtualScrollList
+        items={groups}
+        estimateSize={132}
+        scrollClassName="max-h-none overflow-visible"
+        getKey={(g) => g.name}
+        renderItem={(g) => (
+          <Card key={g.name} className="mb-5">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">{g.name}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2 pt-0">
+              {(g.links ?? []).map((link) => (
+                <Button
+                  key={`${g.name}-${link.url}`}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-auto gap-1.5 py-1.5"
+                  onClick={() => onOpenUrl(link.url)}
+                >
+                  {link.label}
+                  <ExternalLink className="h-3 w-3 opacity-60" />
+                </Button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      />
+    </div>
   );
 }
 
@@ -135,33 +138,48 @@ function MirrorToc({
   onSelect: (targetId: string) => void;
 }) {
   return (
-    <aside className="nav-mirror-toc" aria-label="在线镜像目录">
-      <div className="nav-mirror-toc-kicker">目录</div>
-      {groups.map((group) => (
-        <div key={group.heading} className="nav-mirror-toc-group">
-          <button
-            type="button"
-            className={cn("nav-mirror-toc-l1", activeTarget === group.entries[0]?.id && "is-active")}
-            onClick={() => group.entries[0] && onSelect(group.entries[0].id)}
-          >
-            {group.heading}
-          </button>
-          {group.showL2 &&
-            group.entries.map((entry, j) => {
-              const label = entry.sub || (group.entries.length > 1 ? `条目 ${j + 1}` : group.heading);
-              return (
+    <aside className="sticky top-0 hidden h-[calc(100dvh-7rem)] w-52 shrink-0 self-start lg:block" aria-label="在线镜像目录">
+      <div className="sticky top-0 rounded-xl border bg-card p-3">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">目录</p>
+        <ScrollArea className="h-[min(60vh,420px)]">
+          <div className="space-y-3 pr-2">
+            {groups.map((group) => (
+              <div key={group.heading}>
                 <button
-                  key={entry.id}
                   type="button"
-                  className={cn("nav-mirror-toc-l2", activeTarget === entry.id && "is-active")}
-                  onClick={() => onSelect(entry.id)}
+                  className={cn(
+                    "w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors hover:bg-muted",
+                    activeTarget === group.entries[0]?.id && "bg-primary/10 text-primary",
+                  )}
+                  onClick={() => group.entries[0] && onSelect(group.entries[0].id)}
                 >
-                  {label}
+                  {group.heading}
                 </button>
-              );
-            })}
-        </div>
-      ))}
+                {group.showL2 && (
+                  <div className="ml-2 mt-1 space-y-0.5 border-l pl-2">
+                    {group.entries.map((entry, j) => {
+                      const label = entry.sub || (group.entries.length > 1 ? `条目 ${j + 1}` : group.heading);
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          className={cn(
+                            "block w-full rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                            activeTarget === entry.id && "bg-primary/10 font-medium text-primary",
+                          )}
+                          onClick={() => onSelect(entry.id)}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      </div>
     </aside>
   );
 }
@@ -177,18 +195,22 @@ function MirrorBody({
 }) {
   const errBanner =
     payload.last_sync_error && (!payload.sections || payload.sections.length === 0) ? (
-      <p className="error nav-mirror-banner">{payload.last_sync_error}</p>
+      <EmptyState variant="error" title="同步失败" description={payload.last_sync_error} className="mb-4 py-6" />
     ) : payload.last_sync_error ? (
-      <p className="settings-hint-warn nav-mirror-banner">{payload.last_sync_error}</p>
+      <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+        {payload.last_sync_error}
+      </div>
     ) : null;
 
   if (!payload.sections?.length) {
     return (
       <div ref={bodyRef}>
         {errBanner}
-        <p className="empty nav-mirror-empty">
-          暂无镜像数据。请在 <strong>设置 → 通用 → 在线导航镜像</strong> 中点击「立即同步在线导航」，或配置自动同步间隔。
-        </p>
+        <EmptyState
+          icon={Globe2}
+          title="暂无镜像数据"
+          description="请在 设置 → 通用 → 在线导航镜像 中点击「立即同步在线导航」，或配置自动同步间隔。"
+        />
       </div>
     );
   }
@@ -196,190 +218,130 @@ function MirrorBody({
   return (
     <div ref={bodyRef}>
       {errBanner}
-      {payload.sections.map((sec, i) => (
-        <section key={`${sec.heading}-${i}`} className="nav-mirror-block" id={`nav-mirror-sec-${i}`}>
-          <h2 className="nav-group-title nav-mirror-taxonomy">{sec.heading}</h2>
-          {sec.subheading ? <h3 className="nav-mirror-sub">{sec.subheading}</h3> : null}
-          <div className="nav-mirror-cards">
-            {(sec.items ?? []).map((item) => (
-              <button
-                key={`${item.url}-${item.title}`}
-                type="button"
-                className="nav-mirror-card"
-                data-url={item.url}
-                onClick={() => onOpenUrl(item.url)}
-              >
-                {item.logo ? (
-                  <span className="nav-mirror-card-logo-wrap nav-mirror-logo-slot" data-logo-url={item.logo}>
-                    <span className="nav-mirror-card-logo-fallback" aria-hidden="true" />
+      <VirtualScrollList
+        items={payload.sections ?? []}
+        estimateSize={280}
+        scrollClassName="max-h-none overflow-visible"
+        getKey={(sec, i) => `${sec.heading}-${i}`}
+        renderItem={(sec, i) => (
+          <section key={`${sec.heading}-${i}`} id={`nav-mirror-sec-${i}`} className="scroll-mt-4 pb-8">
+            <div className="mb-4">
+              <h2 className="text-lg font-semibold">{sec.heading}</h2>
+              {sec.subheading ? <p className="mt-1 text-sm text-muted-foreground">{sec.subheading}</p> : null}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {(sec.items ?? []).map((item) => (
+                <button
+                  key={`${item.url}-${item.title}`}
+                  type="button"
+                  className="nav-mirror-card group flex items-start gap-3 rounded-xl border bg-card p-4 text-left transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  data-url={item.url}
+                  onClick={() => onOpenUrl(item.url)}
+                >
+                  {item.logo ? (
+                    <span
+                      className="nav-mirror-card-logo-wrap nav-mirror-logo-slot flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted"
+                      data-logo-url={item.logo}
+                    >
+                      <span className="nav-mirror-card-logo-fallback h-6 w-6 rounded bg-primary/20" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <span className="nav-mirror-card-logo-wrap flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <span className="nav-mirror-card-logo-fallback h-6 w-6 rounded bg-primary/20" aria-hidden="true" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="nav-mirror-card-title block font-medium leading-snug group-hover:text-primary">
+                      {item.title}
+                    </span>
+                    {item.description ? (
+                      <span className="nav-mirror-card-desc mt-1 line-clamp-2 block text-xs text-muted-foreground">
+                        {item.description}
+                      </span>
+                    ) : null}
                   </span>
-                ) : (
-                  <span className="nav-mirror-card-logo-wrap">
-                    <span className="nav-mirror-card-logo-fallback" aria-hidden="true" />
-                  </span>
-                )}
-                <span className="nav-mirror-card-title">{item.title}</span>
-                {item.description ? <span className="nav-mirror-card-desc">{item.description}</span> : null}
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
+                  <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      />
     </div>
   );
 }
 
 export default function NavPage() {
-  const [loading, setLoading] = useState(true);
-  const [groups, setGroups] = useState<NavGroupDto[]>([]);
-  const [groupsError, setGroupsError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>("local");
-  const [mirrorPayload, setMirrorPayload] = useState<WebstackMirrorPayloadDto | null>(null);
-  const [mirrorLoading, setMirrorLoading] = useState(false);
-  const [mirrorError, setMirrorError] = useState<string | null>(null);
   const [activeTocTarget, setActiveTocTarget] = useState<string | null>(null);
 
   const mirrorMainRef = useRef<HTMLDivElement>(null);
   const mirrorBodyRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<NavTab>(activeTab);
 
+  const {
+    data: groups = [],
+    isLoading: navLoading,
+    isError: navIsError,
+    error: navError,
+    refetch: refetchNav,
+  } = useNavLinksQuery();
+  const { data: generalSettings } = useGeneralSettingsQuery();
+  const intervalMin =
+    typeof generalSettings?.webstack_sync_interval_minutes === "number"
+      ? generalSettings.webstack_sync_interval_minutes
+      : 0;
+
+  const onlineActive = activeTab === "online";
+  const {
+    data: mirrorPayload,
+    isLoading: mirrorLoading,
+    isFetching: mirrorFetching,
+    isError: mirrorIsError,
+    error: mirrorError,
+    refetch: refetchMirror,
+  } = useWebstackCacheQuery(onlineActive);
+
+  const syncWebstack = useSyncWebstackMutation();
+  const syncWebstackRef = useRef(syncWebstack);
+  syncWebstackRef.current = syncWebstack;
+
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
 
-  const renderMirrorPayload = useCallback((payload: WebstackMirrorPayloadDto) => {
-    setMirrorPayload(payload);
-    setMirrorError(null);
-    setActiveTocTarget(null);
-  }, []);
-
-  const showMirrorFromCache = useCallback(async () => {
-    setMirrorLoading(true);
-    try {
-      const payload = await invoke<WebstackMirrorPayloadDto>("load_webstack_mirror_cache");
-      renderMirrorPayload(payload);
-    } catch (e) {
-      setMirrorPayload(null);
-      setMirrorError(String(e));
-    } finally {
-      setMirrorLoading(false);
-    }
-  }, [renderMirrorPayload]);
-
-  const maybeAutoSyncIfStale = useCallback(async () => {
-    let intervalMin = 0;
-    try {
-      const gen = await invoke<GeneralSettings>("get_general_settings");
-      intervalMin = typeof gen?.webstack_sync_interval_minutes === "number" ? gen.webstack_sync_interval_minutes : 0;
-    } catch {
-      intervalMin = 0;
-    }
-    if (intervalMin <= 0) return;
-
-    let payload: WebstackMirrorPayloadDto | null = null;
-    try {
-      payload = await invoke<WebstackMirrorPayloadDto>("load_webstack_mirror_cache");
-    } catch {
-      return;
-    }
-
-    const last = payload?.fetched_at_ms;
-    const stale = last == null || Date.now() - last > intervalMin * 60 * 1000;
-    if (!stale) return;
-
-    try {
-      const fresh = await invoke<WebstackMirrorPayloadDto>("sync_webstack_mirror");
-      renderMirrorPayload(fresh);
-    } catch {
-      /* 保留缓存 UI */
-    }
-  }, [renderMirrorPayload]);
-
-  const switchNavTab = useCallback(
-    (which: NavTab) => {
-      setActiveTab(which);
-      if (which === "online") {
-        void showMirrorFromCache().then(() => maybeAutoSyncIfStale());
-      }
-    },
-    [maybeAutoSyncIfStale, showMirrorFromCache]
-  );
-
-  const handleTocSelect = useCallback((targetId: string) => {
-    setActiveTocTarget(targetId);
-    const targetEl = mirrorMainRef.current?.querySelector<HTMLElement>(`#${targetId}`) ?? null;
-    scrollMirrorTargetIntoMain(mirrorMainRef.current, targetEl);
-  }, []);
-
-  const handleOpenUrl = useCallback((url: string) => {
-    void invoke("open_url", { url });
-  }, []);
-
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const loaded = await invoke<NavGroupDto[]>("load_nav_config");
-        if (!cancelled) {
-          setGroups(loaded);
-          setGroupsError(null);
-        }
-      } catch (e) {
-        if (!cancelled) setGroupsError(String(e));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (!onlineActive || intervalMin <= 0 || !mirrorPayload || syncWebstackRef.current.isPending) return;
+    const last = mirrorPayload.fetched_at_ms;
+    const stale = last == null || Date.now() - last > intervalMin * 60 * 1000;
+    if (stale) syncWebstackRef.current.mutate();
+  }, [onlineActive, intervalMin, mirrorPayload?.fetched_at_ms]);
 
   useEffect(() => {
     clearWebstackMirrorSyncTimer();
-
-    setRefreshWebstackMirrorView(async () => {
-      try {
-        const payload = await invoke<WebstackMirrorPayloadDto>("load_webstack_mirror_cache");
-        renderMirrorPayload(payload);
-      } catch {
-        /* ignore */
-      }
+    setRefreshWebstackMirrorView(() => () => {
+      void refetchMirror();
     });
 
-    let cancelled = false;
-    let intervalId: ReturnType<typeof setInterval> | undefined;
+    if (intervalMin <= 0) {
+      return () => {
+        clearWebstackMirrorSyncTimer();
+        setRefreshWebstackMirrorView(null);
+      };
+    }
 
-    (async () => {
-      let intervalMin = 0;
-      try {
-        const gen = await invoke<GeneralSettings>("get_general_settings");
-        intervalMin = typeof gen?.webstack_sync_interval_minutes === "number" ? gen.webstack_sync_interval_minutes : 0;
-      } catch {
-        intervalMin = 0;
+    const intervalId = window.setInterval(() => {
+      if (activeTabRef.current === "online") {
+        syncWebstackRef.current.mutate();
       }
-
-      if (cancelled || intervalMin <= 0) return;
-
-      intervalId = setInterval(() => {
-        invoke<WebstackMirrorPayloadDto>("sync_webstack_mirror")
-          .then((payload) => {
-            if (activeTabRef.current === "online") {
-              renderMirrorPayload(payload);
-            }
-          })
-          .catch(() => {});
-      }, intervalMin * 60 * 1000);
-      assignWebstackMirrorSyncInterval(intervalId);
-    })();
+    }, intervalMin * 60 * 1000);
+    assignWebstackMirrorSyncInterval(intervalId);
 
     return () => {
-      cancelled = true;
       clearWebstackMirrorSyncTimer();
       setRefreshWebstackMirrorView(null);
-      if (intervalId != null) clearInterval(intervalId);
     };
-  }, [renderMirrorPayload]);
+  }, [intervalMin, refetchMirror]);
 
   useEffect(() => {
     if (activeTab !== "online" || !mirrorPayload?.sections?.length) return;
@@ -388,88 +350,87 @@ export default function NavPage() {
     scheduleMirrorLogoHydration(root);
   }, [activeTab, mirrorPayload]);
 
+  const handleTocSelect = useCallback((targetId: string) => {
+    setActiveTocTarget(targetId);
+    const targetEl = mirrorMainRef.current?.querySelector<HTMLElement>(`#${targetId}`) ?? null;
+    scrollMirrorTargetIntoMain(mirrorMainRef.current, targetEl);
+  }, []);
+
+  const handleOpenUrl = useCallback(async (url: string) => {
+    try {
+      await openUrl(url);
+    } catch (e) {
+      notifyOperationError("无法打开链接", e);
+    }
+  }, []);
+
   const tocGroups = useMemo(
     () => (mirrorPayload?.sections?.length ? buildMirrorTocGroups(mirrorPayload.sections) : []),
-    [mirrorPayload]
+    [mirrorPayload],
   );
 
-  if (loading) {
+  const mirrorBusy = mirrorLoading || mirrorFetching || syncWebstack.isPending;
+
+  if (navLoading) {
     return (
-      <div className="mx-auto max-w-6xl p-6">
-        <p className="loading">
-          <span className="spinner" />
-          加载中…
-        </p>
-      </div>
+      <PageShell noEnter>
+        <TabsPageSkeleton />
+      </PageShell>
     );
   }
 
   return (
-    <div className="mx-auto flex h-full min-h-0 max-w-6xl flex-col p-6">
+    <PageShell className="flex min-h-0 flex-col">
       <ToolPageHead
         kicker="Navigation"
         title="网页导航"
         lead="本地书签分组与在线 webstack 镜像；链接在系统默认浏览器中打开。"
       />
 
-      <div className="net-tabs nav-page-tabs" role="tablist" aria-label="导航来源">
-        <button
-          type="button"
-          className={cn("net-tab", activeTab === "local" && "active")}
-          role="tab"
-          aria-selected={activeTab === "local"}
-          onClick={() => switchNavTab("local")}
-        >
-          本地导航
-        </button>
-        <button
-          type="button"
-          className={cn("net-tab", activeTab === "online" && "active")}
-          role="tab"
-          aria-selected={activeTab === "online"}
-          onClick={() => switchNavTab("online")}
-        >
-          在线导航镜像
-        </button>
-      </div>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as NavTab)} className="flex min-h-0 flex-1 flex-col">
+        <TabsList className="mb-4 grid w-full max-w-md grid-cols-2">
+          <TabsTrigger value="local" className="gap-2">
+            <Bookmark className="h-4 w-4" />
+            本地导航
+          </TabsTrigger>
+          <TabsTrigger value="online" className="gap-2">
+            <Globe2 className="h-4 w-4" />
+            在线镜像
+          </TabsTrigger>
+        </TabsList>
 
-      <div
-        id="nav-panel-local"
-        className={cn("net-tab-panel nav-tab-panel", activeTab !== "local" && "net-tab-panel-hidden")}
-        role="tabpanel"
-      >
-        <LocalNavPanel groups={groups} groupsError={groupsError} />
-      </div>
+        <TabsContent value="local" className="mt-0 flex-1">
+          <LocalNavPanel
+            groups={groups}
+            groupsError={navIsError ? navError : null}
+            onRetry={() => void refetchNav()}
+            onOpenUrl={handleOpenUrl}
+          />
+        </TabsContent>
 
-      <div
-        id="nav-panel-online"
-        className={cn("net-tab-panel nav-tab-panel", activeTab !== "online" && "net-tab-panel-hidden")}
-        role="tabpanel"
-      >
-        <div className="nav-mirror-layout">
-          {tocGroups.length > 0 ? (
-            <MirrorToc groups={tocGroups} activeTarget={activeTocTarget} onSelect={handleTocSelect} />
-          ) : (
-            <aside className="nav-mirror-toc nav-mirror-toc--hidden" aria-label="在线镜像目录" />
-          )}
-          <div ref={mirrorMainRef} className="nav-mirror-main">
-            {mirrorLoading ? (
-              <p className="loading">
-                <span className="spinner" />
-                加载中…
-              </p>
-            ) : mirrorError ? (
-              <p className="error">{mirrorError}</p>
-            ) : mirrorPayload ? (
-              <MirrorBody payload={mirrorPayload} bodyRef={mirrorBodyRef} onOpenUrl={handleOpenUrl} />
-            ) : (
-              <p className="empty nav-mirror-empty">
-                暂无镜像数据。请在 <strong>设置 → 通用 → 在线导航镜像</strong> 中点击「立即同步在线导航」，或配置自动同步间隔。
-              </p>
+        <TabsContent value="online" className="mt-0 min-h-0 flex-1">
+          <div className="flex min-h-0 gap-4">
+            {tocGroups.length > 0 && (
+              <MirrorToc groups={tocGroups} activeTarget={activeTocTarget} onSelect={handleTocSelect} />
             )}
+            <div ref={mirrorMainRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+              {mirrorBusy && !mirrorPayload ? (
+                <NavMirrorSkeleton />
+              ) : mirrorIsError ? (
+                <QueryErrorState title="加载镜像失败" error={mirrorError} onRetry={() => void refetchMirror()} />
+              ) : mirrorPayload ? (
+                <MirrorBody payload={mirrorPayload} bodyRef={mirrorBodyRef} onOpenUrl={handleOpenUrl} />
+              ) : (
+                <EmptyState
+                  icon={Globe2}
+                  title="暂无镜像数据"
+                  description="请在 设置 → 通用 → 在线导航镜像 中同步，或配置自动同步间隔。"
+                />
+              )}
+            </div>
           </div>
-        </div>
-      </div>
-    </div>
+        </TabsContent>
+      </Tabs>
+    </PageShell>
   );
 }

@@ -6,6 +6,8 @@ use std::sync::Mutex;
 use toml::value::Table;
 use toml::Value;
 
+use crate::env::{normalize_env_project, parse_env_projects};
+
 /// 串行化 config.toml 写入，避免 GUI/CLI 并发 read-modify-write 损坏文件。
 static WRITE_MUTEX: Mutex<()> = Mutex::new(());
 
@@ -53,6 +55,7 @@ pub const SECTION_VIRTUAL_FILES: &[&str] = &[
     "network.toml",
     "proxy.toml",
     "env.toml",
+    "env-projects.toml",
     CONFIG_FILE_NAME,
 ];
 
@@ -64,7 +67,121 @@ fn empty_table() -> Table {
     Table::new()
 }
 
-fn read_full_value() -> Result<Value, String> {
+fn env_projects_fragment(root_table: &Table) -> Table {
+    let mut projects = empty_table();
+    let Some(env) = root_table.get("env").and_then(|v| v.as_table()) else {
+        let mut fragment = empty_table();
+        fragment.insert("projects".to_string(), Value::Table(projects));
+        return fragment;
+    };
+    for (id, section_val) in parse_env_projects(env) {
+        let mut project = empty_table();
+        if let Some(label) = section_val.label {
+            project.insert("label".to_string(), Value::String(label));
+        }
+        if let Some(vars) = section_val.vars {
+            project.insert(
+                "vars".to_string(),
+                Value::Array(vars.into_iter().map(Value::String).collect()),
+            );
+        }
+        if let Some(secret_vars) = section_val.secret_vars {
+            project.insert(
+                "secret_vars".to_string(),
+                Value::Array(secret_vars.into_iter().map(Value::String).collect()),
+            );
+        }
+        projects.insert(id, Value::Table(project));
+    }
+    let mut fragment = empty_table();
+    fragment.insert("projects".to_string(), Value::Table(projects));
+    fragment
+}
+
+fn sync_custom_profile_keys(section: &mut Table, vars: &[String]) {
+    let profiles = section
+        .entry("profiles".to_string())
+        .or_insert_with(|| {
+            let mut default_profile = empty_table();
+            for var in vars {
+                default_profile.insert(var.clone(), Value::String(String::new()));
+            }
+            let mut profiles = empty_table();
+            profiles.insert("default".to_string(), Value::Table(default_profile));
+            Value::Table(profiles)
+        });
+    let Some(profiles_table) = profiles.as_table_mut() else {
+        return;
+    };
+    for (_, profile) in profiles_table.iter_mut() {
+        let Some(table) = profile.as_table_mut() else {
+            continue;
+        };
+        table.retain(|k, _| k == "name" || vars.iter().any(|v| v == k));
+        for var in vars {
+            table
+                .entry(var.clone())
+                .or_insert_with(|| Value::String(String::new()));
+        }
+    }
+}
+
+fn merge_env_projects(root_table: &mut Table, projects: &Table) {
+    let env = root_table
+        .entry("env".to_string())
+        .or_insert_with(|| Value::Table(empty_table()));
+    let Some(env_table) = env.as_table_mut() else {
+        return;
+    };
+
+    let new_ids: std::collections::HashSet<String> = projects.keys().cloned().collect();
+    env_table.retain(|k, v| {
+        new_ids.contains(k) || normalize_env_project(k, v).is_none()
+    });
+
+    for (id, project_val) in projects {
+        let Some(project) = project_val.as_table() else {
+            continue;
+        };
+        let vars: Vec<String> = project
+            .get("vars")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if vars.is_empty() {
+            continue;
+        }
+
+        let section = env_table
+            .entry(id.clone())
+            .or_insert_with(|| Value::Table(empty_table()));
+        let Some(section_table) = section.as_table_mut() else {
+            continue;
+        };
+
+        if let Some(label) = project.get("label") {
+            section_table.insert("label".to_string(), label.clone());
+        } else {
+            section_table.insert("label".to_string(), Value::String(id.clone()));
+        }
+        section_table.insert(
+            "vars".to_string(),
+            Value::Array(vars.iter().cloned().map(Value::String).collect()),
+        );
+        if let Some(secret_vars) = project.get("secret_vars") {
+            section_table.insert("secret_vars".to_string(), secret_vars.clone());
+        } else {
+            section_table.remove("secret_vars");
+        }
+        sync_custom_profile_keys(section_table, &vars);
+    }
+}
+
+pub fn read_full_value() -> Result<Value, String> {
     let path = config_path();
     if !path.exists() {
         return Ok(Value::Table(empty_table()));
@@ -73,15 +190,18 @@ fn read_full_value() -> Result<Value, String> {
     if s.trim().is_empty() {
         return Ok(Value::Table(empty_table()));
     }
-    toml::from_str(&s).map_err(|e| format!("解析 config.toml 失败: {e}"))
+    let mut val: Value =
+        toml::from_str(&s).map_err(|e| format!("解析 config.toml 失败: {e}"))?;
+    crate::secrets::hydrate_root(&mut val);
+    Ok(val)
 }
 
 pub fn read_full() -> Result<String, String> {
-    let path = config_path();
-    if !path.exists() {
+    let val = read_full_value()?;
+    if val.as_table().is_none_or(|t| t.is_empty()) {
         return Ok(String::new());
     }
-    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+    toml::to_string_pretty(&val).map_err(|e| e.to_string())
 }
 
 fn tmp_path_for(path: &Path) -> PathBuf {
@@ -114,18 +234,34 @@ fn atomic_write_file(path: &Path, content: &str) -> Result<(), String> {
 }
 
 pub fn write_full(content: &str) -> Result<(), String> {
-    if !content.trim().is_empty() {
-        let _: Value = toml::from_str(content).map_err(|e| format!("TOML 无效: {e}"))?;
+    let _guard = WRITE_MUTEX
+        .lock()
+        .map_err(|_| "配置写入锁失败".to_string())?;
+    if content.trim().is_empty() {
+        return atomic_write_file(&config_path(), content);
     }
+    let mut val: Value = toml::from_str(content).map_err(|e| format!("TOML 无效: {e}"))?;
+    crate::secrets::redact_root(&mut val)?;
+    let redacted = toml::to_string_pretty(&val).map_err(|e| e.to_string())?;
+    atomic_write_file(&config_path(), &redacted)
+}
+
+/// 写入已 redact 的 config.toml 内容（不再二次 redact）。
+pub fn write_redacted_disk(content: &str) -> Result<(), String> {
     let _guard = WRITE_MUTEX
         .lock()
         .map_err(|_| "配置写入锁失败".to_string())?;
     atomic_write_file(&config_path(), content)
 }
 
-fn write_full_value(root: &Value) -> Result<(), String> {
-    let s = toml::to_string_pretty(root).map_err(|e| e.to_string())?;
-    write_full(&s)
+pub fn write_full_value(root: &mut Value) -> Result<(), String> {
+    let mut owned = root.clone();
+    crate::secrets::redact_root(&mut owned)?;
+    let s = toml::to_string_pretty(&owned).map_err(|e| e.to_string())?;
+    let _guard = WRITE_MUTEX
+        .lock()
+        .map_err(|_| "配置写入锁失败".to_string())?;
+    atomic_write_file(&config_path(), &s)
 }
 
 fn serialize_fragment(table: Table) -> Result<String, String> {
@@ -181,6 +317,7 @@ pub fn read_section(virtual_name: &str) -> Result<String, String> {
             }
             t
         }
+        "env-projects.toml" => env_projects_fragment(&root_table),
         "general.toml" => {
             let mut t = empty_table();
             if let Some(general) = root_table.get("general") {
@@ -256,6 +393,14 @@ pub fn write_section(virtual_name: &str, snippet: &str) -> Result<(), String> {
                 root_table.remove("env");
             }
         }
+        "env-projects.toml" => {
+            let projects = parsed_table
+                .get("projects")
+                .and_then(|v| v.as_table())
+                .cloned()
+                .unwrap_or_default();
+            merge_env_projects(root_table, &projects);
+        }
         "general.toml" => {
             let general = parsed_table
                 .get("general")
@@ -273,7 +418,7 @@ pub fn write_section(virtual_name: &str, snippet: &str) -> Result<(), String> {
         _ => return Err(format!("未知配置片段: {virtual_name}")),
     }
 
-    write_full_value(&root)
+    write_full_value(&mut root)
 }
 
 pub fn default_config_content() -> String {
@@ -285,7 +430,6 @@ close_behavior = "to_tray"
 autostart_enabled = false
 start_minimized = false
 theme_mode = "system"
-ui_skin = "industrial"
 mcp_enabled = false
 mcp_port = 12806
 webstack_mirror_url = "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml"
@@ -368,6 +512,40 @@ mod tests {
 
     fn test_config_dir() -> PathBuf {
         effective_config_dir()
+    }
+
+    #[test]
+    fn redact_clears_toml_and_keeps_secrets_in_store() {
+        let _t = TestConfigDir::new();
+        let dir = test_config_dir();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            config_path(),
+            r#"[llm]
+api_key = "sk-redact-test"
+"#,
+        )
+        .unwrap();
+
+        let mut root: Value = toml::from_str(
+            r#"[llm]
+api_key = "sk-redact-test"
+"#,
+        )
+        .unwrap();
+        crate::secrets::redact_root(&mut root).expect("redact");
+        let pretty = toml::to_string_pretty(&root).unwrap();
+        crate::unified_config::write_redacted_disk(&pretty).expect("write");
+
+        let on_disk = fs::read_to_string(config_path()).unwrap();
+        assert!(!on_disk.contains("sk-redact-test"), "toml: {on_disk}");
+
+        let mut loaded: Value = toml::from_str(&on_disk).unwrap();
+        crate::secrets::hydrate_root(&mut loaded);
+        assert_eq!(
+            loaded["llm"]["api_key"].as_str().unwrap(),
+            "sk-redact-test"
+        );
     }
 
     #[test]

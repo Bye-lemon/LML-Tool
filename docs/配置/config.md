@@ -22,6 +22,8 @@
 
 - **设置 → 配置文件管理**：按模块编辑对应片段（保存时自动合并进 config.toml，不会覆盖其他段）。
 - **设置 → 配置文件管理 → 完整配置**：Raw 模式编辑整文件（保存会覆盖全部段，请谨慎）。
+- **设置 → 配置文件管理 → 环境变量项目**：自定义 env 项目（变量列表、凭据管理器标记）。
+- **设置 → 配置文件管理 → 环境变量**：各项目 Profile 取值。
 - **设置 → 通用 / MCP**：写入 `[general]` 段。
 - **设置 → 通用 → 页面自动化 LLM**：写入 `[llm]` 段。
 
@@ -32,6 +34,19 @@ lml-tool config init
 ```
 
 或在应用内触发配置目录初始化，将创建带默认注释与示例段的 `config.toml`。
+
+## 敏感信息（凭据管理器）
+
+以下字段保存时**不会**以明文写入 `config.toml`，而是存入系统凭据库（Windows：**凭据管理器**，服务名 `lml-tool`）：
+
+| 类型 | 配置位置 |
+|------|----------|
+| EC2 | `[tenants.*.aws]` 的 `secret_access_key`、`session_token` |
+| LLM | `[llm]` 的 `api_key` |
+| MCP | `[general]` 的 `mcp_auth_token` |
+| 环境变量 | OpenAI `api_key`、自定义项目 `secret_vars` 中的变量（未指定时按命名规则） |
+
+设置页编辑时可在表单中查看/修改密钥（从凭据库加载）；磁盘上的 TOML 对应字段为空字符串。
 
 ## 示例（节选）
 
@@ -75,3 +90,32 @@ active = "npmmirror"
 ```
 
 完整默认模板见应用内「完整配置 → 用默认模板创建」或 `lml-tool config init`。
+
+## 加密备份（.lml-backup）
+
+可将配置（**含凭据管理器中的密钥**）导出为单文件加密备份，便于迁移或灾备。
+
+- **设置 → 配置文件管理 → 配置备份**：图形界面导出 / 预览 / 导入。
+- **CLI**：
+
+```bash
+# 导出（密码可用环境变量 LML_BACKUP_PASSWORD）
+lml-tool config export --path ./backup.lml-backup --password 'your-password'
+lml-tool config export --path ./backup.lml-backup --sections llm,general
+
+# 预览
+lml-tool config preview --path ./backup.lml-backup --password 'your-password'
+
+# 导入（默认 merge：按段覆盖；replace：仅保留所选段）
+lml-tool config import --path ./backup.lml-backup --password 'your-password'
+lml-tool config import --path ./backup.lml-backup --mode replace --sections llm
+```
+
+| 项 | 说明 |
+|----|------|
+| 格式 | JSON 外壳 + Argon2id 派生密钥 + AES-256-GCM |
+| 配置段 | `general`、`llm`、`ec2`（tenants）、`nav`、`network`、`proxy`、`env` |
+| 导入默认 | **merge**：保留未导入段，覆盖所选顶层 key |
+| 导入前备份 | 自动写入 `~/.lml-tool/backups/pre-import-*.lml-backup`（同密码） |
+
+导入后密钥会重新写入系统凭据库，磁盘上的 `config.toml` 仍不含明文密钥。

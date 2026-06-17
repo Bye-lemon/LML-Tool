@@ -1,0 +1,204 @@
+import { z } from "zod";
+
+const nonEmptyId = z.string().trim().min(1, "ID 不能为空");
+
+function uniqueFieldIds<T extends { id: string }>(items: T[], path: string, ctx: z.RefinementCtx) {
+  const seen = new Set<string>();
+  items.forEach((item, index) => {
+    const id = item.id.trim();
+    if (!id) return;
+    if (seen.has(id)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `ID「${id}」重复`,
+        path: [index, "id"],
+      });
+    }
+    seen.add(id);
+  });
+  if (path) void path;
+}
+
+const httpUrl = z
+  .string()
+  .trim()
+  .min(1, "URL 不能为空")
+  .refine((v) => {
+    try {
+      const u = new URL(v);
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "请输入有效的 http(s) URL");
+
+export const proxyProfileSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  name: z.string(),
+  server: z.string(),
+  bypass: z.string(),
+  bypass_local: z.boolean(),
+});
+
+export const proxyFormSchema = z
+  .object({
+    profiles: z.array(proxyProfileSchema).min(1, "至少保留一个代理配置"),
+  })
+  .superRefine((data, ctx) => uniqueFieldIds(data.profiles, "profiles", ctx));
+
+export const networkProfileSchema = z
+  .object({
+    key: z.string(),
+    id: nonEmptyId,
+    name: z.string(),
+    mode: z.enum(["dhcp", "static"]),
+    ip: z.string(),
+    mask: z.string(),
+    gateway: z.string(),
+    dnsMode: z.enum(["auto", "manual"]),
+    dns1: z.string(),
+    dns2: z.string(),
+  })
+  .superRefine((p, ctx) => {
+    if (p.mode === "static") {
+      if (!p.ip.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写 IP 地址", path: ["ip"] });
+      if (!p.mask.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写子网掩码", path: ["mask"] });
+      if (!p.gateway.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写网关", path: ["gateway"] });
+    }
+    if (p.dnsMode === "manual" && !p.dns1.trim()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "手动 DNS 需填写主 DNS", path: ["dns1"] });
+    }
+  });
+
+export const networkFormSchema = z
+  .object({
+    profiles: z.array(networkProfileSchema).min(1, "至少保留一个网络配置"),
+  })
+  .superRefine((data, ctx) => uniqueFieldIds(data.profiles, "profiles", ctx));
+
+export const navLinkSchema = z.object({
+  key: z.string(),
+  label: z.string().trim().min(1, "链接名称不能为空"),
+  url: httpUrl,
+});
+
+export const navGroupSchema = z.object({
+  key: z.string(),
+  name: z.string().trim().min(1, "分组名称不能为空"),
+  links: z.array(navLinkSchema).min(1, "每组至少一条链接"),
+});
+
+export const navFormSchema = z.object({
+  groups: z.array(navGroupSchema).min(1, "至少保留一个分组"),
+});
+
+export const ec2MachineSchema = z.object({
+  key: z.string(),
+  machineKey: z.string(),
+  id: z.string(),
+  alias: z.string(),
+});
+
+export const ec2TenantSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  awsAlias: z.string(),
+  region: z.string().trim().min(1, "区域不能为空"),
+  accessKeyId: z.string(),
+  secretAccessKey: z.string(),
+  sessionToken: z.string(),
+  machines: z.array(ec2MachineSchema),
+});
+
+export const ec2FormSchema = z
+  .object({
+    tenants: z.array(ec2TenantSchema).min(1, "至少保留一个租户"),
+  })
+  .superRefine((data, ctx) => uniqueFieldIds(data.tenants, "tenants", ctx));
+
+export const envProfileSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  name: z.string(),
+  values: z.record(z.string(), z.string()),
+});
+
+export const envProjectSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  label: z.string(),
+  vars: z.array(z.string()).min(1, "至少定义一个环境变量"),
+  secretVars: z.array(z.string()),
+  active: z.string(),
+  profiles: z.array(envProfileSchema).min(1, "至少保留一个 Profile"),
+});
+
+export const envFormSchema = z
+  .object({
+    projects: z.array(envProjectSchema).min(1, "至少保留一个项目"),
+  })
+  .superRefine((data, ctx) => uniqueFieldIds(data.projects, "projects", ctx));
+
+export const envProjectDefSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  label: z.string(),
+  vars: z.array(z.string()).min(1, "至少定义一个环境变量"),
+  secretVars: z.array(z.string()),
+});
+
+export const envProjectsFormSchema = z
+  .object({
+    projects: z.array(envProjectDefSchema).min(1, "至少保留一个项目"),
+  })
+  .superRefine((data, ctx) => uniqueFieldIds(data.projects, "projects", ctx));
+
+export const generalFormSchema = z.object({
+  closeBehavior: z.enum(["to_tray", "exit"]),
+  autostartEnabled: z.boolean(),
+  startMinimized: z.boolean(),
+  themeMode: z.enum(["light", "dark", "system"]),
+  webstackMirrorUrl: z
+    .string()
+    .trim()
+    .refine((v) => {
+      if (!v) return true;
+      try {
+        const u = new URL(v);
+        return u.protocol === "http:" || u.protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "请输入有效的 http(s) URL"),
+  webstackSyncIntervalMinutes: z.number().min(0).max(24 * 60),
+});
+
+export const mcpSettingsFormSchema = z.object({
+  mcpEnabled: z.boolean(),
+  mcpPort: z.number().min(1, "端口范围 1–65535").max(65535, "端口范围 1–65535"),
+  authEnabled: z.boolean(),
+  enabledToolIds: z.array(z.string()),
+});
+
+export const llmFormSchema = z.object({
+  base_url: z
+    .string()
+    .trim()
+    .refine((v) => !v || (() => { try { new URL(v); return true; } catch { return false; } })(), "Base URL 格式无效"),
+  api_key: z.string(),
+  model: z.string().trim().min(1, "模型名称不能为空"),
+});
+
+export type ProxyFormValues = z.infer<typeof proxyFormSchema>;
+export type NetworkFormValues = z.infer<typeof networkFormSchema>;
+export type NavFormValues = z.infer<typeof navFormSchema>;
+export type Ec2FormValues = z.infer<typeof ec2FormSchema>;
+export type EnvFormValues = z.infer<typeof envFormSchema>;
+export type EnvProjectsFormValues = z.infer<typeof envProjectsFormSchema>;
+export const generalSettingsPageSchema = generalFormSchema.merge(llmFormSchema);
+
+export type GeneralFormValues = z.infer<typeof generalFormSchema>;
+export type GeneralSettingsPageValues = z.infer<typeof generalSettingsPageSchema>;
+export type McpSettingsFormValues = z.infer<typeof mcpSettingsFormSchema>;
+export type LlmFormValues = z.infer<typeof llmFormSchema>;

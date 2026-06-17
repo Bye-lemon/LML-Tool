@@ -2,7 +2,7 @@
  * config-editor 纯函数：parseTomlSafe / stringifyToml（不加载 CodeMirror）。
  */
 import { describe, it, expect } from "vitest";
-import { parseTomlSafe, stringifyToml } from "../src/config-editor/toml.js";
+import { parseTomlSafe, stringifyToml } from "../src/lib/toml.ts";
 
 describe("parseTomlSafe", () => {
   it("returns empty object for blank input", () => {

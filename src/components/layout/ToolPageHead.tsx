@@ -12,14 +12,22 @@ interface ToolPageHeadProps {
 
 export function ToolPageHead({ kicker, title, lead, note, actions, className }: ToolPageHeadProps) {
   return (
-    <header className={cn("mb-6 space-y-2 border-b pb-4", className)}>
-      {kicker && <p className="text-xs font-medium uppercase tracking-wider text-primary">{kicker}</p>}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    <header className={cn("mb-8 space-y-3 animate-fade-in-up motion-reduce:animate-none", className)}>
+      {kicker && (
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{kicker}</p>
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
+          {lead && (
+            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground [&_code]:rounded-md [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_strong]:font-medium [&_strong]:text-foreground">
+              {lead}
+            </p>
+          )}
+          {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {lead && <p className="text-sm text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_strong]:text-foreground">{lead}</p>}
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
     </header>
   );
 }

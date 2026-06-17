@@ -1,121 +1,78 @@
-import { useCallback, useState } from "react";
-import GeneralSettings from "./GeneralSettings";
-import McpSettings from "./McpSettings";
-import AgentIntegrationSettings from "./AgentIntegrationSettings";
-import FeatureToggle from "./FeatureToggle";
-import ConfigEditorPanel from "./ConfigEditorPanel";
-import {
-  AGENT_INTEGRATION_SECTION_ID,
-  CONFIG_FEATURES,
-  FEATURE_TOGGLE_SECTION_ID,
-  GENERAL_SECTION_ID,
-  MCP_SECTION_ID,
-  type SettingsSectionId,
-} from "./settingsConstants";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { Menu } from "lucide-react";
+import { PageEnter } from "@/components/layout/motion";
+import { SettingsNav, SETTINGS_NAV_GROUPS, settingsSectionLabel } from "@/components/settings/SettingsNav";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { SettingsSectionContent } from "./SettingsSectionContent";
+import { GENERAL_SECTION_ID, type SettingsSectionId } from "./settingsConstants";
+import type { AppOutletContext } from "@/AppLayout";
+import { ROUTES } from "@/lib/routes";
 
-export interface SettingsPageProps {
-  enabledToolIds: Set<string>;
-  onChangeEnabledTools: (ids: Set<string>) => void;
+const DEFAULT_SECTION = GENERAL_SECTION_ID;
+
+function resolveSection(section?: string): SettingsSectionId {
+  const allIds = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id));
+  if (section && allIds.includes(section as SettingsSectionId)) {
+    return section as SettingsSectionId;
+  }
+  return DEFAULT_SECTION;
 }
 
-interface NavGroup {
-  key: string;
-  title: string;
-  items: { id: SettingsSectionId; label: string }[];
-}
+export default function SettingsPage() {
+  const { section: sectionParam } = useParams<{ section: string }>();
+  const navigate = useNavigate();
+  const { enabledToolIds, onChangeEnabledTools } = useOutletContext<AppOutletContext>();
+  const activeSection = resolveSection(sectionParam);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    key: "general",
-    title: "通用",
-    items: [{ id: GENERAL_SECTION_ID, label: "通用" }],
-  },
-  {
-    key: "agent",
-    title: "Agent 服务",
-    items: [
-      { id: MCP_SECTION_ID, label: "MCP 服务" },
-      { id: AGENT_INTEGRATION_SECTION_ID, label: "AI 集成" },
-    ],
-  },
-  {
-    key: "config",
-    title: "配置文件管理",
-    items: CONFIG_FEATURES.map((f) => ({ id: f.id as SettingsSectionId, label: f.label })),
-  },
-  {
-    key: "features",
-    title: "功能管理",
-    items: [{ id: FEATURE_TOGGLE_SECTION_ID, label: "功能开关" }],
-  },
-];
-
-export default function SettingsPage({ enabledToolIds, onChangeEnabledTools }: SettingsPageProps) {
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>(CONFIG_FEATURES[0].id as SettingsSectionId);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    general: true,
-    agent: true,
-    config: true,
-    features: true,
-  });
-
-  const toggleGroup = useCallback((key: string) => {
-    setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
-  }, []);
-
-  const renderContent = () => {
-    if (activeSection === GENERAL_SECTION_ID) return <GeneralSettings />;
-    if (activeSection === MCP_SECTION_ID) return <McpSettings />;
-    if (activeSection === AGENT_INTEGRATION_SECTION_ID) return <AgentIntegrationSettings />;
-    if (activeSection === FEATURE_TOGGLE_SECTION_ID) {
-      return (
-        <FeatureToggle enabledToolIds={enabledToolIds} onChangeEnabledTools={onChangeEnabledTools} />
-      );
+  useEffect(() => {
+    if (sectionParam && sectionParam !== activeSection) {
+      navigate(ROUTES.settingsSection(activeSection), { replace: true });
     }
-    const feature = CONFIG_FEATURES.find((f) => f.id === activeSection);
-    if (feature) return <ConfigEditorPanel feature={feature} />;
-    return null;
-  };
+  }, [sectionParam, activeSection, navigate]);
+
+  const setActiveSection = useCallback(
+    (id: SettingsSectionId) => {
+      navigate(ROUTES.settingsSection(id));
+      setMobileNavOpen(false);
+    },
+    [navigate],
+  );
+
+  const sectionTitle = useMemo(() => settingsSectionLabel(activeSection), [activeSection]);
 
   return (
-    <div className="settings-view">
-      <aside className="settings-sidebar">
-        <h2 className="settings-sidebar-title">设置</h2>
-        <nav className="settings-nav">
-          {NAV_GROUPS.map((group) => {
-            const expanded = expandedGroups[group.key] !== false;
-            return (
-              <div key={group.key} className="settings-nav-group settings-nav-group-expandable">
-                <button
-                  type="button"
-                  className="settings-nav-group-title"
-                  aria-expanded={expanded}
-                  onClick={() => toggleGroup(group.key)}
-                >
-                  <span className="settings-nav-group-icon">{expanded ? "▼" : "▶"}</span>
-                  {group.title}
-                </button>
-                <div
-                  className={`settings-nav-group-children ${expanded ? "" : "settings-nav-group-collapsed"}`}
-                >
-                  {group.items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`settings-nav-btn ${activeSection === item.id ? "active" : ""}`}
-                      onClick={() => setActiveSection(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </nav>
+    <div className="flex min-h-full flex-col md:flex-row">
+      <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-4 py-3 md:hidden">
+        <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+          <SheetTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="gap-2">
+              <Menu className="h-4 w-4" />
+              设置目录
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-[min(100%,300px)] gap-0 p-0">
+            <SheetTitle className="sr-only">设置导航</SheetTitle>
+            <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
+          </SheetContent>
+        </Sheet>
+        <span className="truncate text-sm font-medium">{sectionTitle}</span>
+      </div>
+
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col self-start overflow-y-auto border-r bg-card md:flex lg:w-64">
+        <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
       </aside>
-      <section className="settings-content" id="settings-content">
-        {renderContent()}
+
+      <section className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8" id="settings-content">
+        <PageEnter key={activeSection} className="mx-auto max-w-3xl">
+          <SettingsSectionContent
+            activeSection={activeSection}
+            enabledToolIds={enabledToolIds}
+            onChangeEnabledTools={onChangeEnabledTools}
+          />
+        </PageEnter>
       </section>
     </div>
   );

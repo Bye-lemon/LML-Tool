@@ -13,7 +13,7 @@ use crate::ec2::{
 use crate::ec2_model::TenantDto;
 use crate::network;
 use crate::paths::{ec2_config_path, env_config_path, network_config_path, proxy_config_path};
-use crate::pkg_env;
+use crate::env;
 use crate::proxy;
 use crate::GeneralSettings;
 use httparse::{Request, Status};
@@ -202,12 +202,12 @@ async fn handle_tools_call(
             Ok(serde_json::to_string_pretty(&state).unwrap_or_else(|_| "{}".to_string()))
         }
         "env_list_profiles" => {
-            let cfg = pkg_env::load_env_config(&env_config_path()).map_err(|e| e.to_string())?;
+            let cfg = env::load_env_config(&env_config_path()).map_err(|e| e.to_string())?;
             Ok(serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}".to_string()))
         }
         "env_get_state" => {
             let manager = get("manager");
-            let states = pkg_env::get_env_states(&env_config_path()).map_err(|e| e.to_string())?;
+            let states = env::get_env_states(&env_config_path()).map_err(|e| e.to_string())?;
             let filtered: Vec<_> = if let Some(m) = manager {
                 states.into_iter().filter(|s| s.manager == m).collect()
             } else {
@@ -218,7 +218,7 @@ async fn handle_tools_call(
         "env_apply_profile" => {
             let manager = get("manager").ok_or("缺少 manager")?;
             let profile_id = get("profile_id").ok_or("缺少 profile_id")?;
-            pkg_env::apply_env_profile(&env_config_path(), &manager, &profile_id)
+            env::apply_env_profile(&env_config_path(), &manager, &profile_id)
                 .map_err(|e| e.to_string())
         }
         _ => Err(format!("未知工具: {}", name)),
@@ -349,7 +349,7 @@ async fn handle_jsonrpc(body: &str, settings: &GeneralSettings) -> Option<String
     Some(serde_json::to_string(&response).unwrap_or_default())
 }
 
-/// MCP HTTP 鉴权 token 提取（优先顺序：Authorization: Bearer / X-MCP-Auth / query token=）
+/// MCP HTTP 鉴权 token 提取（优先：Authorization: Bearer / X-MCP-Auth；`?token=` 已弃用但仍兼容）
 fn extract_request_token(path: &str, headers: &[httparse::Header<'_>]) -> Option<String> {
     for h in headers {
         if h.name.eq_ignore_ascii_case("authorization") {
@@ -372,13 +372,16 @@ fn extract_request_token(path: &str, headers: &[httparse::Header<'_>]) -> Option
         }
     }
 
-    // POST /path?token=xxx HTTP/1.1
+    // POST /path?token=xxx — deprecated; prefer Authorization header
     let query = path.split('?').nth(1)?;
     for pair in query.split('&') {
         let mut it = pair.splitn(2, '=');
         let k = it.next().unwrap_or("").trim();
         let v = it.next().unwrap_or("").trim();
         if k.eq_ignore_ascii_case("token") && !v.is_empty() {
+            eprintln!(
+                "[lml-tool mcp] 警告: URL ?token= 鉴权已弃用，请改用 Authorization: Bearer 或 X-MCP-Auth 请求头"
+            );
             return Some(v.to_string());
         }
     }
@@ -549,4 +552,50 @@ pub async fn run_server(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::extract_request_token;
+
+    #[test]
+    fn extract_bearer_token() {
+        let headers = [httparse::Header {
+            name: "Authorization",
+            value: b"Bearer secret-token",
+        }];
+        assert_eq!(
+            extract_request_token("/mcp", &headers).as_deref(),
+            Some("secret-token")
+        );
+    }
+
+    #[test]
+    fn extract_x_mcp_auth_header() {
+        let headers = [httparse::Header {
+            name: "X-MCP-Auth",
+            value: b"header-token",
+        }];
+        assert_eq!(
+            extract_request_token("/mcp", &headers).as_deref(),
+            Some("header-token")
+        );
+    }
+
+    #[test]
+    fn extract_query_token() {
+        assert_eq!(
+            extract_request_token("/mcp?token=query-token", &[]).as_deref(),
+            Some("query-token")
+        );
+    }
+
+    #[test]
+    fn extract_missing_token() {
+        let headers = [httparse::Header {
+            name: "Authorization",
+            value: b"Basic abc",
+        }];
+        assert_eq!(extract_request_token("/mcp", &headers), None);
+    }
 }

@@ -1,0 +1,100 @@
+import { ChevronDown, Settings2 } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
+import {
+  AGENT_INTEGRATION_SECTION_ID,
+  CONFIG_BACKUP_SECTION_ID,
+  CONFIG_FEATURES,
+  FEATURE_TOGGLE_SECTION_ID,
+  GENERAL_SECTION_ID,
+  MCP_SECTION_ID,
+  type SettingsSectionId,
+} from "@/pages/settings/settingsConstants";
+
+export interface NavGroup {
+  key: string;
+  title: string;
+  items: { id: SettingsSectionId; label: string }[];
+}
+
+export const SETTINGS_NAV_GROUPS: NavGroup[] = [
+  {
+    key: "general",
+    title: "通用",
+    items: [{ id: GENERAL_SECTION_ID, label: "通用" }],
+  },
+  {
+    key: "agent",
+    title: "Agent 服务",
+    items: [
+      { id: MCP_SECTION_ID, label: "MCP 服务" },
+      { id: AGENT_INTEGRATION_SECTION_ID, label: "AI 集成" },
+    ],
+  },
+  {
+    key: "config",
+    title: "配置文件管理",
+    items: [
+      { id: CONFIG_BACKUP_SECTION_ID, label: "配置备份" },
+      ...CONFIG_FEATURES.map((f) => ({ id: f.id as SettingsSectionId, label: f.label })),
+    ],
+  },
+  {
+    key: "features",
+    title: "功能管理",
+    items: [{ id: FEATURE_TOGGLE_SECTION_ID, label: "功能开关" }],
+  },
+];
+
+export function settingsSectionLabel(id: SettingsSectionId): string {
+  for (const group of SETTINGS_NAV_GROUPS) {
+    const item = group.items.find((i) => i.id === id);
+    if (item) return item.label;
+  }
+  return "设置";
+}
+
+interface SettingsNavProps {
+  activeSection: SettingsSectionId;
+  onSelect: (id: SettingsSectionId) => void;
+  className?: string;
+  headerClassName?: string;
+}
+
+export function SettingsNav({ activeSection, onSelect, className, headerClassName }: SettingsNavProps) {
+  return (
+    <div className={cn("flex h-full flex-col", className)}>
+      <div className={cn("flex items-center gap-2 border-b px-4 py-3", headerClassName)}>
+        <Settings2 className="h-4 w-4 text-primary" />
+        <h2 className="text-sm font-semibold">设置</h2>
+      </div>
+      <nav className="flex-1 space-y-1 overflow-y-auto p-2">
+        {SETTINGS_NAV_GROUPS.map((group) => (
+          <Collapsible key={group.key} defaultOpen>
+            <CollapsibleTrigger className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&[data-state=open]>svg:first-child]:rotate-0">
+              <ChevronDown className="h-3.5 w-3.5 transition-transform [[data-state=closed]_&]:-rotate-90" />
+              {group.title}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="ml-1 space-y-0.5 border-l pl-2 pt-0.5">
+                {group.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={cn(
+                      "block w-full rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted",
+                      activeSection === item.id && "bg-primary/10 font-medium text-primary",
+                    )}
+                    onClick={() => onSelect(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        ))}
+      </nav>
+    </div>
+  );
+}

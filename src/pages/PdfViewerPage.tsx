@@ -2,25 +2,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import * as pdfjsLib from "pdfjs-dist";
-import type { PDFDocumentProxy } from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
-import { FileText, Loader2 } from "lucide-react";
+import { loadPdfJs, type PDFDocumentProxy } from "@/lib/pdfjs";
+import { FileText, ZoomIn, ZoomOut } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { PageShell } from "@/components/layout/PageShell";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 import { isTauriRuntime } from "@/lib/tools";
+import { base64ToUint8Array } from "@/lib/base64";
 import { cn } from "@/lib/utils";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
-
-export function base64ToUint8Array(base64: string): Uint8Array {
-  const bin = atob(base64);
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return arr;
-}
+export { base64ToUint8Array };
 
 interface AnnotationItem {
   pageNum: number;
@@ -87,6 +84,7 @@ export default function PdfViewerPage() {
       setLoading(true);
       try {
         const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const pdfjsLib = await loadPdfJs();
         const doc = await pdfjsLib.getDocument({ data }).promise;
         const anns: AnnotationItem[] = [];
 
@@ -298,7 +296,7 @@ export default function PdfViewerPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-0 max-w-6xl flex-1 flex-col p-6">
+    <PageShell className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         kicker="PDF"
         title="PDF 注释查看器"
@@ -306,21 +304,15 @@ export default function PdfViewerPage() {
       />
 
       {!pdfDoc && (
-        <Card
-          role="button"
-          tabIndex={0}
+        <button
+          type="button"
           aria-label="拖拽或点击选择 PDF"
           className={cn(
-            "cursor-pointer border-dashed transition-colors hover:border-primary/50",
-            dropzoneActive && "border-primary bg-primary/5 ring-2 ring-primary/20"
+            "w-full cursor-pointer rounded-xl border border-dashed bg-card text-left transition-all duration-200 hover:border-primary/50 hover:bg-muted/30",
+            dropzoneActive && "scale-[1.01] border-primary bg-primary/5 ring-2 ring-primary/20",
+            loading && "pointer-events-none opacity-80",
           )}
           onClick={() => !loading && openPdfFile()}
-          onKeyDown={(e) => {
-            if ((e.key === "Enter" || e.key === " ") && !loading) {
-              e.preventDefault();
-              openPdfFile();
-            }
-          }}
           onDragEnter={(e) => {
             preventDrag(e);
             setDropzoneActive(true);
@@ -339,30 +331,30 @@ export default function PdfViewerPage() {
           }}
           onDrop={handleDrop}
         >
-          <CardContent className="flex flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
+          <div className="flex flex-col items-center justify-center gap-3 px-6 py-20 text-center text-muted-foreground">
             {loading ? (
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="h-5 w-5 animate-spin" />
-                加载中…
-              </span>
+              <Spinner size="md" label="加载 PDF…" />
             ) : (
               <>
-                <FileText className="mb-2 h-10 w-10 text-primary/70" />
+                <div className="mb-1 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
+                  <FileText className="h-8 w-8 text-primary" />
+                </div>
                 <strong className="text-base text-foreground">拖拽或点击选择 PDF</strong>
-                <span className="text-sm">支持拖拽文件到此处，或点击本区域打开文件选择</span>
+                <span className="max-w-sm text-sm">支持拖拽文件到此处，或点击本区域打开文件选择</span>
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </button>
       )}
 
       {pdfDoc && (
-        <Card className="flex min-h-[min(400px,55dvh)] flex-1 flex-col">
+        <Card className="flex min-h-[min(400px,55dvh)] flex-1 flex-col overflow-hidden animate-fade-in-up motion-reduce:animate-none">
           <CardContent className="flex min-h-0 flex-1 flex-col gap-4 p-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 p-2">
               <Button type="button" variant="outline" size="sm" onClick={closePdfFile}>
                 关闭文件
               </Button>
+              <Separator orientation="vertical" className="mx-1 hidden h-6 sm:block" />
               <Button
                 type="button"
                 variant="ghost"
@@ -372,9 +364,9 @@ export default function PdfViewerPage() {
               >
                 上一页
               </Button>
-              <span className="tabular-nums text-sm text-muted-foreground">
+              <Badge variant="secondary" className="tabular-nums font-normal">
                 {currentPage} / {totalPages}
-              </span>
+              </Badge>
               <Button
                 type="button"
                 variant="ghost"
@@ -388,26 +380,28 @@ export default function PdfViewerPage() {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  className="h-8 w-8"
                   onClick={() => setScale((s) => Math.max(0.5, s - 0.2))}
                 >
-                  −
+                  <ZoomOut className="h-4 w-4" />
                 </Button>
                 <span className="min-w-[3rem] text-center text-sm tabular-nums">{Math.round(scale * 100)}%</span>
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  className="h-8 w-8"
                   onClick={() => setScale((s) => Math.min(3, s + 0.2))}
                 >
-                  +
+                  <ZoomIn className="h-4 w-4" />
                 </Button>
               </div>
             </div>
 
             <div className="flex min-h-0 flex-1 gap-4">
               <div className="flex min-w-0 flex-1 flex-col">
-                <div className="relative min-h-0 flex-1 overflow-auto rounded-md border bg-card">
+                <div className="relative min-h-0 flex-1 overflow-auto rounded-xl border bg-muted/20 shadow-inner">
                   <canvas ref={canvasRef} className="block" />
                   {viewport && (
                     <div
@@ -430,82 +424,98 @@ export default function PdfViewerPage() {
               </div>
 
               <aside className="flex w-full max-w-xs shrink-0 flex-col gap-3 border-l pl-4">
-                <CardTitle className="font-mono text-xs uppercase tracking-wider text-primary">注释列表</CardTitle>
-                <div className="flex min-h-[120px] flex-1 flex-col gap-1 overflow-y-auto">
-                  {allAnnotations.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">本 PDF 暂无注释</p>
-                  ) : (
-                    allAnnotations.map((a, i) => (
-                      <button
-                        key={`${a.pageNum}-${a.id ?? i}-${a.subtype}`}
-                        type="button"
-                        className={cn(
-                          "flex flex-col items-start rounded-md border bg-muted/40 p-2 text-left text-sm transition-colors hover:border-primary/50",
-                          i === currentAnnotationIndex && "border-primary bg-primary/10"
-                        )}
-                        onClick={() => selectAnnotation(i)}
-                      >
-                        <span className="text-xs text-muted-foreground">第 {a.pageNum} 页</span>
-                        <span className="text-[11px] font-semibold uppercase text-primary">{a.subtype}</span>
-                        <span className="mt-0.5 max-w-full truncate text-[13px]">
-                          {(a.contents || "").slice(0, 40)}
-                          {(a.contents || "").length > 40 ? "…" : ""}
-                        </span>
-                      </button>
-                    ))
-                  )}
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm font-semibold">注释列表</CardTitle>
+                  <Badge variant="outline" className="tabular-nums">
+                    {allAnnotations.length}
+                  </Badge>
                 </div>
+                <ScrollArea className="min-h-[120px] flex-1">
+                  <div className="flex flex-col gap-1.5 pr-3">
+                    {allAnnotations.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">本 PDF 暂无注释</p>
+                    ) : (
+                      allAnnotations.map((a, i) => (
+                        <button
+                          key={`${a.pageNum}-${a.id ?? i}-${a.subtype}`}
+                          type="button"
+                          className={cn(
+                            "flex flex-col items-start rounded-lg border bg-card p-2.5 text-left text-sm transition-all hover:border-primary/50",
+                            i === currentAnnotationIndex && "border-primary bg-primary/10 shadow-sm"
+                          )}
+                          onClick={() => selectAnnotation(i)}
+                        >
+                          <span className="text-xs text-muted-foreground">第 {a.pageNum} 页</span>
+                          <Badge variant="secondary" className="mt-1 font-mono text-[10px] uppercase">
+                            {a.subtype}
+                          </Badge>
+                          <span className="mt-1 max-w-full truncate text-[13px]">
+                            {(a.contents || "（无内容）").slice(0, 48)}
+                            {(a.contents || "").length > 48 ? "…" : ""}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </ScrollArea>
 
-                <Card className="min-h-[80px] max-h-[420px] overflow-y-auto">
-                  <CardHeader className="p-3 pb-2">
+                <Card className="max-h-[420px] overflow-hidden">
+                  <CardHeader className="border-b p-3 pb-2">
                     <CardTitle className="text-sm">注释详情</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-2 p-3 pt-0 text-sm">
-                    {!selectedAnnotation ? (
-                      <p className="text-muted-foreground">选中注释可查看详情</p>
-                    ) : (
-                      <div className="space-y-2">
-                        <div>
-                          <h4 className="mb-1 border-b pb-1 text-xs font-semibold text-primary">注释基本信息</h4>
-                          <p>
-                            <strong>页码</strong> {selectedAnnotation.pageNum}
-                          </p>
-                          <p>
-                            <strong>类型</strong> {selectedAnnotation.subtype}
-                          </p>
-                          {selectedAnnotation.rect && (
-                            <p>
-                              <strong>区域</strong> [{selectedAnnotation.rect.map((n) => Math.round(n)).join(", ")}]
-                            </p>
-                          )}
-                          {selectedAnnotation.contents && (
-                            <>
-                              <p>
-                                <strong>内容</strong>
-                              </p>
-                              <pre className="max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-2 font-mono text-xs">
-                                {selectedAnnotation.contents}
-                              </pre>
-                            </>
-                          )}
-                        </div>
-                        {annotationProps && (
-                          <div>
-                            <h4 className="mb-1 border-b pb-1 text-xs font-semibold text-primary">完整属性</h4>
-                            <pre className="max-h-[200px] overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-2 font-mono text-xs">
-                              {JSON.stringify(annotationProps, null, 2)}
-                            </pre>
+                  <ScrollArea className="max-h-[360px]">
+                    <CardContent className="space-y-3 p-3 pt-2 text-sm">
+                      {!selectedAnnotation ? (
+                        <p className="text-muted-foreground">选中注释可查看详情</p>
+                      ) : (
+                        <>
+                          <div className="space-y-1.5">
+                            <h4 className="text-xs font-semibold uppercase tracking-wide text-primary">基本信息</h4>
+                            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                              <dt className="text-muted-foreground">页码</dt>
+                              <dd>{selectedAnnotation.pageNum}</dd>
+                              <dt className="text-muted-foreground">类型</dt>
+                              <dd>
+                                <Badge variant="outline">{selectedAnnotation.subtype}</Badge>
+                              </dd>
+                              {selectedAnnotation.rect && (
+                                <>
+                                  <dt className="text-muted-foreground">区域</dt>
+                                  <dd className="font-mono">
+                                    [{selectedAnnotation.rect.map((n) => Math.round(n)).join(", ")}]
+                                  </dd>
+                                </>
+                              )}
+                            </dl>
+                            {selectedAnnotation.contents && (
+                              <>
+                                <p className="pt-1 text-xs text-muted-foreground">内容</p>
+                                <pre className="max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-2 font-mono text-xs">
+                                  {selectedAnnotation.contents}
+                                </pre>
+                              </>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    )}
-                  </CardContent>
+                          {annotationProps && (
+                            <div>
+                              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">
+                                完整属性
+                              </h4>
+                              <pre className="max-h-[200px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-2 font-mono text-xs">
+                                {JSON.stringify(annotationProps, null, 2)}
+                              </pre>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </CardContent>
+                  </ScrollArea>
                 </Card>
               </aside>
             </div>
           </CardContent>
         </Card>
       )}
-    </div>
+    </PageShell>
   );
 }

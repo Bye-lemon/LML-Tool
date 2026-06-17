@@ -1,26 +1,45 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- CLI 入口 lml-tool.exe（与 NSIS 行为一致：复制主程序） -->
   <Fragment>
     <DirectoryRef Id="INSTALLDIR">
-      <Component Id="CliShimComponent" Guid="*">
-        <File Id="CliShimPath" Source="$(var.SourceDir)" Name="lml-tool.exe" KeyPath="yes" Checksum="yes" />
-        <RegistryValue Root="HKCU" Key="Software\lml-tool\英平的工具箱" Name="Cli Shim" Type="integer" Value="1" />
-        <!-- Ensure MSI actually updates PATH (user scope, same as NSIS behavior) -->
+      <Component Id="CliShimFileComponent" Guid="*">
+        <File
+          Id="CliShimPath"
+          Source="$(var.SourceDir)"
+          Name="lml-tool.exe"
+          KeyPath="yes"
+          Checksum="yes" />
+        <RegistryValue
+          Root="HKCU"
+          Key="Software\lml-tool\英平的工具箱"
+          Name="Cli Shim"
+          Type="integer"
+          Value="1" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+
+  <!-- 仅当用户在向导中勾选 ADDCLIINSTALLDIRTOPATH 时写入用户 PATH -->
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="CliPathComponent" Guid="*">
+        <Condition>ADDCLIINSTALLDIRTOPATH=1</Condition>
         <Environment
-          Id="SetCliToPath"
+          Id="SetCliInstallDirToPath"
           Name="PATH"
           Action="set"
           System="no"
           Part="last"
           Separator=";"
           Value="[INSTALLDIR]" />
+        <RegistryValue
+          Root="HKCU"
+          Key="Software\lml-tool\英平的工具箱"
+          Name="Cli Path"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
       </Component>
     </DirectoryRef>
   </Fragment>
-
-  <Fragment>
-    <FeatureRef Id="Environment">
-      <ComponentRef Id="CliShimComponent" />
-    </FeatureRef>
-  </Fragment>
 </Wix>
-

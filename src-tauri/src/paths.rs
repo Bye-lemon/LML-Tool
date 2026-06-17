@@ -57,35 +57,3 @@ pub(crate) fn webstack_mirror_cache_path() -> PathBuf {
 pub(crate) fn webstack_logos_cache_dir() -> PathBuf {
     app_cache_dir().join("webstack-logos")
 }
-
-/// 旧版将镜像缓存放在配置目录；若新位置尚无文件则迁移一次，避免用户重复同步。
-pub(crate) fn migrate_legacy_webstack_mirror_cache_json() {
-    let new_path = webstack_mirror_cache_path();
-    if new_path.exists() {
-        return;
-    }
-    let old_path = config_dir().join("webstack_mirror_cache.json");
-    if !old_path.exists() {
-        return;
-    }
-    if let Some(parent) = new_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::rename(&old_path, &new_path);
-}
-
-/// 旧版 Logo 目录在配置目录下，若新位置尚不存在则整体搬迁。
-pub(crate) fn migrate_legacy_webstack_logos_dir() {
-    let new_path = webstack_logos_cache_dir();
-    if new_path.exists() {
-        return;
-    }
-    let old_path = config_dir().join("webstack-logos");
-    if !old_path.is_dir() {
-        return;
-    }
-    if let Some(parent) = new_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::rename(&old_path, &new_path);
-}

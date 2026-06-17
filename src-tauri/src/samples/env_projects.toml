@@ -1,0 +1,7 @@
+# 自定义环境变量项目定义（合并写入 config.toml [env.*]）
+# Profile 值请在「环境变量」配置页维护。
+
+[projects.anthropic]
+label = "Anthropic"
+vars = ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"]
+secret_vars = ["ANTHROPIC_API_KEY"]

@@ -1,9 +1,12 @@
 ---
 title: "refactor: 技术债务清理与工程化加固"
-status: active
+status: superseded
 date: 2026-06-10
 type: refactor
+superseded_by: docs/plans/2026-06-17-001-refactor-full-tech-debt-remediation-plan.md
 ---
+
+> **已取代**：请参阅 `docs/plans/2026-06-17-001-refactor-full-tech-debt-remediation-plan.md`（2026-06-17 全量技术债清理计划）。
 
 # refactor: 技术债务清理与工程化加固
 

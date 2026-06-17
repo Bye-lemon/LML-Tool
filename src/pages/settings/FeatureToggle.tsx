@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
+import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TOOLS } from "@/lib/tools";
-import { NAV_ICONS } from "@/app/meta.js";
+import { NAV_ICONS } from "@/lib/icons";
+import { cn } from "@/lib/utils";
 
 interface FeatureToggleProps {
   enabledToolIds: Set<string>;
@@ -67,115 +71,111 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
 
   return (
     <>
-      <header className="settings-console-head settings-page-head">
-        <span className="settings-console-kicker">features</span>
-        <div className="settings-page-title-row">
-          <h1 className="settings-page-title">功能开关</h1>
-          <span className="settings-page-meta">
-            <span className="settings-page-meta-dot" />
-            已启用 <strong>{enabledCount}</strong> / {totalCount}
+      <ToolPageHead
+        kicker="Features"
+        title="功能开关"
+        lead="控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。"
+        note={
+          <span>
+            已启用 <strong className="text-foreground">{enabledCount}</strong> / {totalCount}
           </span>
-        </div>
-        <p className="settings-console-lead settings-hint">
-          控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。
-        </p>
-
-        <div className="feature-toggle-toolbar settings-console-toolbar">
-          <div className="feature-toggle-search relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              className="feature-toggle-search-input pl-9"
-              placeholder="搜索功能、标签…"
-              aria-label="搜索功能"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setQuery("");
-                  (e.target as HTMLInputElement).blur();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className={`feature-toggle-search-clear ${query.trim() ? "visible" : ""}`}
-              aria-label="清除搜索"
-              title="清除"
-              onClick={() => setQuery("")}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="feature-toggle-actions">
-            <Button type="button" variant="link" className="h-auto p-0" onClick={enableAll}>
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={enableAll}>
               全开
             </Button>
-            <Button type="button" variant="link" className="h-auto p-0" onClick={disableAll}>
+            <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={disableAll}>
               全关
             </Button>
-            <Button type="button" variant="secondary" onClick={restoreDefault}>
+            <Button type="button" variant="secondary" size="sm" onClick={restoreDefault}>
               恢复默认
             </Button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <div className="feature-toggle-grid" id="feature-toggle-grid">
-        {filteredTools.length === 0 ? (
-          <div className="feature-toggle-empty">
-            <p className="empty">未找到匹配的功能</p>
-          </div>
-        ) : (
-          filteredTools.map((t) => {
+      <div className="relative mb-6 max-w-md">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          className="pl-9 pr-9"
+          placeholder="搜索功能、标签…"
+          aria-label="搜索功能"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setQuery("");
+              (e.target as HTMLInputElement).blur();
+            }
+          }}
+        />
+        {query.trim() && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2"
+            aria-label="清除搜索"
+            onClick={() => setQuery("")}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+
+      {filteredTools.length === 0 ? (
+        <EmptyState icon={Search} title="未找到匹配的功能" description="试试调整搜索关键词。" />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {filteredTools.map((t) => {
             const checked = enabledSet.has(t.id);
             const tags = (t.tags || []).slice(0, 3);
             const iconHtml = NAV_ICONS[t.id as keyof typeof NAV_ICONS] || "";
             return (
-              <article
+              <Card
                 key={t.id}
-                className="feature-card cursor-pointer"
-                data-tool-id={t.id}
+                className={cn(
+                  "cursor-pointer transition-all hover:border-primary/40",
+                  checked && "border-primary/30 bg-primary/[0.03]"
+                )}
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
-                  if (target.closest(".feature-switch") || target.closest("[role=switch]")) return;
+                  if (target.closest("[role=switch]")) return;
                   toggleTool(t.id, !checked);
                 }}
               >
-                <div className="feature-card-head">
+                <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-2">
                   <div
-                    className="feature-card-icon"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
                     aria-hidden="true"
                     dangerouslySetInnerHTML={{ __html: iconHtml }}
                   />
-                  <div className="feature-card-title-wrap">
-                    <h3 className="feature-card-title">{t.label}</h3>
-                    {t.desc ? <p className="feature-card-desc">{t.desc}</p> : null}
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="text-base">{t.label}</CardTitle>
+                    {t.desc ? <CardDescription className="mt-1 line-clamp-2">{t.desc}</CardDescription> : null}
                   </div>
-                  <label className="feature-switch" aria-label={`切换 ${t.label}`}>
-                    <Switch
-                      className="feature-switch-input"
-                      checked={checked}
-                      onCheckedChange={(v) => toggleTool(t.id, v)}
-                    />
-                  </label>
-                </div>
-                {tags.length ? (
-                  <div className="feature-card-tags">
+                  <Switch
+                    checked={checked}
+                    aria-label={`切换 ${t.label}`}
+                    onCheckedChange={(v) => toggleTool(t.id, v)}
+                  />
+                </CardHeader>
+                {tags.length > 0 && (
+                  <CardContent className="flex flex-wrap gap-1.5 pt-0">
                     {tags.map((tag) => (
-                      <Badge key={tag} variant="secondary" className="feature-card-tag">
+                      <Badge key={tag} variant="secondary" className="text-xs font-normal">
                         {tag}
                       </Badge>
                     ))}
-                  </div>
-                ) : (
-                  <div className="feature-card-tags feature-card-tags-empty" />
+                  </CardContent>
                 )}
-              </article>
+              </Card>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </>
   );
 }

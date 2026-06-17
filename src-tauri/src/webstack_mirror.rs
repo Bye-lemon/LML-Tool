@@ -5,10 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-use crate::paths::{
-    migrate_legacy_webstack_logos_dir, migrate_legacy_webstack_mirror_cache_json,
-    webstack_logos_cache_dir, webstack_mirror_cache_path,
-};
+use crate::paths::{webstack_logos_cache_dir, webstack_mirror_cache_path};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebstackMirrorItemDto {
@@ -149,7 +146,6 @@ fn parse_webstack_yaml(text: &str) -> Result<Vec<WebstackMirrorSectionDto>, Stri
 }
 
 fn read_cache_disk() -> Result<Option<CacheFile>, String> {
-    migrate_legacy_webstack_mirror_cache_json();
     let path = webstack_mirror_cache_path();
     if !path.exists() {
         return Ok(None);
@@ -160,7 +156,6 @@ fn read_cache_disk() -> Result<Option<CacheFile>, String> {
 }
 
 fn write_cache_disk(cache: &CacheFile) -> Result<(), String> {
-    migrate_legacy_webstack_mirror_cache_json();
     let path = webstack_mirror_cache_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -395,7 +390,6 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
         return Err("仅支持 http(s) 图片地址".to_string());
     }
 
-    migrate_legacy_webstack_logos_dir();
     let dir = webstack_logos_cache_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
@@ -408,10 +402,6 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
             .ok_or_else(|| "缓存图标扩展名无效".to_string())?;
         let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
         return image_data_url(&bytes, &ext);
-    }
-    let legacy_bin = dir.join(format!("{}.bin", key));
-    if legacy_bin.is_file() {
-        let _ = std::fs::remove_file(legacy_bin);
     }
 
     let client = reqwest::Client::builder()

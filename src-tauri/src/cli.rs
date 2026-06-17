@@ -125,6 +125,37 @@ struct ConfigCommand {
 enum ConfigSubcommand {
     Path,
     Init,
+    Export {
+        #[arg(long)]
+        path: String,
+        #[arg(long, env = "LML_BACKUP_PASSWORD")]
+        password: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        sections: Vec<String>,
+    },
+    Preview {
+        #[arg(long)]
+        path: String,
+        #[arg(long, env = "LML_BACKUP_PASSWORD")]
+        password: Option<String>,
+    },
+    Import {
+        #[arg(long)]
+        path: String,
+        #[arg(long, env = "LML_BACKUP_PASSWORD")]
+        password: Option<String>,
+        #[arg(long, default_value = "merge")]
+        mode: String,
+        #[arg(long, value_delimiter = ',')]
+        sections: Vec<String>,
+    },
+}
+
+fn resolve_backup_password(password: Option<String>) -> Result<String, String> {
+    let pw = password
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "请通过 --password 或环境变量 LML_BACKUP_PASSWORD 提供备份密码".to_string())?;
+    Ok(pw)
 }
 
 #[derive(Serialize)]
@@ -354,6 +385,69 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                         print_json(&OkMessage { message: msg });
                     } else {
                         println!("{msg}");
+                    }
+                }
+                ConfigSubcommand::Export {
+                    path,
+                    password,
+                    sections,
+                } => {
+                    let pw = resolve_backup_password(password)?;
+                    let ids = if sections.is_empty() {
+                        crate::cli_all_backup_section_ids()
+                    } else {
+                        sections
+                    };
+                    crate::cli_export_config_backup(&path, &pw, &ids)?;
+                    if json {
+                        print_json(&OkMessage {
+                            message: format!("已导出备份到 {path}"),
+                        });
+                    } else {
+                        println!("已导出备份到 {path}");
+                    }
+                }
+                ConfigSubcommand::Preview { path, password } => {
+                    let pw = resolve_backup_password(password)?;
+                    let preview = crate::cli_preview_config_backup(&path, &pw)?;
+                    if json {
+                        print_json(&preview);
+                    } else {
+                        println!(
+                            "format={} app={} created={} machine={}",
+                            preview.format_version,
+                            preview.app_version,
+                            preview.created_at,
+                            preview.machine_hint
+                        );
+                        println!("sections: {}", preview.exported_sections.join(", "));
+                        for section in preview.sections {
+                            if section.included {
+                                let hints = if section.secret_hints.is_empty() {
+                                    "-".to_string()
+                                } else {
+                                    section.secret_hints.join("; ")
+                                };
+                                println!("  [{}] {} ({})", section.id, section.label, hints);
+                            }
+                        }
+                    }
+                }
+                ConfigSubcommand::Import {
+                    path,
+                    password,
+                    mode,
+                    sections,
+                } => {
+                    let pw = resolve_backup_password(password)?;
+                    let result = crate::cli_import_config_backup(&path, &pw, &mode, &sections)?;
+                    if json {
+                        print_json(&result);
+                    } else {
+                        println!("{}", result.message);
+                        if let Some(pre) = result.pre_import_backup {
+                            println!("导入前备份: {pre}");
+                        }
                     }
                 }
             },

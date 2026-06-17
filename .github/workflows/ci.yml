@@ -52,7 +52,19 @@ jobs:
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --tests
 
-      - name: Frontend test and build
+      - name: Frontend test, lint and build
         run: |
           npm test
+          npm run test:coverage
+          npm run typecheck
+          npm run lint
+          npm run format:check
+          npm audit --audit-level=high
           npm run build
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Cargo audit
+        run: cargo audit --manifest-path src-tauri/Cargo.toml
+        continue-on-error: true

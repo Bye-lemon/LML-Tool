@@ -43,74 +43,13 @@ pub struct LlmConnectionTestResult {
     pub detail: String,
 }
 
-/// 旧版 llm.toml 结构，用于一次性迁移。
-#[derive(Debug, Clone, Deserialize, Default)]
-struct LegacyLlmSettings {
-    #[serde(default)]
-    providers: Vec<LegacyLlmProvider>,
-    #[serde(default)]
-    default_provider_id: Option<String>,
-    #[serde(default)]
-    page_agent_provider_id: Option<String>,
-    #[serde(default)]
-    page_agent_model: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct LegacyLlmProvider {
-    id: String,
-    protocol: LegacyLlmProtocol,
-    base_url: String,
-    #[serde(default)]
-    api_key: String,
-    #[serde(default)]
-    default_model: String,
-}
-
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum LegacyLlmProtocol {
-    OpenaiChat,
-    AnthropicMessages,
-}
-
-fn is_legacy_format(raw: &str) -> bool {
-    raw.contains("providers")
-        || raw.contains("default_provider_id")
-        || raw.contains("page_agent_provider_id")
-        || raw.contains("translation_provider_id")
-}
-
-fn migrate_from_legacy(legacy: LegacyLlmSettings) -> LlmSettings {
-    let pick_id = legacy.page_agent_provider_id.or(legacy.default_provider_id);
-    let provider = pick_id
-        .as_deref()
-        .and_then(|id| legacy.providers.iter().find(|p| p.id == id))
-        .or_else(|| {
-            legacy
-                .providers
-                .iter()
-                .find(|p| p.protocol == LegacyLlmProtocol::OpenaiChat)
-        });
-
-    let Some(p) = provider else {
-        return LlmSettings::default();
-    };
-
-    if p.protocol != LegacyLlmProtocol::OpenaiChat {
-        return LlmSettings::default();
+pub fn load_settings() -> Result<LlmSettings, String> {
+    let snippet = unified_config::read_section("llm.toml")?;
+    if snippet.trim().is_empty() {
+        return Ok(LlmSettings::default());
     }
 
-    let model = legacy
-        .page_agent_model
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| p.default_model.clone());
-
-    LlmSettings {
-        base_url: p.base_url.clone(),
-        api_key: p.api_key.clone(),
-        model,
-    }
+    parse_llm_from_snippet(&snippet)
 }
 
 fn parse_llm_from_snippet(snippet: &str) -> Result<LlmSettings, String> {
@@ -118,30 +57,9 @@ fn parse_llm_from_snippet(snippet: &str) -> Result<LlmSettings, String> {
         toml::from_str(snippet).map_err(|e| format!("解析 llm 配置失败: {e}"))?;
     let llm_val = val.get("llm").cloned().unwrap_or(val);
 
-    let llm_str = toml::to_string_pretty(&llm_val).map_err(|e| e.to_string())?;
-    if is_legacy_format(&llm_str) {
-        let legacy: LegacyLlmSettings = llm_val
-            .try_into()
-            .map_err(|e| format!("解析旧版 llm 配置失败: {e}"))?;
-        return Ok(migrate_from_legacy(legacy));
-    }
-
     llm_val
         .try_into()
         .map_err(|e| format!("解析 llm 配置失败: {e}"))
-}
-
-pub fn load_settings() -> Result<LlmSettings, String> {
-    let snippet = unified_config::read_section("llm.toml")?;
-    if snippet.trim().is_empty() {
-        return Ok(LlmSettings::default());
-    }
-
-    let cfg = parse_llm_from_snippet(&snippet)?;
-    if is_legacy_format(&snippet) {
-        let _ = save_settings(&cfg);
-    }
-    Ok(cfg)
 }
 
 pub fn save_settings(cfg: &LlmSettings) -> Result<(), String> {
@@ -185,21 +103,74 @@ fn truncate_body(s: &str) -> String {
     }
 }
 
-fn parse_openai_content(v: &Value) -> Result<String, String> {
+fn extract_content_text(content: &Value) -> Option<String> {
+    match content {
+        Value::String(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        }
+        Value::Array(parts) => {
+            let mut out = String::new();
+            for part in parts {
+                if let Some(t) = part.get("text").and_then(|v| v.as_str()) {
+                    out.push_str(t);
+                } else if let Some(t) = part.as_str() {
+                    out.push_str(t);
+                }
+            }
+            let t = out.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        }
+        Value::Null => None,
+        _ => None,
+    }
+}
+
+fn extract_choice_text(choice: &Value) -> Option<String> {
+    let message = choice.get("message")?;
+    if let Some(text) = message
+        .get("content")
+        .and_then(extract_content_text)
+    {
+        return Some(text);
+    }
+    for key in ["reasoning_content", "reasoning"] {
+        if let Some(text) = message.get(key).and_then(|v| v.as_str()) {
+            let t = text.trim();
+            if !t.is_empty() {
+                return Some(t.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// 解析 chat/completions 响应；`Ok(None)` 表示 HTTP 成功但无文本（仍视为连通）。
+fn parse_openai_content(v: &Value) -> Result<Option<String>, String> {
     let choices = v
         .get("choices")
         .and_then(|c| c.as_array())
         .ok_or_else(|| "响应缺少 choices".to_string())?;
     let first = choices.first().ok_or_else(|| "choices 为空".to_string())?;
-    let content = first
-        .get("message")
-        .and_then(|m| m.get("content"))
-        .and_then(|c| c.as_str())
-        .unwrap_or("");
-    if content.is_empty() {
-        return Err("模型返回空内容".to_string());
+    if let Some(text) = extract_choice_text(first) {
+        return Ok(Some(text));
     }
-    Ok(content.to_string())
+    let finish = first
+        .get("finish_reason")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if matches!(finish, "stop" | "length" | "") {
+        return Ok(None);
+    }
+    Err("模型返回空内容".to_string())
 }
 
 pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResult, String> {
@@ -249,7 +220,7 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
     let body = json!({
         "model": test_model,
         "messages": [{"role": "user", "content": "ping"}],
-        "max_tokens": 5
+        "max_tokens": 32
     });
 
     let resp = http_client()
@@ -292,7 +263,7 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
 
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("JSON 解析失败: {e}"))?;
     match parse_openai_content(&v) {
-        Ok(_) => Ok(LlmConnectionTestResult {
+        Ok(content) => Ok(LlmConnectionTestResult {
             success: true,
             connectivity: "正常".to_string(),
             auth: if api_key.is_empty() {
@@ -301,7 +272,10 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
                 "通过".to_string()
             },
             model: test_model,
-            detail: "连接与鉴权成功".to_string(),
+            detail: match content {
+                Some(sample) => format!("连接成功，模型回复：{}", truncate_body(&sample)),
+                None => "连接与鉴权成功（接口正常，测试回复无文本内容）".to_string(),
+            },
         }),
         Err(e) => Ok(LlmConnectionTestResult {
             success: false,
@@ -310,5 +284,52 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
             model: test_model,
             detail: e,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parse_string_content() {
+        let v = json!({
+            "choices": [{"message": {"content": "pong"}, "finish_reason": "stop"}]
+        });
+        assert_eq!(parse_openai_content(&v).unwrap(), Some("pong".into()));
+    }
+
+    #[test]
+    fn parse_array_content_parts() {
+        let v = json!({
+            "choices": [{
+                "message": {"content": [{"type": "text", "text": "ok"}]},
+                "finish_reason": "stop"
+            }]
+        });
+        assert_eq!(parse_openai_content(&v).unwrap(), Some("ok".into()));
+    }
+
+    #[test]
+    fn empty_content_with_stop_is_success() {
+        let v = json!({
+            "choices": [{"message": {"content": ""}, "finish_reason": "stop"}]
+        });
+        assert_eq!(parse_openai_content(&v).unwrap(), None);
+    }
+
+    #[test]
+    fn reasoning_content_counts_as_reply() {
+        let v = json!({
+            "choices": [{
+                "message": {"content": "", "reasoning_content": "thinking"},
+                "finish_reason": "stop"
+            }]
+        });
+        assert_eq!(
+            parse_openai_content(&v).unwrap(),
+            Some("thinking".into())
+        );
     }
 }

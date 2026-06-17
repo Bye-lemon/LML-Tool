@@ -1,3 +1,6 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { HelpCircle } from "lucide-react";
+
 interface TitleWithHintProps {
   title: string;
   hint: string;
@@ -5,12 +8,23 @@ interface TitleWithHintProps {
 
 export function TitleWithHint({ title, hint }: TitleWithHintProps) {
   return (
-    <span>
+    <span className="inline-flex items-center gap-1.5">
       {title}
       {hint ? (
-        <abbr className="hint-trigger" title={hint} aria-label="说明">
-          ?
-        </abbr>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+              aria-label={`${title}：${hint}`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            {hint}
+          </TooltipContent>
+        </Tooltip>
       ) : null}
     </span>
   );

@@ -1,22 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { Loader2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "@/lib/toast";
+import { ProfileCardsSkeleton } from "@/components/layout/PageSkeletons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { Spinner } from "@/components/ui/spinner";
+import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-interface IntegrationTarget {
-  id: string;
-  name: string;
-  config_path: string;
-  integrated: boolean;
-}
-
-interface SkillIntegrationTarget {
-  id: string;
-  name: string;
-  skill_path: string;
-  integrated: boolean;
-}
+import { useMcpIntegrationTargetsQuery, useSkillIntegrationTargetsQuery } from "@/hooks/useQueries";
+import { useMcpIntegrationMutation, useSkillIntegrationMutation } from "@/hooks/useMutations";
 
 function IntegrationRow({
   name,
@@ -38,79 +31,56 @@ function IntegrationRow({
   busy: boolean;
 }) {
   return (
-    <div className="mcp-integration-row">
-      <div className="mcp-integration-info">
-        <strong>{name}</strong>
-        <span className="mcp-integration-path">{path}</span>
-        <span className={`mcp-integration-status ${integrated ? "is-integrated" : ""}`}>
-          {integrated ? "已集成" : "未集成"}
-        </span>
-      </div>
-      <div className="mcp-integration-actions">
-        {integrated ? (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRemove}>
-            {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : removeLabel}
-          </Button>
-        ) : (
-          <Button type="button" size="sm" disabled={busy} onClick={onApply}>
-            {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : applyLabel}
-          </Button>
-        )}
-      </div>
-    </div>
+    <Card>
+      <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong>{name}</strong>
+            <Badge variant={integrated ? "success" : "secondary"}>{integrated ? "已集成" : "未集成"}</Badge>
+          </div>
+          <code className="block truncate font-mono text-xs text-muted-foreground">{path}</code>
+        </div>
+        <div className="shrink-0">
+          {integrated ? (
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRemove}>
+              {busy ? <Spinner size="xs" /> : removeLabel}
+            </Button>
+          ) : (
+            <Button type="button" size="sm" disabled={busy} onClick={onApply}>
+              {busy ? <Spinner size="xs" /> : applyLabel}
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
 export default function AgentIntegrationSettings() {
   const [activeTab, setActiveTab] = useState("skill");
-  const [skillTargets, setSkillTargets] = useState<SkillIntegrationTarget[] | null>(null);
-  const [mcpTargets, setMcpTargets] = useState<IntegrationTarget[] | null>(null);
-  const [skillError, setSkillError] = useState<string | null>(null);
-  const [mcpError, setMcpError] = useState<string | null>(null);
-  const [skillStatus, setSkillStatus] = useState("");
-  const [skillStatusColor, setSkillStatusColor] = useState("");
-  const [mcpStatus, setMcpStatus] = useState("");
-  const [mcpStatusColor, setMcpStatusColor] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadSkillList = useCallback(async () => {
-    try {
-      const targets = await invoke<SkillIntegrationTarget[]>("get_skill_integration_targets");
-      setSkillTargets(targets ?? []);
-      setSkillError(null);
-    } catch (e) {
-      setSkillTargets([]);
-      setSkillError(String(e));
-    }
-  }, []);
+  const {
+    data: skillTargets,
+    isLoading: skillLoading,
+    error: skillError,
+  } = useSkillIntegrationTargetsQuery();
+  const {
+    data: mcpTargets,
+    isLoading: mcpLoading,
+    error: mcpError,
+  } = useMcpIntegrationTargetsQuery();
 
-  const loadMcpList = useCallback(async () => {
-    try {
-      const targets = await invoke<IntegrationTarget[]>("get_integration_targets");
-      setMcpTargets(targets ?? []);
-      setMcpError(null);
-    } catch (e) {
-      setMcpTargets([]);
-      setMcpError(String(e));
-    }
-  }, []);
-
-  useEffect(() => {
-    loadSkillList();
-    loadMcpList();
-  }, [loadSkillList, loadMcpList]);
+  const skillMutation = useSkillIntegrationMutation();
+  const mcpMutation = useMcpIntegrationMutation();
 
   const handleSkillAction = async (agentId: string, action: "apply" | "remove") => {
     setBusyId(agentId);
     try {
-      if (action === "apply") await invoke("skill_integration_apply", { agentId });
-      else await invoke("skill_integration_remove", { agentId });
-      await loadSkillList();
-      setSkillStatus(action === "apply" ? "Skill 已集成" : "Skill 已移除");
-      setSkillStatusColor("var(--color-success)");
+      await skillMutation.mutateAsync({ agentId, action });
+      toast.success(action === "apply" ? "Skill 已集成" : "Skill 已移除");
     } catch (e) {
-      setSkillStatus(String(e));
-      setSkillStatusColor("var(--color-danger)");
+      toast.error("Skill 操作失败", String(e));
     } finally {
       setBusyId(null);
     }
@@ -119,27 +89,30 @@ export default function AgentIntegrationSettings() {
   const handleMcpAction = async (agentId: string, action: "apply" | "remove") => {
     setBusyId(agentId);
     try {
-      if (action === "apply") await invoke("integration_apply", { agentId });
-      else await invoke("integration_remove", { agentId });
-      await loadMcpList();
-      setMcpStatus("");
+      await mcpMutation.mutateAsync({ agentId, action });
+      toast.success(action === "apply" ? "MCP 已集成" : "MCP 已注销");
     } catch (e) {
-      setMcpStatus(String(e));
-      setMcpStatusColor("var(--color-danger)");
+      toast.error("MCP 操作失败", String(e));
     } finally {
       setBusyId(null);
     }
   };
 
   const renderSkillList = () => {
-    if (skillTargets === null) {
-      return <span className="loading">加载中…</span>;
+    if (skillLoading) {
+      return <ProfileCardsSkeleton count={2} />;
     }
     if (skillError) {
-      return <p className="error">{skillError}</p>;
+      return <EmptyState variant="error" title="加载失败" description={String(skillError)} className="py-8" />;
     }
-    if (skillTargets.length === 0) {
-      return <p className="empty">当前平台暂无预设 Skill 集成目标。</p>;
+    if (!skillTargets?.length) {
+      return (
+        <EmptyState
+          title="暂无 Skill 集成目标"
+          description="当前平台暂无预设 Skill 集成目标。"
+          className="py-8"
+        />
+      );
     }
     return skillTargets.map((t) => (
       <IntegrationRow
@@ -150,21 +123,27 @@ export default function AgentIntegrationSettings() {
         applyLabel="集成 Skill"
         removeLabel="移除 Skill"
         busy={busyId === t.id}
-        onApply={() => handleSkillAction(t.id, "apply")}
-        onRemove={() => handleSkillAction(t.id, "remove")}
+        onApply={() => void handleSkillAction(t.id, "apply")}
+        onRemove={() => void handleSkillAction(t.id, "remove")}
       />
     ));
   };
 
   const renderMcpList = () => {
-    if (mcpTargets === null) {
-      return <span className="loading">加载中…</span>;
+    if (mcpLoading) {
+      return <ProfileCardsSkeleton count={2} />;
     }
     if (mcpError) {
-      return <p className="error">{mcpError}</p>;
+      return <EmptyState variant="error" title="加载失败" description={String(mcpError)} className="py-8" />;
     }
-    if (mcpTargets.length === 0) {
-      return <p className="empty">当前平台暂无预设智能体配置路径。</p>;
+    if (!mcpTargets?.length) {
+      return (
+        <EmptyState
+          title="暂无 MCP 集成目标"
+          description="当前平台暂无预设智能体配置路径。"
+          className="py-8"
+        />
+      );
     }
     return mcpTargets.map((t) => (
       <IntegrationRow
@@ -175,61 +154,39 @@ export default function AgentIntegrationSettings() {
         applyLabel="集成"
         removeLabel="注销"
         busy={busyId === t.id}
-        onApply={() => handleMcpAction(t.id, "apply")}
-        onRemove={() => handleMcpAction(t.id, "remove")}
+        onApply={() => void handleMcpAction(t.id, "apply")}
+        onRemove={() => void handleMcpAction(t.id, "remove")}
       />
     ));
   };
 
   return (
     <>
-      <header className="settings-console-head settings-page-head">
-        <span className="settings-console-kicker">integration</span>
-        <h1 className="settings-page-title">AI 集成</h1>
-        <p className="settings-console-lead mcp-integration-hint">
-          集中管理 AI 对 <code>lml-tool</code> 的集成能力。
-        </p>
-      </header>
+      <ToolPageHead
+        kicker="Integration"
+        title="AI 集成"
+        lead="集中管理 AI 对 lml-tool 的 Skill 与 MCP 一键集成。"
+      />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="settings-inner-tabs">
-        <TabsList className="net-tabs h-auto flex-wrap justify-start bg-transparent p-0">
-          <TabsTrigger value="skill" className="net-tab data-[state=active]:active">
-            Skill 一键集成
-          </TabsTrigger>
-          <TabsTrigger value="mcp" className="net-tab data-[state=active]:active">
-            MCP 一键集成
-          </TabsTrigger>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="skill">Skill 一键集成</TabsTrigger>
+          <TabsTrigger value="mcp">MCP 一键集成</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="skill" className="net-tab-panel" role="tabpanel">
-          <p className="mcp-integration-hint">
+        <TabsContent value="skill" role="tabpanel" className="space-y-4">
+          <p className="text-sm text-muted-foreground">
             将 lml CLI Skill 写入 Cursor、Codex、Hermes、Claude Code 的默认技能路径，帮助 AI 优先通过{" "}
             <code>lml-tool</code> 命令执行任务。
           </p>
-          <div className="mcp-integration-list">{renderSkillList()}</div>
-          <p
-            className="settings-save-status"
-            style={{ color: skillStatusColor || undefined }}
-            aria-live="polite"
-          >
-            {skillStatus}
-          </p>
+          <div className="space-y-3">{renderSkillList()}</div>
         </TabsContent>
 
-        <TabsContent value="mcp" className="net-tab-panel" role="tabpanel">
-          <p className="mcp-integration-hint">
-            将本 MCP 服务写入 Cursor、Codex、Hermes、Claude Code、Claude Desktop 的配置文件，或从配置中注销。仅修改{" "}
-            <code>lml-tool</code> 条目。Codex 集成后可在会话中运行 <code>/mcp</code> 验证；Hermes 集成后运行{" "}
-            <code>/reload-mcp</code>。
+        <TabsContent value="mcp" role="tabpanel" className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            将本 MCP 服务写入 Cursor、Codex、Hermes、Claude Code、Claude Desktop 的配置文件，或从配置中注销。
           </p>
-          <div className="mcp-integration-list">{renderMcpList()}</div>
-          <p
-            className="settings-save-status"
-            style={{ color: mcpStatusColor || undefined }}
-            aria-live="polite"
-          >
-            {mcpStatus}
-          </p>
+          <div className="space-y-3">{renderMcpList()}</div>
         </TabsContent>
       </Tabs>
     </>
