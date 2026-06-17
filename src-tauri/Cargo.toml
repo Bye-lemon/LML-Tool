@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "0.2.0"
+version = "0.2.3"
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
 default-run = "lml-tool-desktop"
@@ -8,6 +8,13 @@ default-run = "lml-tool-desktop"
 [lib]
 name = "lml_tool_desktop_lib"
 crate-type = ["lib", "cdylib"]
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "s"
+strip = true
+panic = "abort"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -18,7 +25,7 @@ tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-autostart = "2"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
@@ -37,9 +44,22 @@ aws-smithy-runtime-api = { version = "1", features = ["client"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 sha2 = "0.10"
 quick-xml = { version = "0.37", features = ["serialize"] }
+auto-launch = "0.5"
+argon2 = "0.5"
+aes-gcm = "0.10"
+rand = "0.8"
+zeroize = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
 winreg = "0.55"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(all(not(windows), not(target_os = "macos")))'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service"] }
 
 [[bin]]
 name = "lml-tool"

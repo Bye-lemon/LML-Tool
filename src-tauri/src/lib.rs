@@ -7,8 +7,9 @@ mod ec2;
 mod ec2_model;
 mod general_settings;
 mod llm;
+mod backup;
 mod paths;
-mod pkg_env;
+mod env;
 mod unified_config;
 mod webstack_mirror;
 
@@ -16,8 +17,9 @@ pub mod cli;
 mod mcp;
 mod network;
 mod proxy;
+mod secrets;
 
-pub use app_state::{McpState, PdfPickAllowlist};
+pub use app_state::{FilePickAllowlist, FileSaveAllowlist, McpState, PdfPickAllowlist};
 pub use commands::run_apply_network_and_exit;
 pub use dto::{
     CliTenantSummary, ConfigSampleDto, IntegrationTargetDto, McpToolCategory, McpToolItem,
@@ -33,8 +35,9 @@ pub use commands::{
     cli_apply_env_profile, cli_apply_network_profile, cli_apply_proxy_profile, cli_config_dir,
     cli_disable_proxy, cli_get_env_states, cli_init_config_dir, cli_list_ec2_instances,
     cli_list_network_interfaces, cli_list_network_profiles, cli_list_proxy_profiles,
-    cli_load_ec2_tenants, cli_load_env_config, cli_proxy_state, cli_reboot_ec2_instance,
-    cli_start_ec2_instance, cli_stop_ec2_instance,
+    cli_all_backup_section_ids, cli_export_config_backup, cli_import_config_backup,
+    cli_load_ec2_tenants, cli_load_env_config, cli_preview_config_backup, cli_proxy_state,
+    cli_reboot_ec2_instance, cli_start_ec2_instance, cli_stop_ec2_instance,
 };
 
 use tauri::Manager;
@@ -50,6 +53,8 @@ pub fn run() {
         ))
         .manage(McpState::default())
         .manage(PdfPickAllowlist::default())
+        .manage(FilePickAllowlist::default())
+        .manage(FileSaveAllowlist::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_config_dir,
             commands::load_ec2_config,
@@ -77,6 +82,14 @@ pub fn run() {
             commands::read_file_as_base64,
             commands::sync_pdf_read_allowlist,
             commands::pick_pdf_file,
+            commands::sync_file_read_allowlist,
+            commands::encode_file_as_base64,
+            commands::read_file_as_text,
+            commands::pick_file_for_base64,
+            commands::inspect_base64_payload,
+            commands::write_base64_to_file,
+            commands::pick_save_file_for_decode,
+            commands::write_text_to_file,
             commands::init_config_dir,
             commands::list_config_files,
             commands::list_config_samples,
@@ -87,12 +100,12 @@ pub fn run() {
             commands::restart_mcp_server,
             commands::save_mcp_settings_and_restart,
             commands::get_mcp_tool_categories,
-            commands::get_integration_targets,
-            commands::integration_apply,
-            commands::integration_remove,
-            commands::get_skill_integration_targets,
-            commands::skill_integration_apply,
-            commands::skill_integration_remove,
+            commands::integration::targets::get_integration_targets,
+            commands::integration::targets::integration_apply,
+            commands::integration::targets::integration_remove,
+            commands::integration::skill::get_skill_integration_targets,
+            commands::integration::skill::skill_integration_apply,
+            commands::integration::skill::skill_integration_remove,
             commands::get_mcp_enabled,
             commands::toggle_mcp_server,
             commands::generate_mcp_auth_token,
@@ -101,6 +114,11 @@ pub fn run() {
             commands::get_llm_settings,
             commands::save_llm_settings,
             commands::llm_test_connection,
+            commands::sync_autostart,
+            commands::list_config_backup_sections,
+            commands::export_config_backup,
+            commands::preview_config_backup,
+            commands::import_config_backup,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

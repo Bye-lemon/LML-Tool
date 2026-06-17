@@ -42,8 +42,8 @@ npm run tauri build
 
 | 类型 | 路径 | 说明 |
 |------|------|------|
-| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.0_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
-| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.0_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
+| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.3_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
+| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.3_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
 | **免安装 exe** | `release/lml-tool.exe` | 单文件，可直接运行，不写入注册表 |
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
@@ -86,8 +86,8 @@ lml-tool config init
 ### Windows 安装后 PATH 说明
 
 - 使用 **NSIS** 安装程序安装后，会在安装目录生成 `lml-tool.exe`（CLI 入口），并**自动**将安装目录写入当前用户 `PATH`；卸载时会移除该条目。
-- 使用 **MSI**（WiX）安装程序安装后，安装目录同样包含 `lml-tool.exe`，但**默认不会**写入 `PATH`；请手动将安装目录加入环境变量，或直接使用安装目录下的完整路径调用。
-- NSIS 安装后需新开一个终端窗口，`lml-tool` 命令才会生效。
+- 使用 **MSI**（WiX）安装程序安装后，安装目录同样包含 `lml-tool.exe`；安装向导在「选择安装目录」之后提供**可选**步骤「将安装目录添加到 PATH」（默认不勾选）。静默安装可通过 `ADDCLIINSTALLDIRTOPATH=1` 启用。
+- 新开终端后 `lml-tool` 命令才会生效。
 
 ## AI 集成
 
@@ -118,17 +118,9 @@ lml-tool config init
 
 集成后请重启或重载对应客户端（Hermes 使用 `/reload-mcp`，Codex 使用 `/mcp` 验证）。
 
-### 界面皮肤
+### 外观主题
 
-**设置 → 通用 → 界面皮肤** 提供三套可选风格（写入 `[general]` 的 `ui_skin`）：
-
-| ui_skin | 名称 | 说明 |
-|---------|------|------|
-| `industrial` | 工业默认 | 现有暖石色 + 青绿强调 |
-| `neon-shrine` | NEON SHRINE 终端神社 | 日系霓虹赛博（粉/青/鸟居，推荐暗色） |
-| `dracula` | Dracula | 经典 Dracula IDE 配色（紫/粉/青，推荐暗色） |
-
-亮暗模式仍由「外观主题」单独控制，皮肤与主题可自由组合。
+应用采用 [Dracula](https://draculatheme.com/) 配色，通过 shadcn/ui 标准 CSS 变量（`--background`、`--primary` 等）实现。亮暗模式在 **设置 → 通用 → 外观主题** 中切换。
 
 ## 项目结构
 
@@ -148,7 +140,7 @@ lml-tool config init
 
 | 功能 | config.toml 段 | 说明 |
 |------|----------------|------|
-| 通用 / MCP | `[general]` | 关闭行为、自启动、主题模式、界面皮肤、MCP 服务等 |
+| 通用 / MCP | `[general]` | 关闭行为、自启动、主题模式、MCP 服务等 |
 | 页面自动化 | `[llm]` | OpenAI 兼容 LLM |
 | EC2 | `[tenants.*]` | 租户与 AWS 凭证、机器列表 |
 | 网络 | `[network.*]` | 网络 profile（DHCP/固定 IP、DNS） |
@@ -160,16 +152,18 @@ lml-tool config init
 
 ### 敏感凭据存储
 
-以下密钥/Token **以明文**保存在 `%USERPROFILE%\.lml-tool\config.toml`（或各段对应字段）中，**不会**写入 Windows 凭据管理器：
+以下密钥/Token 保存时写入 **Windows 凭据管理器**（服务名 `lml-tool`），`config.toml` 中对应字段为**空字符串**：
 
 | 类型 | 配置段 / 字段 | 说明 |
 |------|----------------|------|
-| AWS | `[tenants.*]` | `access_key_id`、`secret_access_key` 等 |
+| AWS | `[tenants.*]` | `secret_access_key`、`session_token` |
 | LLM | `[llm]` | `api_key`（页面自动化） |
 | MCP | `[general]` | `mcp_auth_token`；一键集成时也会写入 Cursor/Claude 等客户端配置 |
-| 环境变量 | `[env.*]` | 如 OpenAI `api_key` profile |
+| 环境变量 | `[env.*]` | OpenAI `api_key`、自定义项目 `secret_vars` 中的变量 |
 
-请勿将 `config.toml` 提交到 Git、上传到公共网盘或与他人共享。本机请限制对 `.lml-tool` 目录的读取权限。
+`access_key_id` 等非密钥字段仍保存在 TOML 中。详见 [统一配置说明](docs/配置/config.md#敏感信息凭据管理器)。
+
+请勿将含密钥的备份或导出的配置文件提交到 Git。本机请限制对 `.lml-tool` 目录的读取权限。
 
 配置格式与字段说明见 **docs/配置/**：
 

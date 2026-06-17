@@ -15,8 +15,6 @@ pub struct GeneralSettings {
     pub start_minimized: bool,
     #[serde(default = "default_theme_mode")]
     pub theme_mode: String,
-    #[serde(default = "default_ui_skin")]
-    pub ui_skin: String,
     #[serde(default)]
     pub mcp_enabled: bool,
     #[serde(default = "default_mcp_port")]
@@ -49,10 +47,6 @@ fn default_theme_mode() -> String {
     "system".to_string()
 }
 
-fn default_ui_skin() -> String {
-    "industrial".to_string()
-}
-
 fn default_webstack_mirror_url() -> String {
     "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml"
         .to_string()
@@ -65,7 +59,6 @@ impl Default for GeneralSettings {
             autostart_enabled: false,
             start_minimized: false,
             theme_mode: default_theme_mode(),
-            ui_skin: default_ui_skin(),
             mcp_enabled: false,
             mcp_port: 12806,
             mcp_tool_ids: None,
@@ -119,6 +112,16 @@ pub fn load_general_settings() -> GeneralSettings {
         Ok(s) => s,
         Err(_) => return GeneralSettings::default(),
     };
+    let mut val: toml::Value = match toml::from_str(&s) {
+        Ok(v) => v,
+        Err(_) => return GeneralSettings::default(),
+    };
+    crate::secrets::hydrate_root(&mut val);
+    if let Some(general_val) = val.get("general") {
+        if let Ok(g) = general_val.clone().try_into() as Result<GeneralSettings, toml::de::Error> {
+            return g;
+        }
+    }
     if let Ok(root) = toml::from_str::<GeneralConfigRoot>(&s) {
         if let Some(g) = root.general {
             return g;

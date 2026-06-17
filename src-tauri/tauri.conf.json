@@ -1,6 +1,6 @@
 {
   "productName": "英平的工具箱",
-  "version": "0.2.0",
+  "version": "0.2.3",
   "identifier": "com.lml-tool.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -19,7 +19,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-eval' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173; connect-src 'self' data: blob: https: http: ws: wss: http://localhost:5173 http://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:5173; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https: asset: http://asset.localhost; worker-src 'self' blob:"
+      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173; connect-src 'self' data: blob: https: http: ws: wss: http://localhost:5173 http://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:5173; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost; worker-src 'self' blob:"
     }
   },
   "bundle": {
@@ -34,8 +34,17 @@
         "installerHooks": "./windows/nsis-hooks.nsh"
       },
       "wix": {
-        "language": "zh-CN",
-        "fragmentPaths": ["./windows/wix-cli-fragment.wxs"]
+        "language": {
+          "zh-CN": {
+            "localePath": "./windows/wix/locales/zh-CN.wxl"
+          }
+        },
+        "template": "./windows/wix/main.wxs",
+        "fragmentPaths": [
+          "./windows/wix-cli-fragment.wxs",
+          "./windows/wix-cli-ui.wxs"
+        ],
+        "componentRefs": ["CliShimFileComponent", "CliPathComponent"]
       }
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",

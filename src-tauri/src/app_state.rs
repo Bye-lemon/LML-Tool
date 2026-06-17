@@ -21,3 +21,15 @@ impl Default for McpState {
 pub struct PdfPickAllowlist {
     pub canonical_path: Arc<Mutex<Option<PathBuf>>>,
 }
+
+/// 允许「文件转 Base64」工具读取的规范路径
+#[derive(Clone, Default)]
+pub struct FilePickAllowlist {
+    pub canonical_path: Arc<Mutex<Option<PathBuf>>>,
+}
+
+/// 允许 Base64 解码/文本保存写入的规范路径（来自 save dialog）
+#[derive(Clone, Default)]
+pub struct FileSaveAllowlist {
+    pub canonical_path: Arc<Mutex<Option<PathBuf>>>,
+}

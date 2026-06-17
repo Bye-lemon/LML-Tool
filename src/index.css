@@ -1,0 +1,270 @@
+@import "@fontsource/outfit/400.css";
+@import "@fontsource/outfit/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/noto-sans-sc/400.css";
+@import "@fontsource/noto-sans-sc/600.css";
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: "Outfit", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans SC", ui-monospace, monospace;
+  --animate-fade-in: fade-in 0.35s ease-out both;
+  --animate-fade-in-up: fade-in-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
+  --animate-spin: spin 0.8s linear infinite;
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse-soft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+}
+
+:root {
+  /* Dracula light — readable contrast on pale Dracula foreground */
+  --background: 60 30% 96%;
+  --foreground: 231 20% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 231 20% 14%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 231 20% 14%;
+  --primary: 265 65% 48%;
+  --primary-foreground: 60 30% 98%;
+  --secondary: 232 16% 92%;
+  --secondary-foreground: 231 20% 14%;
+  --muted: 232 16% 92%;
+  --muted-foreground: 231 12% 38%;
+  --accent: 326 75% 48%;
+  --accent-foreground: 60 30% 98%;
+  --destructive: 0 72% 46%;
+  --destructive-foreground: 60 30% 98%;
+  --success: 135 65% 38%;
+  --success-foreground: 60 30% 98%;
+  --warning: 31 92% 44%;
+  --warning-foreground: 231 20% 14%;
+  --border: 232 14% 82%;
+  --input: 232 14% 82%;
+  --ring: 265 65% 48%;
+  --radius: 0.625rem;
+  --shell-sidebar-w: 76px;
+  --shell-sidebar-expanded-w: 220px;
+  --shell-sidebar-current-w: var(--shell-sidebar-w);
+}
+
+.dark {
+  /* Dracula dark — background / card / muted layered for WCAG-friendly contrast */
+  --background: 231 15% 18%;
+  --foreground: 60 30% 96%;
+  --card: 231 14% 22%;
+  --card-foreground: 60 30% 96%;
+  --popover: 231 14% 22%;
+  --popover-foreground: 60 30% 96%;
+  --primary: 265 89% 78%;
+  --primary-foreground: 231 15% 12%;
+  --secondary: 232 13% 28%;
+  --secondary-foreground: 60 30% 96%;
+  --muted: 232 13% 28%;
+  --muted-foreground: 225 18% 72%;
+  --accent: 326 100% 74%;
+  --accent-foreground: 231 15% 12%;
+  --destructive: 0 100% 67%;
+  --destructive-foreground: 60 30% 96%;
+  --success: 135 94% 65%;
+  --success-foreground: 231 15% 12%;
+  --warning: 31 100% 71%;
+  --warning-foreground: 231 15% 12%;
+  --border: 232 12% 38%;
+  --input: 232 12% 38%;
+  --ring: 265 89% 78%;
+}
+
+* {
+  border-color: hsl(var(--border));
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+#app {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+.animate-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    hsl(var(--muted)) 0%,
+    hsl(var(--muted) / 0.55) 45%,
+    hsl(var(--muted)) 90%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.35s ease-out both;
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer,
+  .animate-fade-in,
+  .animate-fade-in-up,
+  .animate-pulse-soft,
+  .animate-spin {
+    animation: none;
+  }
+}
+
+.motion-reduce\:animate-none {
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+}
+
+.env-stagger-item {
+  animation-fill-mode: both;
+  animation-delay: calc(var(--stagger-index, 0) * 60ms);
+}
+
+.status-running { color: hsl(var(--success)); }
+.status-stopped { color: hsl(var(--muted-foreground)); }
+.status-stopping, .status-pending { color: hsl(var(--warning)); }
+
+/* Sonner toast theme sync */
+:root {
+  --normal-bg: hsl(var(--popover));
+  --normal-text: hsl(var(--popover-foreground));
+  --normal-border: hsl(var(--border));
+  --success-bg: hsl(var(--success) / 0.12);
+  --success-text: hsl(var(--success));
+  --success-border: hsl(var(--success) / 0.35);
+  --error-bg: hsl(var(--destructive) / 0.12);
+  --error-text: hsl(var(--destructive));
+  --error-border: hsl(var(--destructive) / 0.35);
+  --warning-bg: hsl(var(--warning) / 0.12);
+  --warning-text: hsl(var(--warning));
+  --warning-border: hsl(var(--warning) / 0.35);
+}
+
+.nav-mirror-card-logo {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+
+/* CodeMirror 与 app 主题对齐 */
+.config-codemirror-wrap .cm-editor {
+  background-color: hsl(var(--card)) !important;
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.config-codemirror-wrap .cm-scroller {
+  background-color: hsl(var(--card));
+}
+
+.config-codemirror-wrap .cm-gutters {
+  background-color: hsl(var(--muted)) !important;
+  border-right: 1px solid hsl(var(--border)) !important;
+}
+
+.dark .config-codemirror-wrap .cm-editor,
+.dark .config-codemirror-wrap .cm-scroller {
+  background-color: hsl(var(--card)) !important;
+}

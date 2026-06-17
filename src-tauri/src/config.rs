@@ -39,7 +39,11 @@ pub fn load_ec2_config(
         return Ok(vec![]);
     }
     let s = fs::read_to_string(path)?;
-    let raw: RawToml = toml::from_str(&s)?;
+    let mut val: toml::Value = toml::from_str(&s)?;
+    crate::secrets::hydrate_root(&mut val);
+    let raw: RawToml = val
+        .try_into()
+        .map_err(|e: toml::de::Error| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;
     let tenants = raw.tenants.unwrap_or_default();
     let mut result = Vec::new();
     for (tid, t) in tenants {

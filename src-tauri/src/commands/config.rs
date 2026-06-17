@@ -124,6 +124,12 @@ pub fn list_config_samples() -> Result<Vec<ConfigSampleDto>, String> {
             content: include_str!("../samples/env_full.toml").to_string(),
         },
         ConfigSampleDto {
+            id: "env-projects-sample".to_string(),
+            name: "环境变量项目 - 自定义示例".to_string(),
+            for_file: "env-projects.toml".to_string(),
+            content: include_str!("../samples/env_projects.toml").to_string(),
+        },
+        ConfigSampleDto {
             id: "config-full".to_string(),
             name: "完整配置 - 默认模板".to_string(),
             for_file: CONFIG_FILE_NAME.to_string(),

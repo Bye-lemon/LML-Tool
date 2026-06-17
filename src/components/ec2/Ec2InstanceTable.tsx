@@ -1,0 +1,100 @@
+import { useRef, type ReactNode } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { VIRTUAL_LIST_THRESHOLD } from "@/components/layout/VirtualScrollList";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+export interface Ec2InstanceRow {
+  id: string;
+  alias: string;
+  type: string;
+  state: string;
+  ip: string;
+}
+
+const ROW_HEIGHT = 56;
+
+interface Ec2InstanceTableProps {
+  instances: Ec2InstanceRow[];
+  renderActions: (row: Ec2InstanceRow) => ReactNode;
+  renderStatus: (row: Ec2InstanceRow) => ReactNode;
+}
+
+export function Ec2InstanceTable({
+  instances,
+  renderActions,
+  renderStatus,
+}: Ec2InstanceTableProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtualize = instances.length > VIRTUAL_LIST_THRESHOLD;
+
+  const rowVirtualizer = useVirtualizer({
+    count: instances.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 8,
+    enabled: virtualize,
+  });
+
+  const renderRow = (row: Ec2InstanceRow) => (
+    <TableRow key={row.id} className="group">
+      <TableCell className="max-w-[160px] truncate font-medium" title={row.alias}>
+        {row.alias}
+      </TableCell>
+      <TableCell className="font-mono text-xs text-muted-foreground">{row.id}</TableCell>
+      <TableCell>
+        <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs">{row.type}</span>
+      </TableCell>
+      <TableCell>{renderStatus(row)}</TableCell>
+      <TableCell className="font-mono text-xs">{row.ip || "—"}</TableCell>
+      <TableCell className="text-right">{renderActions(row)}</TableCell>
+    </TableRow>
+  );
+
+  const header = (
+    <TableHeader className={virtualize ? "sticky top-0 z-10 bg-card shadow-sm" : undefined}>
+      <TableRow className="bg-muted/40 hover:bg-muted/40">
+        <TableHead>别名</TableHead>
+        <TableHead>实例 ID</TableHead>
+        <TableHead>类型</TableHead>
+        <TableHead>状态</TableHead>
+        <TableHead>IP</TableHead>
+        <TableHead className="text-right">操作</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+
+  if (!virtualize) {
+    return (
+      <Table>
+        {header}
+        <TableBody>{instances.map((row) => renderRow(row))}</TableBody>
+      </Table>
+    );
+  }
+
+  const virtualItems = rowVirtualizer.getVirtualItems();
+  const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0;
+  const paddingBottom =
+    virtualItems.length > 0 ? rowVirtualizer.getTotalSize() - virtualItems[virtualItems.length - 1].end : 0;
+
+  return (
+    <div ref={scrollRef} className="max-h-[min(70dvh,640px)] overflow-auto">
+      <Table>
+        {header}
+        <TableBody>
+          {paddingTop > 0 ? (
+            <TableRow aria-hidden="true" className="pointer-events-none border-0 hover:bg-transparent">
+              <TableCell colSpan={6} className="p-0" style={{ height: paddingTop }} />
+            </TableRow>
+          ) : null}
+          {virtualItems.map((virtualRow) => renderRow(instances[virtualRow.index]))}
+          {paddingBottom > 0 ? (
+            <TableRow aria-hidden="true" className="pointer-events-none border-0 hover:bg-transparent">
+              <TableCell colSpan={6} className="p-0" style={{ height: paddingBottom }} />
+            </TableRow>
+          ) : null}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

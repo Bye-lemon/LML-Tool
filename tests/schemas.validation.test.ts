@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import {
+  ec2FormSchema,
+  envFormSchema,
+  envProjectsFormSchema,
+  generalFormSchema,
+  llmFormSchema,
+  mcpSettingsFormSchema,
+  networkFormSchema,
+} from "../src/pages/settings/config-forms/schemas";
+
+const networkRow = (overrides: Record<string, unknown> = {}) => ({
+  key: "1",
+  id: "office",
+  name: "Office",
+  mode: "dhcp" as const,
+  ip: "",
+  mask: "",
+  gateway: "",
+  dnsMode: "auto" as const,
+  dns1: "",
+  dns2: "",
+  ...overrides,
+});
+
+const ec2Row = (overrides: Record<string, unknown> = {}) => ({
+  key: "1",
+  id: "prod",
+  awsAlias: "prod",
+  region: "us-east-1",
+  accessKeyId: "",
+  secretAccessKey: "",
+  sessionToken: "",
+  machines: [],
+  ...overrides,
+});
+
+describe("networkFormSchema", () => {
+  it("requires static ip fields", () => {
+    const result = networkFormSchema.safeParse({
+      profiles: [networkRow({ mode: "static", ip: "", mask: "", gateway: "" })],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("requires manual dns primary", () => {
+    const result = networkFormSchema.safeParse({
+      profiles: [networkRow({ dnsMode: "manual", dns1: "" })],
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("ec2FormSchema", () => {
+  it("rejects duplicate tenant ids", () => {
+    const result = ec2FormSchema.safeParse({
+      tenants: [ec2Row({ id: "prod" }), ec2Row({ key: "2", id: "prod" })],
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("envFormSchema", () => {
+  it("rejects duplicate project ids", () => {
+    const project = {
+      key: "1",
+      id: "npm",
+      label: "NPM",
+      vars: ["FOO"],
+      secretVars: [],
+      active: "default",
+      profiles: [{ key: "p", id: "default", name: "Default", values: { FOO: "bar" } }],
+    };
+    const result = envFormSchema.safeParse({
+      projects: [project, { ...project, key: "2" }],
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("envProjectsFormSchema", () => {
+  it("rejects duplicate project ids", () => {
+    const row = { key: "1", id: "custom", label: "Custom", vars: ["FOO"], secretVars: [] };
+    const result = envProjectsFormSchema.safeParse({ projects: [row, { ...row, key: "2" }] });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("generalFormSchema", () => {
+  it("rejects invalid webstack mirror url", () => {
+    const base = {
+      closeBehavior: "to_tray" as const,
+      autostartEnabled: false,
+      startMinimized: false,
+      themeMode: "system" as const,
+      webstackSyncIntervalMinutes: 0,
+    };
+    expect(generalFormSchema.safeParse({ ...base, webstackMirrorUrl: "ftp://bad" }).success).toBe(false);
+    expect(generalFormSchema.safeParse({ ...base, webstackMirrorUrl: "" }).success).toBe(true);
+  });
+});
+
+describe("mcpSettingsFormSchema", () => {
+  it("validates port range", () => {
+    expect(mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 0, authEnabled: false, enabledToolIds: [] }).success).toBe(
+      false,
+    );
+    expect(
+      mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 12806, authEnabled: false, enabledToolIds: [] }).success,
+    ).toBe(true);
+  });
+});
+
+describe("llmFormSchema", () => {
+  it("requires model name", () => {
+    expect(llmFormSchema.safeParse({ base_url: "", api_key: "", model: "" }).success).toBe(false);
+    expect(llmFormSchema.safeParse({ base_url: "https://api.example.com", api_key: "k", model: "gpt-4" }).success).toBe(
+      true,
+    );
+  });
+});

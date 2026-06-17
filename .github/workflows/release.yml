@@ -15,35 +15,11 @@ concurrency:
 
 jobs:
   publish-tauri:
-    name: Build and publish (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: ubuntu-22.04
-            args: ""
-          - platform: windows-latest
-            args: ""
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-
-    runs-on: ${{ matrix.platform }}
+    name: Build and publish (Windows)
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libglib2.0-dev \
-            libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            patchelf
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -54,7 +30,7 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          components: rustfmt, clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -64,6 +40,16 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Quality gates
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --tests
+          npm test
+          npm run typecheck
+          npm run lint
+          npm run build
+
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v0.6.2
         env:
@@ -71,7 +57,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Release ${{ github.ref_name }}"
-          releaseBody: "See assets for installers and bundles."
+          releaseBody: "Windows installers and bundles. See assets below."
           releaseDraft: false
           prerelease: false
-          args: ${{ matrix.args }}

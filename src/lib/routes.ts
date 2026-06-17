@@ -1,0 +1,82 @@
+import type { ToolId } from "@/lib/tools";
+
+export const ROUTES = {
+  home: "/home",
+  ec2: "/ec2",
+  net: "/net",
+  env: "/env",
+  nav: "/nav",
+  pdfViewer: "/pdf-viewer",
+  fileBase64: "/file-base64",
+  settings: "/settings",
+  settingsSection: (section: string) => `/settings/${section}`,
+} as const;
+
+export const TOOL_ROUTE: Record<string, string> = {
+  home: ROUTES.home,
+  ec2: ROUTES.ec2,
+  net: ROUTES.net,
+  env: ROUTES.env,
+  nav: ROUTES.nav,
+  "pdf-viewer": ROUTES.pdfViewer,
+  "file-base64": ROUTES.fileBase64,
+  settings: ROUTES.settings,
+};
+
+const ROUTE_TITLES: Record<string, string> = {
+  home: "Home",
+  ec2: "EC2 机器",
+  net: "网络",
+  env: "环境变量",
+  nav: "网页导航",
+  "pdf-viewer": "PDF 注释查看器",
+  "file-base64": "Base64 编解码",
+  settings: "设置",
+  "settings/general": "设置 · 通用",
+  "settings/mcp": "设置 · MCP",
+  "settings/agent-integration": "设置 · AI 集成",
+  "settings/config-backup": "设置 · 配置备份",
+  "settings/feature-toggle": "设置 · 功能开关",
+  "settings/proxy": "设置 · 代理",
+  "settings/network": "设置 · 网络",
+  "settings/nav": "设置 · 网页导航",
+  "settings/ec2": "设置 · EC2",
+  "settings/env": "设置 · 环境变量",
+  "settings/env-projects": "设置 · 环境变量项目",
+  "settings/full": "设置 · 完整配置",
+};
+
+export function toolIdFromPath(pathname: string): ToolId | "settings" {
+  const segment = pathname.replace(/^\/+/, "").split("/")[0] || "home";
+  if (segment === "settings") return "settings";
+  const map: Record<string, ToolId> = {
+    home: "home",
+    ec2: "ec2",
+    net: "net",
+    env: "env",
+    nav: "nav",
+    "pdf-viewer": "pdf-viewer",
+    "file-base64": "file-base64",
+  };
+  return map[segment] ?? "home";
+}
+
+export function pathFromToolId(id: string): string {
+  return TOOL_ROUTE[id] ?? ROUTES.home;
+}
+
+export function getRouteTitle(pathname: string): string {
+  const parts = pathname.replace(/^\/+/, "").split("/").filter(Boolean);
+  if (parts.length === 0) return ROUTE_TITLES.home;
+  if (parts[0] === "settings" && parts[1]) {
+    return ROUTE_TITLES[`settings/${parts[1]}`] ?? `设置 · ${parts[1]}`;
+  }
+  return ROUTE_TITLES[parts[0]] ?? parts[0];
+}
+
+/** 启动时解析 hash 深链（Tauri 二次打开场景） */
+export function readHashPath(): string | null {
+  const hash = window.location.hash.replace(/^#\/?/, "");
+  if (!hash || hash === "/") return null;
+  return hash.startsWith("/") ? hash : `/${hash}`;
+}

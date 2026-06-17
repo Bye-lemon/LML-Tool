@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization
+  Culture="zh-CN"
+  xmlns="http://schemas.microsoft.com/wix/2006/localization"
+>
+  <String Id="LaunchApp">启动 英平的工具箱</String>
+  <String Id="DowngradeErrorMessage">已安装更新版本的 英平的工具箱。</String>
+  <String Id="PathEnvVarFeature">将 英平的工具箱 的安装目录加入 PATH，以便在任意位置运行 lml-tool 命令。</String>
+  <String Id="InstallAppFeature">安装 英平的工具箱。</String>
+  <String Id="LmlCliPathDlgTitle">命令行 PATH</String>
+  <String Id="LmlCliPathDlgDescription">若需在终端直接运行 lml-tool 命令，可将安装目录加入当前用户的 PATH 环境变量。</String>
+  <String Id="LmlAddCliToPathCheckbox">将安装目录添加到 PATH（推荐开发者勾选）</String>
+</WixLocalization>

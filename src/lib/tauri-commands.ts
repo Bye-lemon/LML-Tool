@@ -1,0 +1,328 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { GeneralSettingsPayload } from "@/types/settings";
+import type { NavGroupDto, WebstackMirrorPayloadDto } from "@/types/nav";
+/** 类型化 Tauri invoke 封装；页面应优先使用此模块而非直接 invoke。 */
+
+export async function getConfigDir(): Promise<string> {
+  return invoke<string>("get_config_dir");
+}
+
+export async function readConfigFile(name: string): Promise<string> {
+  return invoke<string>("read_config_file", { name });
+}
+
+export async function writeConfigFile(name: string, content: string): Promise<void> {
+  return invoke("write_config_file", { name, content });
+}
+
+export async function listConfigSamples(): Promise<Array<{ id: string; content: string }>> {
+  return invoke("list_config_samples");
+}
+
+export async function getGeneralSettings(): Promise<GeneralSettingsPayload> {
+  return invoke<GeneralSettingsPayload>("get_general_settings");
+}
+
+export async function updateGeneralSettings(cfg: GeneralSettingsPayload): Promise<void> {
+  return invoke("update_general_settings", { cfg });
+}
+
+export async function getLlmSettings(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("get_llm_settings");
+}
+
+export async function saveLlmSettings(cfg: Record<string, unknown>): Promise<void> {
+  return invoke("save_llm_settings", { cfg });
+}
+
+export async function syncAutostart(enable: boolean): Promise<void> {
+  return invoke("sync_autostart", { enable });
+}
+
+export async function syncWebstackMirror(): Promise<unknown> {
+  return invoke("sync_webstack_mirror");
+}
+
+export async function llmTestConnection(cfg: Record<string, unknown>): Promise<{ success?: boolean; detail?: string }> {
+  return invoke("llm_test_connection", { cfg });
+}
+
+export async function getMcpToolCategories(): Promise<
+  Array<{ id: string; label: string; tools: Array<{ id: string; name: string; description: string }> }>
+> {
+  return invoke("get_mcp_tool_categories");
+}
+
+export async function saveMcpSettingsAndRestart(cfg: GeneralSettingsPayload): Promise<void> {
+  return invoke("save_mcp_settings_and_restart", { cfg });
+}
+
+export async function loadEc2Config(): Promise<Array<{ tenant_id: string; aws: { alias: string } }>> {
+  return invoke("load_ec2_config");
+}
+
+export async function listEc2Instances(tenantId: string): Promise<
+  Array<{ id: string; alias: string; type: string; state: string; ip: string }>
+> {
+  return invoke("list_ec2_instances", { tenantId });
+}
+
+export async function getEc2InstanceDetail(tenantId: string, instanceId: string): Promise<unknown> {
+  return invoke("get_ec2_instance_detail", { tenantId, instanceId });
+}
+
+export async function startEc2Instance(tenantId: string, instanceId: string): Promise<void> {
+  return invoke("start_ec2_instance", { tenantId, instanceId });
+}
+
+export async function stopEc2Instance(tenantId: string, instanceId: string, force: boolean): Promise<void> {
+  return invoke("stop_ec2_instance", { tenantId, instanceId, force });
+}
+
+export async function rebootEc2Instance(tenantId: string, instanceId: string): Promise<void> {
+  return invoke("reboot_ec2_instance", { tenantId, instanceId });
+}
+
+export async function loadEnvConfig<T = unknown>(): Promise<T> {
+  return invoke<T>("load_env_config");
+}
+
+export async function getEnvStates<T = unknown>(): Promise<T> {
+  return invoke<T>("get_env_states");
+}
+
+export async function applyEnvProfile(manager: string, profileId: string): Promise<string> {
+  return invoke<string>("apply_env_profile", { manager, profileId });
+}
+
+export interface ProxyConfigDto {
+  default_profile: string;
+  profiles: Array<{
+    profile_id: string;
+    name: string;
+    server: string;
+    bypass_display: string;
+    bypass_local: boolean;
+  }>;
+}
+
+export interface ProxyStateDto {
+  enabled: boolean;
+  server: string;
+  proxy_override: string;
+}
+
+export async function loadProxyConfig(): Promise<ProxyConfigDto> {
+  return invoke<ProxyConfigDto>("load_proxy_config");
+}
+
+export async function getCurrentProxyState(): Promise<ProxyStateDto | null> {
+  return invoke<ProxyStateDto>("get_current_proxy_state");
+}
+
+export async function disableProxy(): Promise<string> {
+  return invoke<string>("disable_proxy");
+}
+
+export async function applyProxyProfile(profileId: string): Promise<string> {
+  return invoke<string>("apply_proxy_profile", { profileId });
+}
+
+export interface NetworkConfigDto {
+  default_interface: string;
+  profiles: Array<{
+    profile_id: string;
+    name: string;
+    mode: string;
+    ip: string;
+    mask: string;
+    gateway: string;
+    dns_display: string;
+  }>;
+}
+
+export async function loadNetworkConfig(): Promise<NetworkConfigDto | null> {
+  return invoke<NetworkConfigDto>("load_network_config");
+}
+
+export async function listNetworkInterfaces(): Promise<string[]> {
+  return invoke<string[]>("list_network_interfaces");
+}
+
+export async function isProcessElevated(): Promise<boolean> {
+  return invoke<boolean>("is_process_elevated");
+}
+
+export async function applyNetworkProfile(profileId: string, interfaceOverride: string): Promise<string> {
+  return invoke<string>("apply_network_profile", { profileId, interfaceOverride });
+}
+
+export async function loadNavConfig<T = NavGroupDto[]>(): Promise<T> {
+  return invoke<T>("load_nav_config");
+}
+
+export async function loadWebstackMirrorCache<T = WebstackMirrorPayloadDto>(): Promise<T> {
+  return invoke<T>("load_webstack_mirror_cache");
+}
+
+export async function openUrl(url: string): Promise<void> {
+  return invoke("open_url", { url });
+}
+
+export async function getMcpEnabled(): Promise<boolean> {
+  return invoke<boolean>("get_mcp_enabled");
+}
+
+export async function toggleMcpServer(): Promise<boolean> {
+  return invoke<boolean>("toggle_mcp_server");
+}
+
+export async function showMainWindow(): Promise<void> {
+  return invoke("show_main_window");
+}
+
+export async function quitApp(): Promise<void> {
+  return invoke("quit_app");
+}
+
+export async function cacheWebstackLogo(url: string): Promise<string> {
+  return invoke<string>("cache_webstack_logo", { url });
+}
+
+export interface BackupSectionDefDto {
+  id: string;
+  label: string;
+}
+
+export interface BackupSectionPreviewDto {
+  id: string;
+  label: string;
+  included: boolean;
+  secret_hints: string[];
+}
+
+export interface BackupPreviewDto {
+  format_version: number;
+  app_version: string;
+  created_at: string;
+  machine_hint: string;
+  exported_sections: string[];
+  sections: BackupSectionPreviewDto[];
+}
+
+export interface ImportBackupResultDto {
+  mode: string;
+  sections: string[];
+  pre_import_backup?: string | null;
+  message: string;
+}
+
+export async function listConfigBackupSections(): Promise<BackupSectionDefDto[]> {
+  return invoke<BackupSectionDefDto[]>("list_config_backup_sections");
+}
+
+export async function exportConfigBackup(args: {
+  path: string;
+  password: string;
+  sections: string[];
+}): Promise<void> {
+  return invoke("export_config_backup", args);
+}
+
+export async function previewConfigBackup(args: {
+  path: string;
+  password: string;
+}): Promise<BackupPreviewDto> {
+  return invoke<BackupPreviewDto>("preview_config_backup", args);
+}
+
+export async function importConfigBackup(args: {
+  path: string;
+  password: string;
+  mode: string;
+  sections: string[];
+}): Promise<ImportBackupResultDto> {
+  return invoke<ImportBackupResultDto>("import_config_backup", args);
+}
+
+export async function generateMcpAuthToken(): Promise<string> {
+  return invoke<string>("generate_mcp_auth_token");
+}
+
+export interface SkillIntegrationTargetDto {
+  id: string;
+  name: string;
+  skill_path: string;
+  integrated: boolean;
+}
+
+export interface IntegrationTargetDto {
+  id: string;
+  name: string;
+  config_path: string;
+  integrated: boolean;
+}
+
+export async function getSkillIntegrationTargets(): Promise<SkillIntegrationTargetDto[]> {
+  return invoke<SkillIntegrationTargetDto[]>("get_skill_integration_targets");
+}
+
+export async function getIntegrationTargets(): Promise<IntegrationTargetDto[]> {
+  return invoke<IntegrationTargetDto[]>("get_integration_targets");
+}
+
+export async function skillIntegrationApply(agentId: string): Promise<void> {
+  return invoke("skill_integration_apply", { agentId });
+}
+
+export async function skillIntegrationRemove(agentId: string): Promise<void> {
+  return invoke("skill_integration_remove", { agentId });
+}
+
+export async function integrationApply(agentId: string): Promise<void> {
+  return invoke("integration_apply", { agentId });
+}
+
+export async function integrationRemove(agentId: string): Promise<void> {
+  return invoke("integration_remove", { agentId });
+}
+
+export interface Base64DecodePreviewDto {
+  mime?: string | null;
+  size_bytes?: number;
+  valid?: boolean;
+  error?: string | null;
+  suggested_filename?: string;
+}
+
+export async function syncFileReadAllowlist(path: string): Promise<void> {
+  return invoke("sync_file_read_allowlist", { path });
+}
+
+export async function encodeFileAsBase64(path: string, withMime: boolean): Promise<string> {
+  return invoke<string>("encode_file_as_base64", { path, withMime });
+}
+
+export async function readFileAsText(path: string): Promise<string> {
+  return invoke<string>("read_file_as_text", { path });
+}
+
+export async function pickFileForBase64(): Promise<string | { path?: string }> {
+  return invoke<string | { path?: string }>("pick_file_for_base64");
+}
+
+export async function inspectBase64Payload(input: string): Promise<Base64DecodePreviewDto> {
+  return invoke<Base64DecodePreviewDto>("inspect_base64_payload", { input });
+}
+
+export async function pickSaveFileForDecode(suggestedName: string): Promise<string | null> {
+  return invoke<string | null>("pick_save_file_for_decode", { suggestedName });
+}
+
+export async function writeTextToFile(content: string, path: string): Promise<void> {
+  return invoke("write_text_to_file", { content, path });
+}
+
+export async function writeBase64ToFile(input: string, path: string): Promise<{ size_bytes?: number }> {
+  return invoke<{ size_bytes?: number }>("write_base64_to_file", { input, path });
+}

@@ -1,0 +1,153 @@
+pub mod integration;
+
+use serde_json::json;
+use tauri::Manager;
+
+use crate::app_state::McpState;
+use crate::audit::{audit_command_err, audit_command_ok, audit_log};
+use crate::dto::McpToolCategory;
+use crate::general_settings::{load_general_settings, save_general_settings, GeneralSettings};
+
+pub fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
+    let settings = load_general_settings();
+
+    {
+        let mut guard = state.shutdown_tx.lock().map_err(|e| e.to_string())?;
+        if let Some(tx) = guard.take() {
+            let _ = tx.send(());
+        }
+    }
+
+    if settings.mcp_enabled {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        {
+            let mut guard = state.shutdown_tx.lock().map_err(|e| e.to_string())?;
+            *guard = Some(tx);
+        }
+        let s = settings.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            if let Err(e) = crate::mcp::run_server(s, rx).await {
+                eprintln!("MCP server error: {}", e);
+            }
+        });
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_general_settings() -> Result<GeneralSettings, String> {
+    Ok(load_general_settings())
+}
+
+#[tauri::command]
+pub fn update_general_settings(cfg: GeneralSettings) -> Result<(), String> {
+    let res = save_general_settings(&cfg);
+    match &res {
+        Ok(()) => audit_command_ok("update_general_settings", json!({})),
+        Err(err) => audit_command_err("update_general_settings", json!({}), err),
+    }
+    res
+}
+
+#[tauri::command]
+pub fn quit_app(app: tauri::AppHandle) {
+    audit_log("quit_app", json!({ "reason": "user_initiated" }));
+    app.exit(0);
+}
+
+#[tauri::command]
+pub fn restart_mcp_server(state: tauri::State<McpState>) -> Result<(), String> {
+    let res = do_restart_mcp_server(&state);
+    match &res {
+        Ok(()) => audit_command_ok("restart_mcp_server", json!({})),
+        Err(err) => audit_command_err("restart_mcp_server", json!({}), err),
+    }
+    res
+}
+
+#[tauri::command]
+pub async fn save_mcp_settings_and_restart(
+    state: tauri::State<'_, McpState>,
+    cfg: GeneralSettings,
+) -> Result<(), String> {
+    let cfg = std::sync::Arc::new(cfg);
+    let cfg_clone = std::sync::Arc::clone(&cfg);
+    let save_res =
+        tauri::async_runtime::spawn_blocking(move || save_general_settings(cfg_clone.as_ref()))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string());
+    if let Err(err) = &save_res {
+        audit_command_err("save_mcp_settings", json!({}), err);
+        return save_res;
+    }
+    let restart_res = do_restart_mcp_server(&state);
+    match &restart_res {
+        Ok(()) => audit_command_ok("save_mcp_settings_and_restart", json!({})),
+        Err(err) => audit_command_err("save_mcp_settings_and_restart", json!({}), err),
+    }
+    restart_res
+}
+
+#[tauri::command]
+pub fn get_mcp_enabled() -> Result<bool, String> {
+    Ok(load_general_settings().mcp_enabled)
+}
+
+#[tauri::command]
+pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> {
+    let mut settings = load_general_settings();
+    settings.mcp_enabled = !settings.mcp_enabled;
+    if let Err(err) = save_general_settings(&settings).map_err(|e| e.to_string()) {
+        audit_command_err(
+            "toggle_mcp_server",
+            json!({ "enabled": settings.mcp_enabled }),
+            &err,
+        );
+        return Err(err);
+    }
+    let enabled = settings.mcp_enabled;
+    let restart_res = restart_mcp_server(state);
+    match &restart_res {
+        Ok(()) => audit_command_ok("toggle_mcp_server", json!({ "enabled": enabled })),
+        Err(err) => audit_command_err("toggle_mcp_server", json!({ "enabled": enabled }), err),
+    }
+    restart_res.map(|_| enabled)
+}
+
+#[tauri::command]
+pub fn generate_mcp_auth_token() -> Result<String, String> {
+    use base64::Engine;
+    let mut buf = [0u8; 24];
+    getrandom::getrandom(&mut buf).map_err(|e| e.to_string())?;
+    let token = base64::engine::general_purpose::STANDARD.encode(buf);
+    let mut settings = load_general_settings();
+    settings.mcp_auth_token = Some(token.clone());
+    let res = save_general_settings(&settings).map_err(|e| e.to_string());
+    match &res {
+        Ok(()) => {
+            audit_command_ok("generate_mcp_auth_token", json!({}));
+            Ok(token)
+        }
+        Err(err) => {
+            audit_command_err("generate_mcp_auth_token", json!({}), err);
+            Err(err.clone())
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_mcp_tool_categories() -> Vec<McpToolCategory> {
+    crate::mcp::catalog::tool_categories_for_ui()
+}
+
+#[tauri::command]
+pub fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        win.show().map_err(|e| e.to_string())?;
+        win.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
