@@ -87,7 +87,11 @@ enum ProxySubcommand {
     Profiles,
     Apply {
         #[arg(long)]
-        profile: String,
+        server_profile: String,
+        #[arg(long)]
+        bypass_profiles: Vec<String>,
+        #[arg(long, default_value_t = false)]
+        bypass_local: bool,
     },
     Disable,
     State,
@@ -293,17 +297,24 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
             },
             Commands::Proxy(cmd) => match cmd.command {
                 ProxySubcommand::Profiles => {
-                    let rows = crate::cli_list_proxy_profiles()?;
+                    let cfg = crate::cli_list_proxy_profiles()?;
                     if json {
-                        print_json(&rows);
+                        print_json(&cfg);
                     } else {
-                        for row in rows {
-                            println!("{}\t{}\t{}", row.profile_id, row.name, row.server);
+                        for row in &cfg.server_profiles {
+                            println!("server\t{}\t{}\t{}", row.profile_id, row.name, row.server);
+                        }
+                        for row in &cfg.bypass_profiles {
+                            println!("bypass\t{}\t{}\t{}", row.profile_id, row.name, row.bypass_display);
                         }
                     }
                 }
-                ProxySubcommand::Apply { profile } => {
-                    let msg = crate::cli_apply_proxy_profile(profile)?;
+                ProxySubcommand::Apply {
+                    server_profile,
+                    bypass_profiles,
+                    bypass_local,
+                } => {
+                    let msg = crate::cli_apply_proxy(server_profile, bypass_profiles, bypass_local)?;
                     if json {
                         print_json(&OkMessage { message: msg });
                     } else {

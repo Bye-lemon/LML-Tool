@@ -30,5 +30,6 @@ fn main() {
         lml_tool_desktop_lib::run_apply_network_and_exit(pid, path, interface_override);
         return;
     }
-    lml_tool_desktop_lib::run()
+    lml_tool_desktop_lib::apply_runtime_args(&args);
+    lml_tool_desktop_lib::run();
 }

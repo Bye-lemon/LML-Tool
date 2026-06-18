@@ -9,6 +9,7 @@ mod nav;
 mod network;
 mod proxy;
 mod settings;
+mod system;
 
 #[allow(unused_imports)]
 pub use integration::{
@@ -28,3 +29,4 @@ pub use nav::*;
 pub use network::*;
 pub use proxy::*;
 pub use settings::*;
+pub use system::*;

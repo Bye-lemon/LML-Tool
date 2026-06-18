@@ -4,6 +4,7 @@ import trayIconIcoUrl from "../../src-tauri/icons/icon.ico?url";
 import { getMcpEnabled, quitApp, showMainWindow, toggleMcpServer } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { NAV_ICONS } from "@/lib/icons";
+import { ROUTES } from "@/lib/routes";
 
 let trayIconRef: TrayIcon | null = null;
 
@@ -21,6 +22,42 @@ async function buildTrayMenu() {
       async action() {
         try {
           await showMainWindow();
+        } catch {
+          // ignore
+        }
+      },
+    },
+    {
+      id: "home",
+      text: "Home",
+      async action() {
+        try {
+          await showMainWindow();
+          window.location.hash = `#${ROUTES.home}`;
+        } catch {
+          // ignore
+        }
+      },
+    },
+    {
+      id: "settings",
+      text: "设置",
+      async action() {
+        try {
+          await showMainWindow();
+          window.location.hash = `#${ROUTES.settingsSection("general")}`;
+        } catch {
+          // ignore
+        }
+      },
+    },
+    {
+      id: "health",
+      text: "健康检查",
+      async action() {
+        try {
+          await showMainWindow();
+          window.location.hash = `#${ROUTES.settingsSection("health-check")}`;
         } catch {
           // ignore
         }

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Spinner } from "@/components/ui/spinner";
 import { useConfigBackupSectionsQuery } from "@/hooks/useQueries";
 import {
   useExportConfigBackupMutation,
@@ -41,6 +42,8 @@ export default function ConfigBackupSettings() {
   const [importPassword, setImportPassword] = useState("");
   const [importMode, setImportMode] = useState<ImportMode>("merge");
   const [preview, setPreview] = useState<BackupPreviewDto | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (sections.length > 0) {
@@ -77,15 +80,26 @@ export default function ConfigBackupSettings() {
       return;
     }
     if (!exportReady) return;
-    const picked = await saveDialog({
-      title: "导出配置备份",
-      defaultPath: `lml-tool-backup-${new Date().toISOString().slice(0, 10)}.lml-backup`,
-      filters: [{ name: "lml-tool 备份", extensions: ["lml-backup"] }],
-    });
-    const path = resolvePath(picked);
-    if (!path) return;
 
+    setExporting(true);
+    setExportStatus("请选择保存位置…");
     try {
+      let picked: string | { path?: string } | null = null;
+      try {
+        picked = await saveDialog({
+          title: "导出配置备份",
+          defaultPath: `lml-tool-backup-${new Date().toISOString().slice(0, 10)}.lml-backup`,
+          filters: [{ name: "lml-tool 备份", extensions: ["lml-backup"] }],
+        });
+      } catch (e) {
+        toast.error(`无法打开保存对话框：${String(e)}`);
+        return;
+      }
+
+      const path = resolvePath(picked);
+      if (!path) return;
+
+      setExportStatus("正在加载密钥并加密配置…");
       await exportBackup.mutateAsync({
         path,
         password: exportPassword,
@@ -94,6 +108,9 @@ export default function ConfigBackupSettings() {
       toast.success("配置备份已导出");
     } catch (e) {
       toast.error(String(e));
+    } finally {
+      setExporting(false);
+      setExportStatus(null);
     }
   }, [exportReady, exportPassword, exportSections, exportBackup]);
 
@@ -213,10 +230,17 @@ export default function ConfigBackupSettings() {
               />
             </div>
           </div>
-          <Button type="button" disabled={!exportReady || exportBackup.isPending} onClick={() => void handleExport()}>
-            <Download className="mr-2 h-4 w-4" />
-            {exportBackup.isPending ? "导出中…" : "导出 .lml-backup"}
-          </Button>
+          <div className="flex flex-col gap-2">
+            <Button type="button" disabled={!exportReady || exporting} onClick={() => void handleExport()}>
+              {exporting ? <Spinner size="sm" className="mr-2" /> : <Download className="mr-2 h-4 w-4" />}
+              {exporting ? "导出中…" : "导出 .lml-backup"}
+            </Button>
+            {exportStatus ? (
+              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+                {exportStatus}
+              </p>
+            ) : null}
+          </div>
         </SettingsSection>
 
         <SettingsSection
@@ -242,15 +266,22 @@ export default function ConfigBackupSettings() {
               onChange={(e) => setImportPassword(e.target.value)}
             />
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!importPath || !importPassword || previewBackup.isPending}
-            onClick={() => void handlePreview()}
-          >
-            <Eye className="mr-2 h-4 w-4" />
-            {previewBackup.isPending ? "解析中…" : "预览备份"}
-          </Button>
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!importPath || !importPassword || previewBackup.isPending}
+              onClick={() => void handlePreview()}
+            >
+              {previewBackup.isPending ? <Spinner size="sm" className="mr-2" /> : <Eye className="mr-2 h-4 w-4" />}
+              {previewBackup.isPending ? "解析中…" : "预览备份"}
+            </Button>
+            {previewBackup.isPending ? (
+              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+                正在解密并解析备份文件…
+              </p>
+            ) : null}
+          </div>
 
           {preview ? (
             <div className="bg-muted/30 space-y-4 rounded-md border p-4 text-sm">
@@ -308,9 +339,14 @@ export default function ConfigBackupSettings() {
                 disabled={importSections.size === 0 || importBackup.isPending}
                 onClick={() => void handleImport()}
               >
-                <Upload className="mr-2 h-4 w-4" />
+                {importBackup.isPending ? <Spinner size="sm" className="mr-2" /> : <Upload className="mr-2 h-4 w-4" />}
                 {importBackup.isPending ? "导入中…" : "确认导入"}
               </Button>
+              {importBackup.isPending ? (
+                <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+                  正在写入配置并同步密钥…
+                </p>
+              ) : null}
             </div>
           ) : null}
         </SettingsSection>

@@ -31,6 +31,7 @@ import { disposeHomePageAgent } from "@/app/page-agent";
 import { defaultGeneralSettings, llmMaskKey } from "./settingsUtils";
 import { generalFormToPayloadPatch, readLlmFromPageForm, toGeneralSettingsPageForm } from "./generalFormMappers";
 import { isTauriRuntime, type ThemeMode } from "@/lib/tools";
+import { getAlwaysShowTableActions, setAlwaysShowTableActions } from "@/lib/toolbox-storage";
 import * as api from "@/lib/tauri-commands";
 
 type CloseBehavior = GeneralSettingsPageValues["closeBehavior"];
@@ -72,6 +73,7 @@ export default function GeneralSettings() {
 
   const [actualAutostart, setActualAutostart] = useState<boolean | null>(null);
   const [savedApiKey, setSavedApiKey] = useState("");
+  const [alwaysShowActions, setAlwaysShowActions] = useState(() => getAlwaysShowTableActions());
 
   const form = useForm<GeneralSettingsPageValues>({
     resolver: zodResolver(generalSettingsPageSchema),
@@ -263,6 +265,38 @@ export default function GeneralSettings() {
                 />
               )}
             />
+          </SettingsSection>
+
+          <SettingsSection
+            id="general-accessibility-title"
+            title="界面与无障碍"
+            hint="改善表格等密集界面的可操作性。"
+          >
+            <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2">
+              <div>
+                <p className="text-sm font-medium">始终显示表格操作按钮</p>
+                <p className="text-muted-foreground text-xs">关闭后 EC2 等表格仅在行 hover 时显示操作（默认）。</p>
+              </div>
+              <Switch
+                checked={alwaysShowActions}
+                onCheckedChange={(checked) => {
+                  setAlwaysShowActions(checked);
+                  setAlwaysShowTableActions(checked);
+                }}
+                aria-label="始终显示表格操作按钮"
+              />
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            id="general-credentials-title"
+            title="敏感信息与凭据"
+            hint="Secret Key、API Key、环境变量密钥等保存时会写入 Windows 凭据管理器，TOML 中不落明文。"
+            footer="可在「设置 → 系统 → 健康检查」查看各凭据项是否已存储。"
+          >
+            <p className="text-muted-foreground text-sm">
+              本应用使用 Windows Credential Manager（服务名 <code>lml-tool</code>）存储敏感字段。配置备份与诊断包导出均经过脱敏处理。
+            </p>
           </SettingsSection>
 
           <SettingsSection

@@ -13,6 +13,7 @@ import { clearWebstackMirrorSyncTimer, setRefreshWebstackMirrorView } from "@/ap
 import { KeyboardShortcutsHelp, useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { pathFromToolId, ROUTES, toolIdFromPath } from "@/lib/routes";
+import { recordToolVisit } from "@/lib/toolbox-storage";
 import { loadEnabledTools, loadSidebarExpanded, saveEnabledTools, saveSidebarExpanded, TOOLS } from "@/lib/tools";
 import type { ModalsApi } from "@/types/modals";
 
@@ -56,6 +57,7 @@ export function useAppShell(modals: ModalsApi) {
 
   const switchTool = useCallback(
     (id: string) => {
+      recordToolVisit(id);
       if (location.pathname.startsWith("/nav") && id !== "nav") {
         clearWebstackMirrorSyncTimer();
         setRefreshWebstackMirrorView(null);
@@ -117,19 +119,20 @@ export function useAppShell(modals: ModalsApi) {
     }
   }, [modals]);
 
+  const [commandOpen, setCommandOpen] = useState(false);
+
   const focusHomeSearch = useCallback(() => {
     document.getElementById("home-tool-search")?.focus();
   }, []);
 
-  const { helpOpen, setHelpOpen } = useKeyboardShortcuts({
+  const { shortcutsHelp } = useKeyboardShortcuts({
     routePath: location.pathname,
     onToggleSidebar: toggleSidebar,
     onOpenSettings: () => navigate(ROUTES.settingsSection("general")),
     onNavigateTool: (path) => navigate(path),
     onFocusHomeSearch: focusHomeSearch,
+    onOpenCommandPalette: () => setCommandOpen(true),
   });
-
-  const shortcutsHelp = <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />;
 
   return {
     activeTool,
@@ -147,5 +150,7 @@ export function useAppShell(modals: ModalsApi) {
     setQueryDevtoolsOpen,
     openSettings: () => navigate(ROUTES.settingsSection("general")),
     shortcutsHelp,
+    commandOpen,
+    setCommandOpen,
   };
 }

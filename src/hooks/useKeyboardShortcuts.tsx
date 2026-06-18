@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useHotkeys } from "react-hotkeys-hook";
 import { KEYBOARD_SHORTCUTS, formatShortcutKeys } from "@/lib/shortcuts";
 
 interface KeyboardShortcutsHelpProps {
@@ -33,89 +34,91 @@ export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsH
   );
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-}
-
 export function useKeyboardShortcuts(options: {
   onToggleSidebar: () => void;
   onOpenSettings: () => void;
   onNavigateTool: (path: string) => void;
   onFocusHomeSearch?: () => void;
+  onOpenCommandPalette: () => void;
   routePath: string;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (helpOpen) {
-          e.preventDefault();
-          setHelpOpen(false);
-        }
-        return;
-      }
+  const toggleHelp = useCallback(() => setHelpOpen((v) => !v), []);
 
-      if (isEditableTarget(e.target) && e.key !== "Escape") {
-        if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          /* allow ? in inputs only with modifier - skip */
-        } else if (e.key !== "Escape") {
-          return;
-        }
-      }
-
-      const mod = e.ctrlKey || e.metaKey;
-
-      if ((e.key === "?" && !mod) || (mod && e.key === "/")) {
-        e.preventDefault();
-        setHelpOpen((v) => !v);
-        return;
-      }
-
-      if (mod && e.key === ",") {
-        e.preventDefault();
-        options.onOpenSettings();
-        return;
-      }
-
-      if (mod && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        options.onToggleSidebar();
-        return;
-      }
-
-      if (e.altKey && !mod) {
-        const toolPaths: Record<string, string> = {
-          h: "/home",
-          "1": "/ec2",
-          "2": "/net",
-          "3": "/env",
-          "4": "/nav",
-          "5": "/pdf-viewer",
-          "6": "/file-base64",
-        };
-        const path = toolPaths[e.key.toLowerCase()];
-        if (path) {
-          e.preventDefault();
-          options.onNavigateTool(path);
-        }
-        return;
-      }
-
-      if (e.key === "/" && !mod && !e.altKey && options.routePath.startsWith("/home")) {
-        e.preventDefault();
-        options.onFocusHomeSearch?.();
-      }
+  useHotkeys(
+    ["mod+k"],
+    (e) => {
+      e.preventDefault();
+      options.onOpenCommandPalette();
     },
-    [helpOpen, options],
+    { enableOnFormTags: ["INPUT", "TEXTAREA", "SELECT"], preventDefault: true },
+    [options.onOpenCommandPalette],
+  );
+
+  useHotkeys("mod+comma", (e) => {
+    e.preventDefault();
+    options.onOpenSettings();
+  });
+
+  useHotkeys("mod+b", (e) => {
+    e.preventDefault();
+    options.onToggleSidebar();
+  });
+
+  useHotkeys("shift+slash", toggleHelp, { enableOnFormTags: true });
+  useHotkeys("mod+slash", toggleHelp);
+
+  useHotkeys("alt+h", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/home");
+  });
+  useHotkeys("alt+1", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/ec2");
+  });
+  useHotkeys("alt+2", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/net");
+  });
+  useHotkeys("alt+3", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/env");
+  });
+  useHotkeys("alt+4", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/nav");
+  });
+  useHotkeys("alt+5", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/pdf-viewer");
+  });
+  useHotkeys("alt+6", (e) => {
+    e.preventDefault();
+    options.onNavigateTool("/file-base64");
+  });
+
+  useHotkeys(
+    "slash",
+    (e) => {
+      if (!options.routePath.startsWith("/home")) return;
+      e.preventDefault();
+      options.onFocusHomeSearch?.();
+    },
+    { enableOnFormTags: false },
+    [options.routePath, options.onFocusHomeSearch],
   );
 
   useEffect(() => {
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleKeyDown]);
+    if (!helpOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHelpOpen(false);
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [helpOpen]);
 
-  return { helpOpen, setHelpOpen };
+  const shortcutsHelp = <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />;
+
+  return { helpOpen, setHelpOpen, shortcutsHelp };
 }

@@ -5,10 +5,10 @@ src-tauri/target/
 *.log
 .DS_Store
 
-# 虚拟环境（若后续引入脚本）
+# 虚拟环境（若后续引入脚本；勿写 env/，会误忽略 src-tauri/src/env/）
 .venv/
 venv/
-env/
+/env/
 
 # IDE
 .idea/

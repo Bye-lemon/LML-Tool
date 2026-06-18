@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { PageEnter } from "@/components/layout/motion";
 import { SettingsNav, SETTINGS_NAV_GROUPS, settingsSectionLabel } from "@/components/settings/SettingsNav";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { SettingsSectionContent } from "./SettingsSectionContent";
 import { GENERAL_SECTION_ID, type SettingsSectionId } from "./settingsConstants";
 import type { AppOutletContext } from "@/AppLayout";
@@ -46,18 +54,18 @@ export default function SettingsPage() {
   return (
     <div className="flex min-h-full flex-col md:flex-row">
       <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-4 py-3 md:hidden">
-        <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-          <SheetTrigger asChild>
+        <Drawer open={mobileNavOpen} onOpenChange={setMobileNavOpen} direction="left">
+          <DrawerTrigger asChild>
             <Button type="button" variant="outline" size="sm" className="gap-2">
               <Menu className="h-4 w-4" />
               设置目录
             </Button>
-          </SheetTrigger>
-          <SheetContent side="left" className="w-[min(100%,300px)] gap-0 p-0">
-            <SheetTitle className="sr-only">设置导航</SheetTitle>
+          </DrawerTrigger>
+          <DrawerContent className="fixed inset-y-0 right-auto left-0 mt-0 h-full w-[min(100%,300px)] rounded-none rounded-r-[10px] border-r [&>.bg-muted]:hidden">
+            <DrawerTitle className="sr-only">设置导航</DrawerTitle>
             <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
-          </SheetContent>
-        </Sheet>
+          </DrawerContent>
+        </Drawer>
         <span className="truncate text-sm font-medium">{sectionTitle}</span>
       </div>
 
@@ -67,6 +75,19 @@ export default function SettingsPage() {
 
       <section className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8" id="settings-content">
         <PageEnter key={activeSection} className="mx-auto max-w-3xl">
+          <Breadcrumb className="mb-4 hidden md:block">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link to={ROUTES.settingsSection(GENERAL_SECTION_ID)}>设置</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{sectionTitle}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
           <SettingsSectionContent
             activeSection={activeSection}
             enabledToolIds={enabledToolIds}

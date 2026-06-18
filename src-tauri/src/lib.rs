@@ -10,6 +10,8 @@ mod env;
 mod general_settings;
 mod llm;
 mod paths;
+mod platform;
+mod startup_nav;
 mod unified_config;
 mod webstack_mirror;
 
@@ -21,6 +23,7 @@ mod secrets;
 
 pub use app_state::{FilePickAllowlist, FileSaveAllowlist, McpState, PdfPickAllowlist};
 pub use commands::run_apply_network_and_exit;
+pub use startup_nav::apply_runtime_args;
 pub use dto::{
     CliTenantSummary, ConfigSampleDto, IntegrationTargetDto, McpToolCategory, McpToolItem,
     NavGroupDto, NavLinkDto, NetworkConfigDto, NetworkProfileDto, SkillIntegrationTargetDto,
@@ -33,14 +36,14 @@ pub use general_settings::{
 
 pub use commands::{
     cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_network_profile,
-    cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
+    cli_apply_proxy, cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
     cli_get_env_states, cli_import_config_backup, cli_init_config_dir, cli_list_ec2_instances,
     cli_list_network_interfaces, cli_list_network_profiles, cli_list_proxy_profiles,
     cli_load_ec2_tenants, cli_load_env_config, cli_preview_config_backup, cli_proxy_state,
     cli_reboot_ec2_instance, cli_start_ec2_instance, cli_stop_ec2_instance,
 };
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub fn run() {
     tauri::Builder::default()
@@ -51,6 +54,11 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            startup_nav::apply_runtime_args(&args);
+            let _ = commands::show_main_window(app.clone());
+            let _ = app.emit("single-instance", args);
+        }))
         .manage(McpState::default())
         .manage(PdfPickAllowlist::default())
         .manage(FilePickAllowlist::default())
@@ -67,6 +75,7 @@ pub fn run() {
             commands::apply_network_profile,
             commands::is_process_elevated,
             commands::load_proxy_config,
+            commands::apply_proxy,
             commands::apply_proxy_profile,
             commands::disable_proxy,
             commands::get_current_proxy_state,
@@ -119,6 +128,13 @@ pub fn run() {
             commands::export_config_backup,
             commands::preview_config_backup,
             commands::import_config_backup,
+            commands::list_operation_logs,
+            commands::get_credential_status,
+            commands::get_health_status,
+            commands::export_diagnostic_bundle,
+            commands::refresh_windows_jump_list,
+            commands::consume_startup_navigation,
+            commands::consume_startup_open_url,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -152,6 +168,12 @@ pub fn run() {
                         eprintln!("MCP server error: {}", e);
                     }
                 });
+            }
+            if let Ok(extra) = commands::nav_links_for_jump_list_internal() {
+                let refs: Vec<(&str, &str)> = extra.iter().map(|(t, u)| (t.as_str(), u.as_str())).collect();
+                let _ = platform::refresh_jump_list(&refs);
+            } else {
+                let _ = platform::refresh_jump_list(&[]);
             }
             Ok(())
         })

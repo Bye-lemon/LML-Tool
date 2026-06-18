@@ -13,24 +13,47 @@ import {
 } from "../src/pages/settings/config-forms/serialize.ts";
 
 describe("proxy config serialize", () => {
-  it("roundtrips profile data", () => {
+  it("roundtrips split profile data", () => {
     const src = {
       proxy: {
-        profiles: {
-          clash: { name: "Clash", server: "127.0.0.1:7890", bypass: "localhost", bypass_local: true },
+        default_server_profile: "clash",
+        default_bypass_profiles: ["local"],
+        bypass_local: true,
+        server_profiles: {
+          clash: { name: "Clash", server: "127.0.0.1:7890" },
+        },
+        bypass_profiles: {
+          local: {
+            name: "本地",
+            entries: [{ pattern: "localhost", comment: "本机" }],
+          },
         },
       },
     };
-    const rows = parseProxyFormData(src);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].id).toBe("clash");
-    expect(serializeProxyForm(rows)).toEqual(src);
+    const values = parseProxyFormData(src);
+    expect(values.serverProfiles[0].id).toBe("clash");
+    expect(values.bypassProfiles[0].entries[0].pattern).toBe("localhost");
+    expect(values.bypass_local).toBe(true);
+    expect(serializeProxyForm(values)).toEqual(src);
   });
 
-  it("defaults empty profiles to clash placeholder", () => {
-    const rows = parseProxyFormData({});
-    expect(rows[0].id).toBe("clash");
-    expect(serializeProxyForm(rows).proxy.profiles.clash).toBeDefined();
+  it("reads legacy servers and bypass_groups keys", () => {
+    const values = parseProxyFormData({
+      proxy: {
+        servers: { clash: { name: "Clash", server: "127.0.0.1:7890" } },
+        bypass_groups: {
+          local: { name: "本地", entries: [{ pattern: "127.*" }] },
+        },
+      },
+    });
+    expect(values.serverProfiles[0].server).toBe("127.0.0.1:7890");
+    expect(values.bypassProfiles[0].entries[0].pattern).toBe("127.*");
+  });
+
+  it("defaults empty server profiles to clash placeholder", () => {
+    const values = parseProxyFormData({});
+    expect(values.serverProfiles[0].id).toBe("clash");
+    expect(serializeProxyForm(values).proxy.server_profiles.clash).toBeDefined();
   });
 });
 

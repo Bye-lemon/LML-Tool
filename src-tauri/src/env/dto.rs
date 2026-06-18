@@ -1,0 +1,43 @@
+//! 用户级环境变量 profile DTO（保持与前端字段兼容）。
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnvVarDto {
+    pub name: String,
+    pub value: String,
+    pub persisted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManagerEnvStateDto {
+    pub manager: String,
+    pub env_vars: Vec<EnvVarDto>,
+    pub effective_value: String,
+    pub effective_source: String,
+    pub active_profile_id: String,
+    pub matched_profile_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnvProfileSummaryDto {
+    pub profile_id: String,
+    pub name: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManagerEnvConfigDto {
+    pub manager: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub vars: Vec<String>,
+    pub active: String,
+    pub profiles: Vec<EnvProfileSummaryDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnvConfigDto {
+    pub managers: Vec<ManagerEnvConfigDto>,
+}

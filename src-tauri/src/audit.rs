@@ -125,6 +125,83 @@ pub(crate) fn mcp_audit_log(kind: &str, data: serde_json::Value) {
     write_log_line("mcp.log", kind, data);
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AuditLogEntry {
+    pub ts: f64,
+    pub kind: String,
+    pub status: Option<String>,
+    pub summary: String,
+    pub data: serde_json::Value,
+}
+
+fn summarize_entry(kind: &str, data: &serde_json::Value) -> String {
+    let status = data.get("status").and_then(|v| v.as_str()).unwrap_or("");
+    let base = match kind {
+        "apply_network_profile" => format!(
+            "网络 profile: {}",
+            data.get("profile_id").and_then(|v| v.as_str()).unwrap_or("?")
+        ),
+        "apply_proxy" | "apply_proxy_profile" => "切换系统代理".to_string(),
+        "disable_proxy" => "关闭系统代理".to_string(),
+        "start_ec2_instance" | "stop_ec2_instance" | "reboot_ec2_instance" => format!(
+            "EC2 {} {}",
+            kind.replace("_ec2_instance", ""),
+            data.get("instance_id").and_then(|v| v.as_str()).unwrap_or("?")
+        ),
+        "list_ec2_instances" => "拉取 EC2 列表".to_string(),
+        "apply_env_profile" => format!(
+            "环境变量 {} / {}",
+            data.get("manager").and_then(|v| v.as_str()).unwrap_or("?"),
+            data.get("profile_id").and_then(|v| v.as_str()).unwrap_or("?")
+        ),
+        "open_url" => data
+            .get("url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("打开链接")
+            .to_string(),
+        _ => kind.replace('_', " "),
+    };
+    if status == "error" {
+        format!("{base}（失败）")
+    } else {
+        base
+    }
+}
+
+/// 读取操作日志（最新在前，最多 `limit` 条）。
+pub fn read_operation_logs(limit: usize) -> Result<Vec<AuditLogEntry>, String> {
+    read_log_entries("operations.log", limit)
+}
+
+fn read_log_entries(filename: &str, limit: usize) -> Result<Vec<AuditLogEntry>, String> {
+    let path = log_dir().join(filename);
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut entries: Vec<AuditLogEntry> = content
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|line| {
+            let v: serde_json::Value = serde_json::from_str(line).ok()?;
+            let kind = v.get("kind")?.as_str()?.to_string();
+            let ts = v.get("ts")?.as_f64()?;
+            let data = v.get("data").cloned().unwrap_or(json!({}));
+            let status = data.get("status").and_then(|s| s.as_str()).map(str::to_string);
+            Some(AuditLogEntry {
+                ts,
+                kind: kind.clone(),
+                status,
+                summary: summarize_entry(&kind, &data),
+                data,
+            })
+        })
+        .collect();
+    entries.reverse();
+    entries.truncate(limit);
+    Ok(entries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,18 +3,24 @@ import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import {
   CONFIG_FEATURES,
   AGENT_INTEGRATION_SECTION_ID,
+  ACTIVITY_LOG_SECTION_ID,
+  CLI_PARITY_SECTION_ID,
   CONFIG_BACKUP_SECTION_ID,
   FEATURE_TOGGLE_SECTION_ID,
   GENERAL_SECTION_ID,
+  HEALTH_CHECK_SECTION_ID,
   MCP_SECTION_ID,
   type SettingsSectionId,
 } from "./settingsConstants";
 import {
   LazyAgentIntegrationSettings,
+  LazyActivityLogSettings,
+  LazyCliParitySettings,
   LazyConfigBackupSettings,
   LazyConfigEditorPanel,
   LazyFeatureToggle,
   LazyGeneralSettings,
+  LazyHealthCheckSettings,
   LazyMcpSettings,
 } from "./settingsLazySections";
 import type { AppOutletContext } from "@/AppLayout";
@@ -39,6 +45,9 @@ export function SettingsSectionContent({
         <LazyFeatureToggle enabledToolIds={enabledToolIds} onChangeEnabledTools={onChangeEnabledTools} />
       )}
       {activeSection === CONFIG_BACKUP_SECTION_ID && <LazyConfigBackupSettings />}
+      {activeSection === ACTIVITY_LOG_SECTION_ID && <LazyActivityLogSettings />}
+      {activeSection === HEALTH_CHECK_SECTION_ID && <LazyHealthCheckSettings />}
+      {activeSection === CLI_PARITY_SECTION_ID && <LazyCliParitySettings />}
       {CONFIG_FEATURES.map((feature) =>
         activeSection === feature.id ? <LazyConfigEditorPanel key={feature.id} feature={feature} /> : null,
       )}

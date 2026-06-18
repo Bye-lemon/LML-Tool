@@ -178,23 +178,23 @@ async fn handle_tools_call(
         "proxy_list_profiles" => {
             let path = proxy_config_path();
             let cfg = proxy::load_proxy_config(&path).map_err(|e| e.to_string())?;
-            let list: Vec<serde_json::Value> = cfg
-                .profiles
-                .iter()
-                .map(|p| {
-                    json!({
-                        "profile_id": p.profile_id,
-                        "name": p.name,
-                        "server": p.server
-                    })
-                })
-                .collect();
-            Ok(serde_json::to_string_pretty(&list).unwrap_or_else(|_| "[]".to_string()))
+            Ok(serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}".to_string()))
         }
         "proxy_apply" => {
-            let profile_id = get("profile_id").ok_or("缺少 profile_id")?;
+            let server_profile_id = get("server_profile_id").ok_or("缺少 server_profile_id")?;
+            let bypass_profile_ids = obj
+                .get("bypass_profile_ids")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let bypass_local = obj.get("bypass_local").and_then(|v| v.as_bool()).unwrap_or(false);
             let path = proxy_config_path();
-            proxy::apply_proxy_profile(&path, &profile_id).map_err(|e| e.to_string())
+            proxy::apply_proxy(&path, &server_profile_id, bypass_profile_ids, bypass_local)
+                .map_err(|e| e.to_string())
         }
         "proxy_disable" => proxy::disable_proxy().map_err(|e| e.to_string()),
         "proxy_get_state" => {

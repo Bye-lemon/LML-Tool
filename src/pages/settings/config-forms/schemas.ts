@@ -32,20 +32,38 @@ const httpUrl = z
     }
   }, "请输入有效的 http(s) URL");
 
-export const proxyProfileSchema = z.object({
+export const bypassEntrySchema = z.object({
+  key: z.string(),
+  pattern: z.string().trim().min(1, "规则不能为空"),
+  comment: z.string(),
+});
+
+export const bypassProfileSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  name: z.string().trim().min(1, "Profile 名称不能为空"),
+  entries: z.array(bypassEntrySchema).min(1, "至少保留一条排除规则"),
+});
+
+export const proxyServerSchema = z.object({
   key: z.string(),
   id: nonEmptyId,
   name: z.string(),
-  server: z.string(),
-  bypass: z.string(),
-  bypass_local: z.boolean(),
+  server: z.string().trim().min(1, "代理地址不能为空"),
 });
 
 export const proxyFormSchema = z
   .object({
-    profiles: z.array(proxyProfileSchema).min(1, "至少保留一个代理配置"),
+    serverProfiles: z.array(proxyServerSchema).min(1, "至少保留一个代理 Profile"),
+    bypassProfiles: z.array(bypassProfileSchema),
+    bypass_local: z.boolean(),
+    default_server_profile: z.string(),
+    default_bypass_profiles: z.array(z.string()),
   })
-  .superRefine((data, ctx) => uniqueFieldIds(data.profiles, "profiles", ctx));
+  .superRefine((data, ctx) => {
+    uniqueFieldIds(data.serverProfiles, "serverProfiles", ctx);
+    uniqueFieldIds(data.bypassProfiles, "bypassProfiles", ctx);
+  });
 
 export const networkProfileSchema = z
   .object({

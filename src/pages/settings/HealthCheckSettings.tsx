@@ -1,0 +1,141 @@
+import { useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { Download, RefreshCw } from "lucide-react";
+import { toast } from "@/lib/toast";
+import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
+import { SettingsSection } from "@/components/settings/SettingsSection";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { useCredentialStatusQuery, useHealthStatusQuery } from "@/hooks/useSystemQueries";
+import { exportDiagnosticBundle } from "@/lib/tauri-commands";
+import { isTauriRuntime } from "@/lib/tools";
+
+function checkBadge(status: string) {
+  if (status === "ok") return "success" as const;
+  if (status === "error") return "destructive" as const;
+  if (status === "warn") return "warning" as const;
+  return "secondary" as const;
+}
+
+export default function HealthCheckSettings() {
+  const { data, isLoading, isError, error, refetch, isFetching } = useHealthStatusQuery();
+  const creds = useCredentialStatusQuery();
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(0);
+
+  const handleExport = async () => {
+    if (!isTauriRuntime()) {
+      toast.error("诊断包导出仅在桌面端可用");
+      return;
+    }
+    const path = await save({
+      defaultPath: `lml-tool-diagnostic-${new Date().toISOString().slice(0, 10)}.zip`,
+      filters: [{ name: "ZIP", extensions: ["zip"] }],
+    });
+    if (!path) return;
+    setExporting(true);
+    setExportProgress(20);
+    try {
+      setExportProgress(60);
+      const out = await exportDiagnosticBundle(path);
+      setExportProgress(100);
+      toast.success(`诊断包已导出：${out}`);
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setExporting(false);
+      setTimeout(() => setExportProgress(0), 400);
+    }
+  };
+
+  if (isLoading) return <SettingsFormSkeleton />;
+  if (isError || !data) {
+    return <QueryErrorState title="健康检查失败" error={error} onRetry={() => refetch()} />;
+  }
+
+  return (
+    <div>
+      <ToolPageHead
+        kicker="系统"
+        title="健康检查"
+        lead="汇总配置、凭据、MCP 与外网连通状态；可导出脱敏诊断包便于排错。"
+        actions={
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => refetch()}>
+              <RefreshCw className={`mr-1.5 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
+              刷新
+            </Button>
+            <Button type="button" size="sm" disabled={exporting} onClick={() => void handleExport()}>
+              <Download className="mr-1.5 h-4 w-4" />
+              导出诊断包
+            </Button>
+          </div>
+        }
+      />
+
+      {exportProgress > 0 && (
+        <div className="mb-4 space-y-1">
+          <Progress value={exportProgress} className="h-2" />
+          <p className="text-muted-foreground text-xs">正在打包诊断数据…</p>
+        </div>
+      )}
+
+      <SettingsSection title="概览" description={`应用 v${data.app_version}`}>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="text-muted-foreground text-xs">配置目录</dt>
+            <dd className="font-mono text-sm break-all">{data.config_dir}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">关闭行为</dt>
+            <dd className="text-sm">{data.close_behavior === "to_tray" ? "最小化到托盘" : "退出应用"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">凭据管理器</dt>
+            <dd className="text-sm">
+              {data.credential_manager}（{data.credential_keys_stored}/{data.credential_keys_total} 已存储）
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground text-xs">EC2 租户</dt>
+            <dd className="text-sm">{data.ec2_tenant_count} 个</dd>
+          </div>
+        </dl>
+      </SettingsSection>
+
+      <div className="mt-6">
+        <SettingsSection title="检查项">
+        <ul className="space-y-2">
+          {data.checks.map((c) => (
+            <li key={c.id} className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2">
+              <div>
+                <p className="text-sm font-medium">{c.label}</p>
+                <p className="text-muted-foreground text-xs">{c.detail}</p>
+              </div>
+              <Badge variant={checkBadge(c.status)}>{c.status}</Badge>
+            </li>
+          ))}
+        </ul>
+        </SettingsSection>
+      </div>
+
+      {!creds.isLoading && (creds.data?.length ?? 0) > 0 && (
+        <div className="mt-6">
+        <SettingsSection title="凭据项状态" note="敏感值存于 Windows 凭据管理器，此处仅显示是否已存储。">
+          <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2">
+            {creds.data!.map((c) => (
+              <li key={c.key} className="flex items-center justify-between gap-2 px-2 py-1 text-sm">
+                <span>{c.label}</span>
+                <Badge variant={c.stored ? "success" : "outline"}>{c.stored ? "已存储" : "未存储"}</Badge>
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
+        </div>
+      )}
+    </div>
+  );
+}

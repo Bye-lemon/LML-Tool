@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { KeyboardShortcutsHelp, useKeyboardShortcuts } from "../src/hooks/useKeyboardShortcuts";
 import { KEYBOARD_SHORTCUTS } from "../src/lib/shortcuts";
 
-function fireKey(key: string, init: Partial<KeyboardEventInit> = {}) {
-  window.dispatchEvent(
+/** react-hotkeys-hook matches on KeyboardEvent.code (see library global keydown tracker). */
+function fireKey(code: string, init: Partial<KeyboardEventInit> = {}) {
+  document.dispatchEvent(
     new KeyboardEvent("keydown", {
-      key,
+      code,
       bubbles: true,
       cancelable: true,
       ...init,
@@ -20,6 +21,7 @@ function setupShortcuts(overrides: Partial<Parameters<typeof useKeyboardShortcut
     onOpenSettings: vi.fn(),
     onNavigateTool: vi.fn(),
     onFocusHomeSearch: vi.fn(),
+    onOpenCommandPalette: vi.fn(),
     routePath: "/home",
     ...overrides,
   };
@@ -28,56 +30,62 @@ function setupShortcuts(overrides: Partial<Parameters<typeof useKeyboardShortcut
 }
 
 describe("useKeyboardShortcuts", () => {
+  it("opens command palette with Ctrl+K", () => {
+    const { handlers } = setupShortcuts();
+    act(() => fireKey("KeyK", { key: "k", ctrlKey: true }));
+    expect(handlers.onOpenCommandPalette).toHaveBeenCalledTimes(1);
+  });
+
   it("opens settings with Ctrl+,", () => {
     const { handlers } = setupShortcuts();
-    act(() => fireKey(",", { ctrlKey: true }));
+    act(() => fireKey("Comma", { key: ",", ctrlKey: true }));
     expect(handlers.onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
   it("toggles sidebar with Ctrl+B", () => {
     const { handlers } = setupShortcuts();
-    act(() => fireKey("b", { ctrlKey: true }));
+    act(() => fireKey("KeyB", { key: "b", ctrlKey: true }));
     expect(handlers.onToggleSidebar).toHaveBeenCalledTimes(1);
   });
 
   it("navigates tools with Alt+digit", () => {
     const { handlers } = setupShortcuts();
-    act(() => fireKey("1", { altKey: true }));
+    act(() => fireKey("Digit1", { key: "1", altKey: true }));
     expect(handlers.onNavigateTool).toHaveBeenCalledWith("/ec2");
-    act(() => fireKey("h", { altKey: true }));
+    act(() => fireKey("KeyH", { key: "h", altKey: true }));
     expect(handlers.onNavigateTool).toHaveBeenCalledWith("/home");
   });
 
   it("toggles help with ?", () => {
     const { result } = setupShortcuts();
-    act(() => fireKey("?"));
+    act(() => fireKey("Slash", { key: "?", shiftKey: true }));
     expect(result.current.helpOpen).toBe(true);
-    act(() => fireKey("?"));
+    act(() => fireKey("Slash", { key: "?", shiftKey: true }));
     expect(result.current.helpOpen).toBe(false);
   });
 
   it("toggles help with Ctrl+/", () => {
     const { result } = setupShortcuts();
-    act(() => fireKey("/", { ctrlKey: true }));
+    act(() => fireKey("Slash", { key: "/", ctrlKey: true }));
     expect(result.current.helpOpen).toBe(true);
   });
 
   it("closes help with Escape", () => {
     const { result } = setupShortcuts();
     act(() => result.current.setHelpOpen(true));
-    act(() => fireKey("Escape"));
+    act(() => fireKey("Escape", { key: "Escape" }));
     expect(result.current.helpOpen).toBe(false);
   });
 
   it("focuses home search with / on home route", () => {
     const { handlers } = setupShortcuts({ routePath: "/home" });
-    act(() => fireKey("/"));
+    act(() => fireKey("Slash", { key: "/" }));
     expect(handlers.onFocusHomeSearch).toHaveBeenCalledTimes(1);
   });
 
   it("does not focus home search on non-home routes", () => {
     const { handlers } = setupShortcuts({ routePath: "/ec2" });
-    act(() => fireKey("/"));
+    act(() => fireKey("Slash", { key: "/" }));
     expect(handlers.onFocusHomeSearch).not.toHaveBeenCalled();
   });
 
@@ -87,7 +95,7 @@ describe("useKeyboardShortcuts", () => {
     document.body.appendChild(input);
     input.focus();
     act(() => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { code: "Slash", key: "/", bubbles: true, cancelable: true }));
     });
     expect(handlers.onFocusHomeSearch).not.toHaveBeenCalled();
     document.body.removeChild(input);

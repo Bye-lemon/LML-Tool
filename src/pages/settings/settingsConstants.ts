@@ -21,6 +21,9 @@ export const CONFIG_FEATURES: ConfigFeature[] = [
 ];
 
 export const CONFIG_BACKUP_SECTION_ID = "config-backup";
+export const ACTIVITY_LOG_SECTION_ID = "activity-log";
+export const HEALTH_CHECK_SECTION_ID = "health-check";
+export const CLI_PARITY_SECTION_ID = "cli-parity";
 
 export type SettingsSectionId =
   | typeof GENERAL_SECTION_ID
@@ -28,6 +31,9 @@ export type SettingsSectionId =
   | typeof AGENT_INTEGRATION_SECTION_ID
   | typeof FEATURE_TOGGLE_SECTION_ID
   | typeof CONFIG_BACKUP_SECTION_ID
+  | typeof ACTIVITY_LOG_SECTION_ID
+  | typeof HEALTH_CHECK_SECTION_ID
+  | typeof CLI_PARITY_SECTION_ID
   | "ec2"
   | "nav"
   | "network"

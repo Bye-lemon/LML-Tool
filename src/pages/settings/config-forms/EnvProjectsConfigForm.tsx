@@ -1,5 +1,6 @@
-import { forwardRef, useState } from "react";
-import { useForm, useFieldArray, type FieldArrayPath, type UseFormReturn } from "react-hook-form";
+import { forwardRef, useRef, useState } from "react";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,35 +15,52 @@ import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
 import { isSecretEnvVar, suggestSecretVars } from "@/lib/envProjects";
 
-function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProjectsFormValues>; projectIndex: number }) {
-  const { control, getValues, setValue } = form;
-  const { fields, remove } = useFieldArray({
-    control,
-    name: `projects.${projectIndex}.vars` as FieldArrayPath<EnvProjectsFormValues>,
-  });
+function createRowKey() {
+  return globalThis.crypto?.randomUUID?.() ?? `row-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
+function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProjectsFormValues>; projectIndex: number }) {
+  const { getValues, setValue } = form;
+  const rowKeysRef = useRef<string[]>([]);
+  const [varsParent] = useAutoAnimate<HTMLDivElement>();
+
+  const vars = form.watch(`projects.${projectIndex}.vars`) ?? [];
   const secretVars = form.watch(`projects.${projectIndex}.secretVars`) ?? [];
 
-  const updateVarName = (varIndex: number, value: string) => {
-    const vars = [...getValues(`projects.${projectIndex}.vars`)];
-    const prevName = vars[varIndex]?.trim().toUpperCase() ?? "";
-    const nextName = value.trim().toUpperCase();
-    vars[varIndex] = nextName;
-    let nextSecrets = [...(getValues(`projects.${projectIndex}.secretVars`) ?? [])];
-    if (prevName && nextSecrets.includes(prevName)) {
-      nextSecrets = nextSecrets.filter((v) => v !== prevName);
-      if (nextName) nextSecrets.push(nextName);
+  const rowKeys = rowKeysRef.current;
+  while (rowKeys.length < vars.length) rowKeys.push(createRowKey());
+  while (rowKeys.length > vars.length) rowKeys.pop();
+
+  const setVarValue = (varIndex: number, value: string) => {
+    setValue(`projects.${projectIndex}.vars.${varIndex}`, value, { shouldDirty: true });
+  };
+
+  const normalizeVarOnBlur = (varIndex: number, rawValue: string) => {
+    const normalized = rawValue.trim().toUpperCase();
+    const stored = getValues(`projects.${projectIndex}.vars.${varIndex}`) ?? "";
+    const prevNormalized = stored.trim().toUpperCase();
+
+    if (normalized !== stored) {
+      setVarValue(varIndex, normalized);
     }
-    setValue(`projects.${projectIndex}.vars`, vars, { shouldDirty: true });
-    setValue(`projects.${projectIndex}.secretVars`, nextSecrets, { shouldDirty: true });
+
+    if (prevNormalized && prevNormalized !== normalized) {
+      let nextSecrets = [...(getValues(`projects.${projectIndex}.secretVars`) ?? [])];
+      if (nextSecrets.includes(prevNormalized)) {
+        nextSecrets = nextSecrets.filter((v) => v !== prevNormalized);
+        if (normalized) nextSecrets.push(normalized);
+      }
+      setValue(`projects.${projectIndex}.secretVars`, nextSecrets, { shouldDirty: true });
+    }
   };
 
   const removeVar = (varIndex: number) => {
-    if (fields.length <= 1) return;
-    const vars = getValues(`projects.${projectIndex}.vars`);
+    if (vars.length <= 1) return;
     const removed = vars[varIndex]?.trim().toUpperCase() ?? "";
     const nextSecrets = (getValues(`projects.${projectIndex}.secretVars`) ?? []).filter((v) => v !== removed);
-    remove(varIndex);
+    const nextVars = vars.filter((_, i) => i !== varIndex);
+    rowKeysRef.current = rowKeysRef.current.filter((_, i) => i !== varIndex);
+    setValue(`projects.${projectIndex}.vars`, nextVars, { shouldDirty: true });
     setValue(`projects.${projectIndex}.secretVars`, nextSecrets, { shouldDirty: true });
   };
 
@@ -78,31 +96,21 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
         </Button>
       }
     >
-      <div className="space-y-3">
-        {fields.map((field, vi) => {
-          const varName = form.watch(`projects.${projectIndex}.vars.${vi}`) ?? "";
-          const normalized = varName.trim().toUpperCase();
+      <div ref={varsParent} className="space-y-3">
+        {vars.map((varName, vi) => {
+          const normalized = (varName ?? "").trim().toUpperCase();
           const secret = secretVars.length > 0 ? secretVars.includes(normalized) : isSecretEnvVar(normalized);
           return (
-            <div key={field.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
-              <FormField
-                control={control}
-                name={`projects.${projectIndex}.vars.${vi}`}
-                render={({ field }) => (
-                  <FormItem className="sm:flex-1">
-                    <FormControl>
-                      <Input
-                        value={field.value}
-                        placeholder="MY_API_KEY"
-                        className="font-mono"
-                        onChange={(e) => updateVarName(vi, e.target.value)}
-                        onBlur={field.onBlur}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <div key={rowKeys[vi]} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+              <div className="sm:flex-1">
+                <Input
+                  value={varName ?? ""}
+                  placeholder="MY_API_KEY"
+                  className="font-mono"
+                  onChange={(e) => setVarValue(vi, e.target.value)}
+                  onBlur={(e) => normalizeVarOnBlur(vi, e.target.value)}
+                />
+              </div>
               <label className="flex shrink-0 items-center gap-2 text-sm">
                 <Switch
                   checked={!!normalized && secret}
@@ -115,7 +123,7 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
                 type="button"
                 variant="ghost"
                 size="icon"
-                disabled={fields.length <= 1}
+                disabled={vars.length <= 1}
                 aria-label="删除变量"
                 onClick={() => removeVar(vi)}
               >
@@ -130,7 +138,7 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
         variant="outline"
         size="sm"
         onClick={() => {
-          const vars = [...getValues(`projects.${projectIndex}.vars`)];
+          rowKeysRef.current.push(createRowKey());
           setValue(`projects.${projectIndex}.vars`, [...vars, ""], { shouldDirty: true });
         }}
       >

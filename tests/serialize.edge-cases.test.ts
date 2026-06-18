@@ -12,10 +12,10 @@ import {
 } from "../src/pages/settings/config-forms/serialize";
 
 describe("serialize edge cases", () => {
-  it("defaults empty proxy profiles to clash", () => {
-    const rows = parseProxyFormData({});
-    expect(rows[0].id).toBe("clash");
-    expect(serializeProxyForm(rows).proxy).toBeDefined();
+  it("defaults empty proxy form to clash server placeholder", () => {
+    const values = parseProxyFormData({});
+    expect(values.serverProfiles[0].id).toBe("clash");
+    expect(serializeProxyForm(values).proxy).toBeDefined();
   });
 
   it("returns empty network rows for missing data", () => {
