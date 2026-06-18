@@ -1,8 +1,18 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/tauri-commands";
 import { notifyConfigChanged } from "@/lib/config-events";
 import { queryKeys } from "@/lib/query-client";
+import { recordRecentAction } from "@/lib/toolbox-storage";
+import { toast } from "@/lib/toast";
 import type { GeneralSettingsPayload } from "@/types/settings";
+
+type Ec2InstanceRow = { id: string; alias: string; type: string; state: string; ip: string };
+
+function patchEc2InstanceState(qc: QueryClient, tenantId: string, instanceId: string, state: string) {
+  qc.setQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId), (old) =>
+    old?.map((row) => (row.id === instanceId ? { ...row, state } : row)),
+  );
+}
 
 export function useWriteConfigFileMutation() {
   const qc = useQueryClient();
@@ -18,7 +28,20 @@ export function useEc2StartMutation() {
   return useMutation({
     mutationFn: ({ tenantId, instanceId }: { tenantId: string; instanceId: string }) =>
       api.startEc2Instance(tenantId, instanceId),
-    onSuccess: (_d, { tenantId }) => {
+    onMutate: async ({ tenantId, instanceId }) => {
+      await qc.cancelQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
+      const previous = qc.getQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId));
+      patchEc2InstanceState(qc, tenantId, instanceId, "pending");
+      return { previous, tenantId };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(queryKeys.ec2.instances(ctx.tenantId), ctx.previous);
+      toast.error("开机失败", String(err));
+    },
+    onSuccess: (_d, { instanceId }) => {
+      recordRecentAction({ id: `ec2:start:${instanceId}`, label: `EC2 开机 ${instanceId}` });
+    },
+    onSettled: (_d, _e, { tenantId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
     },
   });
@@ -29,7 +52,23 @@ export function useEc2StopMutation() {
   return useMutation({
     mutationFn: ({ tenantId, instanceId, force }: { tenantId: string; instanceId: string; force: boolean }) =>
       api.stopEc2Instance(tenantId, instanceId, force),
-    onSuccess: (_d, { tenantId }) => {
+    onMutate: async ({ tenantId, instanceId, force }) => {
+      await qc.cancelQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
+      const previous = qc.getQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId));
+      patchEc2InstanceState(qc, tenantId, instanceId, force ? "stopping" : "stopping");
+      return { previous, tenantId };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(queryKeys.ec2.instances(ctx.tenantId), ctx.previous);
+      toast.error("关机失败", String(err));
+    },
+    onSuccess: (_d, { instanceId, force }) => {
+      recordRecentAction({
+        id: `ec2:stop:${instanceId}`,
+        label: force ? `EC2 强制关机 ${instanceId}` : `EC2 关机 ${instanceId}`,
+      });
+    },
+    onSettled: (_d, _e, { tenantId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
     },
   });
@@ -40,7 +79,20 @@ export function useEc2RebootMutation() {
   return useMutation({
     mutationFn: ({ tenantId, instanceId }: { tenantId: string; instanceId: string }) =>
       api.rebootEc2Instance(tenantId, instanceId),
-    onSuccess: (_d, { tenantId }) => {
+    onMutate: async ({ tenantId, instanceId }) => {
+      await qc.cancelQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
+      const previous = qc.getQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId));
+      patchEc2InstanceState(qc, tenantId, instanceId, "pending");
+      return { previous, tenantId };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(queryKeys.ec2.instances(ctx.tenantId), ctx.previous);
+      toast.error("重启失败", String(err));
+    },
+    onSuccess: (_d, { instanceId }) => {
+      recordRecentAction({ id: `ec2:reboot:${instanceId}`, label: `EC2 重启 ${instanceId}` });
+    },
+    onSettled: (_d, _e, { tenantId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
     },
   });

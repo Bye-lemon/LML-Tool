@@ -1,13 +1,7 @@
 import { useState } from "react";
 import { List } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { BypassEntryDto } from "@/lib/tauri-commands";
 
 export function formatBypassPattern(pattern: string): string {
@@ -46,9 +40,7 @@ export function BypassRulesDialog({ open, onOpenChange, title, entries }: Bypass
             {entries.map((entry, index) => (
               <li key={`${entry.pattern}-${index}`} className="rounded-md border px-3 py-2 text-sm">
                 <code className="font-mono text-xs break-all">{formatBypassPattern(entry.pattern)}</code>
-                {entry.comment ? (
-                  <p className="text-muted-foreground mt-1 text-xs">{entry.comment}</p>
-                ) : null}
+                {entry.comment ? <p className="text-muted-foreground mt-1 text-xs">{entry.comment}</p> : null}
               </li>
             ))}
           </ul>

@@ -1,0 +1,93 @@
+import { TOOLS } from "@/lib/tools";
+import { ROUTES, pathFromToolId } from "@/lib/routes";
+import { SETTINGS_NAV_GROUPS } from "@/components/settings/SettingsNav";
+import { getPinnedToolIds, getRecentTools, getRecentActions } from "@/lib/toolbox-storage";
+
+export type CommandItemKind = "navigate" | "action";
+
+export interface CommandItemDef {
+  id: string;
+  label: string;
+  keywords: string;
+  group: string;
+  kind: CommandItemKind;
+  path?: string;
+  actionId?: string;
+}
+
+export interface CommandActionContext {
+  networkProfiles?: Array<{ profile_id: string; name: string }>;
+}
+
+export function buildCommandItems(
+  enabledToolIds: Set<string>,
+  actionCtx: CommandActionContext = {},
+): CommandItemDef[] {
+  const pinnedIds = getPinnedToolIds().filter((id) => id === "home" || enabledToolIds.has(id));
+  const pinned: CommandItemDef[] = pinnedIds.map((id) => {
+    const t = TOOLS.find((x) => x.id === id);
+    return {
+      id: `pin-${id}`,
+      label: t?.label ?? id,
+      keywords: `固定 ${t?.label ?? id}`,
+      group: "固定",
+      kind: "navigate",
+      path: pathFromToolId(id),
+    };
+  });
+
+  const recentTools: CommandItemDef[] = getRecentTools(6)
+    .filter((e) => enabledToolIds.has(e.id))
+    .map((e) => {
+      const t = TOOLS.find((x) => x.id === e.id);
+      return {
+        id: `recent-tool-${e.id}`,
+        label: t?.label ?? e.id,
+        keywords: `最近 ${t?.label ?? e.id}`,
+        group: "最近使用",
+        kind: "navigate",
+        path: pathFromToolId(e.id),
+      };
+    });
+
+  const recentActions: CommandItemDef[] = getRecentActions(5).map((e) => ({
+    id: `recent-action-${e.id}`,
+    label: e.label,
+    keywords: `最近操作 ${e.label}`,
+    group: "最近操作",
+    kind: e.path ? "navigate" : "action",
+    path: e.path,
+    actionId: e.path ? undefined : e.id,
+  }));
+
+  const actions: CommandItemDef[] = (actionCtx.networkProfiles ?? []).slice(0, 6).map((p) => ({
+    id: `action-net-${p.profile_id}`,
+    label: `应用网络：${p.name}`,
+    keywords: `网络 profile ${p.name} ${p.profile_id}`,
+    group: "快捷操作",
+    kind: "action",
+    actionId: `network:apply:${p.profile_id}`,
+  }));
+
+  const tools: CommandItemDef[] = TOOLS.filter((t) => t.id === "home" || enabledToolIds.has(t.id)).map((t) => ({
+    id: `tool-${t.id}`,
+    label: t.label,
+    keywords: [t.label, t.desc ?? "", ...(t.tags ?? [])].join(" "),
+    group: "工具",
+    kind: "navigate",
+    path: pathFromToolId(t.id),
+  }));
+
+  const settings: CommandItemDef[] = SETTINGS_NAV_GROUPS.flatMap((g) =>
+    g.items.map((item) => ({
+      id: `settings-${item.id}`,
+      label: item.label,
+      keywords: `${item.label} ${g.title} 设置`,
+      group: `设置 · ${g.title}`,
+      kind: "navigate" as const,
+      path: ROUTES.settingsSection(item.id),
+    })),
+  );
+
+  return [...pinned, ...recentTools, ...recentActions, ...actions, ...tools, ...settings];
+}

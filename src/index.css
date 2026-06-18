@@ -284,6 +284,63 @@ body {
   object-fit: contain;
 }
 
+/* Global fetch progress (nprogress) */
+#nprogress {
+  pointer-events: none;
+}
+
+#nprogress .bar {
+  background: hsl(var(--primary));
+  height: 2px;
+  position: fixed;
+  z-index: 9999;
+  top: 0;
+  left: 0;
+  width: 100%;
+  box-shadow: 0 0 8px hsl(var(--primary) / 0.45);
+}
+
+#nprogress .peg {
+  box-shadow:
+    0 0 10px hsl(var(--primary)),
+    0 0 5px hsl(var(--primary));
+}
+
+.interactive-card {
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.interactive-card:hover {
+  transform: translateY(-2px);
+  border-color: hsl(var(--primary) / 0.5);
+  box-shadow:
+    0 4px 12px hsl(var(--foreground) / 0.06),
+    0 1px 3px hsl(var(--foreground) / 0.04);
+}
+
+.interactive-card:active {
+  transform: scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interactive-card,
+  .interactive-card:hover,
+  .interactive-card:active {
+    transform: none;
+    transition: none;
+  }
+}
+
+@starting-style {
+  .animate-fade-in-up {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 /* CodeMirror 与 app 主题对齐 */
 .config-codemirror-wrap .cm-editor {
   background-color: hsl(var(--card)) !important;

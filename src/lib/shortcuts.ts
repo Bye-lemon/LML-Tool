@@ -7,6 +7,7 @@ export interface ShortcutDef {
 }
 
 export const KEYBOARD_SHORTCUTS: ShortcutDef[] = [
+  { id: "command", keys: ["Ctrl", "K"], description: "打开命令面板" },
   { id: "help", keys: ["?"], description: "显示快捷键帮助" },
   { id: "help-ctrl", keys: ["Ctrl", "/"], description: "显示快捷键帮助" },
   { id: "settings", keys: ["Ctrl", ","], description: "打开设置（通用）" },

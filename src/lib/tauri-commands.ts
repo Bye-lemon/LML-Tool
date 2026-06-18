@@ -342,3 +342,68 @@ export async function writeTextToFile(content: string, path: string): Promise<vo
 export async function writeBase64ToFile(input: string, path: string): Promise<{ size_bytes?: number }> {
   return invoke<{ size_bytes?: number }>("write_base64_to_file", { input, path });
 }
+
+export interface AuditLogEntryDto {
+  ts: number;
+  kind: string;
+  status?: string | null;
+  summary: string;
+  data: Record<string, unknown>;
+}
+
+export interface HealthCheckItemDto {
+  id: string;
+  label: string;
+  status: string;
+  detail: string;
+}
+
+export interface HealthStatusDto {
+  app_version: string;
+  config_dir: string;
+  config_dir_exists: boolean;
+  close_behavior: string;
+  autostart_configured: boolean;
+  mcp_enabled: boolean;
+  mcp_running: boolean;
+  credential_manager: string;
+  credential_keys_stored: number;
+  credential_keys_total: number;
+  ec2_tenant_count: number;
+  network_online: boolean | null;
+  checks: HealthCheckItemDto[];
+}
+
+export interface CredentialKeyStatusDto {
+  key: string;
+  label: string;
+  stored: boolean;
+}
+
+export async function listOperationLogs(limit = 100): Promise<AuditLogEntryDto[]> {
+  return invoke<AuditLogEntryDto[]>("list_operation_logs", { limit });
+}
+
+export async function getHealthStatus(): Promise<HealthStatusDto> {
+  return invoke<HealthStatusDto>("get_health_status");
+}
+
+export async function getCredentialStatus(): Promise<CredentialKeyStatusDto[]> {
+  return invoke<CredentialKeyStatusDto[]>("get_credential_status");
+}
+
+export async function exportDiagnosticBundle(path: string): Promise<string> {
+  return invoke<string>("export_diagnostic_bundle", { path });
+}
+
+export async function refreshWindowsJumpList(): Promise<void> {
+  return invoke("refresh_windows_jump_list");
+}
+
+export async function consumeStartupNavigation(): Promise<string | null> {
+  return invoke<string | null>("consume_startup_navigation");
+}
+
+export async function consumeStartupOpenUrl(): Promise<string | null> {
+  return invoke<string | null>("consume_startup_open_url");
+}

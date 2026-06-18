@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { notifyOperationError } from "@/lib/feedback";
 import { openUrl } from "@/lib/tauri-commands";
@@ -108,17 +109,25 @@ function LocalNavPanel({
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2 pt-0">
               {(g.links ?? []).map((link) => (
-                <Button
-                  key={`${g.name}-${link.url}`}
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-auto gap-1.5 py-1.5"
-                  onClick={() => onOpenUrl(link.url)}
-                >
-                  {link.label}
-                  <ExternalLink className="h-3 w-3 opacity-60" />
-                </Button>
+                <Tooltip key={`${g.name}-${link.url}`}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-auto max-w-full gap-1.5 py-1.5 hover:ring-1 hover:ring-primary/30"
+                      onClick={() => onOpenUrl(link.url)}
+                    >
+                      <span className="truncate">{link.label}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-xs space-y-1">
+                    <p className="font-medium">{link.label}</p>
+                    <p className="break-all opacity-90">{link.url}</p>
+                    <p className="text-[10px] opacity-75">点击在系统浏览器中打开</p>
+                  </TooltipContent>
+                </Tooltip>
               ))}
             </CardContent>
           </Card>

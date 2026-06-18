@@ -23,6 +23,9 @@ import { useEc2RebootMutation, useEc2StartMutation, useEc2StopMutation } from "@
 import { useEc2Instances, useEc2Tenants } from "@/hooks/useQueries";
 import { getEc2InstanceDetail } from "@/lib/tauri-commands";
 import { notifyOperationError } from "@/lib/feedback";
+import { parseConnectionError } from "@/lib/connection-error";
+import { getAlwaysShowTableActions } from "@/lib/toolbox-storage";
+import { cn } from "@/lib/utils";
 import type { Ec2Detail } from "@/types/modals";
 
 function safeState(s: string | null | undefined): string {
@@ -46,6 +49,7 @@ export default function Ec2Page() {
     refetch: refetchInstances,
   } = useEc2Instances(selectedTenantId);
   const [actionKey, setActionKey] = useState<string | null>(null);
+  const alwaysShowActions = getAlwaysShowTableActions();
 
   useEffect(() => {
     if (tenants?.length && !selectedTenantId) {
@@ -106,8 +110,8 @@ export default function Ec2Page() {
     });
   };
 
-  const configError = tenantsError ? String(tenantsError) : null;
-  const listError = instancesError ? String(instancesError) : null;
+  const configError = tenantsError ? parseConnectionError(tenantsError, "ec2") : null;
+  const listError = instancesError ? parseConnectionError(instancesError, "ec2") : null;
   const tableLoading = instancesLoading || instancesFetching;
 
   if (tenantsLoading) {
@@ -125,10 +129,10 @@ export default function Ec2Page() {
         <EmptyState
           icon={ServerCrash}
           variant="error"
-          title="配置加载失败"
+          title={configError.title}
           description={
             <>
-              {configError}
+              {configError.description}
               <br />
               请确保已在 <code>~/.lml-tool/config.toml</code> 中配置 EC2（[tenants] 段）
             </>
@@ -195,7 +199,12 @@ export default function Ec2Page() {
       />
 
       {listError && (
-        <EmptyState variant="error" title="实例列表加载失败" description={listError} className="mb-4 py-8" />
+        <EmptyState
+          variant="error"
+          title={listError.title}
+          description={listError.description}
+          className="mb-4 py-8"
+        />
       )}
 
       {tableLoading && instances.length === 0 ? (
@@ -214,11 +223,19 @@ export default function Ec2Page() {
                 const isStopped = row.state === "stopped";
                 const isStopping = row.state === "stopping";
                 return (
-                  <div className="flex justify-end gap-1">
+                  <div
+                    className={cn(
+                      "inline-flex items-center justify-center gap-1.5 transition-opacity duration-200",
+                      alwaysShowActions || actionKey
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+                    )}
+                  >
                     {isStopped && (
                       <Button
                         type="button"
                         size="sm"
+                        className="h-8 shrink-0 px-2.5"
                         disabled={!!actionKey}
                         onClick={() => handleStart(selectedTenantId, row.id)}
                       >
@@ -228,7 +245,14 @@ export default function Ec2Page() {
                     )}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" disabled={!!actionKey} aria-label="更多操作">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          disabled={!!actionKey}
+                          aria-label="更多操作"
+                        >
                           {actionKey?.startsWith(`${row.id}:`) ? (
                             <Spinner size="xs" />
                           ) : (
@@ -236,7 +260,7 @@ export default function Ec2Page() {
                           )}
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="center">
                         <DropdownMenuItem onClick={() => handleDetail(selectedTenantId, row.id)}>
                           <Info className="h-4 w-4" />
                           查看详情

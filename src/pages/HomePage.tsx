@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { ArrowUpRight, Search, X } from "lucide-react";
+import { ArrowUpRight, Pin, PinOff, Search, X } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -11,8 +11,17 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TOOLS } from "@/lib/tools";
 import { Home, Server, Globe, Terminal, Link2, FileText, FileCode2 } from "lucide-react";
+import { ToolCarousel } from "@/components/home/ToolCarousel";
 import { StaggerList } from "@/components/layout/motion";
 import type { AppOutletContext } from "@/AppLayout";
+import {
+  formatRelativeTime,
+  getPinnedToolIds,
+  getRecentActions,
+  getRecentTools,
+  isToolPinned,
+  togglePinnedTool,
+} from "@/lib/toolbox-storage";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   ec2: Server,
@@ -27,8 +36,17 @@ export default function HomePage() {
   const { enabledToolIds, onOpenTool } = useOutletContext<AppOutletContext>();
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState("");
+  const [pinVersion, setPinVersion] = useState(0);
+
+  const pinnedIds = useMemo(() => getPinnedToolIds(), [pinVersion]);
+  const recentTools = useMemo(() => getRecentTools(5), [pinVersion]);
+  const recentActions = useMemo(() => getRecentActions(5), [pinVersion]);
 
   const toolList = useMemo(() => TOOLS.filter((t) => t.id !== "home" && enabledToolIds.has(t.id)), [enabledToolIds]);
+  const pinnedTools = useMemo(
+    () => pinnedIds.map((id) => toolList.find((t) => t.id === id)).filter(Boolean) as typeof toolList,
+    [pinnedIds, toolList],
+  );
 
   const allTags = useMemo(() => [...new Set(toolList.flatMap((t) => t.tags || []))].sort(), [toolList]);
 
@@ -45,10 +63,59 @@ export default function HomePage() {
     <PageShell>
       <ToolPageHead kicker="Home" title="工具" lead="搜索或按标签筛选，快速打开各功能模块。" />
 
+      {(pinnedTools.length > 0 || recentTools.length > 0 || recentActions.length > 0) && (
+        <div className="mb-6 grid gap-4 lg:grid-cols-2">
+          {pinnedTools.length > 0 && (
+            <div className="rounded-xl border p-4">
+              <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">固定工具</p>
+              <div className="flex flex-wrap gap-2">
+                {pinnedTools.map((t) => (
+                  <Button key={t.id} type="button" variant="secondary" size="sm" onClick={() => onOpenTool(t.id)}>
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          {(recentTools.length > 0 || recentActions.length > 0) && (
+            <div className="rounded-xl border p-4">
+              <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">最近</p>
+              <ul className="space-y-1.5 text-sm">
+                {recentTools.map((e) => {
+                  const t = toolList.find((x) => x.id === e.id);
+                  if (!t) return null;
+                  return (
+                    <li key={`tool-${e.id}`}>
+                      <button
+                        type="button"
+                        className="text-primary hover:underline"
+                        onClick={() => onOpenTool(e.id)}
+                      >
+                        {t.label}
+                      </button>
+                      <span className="text-muted-foreground ml-2 text-xs">{formatRelativeTime(e.at)}</span>
+                    </li>
+                  );
+                })}
+                {recentActions.map((e) => (
+                  <li key={`action-${e.id}`} className="text-muted-foreground">
+                    {e.label}
+                    <span className="ml-2 text-xs">{formatRelativeTime(e.at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ToolCarousel tools={toolList} icons={ICONS} fallbackIcon={Home} onOpen={onOpenTool} />
+
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative max-w-md flex-1">
           <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
+            id="home-tool-search"
             className="h-10 pr-9 pl-9"
             placeholder="搜索工具名称、描述或标签…"
             value={search}
@@ -134,7 +201,27 @@ export default function HomePage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <CardTitle className="text-base">{t.label}</CardTitle>
-                        <ArrowUpRight className="text-muted-foreground h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 opacity-0 group-hover:opacity-100"
+                            aria-label={isToolPinned(t.id) ? "取消固定" : "固定到首页"}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              togglePinnedTool(t.id);
+                              setPinVersion((v) => v + 1);
+                            }}
+                          >
+                            {isToolPinned(t.id) ? (
+                              <PinOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Pin className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                          <ArrowUpRight className="text-muted-foreground h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100" />
+                        </div>
                       </div>
                       {t.desc && <CardDescription className="mt-1.5 line-clamp-2">{t.desc}</CardDescription>}
                     </div>

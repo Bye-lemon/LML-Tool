@@ -4,3 +4,4 @@ mod config;
 mod store;
 
 pub use config::{hydrate_root, redact_root};
+pub use store::{get, set};

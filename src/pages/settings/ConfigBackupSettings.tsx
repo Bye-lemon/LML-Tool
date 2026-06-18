@@ -236,7 +236,9 @@ export default function ConfigBackupSettings() {
               {exporting ? "导出中…" : "导出 .lml-backup"}
             </Button>
             {exportStatus ? (
-              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">{exportStatus}</p>
+              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+                {exportStatus}
+              </p>
             ) : null}
           </div>
         </SettingsSection>
@@ -275,7 +277,9 @@ export default function ConfigBackupSettings() {
               {previewBackup.isPending ? "解析中…" : "预览备份"}
             </Button>
             {previewBackup.isPending ? (
-              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">正在解密并解析备份文件…</p>
+              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+                正在解密并解析备份文件…
+              </p>
             ) : null}
           </div>
 

@@ -15,7 +15,12 @@ import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { LoadingOverlay } from "@/components/layout/motion";
 import * as api from "@/lib/tauri-commands";
-import { notifyOperationError, notifyOperationSuccess, copyTextToClipboard, readTextFromClipboard } from "@/lib/feedback";
+import {
+  notifyOperationError,
+  notifyOperationSuccess,
+  copyTextToClipboard,
+  readTextFromClipboard,
+} from "@/lib/feedback";
 import { base64ToUint8Array, formatFileSize, resolvePath, splitBase64Input } from "@/lib/base64";
 
 const MIME_TO_EXT: Record<string, string> = {

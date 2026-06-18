@@ -17,11 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import {
-  useApplyNetworkProfileMutation,
-  useApplyProxyMutation,
-  useDisableProxyMutation,
-} from "@/hooks/useMutations";
+import { useApplyNetworkProfileMutation, useApplyProxyMutation, useDisableProxyMutation } from "@/hooks/useMutations";
 import { useNetworkBundleQuery, useProxyConfigQuery, useProxyStateQuery } from "@/hooks/useQueries";
 import { queryKeys } from "@/lib/query-client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -274,8 +270,7 @@ export default function NetPage() {
           : "unknown";
 
   const selectedServer = serverProfiles.find((p) => p.profile_id === selectedServerProfile);
-  const canApplyProxy =
-    serverProfiles.length > 0 && (selectedBypassProfiles.length > 0 || bypassLocal);
+  const canApplyProxy = serverProfiles.length > 0 && (selectedBypassProfiles.length > 0 || bypassLocal);
 
   if (initialLoading) {
     return (
@@ -351,9 +346,7 @@ export default function NetPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {selectedServer && (
-                  <p className="text-muted-foreground font-mono text-xs">{selectedServer.server}</p>
-                )}
+                {selectedServer && <p className="text-muted-foreground font-mono text-xs">{selectedServer.server}</p>}
               </div>
 
               <div className="space-y-3">
@@ -369,15 +362,10 @@ export default function NetPage() {
                       >
                         <div className="min-w-0 pr-3">
                           <p className="font-medium">{p.name || p.profile_id}</p>
-                          <p className="text-muted-foreground text-xs">
-                            {p.entries.length} 条排除规则
-                          </p>
+                          <p className="text-muted-foreground text-xs">{p.entries.length} 条排除规则</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          <BypassRulesDialogButton
-                            title={p.name || p.profile_id}
-                            entries={p.entries}
-                          />
+                          <BypassRulesDialogButton title={p.name || p.profile_id} entries={p.entries} />
                           <Switch
                             checked={selectedBypassProfiles.includes(p.profile_id)}
                             onCheckedChange={(checked) => toggleBypassProfile(p.profile_id, checked)}
@@ -394,7 +382,9 @@ export default function NetPage() {
           <Card>
             <CardContent className="flex flex-row items-center justify-between p-4">
               <div className="space-y-0.5">
-                <Label htmlFor="proxy-bypass-local" className="font-medium">本地(Intranet)地址不走代理</Label>
+                <Label htmlFor="proxy-bypass-local" className="font-medium">
+                  本地(Intranet)地址不走代理
+                </Label>
                 <p className="text-muted-foreground text-xs">独立于排除 Profile，应用时写入系统代理排除列表。</p>
               </div>
               <Switch id="proxy-bypass-local" checked={bypassLocal} onCheckedChange={setBypassLocal} />
@@ -418,10 +408,7 @@ export default function NetPage() {
           </div>
 
           {serverProfiles.length === 0 && (
-            <EmptyState
-              title="未配置代理 Profile"
-              description="请在 设置 → 配置文件管理 → 代理 中配置代理 Profile。"
-            />
+            <EmptyState title="未配置代理 Profile" description="请在 设置 → 配置文件管理 → 代理 中配置代理 Profile。" />
           )}
         </TabsContent>
 

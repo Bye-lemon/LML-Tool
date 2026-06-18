@@ -12,6 +12,7 @@ export interface Ec2InstanceRow {
 }
 
 const ROW_HEIGHT = 56;
+const ACTIONS_COL_CLASS = "w-[7.5rem] text-center";
 
 interface Ec2InstanceTableProps {
   instances: Ec2InstanceRow[];
@@ -42,7 +43,9 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
       </TableCell>
       <TableCell>{renderStatus(row)}</TableCell>
       <TableCell className="font-mono text-xs">{row.ip || "—"}</TableCell>
-      <TableCell className="text-right">{renderActions(row)}</TableCell>
+      <TableCell className={ACTIONS_COL_CLASS}>
+        <div className="flex min-h-9 items-center justify-center">{renderActions(row)}</div>
+      </TableCell>
     </TableRow>
   );
 
@@ -54,7 +57,7 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
         <TableHead>类型</TableHead>
         <TableHead>状态</TableHead>
         <TableHead>IP</TableHead>
-        <TableHead className="text-right">操作</TableHead>
+        <TableHead className={ACTIONS_COL_CLASS}>操作</TableHead>
       </TableRow>
     </TableHeader>
   );

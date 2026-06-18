@@ -7,13 +7,7 @@ import { ConfigFormSection } from "@/pages/settings/config-forms/ConfigFormSecti
 import { nextUniqueId } from "@/pages/settings/config-forms/serialize";
 import type { ProxyFormValues } from "@/pages/settings/config-forms/types";
 
-function BypassProfileEntries({
-  control,
-  profileIndex,
-}: {
-  control: Control<ProxyFormValues>;
-  profileIndex: number;
-}) {
+function BypassProfileEntries({ control, profileIndex }: { control: Control<ProxyFormValues>; profileIndex: number }) {
   const { fields, append, remove } = useFieldArray({
     control,
     name: `bypassProfiles.${profileIndex}.entries`,

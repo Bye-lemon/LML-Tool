@@ -42,8 +42,8 @@ npm run tauri build
 
 | 类型 | 路径 | 说明 |
 |------|------|------|
-| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.3_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
-| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.3_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
+| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.4_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
+| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.4_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
 | **免安装 exe** | `release/lml-tool.exe` | 单文件，可直接运行，不写入注册表 |
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。

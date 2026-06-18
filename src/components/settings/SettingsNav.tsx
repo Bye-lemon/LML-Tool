@@ -1,12 +1,16 @@
 import { ChevronDown, Settings2 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { navigationMenuTriggerStyle } from "@/components/ui/navigation-menu";
 import { cn } from "@/lib/utils";
 import {
   AGENT_INTEGRATION_SECTION_ID,
+  ACTIVITY_LOG_SECTION_ID,
+  CLI_PARITY_SECTION_ID,
   CONFIG_BACKUP_SECTION_ID,
   CONFIG_FEATURES,
   FEATURE_TOGGLE_SECTION_ID,
   GENERAL_SECTION_ID,
+  HEALTH_CHECK_SECTION_ID,
   MCP_SECTION_ID,
   type SettingsSectionId,
 } from "@/pages/settings/settingsConstants";
@@ -43,6 +47,15 @@ export const SETTINGS_NAV_GROUPS: NavGroup[] = [
     key: "features",
     title: "功能管理",
     items: [{ id: FEATURE_TOGGLE_SECTION_ID, label: "功能开关" }],
+  },
+  {
+    key: "system",
+    title: "系统",
+    items: [
+      { id: HEALTH_CHECK_SECTION_ID, label: "健康检查" },
+      { id: ACTIVITY_LOG_SECTION_ID, label: "操作日志" },
+      { id: CLI_PARITY_SECTION_ID, label: "CLI 对照" },
+    ],
   },
 ];
 
@@ -82,7 +95,8 @@ export function SettingsNav({ activeSection, onSelect, className, headerClassNam
                     key={item.id}
                     type="button"
                     className={cn(
-                      "hover:bg-muted block w-full rounded-md px-3 py-2 text-left text-sm transition-colors",
+                      navigationMenuTriggerStyle(),
+                      "h-auto w-full justify-start rounded-md px-3 py-2 text-left text-sm font-normal",
                       activeSection === item.id && "bg-primary/10 text-primary font-medium",
                     )}
                     onClick={() => onSelect(item.id)}

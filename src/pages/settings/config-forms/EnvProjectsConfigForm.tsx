@@ -1,4 +1,5 @@
 import { forwardRef, useRef, useState } from "react";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
@@ -21,6 +22,7 @@ function createRowKey() {
 function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProjectsFormValues>; projectIndex: number }) {
   const { getValues, setValue } = form;
   const rowKeysRef = useRef<string[]>([]);
+  const [varsParent] = useAutoAnimate<HTMLDivElement>();
 
   const vars = form.watch(`projects.${projectIndex}.vars`) ?? [];
   const secretVars = form.watch(`projects.${projectIndex}.secretVars`) ?? [];
@@ -94,16 +96,12 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
         </Button>
       }
     >
-      <div className="space-y-3">
+      <div ref={varsParent} className="space-y-3">
         {vars.map((varName, vi) => {
           const normalized = (varName ?? "").trim().toUpperCase();
-          const secret =
-            secretVars.length > 0 ? secretVars.includes(normalized) : isSecretEnvVar(normalized);
+          const secret = secretVars.length > 0 ? secretVars.includes(normalized) : isSecretEnvVar(normalized);
           return (
-            <div
-              key={rowKeys[vi]}
-              className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center"
-            >
+            <div key={rowKeys[vi]} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
               <div className="sm:flex-1">
                 <Input
                   value={varName ?? ""}

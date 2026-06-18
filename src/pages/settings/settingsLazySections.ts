@@ -13,6 +13,9 @@ export const LazyMcpSettings = lazy(() => import("./McpSettings"));
 export const LazyAgentIntegrationSettings = lazy(() => import("./AgentIntegrationSettings"));
 export const LazyFeatureToggle = lazy(() => import("./FeatureToggle"));
 export const LazyConfigBackupSettings = lazy(() => import("./ConfigBackupSettings"));
+export const LazyActivityLogSettings = lazy(() => import("./ActivityLogSettings"));
+export const LazyHealthCheckSettings = lazy(() => import("./HealthCheckSettings"));
+export const LazyCliParitySettings = lazy(() => import("./CliParitySettings"));
 export const LazyConfigEditorPanel = lazy(() => import("./ConfigEditorPanel"));
 
 export const SETTINGS_LAZY_SECTION_IDS = [
