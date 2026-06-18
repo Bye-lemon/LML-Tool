@@ -20,6 +20,8 @@ jobs:
   rust-windows:
     name: Rust tests (Windows)
     runs-on: windows-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,6 +39,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -63,7 +68,9 @@ jobs:
           npm run build
 
       - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
 
       - name: Cargo audit
         run: cargo audit --manifest-path src-tauri/Cargo.toml

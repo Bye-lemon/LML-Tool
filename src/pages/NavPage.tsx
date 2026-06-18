@@ -92,7 +92,7 @@ function LocalNavPanel({
 
   return (
     <div className="space-y-5">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <p className="text-muted-foreground flex items-center gap-2 text-sm">
         <ExternalLink className="h-4 w-4" />
         点击链接将在系统默认浏览器中打开
       </p>
@@ -138,9 +138,12 @@ function MirrorToc({
   onSelect: (targetId: string) => void;
 }) {
   return (
-    <aside className="sticky top-0 hidden h-[calc(100dvh-7rem)] w-52 shrink-0 self-start lg:block" aria-label="在线镜像目录">
-      <div className="sticky top-0 rounded-xl border bg-card p-3">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">目录</p>
+    <aside
+      className="sticky top-0 hidden h-[calc(100dvh-7rem)] w-52 shrink-0 self-start lg:block"
+      aria-label="在线镜像目录"
+    >
+      <div className="bg-card sticky top-0 rounded-xl border p-3">
+        <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wider uppercase">目录</p>
         <ScrollArea className="h-[min(60vh,420px)]">
           <div className="space-y-3 pr-2">
             {groups.map((group) => (
@@ -148,7 +151,7 @@ function MirrorToc({
                 <button
                   type="button"
                   className={cn(
-                    "w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors hover:bg-muted",
+                    "hover:bg-muted w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
                     activeTarget === group.entries[0]?.id && "bg-primary/10 text-primary",
                   )}
                   onClick={() => group.entries[0] && onSelect(group.entries[0].id)}
@@ -156,7 +159,7 @@ function MirrorToc({
                   {group.heading}
                 </button>
                 {group.showL2 && (
-                  <div className="ml-2 mt-1 space-y-0.5 border-l pl-2">
+                  <div className="mt-1 ml-2 space-y-0.5 border-l pl-2">
                     {group.entries.map((entry, j) => {
                       const label = entry.sub || (group.entries.length > 1 ? `条目 ${j + 1}` : group.heading);
                       return (
@@ -164,8 +167,8 @@ function MirrorToc({
                           key={entry.id}
                           type="button"
                           className={cn(
-                            "block w-full rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                            activeTarget === entry.id && "bg-primary/10 font-medium text-primary",
+                            "text-muted-foreground hover:bg-muted hover:text-foreground block w-full rounded-md px-2 py-1 text-left text-xs transition-colors",
+                            activeTarget === entry.id && "bg-primary/10 text-primary font-medium",
                           )}
                           onClick={() => onSelect(entry.id)}
                         >
@@ -227,35 +230,41 @@ function MirrorBody({
           <section key={`${sec.heading}-${i}`} id={`nav-mirror-sec-${i}`} className="scroll-mt-4 pb-8">
             <div className="mb-4">
               <h2 className="text-lg font-semibold">{sec.heading}</h2>
-              {sec.subheading ? <p className="mt-1 text-sm text-muted-foreground">{sec.subheading}</p> : null}
+              {sec.subheading ? <p className="text-muted-foreground mt-1 text-sm">{sec.subheading}</p> : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {(sec.items ?? []).map((item) => (
                 <button
                   key={`${item.url}-${item.title}`}
                   type="button"
-                  className="nav-mirror-card group flex items-start gap-3 rounded-xl border bg-card p-4 text-left transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="nav-mirror-card group bg-card hover:border-primary/50 focus-visible:ring-ring flex items-start gap-3 rounded-xl border p-4 text-left transition-all hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none"
                   data-url={item.url}
                   onClick={() => onOpenUrl(item.url)}
                 >
                   {item.logo ? (
                     <span
-                      className="nav-mirror-card-logo-wrap nav-mirror-logo-slot flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted"
+                      className="nav-mirror-card-logo-wrap nav-mirror-logo-slot bg-muted flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg"
                       data-logo-url={item.logo}
                     >
-                      <span className="nav-mirror-card-logo-fallback h-6 w-6 rounded bg-primary/20" aria-hidden="true" />
+                      <span
+                        className="nav-mirror-card-logo-fallback bg-primary/20 h-6 w-6 rounded"
+                        aria-hidden="true"
+                      />
                     </span>
                   ) : (
-                    <span className="nav-mirror-card-logo-wrap flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                      <span className="nav-mirror-card-logo-fallback h-6 w-6 rounded bg-primary/20" aria-hidden="true" />
+                    <span className="nav-mirror-card-logo-wrap bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+                      <span
+                        className="nav-mirror-card-logo-fallback bg-primary/20 h-6 w-6 rounded"
+                        aria-hidden="true"
+                      />
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="nav-mirror-card-title block font-medium leading-snug group-hover:text-primary">
+                    <span className="nav-mirror-card-title group-hover:text-primary block leading-snug font-medium">
                       {item.title}
                     </span>
                     {item.description ? (
-                      <span className="nav-mirror-card-desc mt-1 line-clamp-2 block text-xs text-muted-foreground">
+                      <span className="nav-mirror-card-desc text-muted-foreground mt-1 line-clamp-2 block text-xs">
                         {item.description}
                       </span>
                     ) : null}
@@ -330,11 +339,14 @@ export default function NavPage() {
       };
     }
 
-    const intervalId = window.setInterval(() => {
-      if (activeTabRef.current === "online") {
-        syncWebstackRef.current.mutate();
-      }
-    }, intervalMin * 60 * 1000);
+    const intervalId = window.setInterval(
+      () => {
+        if (activeTabRef.current === "online") {
+          syncWebstackRef.current.mutate();
+        }
+      },
+      intervalMin * 60 * 1000,
+    );
     assignWebstackMirrorSyncInterval(intervalId);
 
     return () => {

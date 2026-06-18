@@ -28,7 +28,10 @@ pub fn export_config_backup(
 }
 
 #[tauri::command]
-pub fn preview_config_backup(path: String, password: String) -> Result<ConfigBackupPreview, String> {
+pub fn preview_config_backup(
+    path: String,
+    password: String,
+) -> Result<ConfigBackupPreview, String> {
     preview_backup(Path::new(&path), &password)
 }
 
@@ -54,7 +57,10 @@ pub fn cli_export_config_backup(
     export_backup_to_path(Path::new(path), password, sections)
 }
 
-pub fn cli_preview_config_backup(path: &str, password: &str) -> Result<ConfigBackupPreview, String> {
+pub fn cli_preview_config_backup(
+    path: &str,
+    password: &str,
+) -> Result<ConfigBackupPreview, String> {
     preview_backup(Path::new(path), password)
 }
 

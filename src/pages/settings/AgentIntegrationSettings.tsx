@@ -38,7 +38,7 @@ function IntegrationRow({
             <strong>{name}</strong>
             <Badge variant={integrated ? "success" : "secondary"}>{integrated ? "已集成" : "未集成"}</Badge>
           </div>
-          <code className="block truncate font-mono text-xs text-muted-foreground">{path}</code>
+          <code className="text-muted-foreground block truncate font-mono text-xs">{path}</code>
         </div>
         <div className="shrink-0">
           {integrated ? (
@@ -60,16 +60,8 @@ export default function AgentIntegrationSettings() {
   const [activeTab, setActiveTab] = useState("skill");
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const {
-    data: skillTargets,
-    isLoading: skillLoading,
-    error: skillError,
-  } = useSkillIntegrationTargetsQuery();
-  const {
-    data: mcpTargets,
-    isLoading: mcpLoading,
-    error: mcpError,
-  } = useMcpIntegrationTargetsQuery();
+  const { data: skillTargets, isLoading: skillLoading, error: skillError } = useSkillIntegrationTargetsQuery();
+  const { data: mcpTargets, isLoading: mcpLoading, error: mcpError } = useMcpIntegrationTargetsQuery();
 
   const skillMutation = useSkillIntegrationMutation();
   const mcpMutation = useMcpIntegrationMutation();
@@ -107,11 +99,7 @@ export default function AgentIntegrationSettings() {
     }
     if (!skillTargets?.length) {
       return (
-        <EmptyState
-          title="暂无 Skill 集成目标"
-          description="当前平台暂无预设 Skill 集成目标。"
-          className="py-8"
-        />
+        <EmptyState title="暂无 Skill 集成目标" description="当前平台暂无预设 Skill 集成目标。" className="py-8" />
       );
     }
     return skillTargets.map((t) => (
@@ -137,13 +125,7 @@ export default function AgentIntegrationSettings() {
       return <EmptyState variant="error" title="加载失败" description={String(mcpError)} className="py-8" />;
     }
     if (!mcpTargets?.length) {
-      return (
-        <EmptyState
-          title="暂无 MCP 集成目标"
-          description="当前平台暂无预设智能体配置路径。"
-          className="py-8"
-        />
-      );
+      return <EmptyState title="暂无 MCP 集成目标" description="当前平台暂无预设智能体配置路径。" className="py-8" />;
     }
     return mcpTargets.map((t) => (
       <IntegrationRow
@@ -162,11 +144,7 @@ export default function AgentIntegrationSettings() {
 
   return (
     <>
-      <ToolPageHead
-        kicker="Integration"
-        title="AI 集成"
-        lead="集中管理 AI 对 lml-tool 的 Skill 与 MCP 一键集成。"
-      />
+      <ToolPageHead kicker="Integration" title="AI 集成" lead="集中管理 AI 对 lml-tool 的 Skill 与 MCP 一键集成。" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>
@@ -175,7 +153,7 @@ export default function AgentIntegrationSettings() {
         </TabsList>
 
         <TabsContent value="skill" role="tabpanel" className="space-y-4">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             将 lml CLI Skill 写入 Cursor、Codex、Hermes、Claude Code 的默认技能路径，帮助 AI 优先通过{" "}
             <code>lml-tool</code> 命令执行任务。
           </p>
@@ -183,7 +161,7 @@ export default function AgentIntegrationSettings() {
         </TabsContent>
 
         <TabsContent value="mcp" role="tabpanel" className="space-y-4">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             将本 MCP 服务写入 Cursor、Codex、Hermes、Claude Code、Claude Desktop 的配置文件，或从配置中注销。
           </p>
           <div className="space-y-3">{renderMcpList()}</div>

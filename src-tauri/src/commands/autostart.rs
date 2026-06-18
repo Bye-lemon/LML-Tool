@@ -27,9 +27,7 @@ pub fn sync_autostart(app: AppHandle, enable: bool) -> Result<(), String> {
     }
 
     if enable {
-        return auto
-            .enable()
-            .map_err(|e| format!("启用自启动失败: {e}"));
+        return auto.enable().map_err(|e| format!("启用自启动失败: {e}"));
     }
 
     auto.disable().or_else(|e| {

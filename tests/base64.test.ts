@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  base64ToUint8Array,
-  formatFileSize,
-  resolvePath,
-  splitBase64Input,
-} from "../src/lib/base64";
+import { base64ToUint8Array, formatFileSize, resolvePath, splitBase64Input } from "../src/lib/base64";
 
 describe("base64ToUint8Array", () => {
   it("decodes base64 payload", () => {

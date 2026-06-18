@@ -29,11 +29,7 @@ import { generalSettingsPageSchema, type GeneralSettingsPageValues } from "@/pag
 import { DEFAULT_WEBSTACK_MIRROR_URL, LML_WEBSTACK_MIRROR_UPDATED } from "@/app/webstack";
 import { disposeHomePageAgent } from "@/app/page-agent";
 import { defaultGeneralSettings, llmMaskKey } from "./settingsUtils";
-import {
-  generalFormToPayloadPatch,
-  readLlmFromPageForm,
-  toGeneralSettingsPageForm,
-} from "./generalFormMappers";
+import { generalFormToPayloadPatch, readLlmFromPageForm, toGeneralSettingsPageForm } from "./generalFormMappers";
 import { isTauriRuntime, type ThemeMode } from "@/lib/tools";
 import * as api from "@/lib/tauri-commands";
 
@@ -53,10 +49,20 @@ const defaultPageForm: GeneralSettingsPageValues = {
 
 export default function GeneralSettings() {
   const { setThemeMode: applyThemeMode } = useAppTheme();
-  const { data: generalData, isLoading: generalLoading, isError: generalError, error: generalErr, refetch: refetchGeneral } =
-    useGeneralSettingsQuery();
-  const { data: llmData, isLoading: llmLoading, isError: llmError, error: llmErr, refetch: refetchLlm } =
-    useLlmSettingsQuery();
+  const {
+    data: generalData,
+    isLoading: generalLoading,
+    isError: generalError,
+    error: generalErr,
+    refetch: refetchGeneral,
+  } = useGeneralSettingsQuery();
+  const {
+    data: llmData,
+    isLoading: llmLoading,
+    isError: llmError,
+    error: llmErr,
+    refetch: refetchLlm,
+  } = useLlmSettingsQuery();
 
   const updateGeneral = useUpdateGeneralSettingsMutation();
   const saveLlm = useSaveLlmSettingsMutation();
@@ -308,7 +314,7 @@ export default function GeneralSettings() {
                         onCheckedChange={field.onChange}
                       />
                     </FormControl>
-                    <Label htmlFor="general-start-minimized" className="cursor-pointer text-sm text-muted-foreground">
+                    <Label htmlFor="general-start-minimized" className="text-muted-foreground cursor-pointer text-sm">
                       启动时最小化（仅托盘，不弹窗）
                     </Label>
                   </FormItem>
@@ -330,7 +336,13 @@ export default function GeneralSettings() {
                   <FormItem>
                     <FormLabel>接口地址</FormLabel>
                     <FormControl>
-                      <Input type="url" placeholder="https://api.deepseek.com/v1" spellCheck={false} autoComplete="off" {...field} />
+                      <Input
+                        type="url"
+                        placeholder="https://api.deepseek.com/v1"
+                        spellCheck={false}
+                        autoComplete="off"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -345,7 +357,7 @@ export default function GeneralSettings() {
                     <FormControl>
                       <SecretInput value={field.value} placeholder="sk-..." onChange={field.onChange} />
                     </FormControl>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-muted-foreground text-xs">
                       {savedApiKey ? `已保存 ${llmMaskKey(savedApiKey)}` : "未配置"}
                     </p>
                     <FormMessage />
@@ -366,12 +378,18 @@ export default function GeneralSettings() {
                 )}
               />
               <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" variant="outline" size="sm" disabled={llmTesting} onClick={() => void handleLlmTest()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={llmTesting}
+                  onClick={() => void handleLlmTest()}
+                >
                   {llmTesting ? <Spinner size="xs" /> : null}
                   测试连接
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-muted-foreground text-xs">
                 API Key 保存在 Windows 凭据管理器，不会写入 config.toml 明文。
               </p>
             </div>
@@ -416,13 +434,19 @@ export default function GeneralSettings() {
                         onBlur={field.onBlur}
                       />
                     </FormControl>
-                    <p className="text-xs text-muted-foreground">0 表示不自动拉取，需手动同步</p>
+                    <p className="text-muted-foreground text-xs">0 表示不自动拉取，需手动同步</p>
                     <FormMessage />
                   </FormItem>
                 )}
               />
               <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" variant="outline" size="sm" disabled={webstackSyncing} onClick={() => void handleWebstackSyncNow()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={webstackSyncing}
+                  onClick={() => void handleWebstackSyncNow()}
+                >
                   {webstackSyncing ? <Spinner size="xs" /> : null}
                   立即同步在线导航
                 </Button>

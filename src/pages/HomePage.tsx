@@ -28,10 +28,7 @@ export default function HomePage() {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState("");
 
-  const toolList = useMemo(
-    () => TOOLS.filter((t) => t.id !== "home" && enabledToolIds.has(t.id)),
-    [enabledToolIds],
-  );
+  const toolList = useMemo(() => TOOLS.filter((t) => t.id !== "home" && enabledToolIds.has(t.id)), [enabledToolIds]);
 
   const allTags = useMemo(() => [...new Set(toolList.flatMap((t) => t.tags || []))].sort(), [toolList]);
 
@@ -50,9 +47,9 @@ export default function HomePage() {
 
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative max-w-md flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
-            className="h-10 pl-9 pr-9"
+            className="h-10 pr-9 pl-9"
             placeholder="搜索工具名称、描述或标签…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -63,7 +60,7 @@ export default function HomePage() {
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2"
+              className="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2"
               onClick={() => setSearch("")}
               aria-label="清除搜索"
             >
@@ -71,8 +68,8 @@ export default function HomePage() {
             </Button>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">
-          共 <span className="font-medium text-foreground">{filtered.length}</span> 个工具
+        <p className="text-muted-foreground text-sm">
+          共 <span className="text-foreground font-medium">{filtered.length}</span> 个工具
         </p>
       </div>
 
@@ -129,15 +126,15 @@ export default function HomePage() {
                 className="group h-auto w-full justify-start p-0 text-left font-normal hover:bg-transparent"
                 onClick={() => onOpenTool(t.id)}
               >
-                <Card className="w-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/50 group-hover:shadow-md group-active:scale-[0.99]">
+                <Card className="group-hover:border-primary/50 w-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md group-active:scale-[0.99]">
                   <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
-                    <div className="rounded-xl bg-primary/10 p-2.5 text-primary transition-colors group-hover:bg-primary/15">
+                    <div className="bg-primary/10 text-primary group-hover:bg-primary/15 rounded-xl p-2.5 transition-colors">
                       <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <CardTitle className="text-base">{t.label}</CardTitle>
-                        <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                        <ArrowUpRight className="text-muted-foreground h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
                       </div>
                       {t.desc && <CardDescription className="mt-1.5 line-clamp-2">{t.desc}</CardDescription>}
                     </div>

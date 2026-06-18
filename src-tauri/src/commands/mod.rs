@@ -10,12 +10,12 @@ mod network;
 mod proxy;
 mod settings;
 
-pub use settings::integration;
 #[allow(unused_imports)]
 pub use integration::{
-    get_integration_targets, get_skill_integration_targets, integration_apply,
-    integration_remove, skill_integration_apply, skill_integration_remove,
+    get_integration_targets, get_skill_integration_targets, integration_apply, integration_remove,
+    skill_integration_apply, skill_integration_remove,
 };
+pub use settings::integration;
 
 pub use autostart::*;
 pub use backup::*;

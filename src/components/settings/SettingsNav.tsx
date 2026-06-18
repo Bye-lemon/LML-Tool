@@ -65,25 +65,25 @@ export function SettingsNav({ activeSection, onSelect, className, headerClassNam
   return (
     <div className={cn("flex h-full flex-col", className)}>
       <div className={cn("flex items-center gap-2 border-b px-4 py-3", headerClassName)}>
-        <Settings2 className="h-4 w-4 text-primary" />
+        <Settings2 className="text-primary h-4 w-4" />
         <h2 className="text-sm font-semibold">设置</h2>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
         {SETTINGS_NAV_GROUPS.map((group) => (
           <Collapsible key={group.key} defaultOpen>
-            <CollapsibleTrigger className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&[data-state=open]>svg:first-child]:rotate-0">
+            <CollapsibleTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-semibold tracking-wide uppercase transition-colors [&[data-state=open]>svg:first-child]:rotate-0">
               <ChevronDown className="h-3.5 w-3.5 transition-transform [[data-state=closed]_&]:-rotate-90" />
               {group.title}
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <div className="ml-1 space-y-0.5 border-l pl-2 pt-0.5">
+              <div className="ml-1 space-y-0.5 border-l pt-0.5 pl-2">
                 {group.items.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     className={cn(
-                      "block w-full rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted",
-                      activeSection === item.id && "bg-primary/10 font-medium text-primary",
+                      "hover:bg-muted block w-full rounded-md px-3 py-2 text-left text-sm transition-colors",
+                      activeSection === item.id && "bg-primary/10 text-primary font-medium",
                     )}
                     onClick={() => onSelect(item.id)}
                   >

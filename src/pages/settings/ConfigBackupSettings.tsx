@@ -253,8 +253,8 @@ export default function ConfigBackupSettings() {
           </Button>
 
           {preview ? (
-            <div className="space-y-4 rounded-md border bg-muted/30 p-4 text-sm">
-              <div className="grid gap-1 text-muted-foreground">
+            <div className="bg-muted/30 space-y-4 rounded-md border p-4 text-sm">
+              <div className="text-muted-foreground grid gap-1">
                 <div>创建时间：{preview.created_at || "—"}</div>
                 <div>来源版本：{preview.app_version || "—"}</div>
                 <div>来源机器：{preview.machine_hint || "—"}</div>
@@ -265,7 +265,7 @@ export default function ConfigBackupSettings() {
                   {preview.sections
                     .filter((s) => s.included)
                     .map((s) => (
-                      <div key={s.id} className="rounded border bg-background p-3">
+                      <div key={s.id} className="bg-background rounded border p-3">
                         <label className="flex items-center gap-2 font-medium">
                           <Checkbox
                             checked={importSections.has(s.id)}
@@ -275,7 +275,7 @@ export default function ConfigBackupSettings() {
                           {s.label}
                         </label>
                         {s.secret_hints.length > 0 ? (
-                          <ul className="mt-2 list-inside list-disc text-xs text-muted-foreground">
+                          <ul className="text-muted-foreground mt-2 list-inside list-disc text-xs">
                             {s.secret_hints.map((h) => (
                               <li key={h}>{h}</li>
                             ))}

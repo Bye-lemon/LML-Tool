@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok};
-use crate::paths::env_config_path;
 use crate::env;
+use crate::paths::env_config_path;
 
 fn env_config_path_resolved() -> std::path::PathBuf {
     env_config_path()
@@ -46,9 +46,7 @@ pub fn cli_load_env_config() -> Result<env::EnvConfigDto, String> {
     env::load_env_config(&env_config_path_resolved())
 }
 
-pub fn cli_get_env_states(
-    manager: Option<String>,
-) -> Result<Vec<env::ManagerEnvStateDto>, String> {
+pub fn cli_get_env_states(manager: Option<String>) -> Result<Vec<env::ManagerEnvStateDto>, String> {
     let states = env::get_env_states(&env_config_path_resolved())?;
     if let Some(m) = manager {
         Ok(states.into_iter().filter(|s| s.manager == m).collect())

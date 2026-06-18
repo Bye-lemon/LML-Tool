@@ -21,20 +21,17 @@ export function Spinner({ size = "md", label, className, labelClassName }: Spinn
     <span className={cn("inline-flex items-center gap-2.5", className)} role="status" aria-live="polite">
       <span className={cn("relative inline-flex shrink-0", s.box)}>
         <span
-          className={cn(
-            "absolute inset-0 animate-spin rounded-full border-primary/15 border-t-primary",
-            s.border
-          )}
+          className={cn("border-primary/15 border-t-primary absolute inset-0 animate-spin rounded-full", s.border)}
         />
         <span
           className={cn(
-            "absolute inset-[18%] animate-spin rounded-full border-transparent border-b-primary/35 [animation-direction:reverse] [animation-duration:1.35s]",
-            s.inner
+            "border-b-primary/35 absolute inset-[18%] animate-spin rounded-full border-transparent [animation-direction:reverse] [animation-duration:1.35s]",
+            s.inner,
           )}
         />
       </span>
       {label ? (
-        <span className={cn("text-sm text-muted-foreground animate-pulse-soft", labelClassName)}>{label}</span>
+        <span className={cn("text-muted-foreground animate-pulse-soft text-sm", labelClassName)}>{label}</span>
       ) : (
         <span className="sr-only">加载中</span>
       )}

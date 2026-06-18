@@ -15,13 +15,14 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ state, className }: StatusBadgeProps) {
-  const normalized = String(state ?? "")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "") || "unknown";
+  const normalized =
+    String(state ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "") || "unknown";
   const variant = STATE_VARIANT[normalized] ?? "outline";
 
   return (
-    <Badge variant={variant} className={cn("font-mono text-[11px] uppercase tracking-wide", className)}>
+    <Badge variant={variant} className={cn("font-mono text-[11px] tracking-wide uppercase", className)}>
       {normalized}
     </Badge>
   );

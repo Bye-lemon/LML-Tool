@@ -27,7 +27,9 @@ export function payloadToGeneralForm(cfg: GeneralSettingsPayload): GeneralFormVa
   };
 }
 
-export function llmDataToFormFields(llmData: unknown): Pick<GeneralSettingsPageValues, "base_url" | "api_key" | "model"> {
+export function llmDataToFormFields(
+  llmData: unknown,
+): Pick<GeneralSettingsPageValues, "base_url" | "api_key" | "model"> {
   const llmCfg = normalizeLlmSettings(llmData) as Pick<GeneralSettingsPageValues, "base_url" | "api_key" | "model">;
   return {
     base_url: llmCfg.base_url || "",

@@ -22,7 +22,7 @@ export function SettingsSection({ id, title, hint, note, footer, children }: Set
       </CardHeader>
       <CardContent className="space-y-4">{children}</CardContent>
       {footer ? (
-        <div className="border-t px-6 py-3.5 text-xs leading-relaxed text-muted-foreground">{footer}</div>
+        <div className="text-muted-foreground border-t px-6 py-3.5 text-xs leading-relaxed">{footer}</div>
       ) : null}
     </Card>
   );

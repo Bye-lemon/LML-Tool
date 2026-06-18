@@ -32,16 +32,12 @@ export function ActionProfileCard({
 }: ActionProfileCardProps) {
   return (
     <Card
-      className={cn(
-        "transition-colors hover:border-primary/40",
-        active && "border-primary/50 bg-primary/5",
-        className
-      )}
+      className={cn("hover:border-primary/40 transition-colors", active && "border-primary/50 bg-primary/5", className)}
     >
       <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium leading-none">{name}</p>
+            <p className="leading-none font-medium">{name}</p>
             {active && (
               <Badge variant="success" className="text-[10px]">
                 当前
@@ -49,9 +45,14 @@ export function ActionProfileCard({
             )}
             {badge}
           </div>
-          <p className="text-sm text-muted-foreground">{summary}</p>
+          <p className="text-muted-foreground text-sm">{summary}</p>
         </div>
-        <Button type="button" disabled={disabled || loading} onClick={onAction} className="shrink-0 transition-transform active:scale-[0.98]">
+        <Button
+          type="button"
+          disabled={disabled || loading}
+          onClick={onAction}
+          className="shrink-0 transition-transform active:scale-[0.98]"
+        >
           {loading ? (
             <>
               <Spinner size="sm" />

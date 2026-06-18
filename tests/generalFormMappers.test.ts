@@ -3,37 +3,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as tools from "../src/lib/tools";
 
 import {
-
   generalFormToPayloadPatch,
-
   payloadToGeneralForm,
-
   readLlmFromPageForm,
-
   toGeneralSettingsPageForm,
-
 } from "../src/pages/settings/generalFormMappers";
 
-
-
 describe("payloadToGeneralForm", () => {
-
   afterEach(() => {
-
     vi.restoreAllMocks();
-
   });
 
-
-
   it("maps close behavior and defaults webstack url", () => {
-
     vi.spyOn(tools, "getThemeMode").mockReturnValue("dark");
 
-
-
     const form = payloadToGeneralForm({
-
       close_behavior: "exit",
 
       autostart_enabled: true,
@@ -45,10 +29,7 @@ describe("payloadToGeneralForm", () => {
       webstack_mirror_url: "",
 
       webstack_sync_interval_minutes: 15,
-
     });
-
-
 
     expect(form.closeBehavior).toBe("exit");
 
@@ -57,23 +38,15 @@ describe("payloadToGeneralForm", () => {
     expect(form.webstackMirrorUrl).toContain("https://");
 
     expect(form.webstackSyncIntervalMinutes).toBe(15);
-
   });
-
 });
 
-
-
 describe("generalFormToPayloadPatch", () => {
-
   it("clamps webstack sync interval", () => {
-
     const current = { close_behavior: "to_tray" };
 
     const patch = generalFormToPayloadPatch(
-
       {
-
         closeBehavior: "to_tray",
 
         autostartEnabled: false,
@@ -91,27 +64,18 @@ describe("generalFormToPayloadPatch", () => {
         api_key: "",
 
         model: "gpt-4",
-
       },
 
       current,
-
     );
 
     expect(patch.webstack_sync_interval_minutes).toBe(10080);
-
   });
-
 });
 
-
-
 describe("readLlmFromPageForm", () => {
-
   it("trims llm fields", () => {
-
     const llm = readLlmFromPageForm({
-
       closeBehavior: "to_tray",
 
       autostartEnabled: false,
@@ -129,7 +93,6 @@ describe("readLlmFromPageForm", () => {
       api_key: " sk-test ",
 
       model: " gpt-4 ",
-
     });
 
     expect(llm.base_url).toBe("https://api.example.com");
@@ -137,43 +100,25 @@ describe("readLlmFromPageForm", () => {
     expect(llm.api_key).toBe("sk-test");
 
     expect(llm.model).toBe("gpt-4");
-
   });
-
 });
 
-
-
 describe("toGeneralSettingsPageForm", () => {
-
   afterEach(() => {
-
     vi.restoreAllMocks();
-
   });
 
-
-
   it("merges general and llm fields", () => {
-
     vi.spyOn(tools, "getThemeMode").mockReturnValue("system");
 
-
-
     const values = toGeneralSettingsPageForm(
-
       { close_behavior: "to_tray", theme_mode: "dark" },
 
       { base_url: "https://api.example.com", api_key: "k", model: "gpt-4" },
-
     );
 
     expect(values.themeMode).toBe("dark");
 
     expect(values.model).toBe("gpt-4");
-
   });
-
 });
-
-

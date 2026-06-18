@@ -5,13 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { ConfigFormSection } from "./ConfigFormSection";
 import { SecretInput } from "./SecretInput";
@@ -69,13 +63,7 @@ function EnvProfileFields({
   );
 }
 
-function EnvProjectProfiles({
-  form,
-  projectIndex,
-}: {
-  form: UseFormReturn<EnvFormValues>;
-  projectIndex: number;
-}) {
+function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFormValues>; projectIndex: number }) {
   const { control, getValues } = form;
   const { fields, append, remove } = useFieldArray({
     control,
@@ -101,19 +89,17 @@ function EnvProjectProfiles({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+      <div className="bg-muted/20 text-muted-foreground rounded-lg border px-4 py-3 text-sm">
         <div>
-          <span className="font-medium text-foreground">{label || projectId}</span>
+          <span className="text-foreground font-medium">{label || projectId}</span>
           {" · "}
           变量：{vars.join("、") || "—"}
         </div>
-        <div className="mt-1">
-          凭据管理器：{vars.filter((v) => isVarSecret(v, secretVars)).join("、") || "无"}
-        </div>
+        <div className="mt-1">凭据管理器：{vars.filter((v) => isVarSecret(v, secretVars)).join("、") || "无"}</div>
         <div className="mt-1 text-xs">项目定义请在「环境变量项目」页编辑。</div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+      <div className="bg-muted/20 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
         <FormField
           control={control}
           name={`projects.${projectIndex}.active`}
@@ -220,7 +206,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
 
   if (fields.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-muted-foreground text-sm">
         尚无环境变量项目。请先在「环境变量项目」中创建项目（或使用默认模板初始化配置）。
       </p>
     );
@@ -231,7 +217,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   return (
     <Form {...form}>
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           维护各项目 Profile 的环境变量取值；项目列表与变量定义均来自配置文件，可在「环境变量项目」页增删改。
         </p>
 

@@ -19,11 +19,7 @@ interface Ec2InstanceTableProps {
   renderStatus: (row: Ec2InstanceRow) => ReactNode;
 }
 
-export function Ec2InstanceTable({
-  instances,
-  renderActions,
-  renderStatus,
-}: Ec2InstanceTableProps) {
+export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2InstanceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualize = instances.length > VIRTUAL_LIST_THRESHOLD;
 
@@ -40,9 +36,9 @@ export function Ec2InstanceTable({
       <TableCell className="max-w-[160px] truncate font-medium" title={row.alias}>
         {row.alias}
       </TableCell>
-      <TableCell className="font-mono text-xs text-muted-foreground">{row.id}</TableCell>
+      <TableCell className="text-muted-foreground font-mono text-xs">{row.id}</TableCell>
       <TableCell>
-        <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs">{row.type}</span>
+        <span className="bg-muted rounded-md px-2 py-0.5 font-mono text-xs">{row.type}</span>
       </TableCell>
       <TableCell>{renderStatus(row)}</TableCell>
       <TableCell className="font-mono text-xs">{row.ip || "—"}</TableCell>
@@ -51,7 +47,7 @@ export function Ec2InstanceTable({
   );
 
   const header = (
-    <TableHeader className={virtualize ? "sticky top-0 z-10 bg-card shadow-sm" : undefined}>
+    <TableHeader className={virtualize ? "bg-card sticky top-0 z-10 shadow-sm" : undefined}>
       <TableRow className="bg-muted/40 hover:bg-muted/40">
         <TableHead>别名</TableHead>
         <TableHead>实例 ID</TableHead>

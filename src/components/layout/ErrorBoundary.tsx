@@ -37,7 +37,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle>{this.props.title ?? "页面渲染出错"}</AlertTitle>
             <AlertDescription className="space-y-3">
-              <p className="break-words font-mono text-xs">{this.state.error.message}</p>
+              <p className="font-mono text-xs break-words">{this.state.error.message}</p>
               <Button type="button" variant="outline" size="sm" onClick={this.handleReset}>
                 <RotateCw className="mr-1 h-3.5 w-3.5" />
                 重试

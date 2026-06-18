@@ -1,15 +1,15 @@
 mod app_state;
 mod audit;
+mod backup;
 mod commands;
 mod config;
 mod dto;
 mod ec2;
 mod ec2_model;
+mod env;
 mod general_settings;
 mod llm;
-mod backup;
 mod paths;
-mod env;
 mod unified_config;
 mod webstack_mirror;
 
@@ -32,10 +32,10 @@ pub use general_settings::{
 };
 
 pub use commands::{
-    cli_apply_env_profile, cli_apply_network_profile, cli_apply_proxy_profile, cli_config_dir,
-    cli_disable_proxy, cli_get_env_states, cli_init_config_dir, cli_list_ec2_instances,
+    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_network_profile,
+    cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
+    cli_get_env_states, cli_import_config_backup, cli_init_config_dir, cli_list_ec2_instances,
     cli_list_network_interfaces, cli_list_network_profiles, cli_list_proxy_profiles,
-    cli_all_backup_section_ids, cli_export_config_backup, cli_import_config_backup,
     cli_load_ec2_tenants, cli_load_env_config, cli_preview_config_backup, cli_proxy_state,
     cli_reboot_ec2_instance, cli_start_ec2_instance, cli_stop_ec2_instance,
 };

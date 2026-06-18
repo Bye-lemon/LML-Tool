@@ -61,9 +61,9 @@ export async function loadEc2Config(): Promise<Array<{ tenant_id: string; aws: {
   return invoke("load_ec2_config");
 }
 
-export async function listEc2Instances(tenantId: string): Promise<
-  Array<{ id: string; alias: string; type: string; state: string; ip: string }>
-> {
+export async function listEc2Instances(
+  tenantId: string,
+): Promise<Array<{ id: string; alias: string; type: string; state: string; ip: string }>> {
   return invoke("list_ec2_instances", { tenantId });
 }
 
@@ -221,18 +221,11 @@ export async function listConfigBackupSections(): Promise<BackupSectionDefDto[]>
   return invoke<BackupSectionDefDto[]>("list_config_backup_sections");
 }
 
-export async function exportConfigBackup(args: {
-  path: string;
-  password: string;
-  sections: string[];
-}): Promise<void> {
+export async function exportConfigBackup(args: { path: string; password: string; sections: string[] }): Promise<void> {
   return invoke("export_config_backup", args);
 }
 
-export async function previewConfigBackup(args: {
-  path: string;
-  password: string;
-}): Promise<BackupPreviewDto> {
+export async function previewConfigBackup(args: { path: string; password: string }): Promise<BackupPreviewDto> {
   return invoke<BackupPreviewDto>("preview_config_backup", args);
 }
 

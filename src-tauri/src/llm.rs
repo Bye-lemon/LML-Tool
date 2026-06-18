@@ -136,10 +136,7 @@ fn extract_content_text(content: &Value) -> Option<String> {
 
 fn extract_choice_text(choice: &Value) -> Option<String> {
     let message = choice.get("message")?;
-    if let Some(text) = message
-        .get("content")
-        .and_then(extract_content_text)
-    {
+    if let Some(text) = message.get("content").and_then(extract_content_text) {
         return Some(text);
     }
     for key in ["reasoning_content", "reasoning"] {
@@ -327,9 +324,6 @@ mod tests {
                 "finish_reason": "stop"
             }]
         });
-        assert_eq!(
-            parse_openai_content(&v).unwrap(),
-            Some("thinking".into())
-        );
+        assert_eq!(parse_openai_content(&v).unwrap(), Some("thinking".into()));
     }
 }

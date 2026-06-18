@@ -1,8 +1,5 @@
 import { getLlmSettings } from "@/lib/tauri-commands";
-import {
-  normalizeLlmSettings,
-  normalizeOpenAiBaseUrlForPageAgent,
-} from "@/lib/llm-settings";
+import { normalizeLlmSettings, normalizeOpenAiBaseUrlForPageAgent } from "@/lib/llm-settings";
 
 export { normalizeLlmSettings, type LlmSettingsShape } from "@/lib/llm-settings";
 
@@ -111,7 +108,7 @@ function makeHomePageAgentCacheKey(info: PageAgentReadyOk): string {
 }
 
 export async function ensureHomePageAgentFromSettings(): Promise<
-  PageAgentReadyFail | { ok: true; agent: PageAgentInstance } | PageAgentReadyOk & { agent: PageAgentInstance }
+  PageAgentReadyFail | { ok: true; agent: PageAgentInstance } | (PageAgentReadyOk & { agent: PageAgentInstance })
 > {
   let llmCfg: unknown;
   try {

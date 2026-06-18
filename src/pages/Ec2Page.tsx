@@ -1,13 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  MoreHorizontal,
-  Power,
-  PowerOff,
-  RefreshCw,
-  RotateCw,
-  ServerCrash,
-  Info,
-} from "lucide-react";
+import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, ServerCrash, Info } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { LoadingOverlay } from "@/components/layout/motion";
@@ -27,11 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  useEc2RebootMutation,
-  useEc2StartMutation,
-  useEc2StopMutation,
-} from "@/hooks/useMutations";
+import { useEc2RebootMutation, useEc2StartMutation, useEc2StopMutation } from "@/hooks/useMutations";
 import { useEc2Instances, useEc2Tenants } from "@/hooks/useQueries";
 import { getEc2InstanceDetail } from "@/lib/tauri-commands";
 import { notifyOperationError } from "@/lib/feedback";

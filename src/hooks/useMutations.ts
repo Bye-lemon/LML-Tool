@@ -27,15 +27,8 @@ export function useEc2StartMutation() {
 export function useEc2StopMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      tenantId,
-      instanceId,
-      force,
-    }: {
-      tenantId: string;
-      instanceId: string;
-      force: boolean;
-    }) => api.stopEc2Instance(tenantId, instanceId, force),
+    mutationFn: ({ tenantId, instanceId, force }: { tenantId: string; instanceId: string; force: boolean }) =>
+      api.stopEc2Instance(tenantId, instanceId, force),
     onSuccess: (_d, { tenantId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
     },

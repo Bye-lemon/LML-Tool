@@ -32,9 +32,7 @@ describe("env-projects serialize", () => {
   });
 
   it("skips projects without vars on serialize", () => {
-    const out = serializeEnvProjectsForm([
-      { key: "1", id: "empty", label: "Empty", vars: [""], secretVars: [] },
-    ]);
+    const out = serializeEnvProjectsForm([{ key: "1", id: "empty", label: "Empty", vars: [""], secretVars: [] }]);
     expect(out).toEqual({ projects: {} });
   });
 });

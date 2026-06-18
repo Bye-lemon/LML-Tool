@@ -31,7 +31,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       setEnabledSet(nextSet);
       onChangeEnabledTools(new Set(nextSet));
     },
-    [onChangeEnabledTools]
+    [onChangeEnabledTools],
   );
 
   const toolMatches = useCallback(
@@ -40,7 +40,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       const hay = [t.label, t.desc || "", ...(t.tags || [])].join(" ").toLowerCase();
       return hay.includes(query.toLowerCase());
     },
-    [query]
+    [query],
   );
 
   const filteredTools = useMemo(() => allTools.filter(toolMatches), [allTools, toolMatches]);
@@ -96,10 +96,10 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       />
 
       <div className="relative mb-6 max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
         <Input
           type="search"
-          className="pl-9 pr-9"
+          className="pr-9 pl-9"
           placeholder="搜索功能、标签…"
           aria-label="搜索功能"
           value={query}
@@ -116,7 +116,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2"
+            className="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2"
             aria-label="清除搜索"
             onClick={() => setQuery("")}
           >
@@ -137,8 +137,8 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
               <Card
                 key={t.id}
                 className={cn(
-                  "cursor-pointer transition-all hover:border-primary/40",
-                  checked && "border-primary/30 bg-primary/[0.03]"
+                  "hover:border-primary/40 cursor-pointer transition-all",
+                  checked && "border-primary/30 bg-primary/[0.03]",
                 )}
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
@@ -148,7 +148,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
               >
                 <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-2">
                   <div
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                    className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
                     aria-hidden="true"
                     dangerouslySetInnerHTML={{ __html: iconHtml }}
                   />

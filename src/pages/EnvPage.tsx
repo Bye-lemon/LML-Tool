@@ -78,7 +78,7 @@ function EnvVarRows({ managerMeta, state }: { managerMeta: EnvManagerDisplay; st
   const names = managerMeta.vars.length ? [...managerMeta.vars] : fromState.map((ev) => ev.name);
 
   if (names.length === 0) {
-    return <p className="text-sm text-muted-foreground">暂无关联环境变量</p>;
+    return <p className="text-muted-foreground text-sm">暂无关联环境变量</p>;
   }
 
   return (
@@ -91,19 +91,19 @@ function EnvVarRows({ managerMeta, state }: { managerMeta: EnvManagerDisplay; st
           <div
             key={name}
             className={cn(
-              "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg border bg-muted/30 px-3 py-2 sm:grid-cols-[minmax(140px,auto)_1fr]",
+              "bg-muted/30 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-lg border px-3 py-2 sm:grid-cols-[minmax(140px,auto)_1fr]",
               empty && "opacity-70",
             )}
           >
             <div className="flex flex-wrap items-center gap-1.5">
-              <code className="font-mono text-xs font-medium text-foreground">{name}</code>
+              <code className="text-foreground font-mono text-xs font-medium">{name}</code>
               {ev?.persisted && (
                 <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                   持久
                 </Badge>
               )}
             </div>
-            <span className="truncate font-mono text-xs text-muted-foreground sm:text-right" title={value}>
+            <span className="text-muted-foreground truncate font-mono text-xs sm:text-right" title={value}>
               {value}
             </span>
           </div>
@@ -129,7 +129,7 @@ function ProfileCards({
   const profiles = managerCfg.profiles ?? [];
   if (profiles.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-muted-foreground text-sm">
         尚未配置 profile · 请在<strong className="text-foreground"> 设置 → 环境变量 </strong>中添加
       </p>
     );
@@ -151,15 +151,15 @@ function ProfileCards({
             type="button"
             disabled={isLoading}
             className={cn(
-              "group flex flex-col rounded-xl border border-l-[3px] bg-card p-4 text-left transition-all duration-200 hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-              isActive && "border-primary/60 bg-primary/5 ring-1 ring-primary/20",
+              "group bg-card hover:border-primary/50 focus-visible:ring-ring flex flex-col rounded-xl border border-l-[3px] p-4 text-left transition-all duration-200 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60",
+              isActive && "border-primary/60 bg-primary/5 ring-primary/20 ring-1",
               isLoading && "pointer-events-none opacity-75",
             )}
             style={{ "--env-accent": managerMeta.color, borderLeftColor: "var(--env-accent)" } as React.CSSProperties}
             onClick={() => onApply(managerMeta.id, p.profile_id)}
           >
             <div className="mb-2 flex items-start justify-between gap-2">
-              <span className="font-medium leading-tight">{label}</span>
+              <span className="leading-tight font-medium">{label}</span>
               {isActive && (
                 <Badge variant="success" className="shrink-0 gap-0.5 text-[10px]">
                   <Check className="h-3 w-3" />
@@ -167,11 +167,11 @@ function ProfileCards({
                 </Badge>
               )}
             </div>
-            <code className="mb-2 block font-mono text-[11px] text-muted-foreground">{p.profile_id}</code>
-            <span className="mb-3 line-clamp-2 flex-1 text-xs text-muted-foreground" title={summary}>
+            <code className="text-muted-foreground mb-2 block font-mono text-[11px]">{p.profile_id}</code>
+            <span className="text-muted-foreground mb-3 line-clamp-2 flex-1 text-xs" title={summary}>
               {summary}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+            <span className="text-primary inline-flex items-center gap-1.5 text-xs font-medium">
               {isLoading ? (
                 <>
                   <Spinner size="xs" />
@@ -210,7 +210,7 @@ function EnvSection({
   return (
     <Card className="overflow-hidden" aria-labelledby={`env-section-${managerMeta.id}`}>
       <CardHeader
-        className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-l-4 bg-muted/20 px-5 py-4"
+        className="bg-muted/20 flex flex-row flex-wrap items-center justify-between gap-3 border-b border-l-4 px-5 py-4"
         style={{ "--env-accent": managerMeta.color, borderLeftColor: "var(--env-accent)" } as React.CSSProperties}
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -220,18 +220,18 @@ function EnvSection({
           <Badge variant={hasEnv ? "success" : "outline"}>{hasEnv ? "已设置" : "未设置"}</Badge>
         </div>
         {state?.active_profile_id ? (
-          <span className="text-xs text-muted-foreground">
-            上次应用 <code className="rounded bg-muted px-1 font-mono">{state.active_profile_id}</code>
+          <span className="text-muted-foreground text-xs">
+            上次应用 <code className="bg-muted rounded px-1 font-mono">{state.active_profile_id}</code>
           </span>
         ) : null}
       </CardHeader>
       <CardContent className="grid gap-6 p-0 lg:grid-cols-2">
         <div className="space-y-3 p-5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">当前环境变量</h3>
+          <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">当前环境变量</h3>
           <EnvVarRows managerMeta={managerMeta} state={state} />
         </div>
-        <div className="space-y-3 border-t p-5 lg:border-l lg:border-t-0">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">选择 Profile</h3>
+        <div className="space-y-3 border-t p-5 lg:border-t-0 lg:border-l">
+          <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">选择 Profile</h3>
           <ProfileCards
             managerMeta={managerMeta}
             managerCfg={managerCfg}
@@ -331,10 +331,7 @@ export default function EnvPage() {
         {error ? (
           <QueryErrorState title="加载失败" error={error} onRetry={() => void handleRefresh()} />
         ) : managerDisplays.length === 0 ? (
-          <EmptyState
-            title="暂无环境变量项目"
-            description="请在 设置 → 环境变量 中配置内置或自定义项目。"
-          />
+          <EmptyState title="暂无环境变量项目" description="请在 设置 → 环境变量 中配置内置或自定义项目。" />
         ) : (
           managerDisplays.map((m, i) => (
             <div

@@ -205,10 +205,9 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
         ".cm-cursor, .cm-dropCursor": {
           borderLeftColor: "hsl(var(--primary))",
         },
-        "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, &.cm-focused .cm-content ::selection":
-          {
-            backgroundColor: "hsl(var(--primary) / 0.22) !important",
-          },
+        "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, &.cm-focused .cm-content ::selection": {
+          backgroundColor: "hsl(var(--primary) / 0.22) !important",
+        },
         ".cm-gutters": {
           backgroundColor: "hsl(var(--muted))",
           color: "hsl(var(--muted-foreground))",
@@ -223,10 +222,7 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
     [editorTheme],
   );
 
-  const configNote =
-    feature.id === "ec2"
-      ? "AWS 凭证以明文保存在 config.toml，请勿共享该目录或提交到版本库。"
-      : "";
+  const configNote = feature.id === "ec2" ? "AWS 凭证以明文保存在 config.toml，请勿共享该目录或提交到版本库。" : "";
 
   const title = `${feature.label} 配置`;
   const leadText = isFullConfig ? (
@@ -284,7 +280,13 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
         hidden={mode !== EDITOR_MODE}
       >
         {mode === EDITOR_MODE && useReactForm && ReactConfigForm ? (
-          <Suspense fallback={<div className="flex justify-center py-12"><Spinner /></div>}>
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-12">
+                <Spinner />
+              </div>
+            }
+          >
             <ReactConfigForm key={editorMountKey} ref={configFormRef} initialData={editorInitialData} />
           </Suspense>
         ) : null}

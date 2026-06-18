@@ -85,8 +85,7 @@ pub fn export_backup_to_path(
         exported_sections: sections.clone(),
         config,
     };
-    let plaintext =
-        serde_json::to_vec(&payload).map_err(|e| format!("序列化备份内容失败: {e}"))?;
+    let plaintext = serde_json::to_vec(&payload).map_err(|e| format!("序列化备份内容失败: {e}"))?;
     let (salt, nonce, ciphertext) = crypto::encrypt(&plaintext, password)?;
 
     let envelope = ConfigBackupEnvelope {
@@ -192,7 +191,12 @@ fn decrypt_payload(path: &Path, password: &str) -> Result<ConfigBackupPayload, S
             sections::FORMAT_VERSION
         ));
     }
-    let plaintext = crypto::decrypt(&envelope.salt, &envelope.nonce, &envelope.ciphertext, password)?;
+    let plaintext = crypto::decrypt(
+        &envelope.salt,
+        &envelope.nonce,
+        &envelope.ciphertext,
+        password,
+    )?;
     let payload: ConfigBackupPayload =
         serde_json::from_slice(&plaintext).map_err(|e| format!("备份内容解析失败: {e}"))?;
     Ok(payload)
@@ -212,9 +216,7 @@ fn filter_config_by_sections(root: &Value, section_ids: &[String]) -> Value {
 
 fn apply_sections(current: &mut Value, incoming: &Value, section_ids: &[String]) {
     let keys = sections::root_keys_for_sections(section_ids);
-    let current_table = current
-        .as_table_mut()
-        .expect("config root must be table");
+    let current_table = current.as_table_mut().expect("config root must be table");
     let incoming_table = incoming.as_table().cloned().unwrap_or_default();
     for key in keys {
         if let Some(v) = incoming_table.get(&key) {
@@ -253,7 +255,10 @@ fn build_preview(payload: &ConfigBackupPayload) -> ConfigBackupPreview {
     }
 }
 
-fn build_preview_from_envelope(envelope: &ConfigBackupEnvelope, payload: &ConfigBackupPayload) -> ConfigBackupPreview {
+fn build_preview_from_envelope(
+    envelope: &ConfigBackupEnvelope,
+    payload: &ConfigBackupPayload,
+) -> ConfigBackupPreview {
     let mut preview = build_preview(payload);
     preview.created_at = envelope.created_at.clone();
     preview.machine_hint = envelope.machine_hint.clone();
@@ -340,7 +345,11 @@ fn collect_secret_hints(root: &Value) -> Vec<(String, String)> {
                 continue;
             };
             let secret_vars = crate::env::project_secret_vars(&section);
-            let Some(profiles) = section_val.as_table().and_then(|t| t.get("profiles")).and_then(|v| v.as_table()) else {
+            let Some(profiles) = section_val
+                .as_table()
+                .and_then(|t| t.get("profiles"))
+                .and_then(|v| v.as_table())
+            else {
                 continue;
             };
             for (pid, profile) in profiles {

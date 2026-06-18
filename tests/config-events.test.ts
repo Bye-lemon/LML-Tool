@@ -43,9 +43,9 @@ describe("invalidateConfigFeature", () => {
   it("skips config file invalidation for full", () => {
     const client = createMockClient();
     invalidateConfigFeature(client, "full");
-    const fileCalls = vi.mocked(client.invalidateQueries).mock.calls.filter(
-      ([arg]) => JSON.stringify(arg).includes("config"),
-    );
+    const fileCalls = vi
+      .mocked(client.invalidateQueries)
+      .mock.calls.filter(([arg]) => JSON.stringify(arg).includes("config"));
     expect(fileCalls.some(([arg]) => JSON.stringify(arg).includes("full.toml"))).toBe(false);
   });
 });

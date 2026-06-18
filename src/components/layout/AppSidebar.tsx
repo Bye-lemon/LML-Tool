@@ -60,7 +60,12 @@ function SidebarNavItem({
 }) {
   return (
     <Button asChild variant={active ? "secondary" : "ghost"} className={navBtnClass(expanded, active)}>
-      <NavLink to={to} title={label} aria-label={label} className={cn("inline-flex items-center gap-3", !expanded && "justify-center")}>
+      <NavLink
+        to={to}
+        title={label}
+        aria-label={label}
+        className={cn("inline-flex items-center gap-3", !expanded && "justify-center")}
+      >
         <Icon className="h-5 w-5 shrink-0" />
         {expanded && <span className="truncate">{label}</span>}
       </NavLink>
@@ -98,9 +103,7 @@ function ToolNavItem({
   icon: React.ComponentType<{ className?: string }>;
 }) {
   const match = useMatch({ path: to, end: true });
-  return (
-    <SidebarNavItem to={to} label={label} expanded={expanded} active={!!match && !settingsActive} icon={icon} />
-  );
+  return <SidebarNavItem to={to} label={label} expanded={expanded} active={!!match && !settingsActive} icon={icon} />;
 }
 
 export function AppSidebar({
@@ -121,14 +124,14 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        "flex h-full shrink-0 flex-col border-r bg-card transition-[width] duration-200",
+        "bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-200",
         expanded ? "w-[220px]" : "w-[76px]",
       )}
       style={{ width: expanded ? "var(--shell-sidebar-expanded-w)" : "var(--shell-sidebar-w)" }}
       aria-label="主导航"
     >
       <div className="p-3">
-        <h2 className={cn("text-sm font-semibold text-muted-foreground", !expanded && "sr-only")}>工具</h2>
+        <h2 className={cn("text-muted-foreground text-sm font-semibold", !expanded && "sr-only")}>工具</h2>
       </div>
       <nav className="flex flex-1 flex-col gap-1 px-2">
         <SidebarNavLink to={ROUTES.home} label="Home" expanded={expanded} icon={Home} active={!!homeMatch} />
