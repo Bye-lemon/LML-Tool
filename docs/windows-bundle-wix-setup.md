@@ -92,7 +92,7 @@ MSI 安装包在「选择安装目录」之后会显示 **命令行 PATH** 页�
 | 文件 | 作用 |
 |------|------|
 | `src-tauri/windows/wix/main.wxs` | 基于 Tauri 模板的自定义安装 UI 流程 |
-| `src-tauri/windows/wix-cli-fragment.wxs` | CLI shim 与条件 PATH 组件 |
+| `src-tauri/windows/wix-cli-fragment.wxs` | 条件 PATH 组件（`lml-tool.exe` 由 Tauri 打包 `[[bin]]` 提供） |
 | `src-tauri/windows/wix-cli-ui.wxs` | 可选 PATH 对话框与 `ADDCLIINSTALLDIRTOPATH` 属性 |
 | `src-tauri/windows/wix/locales/zh-CN.wxl` | 中文安装向导文案 |
 
