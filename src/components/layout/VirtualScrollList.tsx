@@ -54,7 +54,7 @@ export function VirtualScrollList<T>({
               key={getKey(item, virtualRow.index)}
               ref={virtualizer.measureElement}
               data-index={virtualRow.index}
-              className="absolute left-0 top-0 w-full"
+              className="absolute top-0 left-0 w-full"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
               {renderItem(item, virtualRow.index)}

@@ -1,59 +1,87 @@
-import { QueryClient } from "@tanstack/react-query";
-
-export const queryPresets = {
-  /** 设置类：保存前很少变化 */
-  settings: { staleTime: 5 * 60_000, gcTime: 30 * 60_000 },
-  /** EC2 租户配置 */
-  ec2Tenants: { staleTime: 10 * 60_000, gcTime: 60 * 60_000 },
-  /** EC2 实例列表：操作后会 invalidate */
-  ec2Instances: { staleTime: 60_000, gcTime: 10 * 60_000 },
-  /** 本地导航 / 环境 / 网络配置 */
-  staticConfig: { staleTime: 5 * 60_000, gcTime: 30 * 60_000 },
-  /** webstack 镜像缓存 */
-  navMirror: { staleTime: 2 * 60_000, gcTime: 15 * 60_000 },
-} as const;
-
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      gcTime: 10 * 60_000,
-      retry: 1,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: true,
-    },
-  },
-});
-
-export const queryKeys = {
-  ec2: {
-    tenants: ["ec2", "tenants"] as const,
-    instances: (tenantId: string) => ["ec2", "instances", tenantId] as const,
-  },
-  env: {
-    config: ["env", "config"] as const,
-    states: ["env", "states"] as const,
-  },
-  settings: {
-    general: ["settings", "general"] as const,
-    llm: ["settings", "llm"] as const,
-    mcpCategories: ["settings", "mcp-categories"] as const,
-    skillIntegration: ["settings", "skill-integration"] as const,
-    mcpIntegration: ["settings", "mcp-integration"] as const,
-    backupSections: ["settings", "backup-sections"] as const,
-  },
-  config: {
-    dir: ["config", "dir"] as const,
-    file: (name: string) => ["config", "file", name] as const,
-  },
-  nav: {
-    links: ["nav", "links"] as const,
-    webstack: ["nav", "webstack"] as const,
-  },
-  net: {
-    proxyConfig: ["net", "proxy-config"] as const,
-    proxyState: ["net", "proxy-state"] as const,
-    networkBundle: ["net", "network-bundle"] as const,
-  },
-} as const;
-
+import { QueryClient } from "@tanstack/react-query";
+
+export const queryPresets = {
+  /** 设置类：保存前很少变化 */
+
+  settings: { staleTime: 5 * 60_000, gcTime: 30 * 60_000 },
+
+  /** EC2 租户配置 */
+
+  ec2Tenants: { staleTime: 10 * 60_000, gcTime: 60 * 60_000 },
+
+  /** EC2 实例列表：操作后会 invalidate */
+
+  ec2Instances: { staleTime: 60_000, gcTime: 10 * 60_000 },
+
+  /** 本地导航 / 环境 / 网络配置 */
+
+  staticConfig: { staleTime: 5 * 60_000, gcTime: 30 * 60_000 },
+
+  /** webstack 镜像缓存 */
+
+  navMirror: { staleTime: 2 * 60_000, gcTime: 15 * 60_000 },
+} as const;
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+
+      gcTime: 10 * 60_000,
+
+      retry: 1,
+
+      refetchOnWindowFocus: false,
+
+      refetchOnReconnect: true,
+    },
+  },
+});
+
+export const queryKeys = {
+  ec2: {
+    tenants: ["ec2", "tenants"] as const,
+
+    instances: (tenantId: string) => ["ec2", "instances", tenantId] as const,
+  },
+
+  env: {
+    config: ["env", "config"] as const,
+
+    states: ["env", "states"] as const,
+  },
+
+  settings: {
+    general: ["settings", "general"] as const,
+
+    llm: ["settings", "llm"] as const,
+
+    mcpCategories: ["settings", "mcp-categories"] as const,
+
+    skillIntegration: ["settings", "skill-integration"] as const,
+
+    mcpIntegration: ["settings", "mcp-integration"] as const,
+
+    backupSections: ["settings", "backup-sections"] as const,
+  },
+
+  config: {
+    dir: ["config", "dir"] as const,
+
+    file: (name: string) => ["config", "file", name] as const,
+  },
+
+  nav: {
+    links: ["nav", "links"] as const,
+
+    webstack: ["nav", "webstack"] as const,
+  },
+
+  net: {
+    proxyConfig: ["net", "proxy-config"] as const,
+
+    proxyState: ["net", "proxy-state"] as const,
+
+    networkBundle: ["net", "network-bundle"] as const,
+  },
+} as const;

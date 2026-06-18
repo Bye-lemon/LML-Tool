@@ -134,10 +134,7 @@ fn read_allowed_file(path: &str, allow: &FilePickAllowlist) -> Result<PathBuf, S
         .map_err(|e| e.to_string())?
         .len();
     if len > MAX_BYTES {
-        return Err(format!(
-            "文件过大（超过 {} MB）",
-            MAX_BYTES / 1024 / 1024
-        ));
+        return Err(format!("文件过大（超过 {} MB）", MAX_BYTES / 1024 / 1024));
     }
     Ok(requested_canon)
 }
@@ -245,19 +242,17 @@ pub async fn pick_file_for_base64(
 ) -> Result<Option<String>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
     let allow_inner = allow.canonical_path.clone();
-    app.dialog()
-        .file()
-        .pick_file(move |file| {
-            let path = file.map(|p| p.to_string());
-            if let Some(ref s) = path {
-                if let Ok(canon) = PathBuf::from(s).canonicalize() {
-                    if let Ok(mut g) = allow_inner.lock() {
-                        *g = Some(canon);
-                    }
+    app.dialog().file().pick_file(move |file| {
+        let path = file.map(|p| p.to_string());
+        if let Some(ref s) = path {
+            if let Ok(canon) = PathBuf::from(s).canonicalize() {
+                if let Ok(mut g) = allow_inner.lock() {
+                    *g = Some(canon);
                 }
             }
-            let _ = tx.send(path);
-        });
+        }
+        let _ = tx.send(path);
+    });
     rx.await.map_err(|_| "对话框返回失败".to_string())
 }
 
@@ -342,10 +337,7 @@ pub fn write_text_to_file(
     allow: tauri::State<'_, FileSaveAllowlist>,
 ) -> Result<Base64DecodeWriteResult, String> {
     if content.len() as u64 > MAX_BYTES {
-        return Err(format!(
-            "文本过大（超过 {} MB）",
-            MAX_BYTES / 1024 / 1024
-        ));
+        return Err(format!("文本过大（超过 {} MB）", MAX_BYTES / 1024 / 1024));
     }
     let target = write_allowed_path(&path, &allow)?;
     if let Some(parent) = target.parent() {

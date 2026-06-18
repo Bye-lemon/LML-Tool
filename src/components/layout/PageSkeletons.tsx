@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 function ToolPageHeadSkeleton() {
   return (
-    <header className="mb-8 space-y-3 animate-fade-in motion-reduce:animate-none">
+    <header className="animate-fade-in mb-8 space-y-3 motion-reduce:animate-none">
       <Skeleton className="h-3 w-14" />
       <div className="space-y-2.5 border-b pb-4">
         <Skeleton className="h-8 w-52 max-w-full" />
@@ -45,7 +45,7 @@ export function RouteFallbackSkeleton() {
 
 export function ProfileCardsSkeleton({ count = 3 }: { count?: number }) {
   return (
-    <div className="space-y-3 animate-fade-in motion-reduce:animate-none">
+    <div className="animate-fade-in space-y-3 motion-reduce:animate-none">
       {Array.from({ length: count }).map((_, i) => (
         <ProfileCardSkeleton key={i} />
       ))}
@@ -57,7 +57,7 @@ export function TableRowsSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <Card className="overflow-hidden">
       <CardContent className="space-y-0 p-0">
-        <div className="flex gap-4 border-b bg-muted/40 px-4 py-3">
+        <div className="bg-muted/40 flex gap-4 border-b px-4 py-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-4 flex-1" />
           ))}
@@ -84,7 +84,7 @@ export function TablePageSkeleton({ rows = 5 }: { rows?: number }) {
       </div>
       <Card className="overflow-hidden">
         <CardContent className="space-y-0 p-0">
-          <div className="flex gap-4 border-b bg-muted/40 px-4 py-3">
+          <div className="bg-muted/40 flex gap-4 border-b px-4 py-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-4 flex-1" />
             ))}

@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { KEYBOARD_SHORTCUTS, formatShortcutKeys } from "@/lib/shortcuts";
 
 interface KeyboardShortcutsHelpProps {
@@ -28,7 +22,7 @@ export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsH
               className="flex items-center justify-between gap-4 rounded-md border px-3 py-2 text-sm"
             >
               <span className="text-muted-foreground">{shortcut.description}</span>
-              <kbd className="shrink-0 rounded border bg-muted px-2 py-0.5 font-mono text-xs">
+              <kbd className="bg-muted shrink-0 rounded border px-2 py-0.5 font-mono text-xs">
                 {formatShortcutKeys(shortcut.keys)}
               </kbd>
             </li>

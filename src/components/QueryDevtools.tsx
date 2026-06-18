@@ -23,10 +23,7 @@ export function QueryDevtools({ open, onOpenChange }: QueryDevtoolsProps) {
         </SheetHeader>
         {open && (
           <Suspense fallback={null}>
-            <ReactQueryDevtoolsPanel
-              style={{ height: "100%", width: "100%" }}
-              onClose={() => onOpenChange(false)}
-            />
+            <ReactQueryDevtoolsPanel style={{ height: "100%", width: "100%" }} onClose={() => onOpenChange(false)} />
           </Suspense>
         )}
       </SheetContent>

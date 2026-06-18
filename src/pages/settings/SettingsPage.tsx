@@ -45,7 +45,7 @@ export default function SettingsPage() {
 
   return (
     <div className="flex min-h-full flex-col md:flex-row">
-      <div className="sticky top-0 z-10 flex items-center gap-2 border-b bg-background px-4 py-3 md:hidden">
+      <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-4 py-3 md:hidden">
         <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
           <SheetTrigger asChild>
             <Button type="button" variant="outline" size="sm" className="gap-2">
@@ -61,7 +61,7 @@ export default function SettingsPage() {
         <span className="truncate text-sm font-medium">{sectionTitle}</span>
       </div>
 
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col self-start overflow-y-auto border-r bg-card md:flex lg:w-64">
+      <aside className="bg-card sticky top-0 hidden h-dvh w-56 shrink-0 flex-col self-start overflow-y-auto border-r md:flex lg:w-64">
         <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
       </aside>
 

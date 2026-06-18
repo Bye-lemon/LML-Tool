@@ -89,13 +89,13 @@ function ProxyStatusCard({
       </CardHeader>
       <CardContent>
         {state == null ? (
-          <p className="text-sm text-muted-foreground">当前系统代理状态不可用。</p>
+          <p className="text-muted-foreground text-sm">当前系统代理状态不可用。</p>
         ) : state.enabled ? (
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="success">已启用</Badge>
             <span className="font-mono text-sm">{state.server}</span>
             {state.proxy_override && (
-              <span className="text-sm text-muted-foreground">排除：{state.proxy_override}</span>
+              <span className="text-muted-foreground text-sm">排除：{state.proxy_override}</span>
             )}
           </div>
         ) : (
@@ -150,11 +150,7 @@ export default function NetPage() {
     error: proxyCfgError,
     refetch: refetchProxyCfg,
   } = useProxyConfigQuery();
-  const {
-    data: proxyState,
-    isFetching: proxyStateFetching,
-    refetch: refetchProxyState,
-  } = useProxyStateQuery();
+  const { data: proxyState, isFetching: proxyStateFetching, refetch: refetchProxyState } = useProxyStateQuery();
   const ipTabActive = activeTab === "ip";
   const {
     data: networkBundle,
@@ -261,11 +257,7 @@ export default function NetPage() {
         </TabsList>
 
         <TabsContent value="proxy" className="mt-0 space-y-4">
-          <ProxyStatusCard
-            state={proxyState ?? null}
-            refreshing={proxyStateFetching}
-            onRefresh={refreshProxyState}
-          />
+          <ProxyStatusCard state={proxyState ?? null} refreshing={proxyStateFetching} onRefresh={refreshProxyState} />
 
           {proxyState?.enabled && (
             <Button
@@ -285,7 +277,7 @@ export default function NetPage() {
             </Button>
           )}
 
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             应用下方配置将启用对应代理；配置来自 <code>~/.lml-tool/config.toml</code> 的 [proxy] 段。
           </p>
 
@@ -339,14 +331,19 @@ export default function NetPage() {
             </CardContent>
           </Card>
 
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             应用 profile 时将使用上方所选网卡。点击「应用」会请求管理员权限（若当前非管理员）。
           </p>
 
           {networkLoading ? (
             <ProfileCardsSkeleton count={2} />
           ) : networkError ? (
-            <QueryErrorState title="加载失败" error={networkError} onRetry={() => void refetchNetwork()} className="py-8" />
+            <QueryErrorState
+              title="加载失败"
+              error={networkError}
+              onRetry={() => void refetchNetwork()}
+              className="py-8"
+            />
           ) : networkProfiles.length === 0 ? (
             <EmptyState
               title="未配置网络 profile"

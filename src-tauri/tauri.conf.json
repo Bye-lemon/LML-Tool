@@ -44,7 +44,7 @@
           "./windows/wix-cli-fragment.wxs",
           "./windows/wix-cli-ui.wxs"
         ],
-        "componentRefs": ["CliShimFileComponent", "CliPathComponent"]
+        "componentRefs": ["CliPathComponent"]
       }
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",

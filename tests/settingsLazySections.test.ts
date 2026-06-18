@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  isLazySettingsSection,
-  SETTINGS_LAZY_SECTION_IDS,
-} from "../src/pages/settings/settingsLazySections";
+import { isLazySettingsSection, SETTINGS_LAZY_SECTION_IDS } from "../src/pages/settings/settingsLazySections";
 import {
   AGENT_INTEGRATION_SECTION_ID,
   CONFIG_BACKUP_SECTION_ID,

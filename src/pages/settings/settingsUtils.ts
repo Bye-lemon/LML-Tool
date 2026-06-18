@@ -36,7 +36,7 @@ export function getDefaultMcpToolIdsFromLegacy(cfg: GeneralSettingsPayload): str
       "ec2_list_instances",
       "ec2_start_instance",
       "ec2_stop_instance",
-      "ec2_reboot_instance"
+      "ec2_reboot_instance",
     );
   }
   if (cfg.mcp_tools_network !== false) {

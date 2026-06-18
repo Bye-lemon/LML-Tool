@@ -55,7 +55,11 @@ fn redact_string_field(
     table: &mut toml::map::Map<String, Value>,
     field: &str,
 ) -> Result<(), String> {
-    let Some(value) = table.get(field).and_then(|v| v.as_str()).map(str::to_string) else {
+    let Some(value) = table
+        .get(field)
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+    else {
         return Ok(());
     };
     let trimmed = value.trim();
@@ -223,11 +227,7 @@ fn hydrate_env_projects(env: &mut toml::map::Map<String, Value>) {
                 continue;
             };
             for var in &secret_vars {
-                hydrate_string_field(
-                    &format!("env/{project_id}/{profile_id}/{var}"),
-                    table,
-                    var,
-                );
+                hydrate_string_field(&format!("env/{project_id}/{profile_id}/{var}"), table, var);
             }
         }
     }
@@ -250,11 +250,7 @@ fn redact_env_projects(env: &mut toml::map::Map<String, Value>) -> Result<(), St
                 continue;
             };
             for var in &secret_vars {
-                redact_string_field(
-                    &format!("env/{project_id}/{profile_id}/{var}"),
-                    table,
-                    var,
-                )?;
+                redact_string_field(&format!("env/{project_id}/{profile_id}/{var}"), table, var)?;
             }
         }
     }

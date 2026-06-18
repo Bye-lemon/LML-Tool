@@ -17,7 +17,7 @@ function AppLayoutInner() {
   const shell = useAppShell(modals);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="bg-background flex h-dvh overflow-hidden">
       <SkipLink />
       {shell.shortcutsHelp}
       <AppSidebar

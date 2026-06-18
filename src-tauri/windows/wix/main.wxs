@@ -99,6 +99,7 @@
             <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="LmlCliPathDlg" Order="1">NOT Installed</Publish>
             <Publish Dialog="LmlCliPathDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Order="1">1</Publish>
             <Publish Dialog="LmlCliPathDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="1">1</Publish>
+            <Publish Dialog="LmlCliPathDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
             <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="LmlCliPathDlg" Order="1">NOT Installed</Publish>
 
             {{#unless license}}

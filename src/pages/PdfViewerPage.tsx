@@ -43,7 +43,11 @@ function getAnnotationProperties(annotation: Record<string, unknown> | null | un
     const v = annotation[key];
     if (typeof v === "function") continue;
     try {
-      if (v !== null && typeof v === "object" && (Array.isArray(v) || (v.constructor && v.constructor.name === "Object"))) {
+      if (
+        v !== null &&
+        typeof v === "object" &&
+        (Array.isArray(v) || (v.constructor && v.constructor.name === "Object"))
+      ) {
         o[key] = JSON.parse(JSON.stringify(v));
       } else if (v !== null && typeof v === "object") {
         o[key] = String(v);
@@ -115,7 +119,7 @@ export default function PdfViewerPage() {
         setLoading(false);
       }
     },
-    [showAlert]
+    [showAlert],
   );
 
   const loadPdfFromPath = useCallback(
@@ -129,7 +133,7 @@ export default function PdfViewerPage() {
       const base64 = await invoke<string>("read_file_as_base64", { path });
       await loadPdfFromBytes(base64ToUint8Array(base64));
     },
-    [loadPdfFromBytes, showAlert]
+    [loadPdfFromBytes, showAlert],
   );
 
   const openPdfFile = useCallback(async () => {
@@ -137,7 +141,7 @@ export default function PdfViewerPage() {
       if (!isTauriRuntime()) {
         await showAlert(
           "无法打开系统文件对话框",
-          "当前不在桌面端运行环境（Tauri）。请使用拖拽加载，或用 `npm run tauri dev` 启动桌面端。"
+          "当前不在桌面端运行环境（Tauri）。请使用拖拽加载，或用 `npm run tauri dev` 启动桌面端。",
         );
         return;
       }
@@ -264,7 +268,7 @@ export default function PdfViewerPage() {
 
   const annotationProps = useMemo(
     () => (selectedAnnotation ? getAnnotationProperties(selectedAnnotation.annotation) : null),
-    [selectedAnnotation]
+    [selectedAnnotation],
   );
 
   const preventDrag = (e: React.DragEvent) => {
@@ -297,19 +301,15 @@ export default function PdfViewerPage() {
 
   return (
     <PageShell className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead
-        kicker="PDF"
-        title="PDF 注释查看器"
-        lead="拖拽或点击选择 PDF 文件，查看其中的注释与批注详情。"
-      />
+      <ToolPageHead kicker="PDF" title="PDF 注释查看器" lead="拖拽或点击选择 PDF 文件，查看其中的注释与批注详情。" />
 
       {!pdfDoc && (
         <button
           type="button"
           aria-label="拖拽或点击选择 PDF"
           className={cn(
-            "w-full cursor-pointer rounded-xl border border-dashed bg-card text-left transition-all duration-200 hover:border-primary/50 hover:bg-muted/30",
-            dropzoneActive && "scale-[1.01] border-primary bg-primary/5 ring-2 ring-primary/20",
+            "bg-card hover:border-primary/50 hover:bg-muted/30 w-full cursor-pointer rounded-xl border border-dashed text-left transition-all duration-200",
+            dropzoneActive && "border-primary bg-primary/5 ring-primary/20 scale-[1.01] ring-2",
             loading && "pointer-events-none opacity-80",
           )}
           onClick={() => !loading && openPdfFile()}
@@ -331,15 +331,15 @@ export default function PdfViewerPage() {
           }}
           onDrop={handleDrop}
         >
-          <div className="flex flex-col items-center justify-center gap-3 px-6 py-20 text-center text-muted-foreground">
+          <div className="text-muted-foreground flex flex-col items-center justify-center gap-3 px-6 py-20 text-center">
             {loading ? (
               <Spinner size="md" label="加载 PDF…" />
             ) : (
               <>
-                <div className="mb-1 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
-                  <FileText className="h-8 w-8 text-primary" />
+                <div className="bg-primary/10 mb-1 flex h-14 w-14 items-center justify-center rounded-2xl">
+                  <FileText className="text-primary h-8 w-8" />
                 </div>
-                <strong className="text-base text-foreground">拖拽或点击选择 PDF</strong>
+                <strong className="text-foreground text-base">拖拽或点击选择 PDF</strong>
                 <span className="max-w-sm text-sm">支持拖拽文件到此处，或点击本区域打开文件选择</span>
               </>
             )}
@@ -348,9 +348,9 @@ export default function PdfViewerPage() {
       )}
 
       {pdfDoc && (
-        <Card className="flex min-h-[min(400px,55dvh)] flex-1 flex-col overflow-hidden animate-fade-in-up motion-reduce:animate-none">
+        <Card className="animate-fade-in-up flex min-h-[min(400px,55dvh)] flex-1 flex-col overflow-hidden motion-reduce:animate-none">
           <CardContent className="flex min-h-0 flex-1 flex-col gap-4 p-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/30 p-2">
+            <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-xl border p-2">
               <Button type="button" variant="outline" size="sm" onClick={closePdfFile}>
                 关闭文件
               </Button>
@@ -364,7 +364,7 @@ export default function PdfViewerPage() {
               >
                 上一页
               </Button>
-              <Badge variant="secondary" className="tabular-nums font-normal">
+              <Badge variant="secondary" className="font-normal tabular-nums">
                 {currentPage} / {totalPages}
               </Badge>
               <Button
@@ -401,11 +401,11 @@ export default function PdfViewerPage() {
 
             <div className="flex min-h-0 flex-1 gap-4">
               <div className="flex min-w-0 flex-1 flex-col">
-                <div className="relative min-h-0 flex-1 overflow-auto rounded-xl border bg-muted/20 shadow-inner">
+                <div className="bg-muted/20 relative min-h-0 flex-1 overflow-auto rounded-xl border shadow-inner">
                   <canvas ref={canvasRef} className="block" />
                   {viewport && (
                     <div
-                      className="pointer-events-none absolute left-0 top-0"
+                      className="pointer-events-none absolute top-0 left-0"
                       style={{ width: viewport.width, height: viewport.height }}
                     >
                       {highlights.map(({ ann, style, isCurrent }) => (
@@ -413,7 +413,7 @@ export default function PdfViewerPage() {
                           key={`${ann.pageNum}-${ann.id ?? ann.subtype}-${style.left}-${style.top}`}
                           className={cn(
                             "absolute box-border border border-yellow-600/60 bg-yellow-300/35",
-                            isCurrent && "border-2 border-primary bg-yellow-400/40"
+                            isCurrent && "border-primary border-2 bg-yellow-400/40",
                           )}
                           style={style}
                         />
@@ -433,19 +433,19 @@ export default function PdfViewerPage() {
                 <ScrollArea className="min-h-[120px] flex-1">
                   <div className="flex flex-col gap-1.5 pr-3">
                     {allAnnotations.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">本 PDF 暂无注释</p>
+                      <p className="text-muted-foreground text-sm">本 PDF 暂无注释</p>
                     ) : (
                       allAnnotations.map((a, i) => (
                         <button
                           key={`${a.pageNum}-${a.id ?? i}-${a.subtype}`}
                           type="button"
                           className={cn(
-                            "flex flex-col items-start rounded-lg border bg-card p-2.5 text-left text-sm transition-all hover:border-primary/50",
-                            i === currentAnnotationIndex && "border-primary bg-primary/10 shadow-sm"
+                            "bg-card hover:border-primary/50 flex flex-col items-start rounded-lg border p-2.5 text-left text-sm transition-all",
+                            i === currentAnnotationIndex && "border-primary bg-primary/10 shadow-sm",
                           )}
                           onClick={() => selectAnnotation(i)}
                         >
-                          <span className="text-xs text-muted-foreground">第 {a.pageNum} 页</span>
+                          <span className="text-muted-foreground text-xs">第 {a.pageNum} 页</span>
                           <Badge variant="secondary" className="mt-1 font-mono text-[10px] uppercase">
                             {a.subtype}
                           </Badge>
@@ -470,7 +470,7 @@ export default function PdfViewerPage() {
                       ) : (
                         <>
                           <div className="space-y-1.5">
-                            <h4 className="text-xs font-semibold uppercase tracking-wide text-primary">基本信息</h4>
+                            <h4 className="text-primary text-xs font-semibold tracking-wide uppercase">基本信息</h4>
                             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                               <dt className="text-muted-foreground">页码</dt>
                               <dd>{selectedAnnotation.pageNum}</dd>
@@ -489,8 +489,8 @@ export default function PdfViewerPage() {
                             </dl>
                             {selectedAnnotation.contents && (
                               <>
-                                <p className="pt-1 text-xs text-muted-foreground">内容</p>
-                                <pre className="max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-2 font-mono text-xs">
+                                <p className="text-muted-foreground pt-1 text-xs">内容</p>
+                                <pre className="bg-muted max-h-[120px] overflow-y-auto rounded-lg p-2 font-mono text-xs break-words whitespace-pre-wrap">
                                   {selectedAnnotation.contents}
                                 </pre>
                               </>
@@ -498,10 +498,10 @@ export default function PdfViewerPage() {
                           </div>
                           {annotationProps && (
                             <div>
-                              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">
+                              <h4 className="text-primary mb-1 text-xs font-semibold tracking-wide uppercase">
                                 完整属性
                               </h4>
-                              <pre className="max-h-[200px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-2 font-mono text-xs">
+                              <pre className="bg-muted max-h-[200px] overflow-y-auto rounded-lg p-2 font-mono text-xs break-words whitespace-pre-wrap">
                                 {JSON.stringify(annotationProps, null, 2)}
                               </pre>
                             </div>

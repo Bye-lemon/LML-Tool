@@ -28,6 +28,8 @@ export function invalidateConfigFeature(queryClient: QueryClient, featureId: str
   }
   void queryClient.invalidateQueries({ queryKey: queryKeys.settings.general });
   if (featureId !== "full") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.config.file(featureId === "env-projects" ? "env-projects.toml" : `${featureId}.toml`) });
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.config.file(featureId === "env-projects" ? "env-projects.toml" : `${featureId}.toml`),
+    });
   }
 }

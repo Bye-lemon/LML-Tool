@@ -15,7 +15,7 @@ export function TitleWithHint({ title, hint }: TitleWithHintProps) {
           <TooltipTrigger asChild>
             <button
               type="button"
-              className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 items-center justify-center rounded-full"
               aria-label={`${title}：${hint}`}
             >
               <HelpCircle className="h-3.5 w-3.5" />

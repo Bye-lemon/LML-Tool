@@ -25,8 +25,8 @@ pub fn encrypt(plaintext: &[u8], password: &str) -> Result<(String, String, Stri
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
     rand::thread_rng().fill_bytes(&mut nonce_bytes);
-    let cipher = Aes256Gcm::new_from_slice(key.as_ref())
-        .map_err(|e| format!("初始化加密器失败: {e}"))?;
+    let cipher =
+        Aes256Gcm::new_from_slice(key.as_ref()).map_err(|e| format!("初始化加密器失败: {e}"))?;
     let nonce = Nonce::from_slice(&nonce_bytes);
     let ciphertext = cipher
         .encrypt(nonce, plaintext)
@@ -40,7 +40,12 @@ pub fn encrypt(plaintext: &[u8], password: &str) -> Result<(String, String, Stri
     ))
 }
 
-pub fn decrypt(salt_b64: &str, nonce_b64: &str, ciphertext_b64: &str, password: &str) -> Result<Vec<u8>, String> {
+pub fn decrypt(
+    salt_b64: &str,
+    nonce_b64: &str,
+    ciphertext_b64: &str,
+    password: &str,
+) -> Result<Vec<u8>, String> {
     let b64 = base64::engine::general_purpose::STANDARD;
     let salt = b64
         .decode(salt_b64.trim())
@@ -56,8 +61,8 @@ pub fn decrypt(salt_b64: &str, nonce_b64: &str, ciphertext_b64: &str, password: 
     }
 
     let key = derive_key(password, &salt)?;
-    let cipher = Aes256Gcm::new_from_slice(key.as_ref())
-        .map_err(|e| format!("初始化解密器失败: {e}"))?;
+    let cipher =
+        Aes256Gcm::new_from_slice(key.as_ref()).map_err(|e| format!("初始化解密器失败: {e}"))?;
     let nonce = Nonce::from_slice(&nonce_bytes);
     cipher
         .decrypt(nonce, ciphertext.as_ref())

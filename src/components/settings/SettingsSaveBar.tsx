@@ -11,18 +11,12 @@ interface SettingsSaveBarProps {
   extra?: ReactNode;
 }
 
-export function SettingsSaveBar({
-  saving,
-  onSave,
-  saveLabel = "保存",
-  className,
-  extra,
-}: SettingsSaveBarProps) {
+export function SettingsSaveBar({ saving, onSave, saveLabel = "保存", className, extra }: SettingsSaveBarProps) {
   return (
     <div
       className={cn(
-        "sticky bottom-0 z-10 -mx-6 mt-8 flex flex-wrap items-center gap-3 border-t bg-background/95 px-6 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:-mx-8 md:px-8",
-        className
+        "bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky bottom-0 z-10 -mx-6 mt-8 flex flex-wrap items-center gap-3 border-t px-6 py-4 backdrop-blur md:-mx-8 md:px-8",
+        className,
       )}
     >
       {extra}

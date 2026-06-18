@@ -59,9 +59,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           setPromptValue(options?.value ?? "");
           setQueue((q) => [...q, { kind: "prompt", title, message, options, resolve }]);
         }),
-      showEc2Detail: (detail) => new Promise((resolve) => setQueue((q) => [...q, { kind: "ec2-detail", detail, resolve }])),
+      showEc2Detail: (detail) =>
+        new Promise((resolve) => setQueue((q) => [...q, { kind: "ec2-detail", detail, resolve }])),
     }),
-    []
+    [],
   );
 
   return (
@@ -76,7 +77,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => pop(false)}>{current.options?.cancelText ?? "取消"}</AlertDialogCancel>
-              <AlertDialogAction className={current.options?.danger ? "bg-destructive hover:bg-destructive/90" : ""} onClick={() => pop(true)}>
+              <AlertDialogAction
+                className={current.options?.danger ? "bg-destructive hover:bg-destructive/90" : ""}
+                onClick={() => pop(true)}
+              >
                 {current.options?.confirmText ?? "确定"}
               </AlertDialogAction>
             </AlertDialogFooter>

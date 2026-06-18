@@ -16,7 +16,8 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs}\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "tauri": "tauri",
-    "rust:setup": "cargo install sccache"
+    "rust:setup": "node scripts/install-sccache.mjs",
+    "rust:mirror-config": "node scripts/ensure-cargo-mirror.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.8",

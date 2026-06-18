@@ -63,8 +63,10 @@ export const networkProfileSchema = z
   .superRefine((p, ctx) => {
     if (p.mode === "static") {
       if (!p.ip.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写 IP 地址", path: ["ip"] });
-      if (!p.mask.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写子网掩码", path: ["mask"] });
-      if (!p.gateway.trim()) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写网关", path: ["gateway"] });
+      if (!p.mask.trim())
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写子网掩码", path: ["mask"] });
+      if (!p.gateway.trim())
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "静态 IP 需填写网关", path: ["gateway"] });
     }
     if (p.dnsMode === "manual" && !p.dns1.trim()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "手动 DNS 需填写主 DNS", path: ["dns1"] });
@@ -171,7 +173,10 @@ export const generalFormSchema = z.object({
         return false;
       }
     }, "请输入有效的 http(s) URL"),
-  webstackSyncIntervalMinutes: z.number().min(0).max(24 * 60),
+  webstackSyncIntervalMinutes: z
+    .number()
+    .min(0)
+    .max(24 * 60),
 });
 
 export const mcpSettingsFormSchema = z.object({
@@ -185,7 +190,19 @@ export const llmFormSchema = z.object({
   base_url: z
     .string()
     .trim()
-    .refine((v) => !v || (() => { try { new URL(v); return true; } catch { return false; } })(), "Base URL 格式无效"),
+    .refine(
+      (v) =>
+        !v ||
+        (() => {
+          try {
+            new URL(v);
+            return true;
+          } catch {
+            return false;
+          }
+        })(),
+      "Base URL 格式无效",
+    ),
   api_key: z.string(),
   model: z.string().trim().min(1, "模型名称不能为空"),
 });

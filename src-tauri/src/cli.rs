@@ -152,9 +152,9 @@ enum ConfigSubcommand {
 }
 
 fn resolve_backup_password(password: Option<String>) -> Result<String, String> {
-    let pw = password
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "请通过 --password 或环境变量 LML_BACKUP_PASSWORD 提供备份密码".to_string())?;
+    let pw = password.filter(|s| !s.is_empty()).ok_or_else(|| {
+        "请通过 --password 或环境变量 LML_BACKUP_PASSWORD 提供备份密码".to_string()
+    })?;
     Ok(pw)
 }
 

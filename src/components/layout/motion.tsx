@@ -63,8 +63,8 @@ export function LoadingOverlay({ show, label = "加载中…", className }: Load
   return (
     <div
       className={cn(
-        "absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] bg-background/65 backdrop-blur-[1.5px] animate-fade-in motion-reduce:animate-none",
-        className
+        "bg-background/65 animate-fade-in absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-[1.5px] motion-reduce:animate-none",
+        className,
       )}
       aria-hidden
     >

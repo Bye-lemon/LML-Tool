@@ -102,11 +102,12 @@ describe("generalFormSchema", () => {
 
 describe("mcpSettingsFormSchema", () => {
   it("validates port range", () => {
-    expect(mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 0, authEnabled: false, enabledToolIds: [] }).success).toBe(
-      false,
-    );
     expect(
-      mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 12806, authEnabled: false, enabledToolIds: [] }).success,
+      mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 0, authEnabled: false, enabledToolIds: [] }).success,
+    ).toBe(false);
+    expect(
+      mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 12806, authEnabled: false, enabledToolIds: [] })
+        .success,
     ).toBe(true);
   });
 });

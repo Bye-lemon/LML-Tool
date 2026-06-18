@@ -11,9 +11,9 @@ use crate::ec2::{
     stop_ec2_instance_impl, InstanceRow,
 };
 use crate::ec2_model::TenantDto;
+use crate::env;
 use crate::network;
 use crate::paths::{ec2_config_path, env_config_path, network_config_path, proxy_config_path};
-use crate::env;
 use crate::proxy;
 use crate::GeneralSettings;
 use httparse::{Request, Status};

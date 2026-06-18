@@ -107,30 +107,27 @@ export default function FileBase64Page() {
     setEncodeOutput("");
   }, []);
 
-  const encodeFile = useCallback(
-    async (path: string, file: File | null, withMimeFlag: boolean) => {
-      setEncoding(true);
-      setEncodeOutput("");
-      try {
-        let result = "";
-        if (path && isTauriRuntime()) {
-          await api.syncFileReadAllowlist(path);
-          result = await api.encodeFileAsBase64(path, withMimeFlag);
-        } else if (file) {
-          result = await fileToBase64FromBlob(file, withMimeFlag);
-        } else {
-          throw new Error("未选择文件");
-        }
-        setEncodeOutput(result);
-      } catch (e) {
-        setEncodeOutput("");
-        notifyOperationError("编码失败", e);
-      } finally {
-        setEncoding(false);
+  const encodeFile = useCallback(async (path: string, file: File | null, withMimeFlag: boolean) => {
+    setEncoding(true);
+    setEncodeOutput("");
+    try {
+      let result = "";
+      if (path && isTauriRuntime()) {
+        await api.syncFileReadAllowlist(path);
+        result = await api.encodeFileAsBase64(path, withMimeFlag);
+      } else if (file) {
+        result = await fileToBase64FromBlob(file, withMimeFlag);
+      } else {
+        throw new Error("未选择文件");
       }
-    },
-    [],
-  );
+      setEncodeOutput(result);
+    } catch (e) {
+      setEncodeOutput("");
+      notifyOperationError("编码失败", e);
+    } finally {
+      setEncoding(false);
+    }
+  }, []);
 
   const handleWithMimeChange = useCallback(
     (checked: boolean) => {
@@ -139,7 +136,7 @@ export default function FileBase64Page() {
         void encodeFile(currentPath, currentFile, checked);
       }
     },
-    [currentPath, currentFile, encodeFile]
+    [currentPath, currentFile, encodeFile],
   );
 
   const loadFromPath = useCallback(
@@ -156,7 +153,7 @@ export default function FileBase64Page() {
       setCurrentFileSize(null);
       await encodeFile(path, null, withMime);
     },
-    [encodeFile, withMime]
+    [encodeFile, withMime],
   );
 
   const loadFromFile = useCallback(
@@ -167,7 +164,7 @@ export default function FileBase64Page() {
       setCurrentFileSize(file.size);
       await encodeFile("", file, withMime);
     },
-    [encodeFile, withMime]
+    [encodeFile, withMime],
   );
 
   const openEncodeFile = useCallback(async () => {
@@ -175,7 +172,7 @@ export default function FileBase64Page() {
       if (!isTauriRuntime()) {
         notifyOperationError(
           "无法打开系统文件对话框",
-          "当前不在桌面端运行环境。请使用拖拽加载，或用 npm run tauri dev 启动。"
+          "当前不在桌面端运行环境。请使用拖拽加载，或用 npm run tauri dev 启动。",
         );
         return;
       }
@@ -239,7 +236,7 @@ export default function FileBase64Page() {
         setDecodeStatus("Base64 解码失败");
       }
     },
-    [filenameEdited]
+    [filenameEdited],
   );
 
   const scheduleInspect = useCallback(
@@ -247,7 +244,7 @@ export default function FileBase64Page() {
       if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
       inspectTimerRef.current = setTimeout(() => void inspectDecode(text), 280);
     },
-    [inspectDecode]
+    [inspectDecode],
   );
 
   const loadDecodeText = useCallback(
@@ -256,7 +253,7 @@ export default function FileBase64Page() {
       setFilenameEdited(false);
       scheduleInspect(text);
     },
-    [scheduleInspect]
+    [scheduleInspect],
   );
 
   const openDecodeTextFile = useCallback(async () => {
@@ -368,9 +365,7 @@ export default function FileBase64Page() {
         if (win?.onDragDropEvent) {
           unlisten = await win.onDragDropEvent(async (event) => {
             const payload = (event as { payload?: Record<string, unknown> })?.payload || event;
-            const paths =
-              (payload as { paths?: string[] })?.paths ||
-              (payload as { files?: string[] })?.files;
+            const paths = (payload as { paths?: string[] })?.paths || (payload as { files?: string[] })?.files;
             const type = (payload as { type?: string })?.type;
             if (type === "drop") await onPaths(paths);
           });
@@ -417,7 +412,9 @@ export default function FileBase64Page() {
                     aria-label="选择要编码的文件"
                     className={cn(
                       "flex min-h-[180px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center transition-colors",
-                      encodeDropActive ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "hover:border-primary/50 hover:bg-muted/30",
+                      encodeDropActive
+                        ? "border-primary bg-primary/5 ring-primary/20 ring-2"
+                        : "hover:border-primary/50 hover:bg-muted/30",
                     )}
                     onClick={() => void openEncodeFile()}
                     onDragEnter={(e) => {
@@ -446,11 +443,11 @@ export default function FileBase64Page() {
                       }
                     }}
                   >
-                    <FileUp className="h-10 w-10 text-primary" />
+                    <FileUp className="text-primary h-10 w-10" />
                     <strong className="text-sm">拖拽或点击选择文件</strong>
                   </button>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+                  <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
                     <Badge variant="secondary">已选文件</Badge>
                     <span className="font-medium break-all">{currentFileName || "未命名"}</span>
                     {currentFileSize != null && (
@@ -493,7 +490,13 @@ export default function FileBase64Page() {
                     <Copy className="h-4 w-4" />
                     复制
                   </Button>
-                  <Button type="button" variant="outline" size="sm" disabled={!hasEncodeResult} onClick={() => void saveEncodedText()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!hasEncodeResult}
+                    onClick={() => void saveEncodedText()}
+                  >
                     <Save className="h-4 w-4" />
                     保存为文本
                   </Button>
@@ -505,8 +508,8 @@ export default function FileBase64Page() {
                     value={encoding ? "" : encodeOutput}
                     placeholder={encoding ? "正在编码…" : "选择文件后将在此显示 Base64…"}
                     className={cn(
-                      "min-h-[min(280px,38dvh)] h-full font-mono text-xs transition-opacity duration-300",
-                      encoding && "opacity-40"
+                      "h-full min-h-[min(280px,38dvh)] font-mono text-xs transition-opacity duration-300",
+                      encoding && "opacity-40",
                     )}
                     spellCheck={false}
                   />
@@ -585,7 +588,7 @@ export default function FileBase64Page() {
                   placeholder="粘贴 Base64 或 data:…;base64,… 内容"
                   className={cn(
                     "min-h-[min(280px,38dvh)] font-mono text-xs",
-                    decodeDropActive && "ring-2 ring-primary/30"
+                    decodeDropActive && "ring-primary/30 ring-2",
                   )}
                   spellCheck={false}
                   onDragEnter={(e) => {
@@ -620,14 +623,14 @@ export default function FileBase64Page() {
                 <CardTitle className="text-base">保存为文件</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <dl className="grid gap-2 rounded-lg border bg-muted/20 p-3 text-sm">
+                <dl className="bg-muted/20 grid gap-2 rounded-lg border p-3 text-sm">
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted-foreground">状态</dt>
                     <dd
                       className={cn(
                         "text-right",
                         decodePreview?.valid && "text-emerald-600 dark:text-emerald-400",
-                        decodePreview?.valid === false && "text-destructive"
+                        decodePreview?.valid === false && "text-destructive",
                       )}
                     >
                       {decodeStatus}
@@ -639,7 +642,9 @@ export default function FileBase64Page() {
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted-foreground">大小</dt>
-                    <dd className="tabular-nums">{decodePreview?.valid && decodePreview.size != null ? formatFileSize(decodePreview.size) : "—"}</dd>
+                    <dd className="tabular-nums">
+                      {decodePreview?.valid && decodePreview.size != null ? formatFileSize(decodePreview.size) : "—"}
+                    </dd>
                   </div>
                 </dl>
                 <div className="space-y-2">
@@ -659,7 +664,7 @@ export default function FileBase64Page() {
                   <Save className="h-4 w-4" />
                   保存文件
                 </Button>
-                <p className="text-xs text-muted-foreground">桌面端将弹出保存对话框；浏览器环境会触发下载。</p>
+                <p className="text-muted-foreground text-xs">桌面端将弹出保存对话框；浏览器环境会触发下载。</p>
               </CardContent>
             </Card>
           </div>

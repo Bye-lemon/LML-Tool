@@ -26,10 +26,20 @@ const defaultMcpForm: McpSettingsFormValues = {
 };
 
 export default function McpSettings() {
-  const { data: generalData, isLoading: generalLoading, isError: generalError, error: generalErr, refetch: refetchGeneral } =
-    useGeneralSettingsQuery();
-  const { data: categories = [], isLoading: categoriesLoading, isError: categoriesError, error: categoriesErr, refetch: refetchCategories } =
-    useMcpCategoriesQuery();
+  const {
+    data: generalData,
+    isLoading: generalLoading,
+    isError: generalError,
+    error: generalErr,
+    refetch: refetchGeneral,
+  } = useGeneralSettingsQuery();
+  const {
+    data: categories = [],
+    isLoading: categoriesLoading,
+    isError: categoriesError,
+    error: categoriesErr,
+    refetch: refetchCategories,
+  } = useMcpCategoriesQuery();
   const saveMcp = useSaveMcpSettingsMutation();
   const generateToken = useGenerateMcpTokenMutation();
 
@@ -47,18 +57,14 @@ export default function McpSettings() {
   useEffect(() => {
     if (!generalData || typeof generalData !== "object") return;
     const cfg = generalData as GeneralSettingsPayload;
-    const enabledSet = cfg.mcp_tool_ids?.length
-      ? cfg.mcp_tool_ids
-      : getDefaultMcpToolIdsFromLegacy(cfg);
+    const enabledSet = cfg.mcp_tool_ids?.length ? cfg.mcp_tool_ids : getDefaultMcpToolIdsFromLegacy(cfg);
     form.reset({
       mcpEnabled: !!cfg.mcp_enabled,
       mcpPort: typeof cfg.mcp_port === "number" ? cfg.mcp_port : 12806,
       authEnabled: !!cfg.mcp_auth_token,
       enabledToolIds: enabledSet,
     });
-    setCurrentMcpAuthToken(
-      typeof cfg.mcp_auth_token === "string" && cfg.mcp_auth_token ? cfg.mcp_auth_token : null,
-    );
+    setCurrentMcpAuthToken(typeof cfg.mcp_auth_token === "string" && cfg.mcp_auth_token ? cfg.mcp_auth_token : null);
   }, [generalData, form]);
 
   const tabs = useMemo(
@@ -214,7 +220,7 @@ export default function McpSettings() {
                       </FormItem>
                     )}
                   />
-                  <span className="text-xs text-muted-foreground">1–65535</span>
+                  <span className="text-muted-foreground text-xs">1–65535</span>
                 </div>
                 <FormField
                   control={form.control}
@@ -229,7 +235,7 @@ export default function McpSettings() {
                   )}
                 />
                 {authEnabled && (
-                  <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+                  <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium">Token</span>
                       <Button
@@ -249,7 +255,7 @@ export default function McpSettings() {
                         复制
                       </Button>
                     </div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-muted-foreground text-xs">
                       启用后，客户端需在请求头 <code>Authorization: Bearer &lt;token&gt;</code> 或{" "}
                       <code>X-MCP-Auth</code> 中携带 Token。URL 参数 <code>?token=</code> 已弃用。
                     </p>
@@ -257,23 +263,37 @@ export default function McpSettings() {
                 )}
               </CardContent>
             </Card>
-            <p className="mt-3 text-sm text-muted-foreground">保存后立即生效。鉴权开启时，请在一键集成中重新「集成」以写入 Token。</p>
+            <p className="text-muted-foreground mt-3 text-sm">
+              保存后立即生效。鉴权开启时，请在一键集成中重新「集成」以写入 Token。
+            </p>
           </TabsContent>
 
           {categories.map((cat) => (
             <TabsContent key={cat.id} value={cat.id} role="tabpanel">
               <div className="mb-3 flex gap-2">
-                <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setCategoryTools(cat.id, "all")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2"
+                  onClick={() => setCategoryTools(cat.id, "all")}
+                >
                   全选
                 </Button>
-                <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setCategoryTools(cat.id, "none")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2"
+                  onClick={() => setCategoryTools(cat.id, "none")}
+                >
                   取消
                 </Button>
               </div>
               <ul className="space-y-2" aria-label={`${cat.label} 工具`}>
                 {cat.tools.map((t) => (
                   <li key={t.id}>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 hover:bg-muted/40">
+                    <label className="hover:bg-muted/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3">
                       <Checkbox
                         className="mt-0.5"
                         checked={enabledToolIds.has(t.id)}
@@ -282,10 +302,10 @@ export default function McpSettings() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2">
-                          <code className="text-xs text-primary">{t.id}</code>
+                          <code className="text-primary text-xs">{t.id}</code>
                           <span className="font-medium">{t.name}</span>
                         </span>
-                        <span className="mt-1 block text-sm text-muted-foreground">{t.description}</span>
+                        <span className="text-muted-foreground mt-1 block text-sm">{t.description}</span>
                       </span>
                     </label>
                   </li>

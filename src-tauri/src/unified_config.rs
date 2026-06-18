@@ -99,17 +99,15 @@ fn env_projects_fragment(root_table: &Table) -> Table {
 }
 
 fn sync_custom_profile_keys(section: &mut Table, vars: &[String]) {
-    let profiles = section
-        .entry("profiles".to_string())
-        .or_insert_with(|| {
-            let mut default_profile = empty_table();
-            for var in vars {
-                default_profile.insert(var.clone(), Value::String(String::new()));
-            }
-            let mut profiles = empty_table();
-            profiles.insert("default".to_string(), Value::Table(default_profile));
-            Value::Table(profiles)
-        });
+    let profiles = section.entry("profiles".to_string()).or_insert_with(|| {
+        let mut default_profile = empty_table();
+        for var in vars {
+            default_profile.insert(var.clone(), Value::String(String::new()));
+        }
+        let mut profiles = empty_table();
+        profiles.insert("default".to_string(), Value::Table(default_profile));
+        Value::Table(profiles)
+    });
     let Some(profiles_table) = profiles.as_table_mut() else {
         return;
     };
@@ -135,9 +133,7 @@ fn merge_env_projects(root_table: &mut Table, projects: &Table) {
     };
 
     let new_ids: std::collections::HashSet<String> = projects.keys().cloned().collect();
-    env_table.retain(|k, v| {
-        new_ids.contains(k) || normalize_env_project(k, v).is_none()
-    });
+    env_table.retain(|k, v| new_ids.contains(k) || normalize_env_project(k, v).is_none());
 
     for (id, project_val) in projects {
         let Some(project) = project_val.as_table() else {
@@ -190,8 +186,7 @@ pub fn read_full_value() -> Result<Value, String> {
     if s.trim().is_empty() {
         return Ok(Value::Table(empty_table()));
     }
-    let mut val: Value =
-        toml::from_str(&s).map_err(|e| format!("解析 config.toml 失败: {e}"))?;
+    let mut val: Value = toml::from_str(&s).map_err(|e| format!("解析 config.toml 失败: {e}"))?;
     crate::secrets::hydrate_root(&mut val);
     Ok(val)
 }
@@ -542,10 +537,7 @@ api_key = "sk-redact-test"
 
         let mut loaded: Value = toml::from_str(&on_disk).unwrap();
         crate::secrets::hydrate_root(&mut loaded);
-        assert_eq!(
-            loaded["llm"]["api_key"].as_str().unwrap(),
-            "sk-redact-test"
-        );
+        assert_eq!(loaded["llm"]["api_key"].as_str().unwrap(), "sk-redact-test");
     }
 
     #[test]
