@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
+import { copyTextToClipboard } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { Button } from "@/components/ui/button";
@@ -109,12 +110,7 @@ export default function McpSettings() {
 
   const handleCopyToken = async () => {
     if (!currentMcpAuthToken) return;
-    try {
-      await navigator.clipboard.writeText(currentMcpAuthToken);
-      toast.success("已复制到剪贴板");
-    } catch {
-      toast.error("复制失败");
-    }
+    await copyTextToClipboard(currentMcpAuthToken);
   };
 
   const handleSave = async () => {

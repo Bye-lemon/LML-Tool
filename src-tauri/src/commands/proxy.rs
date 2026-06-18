@@ -10,6 +10,41 @@ pub fn load_proxy_config() -> Result<proxy::ProxyConfigDto, String> {
 }
 
 #[tauri::command]
+pub fn apply_proxy(
+    server_profile_id: String,
+    bypass_profile_ids: Vec<String>,
+    bypass_local: bool,
+) -> Result<String, String> {
+    let bypass_ids_for_audit = bypass_profile_ids.clone();
+    let res = proxy::apply_proxy(
+        &proxy_config_path(),
+        &server_profile_id,
+        bypass_profile_ids,
+        bypass_local,
+    );
+    match &res {
+        Ok(msg) => audit_command_ok(
+            "apply_proxy",
+            json!({
+                "server_profile_id": server_profile_id,
+                "bypass_profile_ids": bypass_ids_for_audit,
+                "bypass_local": bypass_local,
+                "message": msg,
+            }),
+        ),
+        Err(err) => audit_command_err(
+            "apply_proxy",
+            json!({
+                "server_profile_id": server_profile_id,
+                "bypass_local": bypass_local,
+            }),
+            err,
+        ),
+    }
+    res
+}
+
+#[tauri::command]
 pub fn apply_proxy_profile(profile_id: String) -> Result<String, String> {
     let res = proxy::apply_proxy_profile(&proxy_config_path(), &profile_id);
     match &res {
@@ -44,9 +79,21 @@ pub fn get_current_proxy_state() -> Result<proxy::CurrentProxyStateDto, String> 
     proxy::get_current_proxy_state()
 }
 
-pub fn cli_list_proxy_profiles() -> Result<Vec<proxy::ProxyProfileDto>, String> {
-    let cfg = proxy::load_proxy_config(&proxy_config_path()).map_err(|e| e.to_string())?;
-    Ok(cfg.profiles)
+pub fn cli_list_proxy_profiles() -> Result<proxy::ProxyConfigDto, String> {
+    proxy::load_proxy_config(&proxy_config_path()).map_err(|e| e.to_string())
+}
+
+pub fn cli_apply_proxy(
+    server_profile_id: String,
+    bypass_profile_ids: Vec<String>,
+    bypass_local: bool,
+) -> Result<String, String> {
+    proxy::apply_proxy(
+        &proxy_config_path(),
+        &server_profile_id,
+        bypass_profile_ids,
+        bypass_local,
+    )
 }
 
 pub fn cli_apply_proxy_profile(profile_id: String) -> Result<String, String> {

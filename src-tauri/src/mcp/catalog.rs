@@ -122,7 +122,7 @@ pub fn tool_specs() -> &'static [ToolSpec] {
             category_id: "proxy",
             category_label: "代理",
             ui_name: "应用代理",
-            description: "应用指定代理 profile（Windows）",
+            description: "应用指定代理与排除 profile（Windows）",
         },
         ToolSpec {
             id: "proxy_disable",
@@ -187,7 +187,7 @@ pub fn input_schema_for(id: &str) -> Value {
             json!({"type": "object", "properties": {"profile_id": {"type": "string"}, "interface": {"type": "string", "description": "网卡名称"}}, "required": ["profile_id", "interface"]})
         }
         "proxy_apply" => {
-            json!({"type": "object", "properties": {"profile_id": {"type": "string"}}, "required": ["profile_id"]})
+            json!({"type": "object", "properties": {"server_profile_id": {"type": "string"}, "bypass_profile_ids": {"type": "array", "items": {"type": "string"}}, "bypass_local": {"type": "boolean"}}, "required": ["server_profile_id", "bypass_profile_ids"]})
         }
         "env_get_state" => {
             json!({"type": "object", "properties": {"manager": {"type": "string", "description": "可选：npm|pip|uv|rustup|openai"}}, "required": []})

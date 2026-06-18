@@ -20,3 +20,34 @@ export function notifyOperationError(title: string, error: unknown): void {
 export function notifyOperationSuccess(title: string, description?: string): void {
   toast.success(title, description);
 }
+
+/** 复制到剪贴板，成功/失败均有 toast */
+export async function copyTextToClipboard(
+  text: string,
+  options?: { successMessage?: string; emptyMessage?: string },
+): Promise<boolean> {
+  if (!text) {
+    if (options?.emptyMessage) toast.error(options.emptyMessage);
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(options?.successMessage ?? "已复制到剪贴板");
+    return true;
+  } catch (error) {
+    notifyOperationError("复制失败", error);
+    return false;
+  }
+}
+
+/** 从剪贴板读取文本，失败时有 toast；成功可选提示 */
+export async function readTextFromClipboard(options?: { successMessage?: string }): Promise<string | null> {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (options?.successMessage) toast.success(options.successMessage);
+    return text;
+  } catch (error) {
+    notifyOperationError("粘贴失败", error);
+    return null;
+  }
+}

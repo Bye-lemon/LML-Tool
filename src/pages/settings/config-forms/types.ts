@@ -6,13 +6,32 @@ export interface ConfigFormProps {
   initialData: Record<string, unknown>;
 }
 
-export interface ProxyProfileRow {
+export interface ProxyServerRow {
   key: string;
   id: string;
   name: string;
   server: string;
-  bypass: string;
+}
+
+export interface BypassEntryRow {
+  key: string;
+  pattern: string;
+  comment: string;
+}
+
+export interface BypassProfileRow {
+  key: string;
+  id: string;
+  name: string;
+  entries: BypassEntryRow[];
+}
+
+export interface ProxyFormValues {
+  serverProfiles: ProxyServerRow[];
+  bypassProfiles: BypassProfileRow[];
   bypass_local: boolean;
+  default_server_profile: string;
+  default_bypass_profiles: string[];
 }
 
 export interface NetworkProfileRow {

@@ -58,12 +58,21 @@ export function useApplyEnvProfileMutation() {
   });
 }
 
-export function useApplyProxyProfileMutation() {
+export function useApplyProxyMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (profileId: string) => api.applyProxyProfile(profileId),
+    mutationFn: ({
+      serverProfileId,
+      bypassProfileIds,
+      bypassLocal,
+    }: {
+      serverProfileId: string;
+      bypassProfileIds: string[];
+      bypassLocal: boolean;
+    }) => api.applyProxy(serverProfileId, bypassProfileIds, bypassLocal),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
+      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyConfig });
     },
   });
 }

@@ -95,15 +95,30 @@ export async function applyEnvProfile(manager: string, profileId: string): Promi
   return invoke<string>("apply_env_profile", { manager, profileId });
 }
 
+export interface ServerProfileDto {
+  profile_id: string;
+  name: string;
+  server: string;
+}
+
+export interface BypassEntryDto {
+  pattern: string;
+  comment: string;
+}
+
+export interface BypassProfileDto {
+  profile_id: string;
+  name: string;
+  entries: BypassEntryDto[];
+  bypass_display: string;
+}
+
 export interface ProxyConfigDto {
-  default_profile: string;
-  profiles: Array<{
-    profile_id: string;
-    name: string;
-    server: string;
-    bypass_display: string;
-    bypass_local: boolean;
-  }>;
+  default_server_profile: string;
+  default_bypass_profiles: string[];
+  bypass_local: boolean;
+  server_profiles: ServerProfileDto[];
+  bypass_profiles: BypassProfileDto[];
 }
 
 export interface ProxyStateDto {
@@ -122,6 +137,14 @@ export async function getCurrentProxyState(): Promise<ProxyStateDto | null> {
 
 export async function disableProxy(): Promise<string> {
   return invoke<string>("disable_proxy");
+}
+
+export async function applyProxy(
+  serverProfileId: string,
+  bypassProfileIds: string[],
+  bypassLocal: boolean,
+): Promise<string> {
+  return invoke<string>("apply_proxy", { serverProfileId, bypassProfileIds, bypassLocal });
 }
 
 export async function applyProxyProfile(profileId: string): Promise<string> {

@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import { navLinkSchema, proxyFormSchema } from "../src/pages/settings/config-forms/schemas";
 
 describe("config form schemas", () => {
-  it("rejects duplicate proxy profile ids", () => {
+  it("rejects duplicate server profile ids", () => {
     const result = proxyFormSchema.safeParse({
-      profiles: [
-        { key: "a", id: "main", name: "A", server: "http://127.0.0.1:7890", bypass: "", bypass_local: false },
-        { key: "b", id: "main", name: "B", server: "http://127.0.0.1:7891", bypass: "", bypass_local: true },
+      serverProfiles: [
+        { key: "a", id: "clash", name: "A", server: "127.0.0.1:7890" },
+        { key: "b", id: "clash", name: "B", server: "127.0.0.1:7891" },
       ],
+      bypassProfiles: [],
+      bypass_local: false,
+      default_server_profile: "",
+      default_bypass_profiles: [],
     });
     expect(result.success).toBe(false);
   });

@@ -15,7 +15,7 @@ import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { LoadingOverlay } from "@/components/layout/motion";
 import * as api from "@/lib/tauri-commands";
-import { notifyOperationError } from "@/lib/feedback";
+import { notifyOperationError, notifyOperationSuccess, copyTextToClipboard, readTextFromClipboard } from "@/lib/feedback";
 import { base64ToUint8Array, formatFileSize, resolvePath, splitBase64Input } from "@/lib/base64";
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -304,6 +304,7 @@ export default function FileBase64Page() {
         if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
         if (!savePath) return;
         await api.writeTextToFile(text, savePath);
+        notifyOperationSuccess("文本已保存");
         return;
       }
       const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
@@ -313,6 +314,7 @@ export default function FileBase64Page() {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
+      notifyOperationSuccess("文本已保存", "已触发浏览器下载");
     } catch (e) {
       notifyOperationError("保存失败", e);
     }
@@ -334,12 +336,14 @@ export default function FileBase64Page() {
         if (!savePath) return;
         const res = await api.writeBase64ToFile(text, savePath);
         setDecodeStatus(`已保存 · ${formatFileSize(res?.size_bytes ?? 0)}`);
+        notifyOperationSuccess("文件已保存");
         return;
       }
       const parsed = splitBase64Input(text);
       if (!parsed.valid) throw new Error("Base64 内容无效");
       downloadBytes(base64ToUint8Array(parsed.payload), parsed.mime, filename);
       setDecodeStatus("已触发下载");
+      notifyOperationSuccess("文件已保存", "已触发浏览器下载");
     } catch (e) {
       notifyOperationError("保存失败", e);
     }
@@ -479,13 +483,7 @@ export default function FileBase64Page() {
                     variant="outline"
                     size="sm"
                     disabled={!hasEncodeResult}
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(encodeOutput);
-                      } catch (e) {
-                        notifyOperationError("复制失败", e);
-                      }
-                    }}
+                    onClick={() => void copyTextToClipboard(encodeOutput, { emptyMessage: "没有可复制的内容" })}
                   >
                     <Copy className="h-4 w-4" />
                     复制
@@ -537,11 +535,8 @@ export default function FileBase64Page() {
                     variant="outline"
                     size="sm"
                     onClick={async () => {
-                      try {
-                        loadDecodeText(await navigator.clipboard.readText());
-                      } catch (e) {
-                        notifyOperationError("粘贴失败", e);
-                      }
+                      const text = await readTextFromClipboard({ successMessage: "已从剪贴板粘贴" });
+                      if (text != null) loadDecodeText(text);
                     }}
                   >
                     <ClipboardPaste className="h-4 w-4" />

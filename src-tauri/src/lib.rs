@@ -33,7 +33,7 @@ pub use general_settings::{
 
 pub use commands::{
     cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_network_profile,
-    cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
+    cli_apply_proxy, cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
     cli_get_env_states, cli_import_config_backup, cli_init_config_dir, cli_list_ec2_instances,
     cli_list_network_interfaces, cli_list_network_profiles, cli_list_proxy_profiles,
     cli_load_ec2_tenants, cli_load_env_config, cli_preview_config_backup, cli_proxy_state,
@@ -67,6 +67,7 @@ pub fn run() {
             commands::apply_network_profile,
             commands::is_process_elevated,
             commands::load_proxy_config,
+            commands::apply_proxy,
             commands::apply_proxy_profile,
             commands::disable_proxy,
             commands::get_current_proxy_state,
