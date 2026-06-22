@@ -47,10 +47,16 @@ function networkProfileSummary(p: NetworkProfile): string {
 function ProxyStatusCard({
   state,
   refreshing,
+  toggling,
+  canEnable,
+  onToggle,
   onRefresh,
 }: {
   state: ProxyState | null;
   refreshing: boolean;
+  toggling: boolean;
+  canEnable: boolean;
+  onToggle: (enabled: boolean) => void;
   onRefresh: () => void;
 }) {
   const bypassEntries = state?.proxy_override ? parseProxyOverride(state.proxy_override) : [];
@@ -62,18 +68,34 @@ function ProxyStatusCard({
           <CardTitle className="text-base">当前系统代理</CardTitle>
           <CardDescription>仅 Windows 可读取系统代理状态</CardDescription>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-8 w-8 shrink-0"
-          title="重新查询当前系统代理状态"
-          aria-label="刷新代理状态"
-          disabled={refreshing}
-          onClick={onRefresh}
-        >
-          <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {state != null ? (
+            <div className="flex items-center gap-2">
+              <Label htmlFor="proxy-master-switch" className="text-muted-foreground text-xs">
+                总开关
+              </Label>
+              <Switch
+                id="proxy-master-switch"
+                checked={state.enabled}
+                disabled={toggling || refreshing || (!state.enabled && !canEnable)}
+                onCheckedChange={onToggle}
+                aria-label={state.enabled ? "关闭系统代理" : "启用系统代理"}
+              />
+            </div>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-8 w-8 shrink-0"
+            title="重新查询当前系统代理状态"
+            aria-label="刷新代理状态"
+            disabled={refreshing || toggling}
+            onClick={onRefresh}
+          >
+            <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         {state == null ? (
@@ -205,6 +227,35 @@ export default function NetPage() {
     }
   };
 
+  const applyCurrentProxySelection = async (): Promise<string | null> => {
+    if (!selectedServerProfile) {
+      notifyOperationError("请选择配置", "请选择代理 Profile。");
+      return null;
+    }
+    if (selectedBypassProfiles.length === 0 && !bypassLocal) {
+      notifyOperationError("请选择配置", "请至少选择一个排除 Profile，或启用「本地地址不走代理」。");
+      return null;
+    }
+    return applyProxy.mutateAsync({
+      serverProfileId: selectedServerProfile,
+      bypassProfileIds: selectedBypassProfiles,
+      bypassLocal,
+    });
+  };
+
+  const handleProxyToggle = async (enabled: boolean) => {
+    if (enabled) {
+      try {
+        const msg = await applyCurrentProxySelection();
+        if (msg) notifyOperationSuccess("已启用代理", msg);
+      } catch (err) {
+        notifyOperationError("启用代理失败", err);
+      }
+      return;
+    }
+    await handleDisableProxy();
+  };
+
   const toggleBypassProfile = (profileId: string, enabled: boolean) => {
     setSelectedBypassProfiles((prev) => {
       if (enabled) return prev.includes(profileId) ? prev : [...prev, profileId];
@@ -213,23 +264,13 @@ export default function NetPage() {
   };
 
   const handleApplyProxy = async () => {
-    if (!selectedServerProfile) {
-      notifyOperationError("请选择配置", "请选择代理 Profile。");
-      return;
-    }
-    if (selectedBypassProfiles.length === 0 && !bypassLocal) {
-      notifyOperationError("请选择配置", "请至少选择一个排除 Profile，或启用「本地地址不走代理」。");
-      return;
-    }
     setApplyingProxy(true);
     try {
-      const msg = await applyProxy.mutateAsync({
-        serverProfileId: selectedServerProfile,
-        bypassProfileIds: selectedBypassProfiles,
-        bypassLocal,
-      });
-      notifyOperationSuccess("应用结果", msg);
-      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
+      const msg = await applyCurrentProxySelection();
+      if (msg) {
+        notifyOperationSuccess("应用结果", msg);
+        void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
+      }
     } catch (err) {
       notifyOperationError("应用失败", err);
     } finally {
@@ -271,6 +312,7 @@ export default function NetPage() {
 
   const selectedServer = serverProfiles.find((p) => p.profile_id === selectedServerProfile);
   const canApplyProxy = serverProfiles.length > 0 && (selectedBypassProfiles.length > 0 || bypassLocal);
+  const proxyToggling = disableProxy.isPending || applyProxy.isPending;
 
   if (initialLoading) {
     return (
@@ -306,25 +348,14 @@ export default function NetPage() {
         </TabsList>
 
         <TabsContent value="proxy" className="mt-0 space-y-4">
-          <ProxyStatusCard state={proxyState ?? null} refreshing={proxyStateFetching} onRefresh={refreshProxyState} />
-
-          {proxyState?.enabled && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={disableProxy.isPending}
-              onClick={() => void handleDisableProxy()}
-            >
-              {disableProxy.isPending ? (
-                <>
-                  <Spinner size="sm" />
-                  关闭中…
-                </>
-              ) : (
-                "关闭代理"
-              )}
-            </Button>
-          )}
+          <ProxyStatusCard
+            state={proxyState ?? null}
+            refreshing={proxyStateFetching}
+            toggling={proxyToggling}
+            canEnable={canApplyProxy}
+            onToggle={(enabled) => void handleProxyToggle(enabled)}
+            onRefresh={refreshProxyState}
+          />
 
           <Card>
             <CardContent className="grid gap-4 p-4 lg:grid-cols-2">
