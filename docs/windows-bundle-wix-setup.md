@@ -99,7 +99,7 @@ MSI 安装包在「选择安装目录」之后会显示 **命令行 PATH** 页�
 静默安装示例：
 
 ```powershell
-msiexec /i "英平的工具箱_0.2.4_x64_zh-CN.msi" ADDCLIINSTALLDIRTOPATH=1
+msiexec /i "英平的工具箱_0.2.5_x64_zh-CN.msi" ADDCLIINSTALLDIRTOPATH=1
 ```
 
 ---
