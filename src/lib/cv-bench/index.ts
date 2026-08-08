@@ -1,3 +1,5 @@
+export type { PipelineBatchItem, PipelineBatchResult } from "./batch";
+export { resultExportFilename, runPipelineOnAll } from "./batch";
 export type {
   BlurOp,
   CannyOp,

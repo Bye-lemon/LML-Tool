@@ -15,7 +15,9 @@ import {
   createDistTransformPreset,
   newOpId,
   parsePipelineJson,
+  resultExportFilename,
   runPipeline,
+  runPipelineOnAll,
   serializePipeline,
   type CvOp,
   type CvOpType,
@@ -327,6 +329,7 @@ export default function CvBenchPage() {
   }, [current, pipeline]);
 
   useEffect(() => {
+    if (busy) return;
     if (!current) {
       setStatus("加载一张或多张图片");
       return;
@@ -334,7 +337,7 @@ export default function CvBenchPage() {
     setStatus(
       `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`,
     );
-  }, [current, index, images.length, pipeline.ops]);
+  }, [busy, current, index, images.length, pipeline.ops]);
 
   const appendImages = useCallback(
     async (items: Array<{ bytes: Uint8Array; name: string }>) => {
@@ -403,7 +406,7 @@ export default function CvBenchPage() {
     if (!output || !current) return;
     try {
       const bytes = await imageDataToPngBytes(output);
-      const name = `result_${current.label.replace(/\.[^.]+$/, "")}.png`;
+      const name = resultExportFilename(current.label);
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
         if (!savePath) return;
@@ -419,6 +422,29 @@ export default function CvBenchPage() {
       notifyOperationError("导出失败", e);
     }
   }, [output, current]);
+
+  const exportAllResults = useCallback(async () => {
+    if (images.length === 0) return;
+    setBusy(true);
+    try {
+      const total = images.length;
+      setStatus(`导出中 0/${total}`);
+      const results = runPipelineOnAll(images, pipeline);
+      for (let i = 0; i < results.length; i++) {
+        const item = results[i]!;
+        setStatus(`导出中 ${i + 1}/${total}`);
+        // Yield so progress text can paint between downloads.
+        await new Promise<void>((r) => setTimeout(r, 0));
+        const bytes = await imageDataToPngBytes(item.imageData);
+        downloadBytes(bytes, "image/png", item.filename);
+      }
+      notifyOperationSuccess("已导出全部", `${total} 张`);
+    } catch (e) {
+      notifyOperationError("批量导出失败", e);
+    } finally {
+      setBusy(false);
+    }
+  }, [images, pipeline]);
 
   const exportPipeline = useCallback(async () => {
     const text = serializePipeline(pipeline);
@@ -508,9 +534,19 @@ export default function CvBenchPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportPipeline()}>
               导出管线
             </Button>
-            <Button type="button" size="sm" disabled={!output} onClick={() => void exportResult()}>
+            <Button type="button" size="sm" disabled={!output || busy} onClick={() => void exportResult()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={images.length === 0 || busy}
+              onClick={() => void exportAllResults()}
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              导出全部结果
             </Button>
           </div>
         }
