@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
+import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { base64ToUint8Array } from "@/lib/base64";
 import {
@@ -34,6 +35,7 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+import { downsampleForPreview } from "@/lib/visual/preview";
 
 function RangeRow({
   label,
@@ -84,19 +86,21 @@ export default function FilterLabPage() {
   const [status, setStatus] = useState("选择图片开始");
   const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
 
-  const filtered = useMemo(() => {
-    if (!source) return null;
+  const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
+  const { result: filtered, computing } = useDeferredImagePreview(() => {
+    if (!previewSource) return null;
     const err = validateFilterLabParams(params);
     if (err) return null;
-    return applyFilter(source, params);
-  }, [source, params]);
+    return applyFilter(previewSource, params);
+  }, [previewSource, params]);
 
   useEffect(() => {
     const err = validateFilterLabParams(params);
     if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
-    else setStatus(`${FILTER_KIND_LABELS[params.kind]} · ${compareMode}`);
-  }, [params, source, compareMode]);
+    else if (computing) setStatus(`${FILTER_KIND_LABELS[params.kind]} · 计算中…`);
+    else setStatus(`${FILTER_KIND_LABELS[params.kind]} · ${compareMode} · 预览≤1024`);
+  }, [params, source, compareMode, computing]);
 
   const patch = (partial: Partial<FilterLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -140,9 +144,15 @@ export default function FilterLabPage() {
   }, [loadBytes]);
 
   const exportPng = useCallback(async () => {
-    if (!filtered) return;
+    if (!source) return;
+    const err = validateFilterLabParams(params);
+    if (err) {
+      notifyOperationError("参数无效", err);
+      return;
+    }
     try {
-      const bytes = await imageDataToPngBytes(filtered);
+      const full = applyFilter(source, params);
+      const bytes = await imageDataToPngBytes(full);
       const stem = (fileLabel || "filter-lab").replace(/\.[^.]+$/, "");
       const name = `${stem}-${params.kind}.png`;
       if (isTauriRuntime()) {
@@ -157,7 +167,7 @@ export default function FilterLabPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [filtered, fileLabel, params.kind]);
+  }, [source, fileLabel, params]);
 
   const exportJson = useCallback(async () => {
     const text = JSON.stringify(serializeFilterLabParams(params), null, 2);
@@ -245,7 +255,7 @@ export default function FilterLabPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!filtered} onClick={() => void exportPng()}>
+            <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出 PNG
             </Button>
@@ -353,10 +363,11 @@ export default function FilterLabPage() {
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualComparePreview
-              before={source}
+              before={previewSource}
               after={filtered}
               mode={compareMode}
               onModeChange={setCompareMode}
+              loading={computing && !!previewSource}
               emptyText="加载图片后显示滤波对比"
               className="min-h-[18rem] flex-1"
             />

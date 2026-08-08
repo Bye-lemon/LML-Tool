@@ -4,9 +4,12 @@ import { Spinner } from "@/components/ui/spinner";
 import {
   DEFAULT_OVERLAY_ALPHA,
   DEFAULT_WIPE_RATIO,
-  composeCompare,
+  composeOverlay,
+  composeSideBySide,
+  wipeSplitX,
   type VisualCompareMode,
 } from "@/lib/visual/compare";
+import { imageDataToCanvas } from "@/lib/visual/image-io";
 import { cn } from "@/lib/utils";
 
 const MODE_OPTIONS: { id: VisualCompareMode; label: string }[] = [
@@ -32,6 +35,46 @@ export interface VisualComparePreviewProps {
 
 export type { VisualCompareMode };
 
+function drawWipe(
+  ctx: CanvasRenderingContext2D,
+  beforeCanvas: HTMLCanvasElement,
+  afterCanvas: HTMLCanvasElement,
+  wipeRatio: number,
+): { width: number; height: number } {
+  const outW = Math.max(beforeCanvas.width, afterCanvas.width);
+  const outH = Math.max(beforeCanvas.height, afterCanvas.height);
+  ctx.canvas.width = outW;
+  ctx.canvas.height = outH;
+  ctx.fillStyle = "rgb(24, 24, 24)";
+  ctx.fillRect(0, 0, outW, outH);
+
+  const split = wipeSplitX(outW, wipeRatio);
+
+  // Left: before
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, split, outH);
+  ctx.clip();
+  ctx.drawImage(beforeCanvas, 0, 0);
+  ctx.restore();
+
+  // Right: after
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(split, 0, outW - split, outH);
+  ctx.clip();
+  ctx.drawImage(afterCanvas, 0, 0);
+  ctx.restore();
+
+  const x = Math.min(outW - 1, Math.max(0, split));
+  ctx.fillStyle = "rgba(250, 250, 250, 0.85)";
+  ctx.fillRect(x, 0, 1, outH);
+  ctx.fillStyle = "rgba(23, 23, 23, 0.55)";
+  ctx.fillRect(x + 1, 0, 1, outH);
+
+  return { width: outW, height: outH };
+}
+
 export function VisualComparePreview({
   before,
   after,
@@ -45,6 +88,8 @@ export function VisualComparePreview({
   emptyText = "预览将在加载图片后显示",
 }: VisualComparePreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const beforeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const afterCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [internalWipe, setInternalWipe] = useState(DEFAULT_WIPE_RATIO);
   const wipeControlled = wipeRatioProp !== undefined;
   const wipeRatio = wipeControlled ? wipeRatioProp : internalWipe;
@@ -55,28 +100,44 @@ export function VisualComparePreview({
     onWipeRatioChange?.(next);
   };
 
-  const composed = useMemo(() => {
-    if (before && after) return composeCompare(before, after, mode, { wipeRatio, overlayAlpha });
-    return before ?? after;
-  }, [before, after, mode, wipeRatio, overlayAlpha]);
+  // Cache ImageData → canvas only when buffers change (not on every wipe tick).
+  useEffect(() => {
+    beforeCanvasRef.current = before ? imageDataToCanvas(before) : null;
+  }, [before]);
+
+  useEffect(() => {
+    afterCanvasRef.current = after ? imageDataToCanvas(after) : null;
+  }, [after]);
+
+  const staticComposite = useMemo(() => {
+    if (!before || !after) return before ?? after;
+    if (mode === "wipe") return null;
+    if (mode === "overlay") return composeOverlay(before, after, overlayAlpha);
+    return composeSideBySide(before, after);
+  }, [before, after, mode, overlayAlpha]);
+
+  const hasContent = !!(before || after);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !composed || loading) return;
-    canvas.width = composed.width;
-    canvas.height = composed.height;
+    if (!canvas || loading || !hasContent) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.putImageData(composed, 0, 0);
 
     if (mode === "wipe" && before && after) {
-      const x = Math.min(composed.width - 1, Math.max(0, Math.floor(wipeRatio * composed.width)));
-      ctx.fillStyle = "rgba(250, 250, 250, 0.85)";
-      ctx.fillRect(x, 0, 1, composed.height);
-      ctx.fillStyle = "rgba(23, 23, 23, 0.55)";
-      ctx.fillRect(x + 1, 0, 1, composed.height);
+      const bc = beforeCanvasRef.current;
+      const ac = afterCanvasRef.current;
+      if (!bc || !ac) return;
+      drawWipe(ctx, bc, ac, wipeRatio);
+      return;
     }
-  }, [composed, loading, mode, wipeRatio, before, after]);
+
+    const composed = staticComposite;
+    if (!composed) return;
+    canvas.width = composed.width;
+    canvas.height = composed.height;
+    ctx.putImageData(composed, 0, 0);
+  }, [mode, wipeRatio, before, after, staticComposite, loading, hasContent]);
 
   const updateWipeFromPointer = (clientX: number) => {
     const canvas = canvasRef.current;
@@ -86,7 +147,7 @@ export function VisualComparePreview({
     setWipeRatio((clientX - rect.left) / rect.width);
   };
 
-  const showCanvas = !!composed && !loading;
+  const showCanvas = hasContent && !loading;
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-2", className)}>
@@ -135,7 +196,7 @@ export function VisualComparePreview({
             处理中…
           </div>
         ) : null}
-        {!loading && !composed ? <p className="text-muted-foreground px-6 text-center text-sm">{emptyText}</p> : null}
+        {!loading && !hasContent ? <p className="text-muted-foreground px-6 text-center text-sm">{emptyText}</p> : null}
         <canvas
           ref={canvasRef}
           className={cn(

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
+import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
@@ -37,6 +38,7 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { opencvSnippetForTool } from "@/lib/visual/opencv-snippets";
+import { downsampleForPreview } from "@/lib/visual/preview";
 import { base64ToUint8Array } from "@/lib/base64";
 import { cn } from "@/lib/utils";
 
@@ -122,21 +124,22 @@ export default function HsvThresholdPage() {
   const [status, setStatus] = useState("选择图片开始");
   const previewWrapRef = useRef<HTMLDivElement>(null);
 
-  const mask = useMemo(() => {
-    if (!source) return null;
+  const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
+  const { result: mask, computing } = useDeferredImagePreview(() => {
+    if (!previewSource) return null;
     const err = validateHsvRange(range);
     if (err) return null;
-    return hsvInRangeMask(source, range);
-  }, [source, range]);
+    return hsvInRangeMask(previewSource, range);
+  }, [previewSource, range]);
 
   useEffect(() => {
     const err = validateHsvRange(range);
     if (err) setStatus(err);
     else if (source) {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
-      setStatus(`对比预览 · ${modeLabel} · 白=命中`);
+      setStatus(computing ? `对比预览 · ${modeLabel} · 计算中…` : `对比预览 · ${modeLabel} · 白=命中 · 预览≤1024`);
     }
-  }, [range, source, compareMode]);
+  }, [range, source, compareMode, computing]);
 
   useEffect(() => {
     if (!sampled) return;
@@ -190,9 +193,15 @@ export default function HsvThresholdPage() {
   }, [loadBytes]);
 
   const exportMask = useCallback(async () => {
-    if (!mask) return;
+    if (!source) return;
+    const err = validateHsvRange(range);
+    if (err) {
+      notifyOperationError("参数无效", err);
+      return;
+    }
     try {
-      const bytes = await imageDataToPngBytes(mask);
+      const fullMask = hsvInRangeMask(source, range);
+      const bytes = await imageDataToPngBytes(fullMask);
       const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-hsv-mask.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -206,7 +215,7 @@ export default function HsvThresholdPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [mask, fileLabel]);
+  }, [source, range, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope(HSV_TOOL_ID, range);
@@ -343,7 +352,7 @@ export default function HsvThresholdPage() {
               <Code2 className="mr-1.5 h-3.5 w-3.5" />
               OpenCV 片段
             </Button>
-            <Button type="button" size="sm" disabled={!mask} onClick={() => void exportMask()}>
+            <Button type="button" size="sm" disabled={!source} onClick={() => void exportMask()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出掩码
             </Button>
@@ -455,10 +464,11 @@ export default function HsvThresholdPage() {
               }}
             >
               <VisualComparePreview
-                before={source}
+                before={previewSource}
                 after={mask}
                 mode={compareMode}
                 onModeChange={setCompareMode}
+                loading={computing && !!previewSource}
                 emptyText={pickMode ? "加载图片后点击预览取色" : "加载图片后显示 HSV 掩码对比"}
                 className="min-h-[18rem] flex-1"
               />

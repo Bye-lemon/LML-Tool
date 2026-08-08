@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
+import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
@@ -36,6 +37,7 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+import { downsampleForPreview } from "@/lib/visual/preview";
 import { base64ToUint8Array } from "@/lib/base64";
 
 function RangeRow({
@@ -84,12 +86,13 @@ export default function MorphologyPage() {
   const [dropActive, setDropActive] = useState(false);
   const [status, setStatus] = useState("选择图片开始");
 
-  const result = useMemo(() => {
-    if (!source) return null;
+  const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
+  const { result, computing } = useDeferredImagePreview(() => {
+    if (!previewSource) return null;
     const err = validateMorphologyParams(params);
     if (err) return null;
-    return runMorphology(source, params);
-  }, [source, params]);
+    return runMorphology(previewSource, params);
+  }, [previewSource, params]);
 
   useEffect(() => {
     const err = validateMorphologyParams(params);
@@ -97,12 +100,12 @@ export default function MorphologyPage() {
     else if (!source) setStatus("选择图片开始");
     else {
       const opLabel = MORPH_OPS.find((o) => o.id === params.op)?.label ?? params.op;
-      setStatus(
+      const base =
         `${opLabel} · 核 ${params.kernelSize}×${params.kernelSize} ${params.shape} · ×${params.iterations}` +
-          (params.binary ? ` · 二值>${params.binaryThreshold}` : " · 灰度"),
-      );
+        (params.binary ? ` · 二值>${params.binaryThreshold}` : " · 灰度");
+      setStatus(computing ? `${base} · 计算中…` : `${base} · 预览≤1024`);
     }
-  }, [params, source]);
+  }, [params, source, computing]);
 
   const patch = (partial: Partial<MorphologyParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -146,9 +149,15 @@ export default function MorphologyPage() {
   }, [loadBytes]);
 
   const exportPng = useCallback(async () => {
-    if (!result) return;
+    if (!source) return;
+    const err = validateMorphologyParams(params);
+    if (err) {
+      notifyOperationError("参数无效", err);
+      return;
+    }
     try {
-      const bytes = await imageDataToPngBytes(result);
+      const full = runMorphology(source, params);
+      const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "morph").replace(/\.[^.]+$/, "")}-morph.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -162,7 +171,7 @@ export default function MorphologyPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [result, fileLabel]);
+  }, [source, params, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope("morphology", params);
@@ -254,7 +263,7 @@ export default function MorphologyPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!result} onClick={() => void exportPng()}>
+            <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
             </Button>
@@ -357,7 +366,7 @@ export default function MorphologyPage() {
             <CardTitle className="text-base">预览</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={result} />
+            <VisualCanvasPreview imageData={result} loading={computing && !!previewSource} />
           </CardContent>
         </Card>
       </div>

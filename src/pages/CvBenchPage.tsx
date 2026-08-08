@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
+import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import {
   createDefaultPipeline,
@@ -36,6 +37,7 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+import { downsampleForPreview } from "@/lib/visual/preview";
 
 interface LoadedImage {
   label: string;
@@ -319,15 +321,15 @@ export default function CvBenchPage() {
   const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
 
   const current = images[index] ?? null;
-
-  const output = useMemo(() => {
-    if (!current) return null;
+  const previewSource = useMemo(() => (current ? downsampleForPreview(current.imageData).image : null), [current]);
+  const { result: output, computing } = useDeferredImagePreview(() => {
+    if (!previewSource) return null;
     try {
-      return runPipeline(current.imageData, pipeline);
+      return runPipeline(previewSource, pipeline);
     } catch {
       return null;
     }
-  }, [current, pipeline]);
+  }, [previewSource, pipeline]);
 
   useEffect(() => {
     if (busy) return;
@@ -335,10 +337,9 @@ export default function CvBenchPage() {
       setStatus("加载一张或多张图片");
       return;
     }
-    setStatus(
-      `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`,
-    );
-  }, [busy, current, index, images.length, pipeline.ops]);
+    const base = `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`;
+    setStatus(computing ? `${base} · 计算中…` : `${base} · 预览≤1024`);
+  }, [busy, current, index, images.length, pipeline.ops, computing]);
 
   const appendImages = useCallback(
     async (items: Array<{ bytes: Uint8Array; name: string }>) => {
@@ -404,9 +405,10 @@ export default function CvBenchPage() {
   };
 
   const exportResult = useCallback(async () => {
-    if (!output || !current) return;
+    if (!current) return;
     try {
-      const bytes = await imageDataToPngBytes(output);
+      const full = runPipeline(current.imageData, pipeline);
+      const bytes = await imageDataToPngBytes(full);
       const name = resultExportFilename(current.label);
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -422,7 +424,7 @@ export default function CvBenchPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [output, current]);
+  }, [current, pipeline]);
 
   const exportAllResults = useCallback(async () => {
     if (images.length === 0) return;
@@ -535,7 +537,7 @@ export default function CvBenchPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportPipeline()}>
               导出管线
             </Button>
-            <Button type="button" size="sm" disabled={!output || busy} onClick={() => void exportResult()}>
+            <Button type="button" size="sm" disabled={!current || busy} onClick={() => void exportResult()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
             </Button>
@@ -675,11 +677,11 @@ export default function CvBenchPage() {
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualComparePreview
-              before={current?.imageData ?? null}
+              before={previewSource}
               after={output}
               mode={compareMode}
               onModeChange={setCompareMode}
-              loading={busy}
+              loading={busy || (computing && !!previewSource)}
               emptyText="配置管线后显示输入/输出对比"
               className="min-h-[18rem] flex-1"
             />
