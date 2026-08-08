@@ -104,11 +104,18 @@ function SourceQuadCanvas({
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
-      setBox({ w: el.clientWidth, h: Math.max(280, el.clientHeight) });
+    const applySize = (width: number, height: number) => {
+      const w = Math.max(1, Math.floor(width));
+      const h = Math.max(280, Math.floor(height));
+      setBox((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      applySize(rect.width, rect.height);
     });
     ro.observe(el);
-    setBox({ w: el.clientWidth, h: Math.max(280, el.clientHeight) });
+    applySize(el.clientWidth, el.clientHeight);
     return () => ro.disconnect();
   }, []);
 
@@ -210,17 +217,22 @@ function SourceQuadCanvas({
   };
 
   return (
-    <div ref={wrapRef} className="relative min-h-[18rem] flex-1">
-      <canvas
-        ref={canvasRef}
-        className="border-border/60 bg-muted/15 max-h-full w-full cursor-crosshair rounded-lg border shadow-sm"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
-      />
-      <p className="text-muted-foreground mt-2 text-xs">拖拽四角手柄调整透视区域（顺序：左上 → 右上 → 右下 → 左下）</p>
-      <div className="mt-1 flex flex-wrap gap-2">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Measure only the canvas host — keep captions outside to avoid ResizeObserver height feedback. */}
+      <div ref={wrapRef} className="relative min-h-[18rem] flex-1 overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          className="border-border/60 bg-muted/15 block h-full max-h-full w-full max-w-full cursor-crosshair rounded-lg border shadow-sm"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerLeave={onPointerUp}
+        />
+      </div>
+      <p className="text-muted-foreground mt-2 shrink-0 text-xs">
+        拖拽四角手柄调整透视区域（顺序：左上 → 右上 → 右下 → 左下）
+      </p>
+      <div className="mt-1 flex shrink-0 flex-wrap gap-2">
         {HANDLE_LABELS.map((label, i) => (
           <span key={label} className="text-muted-foreground text-[10px] tabular-nums">
             {label}: {Math.round(points[i]!.x)},{Math.round(points[i]!.y)}
