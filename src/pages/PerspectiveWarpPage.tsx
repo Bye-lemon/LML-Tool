@@ -17,13 +17,13 @@ import {
   defaultOutputSize,
   parsePerspectiveWarpJson,
   runPerspectiveWarp,
-  serializePerspectiveWarpParams,
   validateOutputSize,
   validateQuadPoints,
   type Point,
 } from "@/lib/perspective-warp";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -34,6 +34,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+
+const PERSPECTIVE_WARP_TOOL_ID = "perspective-warp";
 
 const HANDLE_LABELS = ["左上", "右上", "右下", "左下"] as const;
 
@@ -342,24 +344,30 @@ export default function PerspectiveWarpPage() {
   }, [warped, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const text = serializePerspectiveWarpParams({ points, outW, outH });
-    const name = "perspective-warp.json";
+    const envelope = makeEnvelope(PERSPECTIVE_WARP_TOOL_ID, { points, outW, outH });
     try {
       if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["json"]);
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
         await api.syncFileSaveAllowlist(finalPath);
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("参数已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "perspective-warp-params.json");
       }
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
   }, [points, outW, outH]);
+
+  const parseImportedPerspectiveJson = useCallback((raw: unknown) => {
+    const envelope = parseEnvelope(raw);
+    const payload = envelope?.toolId === PERSPECTIVE_WARP_TOOL_ID ? envelope.params : raw;
+    return parsePerspectiveWarpJson(payload);
+  }, []);
 
   const importJson = useCallback(async () => {
     try {
@@ -372,7 +380,7 @@ export default function PerspectiveWarpPage() {
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
         const text = await api.readFileAsText(path);
-        const parsed = parsePerspectiveWarpJson(JSON.parse(text));
+        const parsed = parseImportedPerspectiveJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 points[4]、outW、outH");
           return;
@@ -390,7 +398,7 @@ export default function PerspectiveWarpPage() {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const parsed = parsePerspectiveWarpJson(JSON.parse(await file.text()));
+          const parsed = parseImportedPerspectiveJson(JSON.parse(await file.text()));
           if (!parsed) {
             notifyOperationError("JSON 无效", "需要 points[4]、outW、outH");
             return;
@@ -407,7 +415,7 @@ export default function PerspectiveWarpPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [parseImportedPerspectiveJson]);
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">

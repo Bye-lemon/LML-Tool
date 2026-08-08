@@ -24,6 +24,7 @@ import {
 } from "@/lib/image-diff";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -33,6 +34,8 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+
+const IMAGE_DIFF_TOOL_ID = "image-diff";
 
 const MODE_OPTIONS: { id: ImageDiffMode; label: string }[] = [
   { id: "abs-diff", label: "绝对差分" },
@@ -204,19 +207,19 @@ export default function ImageDiffPage() {
 
   const exportJson = useCallback(async () => {
     const meta = buildImageDiffExportMeta(params, ssimResult?.meanSsim);
-    const text = JSON.stringify(meta, null, 2);
-    const name = "image-diff-result.json";
+    const envelope = makeEnvelope(IMAGE_DIFF_TOOL_ID, meta);
     try {
       if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["json"]);
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
         await api.syncFileSaveAllowlist(finalPath);
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("结果已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "image-diff-params.json");
       }
     } catch (e) {
       notifyOperationError("导出 JSON 失败", e);

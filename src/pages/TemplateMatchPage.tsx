@@ -27,6 +27,7 @@ import {
 } from "@/lib/template-match";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -37,6 +38,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+
+const TEMPLATE_MATCH_TOOL_ID = "template-match";
 
 type PreviewMode = "overlay" | "heatmap";
 
@@ -208,19 +211,19 @@ export default function TemplateMatchPage() {
     };
     if ("scale" in matchResult) payload.scale = matchResult.scale;
 
-    const text = JSON.stringify(payload, null, 2);
-    const name = "template-match-result.json";
+    const envelope = makeEnvelope(TEMPLATE_MATCH_TOOL_ID, payload);
     try {
       if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["json"]);
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
         await api.syncFileSaveAllowlist(finalPath);
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("结果已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "template-match-params.json");
       }
     } catch (e) {
       notifyOperationError("保存结果失败", e);
