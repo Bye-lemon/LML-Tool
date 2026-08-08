@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -30,12 +30,14 @@ import {
   basenameFromPath,
   bytesToBase64,
   classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { loadVisualImage, type LoadedVisualImage } from "@/lib/visual/visual-worker-client";
+import { yieldToMain } from "@/lib/visual/yield-main";
 
 const MODE_OPTIONS: { id: ImageDiffMode; label: string }[] = [
   { id: "abs-diff", label: "绝对差分" },
@@ -50,37 +52,44 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 
 type Slot = "a" | "b";
 
+interface DiffPreview {
+  preview: ImageData | null;
+  meanSsim: number | null;
+}
+
 export default function ImageDiffPage() {
   const [params, setParams] = useState<ImageDiffParams>(defaultImageDiffParams);
-  const [imageA, setImageA] = useState<ImageData | null>(null);
-  const [imageB, setImageB] = useState<ImageData | null>(null);
-  const [labelA, setLabelA] = useState<string | null>(null);
-  const [labelB, setLabelB] = useState<string | null>(null);
+  const [imageA, setImageA] = useState<LoadedVisualImage | null>(null);
+  const [imageB, setImageB] = useState<LoadedVisualImage | null>(null);
+  const [loadingA, setLoadingA] = useState(false);
+  const [loadingB, setLoadingB] = useState(false);
   const [dropA, setDropA] = useState(false);
   const [dropB, setDropB] = useState(false);
   const [status, setStatus] = useState("加载图 A 与图 B 开始对比");
 
   const patch = (partial: Partial<ImageDiffParams>) => setParams((p) => serializeImageDiffParams({ ...p, ...partial }));
 
-  const diffResult = useMemo(() => {
-    if (!imageA || !imageB) return null;
-    return absDiff(imageA, imageB);
-  }, [imageA, imageB]);
+  const { result: diffData, loading: previewLoading } = useAsyncPreview<DiffPreview>(
+    () => {
+      if (!imageA?.preview || !imageB?.preview) return null;
+      if (params.mode === "abs-diff") {
+        return { preview: absDiff(imageA.preview, imageB.preview), meanSsim: null };
+      }
+      if (params.mode === "threshold") {
+        const diff = absDiff(imageA.preview, imageB.preview);
+        return { preview: thresholdDiff(diff, params.thresh), meanSsim: null };
+      }
+      const ssimResult = computeSsim(imageA.preview, imageB.preview);
+      return {
+        preview: ssimMapToImage(ssimResult.ssimMap, ssimResult.width, ssimResult.height),
+        meanSsim: ssimResult.meanSsim,
+      };
+    },
+    [imageA, imageB, params],
+  );
 
-  const ssimResult = useMemo(() => {
-    if (!imageA || !imageB) return null;
-    return computeSsim(imageA, imageB);
-  }, [imageA, imageB]);
-
-  const preview = useMemo(() => {
-    if (!imageA || !imageB) return null;
-    if (params.mode === "abs-diff") return diffResult;
-    if (params.mode === "threshold" && diffResult) return thresholdDiff(diffResult, params.thresh);
-    if (params.mode === "ssim" && ssimResult) {
-      return ssimMapToImage(ssimResult.ssimMap, ssimResult.width, ssimResult.height);
-    }
-    return null;
-  }, [imageA, imageB, params, diffResult, ssimResult]);
+  const preview = diffData?.preview ?? null;
+  const meanSsim = diffData?.meanSsim ?? null;
 
   useEffect(() => {
     if (!imageA || !imageB) {
@@ -88,26 +97,31 @@ export default function ImageDiffPage() {
       return;
     }
     const sizeNote =
-      imageA.width === imageB.width && imageA.height === imageB.height
-        ? `${imageA.width}×${imageA.height}`
-        : `A ${imageA.width}×${imageA.height} · B ${imageB.width}×${imageB.height}（已对齐至 A）`;
-    if (params.mode === "ssim" && ssimResult) {
-      setStatus(`SSIM 对比 · ${sizeNote} · 均值 ${ssimResult.meanSsim.toFixed(4)}`);
+      imageA.full.width === imageB.full.width && imageA.full.height === imageB.full.height
+        ? `${imageA.full.width}×${imageA.full.height}`
+        : `A ${imageA.full.width}×${imageA.full.height} · B ${imageB.full.width}×${imageB.full.height}（已对齐至 A）`;
+    if (params.mode === "ssim" && meanSsim != null) {
+      setStatus(`SSIM 对比 · ${sizeNote} · 均值 ${meanSsim.toFixed(4)}`);
     } else if (params.mode === "threshold") {
       setStatus(`阈值掩码 · 阈值 ${params.thresh} · ${sizeNote}`);
     } else {
       setStatus(`绝对差分 · ${sizeNote}`);
     }
-  }, [imageA, imageB, params, ssimResult]);
+  }, [imageA, imageB, params, meanSsim]);
 
   const loadBytes = useCallback(async (slot: Slot, bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    if (slot === "a") {
-      setImageA(decoded.imageData);
-      setLabelA(name);
-    } else {
-      setImageB(decoded.imageData);
-      setLabelB(name);
+    const setLoading = slot === "a" ? setLoadingA : setLoadingB;
+    const setImage = slot === "a" ? setImageA : setImageB;
+    setLoading(true);
+    await yieldToMain();
+    try {
+      const loaded = await loadVisualImage(bytes, name, 960);
+      await yieldToMain();
+      setImage(loaded);
+    } catch (e) {
+      notifyOperationError("加载失败", e);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -149,16 +163,23 @@ export default function ImageDiffPage() {
   const clearAll = () => {
     setImageA(null);
     setImageB(null);
-    setLabelA(null);
-    setLabelB(null);
     setStatus("加载图 A 与图 B 开始对比");
   };
 
   const exportPng = useCallback(async () => {
-    if (!preview) return;
+    if (!imageA || !imageB) return;
     try {
-      const bytes = await imageDataToPngBytes(preview);
-      const base = (labelA || labelB || "image-diff").replace(/\.[^.]+$/, "");
+      let exportImg: ImageData;
+      if (params.mode === "abs-diff") {
+        exportImg = absDiff(imageA.full, imageB.full);
+      } else if (params.mode === "threshold") {
+        exportImg = thresholdDiff(absDiff(imageA.full, imageB.full), params.thresh);
+      } else {
+        const ssimResult = computeSsim(imageA.full, imageB.full);
+        exportImg = ssimMapToImage(ssimResult.ssimMap, ssimResult.width, ssimResult.height);
+      }
+      const bytes = await imageDataToPngBytes(exportImg);
+      const base = (imageA.label || imageB.label || "image-diff").replace(/\.[^.]+$/, "");
       const name = `${base}-${params.mode}.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -172,10 +193,14 @@ export default function ImageDiffPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [preview, labelA, labelB, params.mode]);
+  }, [imageA, imageB, params]);
 
   const exportJson = useCallback(async () => {
-    const meta = buildImageDiffExportMeta(params, ssimResult?.meanSsim);
+    let ssimMean: number | undefined;
+    if (imageA && imageB && params.mode === "ssim") {
+      ssimMean = computeSsim(imageA.full, imageB.full).meanSsim;
+    }
+    const meta = buildImageDiffExportMeta(params, ssimMean);
     const text = JSON.stringify(meta, null, 2);
     const name = "image-diff-result.json";
     try {
@@ -193,9 +218,12 @@ export default function ImageDiffPage() {
     } catch (e) {
       notifyOperationError("导出 JSON 失败", e);
     }
-  }, [params, ssimResult?.meanSsim]);
+  }, [params, imageA, imageB]);
 
   const ready = !!imageA && !!imageB;
+  const slotLoading = loadingA || loadingB;
+  const diffLoading = slotLoading || previewLoading;
+  const loadingText = slotLoading ? "解码中…" : "计算预览…";
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -240,7 +268,7 @@ export default function ImageDiffPage() {
               <VisualImageDropzone
                 active={dropA}
                 hasImage={!!imageA}
-                label={labelA}
+                label={imageA?.label ?? null}
                 hint="基准尺寸"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("a")}
@@ -254,7 +282,7 @@ export default function ImageDiffPage() {
               <VisualImageDropzone
                 active={dropB}
                 hasImage={!!imageB}
-                label={labelB}
+                label={imageB?.label ?? null}
                 hint="将缩放至图 A 尺寸"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("b")}
@@ -289,10 +317,10 @@ export default function ImageDiffPage() {
               />
             ) : null}
 
-            {ready && ssimResult ? (
+            {ready && meanSsim != null ? (
               <div className="bg-muted/40 rounded-lg px-3 py-3 text-center">
                 <p className="text-muted-foreground text-xs">平均 SSIM</p>
-                <p className="text-2xl font-semibold tracking-tight tabular-nums">{ssimResult.meanSsim.toFixed(4)}</p>
+                <p className="text-2xl font-semibold tracking-tight tabular-nums">{meanSsim.toFixed(4)}</p>
               </div>
             ) : null}
 
@@ -307,7 +335,13 @@ export default function ImageDiffPage() {
                 <CardTitle className="text-base">图 A</CardTitle>
               </CardHeader>
               <CardContent>
-                <VisualCanvasPreview imageData={imageA} className="min-h-[10rem]" emptyText="未加载" />
+                <VisualCanvasPreview
+                  imageData={imageA?.preview ?? null}
+                  className="min-h-[10rem]"
+                  emptyText="未加载"
+                  loading={loadingA}
+                  loadingText="解码中…"
+                />
               </CardContent>
             </Card>
             <Card>
@@ -315,7 +349,13 @@ export default function ImageDiffPage() {
                 <CardTitle className="text-base">图 B</CardTitle>
               </CardHeader>
               <CardContent>
-                <VisualCanvasPreview imageData={imageB} className="min-h-[10rem]" emptyText="未加载" />
+                <VisualCanvasPreview
+                  imageData={imageB?.preview ?? null}
+                  className="min-h-[10rem]"
+                  emptyText="未加载"
+                  loading={loadingB}
+                  loadingText="解码中…"
+                />
               </CardContent>
             </Card>
           </div>
@@ -327,7 +367,12 @@ export default function ImageDiffPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={preview} emptyText="加载两张图后显示对比结果" />
+              <VisualCanvasPreview
+                imageData={preview}
+                emptyText="加载两张图后显示对比结果"
+                loading={diffLoading}
+                loadingText={loadingText}
+              />
             </CardContent>
           </Card>
         </div>

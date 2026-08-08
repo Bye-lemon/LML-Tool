@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -32,16 +32,14 @@ import { isTauriRuntime } from "@/lib/tools";
 import {
   basenameFromPath,
   bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
-import { downscaleImageData } from "@/lib/visual/preview-perf";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { useVisualSource } from "@/lib/visual/use-visual-source";
 
 const SPACES = Object.keys(INRANGE_SPACE_META) as InRangeSpace[];
 
@@ -66,27 +64,31 @@ function hsvPresetToRange(id: HsvPresetId): ChannelRange3 {
 export default function HsvThresholdPage() {
   const [space, setSpace] = useState<InRangeSpace>("hsv");
   const [range, setRange] = useState<ChannelRange3>(() => defaultRangeForSpace("hsv"));
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
-  const [status, setStatus] = useState("选择图片开始");
 
-  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
-  const debouncedRange = useDebouncedValue(range, 80);
-  const debouncedSpace = useDebouncedValue(space, 80);
+  const {
+    source,
+    previewSource,
+    fileLabel,
+    loading: sourceLoading,
+    status,
+    setStatus,
+    clear,
+    loadBytes,
+    loadFiles,
+  } = useVisualSource();
 
-  const mask = useMemo(() => {
-    if (!previewSource) return null;
-    const err = validateChannelRange3(debouncedSpace, debouncedRange);
-    if (err) return null;
-    return inRangeMask(previewSource, debouncedSpace, debouncedRange);
-  }, [previewSource, debouncedSpace, debouncedRange]);
-
-  const preview = useMemo(() => {
-    if (!previewSource || !mask) return null;
-    return showOverlay ? overlayMaskOnImage(previewSource, mask) : mask;
-  }, [previewSource, mask, showOverlay]);
+  const { result: preview, loading: previewLoading } = useAsyncPreview(
+    () => {
+      if (!previewSource) return null;
+      const err = validateChannelRange3(space, range);
+      if (err) return null;
+      const mask = inRangeMask(previewSource, space, range);
+      return showOverlay ? overlayMaskOnImage(previewSource, mask) : mask;
+    },
+    [previewSource, space, range, showOverlay],
+  );
 
   useEffect(() => {
     const err = validateChannelRange3(space, range);
@@ -95,7 +97,7 @@ export default function HsvThresholdPage() {
       const label = INRANGE_SPACE_META[space].label;
       setStatus(showOverlay ? `${label} 叠加预览 · 亮区为命中` : `${label} 掩码预览 · 白=命中`);
     }
-  }, [range, space, source, showOverlay]);
+  }, [range, space, source, showOverlay, setStatus]);
 
   const patchRange = (partial: Partial<ChannelRange3>) => setRange((r) => ({ ...r, ...partial }));
 
@@ -103,30 +105,6 @@ export default function HsvThresholdPage() {
     setSpace(next);
     setRange(defaultRangeForSpace(next));
   };
-
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
 
   const pickNative = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -236,6 +214,8 @@ export default function HsvThresholdPage() {
 
   const meta = INRANGE_SPACE_META[space];
   const keys = ["c0", "c1", "c2"] as const;
+  const canvasLoading = sourceLoading || previewLoading;
+  const loadingText = sourceLoading ? "解码中…" : "计算预览…";
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -245,7 +225,7 @@ export default function HsvThresholdPage() {
         lead="OpenCV 风格 inRange：支持 HSV / RGB / Lab / YCrCb。Lab 适合肤色与亮度分离，YCrCb 适合肤色/光照，RGB 适合简单色块。兼容旧版 HSV JSON。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
@@ -372,7 +352,11 @@ export default function HsvThresholdPage() {
             <CardTitle className="text-base">预览 · {meta.label}</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={preview} />
+            <VisualCanvasPreview
+              imageData={preview}
+              loading={canvasLoading}
+              loadingText={loadingText}
+            />
           </CardContent>
         </Card>
       </div>

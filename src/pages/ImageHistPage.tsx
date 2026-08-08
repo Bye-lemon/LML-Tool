@@ -18,7 +18,9 @@ import {
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { basenameFromPath, classifyImageName, decodeImageBytes, VISUAL_IMAGE_EXTENSIONS } from "@/lib/visual/image-io";
+import { basenameFromPath, VISUAL_IMAGE_EXTENSIONS } from "@/lib/visual/image-io";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { useVisualSource } from "@/lib/visual/use-visual-source";
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -63,41 +65,36 @@ function HistPanel({
 }
 
 export default function ImageHistPage() {
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [hists, setHists] = useState<ImageHistograms | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    const stats = computeImageHistograms(decoded.imageData);
-    setSource(decoded.imageData);
-    setHists(stats);
-    setFileLabel(name);
-    setStatus(
-      stats.grayscaleOnly
-        ? `已加载灰度图 · ${name}`
-        : `已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`,
-    );
-  }, []);
+  const {
+    source,
+    previewSource,
+    fileLabel,
+    loading: sourceLoading,
+    status,
+    setStatus,
+    clear,
+    loadBytes,
+    loadFiles,
+  } = useVisualSource();
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
+  const { result: hists, loading: histLoading } = useAsyncPreview(
+    () => {
+      if (!previewSource) return null;
+      return computeImageHistograms(previewSource);
     },
-    [loadBytes],
+    [previewSource],
   );
+
+  useEffect(() => {
+    if (!source || !hists) return;
+    setStatus(
+      hists.grayscaleOnly
+        ? `已加载灰度图 · ${fileLabel ?? ""}`
+        : `已加载 · ${fileLabel ?? ""} · ${source.width}×${source.height}`,
+    );
+  }, [source, hists, fileLabel, setStatus]);
 
   const pickNative = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -114,6 +111,10 @@ export default function ImageHistPage() {
     }
   }, [loadBytes]);
 
+  const canvasLoading = sourceLoading;
+  const histBusy = sourceLoading || histLoading;
+  const loadingText = sourceLoading ? "解码中…" : "计算预览…";
+
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
@@ -122,18 +123,7 @@ export default function ImageHistPage() {
         lead="按分量查看 R/G/B 与灰度直方图；每个子窗口标明所属通道。来自 OpenCV Debug 工具箱。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!source}
-              onClick={() => {
-                setSource(null);
-                setHists(null);
-                setFileLabel(null);
-                setStatus("选择图片开始");
-              }}
-            >
+            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
@@ -166,12 +156,24 @@ export default function ImageHistPage() {
               onFiles={(f) => void loadFiles(f)}
             />
             <p className="text-muted-foreground text-xs">{status}</p>
-            <VisualCanvasPreview imageData={source} className="min-h-[12rem]" emptyText="原图预览" />
+            <VisualCanvasPreview
+              imageData={previewSource}
+              className="min-h-[12rem]"
+              emptyText="原图预览"
+              loading={canvasLoading}
+              loadingText="解码中…"
+            />
           </CardContent>
         </Card>
 
         <div className="min-h-0">
-          {!hists ? (
+          {histBusy && !hists ? (
+            <Card>
+              <CardContent className="flex items-center justify-center gap-2 pt-6 pb-6">
+                <p className="text-muted-foreground text-sm">{loadingText}</p>
+              </CardContent>
+            </Card>
+          ) : !hists ? (
             <Card>
               <CardContent className="pt-6">
                 <p className="text-muted-foreground text-sm">加载图片后显示各分量直方图</p>

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 interface VisualCanvasPreviewProps {
   imageData: ImageData | null;
   loading?: boolean;
+  loadingText?: string;
   emptyText?: string;
   className?: string;
   canvasClassName?: string;
@@ -16,6 +17,7 @@ interface VisualCanvasPreviewProps {
 export function VisualCanvasPreview({
   imageData,
   loading,
+  loadingText = "处理中…",
   emptyText = "预览将在加载图片后显示",
   className,
   canvasClassName,
@@ -26,8 +28,11 @@ export function VisualCanvasPreview({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !imageData) return;
-    blitImageDataToCanvas(canvas, imageData, maxCssSide);
+    void blitImageDataToCanvas(canvas, imageData, maxCssSide);
   }, [imageData, maxCssSide]);
+
+  const showCanvas = !!imageData;
+  const showEmpty = !loading && !imageData;
 
   return (
     <div
@@ -36,17 +41,27 @@ export function VisualCanvasPreview({
         className,
       )}
     >
-      {loading ? (
-        <div className="text-muted-foreground flex items-center gap-2 text-sm">
-          <Spinner className="h-4 w-4" />
-          处理中…
-        </div>
-      ) : null}
-      {!loading && !imageData ? <p className="text-muted-foreground px-6 text-center text-sm">{emptyText}</p> : null}
+      {showEmpty ? <p className="text-muted-foreground px-6 text-center text-sm">{emptyText}</p> : null}
       <canvas
         ref={canvasRef}
-        className={cn(imageData && !loading ? "max-h-full max-w-full object-contain shadow-sm" : "hidden", canvasClassName)}
+        className={cn(
+          showCanvas ? "max-h-full max-w-full object-contain shadow-sm transition-opacity duration-200" : "hidden",
+          loading && showCanvas ? "opacity-45" : "opacity-100",
+          canvasClassName,
+        )}
       />
+      {loading ? (
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 flex items-center justify-center",
+            showCanvas ? "bg-background/35 backdrop-blur-[1px]" : "",
+          )}
+        >
+          <div className="bg-background/80 border-border/60 flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm">
+            <Spinner size="sm" label={loadingText} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

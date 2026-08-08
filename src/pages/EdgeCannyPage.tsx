@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -28,16 +28,14 @@ import { isTauriRuntime } from "@/lib/tools";
 import {
   basenameFromPath,
   bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
-import { downscaleImageData } from "@/lib/visual/preview-perf";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { useVisualSource } from "@/lib/visual/use-visual-source";
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -47,34 +45,33 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 
 export default function EdgeCannyPage() {
   const [params, setParams] = useState<CannyParams>(defaultCannyParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
   const [showSobel, setShowSobel] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
 
-  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
-  const debouncedParams = useDebouncedValue(params, 80);
+  const {
+    source,
+    previewSource,
+    fileLabel,
+    loading: sourceLoading,
+    status,
+    setStatus,
+    clear,
+    loadBytes,
+    loadFiles,
+  } = useVisualSource();
 
-  const edges = useMemo(() => {
-    if (!previewSource) return null;
-    const err = validateCannyParams(debouncedParams);
-    if (err) return null;
-    return runCanny(previewSource, debouncedParams);
-  }, [previewSource, debouncedParams]);
-
-  const sobel = useMemo(() => {
-    if (!previewSource || !showSobel) return null;
-    return runSobelMagnitude(previewSource, debouncedParams.l2gradient);
-  }, [previewSource, showSobel, debouncedParams.l2gradient]);
-
-  const preview = useMemo(() => {
-    if (!previewSource) return null;
-    if (showSobel && sobel) return sobel;
-    if (!edges) return null;
-    return showOverlay ? overlayMaskOnImage(previewSource, edges) : edges;
-  }, [previewSource, edges, showOverlay, showSobel, sobel]);
+  const { result: preview, loading: previewLoading } = useAsyncPreview(
+    () => {
+      if (!previewSource) return null;
+      const err = validateCannyParams(params);
+      if (err) return null;
+      if (showSobel) return runSobelMagnitude(previewSource, params.l2gradient);
+      const edges = runCanny(previewSource, params);
+      return showOverlay ? overlayMaskOnImage(previewSource, edges) : edges;
+    },
+    [previewSource, params, showOverlay, showSobel],
+  );
 
   useEffect(() => {
     const err = validateCannyParams(params);
@@ -83,33 +80,9 @@ export default function EdgeCannyPage() {
     else if (showSobel) setStatus("Sobel 梯度幅值预览");
     else if (showOverlay) setStatus("叠加预览 · 白边为检测到的边缘");
     else setStatus("边缘预览 · 白=边缘");
-  }, [params, source, showOverlay, showSobel]);
+  }, [params, source, showOverlay, showSobel, setStatus]);
 
   const patch = (partial: Partial<CannyParams>) => setParams((p) => ({ ...p, ...partial }));
-
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
 
   const pickNative = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -216,6 +189,8 @@ export default function EdgeCannyPage() {
   }, []);
 
   const L = CANNY_PARAM_LIMITS;
+  const canvasLoading = sourceLoading || previewLoading;
+  const loadingText = sourceLoading ? "解码中…" : "计算预览…";
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -225,7 +200,7 @@ export default function EdgeCannyPage() {
         lead="调节 Canny 边缘检测：高斯模糊、双阈值与滞后连接；可预览 Sobel 梯度并导出边缘 PNG 与参数 JSON。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
@@ -345,7 +320,11 @@ export default function EdgeCannyPage() {
             <CardTitle className="text-base">预览</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={preview} />
+            <VisualCanvasPreview
+              imageData={preview}
+              loading={canvasLoading}
+              loadingText={loadingText}
+            />
           </CardContent>
         </Card>
       </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -23,6 +23,7 @@ import {
   parseThresholdContourParamsJson,
   serializeThresholdContourParams,
   validateThresholdContourParams,
+  type ContourInfo,
   type MorphMode,
   type ThresholdContourParams,
   type ThresholdMode,
@@ -32,16 +33,14 @@ import { isTauriRuntime } from "@/lib/tools";
 import {
   basenameFromPath,
   bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
-import { downscaleImageData } from "@/lib/visual/preview-perf";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { useVisualSource } from "@/lib/visual/use-visual-source";
 
 const MODE_OPTIONS: { id: ThresholdMode; label: string }[] = [
   { id: "global", label: "全局阈值" },
@@ -69,34 +68,43 @@ function applyMorph(mask: ImageData, params: ThresholdContourParams): ImageData 
   return morphClose(mask, kernel, params.morphIterations);
 }
 
+interface ContourPreview {
+  preview: ImageData | null;
+  contours: ContourInfo[];
+}
+
 export default function ThresholdContourPage() {
   const [params, setParams] = useState<ThresholdContourParams>(defaultThresholdContourParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
-  const [status, setStatus] = useState("选择图片开始");
 
-  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
-  const debouncedParams = useDebouncedValue(params, 80);
+  const {
+    source,
+    previewSource,
+    fileLabel,
+    loading: sourceLoading,
+    status,
+    setStatus,
+    clear,
+    loadBytes,
+    loadFiles,
+  } = useVisualSource();
 
-  const mask = useMemo(() => {
-    if (!previewSource) return null;
-    if (validateThresholdContourParams(debouncedParams)) return null;
-    const raw = applyThreshold(previewSource, debouncedParams);
-    return applyMorph(raw, debouncedParams);
-  }, [previewSource, debouncedParams]);
+  const { result: computed, loading: previewLoading } = useAsyncPreview<ContourPreview>(
+    () => {
+      if (!previewSource) return null;
+      if (validateThresholdContourParams(params)) return null;
+      const raw = applyThreshold(previewSource, params);
+      const mask = applyMorph(raw, params);
+      const contours = findContours(mask, params.minArea, params.maxArea);
+      const preview = showOverlay ? drawContours(previewSource, contours) : mask;
+      return { preview, contours };
+    },
+    [previewSource, params, showOverlay],
+  );
 
-  const contours = useMemo(() => {
-    if (!mask) return [];
-    return findContours(mask, debouncedParams.minArea, debouncedParams.maxArea);
-  }, [mask, debouncedParams.minArea, debouncedParams.maxArea]);
-
-  const preview = useMemo(() => {
-    if (!previewSource || !mask) return null;
-    if (!showOverlay) return mask;
-    return drawContours(previewSource, contours);
-  }, [previewSource, mask, contours, showOverlay]);
+  const preview = computed?.preview ?? null;
+  const contours = computed?.contours ?? [];
 
   useEffect(() => {
     const err = validateThresholdContourParams(params);
@@ -106,34 +114,10 @@ export default function ThresholdContourPage() {
         showOverlay ? `轮廓叠加 · ${contours.length} 个区域` : `掩码预览 · 白=前景 · ${contours.length} 个区域`,
       );
     }
-  }, [params, source, showOverlay, contours.length]);
+  }, [params, source, showOverlay, contours.length, setStatus]);
 
   const patch = (partial: Partial<ThresholdContourParams>) =>
     setParams((p) => serializeThresholdContourParams({ ...p, ...partial }));
-
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
 
   const pickNative = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -258,6 +242,8 @@ export default function ThresholdContourPage() {
 
   const topContours = contours.slice(0, 20);
   const adaptive = params.mode === "adaptive-mean" || params.mode === "adaptive-gaussian";
+  const canvasLoading = sourceLoading || previewLoading;
+  const loadingText = sourceLoading ? "解码中…" : "计算预览…";
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -267,7 +253,7 @@ export default function ThresholdContourPage() {
         lead="全局 / Otsu / 自适应阈值二值化，连通域轮廓分析与叠加预览。来自 OpenCV Debug 工具箱。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
@@ -459,7 +445,11 @@ export default function ThresholdContourPage() {
               <CardTitle className="text-base">预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={preview} />
+              <VisualCanvasPreview
+                imageData={preview}
+                loading={canvasLoading}
+                loadingText={loadingText}
+              />
             </CardContent>
           </Card>
 

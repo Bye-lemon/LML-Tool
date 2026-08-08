@@ -36,6 +36,7 @@ import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { yieldToMain } from "@/lib/visual/yield-main";
 
 function downloadBytes(bytes: Uint8Array, mime: string, filename: string) {
   const blob = new Blob([Uint8Array.from(bytes)], { type: mime });
@@ -80,6 +81,7 @@ export default function LookScannedPage() {
   const [preview, setPreview] = useState<ImageData | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [previewProcessing, setPreviewProcessing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("选择 PDF 或图片开始");
   const previewGen = useRef(0);
@@ -95,16 +97,19 @@ export default function LookScannedPage() {
     const page = sourcePages[index];
     if (!page) {
       setPreview(null);
+      setPreviewProcessing(false);
       return;
     }
     const err = validateScanParams(p);
     if (err) {
       setStatus(err);
+      setPreviewProcessing(false);
       return;
     }
     const gen = ++previewGen.current;
-    // Defer heavy work so slider stays responsive.
-    requestAnimationFrame(() => {
+    setPreviewProcessing(true);
+    void (async () => {
+      await yieldToMain();
       if (gen !== previewGen.current) return;
       try {
         const out = runScanEffects(page.imageData, p, `${seed}:page:${index}`);
@@ -114,8 +119,10 @@ export default function LookScannedPage() {
       } catch (e) {
         if (gen !== previewGen.current) return;
         setStatus(`预览失败：${String(e)}`);
+      } finally {
+        if (gen === previewGen.current) setPreviewProcessing(false);
       }
-    });
+    })();
   }, []);
 
   // Debounced preview when params / page / seed change (no re-decode).
@@ -372,7 +379,7 @@ export default function LookScannedPage() {
     }
   }, [doc, preview, params.jpegQuality, pageIndex]);
 
-  const busy = loading || exporting;
+  const busy = loading || previewProcessing || exporting;
   const fileLabel = doc
     ? doc.kind === "pdf"
       ? `${doc.baseName}.pdf · ${pages.length} 页`
@@ -460,7 +467,8 @@ export default function LookScannedPage() {
               imageData={preview}
               pageIndex={pageIndex}
               pageCount={pages.length}
-              loading={loading}
+              loading={loading || previewProcessing}
+              loadingText={loading ? "加载中…" : "计算预览…"}
               status={status}
               onPageChange={setPageIndex}
             />

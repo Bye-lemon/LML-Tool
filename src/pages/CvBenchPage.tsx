@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronLeft, ChevronRight, Download, FileCode, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -31,18 +31,19 @@ import {
   basenameFromPath,
   bytesToBase64,
   classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
-import { downscaleImageData } from "@/lib/visual/preview-perf";
-import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { loadVisualImage } from "@/lib/visual/visual-worker-client";
+import { yieldToMain } from "@/lib/visual/yield-main";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 
 interface LoadedImage {
   label: string;
   imageData: ImageData;
+  preview: ImageData;
 }
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
@@ -405,17 +406,18 @@ export default function CvBenchPage() {
 
   const current = images[index] ?? null;
 
-  const previewSource = useMemo(() => (current ? downscaleImageData(current.imageData, 960).image : null), [current]);
-  const debouncedPipeline = useDebouncedValue(pipeline, 100);
-
-  const output = useMemo(() => {
-    if (!previewSource) return null;
-    try {
-      return runPipeline(previewSource, debouncedPipeline);
-    } catch {
-      return null;
-    }
-  }, [previewSource, debouncedPipeline]);
+  const { result: output, loading: previewLoading } = useAsyncPreview(
+    () => {
+      if (!current?.preview) return null;
+      try {
+        return runPipeline(current.preview, pipeline);
+      } catch {
+        return null;
+      }
+    },
+    [current?.preview, pipeline],
+    { delayMs: 100 },
+  );
 
   useEffect(() => {
     if (!current) {
@@ -434,8 +436,9 @@ export default function CvBenchPage() {
         const loaded: LoadedImage[] = [];
         for (const item of items) {
           if (!classifyImageName(item.name)) continue;
-          const decoded = await decodeImageBytes(item.bytes, item.name);
-          loaded.push({ label: item.name, imageData: decoded.imageData });
+          await yieldToMain();
+          const decoded = await loadVisualImage(item.bytes, item.name, 960);
+          loaded.push({ label: item.name, imageData: decoded.full, preview: decoded.preview });
         }
         if (loaded.length === 0) {
           notifyOperationError("无有效图片", "请选择 png / jpg / webp / bmp");
@@ -742,7 +745,11 @@ export default function CvBenchPage() {
               <CardTitle className="text-base">输入</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={current?.imageData ?? null} loading={busy} />
+              <VisualCanvasPreview
+                imageData={current?.preview ?? null}
+                loading={busy}
+                loadingText="解码中…"
+              />
             </CardContent>
           </Card>
           <Card className="flex min-h-0 flex-col">
@@ -750,7 +757,12 @@ export default function CvBenchPage() {
               <CardTitle className="text-base">输出</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={output} loading={busy} emptyText="配置管线后显示结果" />
+              <VisualCanvasPreview
+                imageData={output}
+                loading={busy || previewLoading}
+                loadingText={busy ? "解码中…" : "计算预览…"}
+                emptyText="配置管线后显示结果"
+              />
             </CardContent>
           </Card>
         </div>

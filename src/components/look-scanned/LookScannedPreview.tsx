@@ -2,12 +2,14 @@ import { useEffect, useRef } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface LookScannedPreviewProps {
   imageData: ImageData | null;
   pageIndex: number;
   pageCount: number;
   loading: boolean;
+  loadingText?: string;
   status: string;
   onPageChange: (index: number) => void;
 }
@@ -17,6 +19,7 @@ export function LookScannedPreview({
   pageIndex,
   pageCount,
   loading,
+  loadingText = "处理中…",
   status,
   onPageChange,
 }: LookScannedPreviewProps) {
@@ -31,6 +34,9 @@ export function LookScannedPreview({
     if (!ctx) return;
     ctx.putImageData(imageData, 0, 0);
   }, [imageData]);
+
+  const showCanvas = !!imageData;
+  const showEmpty = !loading && !imageData;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -68,16 +74,28 @@ export function LookScannedPreview({
       </div>
 
       <div className="border-border/60 bg-muted/15 relative flex min-h-[28rem] flex-1 items-center justify-center overflow-auto rounded-lg border">
-        {loading ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Spinner className="h-4 w-4" />
-            处理中…
-          </div>
-        ) : null}
-        {!loading && !imageData ? (
+        {showEmpty ? (
           <p className="text-muted-foreground px-6 text-center text-sm">预览将在加载文件后显示</p>
         ) : null}
-        <canvas ref={canvasRef} className={imageData && !loading ? "max-h-full max-w-full shadow-sm" : "hidden"} />
+        <canvas
+          ref={canvasRef}
+          className={cn(
+            showCanvas ? "max-h-full max-w-full shadow-sm transition-opacity duration-200" : "hidden",
+            loading && showCanvas ? "opacity-45" : "opacity-100",
+          )}
+        />
+        {loading ? (
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-0 flex items-center justify-center",
+              showCanvas ? "bg-background/35 backdrop-blur-[1px]" : "",
+            )}
+          >
+            <div className="bg-background/80 border-border/60 flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm">
+              <Spinner size="sm" label={loadingText} />
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

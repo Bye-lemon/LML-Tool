@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -35,16 +35,14 @@ import { isTauriRuntime } from "@/lib/tools";
 import {
   basenameFromPath,
   bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
-import { downscaleImageData } from "@/lib/visual/preview-perf";
-import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { useVisualSource } from "@/lib/visual/use-visual-source";
 
 const SPACE_OPTIONS: { id: ColorSpaceId; label: string }[] = [
   { id: "rgb", label: "RGB" },
@@ -86,30 +84,40 @@ function applyEnhance(img: ImageData, params: ColorLabParams): ImageData {
 
 export default function ColorLabPage() {
   const [params, setParams] = useState<ColorLabParams>(defaultColorLabParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
 
-  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
-  const debouncedParams = useDebouncedValue(params, 80);
+  const {
+    source,
+    previewSource,
+    fileLabel,
+    loading: sourceLoading,
+    status,
+    setStatus,
+    clear,
+    loadBytes,
+    loadFiles,
+  } = useVisualSource();
 
-  const enhanced = useMemo(() => {
-    if (!previewSource || debouncedParams.viewMode !== "enhance") return null;
-    const err = validateColorLabParams(debouncedParams);
-    if (err) return null;
-    return applyEnhance(previewSource, debouncedParams);
-  }, [previewSource, debouncedParams]);
+  const { result: channelSplit, loading: channelLoading } = useAsyncPreview(
+    () => {
+      if (!previewSource || params.viewMode !== "space") return null;
+      return splitColorSpace(previewSource, params.colorSpace);
+    },
+    [previewSource, params.viewMode, params.colorSpace],
+    { enabled: params.viewMode === "space" },
+  );
 
-  const channelSplit = useMemo(() => {
-    if (!previewSource || debouncedParams.viewMode !== "space") return null;
-    return splitColorSpace(previewSource, debouncedParams.colorSpace);
-  }, [previewSource, debouncedParams.viewMode, debouncedParams.colorSpace]);
-
-  const enhanceCompare = useMemo(() => {
-    if (!previewSource || !enhanced || debouncedParams.viewMode !== "enhance") return null;
-    return composeBeforeAfter(previewSource, enhanced, 6);
-  }, [previewSource, enhanced, debouncedParams.viewMode]);
+  const { result: enhanceCompare, loading: enhanceLoading } = useAsyncPreview(
+    () => {
+      if (!previewSource || params.viewMode !== "enhance") return null;
+      const err = validateColorLabParams(params);
+      if (err) return null;
+      const enhanced = applyEnhance(previewSource, params);
+      return composeBeforeAfter(previewSource, enhanced, 6);
+    },
+    [previewSource, params],
+    { enabled: params.viewMode === "enhance" },
+  );
 
   useEffect(() => {
     const err = validateColorLabParams(params);
@@ -122,33 +130,9 @@ export default function ColorLabPage() {
       const enhanceLabel = ENHANCE_OPTIONS.find((e) => e.id === params.enhance)?.label ?? params.enhance;
       setStatus(`增强对比 · 左原图 / 右${enhanceLabel}`);
     }
-  }, [params, source]);
+  }, [params, source, setStatus]);
 
   const patch = (partial: Partial<ColorLabParams>) => setParams((p) => ({ ...p, ...partial }));
-
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
 
   const pickNative = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -263,6 +247,9 @@ export default function ColorLabPage() {
   }, []);
 
   const canExport = !!source && (params.viewMode === "space" || !validateColorLabParams(params));
+  const previewLoading = params.viewMode === "space" ? channelLoading : enhanceLoading;
+  const canvasLoading = sourceLoading || previewLoading;
+  const loadingText = sourceLoading ? "解码中…" : "计算预览…";
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -272,7 +259,7 @@ export default function ColorLabPage() {
         lead="拆分 RGB / HSV / Lab / YCrCb 通道（子窗口标注分量），或做 CLAHE、Gamma、直方图均衡化/拉伸与亮度对比度增强。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
@@ -477,6 +464,8 @@ export default function ColorLabPage() {
                       imageData={ch}
                       className="max-h-[min(40vh,22rem)] min-h-[10rem]"
                       emptyText={channelSplit.names[i]}
+                      loading={canvasLoading}
+                      loadingText={loadingText}
                     />
                   </CardContent>
                 </Card>
@@ -484,7 +473,12 @@ export default function ColorLabPage() {
             ) : (
               <Card className="sm:col-span-2">
                 <CardContent className="pt-6">
-                  <VisualCanvasPreview imageData={null} emptyText="通道子窗口将在加载图片后显示" />
+                  <VisualCanvasPreview
+                    imageData={null}
+                    emptyText="通道子窗口将在加载图片后显示"
+                    loading={canvasLoading}
+                    loadingText={loadingText}
+                  />
                 </CardContent>
               </Card>
             )}
@@ -495,7 +489,12 @@ export default function ColorLabPage() {
               <CardTitle className="text-base">增强对比预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={enhanceCompare} emptyText="左右对比预览将在加载图片后显示" />
+              <VisualCanvasPreview
+                imageData={enhanceCompare}
+                emptyText="左右对比预览将在加载图片后显示"
+                loading={canvasLoading}
+                loadingText={loadingText}
+              />
             </CardContent>
           </Card>
         )}

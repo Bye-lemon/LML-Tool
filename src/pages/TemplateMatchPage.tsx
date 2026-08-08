@@ -32,13 +32,15 @@ import {
   basenameFromPath,
   bytesToBase64,
   classifyImageName,
-  decodeImageBytes,
   downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { useAsyncPreview } from "@/lib/visual/use-async-preview";
+import { loadVisualImage, type LoadedVisualImage } from "@/lib/visual/visual-worker-client";
+import { yieldToMain } from "@/lib/visual/yield-main";
 
 type PreviewMode = "overlay" | "heatmap";
 
@@ -54,60 +56,71 @@ function formatScore(method: TemplateMatchMethod, score: number): string {
   return `${score.toFixed(4)}（${label}）`;
 }
 
+function matchScale(result: MatchTemplateResult | MultiscaleMatchResult): number {
+  return "scale" in result ? (result as MultiscaleMatchResult).scale : 1;
+}
+
+interface MatchPreview {
+  preview: ImageData | null;
+  matchResult: MatchTemplateResult | MultiscaleMatchResult | null;
+  heatmap: ImageData | null;
+}
+
 export default function TemplateMatchPage() {
   const [method, setMethod] = useState<TemplateMatchMethod>("ccoeff_normed");
   const [multiscale, setMultiscale] = useState(false);
   const [previewMode, setPreviewMode] = useState<PreviewMode>("overlay");
-  const [haystack, setHaystack] = useState<ImageData | null>(null);
-  const [needle, setNeedle] = useState<ImageData | null>(null);
-  const [hayLabel, setHayLabel] = useState<string | null>(null);
-  const [needleLabel, setNeedleLabel] = useState<string | null>(null);
+  const [haystack, setHaystack] = useState<LoadedVisualImage | null>(null);
+  const [needle, setNeedle] = useState<LoadedVisualImage | null>(null);
+  const [loadingHay, setLoadingHay] = useState(false);
+  const [loadingNeedle, setLoadingNeedle] = useState(false);
   const [hayDropActive, setHayDropActive] = useState(false);
   const [needleDropActive, setNeedleDropActive] = useState(false);
   const [status, setStatus] = useState("加载主图与模板开始");
 
   const scales = useMemo(() => defaultTemplateMatchScales(), []);
 
-  const matchResult = useMemo((): MatchTemplateResult | MultiscaleMatchResult | null => {
-    if (!haystack || !needle) return null;
-    if (needle.width > haystack.width || needle.height > haystack.height) return null;
-    if (multiscale) return matchTemplateMultiscale(haystack, needle, method, scales);
-    return matchTemplate(haystack, needle, method);
-  }, [haystack, needle, method, multiscale, scales]);
+  const { result: matchData, loading: previewLoading } = useAsyncPreview<MatchPreview>(
+    () => {
+      if (!haystack?.preview || !needle?.preview) return null;
+      if (needle.preview.width > haystack.preview.width || needle.preview.height > haystack.preview.height) {
+        return { preview: null, matchResult: null, heatmap: null };
+      }
+      const matchResult = multiscale
+        ? matchTemplateMultiscale(haystack.preview, needle.preview, method, scales)
+        : matchTemplate(haystack.preview, needle.preview, method);
+      const heatmap =
+        matchResult.width >= 1 ? scoreMapToHeatmap(matchResult.scoreMap, matchResult.width, matchResult.height, method) : null;
+      const scale = matchScale(matchResult);
+      const nw = Math.round(needle.preview.width * scale);
+      const nh = Math.round(needle.preview.height * scale);
+      const overlay = drawMatchRectangle(haystack.preview, matchResult.bestX, matchResult.bestY, nw, nh);
+      const preview = previewMode === "heatmap" ? heatmap : overlay;
+      return { preview, matchResult, heatmap };
+    },
+    [haystack, needle, method, multiscale, scales, previewMode],
+  );
+
+  const preview = matchData?.preview ?? null;
+  const matchResult = matchData?.matchResult ?? null;
+  const heatmap = matchData?.heatmap ?? null;
 
   const matchedNeedleSize = useMemo(() => {
     if (!needle || !matchResult) return null;
-    const scale = "scale" in matchResult ? matchResult.scale : 1;
+    const scale = matchScale(matchResult);
     return {
-      width: scale === 1 ? needle.width : Math.round(needle.width * scale),
-      height: scale === 1 ? needle.height : Math.round(needle.height * scale),
+      width: Math.round(needle.preview.width * scale),
+      height: Math.round(needle.preview.height * scale),
       scale,
     };
   }, [needle, matchResult]);
-
-  const heatmap = useMemo(() => {
-    if (!matchResult || matchResult.width < 1) return null;
-    return scoreMapToHeatmap(matchResult.scoreMap, matchResult.width, matchResult.height, method);
-  }, [matchResult, method]);
-
-  const preview = useMemo(() => {
-    if (!haystack || !matchResult || !matchedNeedleSize) return null;
-    if (previewMode === "heatmap") return heatmap;
-    return drawMatchRectangle(
-      haystack,
-      matchResult.bestX,
-      matchResult.bestY,
-      matchedNeedleSize.width,
-      matchedNeedleSize.height,
-    );
-  }, [haystack, matchResult, matchedNeedleSize, previewMode, heatmap]);
 
   useEffect(() => {
     if (!haystack || !needle) {
       setStatus("加载主图与模板开始");
       return;
     }
-    if (needle.width > haystack.width || needle.height > haystack.height) {
+    if (needle.preview.width > haystack.preview.width || needle.preview.height > haystack.preview.height) {
       setStatus("模板尺寸不能大于主图");
       return;
     }
@@ -115,23 +128,26 @@ export default function TemplateMatchPage() {
       setStatus("无法匹配");
       return;
     }
-    const scaleText =
-      matchedNeedleSize && matchedNeedleSize.scale !== 1 ? ` · 尺度 ${matchedNeedleSize.scale.toFixed(1)}` : "";
+    const scaleText = matchedNeedleSize && matchedNeedleSize.scale !== 1 ? ` · 尺度 ${matchedNeedleSize.scale.toFixed(1)}` : "";
     setStatus(
       `最佳位置 (${matchResult.bestX}, ${matchResult.bestY}) · 分数 ${formatScore(method, matchResult.bestScore)}${scaleText}`,
     );
   }, [haystack, needle, matchResult, matchedNeedleSize, method]);
 
-  const loadHayBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setHaystack(decoded.imageData);
-    setHayLabel(name);
-  }, []);
-
-  const loadNeedleBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setNeedle(decoded.imageData);
-    setNeedleLabel(name);
+  const loadImage = useCallback(async (target: "hay" | "needle", bytes: Uint8Array, name: string) => {
+    const setLoading = target === "hay" ? setLoadingHay : setLoadingNeedle;
+    const setImage = target === "hay" ? setHaystack : setNeedle;
+    setLoading(true);
+    await yieldToMain();
+    try {
+      const loaded = await loadVisualImage(bytes, name, 960);
+      await yieldToMain();
+      setImage(loaded);
+    } catch (e) {
+      notifyOperationError("加载失败", e);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const loadFiles = useCallback(
@@ -143,14 +159,12 @@ export default function TemplateMatchPage() {
         return;
       }
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (target === "hay") await loadHayBytes(bytes, file.name);
-        else await loadNeedleBytes(bytes, file.name);
+        await loadImage(target, new Uint8Array(await file.arrayBuffer()), file.name);
       } catch (e) {
         notifyOperationError("加载失败", e);
       }
     },
-    [loadHayBytes, loadNeedleBytes],
+    [loadImage],
   );
 
   const pickNative = useCallback(
@@ -165,27 +179,29 @@ export default function TemplateMatchPage() {
         const path = resolvePath(picked);
         const bytes = await readPathBytes(path);
         const name = basenameFromPath(path);
-        if (target === "hay") await loadHayBytes(bytes, name);
-        else await loadNeedleBytes(bytes, name);
+        await loadImage(target, bytes, name);
       } catch (e) {
         notifyOperationError("打开失败", e);
       }
     },
-    [loadHayBytes, loadNeedleBytes],
+    [loadImage],
   );
 
   const clearAll = useCallback(() => {
     setHaystack(null);
     setNeedle(null);
-    setHayLabel(null);
-    setNeedleLabel(null);
+    setStatus("加载主图与模板开始");
   }, []);
 
   const exportHeatmap = useCallback(async () => {
-    if (!heatmap) return;
+    if (!haystack || !needle) return;
     try {
-      const bytes = await imageDataToPngBytes(heatmap);
-      const name = `${(hayLabel || "match").replace(/\.[^.]+$/, "")}-heatmap.png`;
+      const fullMatch = multiscale
+        ? matchTemplateMultiscale(haystack.full, needle.full, method, scales)
+        : matchTemplate(haystack.full, needle.full, method);
+      const fullHeatmap = scoreMapToHeatmap(fullMatch.scoreMap, fullMatch.width, fullMatch.height, method);
+      const bytes = await imageDataToPngBytes(fullHeatmap);
+      const name = `${(haystack.label || "match").replace(/\.[^.]+$/, "")}-heatmap.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
         if (!savePath) return;
@@ -198,7 +214,7 @@ export default function TemplateMatchPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [heatmap, hayLabel]);
+  }, [haystack, needle, method, multiscale, scales]);
 
   const exportJson = useCallback(async () => {
     if (!matchResult) return;
@@ -228,6 +244,10 @@ export default function TemplateMatchPage() {
       notifyOperationError("保存结果失败", e);
     }
   }, [matchResult, method]);
+
+  const slotLoading = loadingHay || loadingNeedle;
+  const canvasLoading = slotLoading || previewLoading;
+  const loadingText = slotLoading ? "解码中…" : "计算预览…";
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -274,7 +294,7 @@ export default function TemplateMatchPage() {
               <VisualImageDropzone
                 active={hayDropActive}
                 hasImage={!!haystack}
-                label={hayLabel}
+                label={haystack?.label ?? null}
                 hint="拖拽或点击选择主图"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("hay")}
@@ -287,7 +307,7 @@ export default function TemplateMatchPage() {
               <VisualImageDropzone
                 active={needleDropActive}
                 hasImage={!!needle}
-                label={needleLabel}
+                label={needle?.label ?? null}
                 hint="拖拽或点击选择模板"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("needle")}
@@ -347,8 +367,8 @@ export default function TemplateMatchPage() {
                   </span>
                 </div>
                 <div>分数：{formatScore(method, matchResult.bestScore)}</div>
-                {"scale" in matchResult && matchResult.scale !== 1 ? (
-                  <div>匹配尺度：{matchResult.scale.toFixed(1)}</div>
+                {"scale" in matchResult && matchScale(matchResult) !== 1 ? (
+                  <div>匹配尺度：{matchScale(matchResult).toFixed(1)}</div>
                 ) : null}
               </div>
             ) : null}
@@ -365,6 +385,8 @@ export default function TemplateMatchPage() {
             <VisualCanvasPreview
               imageData={preview}
               emptyText={haystack && needle ? "正在计算匹配…" : "加载主图与模板后显示预览"}
+              loading={canvasLoading}
+              loadingText={loadingText}
             />
           </CardContent>
         </Card>
