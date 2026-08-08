@@ -242,7 +242,7 @@ export default function FilterLabPage() {
       <ToolPageHead
         kicker="Visual"
         title="滤波实验室"
-        lead="方框 / 高斯 / 中值 / 双边 / 反锐化对比预览。支持参数 JSON 与滤波结果 PNG 导出。"
+        lead="方框、高斯、中值、双边与反锐化对比预览；支持 JSON 与 PNG 导出。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>

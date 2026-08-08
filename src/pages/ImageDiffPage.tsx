@@ -233,7 +233,7 @@ export default function ImageDiffPage() {
       <ToolPageHead
         kicker="Visual"
         title="图像差分"
-        lead="对比两张图像的绝对差分、阈值掩码与 SSIM 结构相似度图。尺寸不一致时自动将图 B 缩放至图 A。"
+        lead="对比绝对差分、阈值掩码与 SSIM；尺寸不一致时自动缩放图 B。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!imageA && !imageB} onClick={clearAll}>

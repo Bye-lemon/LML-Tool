@@ -382,7 +382,7 @@ export default function LookScannedPage() {
       <ToolPageHead
         kicker="Visual"
         title="扫描件效果"
-        lead="把 PDF 或图片做成扫描件外观：倾斜、纸色、噪点、模糊、边缘阴影与 JPEG 压缩。参数均可实时调节。灵感来自 make-look-scanned。"
+        lead="把 PDF 或图片做成扫描件外观：倾斜、纸色、噪点、模糊与边缘阴影，参数实时可调。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!doc || busy} onClick={clearDocument}>

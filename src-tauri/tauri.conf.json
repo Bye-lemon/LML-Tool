@@ -1,6 +1,6 @@
 {
   "productName": "lml-tool",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
   "build": {

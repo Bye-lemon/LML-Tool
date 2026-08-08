@@ -104,7 +104,7 @@ export default function WebcamCapturePage() {
       <ToolPageHead
         kicker="Visual"
         title="摄像头实况"
-        lead="通过 getUserMedia 预览摄像头画面，冻结一帧为 ImageData 并下载 PNG。权限失败时会显示明确提示。"
+        lead="预览摄像头画面，冻结一帧并下载 PNG；权限失败时给出明确提示。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {live ? (

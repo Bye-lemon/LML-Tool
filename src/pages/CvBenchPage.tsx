@@ -859,7 +859,7 @@ export default function CvBenchPage() {
       <ToolPageHead
         kicker="Visual"
         title="图像调试台"
-        lead="多图浏览 + 白名单算子管线（HSV / 形态学 / 距离变换等）。用 JSON 保存管线，替代原 .ocs 脚本执行。"
+        lead="多图浏览与白名单算子管线；用 JSON 保存管线，替代原 .ocs 脚本。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button

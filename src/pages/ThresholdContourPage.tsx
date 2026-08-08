@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { morphClose, morphOpen } from "@/lib/cv-bench";
 import { resolvePath } from "@/lib/base64";
@@ -303,7 +304,7 @@ export default function ThresholdContourPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-wrap justify-end gap-2">
+      <VisualHubToolbar>
         <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
@@ -327,7 +328,7 @@ export default function ThresholdContourPage() {
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出掩码
         </Button>
-      </div>
+      </VisualHubToolbar>
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
         <Card className="h-fit">

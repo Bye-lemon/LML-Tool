@@ -114,6 +114,20 @@ function ImageMetaPanel({
 const MAG_RADIUS = 6;
 const MAG_SCALE = 8;
 
+const ANALYTICS_TAB_TRIGGER =
+  "data-[state=active]:bg-foreground data-[state=active]:text-background rounded-md px-3 py-1.5 data-[state=active]:shadow-none";
+
+const ANALYTICS_TABS = [
+  { value: "histogram", label: "直方图" },
+  { value: "stats", label: "统计摘要" },
+  { value: "profile", label: "线剖面" },
+  { value: "project", label: "投影/ROI" },
+  { value: "color", label: "色彩" },
+  { value: "spectrum", label: "频域" },
+  { value: "quality", label: "质量" },
+  { value: "meta", label: "元数据" },
+] as const;
+
 function rectFromCorners(from: ImagePoint, to: ImagePoint): RoiRect {
   const x = Math.min(from.x, to.x);
   const y = Math.min(from.y, to.y);
@@ -631,7 +645,8 @@ export default function AnalyticsLabPage() {
       <ToolPageHead
         kicker="Visual"
         title="分析学实验室"
-        lead="统计摘要、直方图、灰度线剖面、轴投影与 ROI、色彩分布、频域幅度谱、质量指标与 EXIF 元数据一体分析。悬停读 RGB/HSV；投影页可拖拽 ROI 矩形。"
+        lead="直方图、统计、剖面、ROI 投影、色彩、频域与质量指标；悬停读像素，投影页可拖 ROI。"
+        className="mb-4"
         actions={
           <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -640,7 +655,7 @@ export default function AnalyticsLabPage() {
         }
       />
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(16rem,20rem)_1fr]">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(16rem,20rem)_1fr]">
         <div className="flex h-fit flex-col gap-4">
           <Card>
             <CardHeader className="pb-3">
@@ -712,15 +727,12 @@ export default function AnalyticsLabPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={handleTabChange} className="flex min-h-0 flex-col">
-          <TabsList className="flex h-auto w-full flex-wrap gap-1 p-1">
-            <TabsTrigger value="histogram">直方图</TabsTrigger>
-            <TabsTrigger value="stats">统计摘要</TabsTrigger>
-            <TabsTrigger value="profile">线剖面</TabsTrigger>
-            <TabsTrigger value="project">投影/ROI</TabsTrigger>
-            <TabsTrigger value="color">色彩</TabsTrigger>
-            <TabsTrigger value="spectrum">频域</TabsTrigger>
-            <TabsTrigger value="quality">质量</TabsTrigger>
-            <TabsTrigger value="meta">元数据</TabsTrigger>
+          <TabsList className="text-muted-foreground flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b bg-transparent p-0 pb-3">
+            {ANALYTICS_TABS.map((tab) => (
+              <TabsTrigger key={tab.value} value={tab.value} className={ANALYTICS_TAB_TRIGGER}>
+                {tab.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
 
           <TabsContent value="histogram" className="mt-4 min-h-0 flex-1">

@@ -11,7 +11,7 @@ export default function SegmentLabLayout() {
   return (
     <VisualHubLayout
       title="分割与边缘"
-      description="阈值/轮廓、Canny 边缘与 Hough 直线圆检测"
+      description="阈值轮廓、Canny 边缘与 Hough 直线/圆检测。"
       tabs={TABS}
       navLabel="分割与边缘子工具"
     />

@@ -235,7 +235,7 @@ export default function TemplateMatchPage() {
       <ToolPageHead
         kicker="Visual"
         title="模板匹配"
-        lead="在主图中搜索模板位置，支持 OpenCV 风格归一化 SQDIFF / CCORR / CCOEFF，可选多尺度匹配与热力图预览。"
+        lead="在主图中搜索模板；支持 SQDIFF / CCORR / CCOEFF，可选多尺度与热力图。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!haystack && !needle} onClick={clearAll}>
