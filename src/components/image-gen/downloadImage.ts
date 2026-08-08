@@ -32,12 +32,15 @@ function ensureExtension(filename: string, ext: string): string {
 /** 在 Tauri 内弹出保存对话框并注册写入白名单 */
 export async function pickSavePath(defaultName: string, extensions: string[] = ["png"]): Promise<string | null> {
   let savePath: string | null = null;
-  const filterLabel =
-    extensions.includes("png") && extensions.includes("webp")
-      ? "PNG / WebP 图片"
-      : extensions.includes("jpg")
-        ? "图片"
-        : "PNG 图片";
+  const filterLabel = extensions.includes("py")
+    ? "Python 脚本"
+    : extensions.includes("json")
+      ? "JSON"
+      : extensions.includes("png") && extensions.includes("webp")
+        ? "PNG / WebP 图片"
+        : extensions.includes("jpg")
+          ? "图片"
+          : "PNG 图片";
   try {
     savePath = await saveDialog({
       defaultPath: defaultName,
