@@ -6,7 +6,7 @@ import { recordRecentAction } from "@/lib/toolbox-storage";
 import { toast } from "@/lib/toast";
 import type { GeneralSettingsPayload } from "@/types/settings";
 
-type Ec2InstanceRow = { id: string; alias: string; type: string; state: string; ip: string };
+type Ec2InstanceRow = { key: string; id: string; alias: string; type: string; state: string; ip: string };
 
 function patchEc2InstanceState(qc: QueryClient, tenantId: string, instanceId: string, state: string) {
   qc.setQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId), (old) =>
@@ -106,6 +106,121 @@ export function useApplyEnvProfileMutation() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.env.config });
       void qc.invalidateQueries({ queryKey: queryKeys.env.states });
+      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
+    },
+  });
+}
+
+export function useInstallNodeToolMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tool, confirmToken }: { tool: api.NodeInstallTool; confirmToken: string }) =>
+      api.installNodeTool(tool, confirmToken),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
+    },
+  });
+}
+
+export function useNvmUseMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ version, confirmToken }: { version: string; confirmToken: string }) =>
+      api.nvmUseCmd(version, confirmToken),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
+    },
+  });
+}
+
+export function useAppendUserPathMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tool, confirmToken }: { tool: string; confirmToken: string }) =>
+      api.appendUserPath(tool, confirmToken),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.toolchain.dev });
+      void qc.invalidateQueries({ queryKey: ["toolchain"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
+    },
+  });
+}
+
+export function useCleanUserPathMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mode, confirmToken }: { mode: "duplicates" | "missing" | "all"; confirmToken: string }) =>
+      api.cleanUserPath(mode, confirmToken),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.toolchain.dev });
+      void qc.invalidateQueries({ queryKey: ["toolchain"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
+    },
+  });
+}
+
+export function useApplyPreferredPythonMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, confirmToken }: { path: string; confirmToken: string }) =>
+      api.applyPreferredPython(path, confirmToken),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.toolchain.dev });
+    },
+  });
+}
+
+export function useInstallPythonToolMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tool, confirmToken }: { tool: api.PythonInstallTool; confirmToken: string }) =>
+      api.installPythonTool(tool, confirmToken),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
+    },
+  });
+}
+
+export function useApplyMirrorPresetMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ecosystem,
+      presetId,
+      scope,
+    }: {
+      ecosystem: string;
+      presetId: string;
+      scope: api.MirrorApplyScope;
+    }) => api.applyMirrorPreset(ecosystem, presetId, scope),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
+      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.configStatus });
+      void qc.invalidateQueries({ queryKey: queryKeys.env.config });
+      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
+    },
+  });
+}
+
+export function useRestoreMirrorBackupMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (backupId: string) => api.restoreMirrorBackup(backupId),
+    onSuccess: (_msg, backupId) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
+      void qc.invalidateQueries({ queryKey: ["mirrors", "backups"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
+      void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
+      void recordRecentAction({ id: `mirrors:restore:${backupId}`, label: "恢复镜像备份" });
     },
   });
 }
@@ -264,5 +379,28 @@ export function useImportConfigBackupMutation() {
       void qc.invalidateQueries({ queryKey: queryKeys.nav.links });
       void qc.invalidateQueries({ queryKey: queryKeys.nav.webstack });
     },
+  });
+}
+
+export function useKillPortProcessMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pid, force }: { pid: number; force: boolean }) => api.killPortProcess(pid, force),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.ports.listeners });
+      void qc.invalidateQueries({ queryKey: ["ports", "lookup"] });
+    },
+  });
+}
+
+export function useGenerateGptImagesMutation() {
+  return useMutation({
+    mutationFn: (req: api.ImageGenRequestDto) => api.generateGptImages(req),
+  });
+}
+
+export function useEditGptImagesMutation() {
+  return useMutation({
+    mutationFn: (req: api.ImageEditRequestDto) => api.editGptImages(req),
   });
 }

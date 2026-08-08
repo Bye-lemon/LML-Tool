@@ -48,19 +48,22 @@ export function CommandPalette({ open, onOpenChange, enabledToolIds }: CommandPa
     return [...map.entries()];
   }, [items]);
 
-  const runAction = useCallback(async (actionId: string) => {
-    if (actionId.startsWith("network:apply:")) {
-      const profileId = actionId.slice("network:apply:".length);
-      try {
-        const iface = networkConfig?.default_interface ?? "";
-        const msg = await applyNetworkProfile(profileId, iface);
-        recordRecentAction({ id: actionId, label: `应用网络 ${profileId}` });
-        toast.success(msg || "网络 profile 已应用");
-      } catch (e) {
-        toast.error(String(e));
+  const runAction = useCallback(
+    async (actionId: string) => {
+      if (actionId.startsWith("network:apply:")) {
+        const profileId = actionId.slice("network:apply:".length);
+        try {
+          const iface = networkConfig?.default_interface ?? "";
+          const msg = await applyNetworkProfile(profileId, iface);
+          recordRecentAction({ id: actionId, label: `应用网络 ${profileId}` });
+          toast.success(msg || "网络 profile 已应用");
+        } catch (e) {
+          toast.error(String(e));
+        }
       }
-    }
-  }, [networkConfig?.default_interface]);
+    },
+    [networkConfig?.default_interface],
+  );
 
   const run = useCallback(
     (item: CommandItemDef) => {
@@ -84,11 +87,7 @@ export function CommandPalette({ open, onOpenChange, enabledToolIds }: CommandPa
             {index > 0 && <CommandSeparator />}
             <CommandGroup heading={group}>
               {groupItems.map((item) => (
-                <CommandItem
-                  key={item.id}
-                  value={`${item.label} ${item.keywords}`}
-                  onSelect={() => run(item)}
-                >
+                <CommandItem key={item.id} value={`${item.label} ${item.keywords}`} onSelect={() => run(item)}>
                   <span>{item.label}</span>
                 </CommandItem>
               ))}

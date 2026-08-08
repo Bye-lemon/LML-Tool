@@ -12,9 +12,11 @@ use crate::ec2::{
 };
 use crate::ec2_model::TenantDto;
 use crate::env;
+use crate::mirrors;
 use crate::network;
 use crate::paths::{ec2_config_path, env_config_path, network_config_path, proxy_config_path};
 use crate::proxy;
+use crate::toolchain::{self, install_node_tool, install_python_tool, nvm_list_status, nvm_use};
 use crate::GeneralSettings;
 use httparse::{Request, Status};
 use serde::{Deserialize, Serialize};
@@ -119,6 +121,7 @@ async fn handle_tools_call(
                 .iter()
                 .map(|r: &InstanceRow| {
                     json!({
+                        "key": r.key,
                         "id": r.id,
                         "alias": r.alias,
                         "type": r.instance_type,
@@ -191,7 +194,10 @@ async fn handle_tools_call(
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            let bypass_local = obj.get("bypass_local").and_then(|v| v.as_bool()).unwrap_or(false);
+            let bypass_local = obj
+                .get("bypass_local")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let path = proxy_config_path();
             proxy::apply_proxy(&path, &server_profile_id, bypass_profile_ids, bypass_local)
                 .map_err(|e| e.to_string())
@@ -220,6 +226,93 @@ async fn handle_tools_call(
             let profile_id = get("profile_id").ok_or("缺少 profile_id")?;
             env::apply_env_profile(&env_config_path(), &manager, &profile_id)
                 .map_err(|e| e.to_string())
+        }
+        "toolchain_node_detect" => {
+            let project_dir = get("project_dir");
+            let dto =
+                toolchain::detect_node_ecosystem(project_dir.as_deref().map(std::path::Path::new));
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "toolchain_python_detect" => {
+            let project_dir = get("project_dir");
+            let dto = toolchain::detect_python_ecosystem(
+                project_dir.as_deref().map(std::path::Path::new),
+            );
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "toolchain_bun_detect" => {
+            let project_dir = get("project_dir");
+            let dto =
+                toolchain::detect_bun_ecosystem(project_dir.as_deref().map(std::path::Path::new));
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "toolchain_git_detect" => {
+            let dto = toolchain::detect_git_ecosystem();
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "toolchain_install" => {
+            let ecosystem = get("ecosystem").ok_or("缺少 ecosystem")?;
+            let tool = get("tool").ok_or("缺少 tool")?;
+            let confirm = obj
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if !confirm {
+                return Err("安装类操作需要 confirm: true".to_string());
+            }
+            let dto = match ecosystem.as_str() {
+                "node" => install_node_tool(&tool, None, true),
+                "python" => install_python_tool(&tool, None, true),
+                _ => return Err(format!("未知 ecosystem: {ecosystem}")),
+            }?;
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "toolchain_nvm_list" => {
+            let dto = nvm_list_status();
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "toolchain_nvm_use" => {
+            let version = get("version").ok_or("缺少 version")?;
+            let confirm = obj
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if !confirm {
+                return Err("nvm use 需要 confirm: true".to_string());
+            }
+            let dto = nvm_use(&version, None, true)?;
+            Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "mirrors_scan" => {
+            let project_dir = get("project_dir");
+            let dir = project_dir.map(std::path::PathBuf::from);
+            let rows = mirrors::scan_all_mirrors(dir)?;
+            Ok(serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_string()))
+        }
+        "mirrors_config_status" => {
+            let status = mirrors::check_mirrors_config()?;
+            Ok(serde_json::to_string_pretty(&status).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "mirrors_list_backups" => {
+            let ecosystem = get("ecosystem");
+            let rows = mirrors::list_mirror_backups(ecosystem.as_deref())?;
+            Ok(serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_string()))
+        }
+        "mirrors_apply_preset" => {
+            let ecosystem = get("ecosystem").ok_or("缺少 ecosystem")?;
+            let preset_id = get("preset_id").ok_or("缺少 preset_id")?;
+            let scope = get("scope").unwrap_or_else(|| "both".to_string());
+            let scope = match scope.to_lowercase().as_str() {
+                "env" => mirrors::ApplyScope::Env,
+                "file" => mirrors::ApplyScope::File,
+                _ => mirrors::ApplyScope::Both,
+            };
+            let report = mirrors::apply_mirror_preset(&ecosystem, &preset_id, scope)?;
+            Ok(serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string()))
+        }
+        "mirrors_restore_backup" => {
+            let backup_id = get("backup_id").ok_or("缺少 backup_id")?;
+            mirrors::restore_mirror_backup(&backup_id)
         }
         _ => Err(format!("未知工具: {}", name)),
     };

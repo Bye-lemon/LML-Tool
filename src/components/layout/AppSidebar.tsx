@@ -1,5 +1,6 @@
-import type { RefObject } from "react";
-import { NavLink, useMatch } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { NavLink, useLocation, useMatch } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import {
   Home,
   Server,
@@ -13,20 +14,46 @@ import {
   Database,
   ChevronsLeft,
   ChevronsRight,
+  Wrench,
+  Layers,
+  Cloud,
+  Monitor,
+  Code2,
+  ChevronDown,
+  Braces,
+  FlaskConical,
+  GitBranch,
+  Folder,
+  Wifi,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { TOOLS, type ToolDef } from "@/lib/tools";
-import { pathFromToolId, ROUTES } from "@/lib/routes";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { getVisibleNavGroups, isNavPathActive, type NavGroupDef, type NavItemDef } from "@/lib/nav-groups";
+import { ROUTES } from "@/lib/routes";
+import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tools";
 
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  home: Home,
+const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   ec2: Server,
-  net: Globe,
+  "net-proxy": Globe,
+  "net-interface": Wifi,
   env: Terminal,
+  "toolchains-node": Braces,
+  "toolchains-python": FlaskConical,
+  "toolchains-bun": Braces,
+  "toolchains-git": GitBranch,
+  mirrors: Layers,
   nav: Link2,
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
+};
+
+const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  cloud: Cloud,
+  system: Monitor,
+  dev: Code2,
+  tools: Wrench,
 };
 
 interface AppSidebarProps {
@@ -41,8 +68,8 @@ interface AppSidebarProps {
   pageAgentBtnRef?: RefObject<HTMLButtonElement | null>;
 }
 
-function navBtnClass(expanded: boolean, active: boolean) {
-  return cn("w-full justify-start gap-3", !expanded && "justify-center px-0", active && "bg-secondary");
+function navBtnClass(expanded: boolean, _active: boolean) {
+  return cn("w-full justify-start gap-3", !expanded && "justify-center px-0");
 }
 
 function SidebarNavItem({
@@ -51,23 +78,40 @@ function SidebarNavItem({
   expanded,
   active,
   icon: Icon,
+  indent = false,
 }: {
   to: string;
   label: string;
   expanded: boolean;
   active: boolean;
   icon: React.ComponentType<{ className?: string }>;
+  indent?: boolean;
 }) {
+  const reduceMotion = useReducedMotion();
+
   return (
-    <Button asChild variant={active ? "secondary" : "ghost"} className={navBtnClass(expanded, active)}>
+    <Button
+      asChild
+      variant={active && reduceMotion ? "secondary" : "ghost"}
+      size={indent ? "sm" : "default"}
+      className={cn(navBtnClass(expanded, active), indent && expanded && "h-8 pl-9", "relative overflow-hidden")}
+    >
       <NavLink
         to={to}
         title={label}
         aria-label={label}
+        aria-current={active ? "page" : undefined}
         className={cn("inline-flex items-center gap-3", !expanded && "justify-center")}
       >
-        <Icon className="h-5 w-5 shrink-0" />
-        {expanded && <span className="truncate">{label}</span>}
+        {active && !reduceMotion && (
+          <motion.span
+            layoutId="sidebar-nav-active"
+            className="bg-secondary absolute inset-0 rounded-md"
+            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+          />
+        )}
+        <Icon className={cn("relative shrink-0", indent ? "h-4 w-4" : "h-5 w-5")} />
+        {expanded && <span className="relative truncate">{label}</span>}
       </NavLink>
     </Button>
   );
@@ -89,21 +133,125 @@ function SidebarNavLink({
   return <SidebarNavItem to={to} label={label} expanded={expanded} active={active} icon={icon} />;
 }
 
-function ToolNavItem({
-  to,
-  label,
+function SidebarNavChild({
+  item,
   expanded,
   settingsActive,
-  icon,
 }: {
-  to: string;
-  label: string;
+  item: NavItemDef;
   expanded: boolean;
   settingsActive: boolean;
-  icon: React.ComponentType<{ className?: string }>;
 }) {
-  const match = useMatch({ path: to, end: true });
-  return <SidebarNavItem to={to} label={label} expanded={expanded} active={!!match && !settingsActive} icon={icon} />;
+  const location = useLocation();
+  const Icon = ITEM_ICON_MAP[item.id] ?? Folder;
+  const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
+  return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} indent />;
+}
+
+function CollapsedGroupFlyout({ group, settingsActive }: { group: NavGroupDef; settingsActive: boolean }) {
+  const location = useLocation();
+  const GroupIcon = GROUP_ICON_MAP[group.key] ?? Folder;
+  const hasActiveChild = group.items.some((item) => isNavPathActive(location.pathname, item.path));
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant={hasActiveChild ? "secondary" : "ghost"}
+          className="w-full justify-center px-0"
+          title={group.title}
+          aria-label={group.title}
+        >
+          <GroupIcon className="h-5 w-5 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="right" align="start" className="w-52 p-1.5">
+        <p className="text-muted-foreground px-2 py-1.5 text-xs font-semibold tracking-wide uppercase">{group.title}</p>
+        <div className="flex flex-col gap-0.5">
+          {group.items.map((item) => {
+            const Icon = ITEM_ICON_MAP[item.id] ?? Folder;
+            const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
+            return (
+              <Button
+                key={item.id}
+                asChild
+                variant={active ? "secondary" : "ghost"}
+                size="sm"
+                className="w-full justify-start gap-2"
+              >
+                <NavLink to={item.path} aria-current={active ? "page" : undefined}>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </NavLink>
+              </Button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SidebarNavGroup({
+  group,
+  expanded,
+  settingsActive,
+  groupsExpanded,
+  onGroupExpandedChange,
+}: {
+  group: NavGroupDef;
+  expanded: boolean;
+  settingsActive: boolean;
+  groupsExpanded: Record<string, boolean>;
+  onGroupExpandedChange: (key: string, open: boolean) => void;
+}) {
+  const location = useLocation();
+  const GroupIcon = GROUP_ICON_MAP[group.key] ?? Folder;
+  const hasActiveChild = group.items.some((item) => isNavPathActive(location.pathname, item.path));
+  const isOpen = groupsExpanded[group.key] ?? true;
+
+  if (!expanded) {
+    if (group.items.length === 1) {
+      const item = group.items[0];
+      const Icon = ITEM_ICON_MAP[item.id] ?? GroupIcon;
+      const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
+      return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} />;
+    }
+    return <CollapsedGroupFlyout group={group} settingsActive={settingsActive} />;
+  }
+
+  if (group.items.length === 1) {
+    const item = group.items[0];
+    const Icon = ITEM_ICON_MAP[item.id] ?? GroupIcon;
+    const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
+    return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} />;
+  }
+
+  return (
+    <Collapsible open={isOpen || hasActiveChild} onOpenChange={(open) => onGroupExpandedChange(group.key, open)}>
+      <CollapsibleTrigger asChild>
+        <Button
+          variant="ghost"
+          className={cn(
+            "text-muted-foreground hover:text-foreground h-9 w-full justify-start gap-2 px-3 font-medium",
+            hasActiveChild && "text-foreground",
+          )}
+          aria-expanded={isOpen || hasActiveChild}
+        >
+          <ChevronDown
+            className={cn("h-4 w-4 shrink-0 transition-transform", !(isOpen || hasActiveChild) && "-rotate-90")}
+          />
+          <GroupIcon className="h-4 w-4 shrink-0" />
+          <span className="truncate">{group.title}</span>
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-0.5 pt-0.5">
+        {group.items.map((item) => (
+          <SidebarNavChild key={item.id} item={item} expanded={expanded} settingsActive={settingsActive} />
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 export function AppSidebar({
@@ -118,13 +266,22 @@ export function AppSidebar({
   pageAgentBtnRef,
 }: AppSidebarProps) {
   const settingsMatch = useMatch({ path: "/settings/:section", end: false });
-  const navTools = TOOLS.filter((t) => t.id !== "home" && enabledToolIds.has(t.id));
   const homeMatch = useMatch({ path: ROUTES.home, end: true });
+  const navGroups = useMemo(() => getVisibleNavGroups(enabledToolIds), [enabledToolIds]);
+  const [groupsExpanded, setGroupsExpanded] = useState(loadSidebarGroupsExpanded);
+
+  useEffect(() => {
+    saveSidebarGroupsExpanded(groupsExpanded);
+  }, [groupsExpanded]);
+
+  const onGroupExpandedChange = useCallback((key: string, open: boolean) => {
+    setGroupsExpanded((prev) => ({ ...prev, [key]: open }));
+  }, []);
 
   return (
     <aside
       className={cn(
-        "bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-200",
+        "bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
         expanded ? "w-[220px]" : "w-[76px]",
       )}
       style={{ width: expanded ? "var(--shell-sidebar-expanded-w)" : "var(--shell-sidebar-w)" }}
@@ -133,22 +290,18 @@ export function AppSidebar({
       <div className="p-3">
         <h2 className={cn("text-muted-foreground text-sm font-semibold", !expanded && "sr-only")}>工具</h2>
       </div>
-      <nav className="flex flex-1 flex-col gap-1 px-2">
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-2">
         <SidebarNavLink to={ROUTES.home} label="Home" expanded={expanded} icon={Home} active={!!homeMatch} />
-        {navTools.map((t: ToolDef) => {
-          const Icon = ICON_MAP[t.id] ?? Home;
-          const to = pathFromToolId(t.id);
-          return (
-            <ToolNavItem
-              key={t.id}
-              to={to}
-              label={t.label}
-              expanded={expanded}
-              settingsActive={settingsActive}
-              icon={Icon}
-            />
-          );
-        })}
+        {navGroups.map((group) => (
+          <SidebarNavGroup
+            key={group.key}
+            group={group}
+            expanded={expanded}
+            settingsActive={settingsActive}
+            groupsExpanded={groupsExpanded}
+            onGroupExpandedChange={onGroupExpandedChange}
+          />
+        ))}
       </nav>
       <div className="flex flex-col gap-1 border-t p-2">
         {import.meta.env.DEV && onToggleQueryDevtools && (

@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { StaggerListCss } from "@/components/layout/motion";
 import { cn } from "@/lib/utils";
 
 export const VIRTUAL_LIST_THRESHOLD = 50;
@@ -34,11 +35,11 @@ export function VirtualScrollList<T>({
 
   if (!virtualize) {
     return (
-      <div className={className}>
+      <StaggerListCss className={className}>
         {items.map((item, index) => (
           <div key={getKey(item, index)}>{renderItem(item, index)}</div>
         ))}
-      </div>
+      </StaggerListCss>
     );
   }
 

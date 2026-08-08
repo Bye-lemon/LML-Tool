@@ -1,0 +1,28 @@
+# 镜像 preset 与文件写入开关（参见 docs/配置/mirrors.md）
+
+[mirrors.presets]
+npm_official = "https://registry.npmjs.org"
+npm_npmmirror = "https://registry.npmmirror.com"
+bun_npmmirror = "https://registry.npmmirror.com"
+pip_tuna = "https://pypi.tuna.tsinghua.edu.cn/simple"
+pip_trusted_tuna = "pypi.tuna.tsinghua.edu.cn"
+goproxy_cn = "https://goproxy.cn,direct"
+maven_aliyun = "https://maven.aliyun.com/repository/public"
+cargo_rsproxy = "sparse+https://rsproxy.cn/index/"
+
+[mirrors.active]
+npm = "npm_npmmirror"
+bun = "bun_npmmirror"
+pip = "pip_tuna"
+goproxy = "goproxy_cn"
+cargo = "cargo_rsproxy"
+maven = "maven_aliyun"
+
+[mirrors.files]
+npmrc = true
+pip_ini = true
+bunfig = true
+uv_toml = true
+maven_settings = true
+gradle_init = false
+cargo_config = true

@@ -1,9 +1,13 @@
 import { useRef, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { VIRTUAL_LIST_THRESHOLD } from "@/components/layout/VirtualScrollList";
+import { staggerStyle } from "@/lib/motion-tokens";
+import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export interface Ec2InstanceRow {
+  /** 配置中的机器键；同租户内唯一（实例 id 可能重复） */
+  key: string;
   id: string;
   alias: string;
   type: string;
@@ -32,8 +36,12 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
     enabled: virtualize,
   });
 
-  const renderRow = (row: Ec2InstanceRow) => (
-    <TableRow key={row.id} className="group">
+  const renderRow = (row: Ec2InstanceRow, index?: number) => (
+    <TableRow
+      key={row.key || `${row.id}-${index ?? 0}`}
+      className={cn("group", index !== undefined && "stagger-item animate-fade-in-up motion-reduce:animate-none")}
+      style={index !== undefined ? staggerStyle(index) : undefined}
+    >
       <TableCell className="max-w-[160px] truncate font-medium" title={row.alias}>
         {row.alias}
       </TableCell>
@@ -66,7 +74,7 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
     return (
       <Table>
         {header}
-        <TableBody>{instances.map((row) => renderRow(row))}</TableBody>
+        <TableBody>{instances.map((row, index) => renderRow(row, index))}</TableBody>
       </Table>
     );
   }

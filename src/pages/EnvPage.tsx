@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Check, RefreshCw } from "lucide-react";
 import { useApplyEnvProfileMutation } from "@/hooks/useMutations";
 import { useEnvConfigQuery, useEnvStatesQuery } from "@/hooks/useQueries";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
-import { LoadingOverlay } from "@/components/layout/motion";
+import { LoadingOverlay, StaggerList } from "@/components/layout/motion";
 import { CardsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -16,6 +17,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { colorForEnvProject } from "@/lib/envProjects";
+import { ROUTES } from "@/lib/routes";
+import { toast } from "@/lib/toast";
 
 interface EnvVarDto {
   name: string;
@@ -151,8 +154,8 @@ function ProfileCards({
             type="button"
             disabled={isLoading}
             className={cn(
-              "group bg-card hover:border-primary/50 focus-visible:ring-ring flex flex-col rounded-xl border border-l-[3px] p-4 text-left transition-all duration-200 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60",
-              isActive && "border-primary/60 bg-primary/5 ring-primary/20 ring-1",
+              "group bg-card interactive-card focus-geist flex flex-col rounded-md border border-l-[3px] p-4 text-left focus-visible:outline-none disabled:opacity-60",
+              isActive && "border-foreground/40 bg-muted ring-foreground/10 ring-1",
               isLoading && "pointer-events-none opacity-75",
             )}
             style={{ "--env-accent": managerMeta.color, borderLeftColor: "var(--env-accent)" } as React.CSSProperties}
@@ -171,7 +174,7 @@ function ProfileCards({
             <span className="text-muted-foreground mb-3 line-clamp-2 flex-1 text-xs" title={summary}>
               {summary}
             </span>
-            <span className="text-primary inline-flex items-center gap-1.5 text-xs font-medium">
+            <span className="text-foreground inline-flex items-center gap-1.5 text-xs font-medium">
               {isLoading ? (
                 <>
                   <Spinner size="xs" />
@@ -283,6 +286,9 @@ export default function EnvPage() {
       try {
         const msg = await applyEnvProfile.mutateAsync({ manager, profileId });
         await showAlert("应用结果", msg);
+        if (manager === "npm" || manager === "pip" || manager === "uv") {
+          toast.info("环境变量已更新", "可在镜像加速页查看 registry / PyPI 是否与期望一致。");
+        }
       } catch (err) {
         await showAlert("应用失败", String(err));
       } finally {
@@ -293,16 +299,6 @@ export default function EnvPage() {
   );
 
   const managerDisplays = useMemo(() => buildManagerDisplays(envConfig), [envConfig]);
-
-  const lead = useMemo(
-    () => (
-      <>
-        按项目查看当前 env 并选择 profile 写入 Windows 用户环境变量；可在设置中创建自定义项目。配置位于{" "}
-        <code>~/.lml-tool/config.toml</code> 的 [env] 段。应用后请<strong>新开终端</strong>生效。
-      </>
-    ),
-    [],
-  );
 
   if (loading) {
     return (
@@ -317,12 +313,51 @@ export default function EnvPage() {
       <ToolPageHead
         kicker="Environment"
         title="环境变量"
-        lead={lead}
+        lead={
+          <>
+            按项目查看当前 env 并选择 profile 写入 Windows 用户环境变量；可在设置中创建自定义项目。配置位于{" "}
+            <code>~/.lml-tool/config.toml</code> 的 [env] 段。应用后请<strong>新开终端</strong>生效。详情见{" "}
+            <Link to={ROUTES.toolchainsDev} className="text-primary underline-offset-4 hover:underline">
+              开发环境
+            </Link>
+            、
+            <Link to={ROUTES.toolchainsPython} className="text-primary underline-offset-4 hover:underline">
+              Python
+            </Link>
+            、
+            <Link to={ROUTES.toolchainsBun} className="text-primary underline-offset-4 hover:underline">
+              Bun
+            </Link>
+            、
+            <Link to={ROUTES.toolchainsGit} className="text-primary underline-offset-4 hover:underline">
+              Git
+            </Link>{" "}
+            工具链与{" "}
+            <Link to={ROUTES.mirrors} className="text-primary underline-offset-4 hover:underline">
+              镜像中心
+            </Link>
+            。
+          </>
+        }
         actions={
-          <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={handleRefresh}>
-            {refreshing ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
-            刷新
-          </Button>
+          <>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link to={ROUTES.toolchainsNode}>Node</Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link to={ROUTES.toolchainsBun}>Bun</Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link to={ROUTES.toolchainsGit}>Git</Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link to={ROUTES.mirrors}>镜像中心</Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={handleRefresh}>
+              {refreshing ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
+              刷新
+            </Button>
+          </>
         }
       />
 
@@ -333,22 +368,20 @@ export default function EnvPage() {
         ) : managerDisplays.length === 0 ? (
           <EmptyState title="暂无环境变量项目" description="请在 设置 → 环境变量 中配置内置或自定义项目。" />
         ) : (
-          managerDisplays.map((m, i) => (
-            <div
-              key={m.id}
-              className="env-stagger-item animate-fade-in-up motion-reduce:animate-none"
-              style={{ "--stagger-index": i } as React.CSSProperties}
-            >
-              {i > 0 && <Separator className="mb-5 lg:hidden" />}
-              <EnvSection
-                managerMeta={m}
-                envConfig={envConfig}
-                envStates={envStates}
-                applyingKey={applyingKey}
-                onApply={handleApply}
-              />
-            </div>
-          ))
+          <StaggerList className="space-y-5">
+            {managerDisplays.map((m, i) => (
+              <div key={m.id}>
+                {i > 0 && <Separator className="mb-5 lg:hidden" />}
+                <EnvSection
+                  managerMeta={m}
+                  envConfig={envConfig}
+                  envStates={envStates}
+                  applyingKey={applyingKey}
+                  onApply={handleApply}
+                />
+              </div>
+            ))}
+          </StaggerList>
         )}
       </div>
     </PageShell>

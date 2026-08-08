@@ -18,8 +18,10 @@
 
 ```powershell
 npm install
-npm run tauri dev
+npm run tauri:dev
 ```
+
+开发模式使用 `tauri.dev.conf.json` 放宽 CSP（Vite HMR）；生产构建使用 `tauri.conf.json` 中的严格 CSP。
 
 首次会编译 Rust 并启动前端开发服务器；修改前端会热更新，修改 Rust 后需重新运行上述命令。
 
@@ -42,8 +44,8 @@ npm run tauri build
 
 | 类型 | 路径 | 说明 |
 |------|------|------|
-| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.4_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
-| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.4_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
+| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.6_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
+| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.6_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
 | **免安装 exe** | `release/lml-tool.exe` | 单文件，可直接运行，不写入注册表 |
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
@@ -120,7 +122,7 @@ lml-tool config init
 
 ### 外观主题
 
-应用采用 [Dracula](https://draculatheme.com/) 配色，通过 shadcn/ui 标准 CSS 变量（`--background`、`--primary` 等）实现。亮暗模式在 **设置 → 通用 → 外观主题** 中切换。
+应用采用 [Vercel Geist](https://vercel.com/design) 设计系统，通过 CSS 变量（`--background`、`--primary` 等）实现。亮暗模式在 **设置 → 通用 → 外观主题** 中切换。详见 [docs/design-spec.md](docs/design-spec.md)。
 
 ## 项目结构
 

@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { lightSyntaxHighlighting, tomlLanguage } from "./codemirror-toml";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { FadeIn } from "@/components/layout/motion";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -81,7 +82,7 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
   const editorInitialData = useMemo(() => {
     const data = parseTomlSafe(rawContent);
     return data && typeof data === "object" ? data : {};
-  }, [rawContent, editorMountKey]);
+  }, [rawContent]);
 
   const readEditorValue = useCallback((): Record<string, unknown> | null => {
     if (!configFormRef.current) return null;
@@ -259,18 +260,20 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
         role="tabpanel"
         hidden={mode !== RAW_MODE}
       >
-        <Card className="overflow-hidden">
-          <CardContent className="config-codemirror-wrap p-0">
-            <CodeMirror
-              value={rawContent}
-              height="min(60vh, 480px)"
-              theme={editorTheme}
-              extensions={cmExtensions}
-              onChange={(value) => setRawContent(value)}
-              basicSetup={{ lineNumbers: true, foldGutter: true }}
-            />
-          </CardContent>
-        </Card>
+        <FadeIn>
+          <Card className="overflow-hidden">
+            <CardContent className="config-codemirror-wrap p-0">
+              <CodeMirror
+                value={rawContent}
+                height="min(60vh, 480px)"
+                theme={editorTheme}
+                extensions={cmExtensions}
+                onChange={(value) => setRawContent(value)}
+                basicSetup={{ lineNumbers: true, foldGutter: true }}
+              />
+            </CardContent>
+          </Card>
+        </FadeIn>
       </div>
 
       <div

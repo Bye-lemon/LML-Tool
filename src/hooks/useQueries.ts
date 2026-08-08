@@ -50,6 +50,14 @@ export function useLlmSettingsQuery() {
   });
 }
 
+export function useImageGenServicesQuery() {
+  return useQuery({
+    queryKey: queryKeys.settings.imageGenServices,
+    queryFn: () => api.getImageGenServices(),
+    ...queryPresets.settings,
+  });
+}
+
 export function useMcpCategoriesQuery() {
   return useQuery({
     queryKey: queryKeys.settings.mcpCategories,

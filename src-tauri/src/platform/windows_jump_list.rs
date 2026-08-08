@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::Path;
 use windows::core::{BSTR, PCWSTR};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -19,7 +19,7 @@ fn to_wide(s: &str) -> Vec<u16> {
         .collect()
 }
 
-fn create_link(exe: &PathBuf, title: &str, args: &str) -> windows::core::Result<IShellLinkW> {
+fn create_link(exe: &Path, title: &str, args: &str) -> windows::core::Result<IShellLinkW> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         let path_wide = to_wide(&exe.to_string_lossy());
@@ -59,8 +59,8 @@ pub fn refresh_jump_list(extra: &[(&str, &str)]) -> Result<(), String> {
                 .map_err(|e| format!("Jump List collection: {e}"))?;
 
         for (title, args) in &entries {
-            let link =
-                create_link(&exe, title, args).map_err(|e| format!("Jump List link {title}: {e}"))?;
+            let link = create_link(&exe, title, args)
+                .map_err(|e| format!("Jump List link {title}: {e}"))?;
             collection
                 .AddObject(&link)
                 .map_err(|e| format!("Jump List AddObject: {e}"))?;
@@ -74,8 +74,4 @@ pub fn refresh_jump_list(extra: &[(&str, &str)]) -> Result<(), String> {
             .map_err(|e| format!("Jump List CommitList: {e}"))?;
     }
     Ok(())
-}
-
-pub fn refresh_jump_list_default() -> Result<(), String> {
-    refresh_jump_list(&[])
 }

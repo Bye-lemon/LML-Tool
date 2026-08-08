@@ -10,6 +10,8 @@ const REACT_CONFIG_FORMS: Record<string, () => Promise<{ default: ConfigFormComp
   ec2: () => import("./Ec2ConfigForm").then((m) => ({ default: m.Ec2ConfigForm })),
   env: () => import("./EnvConfigForm").then((m) => ({ default: m.EnvConfigForm })),
   "env-projects": () => import("./EnvProjectsConfigForm").then((m) => ({ default: m.EnvProjectsConfigForm })),
+  mirrors: () => import("./MirrorsConfigForm").then((m) => ({ default: m.MirrorsConfigForm })),
+  "image-gen": () => import("./ImageGenConfigForm").then((m) => ({ default: m.ImageGenConfigForm })),
 };
 
 const lazyForms: Record<string, ConfigFormComponent> = {};

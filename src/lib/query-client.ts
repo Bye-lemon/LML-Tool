@@ -56,6 +56,8 @@ export const queryKeys = {
 
     llm: ["settings", "llm"] as const,
 
+    imageGenServices: ["settings", "image-gen-services"] as const,
+
     mcpCategories: ["settings", "mcp-categories"] as const,
 
     skillIntegration: ["settings", "skill-integration"] as const,
@@ -83,5 +85,24 @@ export const queryKeys = {
     proxyState: ["net", "proxy-state"] as const,
 
     networkBundle: ["net", "network-bundle"] as const,
+  },
+
+  toolchain: {
+    node: (projectDir?: string | null) => ["toolchain", "node", projectDir ?? ""] as const,
+    python: (projectDir?: string | null) => ["toolchain", "python", projectDir ?? ""] as const,
+    bun: (projectDir?: string | null) => ["toolchain", "bun", projectDir ?? ""] as const,
+    git: ["toolchain", "git"] as const,
+    dev: ["toolchain", "dev"] as const,
+  },
+
+  mirrors: {
+    scan: (projectDir?: string | null) => ["mirrors", "scan", projectDir ?? ""] as const,
+    configStatus: ["mirrors", "config-status"] as const,
+    backups: (ecosystem: string) => ["mirrors", "backups", ecosystem] as const,
+  },
+
+  ports: {
+    listeners: ["ports", "listeners"] as const,
+    lookup: (port: number) => ["ports", "lookup", port] as const,
   },
 } as const;

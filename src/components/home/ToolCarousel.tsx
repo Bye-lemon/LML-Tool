@@ -1,6 +1,7 @@
 import useEmblaCarousel from "embla-carousel-react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { FadeIn } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +41,7 @@ export function ToolCarousel({ tools, icons, fallbackIcon: FallbackIcon, onOpen,
   if (tools.length < 4) return null;
 
   return (
-    <div className={cn("relative mb-6", className)}>
+    <FadeIn className={cn("relative mb-6", className)}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">精选工具</p>
         <div className="flex gap-1">
@@ -81,7 +82,7 @@ export function ToolCarousel({ tools, icons, fallbackIcon: FallbackIcon, onOpen,
               >
                 <Card className="interactive-card h-full">
                   <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-2">
-                    <div className="bg-primary/10 text-primary rounded-xl p-2.5">
+                    <div className="bg-muted text-foreground rounded-md p-2.5">
                       <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -104,6 +105,6 @@ export function ToolCarousel({ tools, icons, fallbackIcon: FallbackIcon, onOpen,
           })}
         </div>
       </div>
-    </div>
+    </FadeIn>
   );
 }

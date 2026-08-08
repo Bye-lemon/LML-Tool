@@ -1,15 +1,20 @@
-import { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY, TOOLS } from "./tools-constants";
+import { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY, SIDEBAR_GROUPS_KEY, TOOLS } from "./tools-constants";
 
-export { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY, CONFIG_FEATURE_TO_TOOL_IDS, THEME_KEY } from "./tools-constants";
+export {
+  ENABLED_TOOLS_KEY,
+  SIDEBAR_EXPANDED_KEY,
+  SIDEBAR_GROUPS_KEY,
+  CONFIG_FEATURE_TO_TOOL_IDS,
+  THEME_KEY,
+} from "./tools-constants";
 
 export type { ToolId, ToolDef, ThemeMode } from "./tools-constants";
 
 export { TOOLS, isTauriRuntime, getThemeMode } from "./tools-constants";
 
 const THEME_COLOR: Record<"light" | "dark", string> = {
-  light: "#f8f8f2",
-
-  dark: "#282a36",
+  light: "#FFFFFF",
+  dark: "#000000",
 };
 
 export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
@@ -19,6 +24,9 @@ export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
     meta.setAttribute("content", THEME_COLOR[resolvedTheme]);
   }
 }
+
+/** 升级后默认开启、避免旧 localStorage 漏掉的新工具 */
+const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
 
 export function loadEnabledTools(): Set<string> | null {
   try {
@@ -32,7 +40,21 @@ export function loadEnabledTools(): Set<string> | null {
 
     const validIds = new Set(TOOLS.filter((t) => t.id !== "home").map((t) => t.id));
 
-    return new Set(parsed.filter((id): id is string => typeof id === "string" && validIds.has(id)));
+    const loaded = new Set(parsed.filter((id): id is string => typeof id === "string" && validIds.has(id)));
+
+    let migrated = false;
+    for (const id of DEFAULT_ON_UPGRADE_TOOL_IDS) {
+      if (validIds.has(id) && !loaded.has(id)) {
+        loaded.add(id);
+        migrated = true;
+      }
+    }
+
+    if (migrated) {
+      saveEnabledTools(loaded);
+    }
+
+    return loaded;
   } catch {
     return null;
   }
@@ -57,6 +79,30 @@ export function loadSidebarExpanded(): boolean {
 export function saveSidebarExpanded(expanded: boolean) {
   try {
     localStorage.setItem(SIDEBAR_EXPANDED_KEY, expanded ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadSidebarGroupsExpanded(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_GROUPS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const result: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "boolean") result[key] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function saveSidebarGroupsExpanded(state: Record<string, boolean>) {
+  try {
+    localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(state));
   } catch {
     /* ignore */
   }

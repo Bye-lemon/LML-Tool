@@ -1,5 +1,6 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeyboardShortcutsHelp, useKeyboardShortcuts } from "../src/hooks/useKeyboardShortcuts";
 import { KEYBOARD_SHORTCUTS } from "../src/lib/shortcuts";
 
@@ -30,6 +31,8 @@ function setupShortcuts(overrides: Partial<Parameters<typeof useKeyboardShortcut
 }
 
 describe("useKeyboardShortcuts", () => {
+  afterEach(() => cleanup());
+
   it("opens command palette with Ctrl+K", () => {
     const { handlers } = setupShortcuts();
     act(() => fireKey("KeyK", { key: "k", ctrlKey: true }));
@@ -68,13 +71,22 @@ describe("useKeyboardShortcuts", () => {
     const { result } = setupShortcuts();
     act(() => fireKey("Slash", { key: "/", ctrlKey: true }));
     expect(result.current.helpOpen).toBe(true);
+    act(() => fireKey("Slash", { key: "/", ctrlKey: true }));
+    expect(result.current.helpOpen).toBe(false);
   });
 
-  it("closes help with Escape", () => {
+  it("does not double-toggle when Ctrl+Shift+/ matches both help bindings", () => {
     const { result } = setupShortcuts();
-    act(() => result.current.setHelpOpen(true));
-    act(() => fireKey("Escape", { key: "Escape" }));
-    expect(result.current.helpOpen).toBe(false);
+    act(() => fireKey("Slash", { key: "/", ctrlKey: true, shiftKey: true }));
+    expect(result.current.helpOpen).toBe(true);
+  });
+
+  it("closes help with Escape when dialog is mounted", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(<KeyboardShortcutsHelp open onOpenChange={onOpenChange} />);
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("focuses home search with / on home route", () => {
@@ -103,6 +115,8 @@ describe("useKeyboardShortcuts", () => {
 });
 
 describe("KeyboardShortcutsHelp", () => {
+  afterEach(() => cleanup());
+
   it("renders all shortcuts except escape", () => {
     render(<KeyboardShortcutsHelp open onOpenChange={() => {}} />);
     const expected = KEYBOARD_SHORTCUTS.filter((s) => s.id !== "escape").length;

@@ -220,7 +220,7 @@ export default function GeneralSettings() {
           <SettingsSection
             id="general-theme-title"
             title="外观主题"
-            hint="应用采用 Dracula 配色；可选亮色、暗色或跟随系统。"
+            hint="应用采用 Geist 设计系统；可选亮色、暗色或跟随系统。"
             footer="切换后立即生效，并记住当前主题模式。"
           >
             <Controller
@@ -267,11 +267,7 @@ export default function GeneralSettings() {
             />
           </SettingsSection>
 
-          <SettingsSection
-            id="general-accessibility-title"
-            title="界面与无障碍"
-            hint="改善表格等密集界面的可操作性。"
-          >
+          <SettingsSection id="general-accessibility-title" title="界面与无障碍" hint="改善表格等密集界面的可操作性。">
             <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2">
               <div>
                 <p className="text-sm font-medium">始终显示表格操作按钮</p>
@@ -295,7 +291,8 @@ export default function GeneralSettings() {
             footer="可在「设置 → 系统 → 健康检查」查看各凭据项是否已存储。"
           >
             <p className="text-muted-foreground text-sm">
-              本应用使用 Windows Credential Manager（服务名 <code>lml-tool</code>）存储敏感字段。配置备份与诊断包导出均经过脱敏处理。
+              本应用使用 Windows Credential Manager（服务名 <code>lml-tool</code>
+              ）存储敏感字段。配置备份与诊断包导出均经过脱敏处理。
             </p>
           </SettingsSection>
 

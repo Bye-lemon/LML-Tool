@@ -31,9 +31,7 @@ export function ActionProfileCard({
   className,
 }: ActionProfileCardProps) {
   return (
-    <Card
-      className={cn("hover:border-primary/40 transition-colors", active && "border-primary/50 bg-primary/5", className)}
-    >
+    <Card className={cn("interactive-card transition-colors", active && "border-foreground/30 bg-muted", className)}>
       <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

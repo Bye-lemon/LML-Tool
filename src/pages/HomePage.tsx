@@ -10,9 +10,23 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TOOLS } from "@/lib/tools";
-import { Home, Server, Globe, Terminal, Link2, FileText, FileCode2 } from "lucide-react";
+import { getVisibleNavItems } from "@/lib/nav-groups";
+import {
+  Home,
+  Server,
+  Globe,
+  Terminal,
+  Link2,
+  FileText,
+  FileCode2,
+  Layers,
+  Braces,
+  FlaskConical,
+  GitBranch,
+  Wifi,
+} from "lucide-react";
 import { ToolCarousel } from "@/components/home/ToolCarousel";
-import { StaggerList } from "@/components/layout/motion";
+import { StaggerList, FadeIn } from "@/components/layout/motion";
 import type { AppOutletContext } from "@/AppLayout";
 import {
   formatRelativeTime,
@@ -25,8 +39,14 @@ import {
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   ec2: Server,
-  net: Globe,
+  "net-proxy": Globe,
+  "net-interface": Wifi,
   env: Terminal,
+  "toolchains-node": Braces,
+  "toolchains-python": FlaskConical,
+  "toolchains-bun": Braces,
+  "toolchains-git": GitBranch,
+  mirrors: Layers,
   nav: Link2,
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
@@ -38,13 +58,37 @@ export default function HomePage() {
   const [tag, setTag] = useState("");
   const [pinVersion, setPinVersion] = useState(0);
 
-  const pinnedIds = useMemo(() => getPinnedToolIds(), [pinVersion]);
-  const recentTools = useMemo(() => getRecentTools(5), [pinVersion]);
-  const recentActions = useMemo(() => getRecentActions(5), [pinVersion]);
+  const pinnedIds = useMemo(() => {
+    void pinVersion;
+    return getPinnedToolIds();
+  }, [pinVersion]);
+  const recentTools = useMemo(() => {
+    void pinVersion;
+    return getRecentTools(5);
+  }, [pinVersion]);
+  const recentActions = useMemo(() => {
+    void pinVersion;
+    return getRecentActions(5);
+  }, [pinVersion]);
 
-  const toolList = useMemo(() => TOOLS.filter((t) => t.id !== "home" && enabledToolIds.has(t.id)), [enabledToolIds]);
+  const toolList = useMemo(() => {
+    const navItems = getVisibleNavItems(enabledToolIds);
+    return navItems.map((item) => {
+      const tool = TOOLS.find((t) => t.id === item.toolId);
+      return {
+        id: item.id,
+        toolId: item.toolId,
+        label: item.label,
+        desc: tool?.desc,
+        tags: tool?.tags,
+      };
+    });
+  }, [enabledToolIds]);
   const pinnedTools = useMemo(
-    () => pinnedIds.map((id) => toolList.find((t) => t.id === id)).filter(Boolean) as typeof toolList,
+    () =>
+      pinnedIds
+        .flatMap((id) => toolList.filter((t) => t.toolId === id || t.id === id))
+        .filter((t, i, arr) => arr.findIndex((x) => x.id === t.id) === i),
     [pinnedIds, toolList],
   );
 
@@ -64,9 +108,9 @@ export default function HomePage() {
       <ToolPageHead kicker="Home" title="工具" lead="搜索或按标签筛选，快速打开各功能模块。" />
 
       {(pinnedTools.length > 0 || recentTools.length > 0 || recentActions.length > 0) && (
-        <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <FadeIn className="mb-6 grid gap-4 lg:grid-cols-2">
           {pinnedTools.length > 0 && (
-            <div className="rounded-xl border p-4">
+            <div className="rounded-md border p-4">
               <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">固定工具</p>
               <div className="flex flex-wrap gap-2">
                 {pinnedTools.map((t) => (
@@ -78,19 +122,15 @@ export default function HomePage() {
             </div>
           )}
           {(recentTools.length > 0 || recentActions.length > 0) && (
-            <div className="rounded-xl border p-4">
+            <div className="rounded-md border p-4">
               <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">最近</p>
               <ul className="space-y-1.5 text-sm">
                 {recentTools.map((e) => {
-                  const t = toolList.find((x) => x.id === e.id);
+                  const t = toolList.find((x) => x.toolId === e.id || x.id === e.id);
                   if (!t) return null;
                   return (
                     <li key={`tool-${e.id}`}>
-                      <button
-                        type="button"
-                        className="text-primary hover:underline"
-                        onClick={() => onOpenTool(e.id)}
-                      >
+                      <button type="button" className="text-primary hover:underline" onClick={() => onOpenTool(t.id)}>
                         {t.label}
                       </button>
                       <span className="text-muted-foreground ml-2 text-xs">{formatRelativeTime(e.at)}</span>
@@ -106,12 +146,12 @@ export default function HomePage() {
               </ul>
             </div>
           )}
-        </div>
+        </FadeIn>
       )}
 
       <ToolCarousel tools={toolList} icons={ICONS} fallbackIcon={Home} onOpen={onOpenTool} />
 
-      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <FadeIn className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative max-w-md flex-1">
           <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
@@ -138,7 +178,7 @@ export default function HomePage() {
         <p className="text-muted-foreground text-sm">
           共 <span className="text-foreground font-medium">{filtered.length}</span> 个工具
         </p>
-      </div>
+      </FadeIn>
 
       {allTags.length > 0 && (
         <ToggleGroup
@@ -182,7 +222,7 @@ export default function HomePage() {
           }
         />
       ) : (
-        <StaggerList className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" staggerMs={50}>
+        <StaggerList className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" staggerMs={30}>
           {filtered.map((t) => {
             const Icon = ICONS[t.id] ?? Home;
             return (
@@ -193,9 +233,9 @@ export default function HomePage() {
                 className="group h-auto w-full justify-start p-0 text-left font-normal hover:bg-transparent"
                 onClick={() => onOpenTool(t.id)}
               >
-                <Card className="group-hover:border-primary/50 w-full transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md group-active:scale-[0.99]">
+                <Card className="interactive-card w-full">
                   <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
-                    <div className="bg-primary/10 text-primary group-hover:bg-primary/15 rounded-xl p-2.5 transition-colors">
+                    <div className="bg-muted text-foreground group-hover:bg-accent rounded-md p-2.5 transition-[background-color,transform] duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
                       <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -207,14 +247,14 @@ export default function HomePage() {
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 opacity-0 group-hover:opacity-100"
-                            aria-label={isToolPinned(t.id) ? "取消固定" : "固定到首页"}
+                            aria-label={isToolPinned(t.toolId) ? "取消固定" : "固定到首页"}
                             onClick={(ev) => {
                               ev.stopPropagation();
-                              togglePinnedTool(t.id);
+                              togglePinnedTool(t.toolId);
                               setPinVersion((v) => v + 1);
                             }}
                           >
-                            {isToolPinned(t.id) ? (
+                            {isToolPinned(t.toolId) ? (
                               <PinOff className="h-3.5 w-3.5" />
                             ) : (
                               <Pin className="h-3.5 w-3.5" />

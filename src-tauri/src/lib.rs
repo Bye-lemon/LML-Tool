@@ -8,10 +8,14 @@ mod ec2;
 mod ec2_model;
 mod env;
 mod general_settings;
+mod image_gen;
 mod llm;
+mod mirrors;
 mod paths;
 mod platform;
+mod ports;
 mod startup_nav;
+mod toolchain;
 mod unified_config;
 mod webstack_mirror;
 
@@ -23,7 +27,6 @@ mod secrets;
 
 pub use app_state::{FilePickAllowlist, FileSaveAllowlist, McpState, PdfPickAllowlist};
 pub use commands::run_apply_network_and_exit;
-pub use startup_nav::apply_runtime_args;
 pub use dto::{
     CliTenantSummary, ConfigSampleDto, IntegrationTargetDto, McpToolCategory, McpToolItem,
     NavGroupDto, NavLinkDto, NetworkConfigDto, NetworkProfileDto, SkillIntegrationTargetDto,
@@ -33,14 +36,19 @@ pub use ec2_model::{AwsCredsDto, MachineDto, TenantDto};
 pub use general_settings::{
     effective_mcp_tool_ids, load_general_settings, save_general_settings, GeneralSettings,
 };
+pub use startup_nav::apply_runtime_args;
 
 pub use commands::{
-    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_network_profile,
-    cli_apply_proxy, cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
-    cli_get_env_states, cli_import_config_backup, cli_init_config_dir, cli_list_ec2_instances,
-    cli_list_network_interfaces, cli_list_network_profiles, cli_list_proxy_profiles,
-    cli_load_ec2_tenants, cli_load_env_config, cli_preview_config_backup, cli_proxy_state,
-    cli_reboot_ec2_instance, cli_start_ec2_instance, cli_stop_ec2_instance,
+    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_mirror_preset,
+    cli_apply_network_profile, cli_apply_preferred_python, cli_apply_proxy,
+    cli_apply_proxy_profile, cli_config_dir, cli_detect_bun_ecosystem, cli_detect_git_ecosystem,
+    cli_detect_node_ecosystem, cli_detect_python_ecosystem, cli_disable_proxy,
+    cli_export_config_backup, cli_get_env_states, cli_get_mirrors_config_status,
+    cli_import_config_backup, cli_init_config_dir, cli_install_node_tool, cli_install_python_tool,
+    cli_list_ec2_instances, cli_list_mirror_backups, cli_list_network_interfaces,
+    cli_list_network_profiles, cli_list_proxy_profiles, cli_load_ec2_tenants, cli_load_env_config,
+    cli_nvm_list, cli_nvm_use, cli_preview_config_backup, cli_proxy_state, cli_reboot_ec2_instance,
+    cli_restore_mirror_backup, cli_scan_all_mirrors, cli_start_ec2_instance, cli_stop_ec2_instance,
 };
 
 use tauri::{Emitter, Manager};
@@ -50,6 +58,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -92,6 +101,7 @@ pub fn run() {
             commands::sync_pdf_read_allowlist,
             commands::pick_pdf_file,
             commands::sync_file_read_allowlist,
+            commands::sync_file_save_allowlist,
             commands::encode_file_as_base64,
             commands::read_file_as_text,
             commands::pick_file_for_base64,
@@ -123,6 +133,10 @@ pub fn run() {
             commands::get_llm_settings,
             commands::save_llm_settings,
             commands::llm_test_connection,
+            commands::get_image_gen_services,
+            commands::save_image_gen_settings,
+            commands::generate_gpt_images,
+            commands::edit_gpt_images,
             commands::sync_autostart,
             commands::list_config_backup_sections,
             commands::export_config_backup,
@@ -135,6 +149,29 @@ pub fn run() {
             commands::refresh_windows_jump_list,
             commands::consume_startup_navigation,
             commands::consume_startup_open_url,
+            commands::detect_dev_environment_cmd,
+            commands::detect_node_ecosystem,
+            commands::detect_python_ecosystem,
+            commands::detect_bun_ecosystem,
+            commands::detect_git_ecosystem,
+            commands::append_user_path_cmd,
+            commands::clean_user_path_cmd,
+            commands::reveal_path_in_explorer_cmd,
+            commands::get_install_confirm_token,
+            commands::install_node_tool_cmd,
+            commands::install_python_tool_cmd,
+            commands::get_preferred_python_confirm_token,
+            commands::apply_preferred_python_cmd,
+            commands::get_nvm_status,
+            commands::nvm_use_cmd,
+            commands::get_mirrors_config_status,
+            commands::scan_all_mirrors_cmd,
+            commands::list_mirror_backups_cmd,
+            commands::apply_mirror_preset_cmd,
+            commands::restore_mirror_backup_cmd,
+            commands::list_port_listeners_cmd,
+            commands::lookup_port_cmd,
+            commands::kill_port_process_cmd,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -170,7 +207,10 @@ pub fn run() {
                 });
             }
             if let Ok(extra) = commands::nav_links_for_jump_list_internal() {
-                let refs: Vec<(&str, &str)> = extra.iter().map(|(t, u)| (t.as_str(), u.as_str())).collect();
+                let refs: Vec<(&str, &str)> = extra
+                    .iter()
+                    .map(|(t, u)| (t.as_str(), u.as_str()))
+                    .collect();
                 let _ = platform::refresh_jump_list(&refs);
             } else {
                 let _ = platform::refresh_jump_list(&[]);

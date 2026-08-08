@@ -52,8 +52,8 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml --lib --tests
           npm test
           npm run typecheck
-          npm run lint
-          npm run build
+          npm run lint:ci
+          npm run format:check
 
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v0.6.2

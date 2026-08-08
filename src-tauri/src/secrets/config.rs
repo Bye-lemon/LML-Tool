@@ -20,6 +20,7 @@ pub fn hydrate_root(root: &mut Value) {
 
     hydrate_tenants(root_table);
     hydrate_llm(root_table);
+    hydrate_image_gen(root_table);
     hydrate_general(root_table);
     hydrate_env(root_table);
 }
@@ -31,6 +32,7 @@ pub fn redact_root(root: &mut Value) -> Result<(), String> {
 
     redact_tenants(root_table)?;
     redact_llm(root_table)?;
+    redact_image_gen(root_table)?;
     redact_general(root_table)?;
     redact_env(root_table)?;
     Ok(())
@@ -136,6 +138,45 @@ fn redact_llm(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
         return Ok(());
     };
     redact_string_field("llm/api_key", llm, "api_key")
+}
+
+fn hydrate_image_gen(root: &mut toml::map::Map<String, Value>) {
+    let Some(image_gen) = root.get_mut("image_gen").and_then(|v| v.as_table_mut()) else {
+        return;
+    };
+    let Some(services) = image_gen.get_mut("services").and_then(|v| v.as_table_mut()) else {
+        return;
+    };
+    for (service_id, service) in services.iter_mut() {
+        let Some(table) = service.as_table_mut() else {
+            continue;
+        };
+        hydrate_string_field(
+            &format!("image_gen/services/{service_id}/api_key"),
+            table,
+            "api_key",
+        );
+    }
+}
+
+fn redact_image_gen(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
+    let Some(image_gen) = root.get_mut("image_gen").and_then(|v| v.as_table_mut()) else {
+        return Ok(());
+    };
+    let Some(services) = image_gen.get_mut("services").and_then(|v| v.as_table_mut()) else {
+        return Ok(());
+    };
+    for (service_id, service) in services.iter_mut() {
+        let Some(table) = service.as_table_mut() else {
+            continue;
+        };
+        redact_string_field(
+            &format!("image_gen/services/{service_id}/api_key"),
+            table,
+            "api_key",
+        )?;
+    }
+    Ok(())
 }
 
 fn hydrate_general(root: &mut toml::map::Map<String, Value>) {
@@ -300,5 +341,29 @@ api_key = "sk-test"
         assert_eq!(root["llm"]["api_key"].as_str().unwrap(), "");
         hydrate_root(&mut root);
         assert_eq!(root["llm"]["api_key"].as_str().unwrap(), "sk-test");
+    }
+
+    #[test]
+    fn redact_image_gen_service_api_key() {
+        let mut root: Value = toml::from_str(
+            r#"[image_gen.services.openai]
+api_key = "sk-image-test"
+"#,
+        )
+        .unwrap();
+        redact_root(&mut root).unwrap();
+        assert_eq!(
+            root["image_gen"]["services"]["openai"]["api_key"]
+                .as_str()
+                .unwrap(),
+            ""
+        );
+        hydrate_root(&mut root);
+        assert_eq!(
+            root["image_gen"]["services"]["openai"]["api_key"]
+                .as_str()
+                .unwrap(),
+            "sk-image-test"
+        );
     }
 }

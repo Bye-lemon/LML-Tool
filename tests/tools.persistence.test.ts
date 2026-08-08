@@ -10,6 +10,8 @@ import {
   syncThemeColorMeta,
 } from "../src/lib/tools";
 
+const UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
+
 describe("tools persistence", () => {
   const storage = new Map<string, string>();
 
@@ -35,10 +37,10 @@ describe("tools persistence", () => {
     vi.unstubAllGlobals();
   });
 
-  it("loadEnabledTools filters invalid tool ids", () => {
+  it("loadEnabledTools filters invalid tool ids and migrates upgrade defaults", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "invalid", "nav"]));
 
-    expect(loadEnabledTools()).toEqual(new Set(["ec2", "nav"]));
+    expect(loadEnabledTools()).toEqual(new Set(["ec2", "nav", ...UPGRADE_TOOL_IDS]));
   });
 
   it("returns null when storage missing or invalid", () => {
@@ -49,10 +51,10 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()).toBeNull();
   });
 
-  it("saveEnabledTools roundtrips", () => {
+  it("saveEnabledTools roundtrips and applies upgrade defaults on load", () => {
     saveEnabledTools(new Set(["ec2", "env"]));
 
-    expect(loadEnabledTools()).toEqual(new Set(["ec2", "env"]));
+    expect(loadEnabledTools()).toEqual(new Set(["ec2", "env", ...UPGRADE_TOOL_IDS]));
   });
 
   it("loadSidebarExpanded reads flag", () => {
@@ -93,15 +95,15 @@ describe("syncThemeColorMeta", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sets Dracula theme-color for dark mode", () => {
+  it("sets Geist theme-color for dark mode", () => {
     syncThemeColorMeta("dark");
 
-    expect(content).toBe("#282a36");
+    expect(content).toBe("#000000");
   });
 
-  it("sets Dracula theme-color for light mode", () => {
+  it("sets Geist theme-color for light mode", () => {
     syncThemeColorMeta("light");
 
-    expect(content).toBe("#f8f8f2");
+    expect(content).toBe("#FFFFFF");
   });
 });

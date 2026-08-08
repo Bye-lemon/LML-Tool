@@ -6,6 +6,7 @@ import { TabsPageSkeleton, NavMirrorSkeleton } from "@/components/layout/PageSke
 import { EmptyState } from "@/components/layout/EmptyState";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { VirtualScrollList } from "@/components/layout/VirtualScrollList";
+import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -115,7 +116,7 @@ function LocalNavPanel({
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="h-auto max-w-full gap-1.5 py-1.5 hover:ring-1 hover:ring-primary/30"
+                      className="hover:ring-primary/30 h-auto max-w-full gap-1.5 py-1.5 hover:ring-1"
                       onClick={() => onOpenUrl(link.url)}
                     >
                       <span className="truncate">{link.label}</span>
@@ -161,7 +162,7 @@ function MirrorToc({
                   type="button"
                   className={cn(
                     "hover:bg-muted w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
-                    activeTarget === group.entries[0]?.id && "bg-primary/10 text-primary",
+                    activeTarget === group.entries[0]?.id && "bg-muted text-foreground",
                   )}
                   onClick={() => group.entries[0] && onSelect(group.entries[0].id)}
                 >
@@ -177,7 +178,7 @@ function MirrorToc({
                           type="button"
                           className={cn(
                             "text-muted-foreground hover:bg-muted hover:text-foreground block w-full rounded-md px-2 py-1 text-left text-xs transition-colors",
-                            activeTarget === entry.id && "bg-primary/10 text-primary font-medium",
+                            activeTarget === entry.id && "bg-muted text-foreground font-medium",
                           )}
                           onClick={() => onSelect(entry.id)}
                         >
@@ -241,12 +242,12 @@ function MirrorBody({
               <h2 className="text-lg font-semibold">{sec.heading}</h2>
               {sec.subheading ? <p className="text-muted-foreground mt-1 text-sm">{sec.subheading}</p> : null}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <StaggerList className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" itemClassName="min-w-0">
               {(sec.items ?? []).map((item) => (
                 <button
                   key={`${item.url}-${item.title}`}
                   type="button"
-                  className="nav-mirror-card group bg-card hover:border-primary/50 focus-visible:ring-ring flex items-start gap-3 rounded-xl border p-4 text-left transition-all hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+                  className="nav-mirror-card group bg-card interactive-card focus-geist flex w-full min-w-0 items-start gap-3 rounded-md border p-4 text-left"
                   data-url={item.url}
                   onClick={() => onOpenUrl(item.url)}
                 >
@@ -255,21 +256,15 @@ function MirrorBody({
                       className="nav-mirror-card-logo-wrap nav-mirror-logo-slot bg-muted flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg"
                       data-logo-url={item.logo}
                     >
-                      <span
-                        className="nav-mirror-card-logo-fallback bg-primary/20 h-6 w-6 rounded"
-                        aria-hidden="true"
-                      />
+                      <span className="nav-mirror-card-logo-fallback bg-muted h-6 w-6 rounded" aria-hidden="true" />
                     </span>
                   ) : (
                     <span className="nav-mirror-card-logo-wrap bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-                      <span
-                        className="nav-mirror-card-logo-fallback bg-primary/20 h-6 w-6 rounded"
-                        aria-hidden="true"
-                      />
+                      <span className="nav-mirror-card-logo-fallback bg-muted h-6 w-6 rounded" aria-hidden="true" />
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="nav-mirror-card-title group-hover:text-primary block leading-snug font-medium">
+                    <span className="nav-mirror-card-title group-hover:text-foreground line-clamp-2 block leading-snug font-medium">
                       {item.title}
                     </span>
                     {item.description ? (
@@ -281,7 +276,7 @@ function MirrorBody({
                   <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
                 </button>
               ))}
-            </div>
+            </StaggerList>
           </section>
         )}
       />
@@ -333,7 +328,7 @@ export default function NavPage() {
     const last = mirrorPayload.fetched_at_ms;
     const stale = last == null || Date.now() - last > intervalMin * 60 * 1000;
     if (stale) syncWebstackRef.current.mutate();
-  }, [onlineActive, intervalMin, mirrorPayload?.fetched_at_ms]);
+  }, [onlineActive, intervalMin, mirrorPayload]);
 
   useEffect(() => {
     clearWebstackMirrorSyncTimer();

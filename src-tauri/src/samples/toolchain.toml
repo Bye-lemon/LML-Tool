@@ -1,0 +1,4 @@
+# 工具链偏好（参见 docs/配置/toolchain.md）
+
+[toolchain.python]
+# preferred_path = "C:\\Python312\\python.exe"

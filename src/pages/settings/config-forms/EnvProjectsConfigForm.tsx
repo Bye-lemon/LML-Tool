@@ -1,5 +1,5 @@
 import { forwardRef, useRef, useState } from "react";
-import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { envProjectsFormSchema, type EnvProjectsFormValues } from "./schemas";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
 import { isSecretEnvVar, suggestSecretVars } from "@/lib/envProjects";
+import { DURATION, EASE } from "@/lib/motion-tokens";
 
 function createRowKey() {
   return globalThis.crypto?.randomUUID?.() ?? `row-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -22,7 +23,7 @@ function createRowKey() {
 function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProjectsFormValues>; projectIndex: number }) {
   const { getValues, setValue } = form;
   const rowKeysRef = useRef<string[]>([]);
-  const [varsParent] = useAutoAnimate<HTMLDivElement>();
+  const reduceMotion = useReducedMotion();
 
   const vars = form.watch(`projects.${projectIndex}.vars`) ?? [];
   const secretVars = form.watch(`projects.${projectIndex}.secretVars`) ?? [];
@@ -96,42 +97,64 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
         </Button>
       }
     >
-      <div ref={varsParent} className="space-y-3">
-        {vars.map((varName, vi) => {
-          const normalized = (varName ?? "").trim().toUpperCase();
-          const secret = secretVars.length > 0 ? secretVars.includes(normalized) : isSecretEnvVar(normalized);
-          return (
-            <div key={rowKeys[vi]} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
-              <div className="sm:flex-1">
-                <Input
-                  value={varName ?? ""}
-                  placeholder="MY_API_KEY"
-                  className="font-mono"
-                  onChange={(e) => setVarValue(vi, e.target.value)}
-                  onBlur={(e) => normalizeVarOnBlur(vi, e.target.value)}
-                />
+      <div className="space-y-3">
+        <AnimatePresence initial={false}>
+          {vars.map((varName, vi) => {
+            const normalized = (varName ?? "").trim().toUpperCase();
+            const secret = secretVars.length > 0 ? secretVars.includes(normalized) : isSecretEnvVar(normalized);
+            const row = (
+              <div className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+                <div className="sm:flex-1">
+                  <Input
+                    value={varName ?? ""}
+                    placeholder="MY_API_KEY"
+                    className="font-mono"
+                    onChange={(e) => setVarValue(vi, e.target.value)}
+                    onBlur={(e) => normalizeVarOnBlur(vi, e.target.value)}
+                  />
+                </div>
+                <label
+                  htmlFor={`env-secret-${projectIndex}-${vi}`}
+                  className="flex shrink-0 items-center gap-2 text-sm"
+                >
+                  <Switch
+                    id={`env-secret-${projectIndex}-${vi}`}
+                    checked={!!normalized && secret}
+                    disabled={!normalized}
+                    onCheckedChange={(checked) => toggleSecret(normalized, checked)}
+                  />
+                  凭据管理器
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={vars.length <= 1}
+                  aria-label="删除变量"
+                  onClick={() => removeVar(vi)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
               </div>
-              <label className="flex shrink-0 items-center gap-2 text-sm">
-                <Switch
-                  checked={!!normalized && secret}
-                  disabled={!normalized}
-                  onCheckedChange={(checked) => toggleSecret(normalized, checked)}
-                />
-                凭据管理器
-              </label>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={vars.length <= 1}
-                aria-label="删除变量"
-                onClick={() => removeVar(vi)}
+            );
+
+            if (reduceMotion) {
+              return <div key={rowKeys[vi]}>{row}</div>;
+            }
+
+            return (
+              <motion.div
+                key={rowKeys[vi]}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, height: 0, marginTop: 0, marginBottom: 0, overflow: "hidden" }}
+                transition={{ duration: DURATION.ui, ease: EASE.expoOut }}
               >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          );
-        })}
+                {row}
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
       <Button
         type="button"

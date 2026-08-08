@@ -68,6 +68,8 @@ struct RawBypassProfile {
     name: Option<String>,
     entries: Option<Vec<RawBypassEntry>>,
     #[serde(default)]
+    #[allow(dead_code)]
+    // accepted in TOML for forward compat; profile-level bypass_local unused today
     bypass_local: bool,
     bypass: Option<String>,
 }
@@ -243,7 +245,9 @@ fn parse_raw_config(raw: RawProxyToml) -> ParsedProxyConfig {
     }
 }
 
-fn load_parsed_config(path: &Path) -> Result<ParsedProxyConfig, Box<dyn std::error::Error + Send + Sync>> {
+fn load_parsed_config(
+    path: &Path,
+) -> Result<ParsedProxyConfig, Box<dyn std::error::Error + Send + Sync>> {
     if !path.exists() {
         return Ok(ParsedProxyConfig {
             default_server_profile: String::new(),
@@ -410,9 +414,15 @@ fn save_apply_preferences(
         .map(|id| toml::Value::String(id.trim().to_string()))
         .filter(|v| !v.as_str().unwrap_or("").is_empty())
         .collect();
-    proxy.insert("default_bypass_profiles".to_string(), toml::Value::Array(arr));
+    proxy.insert(
+        "default_bypass_profiles".to_string(),
+        toml::Value::Array(arr),
+    );
     proxy.remove("default_bypass_profile");
-    proxy.insert("bypass_local".to_string(), toml::Value::Boolean(bypass_local));
+    proxy.insert(
+        "bypass_local".to_string(),
+        toml::Value::Boolean(bypass_local),
+    );
     let out = toml::to_string_pretty(&root).map_err(|e| e.to_string())?;
     std::fs::write(config_path, out).map_err(|e| e.to_string())?;
     Ok(())
@@ -435,7 +445,12 @@ pub fn apply_proxy(
     }
     let override_list = build_proxy_override(&entries, bypass_local);
     set_proxy_registry(true, Some(&server.server), Some(&override_list))?;
-    save_apply_preferences(config_path, server_profile_id, &bypass_profile_ids, bypass_local)?;
+    save_apply_preferences(
+        config_path,
+        server_profile_id,
+        &bypass_profile_ids,
+        bypass_local,
+    )?;
     let bypass_names: Vec<String> = bypass_profile_ids
         .iter()
         .filter_map(|id| parsed.bypass_profiles.get(id).map(|p| p.name.clone()))
@@ -628,7 +643,8 @@ entries = [{ pattern = "10.*" }, { pattern = "localhost" }]
         )
         .expect("parse");
         let parsed = parse_raw_config(raw);
-        let merged = merge_bypass_entries(&parsed, &["a".to_string(), "b".to_string()]).expect("merge");
+        let merged =
+            merge_bypass_entries(&parsed, &["a".to_string(), "b".to_string()]).expect("merge");
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].pattern, "localhost");
         assert_eq!(merged[1].pattern, "10.*");

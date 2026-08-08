@@ -22,7 +22,7 @@ export default tseslint.config(
       "jsx-a11y/no-noninteractive-element-interactions": "warn",
       "jsx-a11y/label-has-associated-control": "warn",
       "jsx-a11y/no-autofocus": "warn",
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      "react-refresh/only-export-components": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },

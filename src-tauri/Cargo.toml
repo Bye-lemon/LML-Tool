@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "0.2.4"
+version = "0.2.6"
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
 default-run = "lml-tool-desktop"
@@ -24,6 +24,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 clap = { version = "4", features = ["derive", "env"] }
@@ -42,7 +43,7 @@ aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior
 aws-credential-types = "1.2"
 aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
 sha2 = "0.10"
 quick-xml = { version = "0.37", features = ["serialize"] }
 auto-launch = "0.5"

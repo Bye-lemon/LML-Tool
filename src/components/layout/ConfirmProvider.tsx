@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { ModalMessageBody } from "@/lib/modal-message";
 import type { Ec2Detail, ModalOptions, ModalsApi } from "@/types/modals";
 
 type QueueItem =
@@ -70,10 +71,12 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       {children}
       {current?.kind === "confirm" && (
         <AlertDialog open onOpenChange={(o) => !o && pop(false)}>
-          <AlertDialogContent>
+          <AlertDialogContent className="max-w-md">
             <AlertDialogHeader>
               <AlertDialogTitle>{current.title}</AlertDialogTitle>
-              <AlertDialogDescription>{current.message}</AlertDialogDescription>
+              <AlertDialogDescription asChild>
+                <ModalMessageBody message={current.message} />
+              </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => pop(false)}>{current.options?.cancelText ?? "取消"}</AlertDialogCancel>
@@ -89,10 +92,12 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       )}
       {current?.kind === "alert" && (
         <AlertDialog open onOpenChange={() => pop()}>
-          <AlertDialogContent>
+          <AlertDialogContent className="max-w-md">
             <AlertDialogHeader>
               <AlertDialogTitle>{current.title}</AlertDialogTitle>
-              <AlertDialogDescription>{current.message}</AlertDialogDescription>
+              <AlertDialogDescription asChild>
+                <ModalMessageBody message={current.message} />
+              </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogAction onClick={() => pop()}>{current.options?.okText ?? "确定"}</AlertDialogAction>
@@ -102,12 +107,16 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       )}
       {current?.kind === "prompt" && (
         <Dialog open onOpenChange={(o) => !o && pop(null)}>
-          <DialogContent>
+          <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle>{current.title}</DialogTitle>
-              <DialogDescription>{current.message}</DialogDescription>
+              <DialogDescription asChild>
+                <ModalMessageBody message={current.message} />
+              </DialogDescription>
             </DialogHeader>
             <Input
+              // Prompt dialogs: focus input on open for keyboard-first entry
+              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               value={promptValue}
               placeholder={current.options?.placeholder}

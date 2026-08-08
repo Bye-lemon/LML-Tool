@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHotkeys } from "react-hotkeys-hook";
 import { KEYBOARD_SHORTCUTS, formatShortcutKeys } from "@/lib/shortcuts";
@@ -34,6 +34,20 @@ export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsH
   );
 }
 
+function isHelpHotkey(e: KeyboardEvent): boolean {
+  if (e.code !== "Slash") return false;
+  const ctrlOrMeta = e.ctrlKey || e.metaKey;
+  if (ctrlOrMeta) return true;
+  return e.shiftKey && !e.altKey;
+}
+
+function isFormFieldTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
 export function useKeyboardShortcuts(options: {
   onToggleSidebar: () => void;
   onOpenSettings: () => void;
@@ -43,8 +57,6 @@ export function useKeyboardShortcuts(options: {
   routePath: string;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
-
-  const toggleHelp = useCallback(() => setHelpOpen((v) => !v), []);
 
   useHotkeys(
     ["mod+k"],
@@ -66,8 +78,20 @@ export function useKeyboardShortcuts(options: {
     options.onToggleSidebar();
   });
 
-  useHotkeys("shift+slash", toggleHelp, { enableOnFormTags: true });
-  useHotkeys("mod+slash", toggleHelp);
+  // Single listener: shift+slash (?) and mod+slash (Ctrl+/) must not both fire on one keypress.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isHelpHotkey(e)) return;
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+      if (!ctrlOrMeta && isFormFieldTarget(e.target)) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      setHelpOpen((open) => !open);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 
   useHotkeys("alt+h", (e) => {
     e.preventDefault();
@@ -79,7 +103,7 @@ export function useKeyboardShortcuts(options: {
   });
   useHotkeys("alt+2", (e) => {
     e.preventDefault();
-    options.onNavigateTool("/net");
+    options.onNavigateTool("/net/proxy");
   });
   useHotkeys("alt+3", (e) => {
     e.preventDefault();
@@ -108,15 +132,6 @@ export function useKeyboardShortcuts(options: {
     { enableOnFormTags: false },
     [options.routePath, options.onFocusHomeSearch],
   );
-
-  useEffect(() => {
-    if (!helpOpen) return;
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setHelpOpen(false);
-    };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, [helpOpen]);
 
   const shortcutsHelp = <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />;
 

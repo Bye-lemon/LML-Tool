@@ -6,10 +6,10 @@ use crate::paths::config_dir;
 use crate::secrets;
 use crate::unified_config;
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
+use tauri::{AppHandle, Manager};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
@@ -18,6 +18,14 @@ pub struct CredentialKeyStatus {
     pub key: String,
     pub label: String,
     pub stored: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ToolchainSummaryDto {
+    pub node_available: bool,
+    pub python_available: bool,
+    pub npm_registry: Option<String>,
+    pub pypi_index: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -34,6 +42,7 @@ pub struct HealthStatusDto {
     pub credential_keys_total: u32,
     pub ec2_tenant_count: u32,
     pub network_online: Option<bool>,
+    pub toolchain_summary: Option<ToolchainSummaryDto>,
     pub checks: Vec<HealthCheckItem>,
 }
 
@@ -58,14 +67,11 @@ fn credential_manager_label() -> String {
 
 pub fn collect_credential_status() -> Result<Vec<CredentialKeyStatus>, String> {
     let mut keys: Vec<(String, String)> = Vec::new();
-    let root = unified_config::read_full_value().unwrap_or(toml::Value::Table(toml::map::Map::new()));
+    let root =
+        unified_config::read_full_value().unwrap_or(toml::Value::Table(toml::map::Map::new()));
     if let Some(tenants) = root.get("tenants").and_then(|v| v.as_table()) {
         for (tenant_id, tenant) in tenants {
-            if tenant
-                .get("aws")
-                .and_then(|v| v.as_table())
-                .is_some()
-            {
+            if tenant.get("aws").and_then(|v| v.as_table()).is_some() {
                 keys.push((
                     format!("ec2/{tenant_id}/secret_access_key"),
                     format!("EC2 {tenant_id} Secret Key"),
@@ -161,7 +167,12 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
     checks.push(HealthCheckItem {
         id: "credential_manager".into(),
         label: credential_manager_label(),
-        status: if total == 0 || stored > 0 { "ok" } else { "warn" }.into(),
+        status: if total == 0 || stored > 0 {
+            "ok"
+        } else {
+            "warn"
+        }
+        .into(),
         detail: format!("已存储 {stored}/{total} 个敏感项"),
     });
     checks.push(HealthCheckItem {
@@ -194,6 +205,15 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
         });
     }
 
+    let node = crate::toolchain::detect_node_ecosystem(None);
+    let python = crate::toolchain::detect_python_ecosystem(None);
+    let toolchain_summary = Some(ToolchainSummaryDto {
+        node_available: node.tools.iter().any(|t| t.name == "node" && t.available),
+        python_available: !python.python_installs.is_empty(),
+        npm_registry: node.effective_registry,
+        pypi_index: python.effective_pypi,
+    });
+
     Ok(HealthStatusDto {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         config_dir: cfg_dir.display().to_string(),
@@ -207,11 +227,15 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
         credential_keys_total: total,
         ec2_tenant_count,
         network_online,
+        toolchain_summary,
         checks,
     })
 }
 
-pub async fn write_diagnostic_bundle(output_path: &Path, app: &AppHandle) -> Result<String, String> {
+pub async fn write_diagnostic_bundle(
+    output_path: &Path,
+    app: &AppHandle,
+) -> Result<String, String> {
     let health = build_health_status(app).await?;
     let health_json = serde_json::to_string_pretty(&health).map_err(|e| e.to_string())?;
     let creds = collect_credential_status()?;
