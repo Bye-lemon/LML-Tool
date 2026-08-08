@@ -48,6 +48,13 @@ export type ToolId =
   | "color-lab"
   | "template-match"
   | "image-diff"
+  | "morphology"
+  | "affine-warp"
+  | "filter-lab"
+  | "blob-lab"
+  | "measure-annotate"
+  | "hough-detect"
+  | "webcam-capture"
   | "settings";
 
 export interface ToolDef {
@@ -183,6 +190,55 @@ export const TOOLS: ToolDef[] = [
     label: "图像差分",
     tags: ["视觉", "图片", "比对"],
     desc: "绝对差分、阈值掩码与 SSIM 质量图",
+  },
+
+  {
+    id: "morphology",
+    label: "形态学实验室",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "腐蚀/膨胀/开闭/梯度/顶帽等形态学调参与导出",
+  },
+
+  {
+    id: "affine-warp",
+    label: "仿射变换",
+    tags: ["视觉", "图片", "几何"],
+    desc: "旋转缩放平移翻转与剪切，导出 2×3 矩阵",
+  },
+
+  {
+    id: "filter-lab",
+    label: "滤波实验室",
+    tags: ["视觉", "图片", "滤波"],
+    desc: "盒式/高斯/中值/双边/锐化滤波对比预览",
+  },
+
+  {
+    id: "blob-lab",
+    label: "连通域 Blob",
+    tags: ["视觉", "图片", "分割"],
+    desc: "阈值后连通域过滤：面积、圆度与表格导出",
+  },
+
+  {
+    id: "measure-annotate",
+    label: "测量标注",
+    tags: ["视觉", "图片", "测量"],
+    desc: "测距、角度与矩形 ROI，支持像素比例标定",
+  },
+
+  {
+    id: "hough-detect",
+    label: "Hough 检测",
+    tags: ["视觉", "图片", "边缘"],
+    desc: "Hough 直线/圆检测，叠加结果与参数导出",
+  },
+
+  {
+    id: "webcam-capture",
+    label: "摄像头实况",
+    tags: ["视觉", "图片", "采集"],
+    desc: "摄像头预览、冻结帧与 PNG 导出",
   },
 ];
 

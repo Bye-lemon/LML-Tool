@@ -34,6 +34,13 @@ import {
   Palette,
   BoxSelect,
   Diff,
+  Aperture,
+  Move,
+  Blend,
+  ChartScatter,
+  Ruler,
+  CircleDot,
+  Camera,
 } from "lucide-react";
 import { ToolCarousel } from "@/components/home/ToolCarousel";
 import { StaggerList, FadeIn } from "@/components/layout/motion";
@@ -70,6 +77,13 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "color-lab": Palette,
   "template-match": BoxSelect,
   "image-diff": Diff,
+  morphology: Aperture,
+  "affine-warp": Move,
+  "filter-lab": Blend,
+  "blob-lab": ChartScatter,
+  "measure-annotate": Ruler,
+  "hough-detect": CircleDot,
+  "webcam-capture": Camera,
 };
 
 export default function HomePage() {

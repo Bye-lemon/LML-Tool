@@ -39,6 +39,13 @@ const PerspectiveWarpPage = lazy(() => import("@/pages/PerspectiveWarpPage"));
 const ColorLabPage = lazy(() => import("@/pages/ColorLabPage"));
 const TemplateMatchPage = lazy(() => import("@/pages/TemplateMatchPage"));
 const ImageDiffPage = lazy(() => import("@/pages/ImageDiffPage"));
+const MorphologyPage = lazy(() => import("@/pages/MorphologyPage"));
+const AffineWarpPage = lazy(() => import("@/pages/AffineWarpPage"));
+const FilterLabPage = lazy(() => import("@/pages/FilterLabPage"));
+const BlobLabPage = lazy(() => import("@/pages/BlobLabPage"));
+const MeasureAnnotatePage = lazy(() => import("@/pages/MeasureAnnotatePage"));
+const HoughDetectPage = lazy(() => import("@/pages/HoughDetectPage"));
+const WebcamCapturePage = lazy(() => import("@/pages/WebcamCapturePage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 
 function HashDeepLinkBootstrap() {
@@ -91,6 +98,13 @@ createRoot(document.querySelector("#app")!).render(
               <Route path="color-lab" element={<ColorLabPage />} errorElement={routeErrorElement()} />
               <Route path="template-match" element={<TemplateMatchPage />} errorElement={routeErrorElement()} />
               <Route path="image-diff" element={<ImageDiffPage />} errorElement={routeErrorElement()} />
+              <Route path="morphology" element={<MorphologyPage />} errorElement={routeErrorElement()} />
+              <Route path="affine-warp" element={<AffineWarpPage />} errorElement={routeErrorElement()} />
+              <Route path="filter-lab" element={<FilterLabPage />} errorElement={routeErrorElement()} />
+              <Route path="blob-lab" element={<BlobLabPage />} errorElement={routeErrorElement()} />
+              <Route path="measure-annotate" element={<MeasureAnnotatePage />} errorElement={routeErrorElement()} />
+              <Route path="hough-detect" element={<HoughDetectPage />} errorElement={routeErrorElement()} />
+              <Route path="webcam-capture" element={<WebcamCapturePage />} errorElement={routeErrorElement()} />
               <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
               <Route path="settings" errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="general" replace />} />
