@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
+import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
@@ -14,7 +15,6 @@ import {
   applyBrightnessContrast,
   applyClahe,
   applyGamma,
-  composeBeforeAfter,
   composeChannelGrid,
   defaultColorLabParams,
   parseColorLabParamsJson,
@@ -28,6 +28,7 @@ import {
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -38,6 +39,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+
+const COLOR_LAB_TOOL_ID = "color-lab";
 
 const SPACE_OPTIONS: { id: ColorSpaceId; label: string }[] = [
   { id: "rgb", label: "RGB" },
@@ -111,6 +114,7 @@ export default function ColorLabPage() {
   const [source, setSource] = useState<ImageData | null>(null);
   const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
   const [status, setStatus] = useState("选择图片开始");
 
   const enhanced = useMemo(() => {
@@ -125,16 +129,12 @@ export default function ColorLabPage() {
     return splitColorSpace(source, params.colorSpace);
   }, [source, params.viewMode, params.colorSpace]);
 
-  const preview = useMemo(() => {
-    if (!source) return null;
-    if (params.viewMode === "space" && channelSplit) {
-      return composeChannelGrid(channelSplit.channels, channelSplit.names, { columns: 2, gap: 6 });
-    }
-    if (params.viewMode === "enhance" && enhanced) {
-      return composeBeforeAfter(source, enhanced, 6);
-    }
-    return null;
-  }, [source, params.viewMode, channelSplit, enhanced]);
+  const spacePreview = useMemo(() => {
+    if (!source || params.viewMode !== "space" || !channelSplit) return null;
+    return composeChannelGrid(channelSplit.channels, channelSplit.names, { columns: 2, gap: 6 });
+  }, [source, params.viewMode, channelSplit]);
+
+  const exportImage = params.viewMode === "space" ? spacePreview : enhanced;
 
   useEffect(() => {
     const err = validateColorLabParams(params);
@@ -145,9 +145,10 @@ export default function ColorLabPage() {
       setStatus(`通道预览 · ${spaceLabel}`);
     } else {
       const enhanceLabel = ENHANCE_OPTIONS.find((e) => e.id === params.enhance)?.label ?? params.enhance;
-      setStatus(`增强对比 · 左原图 / 右${enhanceLabel}`);
+      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
+      setStatus(`增强对比 · ${modeLabel} · ${enhanceLabel}`);
     }
-  }, [params, source]);
+  }, [params, source, compareMode]);
 
   const patch = (partial: Partial<ColorLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -191,9 +192,9 @@ export default function ColorLabPage() {
   }, [loadBytes]);
 
   const exportPng = useCallback(async () => {
-    if (!preview) return;
+    if (!exportImage) return;
     try {
-      const bytes = await imageDataToPngBytes(preview);
+      const bytes = await imageDataToPngBytes(exportImage);
       const stem = (fileLabel || "color-lab").replace(/\.[^.]+$/, "");
       const suffix = params.viewMode === "space" ? params.colorSpace : params.enhance;
       const name = `${stem}-${suffix}.png`;
@@ -209,27 +210,33 @@ export default function ColorLabPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [preview, fileLabel, params.viewMode, params.colorSpace, params.enhance]);
+  }, [exportImage, fileLabel, params.viewMode, params.colorSpace, params.enhance]);
 
   const exportJson = useCallback(async () => {
-    const text = JSON.stringify(serializeColorLabParams(params), null, 2);
-    const name = "color-lab-params.json";
+    const envelope = makeEnvelope(COLOR_LAB_TOOL_ID, serializeColorLabParams(params));
     try {
       if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["json"]);
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
         await api.syncFileSaveAllowlist(finalPath);
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("参数已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "color-lab-params.json");
       }
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
   }, [params]);
+
+  const parseImportedColorLabJson = useCallback((raw: unknown) => {
+    const envelope = parseEnvelope(raw);
+    const payload = envelope?.toolId === COLOR_LAB_TOOL_ID ? envelope.params : raw;
+    return parseColorLabParamsJson(payload);
+  }, []);
 
   const importJson = useCallback(async () => {
     try {
@@ -242,7 +249,7 @@ export default function ColorLabPage() {
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
         const text = await api.readFileAsText(path);
-        const parsed = parseColorLabParamsJson(JSON.parse(text));
+        const parsed = parseImportedColorLabJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "参数格式或范围不正确");
           return;
@@ -258,7 +265,7 @@ export default function ColorLabPage() {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const parsed = parseColorLabParamsJson(JSON.parse(await file.text()));
+          const parsed = parseImportedColorLabJson(JSON.parse(await file.text()));
           if (!parsed) {
             notifyOperationError("JSON 无效", "参数格式或范围不正确");
             return;
@@ -273,7 +280,7 @@ export default function ColorLabPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [parseImportedColorLabJson]);
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -293,7 +300,7 @@ export default function ColorLabPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!preview} onClick={() => void exportPng()}>
+            <Button type="button" size="sm" disabled={!exportImage} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出预览
             </Button>
@@ -441,13 +448,21 @@ export default function ColorLabPage() {
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">预览</CardTitle>
+            <CardTitle className="text-base">{params.viewMode === "enhance" ? "对比预览" : "预览"}</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview
-              imageData={preview}
-              emptyText={params.viewMode === "space" ? "通道网格将在加载图片后显示" : "左右对比预览将在加载图片后显示"}
-            />
+            {params.viewMode === "enhance" ? (
+              <VisualComparePreview
+                before={source}
+                after={enhanced}
+                mode={compareMode}
+                onModeChange={setCompareMode}
+                emptyText="加载图片后显示增强对比"
+                className="min-h-[18rem] flex-1"
+              />
+            ) : (
+              <VisualCanvasPreview imageData={spacePreview} emptyText="通道网格将在加载图片后显示" />
+            )}
           </CardContent>
         </Card>
       </div>

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Code2, Download, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
+import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
@@ -19,10 +19,10 @@ import {
   validateCannyParams,
   type CannyParams,
 } from "@/lib/edge-canny";
-import { overlayMaskOnImage } from "@/lib/hsv-threshold";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -32,7 +32,10 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+import { opencvSnippetForTool } from "@/lib/visual/opencv-snippets";
 import { base64ToUint8Array } from "@/lib/base64";
+
+const CANNY_TOOL_ID = "edge-canny";
 
 function RangeRow({
   label,
@@ -76,7 +79,7 @@ export default function EdgeCannyPage() {
   const [source, setSource] = useState<ImageData | null>(null);
   const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(true);
+  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
   const [showSobel, setShowSobel] = useState(false);
   const [status, setStatus] = useState("选择图片开始");
 
@@ -92,21 +95,18 @@ export default function EdgeCannyPage() {
     return runSobelMagnitude(source, params.l2gradient);
   }, [source, showSobel, params.l2gradient]);
 
-  const preview = useMemo(() => {
-    if (!source) return null;
-    if (showSobel && sobel) return sobel;
-    if (!edges) return null;
-    return showOverlay ? overlayMaskOnImage(source, edges) : edges;
-  }, [source, edges, showOverlay, showSobel, sobel]);
+  const after = showSobel ? sobel : edges;
 
   useEffect(() => {
     const err = validateCannyParams(params);
     if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
-    else if (showSobel) setStatus("Sobel 梯度幅值预览");
-    else if (showOverlay) setStatus("叠加预览 · 白边为检测到的边缘");
-    else setStatus("边缘预览 · 白=边缘");
-  }, [params, source, showOverlay, showSobel]);
+    else if (showSobel) setStatus("Sobel 梯度幅值对比");
+    else {
+      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
+      setStatus(`对比预览 · ${modeLabel} · 白=边缘`);
+    }
+  }, [params, source, compareMode, showSobel]);
 
   const patch = (partial: Partial<CannyParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -169,24 +169,30 @@ export default function EdgeCannyPage() {
   }, [edges, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const text = JSON.stringify(params, null, 2);
-    const name = "canny-params.json";
+    const envelope = makeEnvelope(CANNY_TOOL_ID, params);
     try {
       if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["json"]);
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
         await api.syncFileSaveAllowlist(finalPath);
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("参数已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "edge-canny-params.json");
       }
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
   }, [params]);
+
+  const parseImportedCannyJson = useCallback((raw: unknown) => {
+    const envelope = parseEnvelope(raw);
+    const payload = envelope?.toolId === CANNY_TOOL_ID ? envelope.params : raw;
+    return parseCannyParamsJson(payload);
+  }, []);
 
   const importJson = useCallback(async () => {
     try {
@@ -199,7 +205,7 @@ export default function EdgeCannyPage() {
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
         const text = await api.readFileAsText(path);
-        const parsed = parseCannyParamsJson(JSON.parse(text));
+        const parsed = parseImportedCannyJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 blurRadius、t1、t2");
           return;
@@ -215,7 +221,7 @@ export default function EdgeCannyPage() {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const parsed = parseCannyParamsJson(JSON.parse(await file.text()));
+          const parsed = parseImportedCannyJson(JSON.parse(await file.text()));
           if (!parsed) {
             notifyOperationError("JSON 无效", "需要 blurRadius、t1、t2");
             return;
@@ -230,7 +236,21 @@ export default function EdgeCannyPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [parseImportedCannyJson]);
+
+  const copyOpenCvSnippet = useCallback(async () => {
+    const snippet = opencvSnippetForTool(CANNY_TOOL_ID, params);
+    if (!snippet) {
+      notifyOperationError("无法生成片段", "当前参数无效");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(snippet);
+      notifyOperationSuccess("已复制 OpenCV 片段");
+    } catch (e) {
+      notifyOperationError("复制失败", e);
+    }
+  }, [params]);
 
   const L = CANNY_PARAM_LIMITS;
 
@@ -251,6 +271,10 @@ export default function EdgeCannyPage() {
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => void copyOpenCvSnippet()}>
+              <Code2 className="mr-1.5 h-3.5 w-3.5" />
+              OpenCV 片段
             </Button>
             <Button type="button" size="sm" disabled={!edges} onClick={() => void exportEdges()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
@@ -311,19 +335,6 @@ export default function EdgeCannyPage() {
               </Button>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <Label className="text-muted-foreground text-xs">叠加原图预览</Label>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7"
-                disabled={showSobel}
-                onClick={() => setShowOverlay((v) => !v)}
-              >
-                {showOverlay ? "叠加中" : "仅边缘"}
-              </Button>
-            </div>
-            <div className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">Sobel 预览</Label>
               <Button
                 type="button"
@@ -342,10 +353,17 @@ export default function EdgeCannyPage() {
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">预览</CardTitle>
+            <CardTitle className="text-base">对比预览</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={preview} />
+            <VisualComparePreview
+              before={source}
+              after={after}
+              mode={compareMode}
+              onModeChange={setCompareMode}
+              emptyText={showSobel ? "加载图片后显示 Sobel 对比" : "加载图片后显示边缘对比"}
+              className="min-h-[18rem] flex-1"
+            />
           </CardContent>
         </Card>
       </div>

@@ -6,7 +6,7 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
+import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { morphClose, morphOpen } from "@/lib/cv-bench";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/threshold-contour";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -37,6 +38,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+
+const THRESHOLD_CONTOUR_TOOL_ID = "threshold-contour";
 
 const MODE_OPTIONS: { id: ThresholdMode; label: string }[] = [
   { id: "global", label: "全局阈值" },
@@ -102,7 +105,8 @@ export default function ThresholdContourPage() {
   const [source, setSource] = useState<ImageData | null>(null);
   const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(true);
+  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
+  const [afterKind, setAfterKind] = useState<"contours" | "mask">("contours");
   const [status, setStatus] = useState("选择图片开始");
 
   const mask = useMemo(() => {
@@ -117,21 +121,21 @@ export default function ThresholdContourPage() {
     return findContours(mask, params.minArea, params.maxArea);
   }, [mask, params.minArea, params.maxArea]);
 
-  const preview = useMemo(() => {
+  const after = useMemo(() => {
     if (!source || !mask) return null;
-    if (!showOverlay) return mask;
+    if (afterKind === "mask") return mask;
     return drawContours(source, contours);
-  }, [source, mask, contours, showOverlay]);
+  }, [source, mask, contours, afterKind]);
 
   useEffect(() => {
     const err = validateThresholdContourParams(params);
     if (err) setStatus(err);
     else if (source) {
-      setStatus(
-        showOverlay ? `轮廓叠加 · ${contours.length} 个区域` : `掩码预览 · 白=前景 · ${contours.length} 个区域`,
-      );
+      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
+      const afterLabel = afterKind === "contours" ? "轮廓" : "掩码";
+      setStatus(`对比预览 · ${modeLabel} · ${afterLabel} · ${contours.length} 个区域`);
     }
-  }, [params, source, showOverlay, contours.length]);
+  }, [params, source, compareMode, afterKind, contours.length]);
 
   const patch = (partial: Partial<ThresholdContourParams>) =>
     setParams((p) => serializeThresholdContourParams({ ...p, ...partial }));
@@ -194,15 +198,35 @@ export default function ThresholdContourPage() {
     }
   }, [mask, fileLabel]);
 
-  const exportContoursJson = useCallback(async () => {
-    const payload = {
-      params: serializeThresholdContourParams(params),
-      contours: contoursToExport(contours),
-    };
-    const text = JSON.stringify(payload, null, 2);
-    const name = `${(fileLabel || "contours").replace(/\.[^.]+$/, "")}-contours.json`;
+  const exportJson = useCallback(async () => {
+    const envelope = makeEnvelope(THRESHOLD_CONTOUR_TOOL_ID, serializeThresholdContourParams(params));
     try {
       if (isTauriRuntime()) {
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
+        if (!savePath) return;
+        const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
+        await api.syncFileSaveAllowlist(finalPath);
+        await api.writeTextToFile(text, finalPath);
+        notifyOperationSuccess("参数已保存");
+      } else {
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "threshold-contour-params.json");
+      }
+    } catch (e) {
+      notifyOperationError("保存参数失败", e);
+    }
+  }, [params]);
+
+  const exportContoursJson = useCallback(async () => {
+    const envelope = makeEnvelope(THRESHOLD_CONTOUR_TOOL_ID, {
+      ...serializeThresholdContourParams(params),
+      contours: contoursToExport(contours),
+    });
+    try {
+      if (isTauriRuntime()) {
+        const { text } = prepareEnvelopeSave(envelope);
+        const name = `${(fileLabel || "contours").replace(/\.[^.]+$/, "")}-contours.json`;
         const savePath = await pickSavePath(name, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
@@ -210,13 +234,27 @@ export default function ThresholdContourPage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("轮廓已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
+        const name = `${(fileLabel || "contours").replace(/\.[^.]+$/, "")}-contours.json`;
+        downloadEnvelopeJson(envelope, name);
         notifyOperationSuccess("已下载", name);
       }
     } catch (e) {
       notifyOperationError("导出轮廓失败", e);
     }
   }, [contours, fileLabel, params]);
+
+  const parseImportedThresholdJson = useCallback((raw: unknown) => {
+    const envelope = parseEnvelope(raw);
+    if (envelope?.toolId === THRESHOLD_CONTOUR_TOOL_ID) {
+      return parseThresholdContourParamsJson(envelope.params);
+    }
+    // Legacy: bare params or `{ params, contours }`
+    if (raw && typeof raw === "object" && "params" in (raw as object)) {
+      const nested = parseThresholdContourParamsJson((raw as { params: unknown }).params);
+      if (nested) return nested;
+    }
+    return parseThresholdContourParamsJson(raw);
+  }, []);
 
   const importJson = useCallback(async () => {
     try {
@@ -229,11 +267,7 @@ export default function ThresholdContourPage() {
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
         const text = await api.readFileAsText(path);
-        const raw = JSON.parse(text) as unknown;
-        const fromRoot =
-          raw && typeof raw === "object" && "params" in (raw as object)
-            ? parseThresholdContourParamsJson((raw as { params: unknown }).params)
-            : parseThresholdContourParamsJson(raw);
+        const fromRoot = parseImportedThresholdJson(JSON.parse(text));
         if (!fromRoot) {
           notifyOperationError("JSON 无效", "需要阈值参数对象");
           return;
@@ -249,11 +283,7 @@ export default function ThresholdContourPage() {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const raw = JSON.parse(await file.text()) as unknown;
-          const fromRoot =
-            raw && typeof raw === "object" && "params" in (raw as object)
-              ? parseThresholdContourParamsJson((raw as { params: unknown }).params)
-              : parseThresholdContourParamsJson(raw);
+          const fromRoot = parseImportedThresholdJson(JSON.parse(await file.text()));
           if (!fromRoot) {
             notifyOperationError("JSON 无效", "需要阈值参数对象");
             return;
@@ -268,7 +298,7 @@ export default function ThresholdContourPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [parseImportedThresholdJson]);
 
   const topContours = contours.slice(0, 20);
   const adaptive = params.mode === "adaptive-mean" || params.mode === "adaptive-gaussian";
@@ -287,6 +317,9 @@ export default function ThresholdContourPage() {
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
               导入 JSON
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
+              导出 JSON
             </Button>
             <Button
               type="button"
@@ -418,15 +451,15 @@ export default function ThresholdContourPage() {
             />
 
             <div className="flex items-center justify-between gap-2">
-              <Label className="text-muted-foreground text-xs">预览</Label>
+              <Label className="text-muted-foreground text-xs">结果层</Label>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 className="h-7"
-                onClick={() => setShowOverlay((v) => !v)}
+                onClick={() => setAfterKind((v) => (v === "contours" ? "mask" : "contours"))}
               >
-                {showOverlay ? "轮廓叠加" : "仅掩码"}
+                {afterKind === "contours" ? "轮廓叠加" : "仅掩码"}
               </Button>
             </div>
 
@@ -437,10 +470,17 @@ export default function ThresholdContourPage() {
         <div className="flex min-h-0 flex-col gap-4">
           <Card className="flex min-h-0 flex-1 flex-col">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">预览</CardTitle>
+              <CardTitle className="text-base">对比预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={preview} />
+              <VisualComparePreview
+                before={source}
+                after={after}
+                mode={compareMode}
+                onModeChange={setCompareMode}
+                emptyText="加载图片后显示阈值轮廓对比"
+                className="min-h-[18rem] flex-1"
+              />
             </CardContent>
           </Card>
 

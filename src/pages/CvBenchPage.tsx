@@ -6,7 +6,7 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
+import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
@@ -316,6 +316,7 @@ export default function CvBenchPage() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("加载一张或多张图片");
   const [addType, setAddType] = useState<CvOpType>("hsvInRange");
+  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
 
   const current = images[index] ?? null;
 
@@ -668,24 +669,22 @@ export default function CvBenchPage() {
           </Card>
         </div>
 
-        <div className="grid min-h-0 gap-4 lg:grid-cols-2">
-          <Card className="flex min-h-0 flex-col">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">输入</CardTitle>
-            </CardHeader>
-            <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={current?.imageData ?? null} loading={busy} />
-            </CardContent>
-          </Card>
-          <Card className="flex min-h-0 flex-col">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">输出</CardTitle>
-            </CardHeader>
-            <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={output} loading={busy} emptyText="配置管线后显示结果" />
-            </CardContent>
-          </Card>
-        </div>
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">对比预览</CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col">
+            <VisualComparePreview
+              before={current?.imageData ?? null}
+              after={output}
+              mode={compareMode}
+              onModeChange={setCompareMode}
+              loading={busy}
+              emptyText="配置管线后显示输入/输出对比"
+              className="min-h-[18rem] flex-1"
+            />
+          </CardContent>
+        </Card>
       </div>
     </PageShell>
   );
