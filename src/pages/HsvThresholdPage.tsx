@@ -303,12 +303,9 @@ export default function HsvThresholdPage() {
   }, [range]);
 
   const onPreviewClick = useCallback(
-    (e: MouseEvent<HTMLDivElement>) => {
+    (e: MouseEvent<HTMLCanvasElement>) => {
       if (!pickMode || !source) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("button, input, label, [role='slider']")) return;
-      const canvas = previewWrapRef.current?.querySelector("canvas");
-      if (!canvas) return;
+      const canvas = e.currentTarget;
       const px = sampleSourceAt(source, e.clientX, e.clientY, canvas, compareMode);
       if (!px) return;
       const hsv = rgbToHsvOpenCvInt(px.r, px.g, px.b);
@@ -432,28 +429,7 @@ export default function HsvThresholdPage() {
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <div
               ref={previewWrapRef}
-              role={pickMode ? "button" : undefined}
-              tabIndex={pickMode && source ? 0 : undefined}
-              aria-label={pickMode ? "点击或按 Enter 在预览中心取色" : undefined}
               className={cn("flex min-h-0 flex-1 flex-col", pickMode && source && "cursor-crosshair")}
-              onClick={onPreviewClick}
-              onKeyDown={(e) => {
-                if (!pickMode || !source) return;
-                if (e.key !== "Enter" && e.key !== " ") return;
-                e.preventDefault();
-                const canvas = previewWrapRef.current?.querySelector("canvas");
-                if (!canvas) return;
-                const rect = canvas.getBoundingClientRect();
-                const sampleX =
-                  compareMode === "side-by-side"
-                    ? rect.left + (rect.width * source.width) / (source.width * 2 + 4) / 2
-                    : rect.left + rect.width / 2;
-                const px = sampleSourceAt(source, sampleX, rect.top + rect.height / 2, canvas, compareMode);
-                if (!px) return;
-                const hsv = rgbToHsvOpenCvInt(px.r, px.g, px.b);
-                setSampled(hsv);
-                setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${px.x}, ${px.y})`);
-              }}
             >
               <VisualComparePreview
                 before={previewSource}
@@ -463,6 +439,7 @@ export default function HsvThresholdPage() {
                 loading={computing && !!previewSource}
                 emptyText={pickMode ? "加载图片后点击预览取色" : "加载图片后显示 HSV 掩码对比"}
                 className="min-h-[18rem] flex-1"
+                onCanvasClick={onPreviewClick}
               />
             </div>
           </CardContent>

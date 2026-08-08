@@ -251,9 +251,9 @@ export function HueHistChart({ hue }: { hue: HueHist | null }) {
   );
 }
 
-export function PaletteRow({ palette }: { palette: PaletteSwatch[] }) {
+export function PaletteRow({ palette, loaded = false }: { palette: PaletteSwatch[]; loaded?: boolean }) {
   if (!palette.length) {
-    return <p className="text-muted-foreground text-sm">无主色</p>;
+    return <p className="text-muted-foreground text-sm">{loaded ? "无主色" : "加载图片后显示主色"}</p>;
   }
   return (
     <div className="flex flex-wrap gap-2">
@@ -293,8 +293,11 @@ export function ImageDataThumb({
   }
   return (
     <div className={className}>
-      <p className="text-muted-foreground mb-1 text-xs">{label}</p>
-      <canvas ref={ref} className="border-border/60 max-h-56 max-w-full rounded-md border" />
+      <canvas
+        ref={ref}
+        className="border-border/60 max-h-56 max-w-full rounded-md border"
+        aria-label={label.replace(/^加载图片后显示/, "").trim() || label}
+      />
     </div>
   );
 }

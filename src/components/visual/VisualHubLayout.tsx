@@ -53,7 +53,7 @@ export function VisualHubLayout({ title, description, tabs, navLabel }: VisualHu
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead kicker="Visual" title={title} lead={description} className="mb-4" />
+      <ToolPageHead kicker="Visual" title={title} lead={description} className="mb-3" underline={false} />
       <div className="animate-fade-in-up mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-3 motion-reduce:animate-none">
         <nav aria-label={navLabel} className="flex min-w-0 flex-wrap gap-1">
           {tabs.map(({ to, label, end }) => (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -31,6 +31,8 @@ export interface VisualComparePreviewProps {
   loading?: boolean;
   className?: string;
   emptyText?: string;
+  /** Fired when the preview canvas is clicked (not mode / wipe controls). */
+  onCanvasClick?: (e: ReactMouseEvent<HTMLCanvasElement>) => void;
 }
 
 export type { VisualCompareMode };
@@ -86,6 +88,7 @@ export function VisualComparePreview({
   loading,
   className,
   emptyText = "预览将在加载图片后显示",
+  onCanvasClick,
 }: VisualComparePreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const beforeCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -203,6 +206,7 @@ export function VisualComparePreview({
             showCanvas ? "max-h-full max-w-full shadow-sm" : "hidden",
             mode === "wipe" && "cursor-ew-resize",
           )}
+          onClick={onCanvasClick}
           onPointerDown={(e) => {
             if (mode !== "wipe" || !before || !after) return;
             e.currentTarget.setPointerCapture(e.pointerId);

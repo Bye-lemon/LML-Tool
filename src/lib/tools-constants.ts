@@ -135,7 +135,7 @@ export const TOOLS: ToolDef[] = [
     id: "analytics-lab",
     label: "分析学实验室",
     tags: ["视觉", "图片", "分析"],
-    desc: "直方图、线剖面与 EXIF 元数据分析",
+    desc: "直方图、统计、剖面、ROI、色彩、频域与质量分析",
   },
 
   {

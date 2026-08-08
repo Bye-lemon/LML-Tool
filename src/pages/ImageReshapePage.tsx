@@ -294,8 +294,11 @@ export default function ImageReshapePage() {
             />
             <div className="flex flex-col gap-3">
               <div>
-                <Label className="text-xs">模式</Label>
+                <Label htmlFor="reshape-mode" className="text-xs">
+                  模式
+                </Label>
                 <select
+                  id="reshape-mode"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                   value={params.mode}
                   onChange={(e) => patch({ mode: e.target.value as ImageReshapeParams["mode"] })}

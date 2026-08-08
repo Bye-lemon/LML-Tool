@@ -281,8 +281,11 @@ export default function ImageResizePage() {
             />
             <div className="flex flex-col gap-3">
               <div>
-                <Label className="text-xs">模式</Label>
+                <Label htmlFor="resize-mode" className="text-xs">
+                  模式
+                </Label>
                 <select
+                  id="resize-mode"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                   value={params.mode}
                   onChange={(e) => patch({ mode: e.target.value as ImageResizeParams["mode"] })}
@@ -327,8 +330,11 @@ export default function ImageResizePage() {
                 />
               )}
               <div>
-                <Label className="text-xs">插值</Label>
+                <Label htmlFor="resize-interp" className="text-xs">
+                  插值
+                </Label>
                 <select
+                  id="resize-interp"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                   value={params.interp}
                   onChange={(e) => patch({ interp: e.target.value as ImageResizeParams["interp"] })}

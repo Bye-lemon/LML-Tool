@@ -376,9 +376,17 @@ function ProfilerPreview({
     }
   };
 
+  const surfaceLabel = roiMode
+    ? "图像预览：拖拽绘制 ROI 矩形"
+    : profileMode
+      ? "图像预览：拖拽或点击两点采样灰度线剖面"
+      : "图像预览：悬停读取像素 RGB / HSV";
+
   return (
     <div
       ref={wrapRef}
+      role="img"
+      aria-label={surfaceLabel}
       className="border-border/60 bg-muted/15 relative flex min-h-[12rem] items-center justify-center overflow-hidden rounded-lg border"
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
@@ -412,18 +420,24 @@ function RoiInputs({ roi, source, onChange }: { roi: RoiRect; source: ImageData;
 
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {(["x", "y", "width", "height"] as const).map((key) => (
-        <div key={key} className="flex flex-col gap-1">
-          <Label className="text-muted-foreground text-xs uppercase">{key}</Label>
-          <Input
-            type="number"
-            min={0}
-            className="h-8 tabular-nums"
-            value={roi[key]}
-            onChange={(e) => setField(key, e.target.value)}
-          />
-        </div>
-      ))}
+      {(["x", "y", "width", "height"] as const).map((key) => {
+        const id = `analytics-roi-${key}`;
+        return (
+          <div key={key} className="flex flex-col gap-1">
+            <Label htmlFor={id} className="text-muted-foreground text-xs uppercase">
+              {key}
+            </Label>
+            <Input
+              id={id}
+              type="number"
+              min={0}
+              className="h-8 tabular-nums"
+              value={roi[key]}
+              onChange={(e) => setField(key, e.target.value)}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -647,6 +661,7 @@ export default function AnalyticsLabPage() {
         title="分析学实验室"
         lead="直方图、统计、剖面、ROI 投影、色彩、频域与质量指标；悬停读像素，投影页可拖 ROI。"
         className="mb-4"
+        underline={false}
         actions={
           <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -705,7 +720,7 @@ export default function AnalyticsLabPage() {
                 />
               ) : (
                 <div className="border-border/60 bg-muted/15 text-muted-foreground flex min-h-[12rem] items-center justify-center rounded-lg border text-sm">
-                  原图预览
+                  加载图片后显示原图预览
                 </div>
               )}
               {probe ? (
@@ -727,7 +742,10 @@ export default function AnalyticsLabPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={handleTabChange} className="flex min-h-0 flex-col">
-          <TabsList className="text-muted-foreground flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border-b bg-transparent p-0 pb-3">
+          <TabsList
+            aria-label="分析视图"
+            className="text-muted-foreground flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-none border-b bg-transparent p-0 pb-3"
+          >
             {ANALYTICS_TABS.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value} className={ANALYTICS_TAB_TRIGGER}>
                 {tab.label}
@@ -832,7 +850,7 @@ export default function AnalyticsLabPage() {
                   <CardTitle className="text-base">主色板</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <PaletteRow palette={colorPack?.palette ?? []} />
+                  <PaletteRow palette={colorPack?.palette ?? []} loaded={!!source} />
                 </CardContent>
               </Card>
             </div>

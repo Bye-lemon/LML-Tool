@@ -390,7 +390,9 @@ export default function BlobLabPage() {
             </CardHeader>
             <CardContent className="overflow-x-auto">
               {topBlobs.length === 0 ? (
-                <p className="text-muted-foreground text-sm">无符合面积/圆度条件的 Blob</p>
+                <p className="text-muted-foreground text-sm">
+                  {!source ? "加载图片后显示 Blob 列表" : "无符合面积/圆度条件的 Blob"}
+                </p>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead>
