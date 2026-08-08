@@ -9,6 +9,7 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError } from "@/lib/feedback";
+import { parseImageExif, resolveImageSize, type ImageExifMeta } from "@/lib/image-exif";
 import { computeImageHistograms, drawHistogram, type ImageHistograms } from "@/lib/image-hist";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
@@ -33,18 +34,71 @@ function HistCanvas({ hist, color, title }: { hist: ImageHistograms["r"]; color:
   return <canvas ref={ref} className="w-full rounded-md" />;
 }
 
+function MetaRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-xs">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span className="truncate text-right tabular-nums" title={value}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function ImageMetaPanel({
+  fileLabel,
+  source,
+  meta,
+}: {
+  fileLabel: string | null;
+  source: ImageData | null;
+  meta: ImageExifMeta | null;
+}) {
+  if (!source && !meta) {
+    return <p className="text-muted-foreground text-sm">加载图片后显示文件与 EXIF 信息</p>;
+  }
+
+  const { width, height } = resolveImageSize(source, meta);
+  const sizeLabel = width != null && height != null ? `${width}×${height}` : "—";
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <MetaRow label="文件" value={fileLabel ?? "—"} />
+      <MetaRow label="尺寸" value={sizeLabel} />
+      {meta?.mimeType ? <MetaRow label="类型" value={meta.mimeType} /> : null}
+
+      {!meta?.hasExif ? (
+        <p className="text-muted-foreground mt-1 text-xs leading-relaxed">未检测到 EXIF 元数据</p>
+      ) : (
+        <div className="border-border/60 mt-1 flex flex-col gap-2 border-t pt-2.5">
+          {meta.orientation ? <MetaRow label="Orientation" value={meta.orientation} /> : null}
+          {meta.colorSpace ? <MetaRow label="ColorSpace" value={meta.colorSpace} /> : null}
+          {meta.make ? <MetaRow label="Make" value={meta.make} /> : null}
+          {meta.model ? <MetaRow label="Model" value={meta.model} /> : null}
+          {meta.dateTime ? <MetaRow label="DateTime" value={meta.dateTime} /> : null}
+          {!meta.orientation && !meta.colorSpace && !meta.make && !meta.model && !meta.dateTime ? (
+            <p className="text-muted-foreground text-xs leading-relaxed">EXIF 存在，但无常用字段</p>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ImageHistPage() {
   const [source, setSource] = useState<ImageData | null>(null);
   const [hists, setHists] = useState<ImageHistograms | null>(null);
+  const [meta, setMeta] = useState<ImageExifMeta | null>(null);
   const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [status, setStatus] = useState("选择图片开始");
 
   const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
+    const [decoded, exif] = await Promise.all([decodeImageBytes(bytes, name), parseImageExif(bytes)]);
     const stats = computeImageHistograms(decoded.imageData);
     setSource(decoded.imageData);
     setHists(stats);
+    setMeta(exif);
     setFileLabel(name);
     setStatus(
       stats.grayscaleOnly
@@ -85,6 +139,14 @@ export default function ImageHistPage() {
     }
   }, [loadBytes]);
 
+  const clear = useCallback(() => {
+    setSource(null);
+    setHists(null);
+    setMeta(null);
+    setFileLabel(null);
+    setStatus("选择图片开始");
+  }, []);
+
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
@@ -92,18 +154,7 @@ export default function ImageHistPage() {
         title="直方图分析"
         lead="查看图像 R/G/B 与灰度通道分布。灰度图将仅突出灰度直方图。来自 OpenCV Debug 工具箱。"
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!source}
-            onClick={() => {
-              setSource(null);
-              setHists(null);
-              setFileLabel(null);
-              setStatus("选择图片开始");
-            }}
-          >
+          <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
             清除
           </Button>
@@ -111,24 +162,35 @@ export default function ImageHistPage() {
       />
 
       <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(16rem,20rem)_1fr]">
-        <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <VisualImageDropzone
-              active={dropActive}
-              hasImage={!!source}
-              label={fileLabel}
-              useNativePicker={isTauriRuntime()}
-              onNativePick={() => void pickNative()}
-              onDragState={setDropActive}
-              onFiles={(f) => void loadFiles(f)}
-            />
-            <p className="text-muted-foreground text-xs">{status}</p>
-            <VisualCanvasPreview imageData={source} className="min-h-[12rem]" emptyText="原图预览" />
-          </CardContent>
-        </Card>
+        <div className="flex h-fit flex-col gap-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">输入</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <VisualImageDropzone
+                active={dropActive}
+                hasImage={!!source}
+                label={fileLabel}
+                useNativePicker={isTauriRuntime()}
+                onNativePick={() => void pickNative()}
+                onDragState={setDropActive}
+                onFiles={(f) => void loadFiles(f)}
+              />
+              <p className="text-muted-foreground text-xs">{status}</p>
+              <VisualCanvasPreview imageData={source} className="min-h-[12rem]" emptyText="原图预览" />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">元数据</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ImageMetaPanel fileLabel={fileLabel} source={source} meta={meta} />
+            </CardContent>
+          </Card>
+        </div>
 
         <Card className="min-h-0">
           <CardHeader className="pb-2">
