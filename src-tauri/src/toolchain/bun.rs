@@ -46,7 +46,7 @@ fn detect_tools() -> Vec<ToolVersionDto> {
                 name: name.to_string(),
                 path,
                 version,
-                available: paths.first().is_some(),
+                available: !paths.is_empty(),
             }
         })
         .collect()
@@ -133,7 +133,7 @@ pub(crate) fn collect_registry_layers(project_dir: Option<&Path>) -> Vec<Registr
         }
     }
 
-    if where_exe("bun").first().is_some() {
+    if !where_exe("bun").is_empty() {
         if let Ok(out) = run_command("bun", &["pm", "config", "get", "registry"]) {
             if out.success {
                 let v = first_line(&out.stdout).filter(|s| s != "undefined" && !s.is_empty());
@@ -193,7 +193,7 @@ defaultRegistry = "https://registry.npmjs.org"
 
     #[test]
     fn registry_priority_order() {
-        let layers = vec![
+        let layers = [
             RegistryLayerDto {
                 source: "bun pm".into(),
                 path: None,

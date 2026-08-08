@@ -36,7 +36,7 @@ fn detect_git_tool(warnings: &mut Vec<String>) -> ToolVersionDto {
             .filter(|o| o.success)
             .and_then(|o| first_line(&o.stdout))
     });
-    let available = paths.first().is_some();
+    let available = !paths.is_empty();
     if !available {
         warnings.push("未检测到 Git 可执行文件".to_string());
     }

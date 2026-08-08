@@ -352,7 +352,7 @@ const CATALOG: &[PortEntry] = &[
 ];
 
 /// Process executable → category hint when port is unknown or ambiguous.
-const PROCESS_HINTS: &[(&str, PortCategory, &'static str)] = &[
+const PROCESS_HINTS: &[(&str, PortCategory, &str)] = &[
     ("node.exe", PortCategory::DevServer, "Node.js"),
     ("node", PortCategory::DevServer, "Node.js"),
     ("python.exe", PortCategory::DevServer, "Python"),

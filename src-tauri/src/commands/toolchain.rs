@@ -162,6 +162,7 @@ fn audit_install(kind: &str, tool: &str, res: &Result<InstallResultDto, String>)
     }
 }
 
+#[allow(dead_code)] // intentional CLI API; not yet wired into pub lib exports
 pub fn cli_detect_dev_environment() -> Result<DevEnvironmentDto, String> {
     Ok(toolchain::detect_dev_environment())
 }

@@ -106,7 +106,7 @@ pub fn list_mirror_backups(ecosystem: Option<&str>) -> Result<Vec<BackupEntryDto
 }
 
 fn infer_original_path(ecosystem: &str, backup_id: &str) -> String {
-    let basename = backup_id.splitn(2, '-').nth(1).unwrap_or(backup_id);
+    let basename = backup_id.split_once('-').map(|x| x.1).unwrap_or(backup_id);
     match ecosystem {
         "npmrc" => dirs::home_dir()
             .map(|h| h.join(".npmrc").display().to_string())

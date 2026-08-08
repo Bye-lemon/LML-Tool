@@ -374,16 +374,14 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
         buf.clear();
     }
 
-    if !inserted_mirror {
-        if !wrote_mirrors_section {
-            writer
-                .write_event(Event::Start(BytesStart::new("mirrors")))
-                .map_err(xml_write_err)?;
-            write_lml_mirror(&mut writer, mirror_url)?;
-            writer
-                .write_event(Event::End(BytesEnd::new("mirrors")))
-                .map_err(xml_write_err)?;
-        }
+    if !inserted_mirror && !wrote_mirrors_section {
+        writer
+            .write_event(Event::Start(BytesStart::new("mirrors")))
+            .map_err(xml_write_err)?;
+        write_lml_mirror(&mut writer, mirror_url)?;
+        writer
+            .write_event(Event::End(BytesEnd::new("mirrors")))
+            .map_err(xml_write_err)?;
     }
 
     let bytes = writer.into_inner();
@@ -528,8 +526,8 @@ pub fn read_cargo_registry() -> Option<String> {
         let trimmed = line.trim();
         if trimmed.starts_with("registry = ") || trimmed.starts_with("index = ") {
             let v = trimmed
-                .splitn(2, '=')
-                .nth(1)?
+                .split_once('=')?
+                .1
                 .trim()
                 .trim_matches('"')
                 .to_string();

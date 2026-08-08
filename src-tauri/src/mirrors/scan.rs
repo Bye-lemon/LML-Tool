@@ -2,9 +2,7 @@
 
 use std::path::PathBuf;
 
-use super::config_files::{
-    read_cargo_registry, read_gradle_repo, read_maven_mirror_url, user_npmrc_path,
-};
+use super::config_files::{read_cargo_registry, read_gradle_repo, read_maven_mirror_url};
 use super::dto::MirrorSnapshotDto;
 use super::presets::{load_mirrors_config, preset_url};
 use crate::env::read_effective_env;
@@ -144,10 +142,6 @@ fn urls_match(a: &str, b: &str) -> bool {
 
 fn normalize_url(s: &str) -> String {
     s.trim().trim_end_matches('/').to_lowercase()
-}
-
-pub fn npmrc_display_path() -> String {
-    user_npmrc_path().display().to_string()
 }
 
 #[cfg(test)]

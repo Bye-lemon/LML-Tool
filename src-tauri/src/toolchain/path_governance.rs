@@ -90,11 +90,9 @@ pub fn clean_user_path(
             remove = true;
         }
 
-        if !remove && (mode == "duplicates" || mode == "all") {
-            if seen.contains_key(&key) {
-                removed_duplicates += 1;
-                remove = true;
-            }
+        if !remove && (mode == "duplicates" || mode == "all") && seen.contains_key(&key) {
+            removed_duplicates += 1;
+            remove = true;
         }
 
         if !remove {
@@ -127,6 +125,7 @@ pub fn clean_user_path(
     })
 }
 
+#[allow(dead_code)] // CLI/confirm helper API (parallel to preferred_python_confirm_token)
 pub fn path_clean_confirm_token(mode: &str) -> String {
     generate_install_confirm_token(&format!("path-clean-{mode}"))
 }
@@ -155,7 +154,8 @@ mod tests {
 
     #[test]
     fn detects_duplicate_and_missing() {
-        let raw = format!("C:\\Windows\\System32;C:\\Windows\\System32;C:\\__lml_missing_path__");
+        let raw =
+            "C:\\Windows\\System32;C:\\Windows\\System32;C:\\__lml_missing_path__".to_string();
         let layer = audit_layer(&raw, "process");
         assert_eq!(layer.total, 3);
         assert_eq!(layer.duplicate_count, 1);
@@ -166,9 +166,9 @@ mod tests {
 
     #[test]
     fn audit_counts_dup_and_missing_in_mixed_layer() {
-        let raw = format!(
+        let raw =
             "C:\\Windows\\System32;C:\\Windows\\System32;C:\\__lml_missing_path__;C:\\Windows"
-        );
+                .to_string();
         // inject into env for test - we test the filter logic via audit + manual filter
         let layer = audit_layer(&raw, "user");
         assert_eq!(layer.duplicate_count, 1);

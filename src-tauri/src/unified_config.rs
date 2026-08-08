@@ -244,6 +244,7 @@ pub fn write_full(content: &str) -> Result<(), String> {
 }
 
 /// 写入已 redact 的 config.toml 内容（不再二次 redact）。
+#[allow(dead_code)] // used by tests; kept for redact-then-write without re-redact
 pub fn write_redacted_disk(content: &str) -> Result<(), String> {
     let _guard = WRITE_MUTEX
         .lock()

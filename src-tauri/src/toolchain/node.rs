@@ -72,7 +72,7 @@ fn detect_tools() -> Vec<ToolVersionDto> {
                 name: name.to_string(),
                 path,
                 version,
-                available: paths.first().is_some(),
+                available: !paths.is_empty(),
             }
         })
         .collect()
@@ -93,7 +93,7 @@ fn read_npmrc_registry(path: &Path) -> Option<String> {
         }
         let lower = trimmed.to_lowercase();
         if lower.starts_with("registry=") {
-            let value = trimmed.splitn(2, '=').nth(1)?.trim().to_string();
+            let value = trimmed.split_once('=')?.1.trim().to_string();
             if !value.is_empty() {
                 return Some(value);
             }
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn registry_priority_order() {
-        let layers = vec![
+        let layers = [
             RegistryLayerDto {
                 source: "npm config".into(),
                 path: None,

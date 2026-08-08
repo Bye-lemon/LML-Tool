@@ -68,6 +68,8 @@ struct RawBypassProfile {
     name: Option<String>,
     entries: Option<Vec<RawBypassEntry>>,
     #[serde(default)]
+    #[allow(dead_code)]
+    // accepted in TOML for forward compat; profile-level bypass_local unused today
     bypass_local: bool,
     bypass: Option<String>,
 }

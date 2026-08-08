@@ -44,10 +44,6 @@ pub fn run_command(program: &str, args: &[&str]) -> Result<CmdOutput, String> {
     Ok(output_to_cmd(output))
 }
 
-pub fn run_shell_command(shell: &str, args: &[&str]) -> Result<CmdOutput, String> {
-    run_command(shell, args)
-}
-
 /// nvm-windows 为 cmd 脚本，统一经 `cmd /C nvm ...` 调用。
 #[cfg(windows)]
 pub fn run_cmd_nvm(args: &[&str]) -> Result<CmdOutput, String> {

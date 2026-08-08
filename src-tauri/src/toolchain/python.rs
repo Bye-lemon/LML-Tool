@@ -205,7 +205,7 @@ fn detect_python_tools(default_python: &Option<String>) -> Vec<ToolVersionDto> {
                     .and_then(|o| first_line(&o.stdout))
             })
         };
-        let available = paths.first().is_some() || version.is_some();
+        let available = !paths.is_empty() || version.is_some();
         tools.push(ToolVersionDto {
             name: name.to_string(),
             path,
@@ -304,13 +304,13 @@ fn pip_module_belongs_to_install(pip_module: &str, python_exe: &str) -> bool {
     let system_site = install_root.join("Lib").join("site-packages");
     let module_path = Path::new(pip_module);
 
-    if pip_module_under_site(&module_path, &system_site) {
+    if pip_module_under_site(module_path, &system_site) {
         return true;
     }
 
     // Windows 用户级 site-packages：%APPDATA%\Python\Python312\site-packages（pip install --user）
     if let Some(user_site) = python_user_site_packages(python_exe) {
-        if pip_module_under_site(&module_path, &user_site) {
+        if pip_module_under_site(module_path, &user_site) {
             return true;
         }
     }
@@ -389,7 +389,7 @@ fn read_ini_value(path: &PathBuf, key: &str) -> Option<String> {
         }
         let lower = trimmed.to_lowercase();
         if lower.starts_with(&format!("{section_key}=")) {
-            let v = trimmed.splitn(2, '=').nth(1)?.trim().to_string();
+            let v = trimmed.split_once('=')?.1.trim().to_string();
             if !v.is_empty() {
                 return Some(v);
             }
@@ -469,7 +469,7 @@ pub(crate) fn collect_pypi_layers(project_dir: Option<&Path>) -> Vec<PypiLayerDt
         }
     }
 
-    if where_exe("poetry").first().is_some() {
+    if !where_exe("poetry").is_empty() {
         if let Ok(out) = run_command("poetry", &["config", "repositories", "--list"]) {
             if out.success {
                 if let Some(url) = parse_poetry_repositories_list(&out.stdout) {

@@ -234,10 +234,9 @@ async fn read_response_text(
 
     let bytes = resp.bytes().await.map_err(|e| {
         format!(
-            "读取响应失败 (HTTP {}{}{}): {e}",
+            "读取响应失败 (HTTP {}{}, Content-Type: {content_type}): {e}",
             status.as_u16(),
             cl_str(),
-            format!(", Content-Type: {content_type}")
         )
     })?;
 
@@ -255,10 +254,9 @@ async fn read_response_text(
         Err(e) => {
             if status.is_success() {
                 return Err(format!(
-                    "响应包含非 UTF-8 数据 (HTTP {}{}{}): {e}",
+                    "响应包含非 UTF-8 数据 (HTTP {}{}, Content-Type: {content_type}): {e}",
                     status.as_u16(),
                     cl_str(),
-                    format!(", Content-Type: {content_type}")
                 ));
             }
             // On error status, use lossy decode so we can still surface the error body
@@ -589,7 +587,7 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
             .and_then(|rest| rest.split_once(',').map(|(_, p)| p))
             .unwrap_or(mask_b64);
         let bytes = base64::engine::general_purpose::STANDARD
-            .decode(payload.replace('\n', "").replace('\r', "").replace(' ', ""))
+            .decode(payload.replace(['\n', '\r', ' '], ""))
             .map_err(|e| format!("解析 mask base64 失败: {e}"))?;
         if bytes.is_empty() {
             return Err("mask 数据为空".to_string());

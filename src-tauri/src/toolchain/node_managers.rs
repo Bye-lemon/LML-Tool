@@ -5,12 +5,12 @@ use super::detect::where_exe;
 pub fn node_manager_warnings() -> Vec<String> {
     let mut warnings = Vec::new();
 
-    if std::env::var("FNM_DIR").is_ok() || where_exe("fnm").first().is_some() {
+    if std::env::var("FNM_DIR").is_ok() || !where_exe("fnm").is_empty() {
         warnings.push(
             "检测到 fnm（Fast Node Manager），可能与 nvm-windows 或其它 Node 安装共存".to_string(),
         );
     }
-    if std::env::var("VOLTA_HOME").is_ok() || where_exe("volta").first().is_some() {
+    if std::env::var("VOLTA_HOME").is_ok() || !where_exe("volta").is_empty() {
         warnings.push("检测到 Volta，可能与 nvm-windows 或其它 Node 安装共存".to_string());
     }
 

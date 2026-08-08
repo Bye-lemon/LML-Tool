@@ -100,6 +100,7 @@ fn append_dir_to_user_path(dir: &str) -> Result<PathAppendResultDto, String> {
     })
 }
 
+#[allow(dead_code)] // CLI/confirm helper API (parallel to preferred_python_confirm_token)
 pub fn path_append_confirm_token(tool_name: &str) -> String {
     generate_install_confirm_token(&format!("path-{tool_name}"))
 }

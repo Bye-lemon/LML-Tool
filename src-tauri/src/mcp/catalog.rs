@@ -59,16 +59,19 @@ pub fn proxy_tool_ids() -> &'static [&'static str] {
 }
 
 #[inline]
+#[allow(dead_code)] // category slice helper; covered by tests / future settings wiring
 pub fn env_tool_ids() -> &'static [&'static str] {
     &ALL_MCP_TOOL_IDS[12..15]
 }
 
 #[inline]
+#[allow(dead_code)] // category slice helper; covered by tests / future settings wiring
 pub fn toolchain_tool_ids() -> &'static [&'static str] {
     &ALL_MCP_TOOL_IDS[15..22]
 }
 
 #[inline]
+#[allow(dead_code)] // category slice helper; covered by tests / future settings wiring
 pub fn mirrors_tool_ids() -> &'static [&'static str] {
     &ALL_MCP_TOOL_IDS[22..27]
 }
