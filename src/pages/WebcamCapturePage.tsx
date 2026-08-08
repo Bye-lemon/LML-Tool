@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Camera, CameraOff, Download, Snowflake } from "lucide-react";
+import { PageShell } from "@/components/layout/PageShell";
+import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import {
+  bindStreamToVideo,
+  captureVideoFrame,
+  defaultFreezeFilename,
+  formatCameraError,
+  requestCameraStream,
+  stopMediaStream,
+  unbindVideo,
+} from "@/lib/webcam-capture";
+import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
+
+export default function WebcamCapturePage() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [live, setLive] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [frozen, setFrozen] = useState<ImageData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState("点击「启动摄像头」开始预览");
+
+  const releaseCamera = useCallback(() => {
+    stopMediaStream(streamRef.current);
+    streamRef.current = null;
+    unbindVideo(videoRef.current);
+    setLive(false);
+  }, []);
+
+  useEffect(() => () => releaseCamera(), [releaseCamera]);
+
+  const startCamera = useCallback(async () => {
+    setError(null);
+    setStarting(true);
+    try {
+      releaseCamera();
+      const stream = await requestCameraStream();
+      streamRef.current = stream;
+      const video = videoRef.current;
+      if (video) {
+        bindStreamToVideo(video, stream);
+        await video.play().catch(() => {
+          /* autoplay may be blocked until user gesture; stream is still bound */
+        });
+      }
+      setLive(true);
+      setStatus("摄像头已启动 · 可冻结当前帧");
+    } catch (e) {
+      releaseCamera();
+      setError(formatCameraError(e));
+      setStatus("摄像头未启动");
+    } finally {
+      setStarting(false);
+    }
+  }, [releaseCamera]);
+
+  const stopCamera = useCallback(() => {
+    releaseCamera();
+    setStatus("摄像头已停止");
+  }, [releaseCamera]);
+
+  const freezeFrame = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !live) {
+      setError("请先启动摄像头再冻结帧。");
+      return;
+    }
+    try {
+      const frame = captureVideoFrame(video);
+      setFrozen(frame);
+      setError(null);
+      setStatus(`已冻结 · ${frame.width}×${frame.height}`);
+    } catch (e) {
+      setError(formatCameraError(e));
+    }
+  }, [live]);
+
+  const downloadPng = useCallback(async () => {
+    if (!frozen) return;
+    try {
+      const bytes = await imageDataToPngBytes(frozen);
+      const name = defaultFreezeFilename();
+      downloadBytes(bytes, "image/png", name);
+      notifyOperationSuccess("已下载 PNG", name);
+    } catch (e) {
+      notifyOperationError("下载失败", e);
+    }
+  }, [frozen]);
+
+  const clearFrozen = useCallback(() => {
+    setFrozen(null);
+    setStatus(live ? "摄像头已启动 · 可冻结当前帧" : "点击「启动摄像头」开始预览");
+  }, [live]);
+
+  return (
+    <PageShell wide className="flex min-h-0 flex-1 flex-col">
+      <ToolPageHead
+        kicker="Visual"
+        title="摄像头实况"
+        lead="通过 getUserMedia 预览摄像头画面，冻结一帧为 ImageData 并下载 PNG。权限失败时会显示明确提示。"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {live ? (
+              <Button type="button" variant="outline" size="sm" onClick={stopCamera}>
+                <CameraOff className="mr-1.5 h-3.5 w-3.5" />
+                停止
+              </Button>
+            ) : (
+              <Button type="button" size="sm" disabled={starting} onClick={() => void startCamera()}>
+                <Camera className="mr-1.5 h-3.5 w-3.5" />
+                {starting ? "启动中…" : "启动摄像头"}
+              </Button>
+            )}
+            <Button type="button" variant="secondary" size="sm" disabled={!live} onClick={freezeFrame}>
+              <Snowflake className="mr-1.5 h-3.5 w-3.5" />
+              冻结帧
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={!frozen} onClick={() => void downloadPng()}>
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              下载 PNG
+            </Button>
+          </div>
+        }
+      />
+
+      {error ? (
+        <Alert variant="destructive" className="mb-4">
+          <AlertTriangle className="size-4" />
+          <AlertTitle>摄像头不可用</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <p className="text-muted-foreground mb-3 text-sm">{status}</p>
+
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">实时预览</CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col">
+            <div className="border-border/60 bg-muted/15 relative flex min-h-[18rem] flex-1 items-center justify-center overflow-hidden rounded-lg border">
+              <video
+                ref={videoRef}
+                className={live ? "max-h-full max-w-full object-contain" : "hidden"}
+                playsInline
+                muted
+                autoPlay
+              />
+              {!live ? (
+                <p className="text-muted-foreground px-6 text-center text-sm">启动摄像头后显示实况画面</p>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <CardTitle className="text-base">冻结帧</CardTitle>
+            {frozen ? (
+              <Button type="button" variant="ghost" size="sm" onClick={clearFrozen}>
+                清除
+              </Button>
+            ) : null}
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col">
+            <VisualCanvasPreview
+              imageData={frozen}
+              emptyText="冻结后在此显示静态帧，可下载为 PNG"
+              className="min-h-[18rem]"
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </PageShell>
+  );
+}
