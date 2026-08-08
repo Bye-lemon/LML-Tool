@@ -29,10 +29,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install frontend dependencies
+        shell: bash
         run: npm ci
 
       - name: Install Rust stable
@@ -58,13 +59,14 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --tests
 
       - name: Frontend test, lint and build
+        shell: bash
         run: |
-          npm test
-          npm run test:coverage
-          npm run typecheck
-          npm run lint:ci
-          npm run format:check
-          npm audit --audit-level=high
+          npm test &&
+          npm run test:coverage &&
+          npm run typecheck &&
+          npm run lint:ci &&
+          npm run format:check &&
+          npm audit --audit-level=high &&
           npm run build
 
       - name: Install cargo-audit

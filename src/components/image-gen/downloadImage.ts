@@ -30,10 +30,7 @@ function ensureExtension(filename: string, ext: string): string {
 }
 
 /** 在 Tauri 内弹出保存对话框并注册写入白名单 */
-export async function pickSavePath(
-  defaultName: string,
-  extensions: string[] = ["png"],
-): Promise<string | null> {
+export async function pickSavePath(defaultName: string, extensions: string[] = ["png"]): Promise<string | null> {
   let savePath: string | null = null;
   const filterLabel =
     extensions.includes("png") && extensions.includes("webp")
@@ -91,16 +88,10 @@ export async function downloadGeneratedImage(
     const result = await saveImageWithDialog(image, name, options);
     if (result === false) return;
     if (options?.requestedTransparent && !result.hasAlpha) {
-      notifyOperationSuccess(
-        "已保存",
-        `${name} · 文件无透明通道，请确认网关是否支持 background=transparent`,
-      );
+      notifyOperationSuccess("已保存", `${name} · 文件无透明通道，请确认网关是否支持 background=transparent`);
       return;
     }
-    notifyOperationSuccess(
-      "已保存",
-      result.hasAlpha ? `${name} · 含透明通道` : name,
-    );
+    notifyOperationSuccess("已保存", result.hasAlpha ? `${name} · 含透明通道` : name);
   } catch (err) {
     notifyOperationError("下载失败", err);
   }

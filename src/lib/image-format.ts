@@ -55,13 +55,7 @@ export function webpHasAlphaChannel(bytes: Uint8Array): boolean {
 
 /** 图片字节是否实际包含透明通道 */
 export function imageHasAlphaChannel(bytes: Uint8Array): boolean {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  ) {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
     return pngHasAlphaChannel(bytes);
   }
   if (
@@ -82,13 +76,7 @@ export function imageHasAlphaChannel(bytes: Uint8Array): boolean {
 
 /** 根据文件头识别图片格式（用于保存时选择正确扩展名） */
 export function detectImageFormatFromBytes(bytes: Uint8Array): DetectedImageFormat {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  ) {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
     return {
       ext: "png",
       mime: "image/png",

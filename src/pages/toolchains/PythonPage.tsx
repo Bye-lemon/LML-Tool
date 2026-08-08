@@ -92,7 +92,6 @@ function PythonContent({
           applyingPath={applyingPath}
           onApplyPreferred={onApplyPreferred}
         />
-
       </DataTableCard>
 
       {data.tools.length > 0 ? (

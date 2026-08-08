@@ -2,13 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Maximize2 } from "lucide-react";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -25,10 +19,7 @@ interface ImageGenPromptBarProps {
 
 const actionBtnClass = "press-feedback h-10 w-10 shrink-0 rounded-full";
 
-function usePromptKeyboard(
-  onSubmit: () => void,
-  canSubmit: boolean,
-) {
+function usePromptKeyboard(onSubmit: () => void, canSubmit: boolean) {
   return (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -52,8 +43,7 @@ export function ImageGenPromptBar({
   const placeholder = mode === "generate" ? "描述你想生成的画面…" : "描述要如何修改图片…";
   const modalTitle = "Prompt";
 
-  const canSubmit =
-    !disabled && !busy && value.trim() && !(requireSourceImage && !hasSourceImage);
+  const canSubmit = !disabled && !busy && value.trim().length > 0 && !(requireSourceImage && !hasSourceImage);
 
   const handleSubmit = () => {
     if (!canSubmit) return;

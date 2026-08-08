@@ -59,13 +59,7 @@ function MessageParagraph({ text, className }: { text: string; className?: strin
 }
 
 /** 弹窗 / 告警正文：自动识别 Windows 路径并单独展示。 */
-export function ModalMessageBody({
-  message,
-  className,
-}: {
-  message: string;
-  className?: string;
-}) {
+export function ModalMessageBody({ message, className }: { message: string; className?: string }) {
   const paragraphs = message.split(/\n+/).filter((line) => line.trim().length > 0);
 
   return (

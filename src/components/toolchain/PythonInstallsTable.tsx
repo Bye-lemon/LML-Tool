@@ -52,8 +52,7 @@ export function PythonInstallsTable({
       <TableBody>
         {installs.map((item, index) => {
           const isPathDefault =
-            pathDefaultKey != null &&
-            item.path.toLowerCase().replace(/\//g, "\\") === pathDefaultKey;
+            pathDefaultKey != null && item.path.toLowerCase().replace(/\//g, "\\") === pathDefaultKey;
           const isApplying = applyingPath === item.path;
 
           return (
@@ -61,7 +60,7 @@ export function PythonInstallsTable({
               <ToolchainTableCell align="left" className="font-mono text-xs whitespace-nowrap">
                 {item.version?.trim() || "—"}
               </ToolchainTableCell>
-              <ToolchainTableCell align="left" className="min-w-0 max-w-0 overflow-hidden">
+              <ToolchainTableCell align="left" className="max-w-0 min-w-0 overflow-hidden">
                 <MonospacePath value={item.path} mode="truncate" />
               </ToolchainTableCell>
               <ToolchainTableCell align="left">

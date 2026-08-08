@@ -42,9 +42,7 @@ export function ImageGenPreview({
   const total = results.length;
   const prefix = mode === "edit" ? "gpt-edit" : "gpt-image";
   const currentBytes = current ? base64ToUint8Array(current.b64) : null;
-  const showTransparencyGrid = currentBytes
-    ? imageHasAlphaChannel(currentBytes)
-    : Boolean(requestedTransparent);
+  const showTransparencyGrid = currentBytes ? imageHasAlphaChannel(currentBytes) : Boolean(requestedTransparent);
 
   const goPrev = () => onSelectedIndexChange(Math.max(0, selectedIndex - 1));
   const goNext = () => onSelectedIndexChange(Math.min(total - 1, selectedIndex + 1));
@@ -89,17 +87,13 @@ export function ImageGenPreview({
             showTransparencyGrid ? "image-gen-checkerboard" : "bg-muted/30",
           )}
         >
-          <img
-            src={imageDataUrl(current)}
-            alt={`结果 ${selectedIndex + 1}`}
-            className="h-full w-full object-contain"
-          />
+          <img src={imageDataUrl(current)} alt={`结果 ${selectedIndex + 1}`} className="h-full w-full object-contain" />
         </div>
         <Button
           type="button"
           variant="secondary"
           size="icon"
-          className="absolute top-2 right-2 h-8 w-8 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          className="absolute top-2 right-2 h-8 w-8 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
           onClick={() =>
             void downloadGeneratedImage(current, selectedIndex, prefix, {
               requestedTransparent,
@@ -113,7 +107,14 @@ export function ImageGenPreview({
 
       {total > 1 ? (
         <div className="flex shrink-0 items-center justify-center gap-2">
-          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={goPrev} disabled={selectedIndex <= 0}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={goPrev}
+            disabled={selectedIndex <= 0}
+          >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="text-muted-foreground text-sm tabular-nums">
