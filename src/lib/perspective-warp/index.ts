@@ -12,6 +12,7 @@ export {
   validateQuadPoints,
 } from "./params";
 export { getPerspectiveTransform, invert3x3, warpPerspective } from "./matrix";
+export { buildPerspectiveWarpOpenCvScript } from "./opencv-script";
 import { destinationQuad, validatePerspectiveWarpParams, type PerspectiveWarpParams } from "./params";
 import { getPerspectiveTransform, warpPerspective } from "./matrix";
 

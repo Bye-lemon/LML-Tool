@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import {
+  buildCannyOpenCvScript,
   CANNY_PARAM_LIMITS,
   defaultCannyParams,
   parseCannyParamsJson,
@@ -34,38 +36,8 @@ import {
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
 import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -265,6 +237,15 @@ export default function EdgeCannyPage() {
             </Button>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("canny-edges.py", buildCannyOpenCvScript(params))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
+            <Button
+              type="button"
               size="sm"
               disabled={!source || !!validateCannyParams(params)}
               onClick={() => void exportEdges()}
@@ -292,22 +273,25 @@ export default function EdgeCannyPage() {
               onFiles={(f) => void loadFiles(f)}
             />
             <div className="flex flex-col gap-2">
-              <RangeRow
+              <VisualParamRow
                 label="模糊"
+                hint="预模糊。调大→抑制噪声但边缘变钝；调小→更锐更噪"
                 value={params.blurRadius}
                 min={L.blurRadius.min}
                 max={L.blurRadius.max}
                 onChange={(blurRadius) => patch({ blurRadius })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="t1"
+                hint="低阈值。调大→边缘更少更干净；调小→细节更多但噪边增加"
                 value={params.t1}
                 min={L.t1.min}
                 max={L.t1.max}
                 onChange={(t1) => patch({ t1: Math.min(t1, params.t2) })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="t2"
+                hint="高阈值。调大→只保留强边缘；调小→更多弱边缘被连接"
                 value={params.t2}
                 min={L.t2.min}
                 max={L.t2.max}

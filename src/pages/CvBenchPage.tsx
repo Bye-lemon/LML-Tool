@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ChevronLeft, ChevronRight, Download, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileCode, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import {
+  buildCvBenchOpenCvScript,
   createDefaultPipeline,
   createDistTransformPreset,
   newOpId,
@@ -36,6 +38,7 @@ import {
 } from "@/lib/visual/image-io";
 import { downscaleImageData } from "@/lib/visual/preview-perf";
 import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 
 interface LoadedImage {
   label: string;
@@ -45,38 +48,6 @@ interface LoadedImage {
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
   return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
-}
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
 }
 
 function createOp(type: CvOpType): CvOp {
@@ -167,11 +138,33 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
       </div>
       {op.type === "crop" ? (
         <div className="flex flex-col gap-1.5">
-          <RangeRow label="x" value={op.x} min={0} max={4000} onChange={(x) => onChange({ ...op, x })} />
-          <RangeRow label="y" value={op.y} min={0} max={4000} onChange={(y) => onChange({ ...op, y })} />
-          <RangeRow label="宽" value={op.width} min={1} max={4000} onChange={(width) => onChange({ ...op, width })} />
-          <RangeRow
+          <VisualParamRow
+            label="x"
+            hint="ROI 左上角 X。调大→裁剪区域右移；调小→更靠左"
+            value={op.x}
+            min={0}
+            max={4000}
+            onChange={(x) => onChange({ ...op, x })}
+          />
+          <VisualParamRow
+            label="y"
+            hint="ROI 左上角 Y。调大→裁剪区域下移；调小→更靠上"
+            value={op.y}
+            min={0}
+            max={4000}
+            onChange={(y) => onChange({ ...op, y })}
+          />
+          <VisualParamRow
+            label="宽"
+            hint="ROI 宽度。调大→保留更宽区域；调小→更窄裁剪"
+            value={op.width}
+            min={1}
+            max={4000}
+            onChange={(width) => onChange({ ...op, width })}
+          />
+          <VisualParamRow
             label="高"
+            hint="ROI 高度。调大→保留更高区域；调小→更矮裁剪"
             value={op.height}
             min={1}
             max={4000}
@@ -180,30 +173,81 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         </div>
       ) : null}
       {op.type === "blur" ? (
-        <RangeRow label="半径" value={op.radius} min={0} max={12} onChange={(radius) => onChange({ ...op, radius })} />
+        <VisualParamRow
+          label="半径"
+          hint="模糊半径。调大→更平滑更糊；调小→更锐利"
+          value={op.radius}
+          min={0}
+          max={12}
+          onChange={(radius) => onChange({ ...op, radius })}
+        />
       ) : null}
       {op.type === "hsvInRange" ? (
         <div className="flex flex-col gap-1.5">
-          <RangeRow label="H min" value={op.range.hmin} min={0} max={180} onChange={(hmin) => patchRange({ hmin })} />
-          <RangeRow label="H max" value={op.range.hmax} min={0} max={180} onChange={(hmax) => patchRange({ hmax })} />
-          <RangeRow label="S min" value={op.range.smin} min={0} max={255} onChange={(smin) => patchRange({ smin })} />
-          <RangeRow label="S max" value={op.range.smax} min={0} max={255} onChange={(smax) => patchRange({ smax })} />
-          <RangeRow label="V min" value={op.range.vmin} min={0} max={255} onChange={(vmin) => patchRange({ vmin })} />
-          <RangeRow label="V max" value={op.range.vmax} min={0} max={255} onChange={(vmax) => patchRange({ vmax })} />
+          <VisualParamRow
+            label="H min"
+            hint="色相下限。提高下限→命中更少更严格；降低下限→命中更多更宽松"
+            value={op.range.hmin}
+            min={0}
+            max={180}
+            onChange={(hmin) => patchRange({ hmin })}
+          />
+          <VisualParamRow
+            label="H max"
+            hint="色相上限。降低上限→命中更少更严格；提高上限→命中更多更宽松"
+            value={op.range.hmax}
+            min={0}
+            max={180}
+            onChange={(hmax) => patchRange({ hmax })}
+          />
+          <VisualParamRow
+            label="S min"
+            hint="饱和度下限。提高下限→命中更少更严格；降低下限→命中更多更宽松"
+            value={op.range.smin}
+            min={0}
+            max={255}
+            onChange={(smin) => patchRange({ smin })}
+          />
+          <VisualParamRow
+            label="S max"
+            hint="饱和度上限。降低上限→命中更少更严格；提高上限→命中更多更宽松"
+            value={op.range.smax}
+            min={0}
+            max={255}
+            onChange={(smax) => patchRange({ smax })}
+          />
+          <VisualParamRow
+            label="V min"
+            hint="明度下限。提高下限→命中更少更严格；降低下限→命中更多更宽松"
+            value={op.range.vmin}
+            min={0}
+            max={255}
+            onChange={(vmin) => patchRange({ vmin })}
+          />
+          <VisualParamRow
+            label="V max"
+            hint="明度上限。降低上限→命中更少更严格；提高上限→命中更多更宽松"
+            value={op.range.vmax}
+            min={0}
+            max={255}
+            onChange={(vmax) => patchRange({ vmax })}
+          />
         </div>
       ) : null}
       {op.type === "morphOpen" || op.type === "morphClose" ? (
         <div className="flex flex-col gap-1.5">
-          <RangeRow
+          <VisualParamRow
             label="核"
+            hint="形态学核大小。调大→结构影响范围更大；调小→更精细"
             value={op.kernel}
             min={1}
             max={9}
             step={2}
             onChange={(kernel) => onChange({ ...op, kernel })}
           />
-          <RangeRow
+          <VisualParamRow
             label="迭代"
+            hint="形态学迭代次数。调大→开/闭运算效果更强；调小→效果更轻"
             value={op.iterations}
             min={1}
             max={5}
@@ -213,22 +257,25 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
       ) : null}
       {op.type === "clahe" ? (
         <div className="flex flex-col gap-1.5">
-          <RangeRow
+          <VisualParamRow
             label="clipLimit"
+            hint="CLAHE 对比度限制。调大→局部对比更强；调小→更柔和"
             value={op.clipLimit}
             min={1}
             max={100}
             onChange={(clipLimit) => onChange({ ...op, clipLimit })}
           />
-          <RangeRow
+          <VisualParamRow
             label="tilesX"
+            hint="水平分块数。调大→更细粒度局部均衡；调小→块更大更平滑"
             value={op.tilesX}
             min={1}
             max={16}
             onChange={(tilesX) => onChange({ ...op, tilesX })}
           />
-          <RangeRow
+          <VisualParamRow
             label="tilesY"
+            hint="垂直分块数。调大→更细粒度局部均衡；调小→块更大更平滑"
             value={op.tilesY}
             min={1}
             max={16}
@@ -237,8 +284,9 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         </div>
       ) : null}
       {op.type === "gamma" ? (
-        <RangeRow
+        <VisualParamRow
           label="gamma"
+          hint="Gamma 校正。调大→中间调更亮；调小→中间调更暗"
           value={op.gamma}
           min={0.1}
           max={3}
@@ -248,15 +296,30 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
       ) : null}
       {op.type === "canny" ? (
         <div className="flex flex-col gap-1.5">
-          <RangeRow
+          <VisualParamRow
             label="模糊"
+            hint="预模糊。调大→抑制噪声但边缘变钝；调小→更锐更噪"
             value={op.blurRadius}
             min={0}
             max={8}
             onChange={(blurRadius) => onChange({ ...op, blurRadius })}
           />
-          <RangeRow label="t1" value={op.t1} min={0} max={255} onChange={(t1) => onChange({ ...op, t1 })} />
-          <RangeRow label="t2" value={op.t2} min={0} max={255} onChange={(t2) => onChange({ ...op, t2 })} />
+          <VisualParamRow
+            label="t1"
+            hint="低阈值。调大→边缘更少更干净；调小→细节更多但噪边增加"
+            value={op.t1}
+            min={0}
+            max={255}
+            onChange={(t1) => onChange({ ...op, t1 })}
+          />
+          <VisualParamRow
+            label="t2"
+            hint="高阈值。调大→只保留强边缘；调小→更多弱边缘被连接"
+            value={op.t2}
+            min={0}
+            max={255}
+            onChange={(t2) => onChange({ ...op, t2 })}
+          />
         </div>
       ) : null}
       {op.type === "threshold" ? (
@@ -279,28 +342,51 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
               <option value="adaptive-gaussian">自适应高斯</option>
             </select>
           </label>
-          <RangeRow
+          <VisualParamRow
             label="thresh"
+            hint="全局二值化阈值。调大→前景更少；调小→前景更多"
             value={op.thresh}
             min={0}
             max={255}
             onChange={(thresh) => onChange({ ...op, thresh })}
           />
-          <RangeRow
+          <VisualParamRow
             label="block"
+            hint="自适应邻域块大小。调大→更平滑的大区域效果；调小→更局部的对比"
             value={op.blockSize}
             min={3}
             max={51}
             step={2}
             onChange={(blockSize) => onChange({ ...op, blockSize })}
           />
-          <RangeRow label="C" value={op.C} min={-20} max={20} onChange={(C) => onChange({ ...op, C })} />
+          <VisualParamRow
+            label="C"
+            hint="自适应偏移常数。调大→更容易被判为背景；调小→更容易被判为前景"
+            value={op.C}
+            min={-20}
+            max={20}
+            onChange={(C) => onChange({ ...op, C })}
+          />
         </div>
       ) : null}
       {op.type === "perspectiveWarp" ? (
         <div className="flex flex-col gap-1.5">
-          <RangeRow label="出宽" value={op.outW} min={64} max={2000} onChange={(outW) => onChange({ ...op, outW })} />
-          <RangeRow label="出高" value={op.outH} min={64} max={2000} onChange={(outH) => onChange({ ...op, outH })} />
+          <VisualParamRow
+            label="出宽"
+            hint="矫正输出宽度。调大→更宽更清晰；调小→更紧凑"
+            value={op.outW}
+            min={64}
+            max={2000}
+            onChange={(outW) => onChange({ ...op, outW })}
+          />
+          <VisualParamRow
+            label="出高"
+            hint="矫正输出高度。调大→更高更清晰；调小→更紧凑"
+            value={op.outH}
+            min={64}
+            max={2000}
+            onChange={(outH) => onChange({ ...op, outH })}
+          />
           <p className="text-muted-foreground text-[11px]">四点请在「透视矫正」页标定后粘贴进管线 JSON</p>
         </div>
       ) : null}
@@ -319,10 +405,7 @@ export default function CvBenchPage() {
 
   const current = images[index] ?? null;
 
-  const previewSource = useMemo(
-    () => (current ? downscaleImageData(current.imageData, 960).image : null),
-    [current],
-  );
+  const previewSource = useMemo(() => (current ? downscaleImageData(current.imageData, 960).image : null), [current]);
   const debouncedPipeline = useDebouncedValue(pipeline, 100);
 
   const output = useMemo(() => {
@@ -517,6 +600,15 @@ export default function CvBenchPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportPipeline()}>
               导出管线
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("cv-bench.py", buildCvBenchOpenCvScript(pipeline))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
             <Button type="button" size="sm" disabled={!output} onClick={() => void exportResult()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
@@ -545,35 +637,38 @@ export default function CvBenchPage() {
                 onFiles={(f) => void loadFiles(f)}
               />
               {images.length > 1 ? (
-                <div className="flex items-center justify-between gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 w-7 p-0"
-                    disabled={index <= 0}
-                    onClick={() => setIndex((i) => i - 1)}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <input
-                    type="range"
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0"
+                      disabled={index <= 0}
+                      onClick={() => setIndex((i) => i - 1)}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0"
+                      disabled={index >= images.length - 1}
+                      onClick={() => setIndex((i) => i + 1)}
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <VisualParamRow
+                    label="图片索引"
+                    hint={"当前浏览的图片序号（从 0 起）。\n调大→查看后一张；调小→查看前一张。"}
+                    value={index}
                     min={0}
                     max={images.length - 1}
-                    value={index}
-                    onChange={(e) => setIndex(Number(e.target.value))}
-                    className="accent-primary h-1.5 flex-1"
+                    step={1}
+                    onChange={setIndex}
                   />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 w-7 p-0"
-                    disabled={index >= images.length - 1}
-                    onClick={() => setIndex((i) => i + 1)}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
                 </div>
               ) : null}
               <p className="text-muted-foreground text-xs">{status}</p>

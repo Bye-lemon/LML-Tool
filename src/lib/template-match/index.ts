@@ -13,3 +13,4 @@ export {
   resizeImageData,
   scoreMapToHeatmap,
 } from "./match";
+export { buildTemplateMatchOpenCvScript } from "./opencv-script";

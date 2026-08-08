@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyHsvPreset,
+  buildInRangeOpenCvScript,
   defaultRangeForSpace,
   HSV_PRESETS,
   INRANGE_SPACE_META,
@@ -38,40 +40,10 @@ import {
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
 import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 
 const SPACES = Object.keys(INRANGE_SPACE_META) as InRangeSpace[];
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -283,6 +255,15 @@ export default function HsvThresholdPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("inrange-threshold.py", buildInRangeOpenCvScript(space, range))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
             <Button type="button" size="sm" disabled={!source} onClick={() => void exportMask()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出掩码
@@ -347,17 +328,19 @@ export default function HsvThresholdPage() {
                 const loKey = `${keys[i]}min` as keyof ChannelRange3;
                 const hiKey = `${keys[i]}max` as keyof ChannelRange3;
                 return (
-                  <div key={ch.key} className="flex flex-col gap-1.5 rounded-md border border-border/50 p-2">
+                  <div key={ch.key} className="border-border/50 flex flex-col gap-1.5 rounded-md border p-2">
                     <p className="text-xs font-medium">{ch.label}</p>
-                    <RangeRow
+                    <VisualParamRow
                       label="下限"
+                      hint={`${ch.label}通道阈值下限。提高下限→命中更少更严格；降低下限→命中更多更宽松`}
                       value={range[loKey]}
                       min={ch.min}
                       max={ch.max}
                       onChange={(v) => patchRange({ [loKey]: v })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="上限"
+                      hint={`${ch.label}通道阈值上限。降低上限→命中更少更严格；提高上限→命中更多更宽松`}
                       value={range[hiKey]}
                       min={ch.min}
                       max={ch.max}

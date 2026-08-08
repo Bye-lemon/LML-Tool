@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import {
@@ -16,6 +17,7 @@ import {
   applyGamma,
   applyHistogramEqualize,
   applyHistogramStretch,
+  buildColorLabOpenCvScript,
   composeBeforeAfter,
   composeChannelGrid,
   defaultColorLabParams,
@@ -42,6 +44,7 @@ import {
 import { base64ToUint8Array } from "@/lib/base64";
 import { downscaleImageData } from "@/lib/visual/preview-perf";
 import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 
 const SPACE_OPTIONS: { id: ColorSpaceId; label: string }[] = [
   { id: "rgb", label: "RGB" },
@@ -57,41 +60,6 @@ const ENHANCE_OPTIONS: { id: EnhanceKind; label: string }[] = [
   { id: "histEqualize", label: "直方图均衡化" },
   { id: "histStretch", label: "直方图拉伸" },
 ];
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">
-        {step < 1 ? value.toFixed(2) : value}
-      </span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -314,6 +282,15 @@ export default function ColorLabPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("color-lab.py", buildColorLabOpenCvScript(params))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
             <Button type="button" size="sm" disabled={!canExport} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出预览
@@ -398,22 +375,25 @@ export default function ColorLabPage() {
                 </div>
                 {params.enhance === "clahe" ? (
                   <div className="flex flex-col gap-2">
-                    <RangeRow
+                    <VisualParamRow
                       label="clipLimit"
+                      hint="CLAHE 对比度限制。调大→局部对比更强但可能过曝；调小→更柔和"
                       value={params.clahe.clipLimit}
                       min={1}
                       max={100}
                       onChange={(clipLimit) => patch({ clahe: { ...params.clahe, clipLimit } })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="tilesX"
+                      hint="水平分块数。调大→更细粒度局部均衡；调小→块更大更平滑"
                       value={params.clahe.tilesX}
                       min={1}
                       max={16}
                       onChange={(tilesX) => patch({ clahe: { ...params.clahe, tilesX } })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="tilesY"
+                      hint="垂直分块数。调大→更细粒度局部均衡；调小→块更大更平滑"
                       value={params.clahe.tilesY}
                       min={1}
                       max={16}
@@ -422,8 +402,9 @@ export default function ColorLabPage() {
                   </div>
                 ) : null}
                 {params.enhance === "gamma" ? (
-                  <RangeRow
+                  <VisualParamRow
                     label="gamma"
+                    hint="Gamma 校正。调大→中间调更亮；调小→中间调更暗"
                     value={params.gamma}
                     min={0.1}
                     max={3}
@@ -433,15 +414,17 @@ export default function ColorLabPage() {
                 ) : null}
                 {params.enhance === "brightness" ? (
                   <div className="flex flex-col gap-2">
-                    <RangeRow
+                    <VisualParamRow
                       label="亮度"
+                      hint="整体亮度偏移。调大→更亮；调小→更暗"
                       value={params.brightness}
                       min={-128}
                       max={128}
                       onChange={(brightness) => patch({ brightness })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="对比度"
+                      hint="对比度系数。调大→明暗差异更强；调小→更平淡"
                       value={params.contrast}
                       min={0}
                       max={3}
@@ -452,23 +435,21 @@ export default function ColorLabPage() {
                 ) : null}
                 {params.enhance === "histStretch" ? (
                   <div className="flex flex-col gap-2">
-                    <RangeRow
+                    <VisualParamRow
                       label="低百分位"
+                      hint="拉伸下限百分位。调大→裁掉更多暗部；调小→保留更多暗部细节"
                       value={params.histStretch.lowPercentile}
                       min={0}
                       max={49}
-                      onChange={(lowPercentile) =>
-                        patch({ histStretch: { ...params.histStretch, lowPercentile } })
-                      }
+                      onChange={(lowPercentile) => patch({ histStretch: { ...params.histStretch, lowPercentile } })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="高百分位"
+                      hint="拉伸上限百分位。调小→裁掉更多亮部；调大→保留更多高光"
                       value={params.histStretch.highPercentile}
                       min={51}
                       max={100}
-                      onChange={(highPercentile) =>
-                        patch({ histStretch: { ...params.histStretch, highPercentile } })
-                      }
+                      onChange={(highPercentile) => patch({ histStretch: { ...params.histStretch, highPercentile } })}
                     />
                     <p className="text-muted-foreground text-[11px]">按亮度百分位拉伸对比度，导出时用全分辨率。</p>
                   </div>
@@ -485,28 +466,28 @@ export default function ColorLabPage() {
 
         {params.viewMode === "space" ? (
           <div className="grid min-h-0 content-start gap-3 sm:grid-cols-2">
-            {channelSplit
-              ? channelSplit.channels.map((ch, i) => (
-                  <Card key={channelSplit.names[i]} className="flex min-h-0 flex-col">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-medium">{channelSplit.names[i]}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-0">
-                      <VisualCanvasPreview
-                        imageData={ch}
-                        className="min-h-[10rem] max-h-[min(40vh,22rem)]"
-                        emptyText={channelSplit.names[i]}
-                      />
-                    </CardContent>
-                  </Card>
-                ))
-              : (
-                  <Card className="sm:col-span-2">
-                    <CardContent className="pt-6">
-                      <VisualCanvasPreview imageData={null} emptyText="通道子窗口将在加载图片后显示" />
-                    </CardContent>
-                  </Card>
-                )}
+            {channelSplit ? (
+              channelSplit.channels.map((ch, i) => (
+                <Card key={channelSplit.names[i]} className="flex min-h-0 flex-col">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium">{channelSplit.names[i]}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-0">
+                    <VisualCanvasPreview
+                      imageData={ch}
+                      className="max-h-[min(40vh,22rem)] min-h-[10rem]"
+                      emptyText={channelSplit.names[i]}
+                    />
+                  </CardContent>
+                </Card>
+              ))
+            ) : (
+              <Card className="sm:col-span-2">
+                <CardContent className="pt-6">
+                  <VisualCanvasPreview imageData={null} emptyText="通道子窗口将在加载图片后显示" />
+                </CardContent>
+              </Card>
+            )}
           </div>
         ) : (
           <Card className="flex min-h-0 flex-col">

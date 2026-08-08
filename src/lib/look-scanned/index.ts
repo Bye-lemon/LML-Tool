@@ -20,3 +20,4 @@ export {
   imageDataToPngBytes,
   imageDataToCanvas,
 } from "./assemble";
+export { buildLookScannedOpenCvScript } from "./opencv-script";

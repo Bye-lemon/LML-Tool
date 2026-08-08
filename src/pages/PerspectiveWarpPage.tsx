@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
+  buildPerspectiveWarpOpenCvScript,
   DEFAULT_OUTPUT_SIZE,
   defaultInsetQuad,
   defaultOutputSize,
@@ -36,47 +38,9 @@ import {
 import { base64ToUint8Array } from "@/lib/base64";
 import { downscaleImageData } from "@/lib/visual/preview-perf";
 import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 
 const HANDLE_LABELS = ["左上", "右上", "右下", "左下"] as const;
-
-function SizeRow({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <input
-        type="number"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="border-border bg-background h-7 w-full rounded border px-1 text-right text-xs tabular-nums"
-        aria-label={`${label}数值`}
-      />
-    </label>
-  );
-}
 
 function fitContain(imgW: number, imgH: number, boxW: number, boxH: number) {
   const scale = Math.min(boxW / imgW, boxH / imgH, 1);
@@ -465,6 +429,17 @@ export default function PerspectiveWarpPage() {
             <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => void exportJson()}>
               导出 JSON
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void exportOpenCvScript("perspective-warp.py", buildPerspectiveWarpOpenCvScript(points, outW, outH))
+              }
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
             <Button type="button" size="sm" disabled={!canExport} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出 PNG
@@ -490,8 +465,22 @@ export default function PerspectiveWarpPage() {
             />
             <div className="flex flex-col gap-2">
               <Label className="text-muted-foreground text-xs">输出尺寸</Label>
-              <SizeRow label="宽度" value={outW} min={64} max={4096} onChange={setOutW} />
-              <SizeRow label="高度" value={outH} min={64} max={4096} onChange={setOutH} />
+              <VisualParamRow
+                label="宽度"
+                hint="矫正输出宽度（像素）。调大→更宽更清晰但文件更大；调小→更紧凑"
+                value={outW}
+                min={64}
+                max={4096}
+                onChange={setOutW}
+              />
+              <VisualParamRow
+                label="高度"
+                hint="矫正输出高度（像素）。调大→更高更清晰但文件更大；调小→更紧凑"
+                value={outH}
+                min={64}
+                max={4096}
+                onChange={setOutH}
+              />
             </div>
             <p className="text-muted-foreground text-xs">{status}</p>
           </CardContent>

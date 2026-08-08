@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { RotateCcw } from "lucide-react";
+import { FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,13 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError } from "@/lib/feedback";
-import { computeImageHistograms, drawHistogram, type ImageHistograms } from "@/lib/image-hist";
+import {
+  buildImageHistOpenCvScript,
+  computeImageHistograms,
+  drawHistogram,
+  type ImageHistograms,
+} from "@/lib/image-hist";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { basenameFromPath, classifyImageName, decodeImageBytes, VISUAL_IMAGE_EXTENSIONS } from "@/lib/visual/image-io";
@@ -115,21 +121,32 @@ export default function ImageHistPage() {
         title="直方图分析"
         lead="按分量查看 R/G/B 与灰度直方图；每个子窗口标明所属通道。来自 OpenCV Debug 工具箱。"
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!source}
-            onClick={() => {
-              setSource(null);
-              setHists(null);
-              setFileLabel(null);
-              setStatus("选择图片开始");
-            }}
-          >
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-            清除
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!source}
+              onClick={() => {
+                setSource(null);
+                setHists(null);
+                setFileLabel(null);
+                setStatus("选择图片开始");
+              }}
+            >
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              清除
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("image-hist.py", buildImageHistOpenCvScript())}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
+          </div>
         }
       />
 

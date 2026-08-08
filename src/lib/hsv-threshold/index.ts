@@ -18,3 +18,4 @@ export {
   serializeInRange,
   validateChannelRange3,
 } from "./in-range-spaces";
+export { buildInRangeOpenCvScript } from "./opencv-script";
