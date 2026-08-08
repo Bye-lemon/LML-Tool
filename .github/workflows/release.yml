@@ -20,13 +20,17 @@ jobs:
     env:
       SCCACHE_GHA_ENABLED: "true"
     steps:
+      - name: Disable Git autocrlf
+        shell: bash
+        run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install Rust stable
@@ -43,16 +47,18 @@ jobs:
           workspaces: "./src-tauri -> target"
 
       - name: Install frontend dependencies
+        shell: bash
         run: npm ci
 
       - name: Quality gates
+        shell: bash
         run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
-          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings
-          cargo test --manifest-path src-tauri/Cargo.toml --lib --tests
-          npm test
-          npm run typecheck
-          npm run lint:ci
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check &&
+          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings &&
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --tests &&
+          npm test &&
+          npm run typecheck &&
+          npm run lint:ci &&
           npm run format:check
 
       - name: Build and publish release
@@ -61,7 +67,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Release ${{ github.ref_name }}"
-          releaseBody: "Windows installers and bundles. See assets below."
+          releaseName: "lml-tool ${{ github.ref_name }}"
+          releaseBody: |
+            ## lml-tool ${{ github.ref_name }}
+
+            Windows 安装包（文件名含软件名 `lml-tool`）：
+
+            - NSIS: `lml-tool_*_x64-setup.exe`
+            - MSI: `lml-tool_*_x64_*.msi`
+
+            窗口标题仍为「英平的工具箱」。详见下方 Assets。
           releaseDraft: false
           prerelease: false

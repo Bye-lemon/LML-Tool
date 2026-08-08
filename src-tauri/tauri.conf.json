@@ -1,7 +1,8 @@
 {
-  "productName": "英平的工具箱",
+  "productName": "lml-tool",
   "version": "0.2.6",
   "identifier": "com.lml-tool.desktop",
+  "mainBinaryName": "lml-tool-desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
