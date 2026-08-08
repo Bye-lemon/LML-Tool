@@ -37,6 +37,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 
 const MODE_OPTIONS: { id: ThresholdMode; label: string }[] = [
   { id: "global", label: "全局阈值" },
@@ -105,23 +107,26 @@ export default function ThresholdContourPage() {
   const [showOverlay, setShowOverlay] = useState(true);
   const [status, setStatus] = useState("选择图片开始");
 
+  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
+  const debouncedParams = useDebouncedValue(params, 80);
+
   const mask = useMemo(() => {
-    if (!source) return null;
-    if (validateThresholdContourParams(params)) return null;
-    const raw = applyThreshold(source, params);
-    return applyMorph(raw, params);
-  }, [source, params]);
+    if (!previewSource) return null;
+    if (validateThresholdContourParams(debouncedParams)) return null;
+    const raw = applyThreshold(previewSource, debouncedParams);
+    return applyMorph(raw, debouncedParams);
+  }, [previewSource, debouncedParams]);
 
   const contours = useMemo(() => {
     if (!mask) return [];
-    return findContours(mask, params.minArea, params.maxArea);
-  }, [mask, params.minArea, params.maxArea]);
+    return findContours(mask, debouncedParams.minArea, debouncedParams.maxArea);
+  }, [mask, debouncedParams.minArea, debouncedParams.maxArea]);
 
   const preview = useMemo(() => {
-    if (!source || !mask) return null;
+    if (!previewSource || !mask) return null;
     if (!showOverlay) return mask;
-    return drawContours(source, contours);
-  }, [source, mask, contours, showOverlay]);
+    return drawContours(previewSource, contours);
+  }, [previewSource, mask, contours, showOverlay]);
 
   useEffect(() => {
     const err = validateThresholdContourParams(params);
@@ -176,9 +181,14 @@ export default function ThresholdContourPage() {
   }, [loadBytes]);
 
   const exportMask = useCallback(async () => {
-    if (!mask) return;
+    if (!source) return;
+    if (validateThresholdContourParams(params)) {
+      notifyOperationError("参数无效", validateThresholdContourParams(params) ?? "");
+      return;
+    }
     try {
-      const bytes = await imageDataToPngBytes(mask);
+      const fullMask = applyMorph(applyThreshold(source, params), params);
+      const bytes = await imageDataToPngBytes(fullMask);
       const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-threshold-mask.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -192,12 +202,18 @@ export default function ThresholdContourPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [mask, fileLabel]);
+  }, [source, params, fileLabel]);
 
   const exportContoursJson = useCallback(async () => {
+    if (!source || validateThresholdContourParams(params)) {
+      notifyOperationError("参数无效", "无法导出轮廓");
+      return;
+    }
+    const fullMask = applyMorph(applyThreshold(source, params), params);
+    const fullContours = findContours(fullMask, params.minArea, params.maxArea);
     const payload = {
       params: serializeThresholdContourParams(params),
-      contours: contoursToExport(contours),
+      contours: contoursToExport(fullContours),
     };
     const text = JSON.stringify(payload, null, 2);
     const name = `${(fileLabel || "contours").replace(/\.[^.]+$/, "")}-contours.json`;
@@ -216,7 +232,7 @@ export default function ThresholdContourPage() {
     } catch (e) {
       notifyOperationError("导出轮廓失败", e);
     }
-  }, [contours, fileLabel, params]);
+  }, [source, fileLabel, params]);
 
   const importJson = useCallback(async () => {
     try {
@@ -297,7 +313,12 @@ export default function ThresholdContourPage() {
             >
               导出轮廓 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!mask} onClick={() => void exportMask()}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!source || !!validateThresholdContourParams(params)}
+              onClick={() => void exportMask()}
+            >
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出掩码
             </Button>

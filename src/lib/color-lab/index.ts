@@ -1,5 +1,11 @@
-export type { ClaheOptions } from "./enhance";
-export { applyBrightnessContrast, applyClahe, applyGamma } from "./enhance";
+export type { ClaheOptions, HistStretchOptions } from "./enhance";
+export {
+  applyBrightnessContrast,
+  applyClahe,
+  applyGamma,
+  applyHistogramEqualize,
+  applyHistogramStretch,
+} from "./enhance";
 export type { ColorLabParams, ColorLabViewMode, EnhanceKind } from "./params";
 export {
   defaultColorLabParams,

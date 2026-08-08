@@ -13,14 +13,17 @@ import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyHsvPreset,
-  defaultHsvRange,
+  defaultRangeForSpace,
   HSV_PRESETS,
-  hsvInRangeMask,
+  INRANGE_SPACE_META,
+  inRangeMask,
   overlayMaskOnImage,
-  parseHsvRangeJson,
-  validateHsvRange,
+  parseInRangeJson,
+  serializeInRange,
+  validateChannelRange3,
+  type ChannelRange3,
   type HsvPresetId,
-  type HsvRange,
+  type InRangeSpace,
 } from "@/lib/hsv-threshold";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
@@ -34,6 +37,10 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
+
+const SPACES = Object.keys(INRANGE_SPACE_META) as InRangeSpace[];
 
 function RangeRow({
   label,
@@ -49,7 +56,7 @@ function RangeRow({
   onChange: (v: number) => void;
 }) {
   return (
-    <label className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2">
+    <label className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2">
       <span className="text-muted-foreground text-xs">{label}</span>
       <input
         type="range"
@@ -72,33 +79,58 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
   return base64ToUint8Array(b64);
 }
 
+function hsvPresetToRange(id: HsvPresetId): ChannelRange3 {
+  const p = applyHsvPreset(id);
+  return {
+    c0min: p.hmin,
+    c0max: p.hmax,
+    c1min: p.smin,
+    c1max: p.smax,
+    c2min: p.vmin,
+    c2max: p.vmax,
+  };
+}
+
 export default function HsvThresholdPage() {
-  const [range, setRange] = useState<HsvRange>(defaultHsvRange);
+  const [space, setSpace] = useState<InRangeSpace>("hsv");
+  const [range, setRange] = useState<ChannelRange3>(() => defaultRangeForSpace("hsv"));
   const [source, setSource] = useState<ImageData | null>(null);
   const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
   const [status, setStatus] = useState("选择图片开始");
 
+  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
+  const debouncedRange = useDebouncedValue(range, 80);
+  const debouncedSpace = useDebouncedValue(space, 80);
+
   const mask = useMemo(() => {
-    if (!source) return null;
-    const err = validateHsvRange(range);
+    if (!previewSource) return null;
+    const err = validateChannelRange3(debouncedSpace, debouncedRange);
     if (err) return null;
-    return hsvInRangeMask(source, range);
-  }, [source, range]);
+    return inRangeMask(previewSource, debouncedSpace, debouncedRange);
+  }, [previewSource, debouncedSpace, debouncedRange]);
 
   const preview = useMemo(() => {
-    if (!source || !mask) return null;
-    return showOverlay ? overlayMaskOnImage(source, mask) : mask;
-  }, [source, mask, showOverlay]);
+    if (!previewSource || !mask) return null;
+    return showOverlay ? overlayMaskOnImage(previewSource, mask) : mask;
+  }, [previewSource, mask, showOverlay]);
 
   useEffect(() => {
-    const err = validateHsvRange(range);
+    const err = validateChannelRange3(space, range);
     if (err) setStatus(err);
-    else if (source) setStatus(showOverlay ? "叠加预览 · 亮区为命中" : "掩码预览 · 白=命中");
-  }, [range, source, showOverlay]);
+    else if (source) {
+      const label = INRANGE_SPACE_META[space].label;
+      setStatus(showOverlay ? `${label} 叠加预览 · 亮区为命中` : `${label} 掩码预览 · 白=命中`);
+    }
+  }, [range, space, source, showOverlay]);
 
-  const patch = (partial: Partial<HsvRange>) => setRange((r) => ({ ...r, ...partial }));
+  const patchRange = (partial: Partial<ChannelRange3>) => setRange((r) => ({ ...r, ...partial }));
+
+  const switchSpace = (next: InRangeSpace) => {
+    setSpace(next);
+    setRange(defaultRangeForSpace(next));
+  };
 
   const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
     const decoded = await decodeImageBytes(bytes, name);
@@ -140,10 +172,16 @@ export default function HsvThresholdPage() {
   }, [loadBytes]);
 
   const exportMask = useCallback(async () => {
-    if (!mask) return;
+    if (!source) return;
+    const err = validateChannelRange3(space, range);
+    if (err) {
+      notifyOperationError("参数无效", err);
+      return;
+    }
     try {
-      const bytes = await imageDataToPngBytes(mask);
-      const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-hsv-mask.png`;
+      const fullMask = inRangeMask(source, space, range);
+      const bytes = await imageDataToPngBytes(fullMask);
+      const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-${space}-mask.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
         if (!savePath) return;
@@ -156,11 +194,11 @@ export default function HsvThresholdPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [mask, fileLabel]);
+  }, [source, space, range, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const text = JSON.stringify(range, null, 2);
-    const name = "hsv-range.json";
+    const text = JSON.stringify(serializeInRange(space, range), null, 2);
+    const name = "inrange-params.json";
     try {
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["json"]);
@@ -176,7 +214,7 @@ export default function HsvThresholdPage() {
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
-  }, [range]);
+  }, [space, range]);
 
   const importJson = useCallback(async () => {
     try {
@@ -189,12 +227,13 @@ export default function HsvThresholdPage() {
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
         const text = await api.readFileAsText(path);
-        const parsed = parseHsvRangeJson(JSON.parse(text));
+        const parsed = parseInRangeJson(JSON.parse(text));
         if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 hmin/hmax/smin/smax/vmin/vmax");
+          notifyOperationError("JSON 无效", "需要 space + 通道范围，或旧版 hmin…vmax");
           return;
         }
-        setRange(parsed);
+        setSpace(parsed.space);
+        setRange(parsed.range);
         notifyOperationSuccess("已载入参数");
         return;
       }
@@ -205,12 +244,13 @@ export default function HsvThresholdPage() {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const parsed = parseHsvRangeJson(JSON.parse(await file.text()));
+          const parsed = parseInRangeJson(JSON.parse(await file.text()));
           if (!parsed) {
-            notifyOperationError("JSON 无效", "需要 hmin/hmax/smin/smax/vmin/vmax");
+            notifyOperationError("JSON 无效", "需要 space + 通道范围，或旧版 hmin…vmax");
             return;
           }
-          setRange(parsed);
+          setSpace(parsed.space);
+          setRange(parsed.range);
           notifyOperationSuccess("已载入参数");
         } catch (e) {
           notifyOperationError("读取失败", e);
@@ -222,12 +262,15 @@ export default function HsvThresholdPage() {
     }
   }, []);
 
+  const meta = INRANGE_SPACE_META[space];
+  const keys = ["c0", "c1", "c2"] as const;
+
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         kicker="Visual"
-        title="HSV 阈值调试"
-        lead="按 OpenCV HSV（H:0–180）调节 inRange 掩码，支持颜色预设与 JSON 参数往返。来自 OpenCV Debug 工具箱。"
+        title="色彩阈值调试"
+        lead="OpenCV 风格 inRange：支持 HSV / RGB / Lab / YCrCb。Lab 适合肤色与亮度分离，YCrCb 适合肤色/光照，RGB 适合简单色块。兼容旧版 HSV JSON。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
@@ -240,7 +283,7 @@ export default function HsvThresholdPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!mask} onClick={() => void exportMask()}>
+            <Button type="button" size="sm" disabled={!source} onClick={() => void exportMask()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出掩码
             </Button>
@@ -263,28 +306,68 @@ export default function HsvThresholdPage() {
               onDragState={setDropActive}
               onFiles={(f) => void loadFiles(f)}
             />
-            <div className="flex flex-wrap gap-1.5">
-              {(Object.keys(HSV_PRESETS) as HsvPresetId[]).map((id) => (
-                <Button
-                  key={id}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7"
-                  onClick={() => setRange(applyHsvPreset(id))}
-                >
-                  {HSV_PRESETS[id].label}
-                </Button>
-              ))}
-            </div>
+
             <div className="flex flex-col gap-2">
-              <RangeRow label="H min" value={range.hmin} min={0} max={180} onChange={(hmin) => patch({ hmin })} />
-              <RangeRow label="H max" value={range.hmax} min={0} max={180} onChange={(hmax) => patch({ hmax })} />
-              <RangeRow label="S min" value={range.smin} min={0} max={255} onChange={(smin) => patch({ smin })} />
-              <RangeRow label="S max" value={range.smax} min={0} max={255} onChange={(smax) => patch({ smax })} />
-              <RangeRow label="V min" value={range.vmin} min={0} max={255} onChange={(vmin) => patch({ vmin })} />
-              <RangeRow label="V max" value={range.vmax} min={0} max={255} onChange={(vmax) => patch({ vmax })} />
+              <Label className="text-muted-foreground text-xs">色彩空间</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {SPACES.map((id) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    size="sm"
+                    variant={space === id ? "default" : "outline"}
+                    className="h-7"
+                    onClick={() => switchSpace(id)}
+                  >
+                    {INRANGE_SPACE_META[id].label}
+                  </Button>
+                ))}
+              </div>
             </div>
+
+            {space === "hsv" ? (
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(HSV_PRESETS) as HsvPresetId[]).map((id) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7"
+                    onClick={() => setRange(hsvPresetToRange(id))}
+                  >
+                    {HSV_PRESETS[id].label}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              {meta.channels.map((ch, i) => {
+                const loKey = `${keys[i]}min` as keyof ChannelRange3;
+                const hiKey = `${keys[i]}max` as keyof ChannelRange3;
+                return (
+                  <div key={ch.key} className="flex flex-col gap-1.5 rounded-md border border-border/50 p-2">
+                    <p className="text-xs font-medium">{ch.label}</p>
+                    <RangeRow
+                      label="下限"
+                      value={range[loKey]}
+                      min={ch.min}
+                      max={ch.max}
+                      onChange={(v) => patchRange({ [loKey]: v })}
+                    />
+                    <RangeRow
+                      label="上限"
+                      value={range[hiKey]}
+                      min={ch.min}
+                      max={ch.max}
+                      onChange={(v) => patchRange({ [hiKey]: v })}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
             <div className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">叠加原图预览</Label>
               <Button
@@ -303,7 +386,7 @@ export default function HsvThresholdPage() {
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">预览</CardTitle>
+            <CardTitle className="text-base">预览 · {meta.label}</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualCanvasPreview imageData={preview} />

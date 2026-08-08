@@ -158,3 +158,93 @@ export function applyBrightnessContrast(img: ImageData, brightness: number, cont
   }
   return out;
 }
+
+/** Global histogram equalization on luminance (preserve chroma by scale). */
+export function applyHistogramEqualize(img: ImageData): ImageData {
+  const { width: w, height: h, data } = img;
+  const n = w * h;
+  const hist = new Uint32Array(256);
+  const gray = new Uint8Array(n);
+  for (let j = 0, i = 0; j < n; j++, i += 4) {
+    const y = luminance(data[i]!, data[i + 1]!, data[i + 2]!);
+    gray[j] = y;
+    hist[y]!++;
+  }
+  const cdf = new Uint32Array(256);
+  let sum = 0;
+  let cdfMin = 0;
+  for (let i = 0; i < 256; i++) {
+    sum += hist[i]!;
+    cdf[i] = sum;
+    if (!cdfMin && sum > 0) cdfMin = sum;
+  }
+  const map = new Uint8Array(256);
+  const denom = Math.max(1, n - cdfMin);
+  for (let i = 0; i < 256; i++) map[i] = clamp8(Math.round(((cdf[i]! - cdfMin) / denom) * 255));
+  const out = cloneImageData(img);
+  const op = out.data;
+  for (let j = 0, i = 0; j < n; j++, i += 4) {
+    const oldY = gray[j]!;
+    const newY = map[oldY]!;
+    const scale = oldY === 0 ? 1 : newY / oldY;
+    op[i] = clamp8(op[i]! * scale);
+    op[i + 1] = clamp8(op[i + 1]! * scale);
+    op[i + 2] = clamp8(op[i + 2]! * scale);
+  }
+  return out;
+}
+
+export interface HistStretchOptions {
+  /** Low percentile 0–49 */
+  lowPercentile: number;
+  /** High percentile 51–100 */
+  highPercentile: number;
+}
+
+/** Percentile-based contrast stretch on luminance. */
+export function applyHistogramStretch(img: ImageData, opts: HistStretchOptions): ImageData {
+  const lowP = Math.max(0, Math.min(49, opts.lowPercentile));
+  const highP = Math.max(51, Math.min(100, opts.highPercentile));
+  const { width: w, height: h, data } = img;
+  const n = w * h;
+  const hist = new Uint32Array(256);
+  const gray = new Uint8Array(n);
+  for (let j = 0, i = 0; j < n; j++, i += 4) {
+    const y = luminance(data[i]!, data[i + 1]!, data[i + 2]!);
+    gray[j] = y;
+    hist[y]!++;
+  }
+  const lowCount = Math.floor((lowP / 100) * n);
+  const highCount = Math.floor((highP / 100) * n);
+  let acc = 0;
+  let lo = 0;
+  let hi = 255;
+  for (let i = 0; i < 256; i++) {
+    acc += hist[i]!;
+    if (acc >= lowCount) {
+      lo = i;
+      break;
+    }
+  }
+  acc = 0;
+  for (let i = 0; i < 256; i++) {
+    acc += hist[i]!;
+    if (acc >= highCount) {
+      hi = i;
+      break;
+    }
+  }
+  if (hi <= lo) hi = Math.min(255, lo + 1);
+  const span = hi - lo;
+  const out = cloneImageData(img);
+  const op = out.data;
+  for (let j = 0, i = 0; j < n; j++, i += 4) {
+    const oldY = gray[j]!;
+    const newY = clamp8(((oldY - lo) / span) * 255);
+    const scale = oldY === 0 ? 1 : newY / oldY;
+    op[i] = clamp8(op[i]! * scale);
+    op[i + 1] = clamp8(op[i + 1]! * scale);
+    op[i + 2] = clamp8(op[i + 2]! * scale);
+  }
+  return out;
+}

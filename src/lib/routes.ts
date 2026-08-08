@@ -81,7 +81,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "file-base64": "Base64 编解码",
   "image-gen": "GPT-Image 生图",
   "look-scanned": "扫描件效果",
-  "hsv-threshold": "HSV 阈值调试",
+  "hsv-threshold": "色彩阈值调试",
   "image-hist": "直方图分析",
   "cv-bench": "图像调试台",
   "threshold-contour": "阈值与轮廓",

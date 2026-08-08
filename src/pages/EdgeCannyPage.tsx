@@ -33,6 +33,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 
 function RangeRow({
   label,
@@ -80,24 +82,27 @@ export default function EdgeCannyPage() {
   const [showSobel, setShowSobel] = useState(false);
   const [status, setStatus] = useState("选择图片开始");
 
+  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
+  const debouncedParams = useDebouncedValue(params, 80);
+
   const edges = useMemo(() => {
-    if (!source) return null;
-    const err = validateCannyParams(params);
+    if (!previewSource) return null;
+    const err = validateCannyParams(debouncedParams);
     if (err) return null;
-    return runCanny(source, params);
-  }, [source, params]);
+    return runCanny(previewSource, debouncedParams);
+  }, [previewSource, debouncedParams]);
 
   const sobel = useMemo(() => {
-    if (!source || !showSobel) return null;
-    return runSobelMagnitude(source, params.l2gradient);
-  }, [source, showSobel, params.l2gradient]);
+    if (!previewSource || !showSobel) return null;
+    return runSobelMagnitude(previewSource, debouncedParams.l2gradient);
+  }, [previewSource, showSobel, debouncedParams.l2gradient]);
 
   const preview = useMemo(() => {
-    if (!source) return null;
+    if (!previewSource) return null;
     if (showSobel && sobel) return sobel;
     if (!edges) return null;
-    return showOverlay ? overlayMaskOnImage(source, edges) : edges;
-  }, [source, edges, showOverlay, showSobel, sobel]);
+    return showOverlay ? overlayMaskOnImage(previewSource, edges) : edges;
+  }, [previewSource, edges, showOverlay, showSobel, sobel]);
 
   useEffect(() => {
     const err = validateCannyParams(params);
@@ -150,9 +155,15 @@ export default function EdgeCannyPage() {
   }, [loadBytes]);
 
   const exportEdges = useCallback(async () => {
-    if (!edges) return;
+    if (!source) return;
+    const err = validateCannyParams(params);
+    if (err) {
+      notifyOperationError("参数无效", err);
+      return;
+    }
     try {
-      const bytes = await imageDataToPngBytes(edges);
+      const full = runCanny(source, params);
+      const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "edges").replace(/\.[^.]+$/, "")}-canny.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -166,7 +177,7 @@ export default function EdgeCannyPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [edges, fileLabel]);
+  }, [source, params, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const text = JSON.stringify(params, null, 2);
@@ -252,7 +263,12 @@ export default function EdgeCannyPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!edges} onClick={() => void exportEdges()}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!source || !!validateCannyParams(params)}
+              onClick={() => void exportEdges()}
+            >
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出边缘
             </Button>

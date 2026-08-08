@@ -124,9 +124,9 @@ export const TOOLS: ToolDef[] = [
 
   {
     id: "hsv-threshold",
-    label: "HSV 阈值调试",
+    label: "色彩阈值调试",
     tags: ["视觉", "图片", "OpenCV"],
-    desc: "OpenCV 风格 HSV inRange 掩码调试，支持颜色预设与 JSON",
+    desc: "OpenCV 风格 inRange：HSV/RGB/Lab/YCrCb，支持预设与 JSON",
   },
 
   {
@@ -168,7 +168,7 @@ export const TOOLS: ToolDef[] = [
     id: "color-lab",
     label: "色彩与光照",
     tags: ["视觉", "图片", "颜色"],
-    desc: "RGB/HSV/Lab/YCrCb 通道拆分与 CLAHE/伽马增强",
+    desc: "通道拆分、CLAHE/Gamma、直方图均衡化与拉伸",
   },
 
   {

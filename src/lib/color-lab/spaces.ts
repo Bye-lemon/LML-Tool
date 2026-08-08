@@ -75,7 +75,7 @@ export function splitRgb(img: ImageData): ChannelSplitResult {
   }
   return {
     channels: [grayFromValues(width, height, r), grayFromValues(width, height, g), grayFromValues(width, height, b)],
-    names: ["R", "G", "B"],
+    names: ["R 红色分量", "G 绿色分量", "B 蓝色分量"],
   };
 }
 
@@ -94,7 +94,7 @@ export function splitHsv(img: ImageData): ChannelSplitResult {
   }
   return {
     channels: [grayFromValues(width, height, h), grayFromValues(width, height, s), grayFromValues(width, height, v)],
-    names: ["H (0–180)", "S", "V"],
+    names: ["H 色相分量", "S 饱和度分量", "V 明度分量"],
   };
 }
 
@@ -112,7 +112,7 @@ export function splitLab(img: ImageData): ChannelSplitResult {
   }
   return {
     channels: [grayFromValues(width, height, l), grayFromValues(width, height, a), grayFromValues(width, height, b)],
-    names: ["L*", "a*", "b*"],
+    names: ["L* 亮度分量", "a* 绿–红分量", "b* 蓝–黄分量"],
   };
 }
 
@@ -130,7 +130,7 @@ export function splitYCrCb(img: ImageData): ChannelSplitResult {
   }
   return {
     channels: [grayFromValues(width, height, y), grayFromValues(width, height, cr), grayFromValues(width, height, cb)],
-    names: ["Y", "Cr", "Cb"],
+    names: ["Y 亮度分量", "Cr 红色差分量", "Cb 蓝色差分量"],
   };
 }
 

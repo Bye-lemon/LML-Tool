@@ -57,7 +57,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     title: "视觉工具箱",
     items: [
       { id: "look-scanned", toolId: "look-scanned", label: "扫描件效果", path: "/look-scanned" },
-      { id: "hsv-threshold", toolId: "hsv-threshold", label: "HSV 阈值调试", path: "/hsv-threshold" },
+      { id: "hsv-threshold", toolId: "hsv-threshold", label: "色彩阈值调试", path: "/hsv-threshold" },
       { id: "image-hist", toolId: "image-hist", label: "直方图分析", path: "/image-hist" },
       { id: "threshold-contour", toolId: "threshold-contour", label: "阈值与轮廓", path: "/threshold-contour" },
       { id: "edge-canny", toolId: "edge-canny", label: "边缘 Canny", path: "/edge-canny" },

@@ -34,6 +34,8 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 
 interface LoadedImage {
   label: string;
@@ -317,14 +319,20 @@ export default function CvBenchPage() {
 
   const current = images[index] ?? null;
 
+  const previewSource = useMemo(
+    () => (current ? downscaleImageData(current.imageData, 960).image : null),
+    [current],
+  );
+  const debouncedPipeline = useDebouncedValue(pipeline, 100);
+
   const output = useMemo(() => {
-    if (!current) return null;
+    if (!previewSource) return null;
     try {
-      return runPipeline(current.imageData, pipeline);
+      return runPipeline(previewSource, debouncedPipeline);
     } catch {
       return null;
     }
-  }, [current, pipeline]);
+  }, [previewSource, debouncedPipeline]);
 
   useEffect(() => {
     if (!current) {
@@ -400,9 +408,10 @@ export default function CvBenchPage() {
   };
 
   const exportResult = useCallback(async () => {
-    if (!output || !current) return;
+    if (!current) return;
     try {
-      const bytes = await imageDataToPngBytes(output);
+      const full = runPipeline(current.imageData, pipeline);
+      const bytes = await imageDataToPngBytes(full);
       const name = `result_${current.label.replace(/\.[^.]+$/, "")}.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -418,7 +427,7 @@ export default function CvBenchPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [output, current]);
+  }, [current, pipeline]);
 
   const exportPipeline = useCallback(async () => {
     const text = serializePipeline(pipeline);

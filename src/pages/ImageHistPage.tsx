@@ -33,6 +33,29 @@ function HistCanvas({ hist, color, title }: { hist: ImageHistograms["r"]; color:
   return <canvas ref={ref} className="w-full rounded-md" />;
 }
 
+function HistPanel({
+  title,
+  hist,
+  color,
+  canvasTitle,
+}: {
+  title: string;
+  hist: ImageHistograms["r"];
+  color: string;
+  canvasTitle: string;
+}) {
+  return (
+    <Card className="min-h-0">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <HistCanvas hist={hist} color={color} title={canvasTitle} />
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ImageHistPage() {
   const [source, setSource] = useState<ImageData | null>(null);
   const [hists, setHists] = useState<ImageHistograms | null>(null);
@@ -90,7 +113,7 @@ export default function ImageHistPage() {
       <ToolPageHead
         kicker="Visual"
         title="直方图分析"
-        lead="查看图像 R/G/B 与灰度通道分布。灰度图将仅突出灰度直方图。来自 OpenCV Debug 工具箱。"
+        lead="按分量查看 R/G/B 与灰度直方图；每个子窗口标明所属通道。来自 OpenCV Debug 工具箱。"
         actions={
           <Button
             type="button"
@@ -130,25 +153,24 @@ export default function ImageHistPage() {
           </CardContent>
         </Card>
 
-        <Card className="min-h-0">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">直方图</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!hists ? (
-              <p className="text-muted-foreground text-sm">加载图片后显示通道分布</p>
-            ) : hists.grayscaleOnly ? (
-              <HistCanvas hist={hists.gray} color="#a1a1aa" title="gray hist" />
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <HistCanvas hist={hists.b} color="#3b82f6" title="b hist" />
-                <HistCanvas hist={hists.g} color="#22c55e" title="g hist" />
-                <HistCanvas hist={hists.r} color="#ef4444" title="r hist" />
-                <HistCanvas hist={hists.gray} color="#a1a1aa" title="gray hist" />
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <div className="min-h-0">
+          {!hists ? (
+            <Card>
+              <CardContent className="pt-6">
+                <p className="text-muted-foreground text-sm">加载图片后显示各分量直方图</p>
+              </CardContent>
+            </Card>
+          ) : hists.grayscaleOnly ? (
+            <HistPanel title="Gray 灰度分量" hist={hists.gray} color="#a1a1aa" canvasTitle="Gray" />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <HistPanel title="B 蓝色分量" hist={hists.b} color="#3b82f6" canvasTitle="B" />
+              <HistPanel title="G 绿色分量" hist={hists.g} color="#22c55e" canvasTitle="G" />
+              <HistPanel title="R 红色分量" hist={hists.r} color="#ef4444" canvasTitle="R" />
+              <HistPanel title="Gray 灰度分量" hist={hists.gray} color="#a1a1aa" canvasTitle="Gray" />
+            </div>
+          )}
+        </div>
       </div>
     </PageShell>
   );

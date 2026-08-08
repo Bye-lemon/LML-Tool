@@ -14,6 +14,8 @@ import {
   applyBrightnessContrast,
   applyClahe,
   applyGamma,
+  applyHistogramEqualize,
+  applyHistogramStretch,
   composeBeforeAfter,
   composeChannelGrid,
   defaultColorLabParams,
@@ -38,6 +40,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 
 const SPACE_OPTIONS: { id: ColorSpaceId; label: string }[] = [
   { id: "rgb", label: "RGB" },
@@ -50,6 +54,8 @@ const ENHANCE_OPTIONS: { id: EnhanceKind; label: string }[] = [
   { id: "clahe", label: "CLAHE" },
   { id: "gamma", label: "Gamma" },
   { id: "brightness", label: "亮度/对比度" },
+  { id: "histEqualize", label: "直方图均衡化" },
+  { id: "histStretch", label: "直方图拉伸" },
 ];
 
 function RangeRow({
@@ -101,6 +107,10 @@ function applyEnhance(img: ImageData, params: ColorLabParams): ImageData {
       return applyGamma(img, params.gamma);
     case "brightness":
       return applyBrightnessContrast(img, params.brightness, params.contrast);
+    case "histEqualize":
+      return applyHistogramEqualize(img);
+    case "histStretch":
+      return applyHistogramStretch(img, params.histStretch);
     default:
       return img;
   }
@@ -113,28 +123,25 @@ export default function ColorLabPage() {
   const [dropActive, setDropActive] = useState(false);
   const [status, setStatus] = useState("选择图片开始");
 
+  const previewSource = useMemo(() => (source ? downscaleImageData(source, 960).image : null), [source]);
+  const debouncedParams = useDebouncedValue(params, 80);
+
   const enhanced = useMemo(() => {
-    if (!source || params.viewMode !== "enhance") return null;
-    const err = validateColorLabParams(params);
+    if (!previewSource || debouncedParams.viewMode !== "enhance") return null;
+    const err = validateColorLabParams(debouncedParams);
     if (err) return null;
-    return applyEnhance(source, params);
-  }, [source, params]);
+    return applyEnhance(previewSource, debouncedParams);
+  }, [previewSource, debouncedParams]);
 
   const channelSplit = useMemo(() => {
-    if (!source || params.viewMode !== "space") return null;
-    return splitColorSpace(source, params.colorSpace);
-  }, [source, params.viewMode, params.colorSpace]);
+    if (!previewSource || debouncedParams.viewMode !== "space") return null;
+    return splitColorSpace(previewSource, debouncedParams.colorSpace);
+  }, [previewSource, debouncedParams.viewMode, debouncedParams.colorSpace]);
 
-  const preview = useMemo(() => {
-    if (!source) return null;
-    if (params.viewMode === "space" && channelSplit) {
-      return composeChannelGrid(channelSplit.channels, channelSplit.names, { columns: 2, gap: 6 });
-    }
-    if (params.viewMode === "enhance" && enhanced) {
-      return composeBeforeAfter(source, enhanced, 6);
-    }
-    return null;
-  }, [source, params.viewMode, channelSplit, enhanced]);
+  const enhanceCompare = useMemo(() => {
+    if (!previewSource || !enhanced || debouncedParams.viewMode !== "enhance") return null;
+    return composeBeforeAfter(previewSource, enhanced, 6);
+  }, [previewSource, enhanced, debouncedParams.viewMode]);
 
   useEffect(() => {
     const err = validateColorLabParams(params);
@@ -142,7 +149,7 @@ export default function ColorLabPage() {
     else if (!source) setStatus("选择图片开始");
     else if (params.viewMode === "space") {
       const spaceLabel = SPACE_OPTIONS.find((s) => s.id === params.colorSpace)?.label ?? params.colorSpace;
-      setStatus(`通道预览 · ${spaceLabel}`);
+      setStatus(`通道预览 · ${spaceLabel}（各子窗口标注分量）`);
     } else {
       const enhanceLabel = ENHANCE_OPTIONS.find((e) => e.id === params.enhance)?.label ?? params.enhance;
       setStatus(`增强对比 · 左原图 / 右${enhanceLabel}`);
@@ -191,9 +198,21 @@ export default function ColorLabPage() {
   }, [loadBytes]);
 
   const exportPng = useCallback(async () => {
-    if (!preview) return;
+    if (!source) return;
     try {
-      const bytes = await imageDataToPngBytes(preview);
+      let exportImg: ImageData;
+      if (params.viewMode === "space") {
+        const split = splitColorSpace(source, params.colorSpace);
+        exportImg = composeChannelGrid(split.channels, split.names, { columns: 2, gap: 6 });
+      } else {
+        const err = validateColorLabParams(params);
+        if (err) {
+          notifyOperationError("参数无效", err);
+          return;
+        }
+        exportImg = composeBeforeAfter(source, applyEnhance(source, params), 6);
+      }
+      const bytes = await imageDataToPngBytes(exportImg);
       const stem = (fileLabel || "color-lab").replace(/\.[^.]+$/, "");
       const suffix = params.viewMode === "space" ? params.colorSpace : params.enhance;
       const name = `${stem}-${suffix}.png`;
@@ -209,7 +228,7 @@ export default function ColorLabPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [preview, fileLabel, params.viewMode, params.colorSpace, params.enhance]);
+  }, [source, fileLabel, params]);
 
   const exportJson = useCallback(async () => {
     const text = JSON.stringify(serializeColorLabParams(params), null, 2);
@@ -275,12 +294,14 @@ export default function ColorLabPage() {
     }
   }, []);
 
+  const canExport = !!source && (params.viewMode === "space" || !validateColorLabParams(params));
+
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         kicker="Visual"
         title="色彩与光照"
-        lead="拆分 RGB / HSV / Lab / YCrCb 通道，或在亮度域做 CLAHE、Gamma、亮度对比度增强。支持 PNG 与 JSON 参数往返。"
+        lead="拆分 RGB / HSV / Lab / YCrCb 通道（子窗口标注分量），或做 CLAHE、Gamma、直方图均衡化/拉伸与亮度对比度增强。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
@@ -293,7 +314,7 @@ export default function ColorLabPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!preview} onClick={() => void exportPng()}>
+            <Button type="button" size="sm" disabled={!canExport} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出预览
             </Button>
@@ -358,9 +379,6 @@ export default function ColorLabPage() {
                     </Button>
                   ))}
                 </div>
-                {channelSplit ? (
-                  <p className="text-muted-foreground text-xs">通道：{channelSplit.names.join(" · ")}</p>
-                ) : null}
               </div>
             ) : (
               <div className="flex flex-col gap-3">
@@ -432,6 +450,32 @@ export default function ColorLabPage() {
                     />
                   </div>
                 ) : null}
+                {params.enhance === "histStretch" ? (
+                  <div className="flex flex-col gap-2">
+                    <RangeRow
+                      label="低百分位"
+                      value={params.histStretch.lowPercentile}
+                      min={0}
+                      max={49}
+                      onChange={(lowPercentile) =>
+                        patch({ histStretch: { ...params.histStretch, lowPercentile } })
+                      }
+                    />
+                    <RangeRow
+                      label="高百分位"
+                      value={params.histStretch.highPercentile}
+                      min={51}
+                      max={100}
+                      onChange={(highPercentile) =>
+                        patch({ histStretch: { ...params.histStretch, highPercentile } })
+                      }
+                    />
+                    <p className="text-muted-foreground text-[11px]">按亮度百分位拉伸对比度，导出时用全分辨率。</p>
+                  </div>
+                ) : null}
+                {params.enhance === "histEqualize" ? (
+                  <p className="text-muted-foreground text-[11px]">全局直方图均衡化（亮度域，保色度比例）。</p>
+                ) : null}
               </div>
             )}
 
@@ -439,17 +483,41 @@ export default function ColorLabPage() {
           </CardContent>
         </Card>
 
-        <Card className="flex min-h-0 flex-col">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">预览</CardTitle>
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview
-              imageData={preview}
-              emptyText={params.viewMode === "space" ? "通道网格将在加载图片后显示" : "左右对比预览将在加载图片后显示"}
-            />
-          </CardContent>
-        </Card>
+        {params.viewMode === "space" ? (
+          <div className="grid min-h-0 content-start gap-3 sm:grid-cols-2">
+            {channelSplit
+              ? channelSplit.channels.map((ch, i) => (
+                  <Card key={channelSplit.names[i]} className="flex min-h-0 flex-col">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-medium">{channelSplit.names[i]}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-0">
+                      <VisualCanvasPreview
+                        imageData={ch}
+                        className="min-h-[10rem] max-h-[min(40vh,22rem)]"
+                        emptyText={channelSplit.names[i]}
+                      />
+                    </CardContent>
+                  </Card>
+                ))
+              : (
+                  <Card className="sm:col-span-2">
+                    <CardContent className="pt-6">
+                      <VisualCanvasPreview imageData={null} emptyText="通道子窗口将在加载图片后显示" />
+                    </CardContent>
+                  </Card>
+                )}
+          </div>
+        ) : (
+          <Card className="flex min-h-0 flex-col">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">增强对比预览</CardTitle>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+              <VisualCanvasPreview imageData={enhanceCompare} emptyText="左右对比预览将在加载图片后显示" />
+            </CardContent>
+          </Card>
+        )}
       </div>
     </PageShell>
   );

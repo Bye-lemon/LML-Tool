@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyHsvPreset,
   defaultHsvRange,
+  defaultRangeForSpace,
   hsvInRangeMask,
+  inRangeMask,
   parseHsvRangeJson,
+  parseInRangeJson,
   rgbToHsvOpenCvInt,
   validateHsvRange,
 } from "../src/lib/hsv-threshold";
@@ -47,6 +50,23 @@ describe("hsv-threshold", () => {
     expect(mask.data[0]).toBe(255);
     const blackMask = hsvInRangeMask(img, applyHsvPreset("black"));
     expect(blackMask.data[0]).toBe(0);
+  });
+
+  it("inRange works across color spaces", () => {
+    const img = solidImage(2, 2, 200, 40, 40);
+    const rgb = inRangeMask(img, "rgb", {
+      c0min: 150,
+      c0max: 255,
+      c1min: 0,
+      c1max: 80,
+      c2min: 0,
+      c2max: 80,
+    });
+    expect(rgb.data[0]).toBe(255);
+    const labDefault = defaultRangeForSpace("lab");
+    expect(inRangeMask(img, "lab", labDefault).data[0]).toBe(255);
+    const parsed = parseInRangeJson({ hmin: 0, hmax: 180, smin: 0, smax: 255, vmin: 0, vmax: 255 });
+    expect(parsed?.space).toBe("hsv");
   });
 });
 

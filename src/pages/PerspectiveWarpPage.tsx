@@ -34,6 +34,8 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+import { downscaleImageData } from "@/lib/visual/preview-perf";
+import { useDebouncedValue } from "@/lib/visual/use-debounced-value";
 
 const HANDLE_LABELS = ["左上", "右上", "右下", "左下"] as const;
 
@@ -96,19 +98,32 @@ function SourceQuadCanvas({
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<number | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
-      setBox({ w: el.clientWidth, h: Math.max(280, el.clientHeight) });
-    });
+    // Height must NOT follow clientHeight — canvas size feeding back into RO causes infinite growth.
+    const measure = () => {
+      const w = Math.max(1, el.clientWidth);
+      const h = Math.min(420, Math.max(240, Math.round(w * 0.72)));
+      setBox((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setBox({ w: el.clientWidth, h: Math.max(280, el.clientHeight) });
+    measure();
     return () => ro.disconnect();
   }, []);
+
+  useEffect(() => {
+    const off = document.createElement("canvas");
+    off.width = imageData.width;
+    off.height = imageData.height;
+    off.getContext("2d")?.putImageData(imageData, 0, 0);
+    sourceCanvasRef.current = off;
+  }, [imageData]);
 
   const layout = useMemo(
     () => fitContain(imageData.width, imageData.height, Math.max(1, box.w), Math.max(1, box.h)),
@@ -117,20 +132,18 @@ function SourceQuadCanvas({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || box.w < 1 || box.h < 1) return;
-    canvas.width = box.w;
-    canvas.height = box.h;
+    const off = sourceCanvasRef.current;
+    if (!canvas || !off || box.w < 1 || box.h < 1) return;
+    if (canvas.width !== box.w || canvas.height !== box.h) {
+      canvas.width = box.w;
+      canvas.height = box.h;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     ctx.clearRect(0, 0, box.w, box.h);
     ctx.fillStyle = "rgba(0,0,0,0.04)";
     ctx.fillRect(0, 0, box.w, box.h);
-
-    const off = document.createElement("canvas");
-    off.width = imageData.width;
-    off.height = imageData.height;
-    off.getContext("2d")?.putImageData(imageData, 0, 0);
     ctx.drawImage(off, layout.offsetX, layout.offsetY, layout.drawW, layout.drawH);
 
     const toScreen = (p: Point) => ({
@@ -208,10 +221,13 @@ function SourceQuadCanvas({
   };
 
   return (
-    <div ref={wrapRef} className="relative min-h-[18rem] flex-1">
+    <div ref={wrapRef} className="relative w-full shrink-0 overflow-hidden">
       <canvas
         ref={canvasRef}
-        className="border-border/60 bg-muted/15 max-h-full w-full cursor-crosshair rounded-lg border shadow-sm"
+        width={Math.max(1, box.w)}
+        height={Math.max(1, box.h)}
+        style={{ width: box.w || "100%", height: box.h || 280 }}
+        className="border-border/60 bg-muted/15 block max-w-full cursor-crosshair rounded-lg border shadow-sm"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -244,16 +260,34 @@ export default function PerspectiveWarpPage() {
   const [dropActive, setDropActive] = useState(false);
   const [status, setStatus] = useState("选择图片开始");
 
-  const warped = useMemo(() => {
-    if (!source || points.length !== 4) return null;
-    const quadErr = validateQuadPoints(points, source.width, source.height);
-    const sizeErr = validateOutputSize(outW, outH);
+  const debouncedPoints = useDebouncedValue(points, 60);
+  const debouncedOutW = useDebouncedValue(outW, 60);
+  const debouncedOutH = useDebouncedValue(outH, 60);
+
+  const previewPack = useMemo(() => {
+    if (!source) return null;
+    return downscaleImageData(source, 960);
+  }, [source]);
+
+  const warpedPreview = useMemo(() => {
+    if (!previewPack || debouncedPoints.length !== 4) return null;
+    const { image, scale } = previewPack;
+    const scaledPoints = debouncedPoints.map((p) => ({ x: p.x * scale, y: p.y * scale }));
+    const pw = Math.max(64, Math.round(debouncedOutW * scale));
+    const ph = Math.max(64, Math.round(debouncedOutH * scale));
+    const quadErr = validateQuadPoints(scaledPoints, image.width, image.height);
+    const sizeErr = validateOutputSize(pw, ph);
     if (quadErr || sizeErr) return null;
     try {
-      return runPerspectiveWarp(source, { points, outW, outH });
+      return runPerspectiveWarp(image, { points: scaledPoints, outW: pw, outH: ph });
     } catch {
       return null;
     }
+  }, [previewPack, debouncedPoints, debouncedOutW, debouncedOutH]);
+
+  const canExport = useMemo(() => {
+    if (!source || points.length !== 4) return false;
+    return !validateQuadPoints(points, source.width, source.height) && !validateOutputSize(outW, outH);
   }, [source, points, outW, outH]);
 
   useEffect(() => {
@@ -265,9 +299,9 @@ export default function PerspectiveWarpPage() {
     const sizeErr = validateOutputSize(outW, outH);
     if (quadErr) setStatus(quadErr);
     else if (sizeErr) setStatus(sizeErr);
-    else if (warped) setStatus(`已矫正 · 输出 ${outW}×${outH}`);
+    else if (warpedPreview) setStatus(`已矫正预览 · 输出 ${outW}×${outH}（导出全分辨率）`);
     else setStatus("无法生成预览");
-  }, [source, points, outW, outH, warped]);
+  }, [source, points, outW, outH, warpedPreview]);
 
   const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
     const decoded = await decodeImageBytes(bytes, name);
@@ -323,9 +357,10 @@ export default function PerspectiveWarpPage() {
   }, [source]);
 
   const exportPng = useCallback(async () => {
-    if (!warped) return;
+    if (!source || !canExport) return;
     try {
-      const bytes = await imageDataToPngBytes(warped);
+      const full = runPerspectiveWarp(source, { points, outW, outH });
+      const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "warp").replace(/\.[^.]+$/, "")}-perspective.png`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
@@ -339,7 +374,7 @@ export default function PerspectiveWarpPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [warped, fileLabel]);
+  }, [source, canExport, points, outW, outH, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const text = serializePerspectiveWarpParams({ points, outW, outH });
@@ -430,7 +465,7 @@ export default function PerspectiveWarpPage() {
             <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => void exportJson()}>
               导出 JSON
             </Button>
-            <Button type="button" size="sm" disabled={!warped} onClick={() => void exportPng()}>
+            <Button type="button" size="sm" disabled={!canExport} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出 PNG
             </Button>
@@ -481,7 +516,7 @@ export default function PerspectiveWarpPage() {
               <CardTitle className="text-base">矫正预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={warped} emptyText="调整角点后显示矫正结果" />
+              <VisualCanvasPreview imageData={warpedPreview} emptyText="调整角点后显示矫正结果" />
             </CardContent>
           </Card>
         </div>

@@ -1,9 +1,9 @@
-import type { ClaheOptions } from "./enhance";
+import type { ClaheOptions, HistStretchOptions } from "./enhance";
 import type { ColorSpaceId } from "./spaces";
 
 export type ColorLabViewMode = "space" | "enhance";
 
-export type EnhanceKind = "clahe" | "gamma" | "brightness";
+export type EnhanceKind = "clahe" | "gamma" | "brightness" | "histEqualize" | "histStretch";
 
 export interface ColorLabParams {
   viewMode: ColorLabViewMode;
@@ -13,6 +13,7 @@ export interface ColorLabParams {
   gamma: number;
   brightness: number;
   contrast: number;
+  histStretch: HistStretchOptions;
 }
 
 export function defaultColorLabParams(): ColorLabParams {
@@ -24,12 +25,13 @@ export function defaultColorLabParams(): ColorLabParams {
     gamma: 1,
     brightness: 0,
     contrast: 1,
+    histStretch: { lowPercentile: 1, highPercentile: 99 },
   };
 }
 
 const COLOR_SPACES: ColorSpaceId[] = ["rgb", "hsv", "lab", "ycrcb"];
 const VIEW_MODES: ColorLabViewMode[] = ["space", "enhance"];
-const ENHANCE_KINDS: EnhanceKind[] = ["clahe", "gamma", "brightness"];
+const ENHANCE_KINDS: EnhanceKind[] = ["clahe", "gamma", "brightness", "histEqualize", "histStretch"];
 
 export function validateColorLabParams(p: ColorLabParams): string | null {
   if (!VIEW_MODES.includes(p.viewMode)) return "视图模式无效";
@@ -49,6 +51,20 @@ export function validateColorLabParams(p: ColorLabParams): string | null {
     return "brightness 须在 -255–255";
   }
   if (!Number.isFinite(p.contrast) || p.contrast < 0 || p.contrast > 5) return "contrast 须在 0–5";
+  if (
+    !Number.isFinite(p.histStretch.lowPercentile) ||
+    p.histStretch.lowPercentile < 0 ||
+    p.histStretch.lowPercentile > 49
+  ) {
+    return "拉伸低百分位须在 0–49";
+  }
+  if (
+    !Number.isFinite(p.histStretch.highPercentile) ||
+    p.histStretch.highPercentile < 51 ||
+    p.histStretch.highPercentile > 100
+  ) {
+    return "拉伸高百分位须在 51–100";
+  }
   return null;
 }
 
@@ -63,6 +79,10 @@ export function serializeColorLabParams(p: ColorLabParams): ColorLabParams {
     gamma: Math.max(0.1, Math.min(5, Math.round(p.gamma * 100) / 100)),
     brightness: Math.max(-255, Math.min(255, Math.round(p.brightness))),
     contrast: Math.max(0, Math.min(5, Math.round(p.contrast * 100) / 100)),
+    histStretch: {
+      lowPercentile: Math.max(0, Math.min(49, Math.round(p.histStretch.lowPercentile))),
+      highPercentile: Math.max(51, Math.min(100, Math.round(p.histStretch.highPercentile))),
+    },
   };
 }
 
@@ -83,6 +103,8 @@ export function parseColorLabParamsJson(raw: unknown): ColorLabParams | null {
       ? (o.enhance as EnhanceKind)
       : base.enhance;
   const claheRaw = o.clahe && typeof o.clahe === "object" ? (o.clahe as Record<string, unknown>) : {};
+  const stretchRaw =
+    o.histStretch && typeof o.histStretch === "object" ? (o.histStretch as Record<string, unknown>) : {};
   const params: ColorLabParams = {
     viewMode,
     colorSpace,
@@ -95,6 +117,10 @@ export function parseColorLabParamsJson(raw: unknown): ColorLabParams | null {
     gamma: Number(o.gamma ?? base.gamma),
     brightness: Number(o.brightness ?? base.brightness),
     contrast: Number(o.contrast ?? base.contrast),
+    histStretch: {
+      lowPercentile: Number(stretchRaw.lowPercentile ?? base.histStretch.lowPercentile),
+      highPercentile: Number(stretchRaw.highPercentile ?? base.histStretch.highPercentile),
+    },
   };
   return validateColorLabParams(params) ? null : params;
 }
