@@ -4,6 +4,8 @@ export const ENABLED_TOOLS_KEY = "lml-tool-enabled-tools";
 
 export const SIDEBAR_EXPANDED_KEY = "lml-tool-sidebar-expanded";
 
+export const SIDEBAR_GROUPS_KEY = "lml-tool-sidebar-groups-expanded";
+
 export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
   ec2: ["ec2"],
 
@@ -14,9 +16,29 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
   proxy: ["net"],
 
   env: ["env"],
+
+  mirrors: ["mirrors"],
+
+  "image-gen": ["image-gen"],
+
+  ports: ["ports"],
+
+  toolchains: ["toolchains"],
 };
 
-export type ToolId = "home" | "ec2" | "net" | "env" | "nav" | "pdf-viewer" | "file-base64" | "settings";
+export type ToolId =
+  | "home"
+  | "ec2"
+  | "net"
+  | "env"
+  | "toolchains"
+  | "mirrors"
+  | "ports"
+  | "nav"
+  | "pdf-viewer"
+  | "file-base64"
+  | "image-gen"
+  | "settings";
 
 export interface ToolDef {
   id: ToolId | string;
@@ -35,7 +57,12 @@ export const TOOLS: ToolDef[] = [
 
   { id: "ec2", label: "EC2 机器", tags: ["云服务", "AWS"], desc: "管理 EC2 实例开关机、重启与状态" },
 
-  { id: "net", label: "网络", tags: ["系统", "网络"], desc: "切换网卡 IP 配置（DHCP / 静态）" },
+  {
+    id: "net",
+    label: "网络",
+    tags: ["系统", "网络"],
+    desc: "本地系统代理与网卡 IP 配置（DHCP / 静态）",
+  },
 
   {
     id: "env",
@@ -44,11 +71,39 @@ export const TOOLS: ToolDef[] = [
     desc: "管理 NPM/PIP/UV/Rustup/OpenAI 等用户级环境变量 profile",
   },
 
+  {
+    id: "toolchains",
+    label: "工具链",
+    tags: ["开发", "Node", "Python", "Bun", "Git"],
+    desc: "检测 Node / Python / Bun / Git 生态工具版本、registry 与配置",
+  },
+
+  {
+    id: "mirrors",
+    label: "镜像加速",
+    tags: ["开发", "镜像"],
+    desc: "跨生态镜像聚合、preset 应用与配置文件备份恢复",
+  },
+
+  {
+    id: "ports",
+    label: "端口管理",
+    tags: ["系统", "网络"],
+    desc: "查看本地监听端口、按端口查询占用、结束占用进程",
+  },
+
   { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "分组管理常用链接，一键打开" },
 
   { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 中的注释与批注" },
 
   { id: "file-base64", label: "Base64 编解码", tags: ["编码", "工具"], desc: "文件与 Base64 互转，可选 MIME 前缀" },
+
+  {
+    id: "image-gen",
+    label: "GPT-Image 生图",
+    tags: ["AI", "图片"],
+    desc: "调用 GPT-Image-2 生成或编辑图片，支持多服务与批量下载",
+  },
 ];
 
 export type ThemeMode = "light" | "dark" | "system";

@@ -1,6 +1,8 @@
 import { Children, type CSSProperties, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
+import { DURATION, EASE, ENTER_Y, STAGGER_MS } from "@/lib/motion-tokens";
 
 interface PageEnterProps {
   children: ReactNode;
@@ -8,7 +10,22 @@ interface PageEnterProps {
 }
 
 export function PageEnter({ children, className }: PageEnterProps) {
-  return <div className={cn("animate-fade-in-up motion-reduce:animate-none", className)}>{children}</div>;
+  const reduceMotion = useReducedMotion();
+
+  if (reduceMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: ENTER_Y }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: DURATION.ui, ease: EASE.expoOut }}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 interface FadeInProps {
@@ -18,13 +35,21 @@ interface FadeInProps {
 }
 
 export function FadeIn({ children, className, delay = 0 }: FadeInProps) {
+  const reduceMotion = useReducedMotion();
+
+  if (reduceMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
   return (
-    <div
-      className={cn("animate-fade-in motion-reduce:animate-none", className)}
-      style={{ animationDelay: `${delay}ms`, animationFillMode: "both" } as CSSProperties}
+    <motion.div
+      className={className}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: DURATION.micro * 1.5, ease: EASE.expoOut, delay: delay / 1000 }}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }
 
@@ -35,7 +60,45 @@ interface StaggerListProps {
   staggerMs?: number;
 }
 
-export function StaggerList({ children, className, itemClassName, staggerMs = 45 }: StaggerListProps) {
+export function StaggerList({ children, className, itemClassName, staggerMs = STAGGER_MS }: StaggerListProps) {
+  const reduceMotion = useReducedMotion();
+  const items = Children.toArray(children);
+
+  if (reduceMotion) {
+    return <div className={className}>{items}</div>;
+  }
+
+  return (
+    <motion.div
+      className={className}
+      initial="hidden"
+      animate="visible"
+      variants={{
+        visible: { transition: { staggerChildren: staggerMs / 1000 } },
+      }}
+    >
+      {items.map((child, index) => (
+        <motion.div
+          key={index}
+          className={itemClassName}
+          variants={{
+            hidden: { opacity: 0, y: ENTER_Y },
+            visible: {
+              opacity: 1,
+              y: 0,
+              transition: { duration: DURATION.ui, ease: EASE.expoOut },
+            },
+          }}
+        >
+          {child}
+        </motion.div>
+      ))}
+    </motion.div>
+  );
+}
+
+/** CSS fallback stagger for non-motion contexts */
+export function StaggerListCss({ children, className, itemClassName, staggerMs = STAGGER_MS }: StaggerListProps) {
   return (
     <div className={className}>
       {Children.map(children, (child, index) => (
@@ -58,17 +121,37 @@ interface LoadingOverlayProps {
 }
 
 export function LoadingOverlay({ show, label = "加载中…", className }: LoadingOverlayProps) {
+  const reduceMotion = useReducedMotion();
+
   if (!show) return null;
 
+  if (reduceMotion) {
+    return (
+      <div
+        className={cn(
+          "bg-background/65 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-[1.5px]",
+          className,
+        )}
+        aria-hidden
+      >
+        <Spinner size="md" label={label} />
+      </div>
+    );
+  }
+
   return (
-    <div
+    <motion.div
       className={cn(
-        "bg-background/65 animate-fade-in absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-[1.5px] motion-reduce:animate-none",
+        "bg-background/65 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-[1.5px]",
         className,
       )}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: DURATION.micro, ease: EASE.expoOut }}
       aria-hidden
     >
       <Spinner size="md" label={label} />
-    </div>
+    </motion.div>
   );
 }

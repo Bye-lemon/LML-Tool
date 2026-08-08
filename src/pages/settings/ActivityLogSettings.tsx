@@ -43,7 +43,10 @@ export default function ActivityLogSettings() {
         ) : (
           <ul className="divide-y rounded-lg border">
             {logs.map((entry, i) => (
-              <li key={`${entry.ts}-${entry.kind}-${i}`} className="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <li
+                key={`${entry.ts}-${entry.kind}-${i}`}
+                className="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+              >
                 <div className="min-w-0">
                   <p className="text-sm font-medium">{entry.summary}</p>
                   <p className="text-muted-foreground font-mono text-xs">{entry.kind}</p>

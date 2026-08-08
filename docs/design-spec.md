@@ -1,14 +1,14 @@
 # 前端设计规范（Design Spec）
 
-本项目的桌面端采用**工业 / 工程师风格**：克制、可读、偏配置/控制面板气质，避免通用「AI 感」卡片与渐变。以下为整体设计约定，新增或改版界面时请保持一致。
+本项目的桌面端遵循 [Vercel Geist](https://vercel.com/design.md) 设计系统：极简、高对比、开发者向界面。色彩克制，以灰阶层次与边框定义区域；蓝色仅用于链接、焦点与状态信号。
 
 ---
 
 ## 1. 设计方向
 
-- **调性**：工业感、工具感、偏 utilitarian；像配置面板或 spec 表，而非消费级 App。
-- **原则**：信息密度适中、层次清晰、主色仅作强调（不铺满）；留白与边框定义区域，少用大圆角与柔和阴影。
-- **差异化**：左线强调块、等宽键名、端口/数值的 mono 输入；不采用紫色渐变、Inter/Roboto、通用卡片堆叠。
+- **调性**：极简、高对比、工具感；像 Vercel Dashboard 或配置面板，而非消费级 App。
+- **原则**：留白充足、层次靠灰阶与边框、主操作使用 ink（近黑）实心按钮；少用装饰性渐变与大阴影。
+- **差异化**：等宽键名、端口/数值的 mono 输入；左线强调块用于设置分组。
 
 ---
 
@@ -16,89 +16,160 @@
 
 | 用途 | 变量 | 字体栈 |
 |------|------|--------|
-| 正文 / 标题 | `--font-sans` | Outfit, Noto Sans SC, system-ui, sans-serif |
-| 代码 / 键名 / 端口 | `--font-mono` | JetBrains Mono, Noto Sans SC, ui-monospace, monospace |
+| 正文 / 标题 | `--font-sans` | Geist Sans, Noto Sans SC, system-ui, sans-serif |
+| 代码 / 键名 / 端口 | `--font-mono` | Geist Mono, Noto Sans SC, ui-monospace, monospace |
 
 - 配置项键名、端口号、工具 ID 等使用 `font-family: var(--font-mono)`。
 - 数字输入建议加 `font-variant-numeric: tabular-nums` 避免抖动。
+- 正文默认 14px（`copy-14`），标题使用 semibold + 紧凑字距。
 
 ---
 
 ## 3. 色彩
 
-- **主色**：青绿（teal）— 浅色主题 `#0d9488`，深色 `#2dd4bf`，用于强调、选中态、左线块。
-- **背景**：浅色为暖纸灰 `#f5f4f0`，深色为锌底 `#0f0f10`；卡片/区块用 `--bg-card` / `--bg-elevated`。
-- **文字**：`--text-primary` / `--text-secondary` / `--text-tertiary` 三级层次。
-- **边框**：`--border-subtle`、`--border-light`，不抢眼。
-- **状态**：success / danger / warning 使用变量，不临时写死色值。
+Geist 灰阶按意图编号（100–1000），非单纯明度：
 
-禁止：紫色渐变背景、白底+紫主色、大面积渐变装饰。
+| 用途 | 浅色 | 说明 |
+|------|------|------|
+| 页面/卡片底 | `background-100` `#FFFFFF` | 主表面 |
+| 次级表面 | `background-200` `#FAFAFA` | 仅用于轻微分隔 |
+| 主文字 | `gray-1000` `#171717` | 标题、正文 |
+| 次文字 | `gray-900` `#666666` | 说明、元数据 |
+| 边框 | `gray-400` `#EBEBEB` | 默认边框 |
+| 链接/焦点 | `blue-700` `#0066FF` | 链接、`--ring` |
+| 错误 | `red-800` | 破坏性操作 |
+| 成功/警告 | `green` / `amber` | 状态徽章 |
+
+- **主按钮**：`gray-1000` 实心底 + `background-100` 文字（`bg-foreground text-background`）。
+- **次按钮**：白底 + 半透明边框（`variant="outline"`）。
+- **禁止**：紫色渐变、Dracula 配色、大面积 accent 色铺满。
+
+### 深色主题（[design.dark.md](https://vercel.com/design.dark.md)）
+
+| 用途 | 色值 | 说明 |
+|------|------|------|
+| 页面/卡片底 | `background-100` `#000000` | 主表面（纯黑画布） |
+| 次级表面 | `background-200` `#171717` | 悬停、分隔，慎用 |
+| 主文字 | `gray-1000` `#EDEDED` | 标题、正文 |
+| 次文字 | `gray-900` `#A1A1A1` | 说明、元数据 |
+| 边框 | `gray-400` `#333333` | 默认边框 |
+| 链接 | `blue` `#0070F3` | 与浅色一致 |
+| 焦点环 | `blue-900` `#47A8FF` | 双层环外圈 |
+| 禁用 | `gray-100` 底 + `gray-700` 字 | 按钮/输入禁用态 |
+
+- **主按钮**：`gray-1000` 实心底（`#EDEDED`）+ `background-100` 标签（`#000000`）— 即 `bg-foreground text-background`。
+- **焦点环**：`box-shadow: 0 0 0 2px #000000, 0 0 0 4px #47A8FF`。
+- **阴影**：1px 白色描边层（8% 透明度）+ 黑色扩散层，见 `src/index.css` 中 `.dark` 的 `--shadow-*`。
+- **遮罩**：对话框/弹层 `bg-black/80`。
+
+实现见 `src/index.css` 中 `.dark` 变量块。
 
 ---
 
 ## 4. 间距与圆角
 
-- **间距**：`--space-xs`(4px) ～ `--space-2xl`(32px)，组件内用 `--space-sm/md/lg` 保持节奏。
-- **圆角**：`--radius-sm`(6px)、`--radius-md`(10px)、`--radius-lg`(14px)；设置页区块可用「左侧直角 + 右侧圆角」形成左线块。
-- **动效**：`--transition`(0.18s ease)；尊重 `prefers-reduced-motion`（见 [ui-design.md](./ui-design.md)）。
+- **间距**：4px 基准 — 4、8、12、16、24、32、40、64、96px；组内 8px、组间 16px、区块间 32–40px。
+- **圆角**：日常控件 6px（`--radius: 0.375rem`）；菜单/弹层 12px（`rounded-xl`）；药丸/头像 9999px。
+- **布局**：内容区最大宽度 1200px（`max-w-[75rem]`），两侧留白随断点增长。
+
+### 4.1 动效与交互（Huashu × Geist）
+
+开发者工具场景采用 **配方 B**（稳定心流 + 物理手感），配色仍用 Geist token：
+
+| 类型 | 时长 | 缓动 | 用途 |
+|------|------|------|------|
+| 微交互 | 120–180ms | `expoOut` `cubic-bezier(0.16,1,0.3,1)` | 按钮按下、卡片悬停 |
+| UI 过渡 | 280ms | `expoOut` | 页面进入、列表 stagger |
+| Toggle | 200ms | `overshoot` `cubic-bezier(0.34,1.56,0.64,1)` | Switch 滑块 |
+
+- **列表入场**：`StaggerList` 子项间隔 30ms，`translateY(10px) → 0` + opacity。
+- **表格行入场**：`DataTableRow` / `ToolchainTableRow` 传入 `staggerIndex`（配合 `.stagger-item` + `staggerStyle()`）。
+- **侧栏 / 设置导航**：`layoutId` 共享元素指示当前项（`AppSidebar`、`SettingsNav`）。
+- **可点击卡片**：`.interactive-card` 悬停 `translateY(-2px)`，按下 `scale(0.99)`；仅用于可点击表面，不作装饰。
+- **按钮**：`.press-feedback` 按下 `scale(0.98)`。
+- **减少动效**：全局尊重 `prefers-reduced-motion`；token 见 `src/lib/motion-tokens.ts`。
+- **避免**：全页均匀 fade-in、纯 opacity 无位移、linear / 默认 ease 过渡；**勿**再引入 `@formkit/auto-animate`，动态列表用 `motion/react` 的 `AnimatePresence`。
 
 ---
 
-## 5. 组件模式
+## 5. 阴影与焦点
 
-### 5.1 左线强调块（Block）
+- **卡片**：`0 2px 2px rgba(0,0,0,0.04)`（`--shadow-raised`）
+- **弹出层**：`--shadow-popover`
+- **对话框**：`--shadow-modal`
+- **焦点环**：双层 — 2px 表面色间隙 + 2px 蓝色环（`.focus-geist`）
+
+---
+
+## 6. 组件模式
+
+### 6.1 左线强调块（Block）
 
 用于「通用设置」「MCP 基础」等成组配置：
 
-- 容器：`border: 1px solid var(--border-subtle)`，`border-left: 3px solid var(--color-primary)`。
-- 圆角：`border-radius: 0 var(--radius-md) var(--radius-md) 0`（左侧直角）。
-- 背景：`--bg-card`（深色用 `--bg-elevated`）。
-- 标题：小写 + mono，如 `close_behavior`、`autostart`，用 `--text-secondary`。
+- 容器：`border: 1px solid border`，`border-left: 3px solid foreground`。
+- 圆角：`border-radius: 0 var(--radius-md) var(--radius-md) 0`。
+- 标题：mono 小号，次文字色。
 
-### 5.2 选项行（Option Row）
+### 6.2 选项行（Option Row）
 
-二选一或多选一时，用紧凑列表替代大卡片：
+- 细边框 + 6px 圆角；选中时左侧竖线为 `foreground`，背景 `muted`。
 
-- 外层：细边框 + 小圆角，内部多行。
-- 每行：左内边距 + 左侧 3px 竖线（透明），选中时竖线为 `--color-primary`，背景为 `--color-primary-bg`。
-- 键名用 mono，说明用 `--text-secondary`。
+### 6.3 端口 / 数值输入
 
-### 5.3 端口 / 数值输入
+- 宽度至少 `6.5ch`；mono + `tabular-nums`。
+- 焦点用 `:focus-within` + `.focus-geist`。
 
-- 宽度：至少容纳 5 位数字（如 `min-width: 6.5ch`），避免数字被裁切。
-- 样式：mono、tabular-nums；可与后缀（如 `1–65535`）同处一栏，后缀小号、tertiary。
-- 焦点：用 `:focus-within` 给外层容器加 focus ring，而不是只给 input 加。
+### 6.4 Tab
 
-### 5.4 Tab（如 基础 / EC2 / 网卡 / 代理）
+- 底边线或 muted 底栏；激活态 `bg-foreground text-background`。
 
-- 与网络页一致：`.net-tabs` + `.net-tab`，底边线高亮当前项，主色用于激活态。
-- 不采用大圆角 pill 或图标+文字混排过重的样式。
+### 6.5 提示类文本（标题 + ?）
 
-### 5.5 工具列表（MCP 工具勾选）
-
-- 表格式列表：细边框、行分隔；每行 checkbox + 工具 ID（mono、小号）+ 名称 + 描述。
-- 行 hover 仅背景略变，不加大阴影。
-
-### 5.6 提示类文本（标题 + ? + 悬停说明）
-
-- **统一约定**：所有页面的说明类文案采用「标题后加小问号，鼠标指向后浮窗显示说明」。
-- 实现：标题后追加 `<abbr class="hint-trigger" title="说明内容">?</abbr>`，样式类 `.hint-trigger` 提供小号问号、`cursor: help`、悬停变色；说明内容写在 `title` 中，由浏览器原生浮窗显示。
-- 所有设置页（通用、MCP、功能开关、配置编辑等）的区块标题或配置项说明均按此规范统一，避免在正文中堆砌长句说明。
+- `<abbr class="hint-trigger" title="…">?</abbr>`，样式见 `src/index.css`。
 
 ---
 
-## 6. 避免（Don'ts）
+## 7. 避免（Don'ts）
 
-- 不用 Inter、Roboto、Arial、Space Grotesk 等泛用字体作主字体。
-- 不用紫色渐变、白底紫主色、或「AI 感」大圆角卡片堆叠。
-- 不在设置页使用大面积径向渐变、过多阴影或装饰线；若需层次用左线块和边框即可。
-- 数字/端口输入不做成过窄的「一小格」，保证 5 位数完整显示。
+- 不用 Inter、Roboto、Outfit 等泛用字体作主字体（已迁移至 Geist）。
+- 不用紫色/粉色渐变或 Dracula 主题色。
+- 不用无目的的装饰性动效（纯 fade、全页同时入场）；可点击元素的物理反馈见 §4.1。
+- 不用 `background-200` 作通用填充（仅用于轻微分隔）。
+- 状态不只靠颜色 — 配合图标或文字。
 
 ---
 
-## 7. 与现有实现对应
+## 8. 与现有实现对应
 
-- **样式文件**：`src/style.css` 中已定义 `:root` 与 `[data-theme="dark"]` 变量、左线块（`.general-block`、`.mcp-base-block`）、选项行（`.general-option-row`）、端口（`.mcp-port-input-wrap`）、Tab（`.net-tabs`）、工具列表（`.mcp-tool-list`）。
-- **可访问性 / 焦点 / 动效**：见 [ui-design.md](./ui-design.md)。
+- **样式入口**：`src/index.css`（Geist token、`.focus-geist`、`.hint-trigger`、`.interactive-card`、`.press-feedback`）。
+- **动效**：`src/lib/motion-tokens.ts`、`src/components/layout/motion.tsx`。
+- **UI 组件**：`src/components/ui/*`（shadcn + Geist 变体）。
+- **可访问性**：见 [ui-design.md](./ui-design.md)。
 
-新增或改版页面时，优先复用上述组件类与变量，再按需微调，以保持整体工程师风格统一。
+新增或改版页面时，优先复用上述 token 与组件变体。
+
+---
+
+## 9. 平台范围（Windows Only）
+
+本桌面端**仅官方支持 Windows 10/11**，不承诺 macOS / Linux 桌面体验。
+
+| 维度 | 约定 |
+|------|------|
+| **构建产物** | `tauri.conf.json` → `bundle.targets`: `nsis`、`msi` |
+| **窗口 chrome** | `decorations: false` + 自定义 `TitleBar`（Windows 风格最小化/最大化/关闭） |
+| **凭据** | Windows Credential Manager（`src-tauri/src/secrets/`） |
+| **PATH / 注册表** | 用户 PATH 治理、网络 profile 等假定 Win32 API |
+| **非 Windows** | Rust 中部分命令为 stub；**不**为其它平台设计 UI 或窗口控件 |
+
+前端与文档涉及平台时默认写「Windows」；勿为 macOS traffic lights 等增加分支，除非产品范围变更。
+
+### 9.1 内容安全策略（CSP）
+
+| 环境 | 配置 | 说明 |
+|------|------|------|
+| **开发** | `src-tauri/tauri.dev.conf.json` | 允许 Vite localhost、`unsafe-eval`（HMR） |
+| **生产** | `src-tauri/tauri.conf.json` | 无 localhost；`script-src` 仅 `self` + `wasm-unsafe-eval`（PDF.js）；`connect-src` 保留 `https:`（页面自动化 LLM）与 Tauri `ipc`/`asset` 协议 |
+
+本地开发请用 `npm run tauri:dev`，不要用未合并 dev CSP 的配置启动。

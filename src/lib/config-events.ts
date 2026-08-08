@@ -26,6 +26,15 @@ export function invalidateConfigFeature(queryClient: QueryClient, featureId: str
     void queryClient.invalidateQueries({ queryKey: queryKeys.net.proxyState });
     void queryClient.invalidateQueries({ queryKey: queryKeys.net.networkBundle });
   }
+  if (featureId === "mirrors") {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
+    void queryClient.invalidateQueries({ queryKey: ["toolchain", "node"] });
+    void queryClient.invalidateQueries({ queryKey: ["toolchain", "python"] });
+    void queryClient.invalidateQueries({ queryKey: ["toolchain", "bun"] });
+  }
+  if (featureId === "image-gen") {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.imageGenServices });
+  }
   void queryClient.invalidateQueries({ queryKey: queryKeys.settings.general });
   if (featureId !== "full") {
     void queryClient.invalidateQueries({

@@ -61,7 +61,8 @@ pub fn load_ec2_config(
             secret_access_key: aws.secret_access_key.clone(),
             session_token: aws.session_token.clone(),
         };
-        let machines: Vec<MachineDto> = t
+        // HashMap 迭代顺序不稳定；按配置键排序，避免刷新后机器/IP 看起来“错位”
+        let mut machines: Vec<MachineDto> = t
             .machines
             .unwrap_or_default()
             .into_iter()
@@ -77,11 +78,77 @@ pub fn load_ec2_config(
                 }
             })
             .collect();
+        machines.sort_by(|a, b| a.key.cmp(&b.key));
         result.push(TenantDto {
             tenant_id: tid,
             aws: aws_dto,
             machines,
         });
     }
+    result.sort_by(|a, b| a.tenant_id.cmp(&b.tenant_id));
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_ec2_config;
+    use std::io::Write;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn machines_and_tenants_are_sorted_by_key() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("lml-ec2-sort-{stamp}.toml"));
+        let mut f = std::fs::File::create(&path).expect("create");
+        write!(
+            f,
+            r#"
+[tenants.zeta.aws]
+alias = "Z"
+region = "us-east-1"
+access_key_id = "AKIA"
+secret_access_key = "SECRET"
+
+[tenants.zeta.machines.m2]
+id = "i-bbbbbbbbbbbbbbbbb"
+alias = "Second"
+
+[tenants.zeta.machines.m1]
+id = "i-aaaaaaaaaaaaaaaaa"
+alias = "First"
+
+[tenants.alpha.aws]
+alias = "A"
+region = "us-east-1"
+access_key_id = "AKIA"
+secret_access_key = "SECRET"
+
+[tenants.alpha.machines.web]
+id = "i-ccccccccccccccccc"
+alias = "Web"
+"#
+        )
+        .expect("write");
+
+        let tenants = load_ec2_config(&path).expect("load");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(
+            tenants
+                .iter()
+                .map(|t| t.tenant_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["alpha", "zeta"]
+        );
+        let zeta = &tenants[1];
+        assert_eq!(
+            zeta.machines
+                .iter()
+                .map(|m| m.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["m1", "m2"]
+        );
+    }
 }

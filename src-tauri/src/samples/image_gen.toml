@@ -1,0 +1,16 @@
+# GPT-Image 生图服务（参见 docs/配置/image-gen.md）
+
+[image_gen]
+active = "openai"
+
+[image_gen.services.openai]
+label = "OpenAI 官方"
+base_url = "https://api.openai.com/v1"
+api_key = ""
+model = "gpt-image-2"
+
+[image_gen.services.custom]
+label = "自定义网关"
+base_url = "https://gateway.example.com/v1"
+api_key = ""
+model = "gpt-image-2"

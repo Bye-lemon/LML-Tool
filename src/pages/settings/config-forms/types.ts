@@ -103,3 +103,12 @@ export interface EnvProjectDefRow {
   vars: string[];
   secretVars: string[];
 }
+
+export interface ImageGenServiceRow {
+  key: string;
+  id: string;
+  label: string;
+  base_url: string;
+  api_key: string;
+  model: string;
+}

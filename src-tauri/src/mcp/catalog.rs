@@ -29,6 +29,18 @@ pub const ALL_MCP_TOOL_IDS: &[&str] = &[
     "env_list_profiles",
     "env_get_state",
     "env_apply_profile",
+    "toolchain_node_detect",
+    "toolchain_python_detect",
+    "toolchain_bun_detect",
+    "toolchain_git_detect",
+    "toolchain_install",
+    "toolchain_nvm_list",
+    "toolchain_nvm_use",
+    "mirrors_scan",
+    "mirrors_config_status",
+    "mirrors_apply_preset",
+    "mirrors_list_backups",
+    "mirrors_restore_backup",
 ];
 
 #[inline]
@@ -47,9 +59,18 @@ pub fn proxy_tool_ids() -> &'static [&'static str] {
 }
 
 #[inline]
-#[allow(dead_code)] // 对外 API；单测与 MCP 分类切片使用
 pub fn env_tool_ids() -> &'static [&'static str] {
     &ALL_MCP_TOOL_IDS[12..15]
+}
+
+#[inline]
+pub fn toolchain_tool_ids() -> &'static [&'static str] {
+    &ALL_MCP_TOOL_IDS[15..22]
+}
+
+#[inline]
+pub fn mirrors_tool_ids() -> &'static [&'static str] {
+    &ALL_MCP_TOOL_IDS[22..27]
 }
 
 pub fn tool_specs() -> &'static [ToolSpec] {
@@ -159,6 +180,90 @@ pub fn tool_specs() -> &'static [ToolSpec] {
             ui_name: "应用 profile",
             description: "将指定 profile 写入 Windows 用户环境变量",
         },
+        ToolSpec {
+            id: "toolchain_node_detect",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "检测 Node 生态",
+            description: "检测 node/npm/pnpm 版本与 npm registry 溯源",
+        },
+        ToolSpec {
+            id: "toolchain_python_detect",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "检测 Python 生态",
+            description: "检测 python/pip/uv 与 PyPI 镜像溯源",
+        },
+        ToolSpec {
+            id: "toolchain_bun_detect",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "检测 Bun 生态",
+            description: "检测 bun/bunx 版本与 registry 溯源",
+        },
+        ToolSpec {
+            id: "toolchain_git_detect",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "检测 Git 工具链",
+            description: "检测 git/gh 版本、身份与 SSH 公钥",
+        },
+        ToolSpec {
+            id: "toolchain_install",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "安装工具",
+            description: "白名单安装 pnpm/corepack/uv（需 confirm: true）",
+        },
+        ToolSpec {
+            id: "toolchain_nvm_list",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "nvm 列表",
+            description: "列出 nvm-windows 已安装 Node 版本与当前版本",
+        },
+        ToolSpec {
+            id: "toolchain_nvm_use",
+            category_id: "toolchain",
+            category_label: "工具链",
+            ui_name: "nvm 切换",
+            description: "受控执行 nvm use（需 confirm: true）",
+        },
+        ToolSpec {
+            id: "mirrors_scan",
+            category_id: "mirrors",
+            category_label: "镜像",
+            ui_name: "扫描镜像",
+            description: "聚合各生态当前镜像与漂移状态",
+        },
+        ToolSpec {
+            id: "mirrors_config_status",
+            category_id: "mirrors",
+            category_label: "镜像",
+            ui_name: "配置完整性",
+            description: "检测 config.toml 镜像相关段是否齐全",
+        },
+        ToolSpec {
+            id: "mirrors_apply_preset",
+            category_id: "mirrors",
+            category_label: "镜像",
+            ui_name: "应用 preset",
+            description: "应用镜像 preset（env/file/both）",
+        },
+        ToolSpec {
+            id: "mirrors_list_backups",
+            category_id: "mirrors",
+            category_label: "镜像",
+            ui_name: "列出备份",
+            description: "列出 ~/.lml-tool/backups 中的镜像配置备份",
+        },
+        ToolSpec {
+            id: "mirrors_restore_backup",
+            category_id: "mirrors",
+            category_label: "镜像",
+            ui_name: "恢复备份",
+            description: "从 ~/.lml-tool/backups 恢复配置文件",
+        },
     ];
     SPECS
 }
@@ -194,6 +299,39 @@ pub fn input_schema_for(id: &str) -> Value {
         }
         "env_apply_profile" => {
             json!({"type": "object", "properties": {"manager": {"type": "string"}, "profile_id": {"type": "string"}}, "required": ["manager", "profile_id"]})
+        }
+        "toolchain_node_detect" => {
+            json!({"type": "object", "properties": {"project_dir": {"type": "string", "description": "可选项目目录"}}, "required": []})
+        }
+        "toolchain_python_detect" | "toolchain_git_detect" => {
+            json!({"type": "object", "properties": {"project_dir": {"type": "string", "description": "可选项目目录"}}, "required": []})
+        }
+        "mirrors_scan" => {
+            json!({"type": "object", "properties": {"project_dir": {"type": "string", "description": "可选项目目录"}}, "required": []})
+        }
+        "mirrors_config_status" => {
+            json!({"type": "object", "properties": {}, "required": []})
+        }
+        "mirrors_list_backups" => {
+            json!({"type": "object", "properties": {"ecosystem": {"type": "string", "description": "可选：npmrc|pip|uv|bunfig|maven|gradle|cargo"}}, "required": []})
+        }
+        "toolchain_bun_detect" => {
+            json!({"type": "object", "properties": {"project_dir": {"type": "string", "description": "可选项目目录"}}, "required": []})
+        }
+        "toolchain_install" => {
+            json!({"type": "object", "properties": {"ecosystem": {"type": "string", "enum": ["node", "python"]}, "tool": {"type": "string"}, "confirm": {"type": "boolean"}}, "required": ["ecosystem", "tool", "confirm"]})
+        }
+        "toolchain_nvm_list" => {
+            json!({"type": "object", "properties": {}, "required": []})
+        }
+        "toolchain_nvm_use" => {
+            json!({"type": "object", "properties": {"version": {"type": "string"}, "confirm": {"type": "boolean"}}, "required": ["version", "confirm"]})
+        }
+        "mirrors_apply_preset" => {
+            json!({"type": "object", "properties": {"ecosystem": {"type": "string"}, "preset_id": {"type": "string"}, "scope": {"type": "string", "enum": ["env", "file", "both"]}}, "required": ["ecosystem", "preset_id"]})
+        }
+        "mirrors_restore_backup" => {
+            json!({"type": "object", "properties": {"backup_id": {"type": "string"}}, "required": ["backup_id"]})
         }
         _ => json!({"type": "object", "properties": {}, "required": []}),
     }
@@ -253,7 +391,9 @@ mod tests {
         let n = ec2_tool_ids().len()
             + network_tool_ids().len()
             + proxy_tool_ids().len()
-            + env_tool_ids().len();
+            + env_tool_ids().len()
+            + toolchain_tool_ids().len()
+            + mirrors_tool_ids().len();
         assert_eq!(n, ALL_MCP_TOOL_IDS.len());
         let mut i = 0;
         for id in ec2_tool_ids() {
@@ -269,6 +409,14 @@ mod tests {
             i += 1;
         }
         for id in env_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+        for id in toolchain_tool_ids() {
+            assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
+            i += 1;
+        }
+        for id in mirrors_tool_ids() {
             assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
             i += 1;
         }

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173; connect-src 'self' data: blob: https: http: ws: wss: http://localhost:5173 http://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:5173; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost; worker-src 'self' blob:"
+    }
+  }
+}

@@ -10,9 +10,10 @@ import {
 } from "@/app/page-agent";
 import { setupTray } from "@/app/tray";
 import { clearWebstackMirrorSyncTimer, setRefreshWebstackMirrorView } from "@/app/webstack";
-import { KeyboardShortcutsHelp, useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { pathFromToolId, ROUTES, toolIdFromPath } from "@/lib/routes";
+import { toolIdForNav } from "@/lib/nav-groups";
 import { recordToolVisit } from "@/lib/toolbox-storage";
 import { loadEnabledTools, loadSidebarExpanded, saveEnabledTools, saveSidebarExpanded, TOOLS } from "@/lib/tools";
 import type { ModalsApi } from "@/types/modals";
@@ -57,8 +58,9 @@ export function useAppShell(modals: ModalsApi) {
 
   const switchTool = useCallback(
     (id: string) => {
-      recordToolVisit(id);
-      if (location.pathname.startsWith("/nav") && id !== "nav") {
+      const toolId = toolIdForNav(id);
+      recordToolVisit(toolId);
+      if (location.pathname.startsWith("/nav") && toolId !== "nav") {
         clearWebstackMirrorSyncTimer();
         setRefreshWebstackMirrorView(null);
       }

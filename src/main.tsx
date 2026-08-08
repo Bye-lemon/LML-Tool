@@ -12,11 +12,23 @@ import "./index.css";
 
 const HomePage = lazy(() => import("@/pages/HomePage"));
 const Ec2Page = lazy(() => import("@/pages/Ec2Page"));
-const NetPage = lazy(() => import("@/pages/NetPage"));
+const NetLayout = lazy(() => import("@/pages/net/NetLayout"));
+const ProxyPage = lazy(() => import("@/pages/net/ProxyPage"));
+const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
+const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
+const NodePage = lazy(() => import("@/pages/toolchains/NodePage"));
+const PythonPage = lazy(() => import("@/pages/toolchains/PythonPage"));
+const BunPage = lazy(() => import("@/pages/toolchains/BunPage"));
+const GitPage = lazy(() => import("@/pages/toolchains/GitPage"));
+const InstallPage = lazy(() => import("@/pages/toolchains/InstallPage"));
+const DevEnvPage = lazy(() => import("@/pages/toolchains/DevEnvPage"));
+const MirrorsPage = lazy(() => import("@/pages/MirrorsPage"));
+const PortsPage = lazy(() => import("@/pages/PortsPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
+const ImageGenPage = lazy(() => import("@/pages/ImageGenPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 
 function HashDeepLinkBootstrap() {
@@ -39,11 +51,27 @@ createRoot(document.querySelector("#app")!).render(
               <Route index element={<Navigate to="/home" replace />} />
               <Route path="home" element={<HomePage />} errorElement={routeErrorElement()} />
               <Route path="ec2" element={<Ec2Page />} errorElement={routeErrorElement()} />
-              <Route path="net" element={<NetPage />} errorElement={routeErrorElement()} />
+              <Route path="net" element={<NetLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<Navigate to="proxy" replace />} />
+                <Route path="proxy" element={<ProxyPage />} errorElement={routeErrorElement()} />
+                <Route path="interface" element={<NetworkPage />} errorElement={routeErrorElement()} />
+              </Route>
               <Route path="env" element={<EnvPage />} errorElement={routeErrorElement()} />
+              <Route path="toolchains" element={<ToolchainsLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<Navigate to="dev" replace />} />
+                <Route path="dev" element={<DevEnvPage />} errorElement={routeErrorElement()} />
+                <Route path="install" element={<InstallPage />} errorElement={routeErrorElement()} />
+                <Route path="node" element={<NodePage />} errorElement={routeErrorElement()} />
+                <Route path="python" element={<PythonPage />} errorElement={routeErrorElement()} />
+                <Route path="bun" element={<BunPage />} errorElement={routeErrorElement()} />
+                <Route path="git" element={<GitPage />} errorElement={routeErrorElement()} />
+              </Route>
+              <Route path="mirrors" element={<MirrorsPage />} errorElement={routeErrorElement()} />
+              <Route path="ports" element={<PortsPage />} errorElement={routeErrorElement()} />
               <Route path="nav" element={<NavPage />} errorElement={routeErrorElement()} />
               <Route path="pdf-viewer" element={<PdfViewerPage />} errorElement={routeErrorElement()} />
               <Route path="file-base64" element={<FileBase64Page />} errorElement={routeErrorElement()} />
+              <Route path="image-gen" element={<ImageGenPage />} errorElement={routeErrorElement()} />
               <Route path="settings" errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="general" replace />} />
                 <Route path=":section" element={<SettingsPage />} errorElement={routeErrorElement()} />

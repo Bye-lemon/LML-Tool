@@ -199,12 +199,7 @@ export default function Ec2Page() {
       />
 
       {listError && (
-        <EmptyState
-          variant="error"
-          title={listError.title}
-          description={listError.description}
-          className="mb-4 py-8"
-        />
+        <EmptyState variant="error" title={listError.title} description={listError.description} className="mb-4 py-8" />
       )}
 
       {tableLoading && instances.length === 0 ? (

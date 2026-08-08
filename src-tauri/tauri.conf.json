@@ -1,6 +1,6 @@
 {
   "productName": "英平的工具箱",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "identifier": "com.lml-tool.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -11,20 +11,22 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "英平的工具箱",
         "width": 1920,
         "height": 1080,
         "minWidth": 1024,
-        "minHeight": 600
+        "minHeight": 600,
+        "decorations": false
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'unsafe-inline' http://localhost:5173 http://127.0.0.1:5173; connect-src 'self' data: blob: https: http: ws: wss: http://localhost:5173 http://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:5173; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost; worker-src 'self' blob:"
+      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https: http://ipc.localhost https://ipc.localhost http://asset.localhost https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost https://asset.localhost; worker-src 'self' blob:"
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis", "msi"],
     "icon": ["icons/icon.ico"],
     "windows": {
       "certificateThumbprint": null,

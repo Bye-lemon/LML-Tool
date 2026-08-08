@@ -50,6 +50,11 @@ pub(crate) fn env_config_path() -> PathBuf {
     config_path()
 }
 
+/// 镜像配置文件备份根目录（~/.lml-tool/backups/）
+pub(crate) fn mirrors_backup_dir() -> PathBuf {
+    config_dir().join("backups")
+}
+
 pub(crate) fn webstack_mirror_cache_path() -> PathBuf {
     app_cache_dir().join("webstack_mirror_cache.json")
 }

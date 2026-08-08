@@ -16,29 +16,27 @@
 
 ├── src/                         # 前端（Vite + React + TypeScript + Tailwind + shadcn/ui）
 
-│   ├── main.tsx                 # React 入口
+│   ├── main.tsx                 # React 入口（HashRouter + lazy 路由）
 
-│   ├── App.tsx                  # 应用壳：侧栏、工具切换、全局 Dialog
+│   ├── AppLayout.tsx            # 应用壳：TitleBar、侧栏、主内容、全局 Dialog
 
-│   ├── index.css                # Tailwind + shadcn 主题变量
+│   ├── index.css                # Tailwind + Geist 主题变量
 
 │   ├── lib/
 
-│   │   ├── tools.ts             # 主题、TOOLS、皮肤与跨页事件常量
+│   │   ├── tools.ts             # 主题、TOOLS、localStorage 持久化
 
 │   │   └── tauri-commands.ts    # 类型化 invoke 封装（新增命令优先在此扩展）
 
 │   ├── components/ui/           # shadcn/ui 组件
 
-│   ├── components/layout/       # AppSidebar、ConfirmProvider、ToolPageHead
+│   ├── components/layout/       # AppSidebar、TitleBar、ConfirmProvider、ToolPageHead
 
 │   ├── pages/                   # 各工具页（lazy 加载）
 
-│   │   └── settings/config-forms/  # 配置 Editor 模式 React 表单
+│   │   └── settings/config-forms/  # 配置 Editor 模式 React 表单 + serialize
 
-│   ├── app/                     # tray、page-agent、webstack（TypeScript）
-
-│   └── config-editor/           # TOML parse/stringify（Raw 模式）
+│   └── app/                     # tray、page-agent、webstack（TypeScript）
 
 ├── index.html
 
@@ -120,7 +118,7 @@ const content = await readConfigFile("proxy.toml");
 
 2. **Rust**：在 `src-tauri/src/commands/` 实现 `#[tauri::command]`，于 `lib.rs` 的 `generate_handler!` 注册。
 
-3. **前端**：`src/lib/tools.ts` 增加 TOOLS 条目；`src/pages/` 新建页面；`App.tsx` lazy 注册。
+3. **前端**：`src/lib/tools-constants.ts` 增加 TOOLS 条目；`src/pages/` 新建页面；`src/main.tsx` lazy 注册路由。
 
 4. **配置 Editor**：在 `src/pages/settings/config-forms/` 增加 React 表单并注册 `registry.ts`。
 
@@ -134,17 +132,21 @@ const content = await readConfigFile("proxy.toml");
 
 npm install
 
-npm run tauri dev      # 开发
+npm run tauri:dev      # 开发（合并 dev CSP）
 
 npm test               # Vitest
 
-npm run lint           # ESLint
+npm run lint:ci        # ESLint 零 warning
+
+npm run format:check
 
 npm run build          # 前端产物
 
 npm run tauri build    # 桌面安装包
 
 ```
+
+提交前 Husky 会运行 `lint-staged`（Prettier + ESLint）。
 
 
 

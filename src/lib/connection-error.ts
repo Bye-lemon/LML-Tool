@@ -6,7 +6,10 @@ export interface ParsedConnectionError {
   description: string;
 }
 
-export function parseConnectionError(err: unknown, context: "ec2" | "network" | "generic" = "generic"): ParsedConnectionError {
+export function parseConnectionError(
+  err: unknown,
+  context: "ec2" | "network" | "generic" = "generic",
+): ParsedConnectionError {
   const msg = String(err ?? "").toLowerCase();
 
   if (

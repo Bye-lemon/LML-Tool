@@ -189,6 +189,14 @@ fn register_save_path(path: &str, allow: &FileSaveAllowlist) -> Result<(), Strin
 }
 
 #[tauri::command]
+pub fn sync_file_save_allowlist(
+    path: String,
+    allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<(), String> {
+    register_save_path(&path, &allow)
+}
+
+#[tauri::command]
 pub fn sync_file_read_allowlist(
     path: String,
     allow: tauri::State<'_, FilePickAllowlist>,

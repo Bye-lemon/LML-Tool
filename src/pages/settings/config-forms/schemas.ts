@@ -137,6 +137,33 @@ export const ec2FormSchema = z
   })
   .superRefine((data, ctx) => uniqueFieldIds(data.tenants, "tenants", ctx));
 
+export const imageGenServiceSchema = z.object({
+  key: z.string(),
+  id: nonEmptyId,
+  label: z.string().trim().min(1, "显示名不能为空"),
+  base_url: z
+    .string()
+    .trim()
+    .min(1, "Base URL 不能为空")
+    .refine((v) => {
+      try {
+        const u = new URL(v.replace(/#$/, ""));
+        return u.protocol === "http:" || u.protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "请输入有效的 http(s) URL"),
+  api_key: z.string(),
+  model: z.string().trim().min(1, "模型名称不能为空"),
+});
+
+export const imageGenFormSchema = z
+  .object({
+    active: z.string(),
+    services: z.array(imageGenServiceSchema).min(1, "至少保留一个服务"),
+  })
+  .superRefine((data, ctx) => uniqueFieldIds(data.services, "services", ctx));
+
 export const envProfileSchema = z.object({
   key: z.string(),
   id: nonEmptyId,
@@ -229,6 +256,7 @@ export type ProxyFormValues = z.infer<typeof proxyFormSchema>;
 export type NetworkFormValues = z.infer<typeof networkFormSchema>;
 export type NavFormValues = z.infer<typeof navFormSchema>;
 export type Ec2FormValues = z.infer<typeof ec2FormSchema>;
+export type ImageGenFormValues = z.infer<typeof imageGenFormSchema>;
 export type EnvFormValues = z.infer<typeof envFormSchema>;
 export type EnvProjectsFormValues = z.infer<typeof envProjectsFormSchema>;
 export const generalSettingsPageSchema = generalFormSchema.merge(llmFormSchema);

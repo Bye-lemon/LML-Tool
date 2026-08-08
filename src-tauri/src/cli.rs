@@ -21,6 +21,8 @@ enum Commands {
     Proxy(ProxyCommand),
     Env(EnvCommand),
     Config(ConfigCommand),
+    Toolchain(ToolchainCommand),
+    Mirrors(MirrorsCommand),
 }
 
 #[derive(Args, Debug)]
@@ -152,6 +154,125 @@ enum ConfigSubcommand {
         mode: String,
         #[arg(long, value_delimiter = ',')]
         sections: Vec<String>,
+    },
+}
+
+#[derive(Args, Debug)]
+struct ToolchainCommand {
+    #[command(subcommand)]
+    command: ToolchainSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolchainSubcommand {
+    Node {
+        #[command(subcommand)]
+        command: ToolchainNodeSubcommand,
+    },
+    Python {
+        #[command(subcommand)]
+        command: ToolchainPythonSubcommand,
+    },
+    Bun {
+        #[command(subcommand)]
+        command: ToolchainBunSubcommand,
+    },
+    Git {
+        #[command(subcommand)]
+        command: ToolchainGitSubcommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolchainNodeSubcommand {
+    Detect {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+    Install {
+        #[arg(long)]
+        tool: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+    Nvm {
+        #[command(subcommand)]
+        command: ToolchainNodeNvmSubcommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolchainNodeNvmSubcommand {
+    List,
+    Use {
+        #[arg(long)]
+        version: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolchainPythonSubcommand {
+    Detect {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+    Install {
+        #[arg(long)]
+        tool: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+    Use {
+        #[arg(long)]
+        path: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolchainBunSubcommand {
+    Detect {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ToolchainGitSubcommand {
+    Detect,
+}
+
+#[derive(Args, Debug)]
+struct MirrorsCommand {
+    #[command(subcommand)]
+    command: MirrorsSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum MirrorsSubcommand {
+    Scan {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+    ConfigStatus,
+    Apply {
+        #[arg(long)]
+        ecosystem: String,
+        #[arg(long)]
+        preset: String,
+        #[arg(long, default_value = "both")]
+        scope: String,
+    },
+    Backups {
+        #[arg(long)]
+        ecosystem: Option<String>,
+    },
+    Restore {
+        #[arg(long)]
+        id: String,
     },
 }
 
@@ -374,6 +495,195 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 EnvSubcommand::Apply { manager, profile } => {
                     let msg = crate::cli_apply_env_profile(manager, profile)?;
+                    if json {
+                        print_json(&OkMessage { message: msg });
+                    } else {
+                        println!("{msg}");
+                    }
+                }
+            },
+            Commands::Toolchain(cmd) => match cmd.command {
+                ToolchainSubcommand::Node { command } => match command {
+                    ToolchainNodeSubcommand::Detect { project_dir } => {
+                        let dir = if project_dir == "." {
+                            None
+                        } else {
+                            Some(project_dir)
+                        };
+                        let dto = crate::cli_detect_node_ecosystem(dir)?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!("registry={:?}", dto.effective_registry);
+                            for t in dto.tools {
+                                println!("{}\t{}\t{:?}", t.name, t.available, t.version);
+                            }
+                        }
+                    }
+                    ToolchainNodeSubcommand::Install { tool, yes } => {
+                        let dto = crate::cli_install_node_tool(tool, yes)?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!("{}", dto.message);
+                        }
+                    }
+                    ToolchainNodeSubcommand::Nvm { command } => match command {
+                        ToolchainNodeNvmSubcommand::List => {
+                            let dto = crate::cli_nvm_list()?;
+                            if json {
+                                print_json(&dto);
+                            } else {
+                                println!(
+                                    "detected={} manager={} current={:?}",
+                                    dto.detected, dto.manager, dto.current
+                                );
+                                for v in dto.versions {
+                                    let mark = if v.active { "*" } else { " " };
+                                    println!("{mark} {}", v.version);
+                                }
+                            }
+                        }
+                        ToolchainNodeNvmSubcommand::Use { version, yes } => {
+                            let dto = crate::cli_nvm_use(version, yes)?;
+                            if json {
+                                print_json(&dto);
+                            } else {
+                                println!("{}", dto.message);
+                            }
+                        }
+                    },
+                },
+                ToolchainSubcommand::Python { command } => match command {
+                    ToolchainPythonSubcommand::Detect { project_dir } => {
+                        let dir = if project_dir == "." {
+                            None
+                        } else {
+                            Some(project_dir)
+                        };
+                        let dto = crate::cli_detect_python_ecosystem(dir)?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!("python={:?}", dto.default_python);
+                            for t in dto.tools {
+                                println!("{}\t{}\t{:?}", t.name, t.available, t.version);
+                            }
+                        }
+                    }
+                    ToolchainPythonSubcommand::Install { tool, yes } => {
+                        let dto = crate::cli_install_python_tool(tool, yes)?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!("{}", dto.message);
+                        }
+                    }
+                    ToolchainPythonSubcommand::Use { path, yes } => {
+                        let dto = crate::cli_apply_preferred_python(path, yes)?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!("{}", dto.message);
+                        }
+                    }
+                },
+                ToolchainSubcommand::Bun { command } => match command {
+                    ToolchainBunSubcommand::Detect { project_dir } => {
+                        let dir = if project_dir == "." {
+                            None
+                        } else {
+                            Some(project_dir)
+                        };
+                        let dto = crate::cli_detect_bun_ecosystem(dir)?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!("registry={:?}", dto.effective_registry);
+                            for t in dto.tools {
+                                println!("{}\t{}\t{:?}", t.name, t.available, t.version);
+                            }
+                        }
+                    }
+                },
+                ToolchainSubcommand::Git { command } => match command {
+                    ToolchainGitSubcommand::Detect => {
+                        let dto = crate::cli_detect_git_ecosystem()?;
+                        if json {
+                            print_json(&dto);
+                        } else {
+                            println!(
+                                "git={:?} gh={:?}",
+                                dto.git.version,
+                                dto.gh.as_ref().and_then(|g| g.version.clone())
+                            );
+                            println!(
+                                "identity={:?} <{}>",
+                                dto.identity.name, dto.identity.email.as_deref().unwrap_or("")
+                            );
+                        }
+                    }
+                },
+            },
+            Commands::Mirrors(cmd) => match cmd.command {
+                MirrorsSubcommand::Scan { project_dir } => {
+                    let dir = if project_dir == "." {
+                        None
+                    } else {
+                        Some(project_dir)
+                    };
+                    let rows = crate::cli_scan_all_mirrors(dir)?;
+                    if json {
+                        print_json(&rows);
+                    } else {
+                        for row in rows {
+                            println!(
+                                "{}\t{}\t{}\tdrift={}",
+                                row.ecosystem,
+                                row.current_url.as_deref().unwrap_or("-"),
+                                row.expected_preset_id.as_deref().unwrap_or("-"),
+                                row.drifted
+                            );
+                        }
+                    }
+                }
+                MirrorsSubcommand::ConfigStatus => {
+                    let status = crate::cli_get_mirrors_config_status()?;
+                    if json {
+                        print_json(&status);
+                    } else {
+                        println!("{}", status.message);
+                        if !status.missing_sections.is_empty() {
+                            for item in &status.missing_sections {
+                                println!("missing: {item}");
+                            }
+                        }
+                    }
+                }
+                MirrorsSubcommand::Apply {
+                    ecosystem,
+                    preset,
+                    scope,
+                } => {
+                    let report = crate::cli_apply_mirror_preset(ecosystem, preset, scope)?;
+                    if json {
+                        print_json(&report);
+                    } else {
+                        println!("{}", report.message);
+                    }
+                }
+                MirrorsSubcommand::Backups { ecosystem } => {
+                    let rows = crate::cli_list_mirror_backups(ecosystem)?;
+                    if json {
+                        print_json(&rows);
+                    } else {
+                        for row in rows {
+                            println!("{}\t{}\t{}", row.id, row.ecosystem, row.backup_path);
+                        }
+                    }
+                }
+                MirrorsSubcommand::Restore { id } => {
+                    let msg = crate::cli_restore_mirror_backup(id)?;
                     if json {
                         print_json(&OkMessage { message: msg });
                     } else {

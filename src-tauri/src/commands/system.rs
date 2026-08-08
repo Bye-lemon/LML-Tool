@@ -21,6 +21,14 @@ pub struct CredentialKeyStatus {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ToolchainSummaryDto {
+    pub node_available: bool,
+    pub python_available: bool,
+    pub npm_registry: Option<String>,
+    pub pypi_index: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct HealthStatusDto {
     pub app_version: String,
     pub config_dir: String,
@@ -34,6 +42,7 @@ pub struct HealthStatusDto {
     pub credential_keys_total: u32,
     pub ec2_tenant_count: u32,
     pub network_online: Option<bool>,
+    pub toolchain_summary: Option<ToolchainSummaryDto>,
     pub checks: Vec<HealthCheckItem>,
 }
 
@@ -194,6 +203,15 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
         });
     }
 
+    let node = crate::toolchain::detect_node_ecosystem(None);
+    let python = crate::toolchain::detect_python_ecosystem(None);
+    let toolchain_summary = Some(ToolchainSummaryDto {
+        node_available: node.tools.iter().any(|t| t.name == "node" && t.available),
+        python_available: !python.python_installs.is_empty(),
+        npm_registry: node.effective_registry,
+        pypi_index: python.effective_pypi,
+    });
+
     Ok(HealthStatusDto {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         config_dir: cfg_dir.display().to_string(),
@@ -207,6 +225,7 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
         credential_keys_total: total,
         ec2_tenant_count,
         network_online,
+        toolchain_summary,
         checks,
     })
 }

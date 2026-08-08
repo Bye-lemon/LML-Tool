@@ -83,7 +83,7 @@ export default function HealthCheckSettings() {
         </div>
       )}
 
-      <SettingsSection title="概览" description={`应用 v${data.app_version}`}>
+      <SettingsSection title="概览" note={`应用 v${data.app_version}`}>
         <dl className="grid gap-3 sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground text-xs">配置目录</dt>
@@ -108,32 +108,32 @@ export default function HealthCheckSettings() {
 
       <div className="mt-6">
         <SettingsSection title="检查项">
-        <ul className="space-y-2">
-          {data.checks.map((c) => (
-            <li key={c.id} className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2">
-              <div>
-                <p className="text-sm font-medium">{c.label}</p>
-                <p className="text-muted-foreground text-xs">{c.detail}</p>
-              </div>
-              <Badge variant={checkBadge(c.status)}>{c.status}</Badge>
-            </li>
-          ))}
-        </ul>
+          <ul className="space-y-2">
+            {data.checks.map((c) => (
+              <li key={c.id} className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2">
+                <div>
+                  <p className="text-sm font-medium">{c.label}</p>
+                  <p className="text-muted-foreground text-xs">{c.detail}</p>
+                </div>
+                <Badge variant={checkBadge(c.status)}>{c.status}</Badge>
+              </li>
+            ))}
+          </ul>
         </SettingsSection>
       </div>
 
       {!creds.isLoading && (creds.data?.length ?? 0) > 0 && (
         <div className="mt-6">
-        <SettingsSection title="凭据项状态" note="敏感值存于 Windows 凭据管理器，此处仅显示是否已存储。">
-          <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2">
-            {creds.data!.map((c) => (
-              <li key={c.key} className="flex items-center justify-between gap-2 px-2 py-1 text-sm">
-                <span>{c.label}</span>
-                <Badge variant={c.stored ? "success" : "outline"}>{c.stored ? "已存储" : "未存储"}</Badge>
-              </li>
-            ))}
-          </ul>
-        </SettingsSection>
+          <SettingsSection title="凭据项状态" note="敏感值存于 Windows 凭据管理器，此处仅显示是否已存储。">
+            <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2">
+              {creds.data!.map((c) => (
+                <li key={c.key} className="flex items-center justify-between gap-2 px-2 py-1 text-sm">
+                  <span>{c.label}</span>
+                  <Badge variant={c.stored ? "success" : "outline"}>{c.stored ? "已存储" : "未存储"}</Badge>
+                </li>
+              ))}
+            </ul>
+          </SettingsSection>
         </div>
       )}
     </div>

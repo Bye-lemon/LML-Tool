@@ -4,6 +4,7 @@ import {
   envFormSchema,
   envProjectsFormSchema,
   generalFormSchema,
+  imageGenFormSchema,
   llmFormSchema,
   mcpSettingsFormSchema,
   networkFormSchema,
@@ -118,5 +119,33 @@ describe("llmFormSchema", () => {
     expect(llmFormSchema.safeParse({ base_url: "https://api.example.com", api_key: "k", model: "gpt-4" }).success).toBe(
       true,
     );
+  });
+});
+
+const imageGenServiceRow = (overrides: Record<string, unknown> = {}) => ({
+  key: "1",
+  id: "openai",
+  label: "OpenAI",
+  base_url: "https://api.openai.com/v1",
+  api_key: "",
+  model: "gpt-image-2",
+  ...overrides,
+});
+
+describe("imageGenFormSchema", () => {
+  it("rejects duplicate service ids", () => {
+    const result = imageGenFormSchema.safeParse({
+      active: "openai",
+      services: [imageGenServiceRow(), imageGenServiceRow({ key: "2" })],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("requires valid base url", () => {
+    const result = imageGenFormSchema.safeParse({
+      active: "openai",
+      services: [imageGenServiceRow({ base_url: "not-a-url" })],
+    });
+    expect(result.success).toBe(false);
   });
 });

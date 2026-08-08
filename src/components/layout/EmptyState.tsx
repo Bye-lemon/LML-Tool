@@ -1,6 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
+import { DURATION, EASE, ENTER_Y } from "@/lib/motion-tokens";
 
 interface EmptyStateProps {
   icon?: LucideIcon;
@@ -19,19 +21,15 @@ export function EmptyState({
   className,
   variant = "default",
 }: EmptyStateProps) {
-  return (
-    <div
-      className={cn(
-        "animate-fade-in-up flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center motion-reduce:animate-none",
-        variant === "error" ? "border-destructive/30 bg-destructive/5" : "border-border bg-muted/20",
-        className,
-      )}
-    >
+  const reduceMotion = useReducedMotion();
+
+  const content = (
+    <>
       {Icon && (
         <div
           className={cn(
             "mb-3 flex h-12 w-12 items-center justify-center rounded-full",
-            variant === "error" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary",
+            variant === "error" ? "bg-destructive/10 text-destructive" : "bg-muted text-foreground",
           )}
         >
           <Icon className="h-6 w-6" />
@@ -44,6 +42,35 @@ export function EmptyState({
         </p>
       )}
       {action && <div className="mt-4">{action}</div>}
-    </div>
+    </>
+  );
+
+  if (reduceMotion) {
+    return (
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center rounded-md border border-dashed px-6 py-12 text-center",
+          variant === "error" ? "border-destructive/30 bg-destructive/5" : "border-border bg-muted/20",
+          className,
+        )}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <motion.div
+      className={cn(
+        "flex flex-col items-center justify-center rounded-md border border-dashed px-6 py-12 text-center",
+        variant === "error" ? "border-destructive/30 bg-destructive/5" : "border-border bg-muted/20",
+        className,
+      )}
+      initial={{ opacity: 0, y: ENTER_Y, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: DURATION.ui, ease: EASE.expoOut }}
+    >
+      {content}
+    </motion.div>
   );
 }

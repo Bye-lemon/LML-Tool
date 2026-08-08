@@ -1,4 +1,5 @@
 import { ChevronDown, Settings2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { navigationMenuTriggerStyle } from "@/components/ui/navigation-menu";
 import { cn } from "@/lib/utils";
@@ -75,10 +76,12 @@ interface SettingsNavProps {
 }
 
 export function SettingsNav({ activeSection, onSelect, className, headerClassName }: SettingsNavProps) {
+  const reduceMotion = useReducedMotion();
+
   return (
     <div className={cn("flex h-full flex-col", className)}>
       <div className={cn("flex items-center gap-2 border-b px-4 py-3", headerClassName)}>
-        <Settings2 className="text-primary h-4 w-4" />
+        <Settings2 className="text-foreground h-4 w-4" />
         <h2 className="text-sm font-semibold">设置</h2>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
@@ -90,20 +93,31 @@ export function SettingsNav({ activeSection, onSelect, className, headerClassNam
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="ml-1 space-y-0.5 border-l pt-0.5 pl-2">
-                {group.items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={cn(
-                      navigationMenuTriggerStyle(),
-                      "h-auto w-full justify-start rounded-md px-3 py-2 text-left text-sm font-normal",
-                      activeSection === item.id && "bg-primary/10 text-primary font-medium",
-                    )}
-                    onClick={() => onSelect(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                {group.items.map((item) => {
+                  const active = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={cn(
+                        navigationMenuTriggerStyle(),
+                        "relative h-auto w-full justify-start overflow-hidden rounded-md px-3 py-2 text-left text-sm font-normal",
+                        active && "text-foreground font-medium",
+                      )}
+                      onClick={() => onSelect(item.id)}
+                    >
+                      {active && !reduceMotion && (
+                        <motion.span
+                          layoutId="settings-nav-active"
+                          className="bg-muted absolute inset-0 rounded-md"
+                          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                        />
+                      )}
+                      {active && reduceMotion && <span className="bg-muted absolute inset-0 rounded-md" />}
+                      <span className="relative">{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </CollapsibleContent>
           </Collapsible>

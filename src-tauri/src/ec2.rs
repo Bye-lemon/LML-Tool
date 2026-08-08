@@ -34,6 +34,8 @@ fn ec2_op_error_msg(e: impl ProvideErrorMetadata + std::fmt::Display) -> String 
 
 #[derive(Debug, Serialize)]
 pub struct InstanceRow {
+    /// 配置中的机器键（同一租户内唯一；实例 id 可能重复）
+    pub key: String,
     pub id: String,
     pub alias: String,
     #[serde(rename = "type")]
@@ -87,6 +89,7 @@ pub(crate) async fn list_ec2_instances_impl(tenant_id: String) -> Result<Vec<Ins
             .await
             .unwrap_or(("-".to_string(), "-".to_string()));
         rows.push(InstanceRow {
+            key: m.key.clone(),
             id: m.id.clone(),
             alias: m.alias.clone(),
             instance_type: itype,
@@ -95,6 +98,11 @@ pub(crate) async fn list_ec2_instances_impl(tenant_id: String) -> Result<Vec<Ins
         });
     }
     Ok(rows)
+}
+
+fn instance_state_name(name: &aws_sdk_ec2::types::InstanceStateName) -> String {
+    // 避免 Debug 格式（可能带引号/变体包装）导致前端状态判断失败
+    name.as_str().to_lowercase()
 }
 
 async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Option<String> {
@@ -109,7 +117,7 @@ async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Optio
             let name = i
                 .state()
                 .and_then(|s| s.name())
-                .map(|n| format!("{n:?}").to_lowercase());
+                .map(instance_state_name);
             return Some(name.unwrap_or_else(|| "unknown".to_string()));
         }
     }
@@ -202,7 +210,7 @@ pub(crate) async fn get_ec2_instance_detail_impl(
             let state = i
                 .state()
                 .and_then(|s| s.name())
-                .map(|n| format!("{n:?}").to_lowercase())
+                .map(instance_state_name)
                 .unwrap_or_else(|| "unknown".to_string());
             let itype = i
                 .instance_type()

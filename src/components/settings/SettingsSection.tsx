@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { StaggerList } from "@/components/layout/motion";
 import { TitleWithHint } from "@/pages/settings/TitleWithHint";
 
 interface SettingsSectionProps {
@@ -20,7 +21,9 @@ export function SettingsSection({ id, title, hint, note, footer, children }: Set
         </CardTitle>
         {note ? <CardDescription className="text-sm">{note}</CardDescription> : null}
       </CardHeader>
-      <CardContent className="space-y-4">{children}</CardContent>
+      <CardContent>
+        <StaggerList className="space-y-4">{children}</StaggerList>
+      </CardContent>
       {footer ? (
         <div className="text-muted-foreground border-t px-6 py-3.5 text-xs leading-relaxed">{footer}</div>
       ) : null}

@@ -56,6 +56,8 @@ pub const SECTION_VIRTUAL_FILES: &[&str] = &[
     "proxy.toml",
     "env.toml",
     "env-projects.toml",
+    "mirrors.toml",
+    "image-gen.toml",
     CONFIG_FILE_NAME,
 ];
 
@@ -313,6 +315,13 @@ pub fn read_section(virtual_name: &str) -> Result<String, String> {
             t
         }
         "env-projects.toml" => env_projects_fragment(&root_table),
+        "mirrors.toml" => {
+            let mut t = empty_table();
+            if let Some(mirrors) = root_table.get("mirrors") {
+                t.insert("mirrors".to_string(), mirrors.clone());
+            }
+            t
+        }
         "general.toml" => {
             let mut t = empty_table();
             if let Some(general) = root_table.get("general") {
@@ -324,6 +333,13 @@ pub fn read_section(virtual_name: &str) -> Result<String, String> {
             let mut t = empty_table();
             if let Some(llm) = root_table.get("llm") {
                 t.insert("llm".to_string(), llm.clone());
+            }
+            t
+        }
+        "image-gen.toml" => {
+            let mut t = empty_table();
+            if let Some(image_gen) = root_table.get("image_gen") {
+                t.insert("image_gen".to_string(), image_gen.clone());
             }
             t
         }
@@ -396,6 +412,13 @@ pub fn write_section(virtual_name: &str, snippet: &str) -> Result<(), String> {
                 .unwrap_or_default();
             merge_env_projects(root_table, &projects);
         }
+        "mirrors.toml" => {
+            if let Some(mirrors) = parsed_table.get("mirrors") {
+                root_table.insert("mirrors".to_string(), mirrors.clone());
+            } else {
+                root_table.remove("mirrors");
+            }
+        }
         "general.toml" => {
             let general = parsed_table
                 .get("general")
@@ -409,6 +432,13 @@ pub fn write_section(virtual_name: &str, snippet: &str) -> Result<(), String> {
                 .cloned()
                 .unwrap_or(Value::Table(parsed_table));
             root_table.insert("llm".to_string(), llm);
+        }
+        "image-gen.toml" => {
+            let image_gen = parsed_table
+                .get("image_gen")
+                .cloned()
+                .unwrap_or(Value::Table(parsed_table));
+            root_table.insert("image_gen".to_string(), image_gen);
         }
         _ => return Err(format!("未知配置片段: {virtual_name}")),
     }
@@ -435,6 +465,15 @@ base_url = ""
 api_key = ""
 model = ""
 
+# GPT-Image 生图（参见 docs/配置/image-gen.md）
+# [image_gen]
+# active = "openai"
+# [image_gen.services.openai]
+# label = "OpenAI 官方"
+# base_url = "https://api.openai.com/v1"
+# api_key = ""
+# model = "gpt-image-2"
+
 # EC2 租户与机器（参见 docs/配置/ec2.md）
 # [tenants.default]
 # [tenants.default.aws]
@@ -455,10 +494,13 @@ model = ""
 {proxy}
 
 {env}
+
+{mirrors}
 "#,
         network = include_str!("samples/network_full.toml"),
         proxy = include_str!("samples/proxy_full.toml"),
         env = include_str!("samples/env_full.toml"),
+        mirrors = include_str!("samples/mirrors.toml"),
     )
 }
 

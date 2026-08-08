@@ -130,6 +130,18 @@ pub fn list_config_samples() -> Result<Vec<ConfigSampleDto>, String> {
             content: include_str!("../samples/env_projects.toml").to_string(),
         },
         ConfigSampleDto {
+            id: "mirrors-full".to_string(),
+            name: "镜像 - preset 与文件开关".to_string(),
+            for_file: "mirrors.toml".to_string(),
+            content: include_str!("../samples/mirrors.toml").to_string(),
+        },
+        ConfigSampleDto {
+            id: "image-gen-minimal".to_string(),
+            name: "GPT-Image - 最小示例".to_string(),
+            for_file: "image-gen.toml".to_string(),
+            content: include_str!("../samples/image_gen.toml").to_string(),
+        },
+        ConfigSampleDto {
             id: "config-full".to_string(),
             name: "完整配置 - 默认模板".to_string(),
             for_file: CONFIG_FILE_NAME.to_string(),

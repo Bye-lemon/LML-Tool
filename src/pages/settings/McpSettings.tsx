@@ -289,8 +289,12 @@ export default function McpSettings() {
               <ul className="space-y-2" aria-label={`${cat.label} 工具`}>
                 {cat.tools.map((t) => (
                   <li key={t.id}>
-                    <label className="hover:bg-muted/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+                    <label
+                      className="hover:bg-muted/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                      htmlFor={`mcp-tool-${t.id}`}
+                    >
                       <Checkbox
+                        id={`mcp-tool-${t.id}`}
                         className="mt-0.5"
                         checked={enabledToolIds.has(t.id)}
                         onCheckedChange={(checked) => toggleTool(t.id, checked === true)}

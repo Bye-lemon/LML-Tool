@@ -20,9 +20,7 @@ index = "sparse+https://rsproxy.cn/index/"
 [net]
 git-fetch-with-cli = true
 
-# Rust 编译缓存（sccache）：加速重复/增量编译
-# 首次需安装：npm run rust:setup
-#   cargo install（需能访问 crates.io / rsproxy）
-#   Windows 备选：winget install Mozilla.sccache
-[build]
-rustc-wrapper = "sccache"
+# 可选：Rust 编译缓存（sccache）加速重复编译
+# 不在此强制启用 rustc-wrapper，避免 sccache 服务异常时整次构建失败（如 os error 10054）。
+# 本地启用：$env:RUSTC_WRAPPER="sccache"  或  npm run rust:setup 后手动设置环境变量
+# CI：GitHub Actions 的 mozilla-actions/sccache-action 会注入 RUSTC_WRAPPER

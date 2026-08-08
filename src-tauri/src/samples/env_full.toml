@@ -69,6 +69,19 @@ name = "中科大 Rust 静态资源"
 RUSTUP_DIST_SERVER = "https://mirrors.ustc.edu.cn/rust-static"
 RUSTUP_UPDATE_ROOT = "https://mirrors.ustc.edu.cn/rust-static/rustup"
 
+[env.goproxy]
+label = "Go Proxy"
+vars = ["GOPROXY"]
+active = "cn"
+
+[env.goproxy.profiles.official]
+name = "官方 proxy.golang.org"
+GOPROXY = "https://proxy.golang.org,direct"
+
+[env.goproxy.profiles.cn]
+name = "goproxy.cn"
+GOPROXY = "https://goproxy.cn,direct"
+
 [env.openai]
 label = "OpenAI"
 vars = ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE", "OPENAI_ORG_ID"]

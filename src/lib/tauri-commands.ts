@@ -47,6 +47,57 @@ export async function llmTestConnection(cfg: Record<string, unknown>): Promise<{
   return invoke("llm_test_connection", { cfg });
 }
 
+export interface ImageGenServiceSummaryDto {
+  id: string;
+  label: string;
+  model: string;
+  base_url: string;
+}
+
+export interface ImageGenServicesResponseDto {
+  active: string;
+  services: ImageGenServiceSummaryDto[];
+}
+
+export interface ImageGenRequestDto {
+  service_id: string;
+  prompt: string;
+  quality: string;
+  aspect_ratio: string;
+  count: number;
+  reference_image_paths?: string[];
+  background?: string;
+  output_format?: string;
+}
+
+export interface ImageEditRequestDto extends ImageGenRequestDto {
+  image_paths: string[];
+  mask_path?: string | null;
+  mask_base64?: string | null;
+}
+
+export interface GeneratedImageDto {
+  b64: string;
+  revised_prompt?: string | null;
+  output_format?: string | null;
+}
+
+export async function getImageGenServices(): Promise<ImageGenServicesResponseDto> {
+  return invoke<ImageGenServicesResponseDto>("get_image_gen_services");
+}
+
+export async function saveImageGenSettings(cfg: Record<string, unknown>): Promise<void> {
+  return invoke("save_image_gen_settings", { cfg });
+}
+
+export async function generateGptImages(req: ImageGenRequestDto): Promise<GeneratedImageDto[]> {
+  return invoke<GeneratedImageDto[]>("generate_gpt_images", { req });
+}
+
+export async function editGptImages(req: ImageEditRequestDto): Promise<GeneratedImageDto[]> {
+  return invoke<GeneratedImageDto[]>("edit_gpt_images", { req });
+}
+
 export async function getMcpToolCategories(): Promise<
   Array<{ id: string; label: string; tools: Array<{ id: string; name: string; description: string }> }>
 > {
@@ -63,7 +114,7 @@ export async function loadEc2Config(): Promise<Array<{ tenant_id: string; aws: {
 
 export async function listEc2Instances(
   tenantId: string,
-): Promise<Array<{ id: string; alias: string; type: string; state: string; ip: string }>> {
+): Promise<Array<{ key: string; id: string; alias: string; type: string; state: string; ip: string }>> {
   return invoke("list_ec2_instances", { tenantId });
 }
 
@@ -315,6 +366,10 @@ export async function syncFileReadAllowlist(path: string): Promise<void> {
   return invoke("sync_file_read_allowlist", { path });
 }
 
+export async function syncFileSaveAllowlist(path: string): Promise<void> {
+  return invoke("sync_file_save_allowlist", { path });
+}
+
 export async function encodeFileAsBase64(path: string, withMime: boolean): Promise<string> {
   return invoke<string>("encode_file_as_base64", { path, withMime });
 }
@@ -406,4 +461,145 @@ export async function consumeStartupNavigation(): Promise<string | null> {
 
 export async function consumeStartupOpenUrl(): Promise<string | null> {
   return invoke<string | null>("consume_startup_open_url");
+}
+
+export type {
+  DevEnvironmentDto,
+  PathAppendResultDto,
+  NodeEcosystemDto,
+  PythonEcosystemDto,
+  BunEcosystemDto,
+  GitEcosystemDto,
+  InstallResultDto,
+  NodeInstallTool,
+  PythonInstallTool,
+} from "@/types/toolchain";
+export type {
+  MirrorSnapshotDto,
+  MirrorBackupEntryDto,
+  ApplyMirrorReportDto,
+  MirrorApplyScope,
+  MirrorsConfigStatusDto,
+} from "@/types/mirrors";
+export type { NvmStatusDto } from "@/types/toolchain";
+
+export async function detectDevEnvironment(): Promise<import("@/types/toolchain").DevEnvironmentDto> {
+  return invoke("detect_dev_environment_cmd");
+}
+
+export async function detectNodeEcosystem(
+  projectDir?: string | null,
+): Promise<import("@/types/toolchain").NodeEcosystemDto> {
+  return invoke("detect_node_ecosystem", { projectDir: projectDir ?? null });
+}
+
+export async function detectPythonEcosystem(
+  projectDir?: string | null,
+): Promise<import("@/types/toolchain").PythonEcosystemDto> {
+  return invoke("detect_python_ecosystem", { projectDir: projectDir ?? null });
+}
+
+export async function detectBunEcosystem(
+  projectDir?: string | null,
+): Promise<import("@/types/toolchain").BunEcosystemDto> {
+  return invoke("detect_bun_ecosystem", { projectDir: projectDir ?? null });
+}
+
+export async function detectGitEcosystem(): Promise<import("@/types/toolchain").GitEcosystemDto> {
+  return invoke("detect_git_ecosystem");
+}
+
+export async function appendUserPath(
+  tool: string,
+  confirmToken: string,
+): Promise<import("@/types/toolchain").PathAppendResultDto> {
+  return invoke("append_user_path_cmd", { tool, confirmToken });
+}
+
+export async function cleanUserPath(
+  mode: "duplicates" | "missing" | "all",
+  confirmToken: string,
+): Promise<import("@/types/toolchain").PathCleanResultDto> {
+  return invoke("clean_user_path_cmd", { mode, confirmToken });
+}
+
+export async function revealPathInExplorer(raw: string): Promise<void> {
+  return invoke("reveal_path_in_explorer_cmd", { raw });
+}
+
+export async function getPreferredPythonConfirmToken(path: string): Promise<string> {
+  return invoke<string>("get_preferred_python_confirm_token", { path });
+}
+
+export async function applyPreferredPython(
+  path: string,
+  confirmToken: string,
+): Promise<import("@/types/toolchain").PythonPathApplyResultDto> {
+  return invoke("apply_preferred_python_cmd", { path, confirmToken });
+}
+
+export async function getInstallConfirmToken(tool: string): Promise<string> {
+  return invoke<string>("get_install_confirm_token", { tool });
+}
+
+export async function installNodeTool(
+  tool: import("@/types/toolchain").NodeInstallTool,
+  confirmToken: string,
+): Promise<import("@/types/toolchain").InstallResultDto> {
+  return invoke("install_node_tool_cmd", { tool, confirmToken });
+}
+
+export async function installPythonTool(
+  tool: import("@/types/toolchain").PythonInstallTool,
+  confirmToken: string,
+): Promise<import("@/types/toolchain").InstallResultDto> {
+  return invoke("install_python_tool_cmd", { tool, confirmToken });
+}
+
+export async function scanAllMirrors(
+  projectDir?: string | null,
+): Promise<import("@/types/mirrors").MirrorSnapshotDto[]> {
+  return invoke("scan_all_mirrors_cmd", { projectDir: projectDir ?? null });
+}
+
+export async function listMirrorBackups(ecosystem: string): Promise<import("@/types/mirrors").MirrorBackupEntryDto[]> {
+  return invoke("list_mirror_backups_cmd", { ecosystem });
+}
+
+export async function applyMirrorPreset(
+  ecosystem: string,
+  presetId: string,
+  scope: import("@/types/mirrors").MirrorApplyScope,
+): Promise<import("@/types/mirrors").ApplyMirrorReportDto> {
+  return invoke("apply_mirror_preset_cmd", { ecosystem, presetId, scope });
+}
+
+export async function restoreMirrorBackup(backupId: string): Promise<string> {
+  return invoke<string>("restore_mirror_backup_cmd", { backupId });
+}
+
+export async function getMirrorsConfigStatus(): Promise<import("@/types/mirrors").MirrorsConfigStatusDto> {
+  return invoke("get_mirrors_config_status");
+}
+
+export async function nvmUseCmd(
+  version: string,
+  confirmToken: string,
+): Promise<import("@/types/toolchain").InstallResultDto> {
+  return invoke("nvm_use_cmd", { version, confirmToken });
+}
+
+export async function listPortListeners(): Promise<import("@/types/ports").PortListenerDto[]> {
+  return invoke("list_port_listeners_cmd");
+}
+
+export async function lookupPort(port: number): Promise<import("@/types/ports").PortLookupDto> {
+  return invoke("lookup_port_cmd", { port });
+}
+
+export async function killPortProcess(
+  pid: number,
+  force: boolean,
+): Promise<import("@/types/ports").KillProcessResultDto> {
+  return invoke("kill_port_process_cmd", { pid, force });
 }

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { StaggerList } from "@/components/layout/motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TOOLS } from "@/lib/tools";
 import { NAV_ICONS } from "@/lib/icons";
@@ -128,7 +129,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       {filteredTools.length === 0 ? (
         <EmptyState icon={Search} title="未找到匹配的功能" description="试试调整搜索关键词。" />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <StaggerList className="grid gap-4 sm:grid-cols-2">
           {filteredTools.map((t) => {
             const checked = enabledSet.has(t.id);
             const tags = (t.tags || []).slice(0, 3);
@@ -136,10 +137,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
             return (
               <Card
                 key={t.id}
-                className={cn(
-                  "hover:border-primary/40 cursor-pointer transition-all",
-                  checked && "border-primary/30 bg-primary/[0.03]",
-                )}
+                className={cn("interactive-card group cursor-pointer", checked && "border-foreground/30 bg-muted")}
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (target.closest("[role=switch]")) return;
@@ -148,7 +146,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
               >
                 <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-2">
                   <div
-                    className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                    className="bg-muted text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-[background-color,transform] duration-200 group-hover:scale-105 motion-reduce:transition-none"
                     aria-hidden="true"
                     dangerouslySetInnerHTML={{ __html: iconHtml }}
                   />
@@ -174,7 +172,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
               </Card>
             );
           })}
-        </div>
+        </StaggerList>
       )}
     </>
   );

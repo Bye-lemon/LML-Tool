@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
-import { LoadingOverlay } from "@/components/layout/motion";
+import { LoadingOverlay, FadeIn } from "@/components/layout/motion";
 import * as api from "@/lib/tauri-commands";
 import {
   notifyOperationError,
@@ -308,6 +308,7 @@ export default function FileBase64Page() {
         }
         if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
         if (!savePath) return;
+        await api.syncFileSaveAllowlist(savePath);
         await api.writeTextToFile(text, savePath);
         notifyOperationSuccess("文本已保存");
         return;
@@ -339,6 +340,7 @@ export default function FileBase64Page() {
         }
         if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
         if (!savePath) return;
+        await api.syncFileSaveAllowlist(savePath);
         const res = await api.writeBase64ToFile(text, savePath);
         setDecodeStatus(`已保存 · ${formatFileSize(res?.size_bytes ?? 0)}`);
         notifyOperationSuccess("文件已保存");
@@ -408,266 +410,270 @@ export default function FileBase64Page() {
         </TabsList>
 
         <TabsContent value="encode" className="mt-0 flex-1">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">选择文件</CardTitle>
-                <CardDescription>支持任意类型，单文件上限 64 MB</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {!hasSelectedFile ? (
-                  <button
-                    type="button"
-                    aria-label="选择要编码的文件"
+          <FadeIn>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">选择文件</CardTitle>
+                  <CardDescription>支持任意类型，单文件上限 64 MB</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {!hasSelectedFile ? (
+                    <button
+                      type="button"
+                      aria-label="选择要编码的文件"
+                      className={cn(
+                        "flex min-h-[180px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center transition-colors",
+                        encodeDropActive
+                          ? "border-primary bg-primary/5 ring-primary/20 ring-2"
+                          : "hover:border-primary/50 hover:bg-muted/30",
+                      )}
+                      onClick={() => void openEncodeFile()}
+                      onDragEnter={(e) => {
+                        e.preventDefault();
+                        setEncodeDropActive(true);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setEncodeDropActive(true);
+                      }}
+                      onDragLeave={(e) => {
+                        e.preventDefault();
+                        setEncodeDropActive(false);
+                      }}
+                      onDrop={async (e) => {
+                        e.preventDefault();
+                        setEncodeDropActive(false);
+                        const f = e.dataTransfer?.files?.[0];
+                        if (!f) return;
+                        try {
+                          const anyFile = f as File & { path?: string };
+                          if (anyFile.path && isTauriRuntime()) await loadFromPath(anyFile.path);
+                          else await loadFromFile(f);
+                        } catch (err) {
+                          notifyOperationError("拖拽加载失败", err);
+                        }
+                      }}
+                    >
+                      <FileUp className="text-primary h-10 w-10" />
+                      <strong className="text-sm">拖拽或点击选择文件</strong>
+                    </button>
+                  ) : (
+                    <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+                      <Badge variant="secondary">已选文件</Badge>
+                      <span className="font-medium break-all">{currentFileName || "未命名"}</span>
+                      {currentFileSize != null && (
+                        <span className="text-muted-foreground tabular-nums">{formatFileSize(currentFileSize)}</span>
+                      )}
+                      <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={resetEncode}>
+                        <RotateCcw className="h-4 w-4" />
+                        重选
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="flex flex-col">
+                <CardHeader>
+                  <CardTitle className="text-base">Base64 输出</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-1 flex-col gap-3">
+                  <div className="flex items-center gap-2">
+                    <Switch id="b64-with-mime" checked={withMime} onCheckedChange={handleWithMimeChange} />
+                    <Label htmlFor="b64-with-mime" className="cursor-pointer text-sm">
+                      包含 MIME 前缀 <code className="text-xs">data:…;base64,</code>
+                    </Label>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!hasEncodeResult}
+                      onClick={() => void copyTextToClipboard(encodeOutput, { emptyMessage: "没有可复制的内容" })}
+                    >
+                      <Copy className="h-4 w-4" />
+                      复制
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!hasEncodeResult}
+                      onClick={() => void saveEncodedText()}
+                    >
+                      <Save className="h-4 w-4" />
+                      保存为文本
+                    </Button>
+                  </div>
+                  <div className="relative min-h-[min(280px,38dvh)] flex-1">
+                    <LoadingOverlay show={encoding} label="编码中…" className="rounded-md" />
+                    <Textarea
+                      readOnly
+                      value={encoding ? "" : encodeOutput}
+                      placeholder={encoding ? "正在编码…" : "选择文件后将在此显示 Base64…"}
+                      className={cn(
+                        "h-full min-h-[min(280px,38dvh)] font-mono text-xs transition-opacity duration-300",
+                        encoding && "opacity-40",
+                      )}
+                      spellCheck={false}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </FadeIn>
+        </TabsContent>
+
+        <TabsContent value="decode" className="mt-0 flex-1">
+          <FadeIn>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">粘贴 Base64</CardTitle>
+                  <CardDescription>支持纯 Base64 或 data URI，也可打开文本文件</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => void openDecodeTextFile()}>
+                      <FileCode2 className="h-4 w-4" />
+                      打开文本
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        const text = await readTextFromClipboard({ successMessage: "已从剪贴板粘贴" });
+                        if (text != null) loadDecodeText(text);
+                      }}
+                    >
+                      <ClipboardPaste className="h-4 w-4" />
+                      粘贴
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setDecodeInput("");
+                        setDecodeFilename("decoded.bin");
+                        setFilenameEdited(false);
+                        setDecodePreview(null);
+                        setDecodeStatus("等待输入…");
+                      }}
+                    >
+                      清空
+                    </Button>
+                  </div>
+                  <input
+                    ref={decodeFileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept=".txt,.base64,.text,.md,.json,.csv,.log,text/plain"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        loadDecodeText(await file.text());
+                      } catch (err) {
+                        notifyOperationError("读取文件失败", err);
+                      } finally {
+                        e.target.value = "";
+                      }
+                    }}
+                  />
+                  <Textarea
+                    value={decodeInput}
+                    onChange={(e) => {
+                      setDecodeInput(e.target.value);
+                      scheduleInspect(e.target.value);
+                    }}
+                    placeholder="粘贴 Base64 或 data:…;base64,… 内容"
                     className={cn(
-                      "flex min-h-[180px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center transition-colors",
-                      encodeDropActive
-                        ? "border-primary bg-primary/5 ring-primary/20 ring-2"
-                        : "hover:border-primary/50 hover:bg-muted/30",
+                      "min-h-[min(280px,38dvh)] font-mono text-xs",
+                      decodeDropActive && "ring-primary/30 ring-2",
                     )}
-                    onClick={() => void openEncodeFile()}
+                    spellCheck={false}
                     onDragEnter={(e) => {
                       e.preventDefault();
-                      setEncodeDropActive(true);
+                      setDecodeDropActive(true);
                     }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setEncodeDropActive(true);
-                    }}
-                    onDragLeave={(e) => {
-                      e.preventDefault();
-                      setEncodeDropActive(false);
-                    }}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDragLeave={() => setDecodeDropActive(false)}
                     onDrop={async (e) => {
                       e.preventDefault();
-                      setEncodeDropActive(false);
+                      setDecodeDropActive(false);
                       const f = e.dataTransfer?.files?.[0];
                       if (!f) return;
                       try {
                         const anyFile = f as File & { path?: string };
-                        if (anyFile.path && isTauriRuntime()) await loadFromPath(anyFile.path);
-                        else await loadFromFile(f);
+                        if (anyFile.path && isTauriRuntime()) {
+                          await api.syncFileReadAllowlist(anyFile.path);
+                          loadDecodeText(await api.readFileAsText(anyFile.path));
+                        } else {
+                          loadDecodeText(await f.text());
+                        }
                       } catch (err) {
-                        notifyOperationError("拖拽加载失败", err);
+                        notifyOperationError("拖拽加载失败", String(err));
                       }
                     }}
-                  >
-                    <FileUp className="text-primary h-10 w-10" />
-                    <strong className="text-sm">拖拽或点击选择文件</strong>
-                  </button>
-                ) : (
-                  <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
-                    <Badge variant="secondary">已选文件</Badge>
-                    <span className="font-medium break-all">{currentFileName || "未命名"}</span>
-                    {currentFileSize != null && (
-                      <span className="text-muted-foreground tabular-nums">{formatFileSize(currentFileSize)}</span>
-                    )}
-                    <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={resetEncode}>
-                      <RotateCcw className="h-4 w-4" />
-                      重选
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                  />
+                </CardContent>
+              </Card>
 
-            <Card className="flex flex-col">
-              <CardHeader>
-                <CardTitle className="text-base">Base64 输出</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <Switch id="b64-with-mime" checked={withMime} onCheckedChange={handleWithMimeChange} />
-                  <Label htmlFor="b64-with-mime" className="cursor-pointer text-sm">
-                    包含 MIME 前缀 <code className="text-xs">data:…;base64,</code>
-                  </Label>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!hasEncodeResult}
-                    onClick={() => void copyTextToClipboard(encodeOutput, { emptyMessage: "没有可复制的内容" })}
-                  >
-                    <Copy className="h-4 w-4" />
-                    复制
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!hasEncodeResult}
-                    onClick={() => void saveEncodedText()}
-                  >
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">保存为文件</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <dl className="bg-muted/20 grid gap-2 rounded-lg border p-3 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground">状态</dt>
+                      <dd
+                        className={cn(
+                          "text-right",
+                          decodePreview?.valid && "text-emerald-600 dark:text-emerald-400",
+                          decodePreview?.valid === false && "text-destructive",
+                        )}
+                      >
+                        {decodeStatus}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground">MIME</dt>
+                      <dd>{decodePreview?.mime || (decodePreview?.valid ? "application/octet-stream" : "—")}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground">大小</dt>
+                      <dd className="tabular-nums">
+                        {decodePreview?.valid && decodePreview.size != null ? formatFileSize(decodePreview.size) : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="space-y-2">
+                    <Label htmlFor="b64-decode-filename">文件名</Label>
+                    <Input
+                      id="b64-decode-filename"
+                      value={decodeFilename}
+                      spellCheck={false}
+                      autoComplete="off"
+                      onChange={(e) => {
+                        setDecodeFilename(e.target.value);
+                        setFilenameEdited(true);
+                      }}
+                    />
+                  </div>
+                  <Button type="button" disabled={!decodePreview?.valid} onClick={() => void saveDecodedFile()}>
                     <Save className="h-4 w-4" />
-                    保存为文本
+                    保存文件
                   </Button>
-                </div>
-                <div className="relative min-h-[min(280px,38dvh)] flex-1">
-                  <LoadingOverlay show={encoding} label="编码中…" className="rounded-md" />
-                  <Textarea
-                    readOnly
-                    value={encoding ? "" : encodeOutput}
-                    placeholder={encoding ? "正在编码…" : "选择文件后将在此显示 Base64…"}
-                    className={cn(
-                      "h-full min-h-[min(280px,38dvh)] font-mono text-xs transition-opacity duration-300",
-                      encoding && "opacity-40",
-                    )}
-                    spellCheck={false}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="decode" className="mt-0 flex-1">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">粘贴 Base64</CardTitle>
-                <CardDescription>支持纯 Base64 或 data URI，也可打开文本文件</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => void openDecodeTextFile()}>
-                    <FileCode2 className="h-4 w-4" />
-                    打开文本
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={async () => {
-                      const text = await readTextFromClipboard({ successMessage: "已从剪贴板粘贴" });
-                      if (text != null) loadDecodeText(text);
-                    }}
-                  >
-                    <ClipboardPaste className="h-4 w-4" />
-                    粘贴
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setDecodeInput("");
-                      setDecodeFilename("decoded.bin");
-                      setFilenameEdited(false);
-                      setDecodePreview(null);
-                      setDecodeStatus("等待输入…");
-                    }}
-                  >
-                    清空
-                  </Button>
-                </div>
-                <input
-                  ref={decodeFileInputRef}
-                  type="file"
-                  className="hidden"
-                  accept=".txt,.base64,.text,.md,.json,.csv,.log,text/plain"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      loadDecodeText(await file.text());
-                    } catch (err) {
-                      notifyOperationError("读取文件失败", err);
-                    } finally {
-                      e.target.value = "";
-                    }
-                  }}
-                />
-                <Textarea
-                  value={decodeInput}
-                  onChange={(e) => {
-                    setDecodeInput(e.target.value);
-                    scheduleInspect(e.target.value);
-                  }}
-                  placeholder="粘贴 Base64 或 data:…;base64,… 内容"
-                  className={cn(
-                    "min-h-[min(280px,38dvh)] font-mono text-xs",
-                    decodeDropActive && "ring-primary/30 ring-2",
-                  )}
-                  spellCheck={false}
-                  onDragEnter={(e) => {
-                    e.preventDefault();
-                    setDecodeDropActive(true);
-                  }}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDragLeave={() => setDecodeDropActive(false)}
-                  onDrop={async (e) => {
-                    e.preventDefault();
-                    setDecodeDropActive(false);
-                    const f = e.dataTransfer?.files?.[0];
-                    if (!f) return;
-                    try {
-                      const anyFile = f as File & { path?: string };
-                      if (anyFile.path && isTauriRuntime()) {
-                        await api.syncFileReadAllowlist(anyFile.path);
-                        loadDecodeText(await api.readFileAsText(anyFile.path));
-                      } else {
-                        loadDecodeText(await f.text());
-                      }
-                    } catch (err) {
-                      notifyOperationError("拖拽加载失败", String(err));
-                    }
-                  }}
-                />
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">保存为文件</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <dl className="bg-muted/20 grid gap-2 rounded-lg border p-3 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted-foreground">状态</dt>
-                    <dd
-                      className={cn(
-                        "text-right",
-                        decodePreview?.valid && "text-emerald-600 dark:text-emerald-400",
-                        decodePreview?.valid === false && "text-destructive",
-                      )}
-                    >
-                      {decodeStatus}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted-foreground">MIME</dt>
-                    <dd>{decodePreview?.mime || (decodePreview?.valid ? "application/octet-stream" : "—")}</dd>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-muted-foreground">大小</dt>
-                    <dd className="tabular-nums">
-                      {decodePreview?.valid && decodePreview.size != null ? formatFileSize(decodePreview.size) : "—"}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="space-y-2">
-                  <Label htmlFor="b64-decode-filename">文件名</Label>
-                  <Input
-                    id="b64-decode-filename"
-                    value={decodeFilename}
-                    spellCheck={false}
-                    autoComplete="off"
-                    onChange={(e) => {
-                      setDecodeFilename(e.target.value);
-                      setFilenameEdited(true);
-                    }}
-                  />
-                </div>
-                <Button type="button" disabled={!decodePreview?.valid} onClick={() => void saveDecodedFile()}>
-                  <Save className="h-4 w-4" />
-                  保存文件
-                </Button>
-                <p className="text-muted-foreground text-xs">桌面端将弹出保存对话框；浏览器环境会触发下载。</p>
-              </CardContent>
-            </Card>
-          </div>
+                  <p className="text-muted-foreground text-xs">桌面端将弹出保存对话框；浏览器环境会触发下载。</p>
+                </CardContent>
+              </Card>
+            </div>
+          </FadeIn>
         </TabsContent>
       </Tabs>
     </PageShell>

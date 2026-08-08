@@ -1,13 +1,26 @@
+import { NAV_ITEM_ROUTES } from "@/lib/nav-groups";
 import type { ToolId } from "@/lib/tools";
 
 export const ROUTES = {
   home: "/home",
   ec2: "/ec2",
-  net: "/net",
+  net: "/net/proxy",
+  netProxy: "/net/proxy",
+  netInterface: "/net/interface",
   env: "/env",
+  toolchains: "/toolchains",
+  toolchainsDev: "/toolchains/dev",
+  toolchainsNode: "/toolchains/node",
+  toolchainsPython: "/toolchains/python",
+  toolchainsBun: "/toolchains/bun",
+  toolchainsGit: "/toolchains/git",
+  toolchainsInstall: "/toolchains/install",
+  mirrors: "/mirrors",
+  ports: "/ports",
   nav: "/nav",
   pdfViewer: "/pdf-viewer",
   fileBase64: "/file-base64",
+  imageGen: "/image-gen",
   settings: "/settings",
   settingsSection: (section: string) => `/settings/${section}`,
 } as const;
@@ -15,11 +28,15 @@ export const ROUTES = {
 export const TOOL_ROUTE: Record<string, string> = {
   home: ROUTES.home,
   ec2: ROUTES.ec2,
-  net: ROUTES.net,
+  net: ROUTES.netProxy,
   env: ROUTES.env,
+  toolchains: ROUTES.toolchains,
+  mirrors: ROUTES.mirrors,
+  ports: ROUTES.ports,
   nav: ROUTES.nav,
   "pdf-viewer": ROUTES.pdfViewer,
   "file-base64": ROUTES.fileBase64,
+  "image-gen": ROUTES.imageGen,
   settings: ROUTES.settings,
 };
 
@@ -27,10 +44,22 @@ const ROUTE_TITLES: Record<string, string> = {
   home: "Home",
   ec2: "EC2 机器",
   net: "网络",
+  "net/proxy": "本地代理",
+  "net/interface": "网卡配置",
   env: "环境变量",
+  toolchains: "工具链",
+  "toolchains/node": "Node 生态",
+  "toolchains/python": "Python 生态",
+  "toolchains/bun": "Bun 生态",
+  "toolchains/git": "Git 工具链",
+  "toolchains/dev": "开发环境",
+  "toolchains/install": "工具安装",
+  mirrors: "镜像加速",
+  ports: "端口管理",
   nav: "网页导航",
   "pdf-viewer": "PDF 注释查看器",
   "file-base64": "Base64 编解码",
+  "image-gen": "GPT-Image 生图",
   settings: "设置",
   "settings/general": "设置 · 通用",
   "settings/mcp": "设置 · MCP",
@@ -46,26 +75,33 @@ const ROUTE_TITLES: Record<string, string> = {
   "settings/ec2": "设置 · EC2",
   "settings/env": "设置 · 环境变量",
   "settings/env-projects": "设置 · 环境变量项目",
+  "settings/mirrors": "设置 · 镜像",
+  "settings/image-gen": "设置 · GPT-Image",
   "settings/full": "设置 · 完整配置",
 };
 
 export function toolIdFromPath(pathname: string): ToolId | "settings" {
-  const segment = pathname.replace(/^\/+/, "").split("/")[0] || "home";
+  const parts = pathname.replace(/^\/+/, "").split("/").filter(Boolean);
+  const segment = parts[0] || "home";
   if (segment === "settings") return "settings";
   const map: Record<string, ToolId> = {
     home: "home",
     ec2: "ec2",
     net: "net",
     env: "env",
+    toolchains: "toolchains",
+    mirrors: "mirrors",
+    ports: "ports",
     nav: "nav",
     "pdf-viewer": "pdf-viewer",
     "file-base64": "file-base64",
+    "image-gen": "image-gen",
   };
   return map[segment] ?? "home";
 }
 
 export function pathFromToolId(id: string): string {
-  return TOOL_ROUTE[id] ?? ROUTES.home;
+  return NAV_ITEM_ROUTES[id] ?? TOOL_ROUTE[id] ?? ROUTES.home;
 }
 
 export function getRouteTitle(pathname: string): string {
@@ -73,6 +109,12 @@ export function getRouteTitle(pathname: string): string {
   if (parts.length === 0) return ROUTE_TITLES.home;
   if (parts[0] === "settings" && parts[1]) {
     return ROUTE_TITLES[`settings/${parts[1]}`] ?? `设置 · ${parts[1]}`;
+  }
+  if (parts[0] === "toolchains" && parts[1]) {
+    return ROUTE_TITLES[`toolchains/${parts[1]}`] ?? ROUTE_TITLES.toolchains;
+  }
+  if (parts[0] === "net" && parts[1]) {
+    return ROUTE_TITLES[`net/${parts[1]}`] ?? ROUTE_TITLES.net;
   }
   return ROUTE_TITLES[parts[0]] ?? parts[0];
 }

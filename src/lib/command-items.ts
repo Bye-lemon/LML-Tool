@@ -1,5 +1,6 @@
 import { TOOLS } from "@/lib/tools";
 import { ROUTES, pathFromToolId } from "@/lib/routes";
+import { SIDEBAR_NAV_GROUPS } from "@/lib/nav-groups";
 import { SETTINGS_NAV_GROUPS } from "@/components/settings/SettingsNav";
 import { getPinnedToolIds, getRecentTools, getRecentActions } from "@/lib/toolbox-storage";
 
@@ -19,10 +20,7 @@ export interface CommandActionContext {
   networkProfiles?: Array<{ profile_id: string; name: string }>;
 }
 
-export function buildCommandItems(
-  enabledToolIds: Set<string>,
-  actionCtx: CommandActionContext = {},
-): CommandItemDef[] {
+export function buildCommandItems(enabledToolIds: Set<string>, actionCtx: CommandActionContext = {}): CommandItemDef[] {
   const pinnedIds = getPinnedToolIds().filter((id) => id === "home" || enabledToolIds.has(id));
   const pinned: CommandItemDef[] = pinnedIds.map((id) => {
     const t = TOOLS.find((x) => x.id === id);
@@ -69,14 +67,30 @@ export function buildCommandItems(
     actionId: `network:apply:${p.profile_id}`,
   }));
 
-  const tools: CommandItemDef[] = TOOLS.filter((t) => t.id === "home" || enabledToolIds.has(t.id)).map((t) => ({
-    id: `tool-${t.id}`,
-    label: t.label,
-    keywords: [t.label, t.desc ?? "", ...(t.tags ?? [])].join(" "),
-    group: "工具",
+  const tools: CommandItemDef[] = SIDEBAR_NAV_GROUPS.flatMap((g) =>
+    g.items
+      .filter((item) => enabledToolIds.has(item.toolId))
+      .map((item) => {
+        const t = TOOLS.find((x) => x.id === item.toolId);
+        return {
+          id: `nav-${item.id}`,
+          label: `${g.title} · ${item.label}`,
+          keywords: [g.title, item.label, t?.desc ?? "", ...(t?.tags ?? [])].join(" "),
+          group: g.title,
+          kind: "navigate" as const,
+          path: item.path,
+        };
+      }),
+  );
+
+  const homeNav: CommandItemDef = {
+    id: "tool-home",
+    label: "Home",
+    keywords: "Home 首页 主页",
+    group: "导航",
     kind: "navigate",
-    path: pathFromToolId(t.id),
-  }));
+    path: ROUTES.home,
+  };
 
   const settings: CommandItemDef[] = SETTINGS_NAV_GROUPS.flatMap((g) =>
     g.items.map((item) => ({
@@ -89,5 +103,5 @@ export function buildCommandItems(
     })),
   );
 
-  return [...pinned, ...recentTools, ...recentActions, ...actions, ...tools, ...settings];
+  return [...pinned, ...recentTools, ...recentActions, ...actions, homeNav, ...tools, ...settings];
 }

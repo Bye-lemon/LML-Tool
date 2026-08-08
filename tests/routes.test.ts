@@ -18,6 +18,7 @@ describe("pathFromToolId", () => {
   it("maps tool ids to paths", () => {
     expect(pathFromToolId("ec2")).toBe(ROUTES.ec2);
     expect(pathFromToolId("nav")).toBe(ROUTES.nav);
+    expect(pathFromToolId("net")).toBe(ROUTES.netProxy);
     expect(pathFromToolId("missing")).toBe(ROUTES.home);
   });
 });
