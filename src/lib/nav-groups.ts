@@ -55,7 +55,12 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
     key: "visual",
     title: "视觉工具箱",
-    items: [{ id: "look-scanned", toolId: "look-scanned", label: "扫描件效果", path: "/look-scanned" }],
+    items: [
+      { id: "look-scanned", toolId: "look-scanned", label: "扫描件效果", path: "/look-scanned" },
+      { id: "hsv-threshold", toolId: "hsv-threshold", label: "HSV 阈值调试", path: "/hsv-threshold" },
+      { id: "image-hist", toolId: "image-hist", label: "直方图分析", path: "/image-hist" },
+      { id: "cv-bench", toolId: "cv-bench", label: "图像调试台", path: "/cv-bench" },
+    ],
   },
 ];
 

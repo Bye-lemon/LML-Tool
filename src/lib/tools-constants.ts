@@ -39,6 +39,9 @@ export type ToolId =
   | "file-base64"
   | "image-gen"
   | "look-scanned"
+  | "hsv-threshold"
+  | "image-hist"
+  | "cv-bench"
   | "settings";
 
 export interface ToolDef {
@@ -111,6 +114,27 @@ export const TOOLS: ToolDef[] = [
     label: "扫描件效果",
     tags: ["视觉", "PDF", "图片"],
     desc: "把 PDF 或图片做成扫描件外观：倾斜、噪点、纸色、模糊等",
+  },
+
+  {
+    id: "hsv-threshold",
+    label: "HSV 阈值调试",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "OpenCV 风格 HSV inRange 掩码调试，支持颜色预设与 JSON",
+  },
+
+  {
+    id: "image-hist",
+    label: "直方图分析",
+    tags: ["视觉", "图片"],
+    desc: "查看图像 R/G/B 与灰度通道直方图",
+  },
+
+  {
+    id: "cv-bench",
+    label: "图像调试台",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "多图浏览与白名单算子管线：HSV、形态学、距离变换等",
   },
 ];
 

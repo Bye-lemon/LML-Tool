@@ -25,6 +25,9 @@ import {
   GitBranch,
   Wifi,
   Scan,
+  Pipette,
+  ChartColumn,
+  Images,
 } from "lucide-react";
 import { ToolCarousel } from "@/components/home/ToolCarousel";
 import { StaggerList, FadeIn } from "@/components/layout/motion";
@@ -52,6 +55,9 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
   "look-scanned": Scan,
+  "hsv-threshold": Pipette,
+  "image-hist": ChartColumn,
+  "cv-bench": Images,
 };
 
 export default function HomePage() {

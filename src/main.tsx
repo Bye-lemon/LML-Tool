@@ -30,6 +30,9 @@ const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
 const ImageGenPage = lazy(() => import("@/pages/ImageGenPage"));
 const LookScannedPage = lazy(() => import("@/pages/LookScannedPage"));
+const HsvThresholdPage = lazy(() => import("@/pages/HsvThresholdPage"));
+const ImageHistPage = lazy(() => import("@/pages/ImageHistPage"));
+const CvBenchPage = lazy(() => import("@/pages/CvBenchPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 
 function HashDeepLinkBootstrap() {
@@ -74,6 +77,9 @@ createRoot(document.querySelector("#app")!).render(
               <Route path="file-base64" element={<FileBase64Page />} errorElement={routeErrorElement()} />
               <Route path="image-gen" element={<ImageGenPage />} errorElement={routeErrorElement()} />
               <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
+              <Route path="hsv-threshold" element={<HsvThresholdPage />} errorElement={routeErrorElement()} />
+              <Route path="image-hist" element={<ImageHistPage />} errorElement={routeErrorElement()} />
+              <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
               <Route path="settings" errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="general" replace />} />
                 <Route path=":section" element={<SettingsPage />} errorElement={routeErrorElement()} />

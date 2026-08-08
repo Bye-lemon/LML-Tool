@@ -27,6 +27,9 @@ import {
   Wifi,
   Scan,
   Eye,
+  Pipette,
+  ChartColumn,
+  Images,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -50,6 +53,9 @@ const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>>
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
   "look-scanned": Scan,
+  "hsv-threshold": Pipette,
+  "image-hist": ChartColumn,
+  "cv-bench": Images,
 };
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {

@@ -22,6 +22,9 @@ export const ROUTES = {
   fileBase64: "/file-base64",
   imageGen: "/image-gen",
   lookScanned: "/look-scanned",
+  hsvThreshold: "/hsv-threshold",
+  imageHist: "/image-hist",
+  cvBench: "/cv-bench",
   settings: "/settings",
   settingsSection: (section: string) => `/settings/${section}`,
 } as const;
@@ -39,6 +42,9 @@ export const TOOL_ROUTE: Record<string, string> = {
   "file-base64": ROUTES.fileBase64,
   "image-gen": ROUTES.imageGen,
   "look-scanned": ROUTES.lookScanned,
+  "hsv-threshold": ROUTES.hsvThreshold,
+  "image-hist": ROUTES.imageHist,
+  "cv-bench": ROUTES.cvBench,
   settings: ROUTES.settings,
 };
 
@@ -63,6 +69,9 @@ const ROUTE_TITLES: Record<string, string> = {
   "file-base64": "Base64 编解码",
   "image-gen": "GPT-Image 生图",
   "look-scanned": "扫描件效果",
+  "hsv-threshold": "HSV 阈值调试",
+  "image-hist": "直方图分析",
+  "cv-bench": "图像调试台",
   settings: "设置",
   "settings/general": "设置 · 通用",
   "settings/mcp": "设置 · MCP",
@@ -100,6 +109,9 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
     "file-base64": "file-base64",
     "image-gen": "image-gen",
     "look-scanned": "look-scanned",
+    "hsv-threshold": "hsv-threshold",
+    "image-hist": "image-hist",
+    "cv-bench": "cv-bench",
   };
   return map[segment] ?? "home";
 }
