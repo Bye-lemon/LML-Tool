@@ -1,6 +1,8 @@
-export type { HsvPixel, HsvRange } from "./hsv";
+export type { HsvPixel, HsvRange, HsvTolerance } from "./hsv";
 export {
   defaultHsvRange,
+  expandHsvAroundSample,
+  hueInOpenCvRange,
   hsvInRangeMask,
   overlayMaskOnImage,
   parseHsvRangeJson,

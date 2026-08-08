@@ -50,15 +50,66 @@ export function defaultHsvRange(): HsvRange {
   return { hmin: 0, hmax: 180, smin: 0, smax: 255, vmin: 0, vmax: 255 };
 }
 
+/** OpenCV H band: contiguous when hmin≤hmax; wraps across 0/180 when hmin>hmax. */
+export function hueInOpenCvRange(h: number, hmin: number, hmax: number): boolean {
+  if (hmin <= hmax) return h >= hmin && h <= hmax;
+  return h >= hmin || h <= hmax;
+}
+
 export function validateHsvRange(r: HsvRange): string | null {
   const keys: (keyof HsvRange)[] = ["hmin", "hmax", "smin", "smax", "vmin", "vmax"];
   for (const k of keys) {
     if (!Number.isFinite(r[k])) return `${k} 无效`;
   }
-  if (r.hmin < 0 || r.hmax > 180 || r.hmin > r.hmax) return "H 范围须在 0–180 且 lower≤upper";
+  if (r.hmin < 0 || r.hmin > 180 || r.hmax < 0 || r.hmax > 180) return "H 范围须在 0–180（hmin>hmax 表示跨 0 环绕）";
   if (r.smin < 0 || r.smax > 255 || r.smin > r.smax) return "S 范围须在 0–255 且 lower≤upper";
   if (r.vmin < 0 || r.vmax > 255 || r.vmin > r.vmax) return "V 范围须在 0–255 且 lower≤upper";
   return null;
+}
+
+export interface HsvTolerance {
+  h: number;
+  s: number;
+  v: number;
+}
+
+/** Expand inRange bounds around a sample. H is wrap-aware on OpenCV 0–180. */
+export function expandHsvAroundSample(sample: { h: number; s: number; v: number }, tol: HsvTolerance): HsvRange {
+  const th = Math.max(0, Math.round(tol.h));
+  const ts = Math.max(0, Math.round(tol.s));
+  const tv = Math.max(0, Math.round(tol.v));
+  const h = Math.min(180, Math.max(0, Math.round(sample.h)));
+  const s = Math.min(255, Math.max(0, Math.round(sample.s)));
+  const v = Math.min(255, Math.max(0, Math.round(sample.v)));
+
+  let hmin: number;
+  let hmax: number;
+  if (th >= 90) {
+    hmin = 0;
+    hmax = 180;
+  } else {
+    const lo = h - th;
+    const hi = h + th;
+    if (lo < 0) {
+      hmin = 180 + lo;
+      hmax = hi;
+    } else if (hi > 180) {
+      hmin = lo;
+      hmax = hi - 180;
+    } else {
+      hmin = lo;
+      hmax = hi;
+    }
+  }
+
+  return {
+    hmin: Math.min(180, Math.max(0, hmin)),
+    hmax: Math.min(180, Math.max(0, hmax)),
+    smin: Math.min(255, Math.max(0, s - ts)),
+    smax: Math.min(255, Math.max(0, s + ts)),
+    vmin: Math.min(255, Math.max(0, v - tv)),
+    vmax: Math.min(255, Math.max(0, v + tv)),
+  };
 }
 
 export function parseHsvRangeJson(raw: unknown): HsvRange | null {
@@ -85,7 +136,11 @@ export function hsvInRangeMask(src: ImageData, range: HsvRange): ImageData {
   for (let i = 0; i < sp.length; i += 4) {
     const { h, s, v } = rgbToHsvOpenCvInt(sp[i]!, sp[i + 1]!, sp[i + 2]!);
     const ok =
-      h >= range.hmin && h <= range.hmax && s >= range.smin && s <= range.smax && v >= range.vmin && v <= range.vmax;
+      hueInOpenCvRange(h, range.hmin, range.hmax) &&
+      s >= range.smin &&
+      s <= range.smax &&
+      v >= range.vmin &&
+      v <= range.vmax;
     const m = ok ? 255 : 0;
     dp[i] = m;
     dp[i + 1] = m;

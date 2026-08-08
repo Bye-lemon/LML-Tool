@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, Pipette, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -14,13 +14,16 @@ import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyHsvPreset,
   defaultHsvRange,
+  expandHsvAroundSample,
   HSV_PRESETS,
   hsvInRangeMask,
   overlayMaskOnImage,
   parseHsvRangeJson,
+  rgbToHsvOpenCvInt,
   validateHsvRange,
   type HsvPresetId,
   type HsvRange,
+  type HsvTolerance,
 } from "@/lib/hsv-threshold";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
@@ -34,6 +37,9 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
+import { cn } from "@/lib/utils";
+
+const DEFAULT_TOLERANCE: HsvTolerance = { h: 10, s: 40, v: 40 };
 
 function RangeRow({
   label,
@@ -72,13 +78,34 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
   return base64ToUint8Array(b64);
 }
 
+function sampleSourceAt(
+  source: ImageData,
+  clientX: number,
+  clientY: number,
+  canvas: HTMLCanvasElement,
+): { r: number; g: number; b: number; x: number; y: number } | null {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) {
+    return null;
+  }
+  const x = Math.min(source.width - 1, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * source.width)));
+  const y = Math.min(source.height - 1, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * source.height)));
+  const i = (y * source.width + x) * 4;
+  return { r: source.data[i]!, g: source.data[i + 1]!, b: source.data[i + 2]!, x, y };
+}
+
 export default function HsvThresholdPage() {
   const [range, setRange] = useState<HsvRange>(defaultHsvRange);
   const [source, setSource] = useState<ImageData | null>(null);
   const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
+  const [pickMode, setPickMode] = useState(false);
+  const [tolerance, setTolerance] = useState<HsvTolerance>(DEFAULT_TOLERANCE);
+  const [sampled, setSampled] = useState<{ h: number; s: number; v: number } | null>(null);
   const [status, setStatus] = useState("选择图片开始");
+  const previewWrapRef = useRef<HTMLDivElement>(null);
 
   const mask = useMemo(() => {
     if (!source) return null;
@@ -98,12 +125,22 @@ export default function HsvThresholdPage() {
     else if (source) setStatus(showOverlay ? "叠加预览 · 亮区为命中" : "掩码预览 · 白=命中");
   }, [range, source, showOverlay]);
 
-  const patch = (partial: Partial<HsvRange>) => setRange((r) => ({ ...r, ...partial }));
+  useEffect(() => {
+    if (!sampled) return;
+    setRange(expandHsvAroundSample(sampled, tolerance));
+  }, [sampled, tolerance]);
+
+  const patch = (partial: Partial<HsvRange>) => {
+    setSampled(null);
+    setRange((r) => ({ ...r, ...partial }));
+  };
+  const patchTol = (partial: Partial<HsvTolerance>) => setTolerance((t) => ({ ...t, ...partial }));
 
   const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
     const decoded = await decodeImageBytes(bytes, name);
     setSource(decoded.imageData);
     setFileLabel(name);
+    setSampled(null);
     setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
   }, []);
 
@@ -194,6 +231,7 @@ export default function HsvThresholdPage() {
           notifyOperationError("JSON 无效", "需要 hmin/hmax/smin/smax/vmin/vmax");
           return;
         }
+        setSampled(null);
         setRange(parsed);
         notifyOperationSuccess("已载入参数");
         return;
@@ -210,6 +248,7 @@ export default function HsvThresholdPage() {
             notifyOperationError("JSON 无效", "需要 hmin/hmax/smin/smax/vmin/vmax");
             return;
           }
+          setSampled(null);
           setRange(parsed);
           notifyOperationSuccess("已载入参数");
         } catch (e) {
@@ -222,15 +261,40 @@ export default function HsvThresholdPage() {
     }
   }, []);
 
+  const onPreviewClick = useCallback(
+    (e: MouseEvent<HTMLDivElement>) => {
+      if (!pickMode || !source) return;
+      const canvas = previewWrapRef.current?.querySelector("canvas");
+      if (!canvas) return;
+      const px = sampleSourceAt(source, e.clientX, e.clientY, canvas);
+      if (!px) return;
+      const hsv = rgbToHsvOpenCvInt(px.r, px.g, px.b);
+      setSampled(hsv);
+      setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${px.x}, ${px.y})`);
+    },
+    [pickMode, source],
+  );
+
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         kicker="Visual"
         title="HSV 阈值调试"
-        lead="按 OpenCV HSV（H:0–180）调节 inRange 掩码，支持颜色预设与 JSON 参数往返。来自 OpenCV Debug 工具箱。"
+        lead="按 OpenCV HSV（H:0–180）调节 inRange 掩码，支持取色扩展、颜色预设与 JSON 参数往返。来自 OpenCV Debug 工具箱。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!source}
+              onClick={() => {
+                setSource(null);
+                setFileLabel(null);
+                setSampled(null);
+                setPickMode(false);
+              }}
+            >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
@@ -271,11 +335,43 @@ export default function HsvThresholdPage() {
                   size="sm"
                   variant="outline"
                   className="h-7"
-                  onClick={() => setRange(applyHsvPreset(id))}
+                  onClick={() => {
+                    setSampled(null);
+                    setRange(applyHsvPreset(id));
+                  }}
                 >
                   {HSV_PRESETS[id].label}
                 </Button>
               ))}
+            </div>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-muted-foreground text-xs">取色</Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={pickMode ? "default" : "outline"}
+                  className="h-7"
+                  disabled={!source}
+                  onClick={() => setPickMode((v) => !v)}
+                >
+                  <Pipette className="mr-1.5 h-3.5 w-3.5" />
+                  {pickMode ? "取色中" : "取色"}
+                </Button>
+              </div>
+              {pickMode ? (
+                <p className="text-muted-foreground text-xs">
+                  在预览上点击像素，按容差扩展 H/S/V 范围（H 支持跨 0 环绕）。
+                </p>
+              ) : null}
+              {sampled ? (
+                <p className="text-foreground text-xs tabular-nums">
+                  已取色 HSV({sampled.h}, {sampled.s}, {sampled.v})
+                </p>
+              ) : null}
+              <RangeRow label="H 容差" value={tolerance.h} min={0} max={90} onChange={(h) => patchTol({ h })} />
+              <RangeRow label="S 容差" value={tolerance.s} min={0} max={255} onChange={(s) => patchTol({ s })} />
+              <RangeRow label="V 容差" value={tolerance.v} min={0} max={255} onChange={(v) => patchTol({ v })} />
             </div>
             <div className="flex flex-col gap-2">
               <RangeRow label="H min" value={range.hmin} min={0} max={180} onChange={(hmin) => patch({ hmin })} />
@@ -306,7 +402,33 @@ export default function HsvThresholdPage() {
             <CardTitle className="text-base">预览</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={preview} />
+            <div
+              ref={previewWrapRef}
+              role={pickMode ? "button" : undefined}
+              tabIndex={pickMode && source ? 0 : undefined}
+              aria-label={pickMode ? "点击或按 Enter 在预览中心取色" : undefined}
+              className={cn("flex min-h-0 flex-1 flex-col", pickMode && source && "cursor-crosshair")}
+              onClick={onPreviewClick}
+              onKeyDown={(e) => {
+                if (!pickMode || !source) return;
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                const canvas = previewWrapRef.current?.querySelector("canvas");
+                if (!canvas) return;
+                const rect = canvas.getBoundingClientRect();
+                const px = sampleSourceAt(source, rect.left + rect.width / 2, rect.top + rect.height / 2, canvas);
+                if (!px) return;
+                const hsv = rgbToHsvOpenCvInt(px.r, px.g, px.b);
+                setSampled(hsv);
+                setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${px.x}, ${px.y})`);
+              }}
+            >
+              <VisualCanvasPreview
+                imageData={preview}
+                emptyText={pickMode ? "加载图片后点击预览取色" : undefined}
+                canvasClassName={pickMode && source ? "cursor-crosshair" : undefined}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>
