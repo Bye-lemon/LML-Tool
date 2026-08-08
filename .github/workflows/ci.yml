@@ -23,6 +23,10 @@ jobs:
     env:
       SCCACHE_GHA_ENABLED: "true"
     steps:
+      - name: Disable Git autocrlf
+        shell: bash
+        run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@v4
 
