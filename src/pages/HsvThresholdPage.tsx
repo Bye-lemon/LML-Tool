@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Code2, Download, Pipette, RotateCcw } from "lucide-react";
-import { PageShell } from "@/components/layout/PageShell";
-import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -320,47 +318,40 @@ export default function HsvThresholdPage() {
   );
 
   return (
-    <PageShell wide className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead
-        kicker="Visual"
-        title="HSV 阈值调试"
-        lead="按 OpenCV HSV（H:0–180）调节 inRange 掩码，支持取色扩展、颜色预设与 JSON 参数往返。来自 OpenCV Debug 工具箱。"
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!source}
-              onClick={() => {
-                setSource(null);
-                setFileLabel(null);
-                setSampled(null);
-                setPickMode(false);
-              }}
-            >
-              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              清除
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-              导入 JSON
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-              导出 JSON
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void copyOpenCvSnippet()}>
-              <Code2 className="mr-1.5 h-3.5 w-3.5" />
-              OpenCV 片段
-            </Button>
-            <Button type="button" size="sm" disabled={!source} onClick={() => void exportMask()}>
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              导出掩码
-            </Button>
-          </div>
-        }
-      />
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!source}
+          onClick={() => {
+            setSource(null);
+            setFileLabel(null);
+            setSampled(null);
+            setPickMode(false);
+          }}
+        >
+          <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+          清除
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
+          导入 JSON
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
+          导出 JSON
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void copyOpenCvSnippet()}>
+          <Code2 className="mr-1.5 h-3.5 w-3.5" />
+          OpenCV 片段
+        </Button>
+        <Button type="button" size="sm" disabled={!source} onClick={() => void exportMask()}>
+          <Download className="mr-1.5 h-3.5 w-3.5" />
+          导出掩码
+        </Button>
+      </div>
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与阈值</CardTitle>
@@ -476,6 +467,6 @@ export default function HsvThresholdPage() {
           </CardContent>
         </Card>
       </div>
-    </PageShell>
+    </div>
   );
 }

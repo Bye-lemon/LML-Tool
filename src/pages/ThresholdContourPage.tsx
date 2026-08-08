@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, RotateCcw } from "lucide-react";
-import { PageShell } from "@/components/layout/PageShell";
-import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -304,41 +302,34 @@ export default function ThresholdContourPage() {
   const adaptive = params.mode === "adaptive-mean" || params.mode === "adaptive-gaussian";
 
   return (
-    <PageShell wide className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead
-        kicker="Visual"
-        title="自适应阈值与轮廓"
-        lead="全局 / Otsu / 自适应阈值二值化，连通域轮廓分析与叠加预览。来自 OpenCV Debug 工具箱。"
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
-              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              清除
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-              导入 JSON
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-              导出 JSON
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!contours.length}
-              onClick={() => void exportContoursJson()}
-            >
-              导出轮廓 JSON
-            </Button>
-            <Button type="button" size="sm" disabled={!mask} onClick={() => void exportMask()}>
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              导出掩码
-            </Button>
-          </div>
-        }
-      />
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+          <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+          清除
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
+          导入 JSON
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
+          导出 JSON
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!contours.length}
+          onClick={() => void exportContoursJson()}
+        >
+          导出轮廓 JSON
+        </Button>
+        <Button type="button" size="sm" disabled={!mask} onClick={() => void exportMask()}>
+          <Download className="mr-1.5 h-3.5 w-3.5" />
+          导出掩码
+        </Button>
+      </div>
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
@@ -521,6 +512,6 @@ export default function ThresholdContourPage() {
           </Card>
         </div>
       </div>
-    </PageShell>
+    </div>
   );
 }

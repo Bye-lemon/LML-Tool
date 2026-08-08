@@ -39,21 +39,16 @@ export type ToolId =
   | "file-base64"
   | "image-gen"
   | "look-scanned"
-  | "hsv-threshold"
-  | "image-hist"
-  | "cv-bench"
-  | "threshold-contour"
-  | "edge-canny"
-  | "perspective-warp"
   | "color-lab"
+  | "analytics-lab"
+  | "cv-bench"
+  | "segment-lab"
+  | "geom-lab"
   | "template-match"
   | "image-diff"
   | "morphology"
-  | "affine-warp"
   | "filter-lab"
-  | "blob-lab"
-  | "measure-annotate"
-  | "hough-detect"
+  | "detect-lab"
   | "webcam-capture"
   | "settings";
 
@@ -130,52 +125,52 @@ export const TOOLS: ToolDef[] = [
   },
 
   {
-    id: "hsv-threshold",
-    label: "HSV 阈值调试",
-    tags: ["视觉", "图片", "OpenCV"],
-    desc: "OpenCV 风格 HSV inRange 掩码调试，支持颜色预设与 JSON",
-  },
-
-  {
-    id: "image-hist",
-    label: "直方图分析",
-    tags: ["视觉", "图片"],
-    desc: "查看图像 R/G/B 与灰度通道直方图",
-  },
-
-  {
-    id: "cv-bench",
-    label: "图像调试台",
-    tags: ["视觉", "图片", "OpenCV"],
-    desc: "多图浏览与白名单算子管线：HSV、形态学、距离变换等",
-  },
-
-  {
-    id: "threshold-contour",
-    label: "阈值与轮廓",
-    tags: ["视觉", "图片", "分割"],
-    desc: "全局/Otsu/自适应阈值，连通域与轮廓测量",
-  },
-
-  {
-    id: "edge-canny",
-    label: "边缘 Canny",
-    tags: ["视觉", "图片", "边缘"],
-    desc: "Canny 双阈值与模糊调参，Sobel 幅值预览",
-  },
-
-  {
-    id: "perspective-warp",
-    label: "透视矫正",
-    tags: ["视觉", "图片", "几何"],
-    desc: "四点拉直文档或平面，导出矫正图与坐标",
-  },
-
-  {
     id: "color-lab",
-    label: "色彩与光照",
+    label: "色彩实验室",
     tags: ["视觉", "图片", "颜色"],
-    desc: "RGB/HSV/Lab/YCrCb 通道拆分与 CLAHE/伽马增强",
+    desc: "HSV 阈值与 RGB/HSV/Lab 通道、CLAHE/伽马等色彩光照调参",
+  },
+
+  {
+    id: "analytics-lab",
+    label: "分析学实验室",
+    tags: ["视觉", "图片", "分析"],
+    desc: "直方图、线剖面与 EXIF 元数据分析",
+  },
+
+  {
+    id: "segment-lab",
+    label: "分割与边缘",
+    tags: ["视觉", "图片", "分割"],
+    desc: "阈值轮廓、Canny 边缘与 Hough 直线/圆检测",
+  },
+
+  {
+    id: "geom-lab",
+    label: "几何变换",
+    tags: ["视觉", "图片", "几何"],
+    desc: "Resize / Reshape / 仿射 / 透视矫正",
+  },
+
+  {
+    id: "morphology",
+    label: "形态学实验室",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "腐蚀/膨胀/开闭/梯度/顶帽等形态学调参与导出",
+  },
+
+  {
+    id: "filter-lab",
+    label: "滤波实验室",
+    tags: ["视觉", "图片", "滤波"],
+    desc: "盒式/高斯/中值/双边/锐化滤波对比预览",
+  },
+
+  {
+    id: "detect-lab",
+    label: "检测测量",
+    tags: ["视觉", "图片", "测量"],
+    desc: "连通域 Blob 过滤与像素比例测量标注",
   },
 
   {
@@ -193,54 +188,34 @@ export const TOOLS: ToolDef[] = [
   },
 
   {
-    id: "morphology",
-    label: "形态学实验室",
-    tags: ["视觉", "图片", "OpenCV"],
-    desc: "腐蚀/膨胀/开闭/梯度/顶帽等形态学调参与导出",
-  },
-
-  {
-    id: "affine-warp",
-    label: "仿射变换",
-    tags: ["视觉", "图片", "几何"],
-    desc: "旋转缩放平移翻转与剪切，导出 2×3 矩阵",
-  },
-
-  {
-    id: "filter-lab",
-    label: "滤波实验室",
-    tags: ["视觉", "图片", "滤波"],
-    desc: "盒式/高斯/中值/双边/锐化滤波对比预览",
-  },
-
-  {
-    id: "blob-lab",
-    label: "连通域 Blob",
-    tags: ["视觉", "图片", "分割"],
-    desc: "阈值后连通域过滤：面积、圆度与表格导出",
-  },
-
-  {
-    id: "measure-annotate",
-    label: "测量标注",
-    tags: ["视觉", "图片", "测量"],
-    desc: "测距、角度与矩形 ROI，支持像素比例标定",
-  },
-
-  {
-    id: "hough-detect",
-    label: "Hough 检测",
-    tags: ["视觉", "图片", "边缘"],
-    desc: "Hough 直线/圆检测，叠加结果与参数导出",
-  },
-
-  {
     id: "webcam-capture",
     label: "摄像头实况",
     tags: ["视觉", "图片", "采集"],
     desc: "摄像头预览、冻结帧与 PNG 导出",
   },
+
+  {
+    id: "cv-bench",
+    label: "图像调试台",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "多图浏览与白名单算子管线：HSV、形态学、距离变换等",
+  },
 ];
+
+/** Old flat tool ids → hub tool id (feature-toggle / pin migration). */
+export const LEGACY_TOOL_ID_TO_HUB: Record<string, ToolId> = {
+  "hsv-threshold": "color-lab",
+  "image-hist": "analytics-lab",
+  "threshold-contour": "segment-lab",
+  "edge-canny": "segment-lab",
+  "hough-detect": "segment-lab",
+  "perspective-warp": "geom-lab",
+  "affine-warp": "geom-lab",
+  resize: "geom-lab",
+  reshape: "geom-lab",
+  "blob-lab": "detect-lab",
+  "measure-annotate": "detect-lab",
+};
 
 export type ThemeMode = "light" | "dark" | "system";
 

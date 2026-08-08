@@ -1,6 +1,11 @@
+import { runAffineWarp } from "@/lib/affine-warp";
 import { applyClahe, applyGamma } from "@/lib/color-lab";
 import { runCanny } from "@/lib/edge-canny";
+import { applyFilter, type FilterKind } from "@/lib/filter-lab";
 import { hsvInRangeMask, type HsvRange } from "@/lib/hsv-threshold";
+import { runImageReshape, type ReshapeMode } from "@/lib/image-reshape";
+import { runImageResize, type ResizeInterp, type ResizeMode } from "@/lib/image-resize";
+import { runMorphology, type MorphOp as MorphologyKind, type MorphShape } from "@/lib/morphology";
 import { runPerspectiveWarp, type Point } from "@/lib/perspective-warp";
 import { applyThresholdMode, type ThresholdMode } from "@/lib/threshold-contour";
 import { cloneImageData, luminance } from "@/lib/visual/image-io";
@@ -13,6 +18,11 @@ export type CvOpType =
   | "hsvInRange"
   | "morphOpen"
   | "morphClose"
+  | "morphology"
+  | "filter"
+  | "affineWarp"
+  | "resize"
+  | "reshape"
   | "distanceTransform"
   | "clahe"
   | "gamma"
@@ -57,6 +67,62 @@ export interface MorphOp extends CvOpBase {
   type: "morphOpen" | "morphClose";
   kernel: number;
   iterations: number;
+}
+
+/** Full morphology suite (erode/dilate/open/close/gradient/tophat/blackhat). */
+export interface MorphologyFullOp extends CvOpBase {
+  type: "morphology";
+  morph: MorphologyKind;
+  kernelSize: number;
+  shape: MorphShape;
+  iterations: number;
+  binary: boolean;
+  binaryThreshold: number;
+}
+
+export interface FilterOp extends CvOpBase {
+  type: "filter";
+  kind: FilterKind;
+  radius: number;
+  bilateralRadius: number;
+  sigmaColor: number;
+  sigmaSpace: number;
+  amount: number;
+  threshold: number;
+}
+
+export interface AffineWarpBenchOp extends CvOpBase {
+  type: "affineWarp";
+  rotationDeg: number;
+  scale: number;
+  translateX: number;
+  translateY: number;
+  flipH: boolean;
+  flipV: boolean;
+  shearX: number;
+  outputMode: "fit" | "fixed";
+  outW: number;
+  outH: number;
+}
+
+export interface ResizeOp extends CvOpBase {
+  type: "resize";
+  mode: ResizeMode;
+  width: number;
+  height: number;
+  scale: number;
+  interp: ResizeInterp;
+  keepAspect: boolean;
+}
+
+export interface ReshapeOp extends CvOpBase {
+  type: "reshape";
+  mode: ReshapeMode;
+  width: number;
+  height: number;
+  fillR: number;
+  fillG: number;
+  fillB: number;
 }
 
 export interface DistanceTransformOp extends CvOpBase {
@@ -106,6 +172,11 @@ export type CvOp =
   | BlurOp
   | HsvInRangeOp
   | MorphOp
+  | MorphologyFullOp
+  | FilterOp
+  | AffineWarpBenchOp
+  | ResizeOp
+  | ReshapeOp
   | DistanceTransformOp
   | ClaheOp
   | GammaOp
@@ -371,9 +442,78 @@ export function runOp(img: ImageData, op: CvOp): ImageData {
     case "hsvInRange":
       return hsvInRangeMask(img, op.range);
     case "morphOpen":
-      return morphOpen(img, op.kernel, op.iterations);
+      return runMorphology(img, {
+        op: "open",
+        kernelSize: op.kernel,
+        shape: "rect",
+        iterations: op.iterations,
+        binary: true,
+        binaryThreshold: 127,
+      });
     case "morphClose":
-      return morphClose(img, op.kernel, op.iterations);
+      return runMorphology(img, {
+        op: "close",
+        kernelSize: op.kernel,
+        shape: "rect",
+        iterations: op.iterations,
+        binary: true,
+        binaryThreshold: 127,
+      });
+    case "morphology":
+      return runMorphology(img, {
+        op: op.morph,
+        kernelSize: op.kernelSize,
+        shape: op.shape,
+        iterations: op.iterations,
+        binary: op.binary,
+        binaryThreshold: op.binaryThreshold,
+      });
+    case "filter":
+      return applyFilter(img, {
+        kind: op.kind,
+        radius: op.radius,
+        bilateralRadius: op.bilateralRadius,
+        sigmaColor: op.sigmaColor,
+        sigmaSpace: op.sigmaSpace,
+        amount: op.amount,
+        threshold: op.threshold,
+      });
+    case "affineWarp":
+      return runAffineWarp(img, {
+        rotationDeg: op.rotationDeg,
+        scale: op.scale,
+        translateX: op.translateX,
+        translateY: op.translateY,
+        flipH: op.flipH,
+        flipV: op.flipV,
+        shearX: op.shearX,
+        outputMode: op.outputMode,
+        outW: op.outW,
+        outH: op.outH,
+      }).image;
+    case "resize":
+      return runImageResize(img, {
+        mode: op.mode,
+        width: op.width,
+        height: op.height,
+        scale: op.scale,
+        interp: op.interp,
+        keepAspect: op.keepAspect,
+      });
+    case "reshape":
+      try {
+        return runImageReshape(img, {
+          mode: op.mode,
+          width: op.width,
+          height: op.height,
+          fillR: op.fillR,
+          fillG: op.fillG,
+          fillB: op.fillB,
+        });
+      } catch {
+        // e.g. reinterpret pixel-count mismatch — leave frame unchanged
+        return img;
+      }
     case "distanceTransform":
       return distanceTransform(img);
     case "clahe":

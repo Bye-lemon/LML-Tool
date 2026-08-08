@@ -98,6 +98,71 @@ function createOp(type: CvOpType): CvOp {
       return { id, type, enabled: true, kernel: 3, iterations: 1 };
     case "morphClose":
       return { id, type, enabled: true, kernel: 3, iterations: 1 };
+    case "morphology":
+      return {
+        id,
+        type,
+        enabled: true,
+        morph: "open",
+        kernelSize: 3,
+        shape: "rect",
+        iterations: 1,
+        binary: true,
+        binaryThreshold: 127,
+      };
+    case "filter":
+      return {
+        id,
+        type,
+        enabled: true,
+        kind: "gaussian",
+        radius: 2,
+        bilateralRadius: 3,
+        sigmaColor: 40,
+        sigmaSpace: 5,
+        amount: 1.5,
+        threshold: 0,
+      };
+    case "affineWarp":
+      return {
+        id,
+        type,
+        enabled: true,
+        rotationDeg: 0,
+        scale: 1,
+        translateX: 0,
+        translateY: 0,
+        flipH: false,
+        flipV: false,
+        shearX: 0,
+        outputMode: "fit",
+        outW: 640,
+        outH: 480,
+      };
+    case "resize":
+      return {
+        id,
+        type,
+        enabled: true,
+        mode: "absolute",
+        width: 640,
+        height: 480,
+        scale: 0.5,
+        interp: "bilinear",
+        keepAspect: true,
+      };
+    case "reshape":
+      return {
+        id,
+        type,
+        enabled: true,
+        mode: "pad",
+        width: 640,
+        height: 480,
+        fillR: 0,
+        fillG: 0,
+        fillB: 0,
+      };
     case "distanceTransform":
       return { id, type, enabled: true };
     case "clahe":
@@ -140,8 +205,13 @@ const OP_LABELS: Record<CvOpType, string> = {
   equalize: "直方图均衡",
   blur: "模糊/去噪近似",
   hsvInRange: "HSV inRange",
-  morphOpen: "形态学开",
-  morphClose: "形态学闭",
+  morphOpen: "形态学开（兼容）",
+  morphClose: "形态学闭（兼容）",
+  morphology: "形态学（全套）",
+  filter: "滤波实验室",
+  affineWarp: "仿射变换",
+  resize: "Resize 缩放",
+  reshape: "Reshape 画布",
   distanceTransform: "距离变换",
   clahe: "CLAHE",
   gamma: "Gamma",
@@ -211,6 +281,280 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
             max={5}
             onChange={(iterations) => onChange({ ...op, iterations })}
           />
+        </div>
+      ) : null}
+      {op.type === "morphology" ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">运算</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.morph}
+              onChange={(e) => onChange({ ...op, morph: e.target.value as typeof op.morph })}
+            >
+              <option value="erode">腐蚀</option>
+              <option value="dilate">膨胀</option>
+              <option value="open">开</option>
+              <option value="close">闭</option>
+              <option value="gradient">梯度</option>
+              <option value="tophat">顶帽</option>
+              <option value="blackhat">黑帽</option>
+            </select>
+          </label>
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">核形</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.shape}
+              onChange={(e) => onChange({ ...op, shape: e.target.value as typeof op.shape })}
+            >
+              <option value="rect">矩形</option>
+              <option value="ellipse">椭圆</option>
+              <option value="cross">十字</option>
+            </select>
+          </label>
+          <RangeRow
+            label="核"
+            value={op.kernelSize}
+            min={1}
+            max={31}
+            step={2}
+            onChange={(kernelSize) => onChange({ ...op, kernelSize })}
+          />
+          <RangeRow
+            label="迭代"
+            value={op.iterations}
+            min={1}
+            max={10}
+            onChange={(iterations) => onChange({ ...op, iterations })}
+          />
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={op.binary}
+              onChange={(e) => onChange({ ...op, binary: e.target.checked })}
+            />
+            二值化输入
+          </label>
+          {op.binary ? (
+            <RangeRow
+              label="阈值"
+              value={op.binaryThreshold}
+              min={0}
+              max={255}
+              onChange={(binaryThreshold) => onChange({ ...op, binaryThreshold })}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      {op.type === "filter" ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">类型</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.kind}
+              onChange={(e) => onChange({ ...op, kind: e.target.value as typeof op.kind })}
+            >
+              <option value="box">盒式</option>
+              <option value="gaussian">高斯</option>
+              <option value="median">中值</option>
+              <option value="bilateral">双边</option>
+              <option value="unsharp">锐化</option>
+            </select>
+          </label>
+          <RangeRow
+            label="半径"
+            value={op.radius}
+            min={0}
+            max={12}
+            onChange={(radius) => onChange({ ...op, radius })}
+          />
+          {op.kind === "bilateral" ? (
+            <>
+              <RangeRow
+                label="d"
+                value={op.bilateralRadius}
+                min={1}
+                max={8}
+                onChange={(bilateralRadius) => onChange({ ...op, bilateralRadius })}
+              />
+              <RangeRow
+                label="σ色"
+                value={op.sigmaColor}
+                min={1}
+                max={150}
+                onChange={(sigmaColor) => onChange({ ...op, sigmaColor })}
+              />
+              <RangeRow
+                label="σ空"
+                value={op.sigmaSpace}
+                min={1}
+                max={50}
+                onChange={(sigmaSpace) => onChange({ ...op, sigmaSpace })}
+              />
+            </>
+          ) : null}
+          {op.kind === "unsharp" ? (
+            <>
+              <RangeRow
+                label="amount"
+                value={op.amount}
+                min={0}
+                max={5}
+                step={0.05}
+                onChange={(amount) => onChange({ ...op, amount })}
+              />
+              <RangeRow
+                label="thresh"
+                value={op.threshold}
+                min={0}
+                max={64}
+                onChange={(threshold) => onChange({ ...op, threshold })}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {op.type === "affineWarp" ? (
+        <div className="flex flex-col gap-1.5">
+          <RangeRow
+            label="旋转"
+            value={op.rotationDeg}
+            min={-180}
+            max={180}
+            onChange={(rotationDeg) => onChange({ ...op, rotationDeg })}
+          />
+          <RangeRow
+            label="缩放"
+            value={op.scale}
+            min={0.05}
+            max={8}
+            step={0.05}
+            onChange={(scale) => onChange({ ...op, scale })}
+          />
+          <RangeRow
+            label="tx"
+            value={op.translateX}
+            min={-1024}
+            max={1024}
+            onChange={(translateX) => onChange({ ...op, translateX })}
+          />
+          <RangeRow
+            label="ty"
+            value={op.translateY}
+            min={-1024}
+            max={1024}
+            onChange={(translateY) => onChange({ ...op, translateY })}
+          />
+          <RangeRow
+            label="shear"
+            value={op.shearX}
+            min={-2}
+            max={2}
+            step={0.05}
+            onChange={(shearX) => onChange({ ...op, shearX })}
+          />
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={op.flipH} onChange={(e) => onChange({ ...op, flipH: e.target.checked })} />
+            水平翻转
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={op.flipV} onChange={(e) => onChange({ ...op, flipV: e.target.checked })} />
+            垂直翻转
+          </label>
+        </div>
+      ) : null}
+      {op.type === "resize" ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">模式</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.mode}
+              onChange={(e) => onChange({ ...op, mode: e.target.value as typeof op.mode })}
+            >
+              <option value="absolute">绝对尺寸</option>
+              <option value="scale">比例</option>
+            </select>
+          </label>
+          {op.mode === "absolute" ? (
+            <>
+              <RangeRow
+                label="宽"
+                value={op.width}
+                min={1}
+                max={4096}
+                onChange={(width) => onChange({ ...op, width })}
+              />
+              <RangeRow
+                label="高"
+                value={op.height}
+                min={1}
+                max={4096}
+                onChange={(height) => onChange({ ...op, height })}
+              />
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={op.keepAspect}
+                  onChange={(e) => onChange({ ...op, keepAspect: e.target.checked })}
+                />
+                保持比例（letterbox）
+              </label>
+            </>
+          ) : (
+            <RangeRow
+              label="scale"
+              value={op.scale}
+              min={0.05}
+              max={8}
+              step={0.05}
+              onChange={(scale) => onChange({ ...op, scale })}
+            />
+          )}
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">插值</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.interp}
+              onChange={(e) => onChange({ ...op, interp: e.target.value as typeof op.interp })}
+            >
+              <option value="nearest">最近邻</option>
+              <option value="bilinear">双线性</option>
+            </select>
+          </label>
+        </div>
+      ) : null}
+      {op.type === "reshape" ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">模式</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.mode}
+              onChange={(e) => onChange({ ...op, mode: e.target.value as typeof op.mode })}
+            >
+              <option value="pad">填充 pad</option>
+              <option value="crop">裁剪 crop</option>
+              <option value="reinterpret">重排 reinterpret</option>
+            </select>
+          </label>
+          <RangeRow label="宽" value={op.width} min={1} max={4096} onChange={(width) => onChange({ ...op, width })} />
+          <RangeRow
+            label="高"
+            value={op.height}
+            min={1}
+            max={4096}
+            onChange={(height) => onChange({ ...op, height })}
+          />
+          {op.mode === "pad" ? (
+            <>
+              <RangeRow label="R" value={op.fillR} min={0} max={255} onChange={(fillR) => onChange({ ...op, fillR })} />
+              <RangeRow label="G" value={op.fillG} min={0} max={255} onChange={(fillG) => onChange({ ...op, fillG })} />
+              <RangeRow label="B" value={op.fillB} min={0} max={255} onChange={(fillB) => onChange({ ...op, fillB })} />
+            </>
+          ) : null}
         </div>
       ) : null}
       {op.type === "clahe" ? (

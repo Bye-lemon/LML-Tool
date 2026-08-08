@@ -6,7 +6,7 @@
 import type { CannyParams } from "@/lib/edge-canny";
 import type { HsvRange } from "@/lib/hsv-threshold";
 
-export type MorphOpKind = "erode" | "dilate" | "open" | "close";
+export type MorphOpKind = "erode" | "dilate" | "open" | "close" | "gradient" | "tophat" | "blackhat";
 
 export interface MorphologySnippetParams {
   op: MorphOpKind;
@@ -14,6 +14,24 @@ export interface MorphologySnippetParams {
   kernel: number;
   iterations?: number;
   shape?: "rect" | "ellipse" | "cross";
+}
+
+export interface ResizeSnippetParams {
+  mode: "absolute" | "scale";
+  width?: number;
+  height?: number;
+  scale?: number;
+  interp?: "nearest" | "bilinear";
+  keepAspect?: boolean;
+}
+
+export interface ReshapeSnippetParams {
+  mode: "pad" | "crop" | "reinterpret";
+  width: number;
+  height: number;
+  fillR?: number;
+  fillG?: number;
+  fillB?: number;
 }
 
 /** Affine controls aligned with planned affine-warp tool (R2). */
@@ -57,6 +75,12 @@ function morphOpConst(op: MorphOpKind): string {
       return "cv2.MORPH_OPEN";
     case "close":
       return "cv2.MORPH_CLOSE";
+    case "gradient":
+      return "cv2.MORPH_GRADIENT";
+    case "tophat":
+      return "cv2.MORPH_TOPHAT";
+    case "blackhat":
+      return "cv2.MORPH_BLACKHAT";
   }
 }
 
@@ -102,10 +126,8 @@ export function snippetMorphology(params: MorphologySnippetParams, imagePath = "
     body = `out = cv2.erode(src, kernel, iterations=${iters})`;
   } else if (op === "dilate") {
     body = `out = cv2.dilate(src, kernel, iterations=${iters})`;
-  } else if (op === "open") {
-    body = `out = cv2.morphologyEx(src, cv2.MORPH_OPEN, kernel, iterations=${iters})`;
   } else {
-    body = `out = cv2.morphologyEx(src, cv2.MORPH_CLOSE, kernel, iterations=${iters})`;
+    body = `out = cv2.morphologyEx(src, ${morphOpConst(op)}, kernel, iterations=${iters})`;
   }
   return `# Morphology (${op}) — kernel=${k}, iterations=${iters}
 import cv2
@@ -212,9 +234,19 @@ function parseCannyLike(params: unknown): CannyParams | null {
 function parseMorphLike(params: unknown): MorphologySnippetParams | null {
   const o = asRecord(params);
   if (!o) return null;
-  const op = o.op;
-  if (op !== "erode" && op !== "dilate" && op !== "open" && op !== "close") return null;
-  const kernel = Number(o.kernel ?? o.ksize);
+  const op = (o.op ?? o.morph) as string;
+  if (
+    op !== "erode" &&
+    op !== "dilate" &&
+    op !== "open" &&
+    op !== "close" &&
+    op !== "gradient" &&
+    op !== "tophat" &&
+    op !== "blackhat"
+  ) {
+    return null;
+  }
+  const kernel = Number(o.kernel ?? o.ksize ?? o.kernelSize);
   if (!Number.isFinite(kernel)) return null;
   const iterations = o.iterations != null ? Number(o.iterations) : undefined;
   const shape = o.shape === "ellipse" || o.shape === "cross" || o.shape === "rect" ? o.shape : undefined;
@@ -224,6 +256,122 @@ function parseMorphLike(params: unknown): MorphologySnippetParams | null {
     iterations: iterations != null && Number.isFinite(iterations) ? iterations : undefined,
     shape,
   };
+}
+
+/** cv2.resize — absolute size or fx/fy scale; optional letterbox. */
+export function snippetResize(params: ResizeSnippetParams, imagePath = "input.png"): string {
+  const interp = params.interp === "nearest" ? "cv2.INTER_NEAREST" : "cv2.INTER_LINEAR";
+  if (params.mode === "scale") {
+    const s = params.scale ?? 0.5;
+    return `# Resize (cv2.resize) — scale=${num(s)}
+import cv2
+
+img = cv2.imread(${JSON.stringify(imagePath)})
+out = cv2.resize(img, None, fx=${num(s)}, fy=${num(s)}, interpolation=${interp})
+cv2.imwrite("resize.png", out)
+`;
+  }
+  const w = Math.max(1, Math.floor(params.width ?? 640));
+  const h = Math.max(1, Math.floor(params.height ?? 480));
+  if (params.keepAspect) {
+    return `# Resize (cv2.resize) — letterbox into ${w}x${h}
+import cv2
+import numpy as np
+
+img = cv2.imread(${JSON.stringify(imagePath)})
+ih, iw = img.shape[:2]
+scale = min(${w} / iw, ${h} / ih)
+nw, nh = max(1, int(round(iw * scale))), max(1, int(round(ih * scale)))
+resized = cv2.resize(img, (nw, nh), interpolation=${interp})
+out = np.zeros((${h}, ${w}, 3), dtype=np.uint8)
+y0, x0 = (${h} - nh) // 2, (${w} - nw) // 2
+out[y0:y0 + nh, x0:x0 + nw] = resized
+cv2.imwrite("resize.png", out)
+`;
+  }
+  return `# Resize (cv2.resize) — ${w}x${h}
+import cv2
+
+img = cv2.imread(${JSON.stringify(imagePath)})
+out = cv2.resize(img, (${w}, ${h}), interpolation=${interp})
+cv2.imwrite("resize.png", out)
+`;
+}
+
+/** Canvas reshape without content interpolation (pad / center-crop / buffer rewrap). */
+export function snippetReshape(params: ReshapeSnippetParams, imagePath = "input.png"): string {
+  const w = Math.max(1, Math.floor(params.width));
+  const h = Math.max(1, Math.floor(params.height));
+  const fr = Math.max(0, Math.min(255, Math.floor(params.fillR ?? 0)));
+  const fg = Math.max(0, Math.min(255, Math.floor(params.fillG ?? 0)));
+  const fb = Math.max(0, Math.min(255, Math.floor(params.fillB ?? 0)));
+  if (params.mode === "reinterpret") {
+    return `# Reshape — reinterpret buffer to ${w}x${h} (pixel count must match)
+import cv2
+import numpy as np
+
+img = cv2.imread(${JSON.stringify(imagePath)})
+flat = img.reshape(-1, img.shape[2] if img.ndim == 3 else 1)
+out = flat.reshape(${h}, ${w}, -1)
+cv2.imwrite("reshape.png", out)
+`;
+  }
+  if (params.mode === "crop") {
+    return `# Reshape — center crop to ${w}x${h}
+import cv2
+
+img = cv2.imread(${JSON.stringify(imagePath)})
+ih, iw = img.shape[:2]
+x0 = max(0, (iw - ${w}) // 2)
+y0 = max(0, (ih - ${h}) // 2)
+out = img[y0:y0 + min(${h}, ih), x0:x0 + min(${w}, iw)]
+if out.shape[0] != ${h} or out.shape[1] != ${w}:
+    canvas = __import__("numpy").zeros((${h}, ${w}, 3), dtype=out.dtype)
+    canvas[:out.shape[0], :out.shape[1]] = out
+    out = canvas
+cv2.imwrite("reshape.png", out)
+`;
+  }
+  return `# Reshape — pad to ${w}x${h}
+import cv2
+import numpy as np
+
+img = cv2.imread(${JSON.stringify(imagePath)})
+ih, iw = img.shape[:2]
+out = np.full((${h}, ${w}, 3), (${fb}, ${fg}, ${fr}), dtype=np.uint8)  # BGR fill
+y0, x0 = max(0, (${h} - ih) // 2), max(0, (${w} - iw) // 2)
+yh, xw = min(ih, ${h}), min(iw, ${w})
+out[y0:y0 + yh, x0:x0 + xw] = img[:yh, :xw]
+cv2.imwrite("reshape.png", out)
+`;
+}
+
+function parseResizeLike(params: unknown): ResizeSnippetParams | null {
+  const o = asRecord(params);
+  if (!o) return null;
+  const mode = o.mode === "scale" || o.mode === "absolute" ? o.mode : null;
+  if (!mode) return null;
+  const out: ResizeSnippetParams = { mode };
+  if (o.width != null && Number.isFinite(Number(o.width))) out.width = Number(o.width);
+  if (o.height != null && Number.isFinite(Number(o.height))) out.height = Number(o.height);
+  if (o.scale != null && Number.isFinite(Number(o.scale))) out.scale = Number(o.scale);
+  if (o.interp === "nearest" || o.interp === "bilinear") out.interp = o.interp;
+  if (typeof o.keepAspect === "boolean") out.keepAspect = o.keepAspect;
+  return out;
+}
+
+function parseReshapeLike(params: unknown): ReshapeSnippetParams | null {
+  const o = asRecord(params);
+  if (!o) return null;
+  if (o.mode !== "pad" && o.mode !== "crop" && o.mode !== "reinterpret") return null;
+  const width = Number(o.width);
+  const height = Number(o.height);
+  if (![width, height].every(Number.isFinite)) return null;
+  const out: ReshapeSnippetParams = { mode: o.mode, width, height };
+  if (o.fillR != null && Number.isFinite(Number(o.fillR))) out.fillR = Number(o.fillR);
+  if (o.fillG != null && Number.isFinite(Number(o.fillG))) out.fillG = Number(o.fillG);
+  if (o.fillB != null && Number.isFinite(Number(o.fillB))) out.fillB = Number(o.fillB);
+  return out;
 }
 
 function parseAffineLike(params: unknown): AffineSnippetParams | null {
@@ -266,7 +414,7 @@ function parseAffineLike(params: unknown): AffineSnippetParams | null {
 
 /**
  * Dispatch by toolId. Unknown tools return null (never throw).
- * Recognized: hsv-threshold, edge-canny, morphology, affine / affine-warp.
+ * Recognized: hsv-threshold, edge-canny, morphology, affine / affine-warp, resize, reshape.
  */
 export function opencvSnippetForTool(toolId: string, params: unknown): string | null {
   try {
@@ -287,6 +435,14 @@ export function opencvSnippetForTool(toolId: string, params: unknown): string | 
       case "affine-warp": {
         const p = parseAffineLike(params);
         return p ? snippetAffine(p) : null;
+      }
+      case "resize": {
+        const p = parseResizeLike(params);
+        return p ? snippetResize(p) : null;
+      }
+      case "reshape": {
+        const p = parseReshapeLike(params);
+        return p ? snippetReshape(p) : null;
       }
       default:
         return null;

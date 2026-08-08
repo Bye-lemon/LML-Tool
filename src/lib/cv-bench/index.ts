@@ -1,6 +1,7 @@
 export type { PipelineBatchItem, PipelineBatchResult } from "./batch";
 export { resultExportFilename, runPipelineOnAll } from "./batch";
 export type {
+  AffineWarpBenchOp,
   BlurOp,
   CannyOp,
   ClaheOp,
@@ -10,11 +11,15 @@ export type {
   CvPipeline,
   DistanceTransformOp,
   EqualizeOp,
+  FilterOp,
   GammaOp,
   GrayscaleOp,
   HsvInRangeOp,
   MorphOp,
+  MorphologyFullOp,
   PerspectiveWarpOp,
+  ReshapeOp,
+  ResizeOp,
   ThresholdOp,
 } from "./ops";
 export {

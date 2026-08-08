@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { PageShell } from "@/components/layout/PageShell";
-import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -408,37 +406,30 @@ export default function MeasureAnnotatePage() {
   }, [calibration, source, fileLabel, annotations]);
 
   return (
-    <PageShell wide className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead
-        kicker="Visual"
-        title="测量标注"
-        lead="在图像上点击测距（两点）、角度（三点顶点居中）或矩形 ROI；可选像素比例标定，并导出标注 JSON。"
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clearAll}>
-              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              清除
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={annotations.length === 0 && draft.length === 0}
-              onClick={clearAnnotations}
-            >
-              清空标注
-            </Button>
-            <Button type="button" variant="outline" size="sm" disabled={draft.length === 0} onClick={undoDraft}>
-              撤销点
-            </Button>
-            <Button type="button" size="sm" disabled={annotations.length === 0} onClick={() => void exportJson()}>
-              导出标注 JSON
-            </Button>
-          </div>
-        }
-      />
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clearAll}>
+          <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+          清除
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={annotations.length === 0 && draft.length === 0}
+          onClick={clearAnnotations}
+        >
+          清空标注
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={draft.length === 0} onClick={undoDraft}>
+          撤销点
+        </Button>
+        <Button type="button" size="sm" disabled={annotations.length === 0} onClick={() => void exportJson()}>
+          导出标注 JSON
+        </Button>
+      </div>
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与测量</CardTitle>
@@ -558,6 +549,6 @@ export default function MeasureAnnotatePage() {
           </CardContent>
         </Card>
       </div>
-    </PageShell>
+    </div>
   );
 }
