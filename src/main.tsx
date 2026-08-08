@@ -33,6 +33,12 @@ const LookScannedPage = lazy(() => import("@/pages/LookScannedPage"));
 const HsvThresholdPage = lazy(() => import("@/pages/HsvThresholdPage"));
 const ImageHistPage = lazy(() => import("@/pages/ImageHistPage"));
 const CvBenchPage = lazy(() => import("@/pages/CvBenchPage"));
+const ThresholdContourPage = lazy(() => import("@/pages/ThresholdContourPage"));
+const EdgeCannyPage = lazy(() => import("@/pages/EdgeCannyPage"));
+const PerspectiveWarpPage = lazy(() => import("@/pages/PerspectiveWarpPage"));
+const ColorLabPage = lazy(() => import("@/pages/ColorLabPage"));
+const TemplateMatchPage = lazy(() => import("@/pages/TemplateMatchPage"));
+const ImageDiffPage = lazy(() => import("@/pages/ImageDiffPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 
 function HashDeepLinkBootstrap() {
@@ -79,6 +85,12 @@ createRoot(document.querySelector("#app")!).render(
               <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
               <Route path="hsv-threshold" element={<HsvThresholdPage />} errorElement={routeErrorElement()} />
               <Route path="image-hist" element={<ImageHistPage />} errorElement={routeErrorElement()} />
+              <Route path="threshold-contour" element={<ThresholdContourPage />} errorElement={routeErrorElement()} />
+              <Route path="edge-canny" element={<EdgeCannyPage />} errorElement={routeErrorElement()} />
+              <Route path="perspective-warp" element={<PerspectiveWarpPage />} errorElement={routeErrorElement()} />
+              <Route path="color-lab" element={<ColorLabPage />} errorElement={routeErrorElement()} />
+              <Route path="template-match" element={<TemplateMatchPage />} errorElement={routeErrorElement()} />
+              <Route path="image-diff" element={<ImageDiffPage />} errorElement={routeErrorElement()} />
               <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
               <Route path="settings" errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="general" replace />} />

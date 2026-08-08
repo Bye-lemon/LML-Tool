@@ -30,6 +30,12 @@ import {
   Pipette,
   ChartColumn,
   Images,
+  Shapes,
+  Spline,
+  SquareDashed,
+  Palette,
+  BoxSelect,
+  Diff,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -56,6 +62,12 @@ const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>>
   "hsv-threshold": Pipette,
   "image-hist": ChartColumn,
   "cv-bench": Images,
+  "threshold-contour": Shapes,
+  "edge-canny": Spline,
+  "perspective-warp": SquareDashed,
+  "color-lab": Palette,
+  "template-match": BoxSelect,
+  "image-diff": Diff,
 };
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {

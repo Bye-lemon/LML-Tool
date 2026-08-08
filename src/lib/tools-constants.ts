@@ -42,6 +42,12 @@ export type ToolId =
   | "hsv-threshold"
   | "image-hist"
   | "cv-bench"
+  | "threshold-contour"
+  | "edge-canny"
+  | "perspective-warp"
+  | "color-lab"
+  | "template-match"
+  | "image-diff"
   | "settings";
 
 export interface ToolDef {
@@ -135,6 +141,48 @@ export const TOOLS: ToolDef[] = [
     label: "图像调试台",
     tags: ["视觉", "图片", "OpenCV"],
     desc: "多图浏览与白名单算子管线：HSV、形态学、距离变换等",
+  },
+
+  {
+    id: "threshold-contour",
+    label: "阈值与轮廓",
+    tags: ["视觉", "图片", "分割"],
+    desc: "全局/Otsu/自适应阈值，连通域与轮廓测量",
+  },
+
+  {
+    id: "edge-canny",
+    label: "边缘 Canny",
+    tags: ["视觉", "图片", "边缘"],
+    desc: "Canny 双阈值与模糊调参，Sobel 幅值预览",
+  },
+
+  {
+    id: "perspective-warp",
+    label: "透视矫正",
+    tags: ["视觉", "图片", "几何"],
+    desc: "四点拉直文档或平面，导出矫正图与坐标",
+  },
+
+  {
+    id: "color-lab",
+    label: "色彩与光照",
+    tags: ["视觉", "图片", "颜色"],
+    desc: "RGB/HSV/Lab/YCrCb 通道拆分与 CLAHE/伽马增强",
+  },
+
+  {
+    id: "template-match",
+    label: "模板匹配",
+    tags: ["视觉", "图片", "匹配"],
+    desc: "归一化模板匹配、多尺度与热力图",
+  },
+
+  {
+    id: "image-diff",
+    label: "图像差分",
+    tags: ["视觉", "图片", "比对"],
+    desc: "绝对差分、阈值掩码与 SSIM 质量图",
   },
 ];
 

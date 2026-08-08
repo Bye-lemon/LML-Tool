@@ -28,6 +28,12 @@ import {
   Pipette,
   ChartColumn,
   Images,
+  Shapes,
+  Spline,
+  SquareDashed,
+  Palette,
+  BoxSelect,
+  Diff,
 } from "lucide-react";
 import { ToolCarousel } from "@/components/home/ToolCarousel";
 import { StaggerList, FadeIn } from "@/components/layout/motion";
@@ -58,6 +64,12 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   "hsv-threshold": Pipette,
   "image-hist": ChartColumn,
   "cv-bench": Images,
+  "threshold-contour": Shapes,
+  "edge-canny": Spline,
+  "perspective-warp": SquareDashed,
+  "color-lab": Palette,
+  "template-match": BoxSelect,
+  "image-diff": Diff,
 };
 
 export default function HomePage() {

@@ -25,6 +25,12 @@ export const ROUTES = {
   hsvThreshold: "/hsv-threshold",
   imageHist: "/image-hist",
   cvBench: "/cv-bench",
+  thresholdContour: "/threshold-contour",
+  edgeCanny: "/edge-canny",
+  perspectiveWarp: "/perspective-warp",
+  colorLab: "/color-lab",
+  templateMatch: "/template-match",
+  imageDiff: "/image-diff",
   settings: "/settings",
   settingsSection: (section: string) => `/settings/${section}`,
 } as const;
@@ -45,6 +51,12 @@ export const TOOL_ROUTE: Record<string, string> = {
   "hsv-threshold": ROUTES.hsvThreshold,
   "image-hist": ROUTES.imageHist,
   "cv-bench": ROUTES.cvBench,
+  "threshold-contour": ROUTES.thresholdContour,
+  "edge-canny": ROUTES.edgeCanny,
+  "perspective-warp": ROUTES.perspectiveWarp,
+  "color-lab": ROUTES.colorLab,
+  "template-match": ROUTES.templateMatch,
+  "image-diff": ROUTES.imageDiff,
   settings: ROUTES.settings,
 };
 
@@ -72,6 +84,12 @@ const ROUTE_TITLES: Record<string, string> = {
   "hsv-threshold": "HSV 阈值调试",
   "image-hist": "直方图分析",
   "cv-bench": "图像调试台",
+  "threshold-contour": "阈值与轮廓",
+  "edge-canny": "边缘 Canny",
+  "perspective-warp": "透视矫正",
+  "color-lab": "色彩与光照",
+  "template-match": "模板匹配",
+  "image-diff": "图像差分",
   settings: "设置",
   "settings/general": "设置 · 通用",
   "settings/mcp": "设置 · MCP",
@@ -112,6 +130,12 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
     "hsv-threshold": "hsv-threshold",
     "image-hist": "image-hist",
     "cv-bench": "cv-bench",
+    "threshold-contour": "threshold-contour",
+    "edge-canny": "edge-canny",
+    "perspective-warp": "perspective-warp",
+    "color-lab": "color-lab",
+    "template-match": "template-match",
+    "image-diff": "image-diff",
   };
   return map[segment] ?? "home";
 }

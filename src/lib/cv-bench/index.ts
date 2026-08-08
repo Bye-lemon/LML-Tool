@@ -1,14 +1,19 @@
 export type {
   BlurOp,
+  CannyOp,
+  ClaheOp,
   CropOp,
   CvOp,
   CvOpType,
   CvPipeline,
   DistanceTransformOp,
   EqualizeOp,
+  GammaOp,
   GrayscaleOp,
   HsvInRangeOp,
   MorphOp,
+  PerspectiveWarpOp,
+  ThresholdOp,
 } from "./ops";
 export {
   boxBlur,

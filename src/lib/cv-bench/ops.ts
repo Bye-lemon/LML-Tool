@@ -1,5 +1,9 @@
-import { cloneImageData, luminance } from "@/lib/visual/image-io";
+import { applyClahe, applyGamma } from "@/lib/color-lab";
+import { runCanny } from "@/lib/edge-canny";
 import { hsvInRangeMask, type HsvRange } from "@/lib/hsv-threshold";
+import { runPerspectiveWarp, type Point } from "@/lib/perspective-warp";
+import { applyThresholdMode, type ThresholdMode } from "@/lib/threshold-contour";
+import { cloneImageData, luminance } from "@/lib/visual/image-io";
 
 export type CvOpType =
   | "crop"
@@ -9,7 +13,12 @@ export type CvOpType =
   | "hsvInRange"
   | "morphOpen"
   | "morphClose"
-  | "distanceTransform";
+  | "distanceTransform"
+  | "clahe"
+  | "gamma"
+  | "canny"
+  | "threshold"
+  | "perspectiveWarp";
 
 export interface CvOpBase {
   id: string;
@@ -54,7 +63,55 @@ export interface DistanceTransformOp extends CvOpBase {
   type: "distanceTransform";
 }
 
-export type CvOp = CropOp | GrayscaleOp | EqualizeOp | BlurOp | HsvInRangeOp | MorphOp | DistanceTransformOp;
+export interface ClaheOp extends CvOpBase {
+  type: "clahe";
+  clipLimit: number;
+  tilesX: number;
+  tilesY: number;
+}
+
+export interface GammaOp extends CvOpBase {
+  type: "gamma";
+  gamma: number;
+}
+
+export interface CannyOp extends CvOpBase {
+  type: "canny";
+  blurRadius: number;
+  t1: number;
+  t2: number;
+  l2gradient?: boolean;
+}
+
+export interface ThresholdOp extends CvOpBase {
+  type: "threshold";
+  mode: ThresholdMode;
+  thresh: number;
+  blockSize: number;
+  C: number;
+  invert: boolean;
+}
+
+export interface PerspectiveWarpOp extends CvOpBase {
+  type: "perspectiveWarp";
+  points: Point[];
+  outW: number;
+  outH: number;
+}
+
+export type CvOp =
+  | CropOp
+  | GrayscaleOp
+  | EqualizeOp
+  | BlurOp
+  | HsvInRangeOp
+  | MorphOp
+  | DistanceTransformOp
+  | ClaheOp
+  | GammaOp
+  | CannyOp
+  | ThresholdOp
+  | PerspectiveWarpOp;
 
 export interface CvPipeline {
   version: 1;
@@ -319,6 +376,26 @@ export function runOp(img: ImageData, op: CvOp): ImageData {
       return morphClose(img, op.kernel, op.iterations);
     case "distanceTransform":
       return distanceTransform(img);
+    case "clahe":
+      return applyClahe(img, { clipLimit: op.clipLimit, tilesX: op.tilesX, tilesY: op.tilesY });
+    case "gamma":
+      return applyGamma(img, op.gamma);
+    case "canny":
+      return runCanny(img, {
+        blurRadius: op.blurRadius,
+        t1: op.t1,
+        t2: op.t2,
+        l2gradient: op.l2gradient,
+      });
+    case "threshold":
+      return applyThresholdMode(img, op.mode, {
+        thresh: op.thresh,
+        blockSize: op.blockSize,
+        C: op.C,
+        invert: op.invert,
+      });
+    case "perspectiveWarp":
+      return runPerspectiveWarp(img, { points: op.points, outW: op.outW, outH: op.outH });
     default:
       return img;
   }

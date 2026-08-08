@@ -96,6 +96,37 @@ function createOp(type: CvOpType): CvOp {
       return { id, type, enabled: true, kernel: 3, iterations: 1 };
     case "distanceTransform":
       return { id, type, enabled: true };
+    case "clahe":
+      return { id, type, enabled: true, clipLimit: 40, tilesX: 8, tilesY: 8 };
+    case "gamma":
+      return { id, type, enabled: true, gamma: 1 };
+    case "canny":
+      return { id, type, enabled: true, blurRadius: 1, t1: 50, t2: 150, l2gradient: false };
+    case "threshold":
+      return {
+        id,
+        type,
+        enabled: true,
+        mode: "otsu",
+        thresh: 128,
+        blockSize: 11,
+        C: 2,
+        invert: false,
+      };
+    case "perspectiveWarp":
+      return {
+        id,
+        type,
+        enabled: true,
+        points: [
+          { x: 40, y: 40 },
+          { x: 360, y: 40 },
+          { x: 360, y: 520 },
+          { x: 40, y: 520 },
+        ],
+        outW: 400,
+        outH: 560,
+      };
   }
 }
 
@@ -108,6 +139,11 @@ const OP_LABELS: Record<CvOpType, string> = {
   morphOpen: "形态学开",
   morphClose: "形态学闭",
   distanceTransform: "距离变换",
+  clahe: "CLAHE",
+  gamma: "Gamma",
+  canny: "Canny 边缘",
+  threshold: "自适应/Otsu 阈值",
+  perspectiveWarp: "透视矫正",
 };
 
 function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) => void; onRemove: () => void }) {
@@ -171,6 +207,99 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
             max={5}
             onChange={(iterations) => onChange({ ...op, iterations })}
           />
+        </div>
+      ) : null}
+      {op.type === "clahe" ? (
+        <div className="flex flex-col gap-1.5">
+          <RangeRow
+            label="clipLimit"
+            value={op.clipLimit}
+            min={1}
+            max={100}
+            onChange={(clipLimit) => onChange({ ...op, clipLimit })}
+          />
+          <RangeRow
+            label="tilesX"
+            value={op.tilesX}
+            min={1}
+            max={16}
+            onChange={(tilesX) => onChange({ ...op, tilesX })}
+          />
+          <RangeRow
+            label="tilesY"
+            value={op.tilesY}
+            min={1}
+            max={16}
+            onChange={(tilesY) => onChange({ ...op, tilesY })}
+          />
+        </div>
+      ) : null}
+      {op.type === "gamma" ? (
+        <RangeRow
+          label="gamma"
+          value={op.gamma}
+          min={0.1}
+          max={3}
+          step={0.05}
+          onChange={(gamma) => onChange({ ...op, gamma })}
+        />
+      ) : null}
+      {op.type === "canny" ? (
+        <div className="flex flex-col gap-1.5">
+          <RangeRow
+            label="模糊"
+            value={op.blurRadius}
+            min={0}
+            max={8}
+            onChange={(blurRadius) => onChange({ ...op, blurRadius })}
+          />
+          <RangeRow label="t1" value={op.t1} min={0} max={255} onChange={(t1) => onChange({ ...op, t1 })} />
+          <RangeRow label="t2" value={op.t2} min={0} max={255} onChange={(t2) => onChange({ ...op, t2 })} />
+        </div>
+      ) : null}
+      {op.type === "threshold" ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
+            <span className="text-muted-foreground text-xs">模式</span>
+            <select
+              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              value={op.mode}
+              onChange={(e) =>
+                onChange({
+                  ...op,
+                  mode: e.target.value as typeof op.mode,
+                })
+              }
+            >
+              <option value="global">全局</option>
+              <option value="otsu">Otsu</option>
+              <option value="adaptive-mean">自适应均值</option>
+              <option value="adaptive-gaussian">自适应高斯</option>
+            </select>
+          </label>
+          <RangeRow
+            label="thresh"
+            value={op.thresh}
+            min={0}
+            max={255}
+            onChange={(thresh) => onChange({ ...op, thresh })}
+          />
+          <RangeRow
+            label="block"
+            value={op.blockSize}
+            min={3}
+            max={51}
+            step={2}
+            onChange={(blockSize) => onChange({ ...op, blockSize })}
+          />
+          <RangeRow label="C" value={op.C} min={-20} max={20} onChange={(C) => onChange({ ...op, C })} />
+        </div>
+      ) : null}
+      {op.type === "perspectiveWarp" ? (
+        <div className="flex flex-col gap-1.5">
+          <RangeRow label="出宽" value={op.outW} min={64} max={2000} onChange={(outW) => onChange({ ...op, outW })} />
+          <RangeRow label="出高" value={op.outH} min={64} max={2000} onChange={(outH) => onChange({ ...op, outH })} />
+          <p className="text-muted-foreground text-[11px]">四点请在「透视矫正」页标定后粘贴进管线 JSON</p>
         </div>
       ) : null}
     </div>
