@@ -26,6 +26,7 @@ import {
 } from "@/lib/morphology";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -164,25 +165,30 @@ export default function MorphologyPage() {
   }, [result, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    // Local params shape; swap to makeEnvelope('morphology', params) when export-schema lands.
-    const text = JSON.stringify(params, null, 2);
-    const name = "morphology-params.json";
+    const envelope = makeEnvelope("morphology", params);
     try {
       if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["json"]);
+        const { text, suggestedName } = prepareEnvelopeSave(envelope);
+        const savePath = await pickSavePath(suggestedName, ["json"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
         await api.syncFileSaveAllowlist(finalPath);
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("参数已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        downloadEnvelopeJson(envelope);
+        notifyOperationSuccess("已下载", "morphology-params.json");
       }
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
   }, [params]);
+
+  const parseImportedMorphologyJson = useCallback((raw: unknown) => {
+    const envelope = parseEnvelope(raw);
+    const payload = envelope?.toolId === "morphology" ? envelope.params : raw;
+    return parseMorphologyParamsJson(payload);
+  }, []);
 
   const importJson = useCallback(async () => {
     try {
@@ -195,7 +201,7 @@ export default function MorphologyPage() {
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
         const text = await api.readFileAsText(path);
-        const parsed = parseMorphologyParamsJson(JSON.parse(text));
+        const parsed = parseImportedMorphologyJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 op/kernelSize/shape/iterations");
           return;
@@ -211,7 +217,7 @@ export default function MorphologyPage() {
         const file = input.files?.[0];
         if (!file) return;
         try {
-          const parsed = parseMorphologyParamsJson(JSON.parse(await file.text()));
+          const parsed = parseImportedMorphologyJson(JSON.parse(await file.text()));
           if (!parsed) {
             notifyOperationError("JSON 无效", "需要 op/kernelSize/shape/iterations");
             return;
@@ -226,7 +232,7 @@ export default function MorphologyPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [parseImportedMorphologyJson]);
 
   const L = MORPH_PARAM_LIMITS;
 
