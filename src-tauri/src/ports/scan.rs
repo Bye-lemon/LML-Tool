@@ -16,12 +16,7 @@ pub fn list_listeners() -> Result<Vec<PortListenerDto>, String> {
 fn dedupe_and_sort(listeners: &mut Vec<PortListenerDto>) {
     let mut seen = HashSet::new();
     listeners.retain(|l| {
-        let key = (
-            l.protocol.clone(),
-            l.local_address.clone(),
-            l.port,
-            l.pid,
-        );
+        let key = (l.protocol.clone(), l.local_address.clone(), l.port, l.pid);
         seen.insert(key)
     });
     listeners.sort_by(|a, b| {

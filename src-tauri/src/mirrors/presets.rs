@@ -32,18 +32,30 @@ pub fn parse_mirrors_from_value(root: &toml::Value) -> MirrorsConfig {
     }
     if let Some(files) = mirrors.get("files").and_then(|v| v.as_table()) {
         cfg.files.npmrc = files.get("npmrc").and_then(|v| v.as_bool()).unwrap_or(true);
-        cfg.files.pip_ini = files.get("pip_ini").and_then(|v| v.as_bool()).unwrap_or(true);
+        cfg.files.pip_ini = files
+            .get("pip_ini")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
         cfg.files.maven_settings = files
             .get("maven_settings")
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
-        cfg.files.gradle_init = files.get("gradle_init").and_then(|v| v.as_bool()).unwrap_or(false);
+        cfg.files.gradle_init = files
+            .get("gradle_init")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         cfg.files.cargo_config = files
             .get("cargo_config")
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
-        cfg.files.bunfig = files.get("bunfig").and_then(|v| v.as_bool()).unwrap_or(true);
-        cfg.files.uv_toml = files.get("uv_toml").and_then(|v| v.as_bool()).unwrap_or(true);
+        cfg.files.bunfig = files
+            .get("bunfig")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        cfg.files.uv_toml = files
+            .get("uv_toml")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
     } else {
         cfg.files = MirrorsFileFlags {
             npmrc: true,
@@ -76,11 +88,11 @@ fn merge_builtin_presets(cfg: &mut MirrorsConfig) {
         ("rustup_rsproxy", "https://rsproxy.cn"),
         ("maven_central", "https://repo1.maven.org/maven2"),
         ("maven_aliyun", "https://maven.aliyun.com/repository/public"),
-        ("cargo_official", "https://github.com/rust-lang/crates.io-index"),
         (
-            "cargo_rsproxy",
-            "sparse+https://rsproxy.cn/index/",
+            "cargo_official",
+            "https://github.com/rust-lang/crates.io-index",
         ),
+        ("cargo_rsproxy", "sparse+https://rsproxy.cn/index/"),
     ];
     for (id, url) in BUILTIN {
         cfg.presets
@@ -94,7 +106,10 @@ pub fn preset_url(cfg: &MirrorsConfig, preset_id: &str) -> Option<String> {
 }
 
 /// mirrors preset → env manager profile id
-pub fn env_profile_for_preset(ecosystem: &str, preset_id: &str) -> Option<(&'static str, &'static str)> {
+pub fn env_profile_for_preset(
+    ecosystem: &str,
+    preset_id: &str,
+) -> Option<(&'static str, &'static str)> {
     match (ecosystem, preset_id) {
         ("npm", "npm_official") => Some(("npm", "official")),
         ("npm", "npm_npmmirror") => Some(("npm", "npmmirror")),
@@ -142,7 +157,10 @@ gradle_init = false
             cfg.presets.get("npm_npmmirror").map(String::as_str),
             Some("https://registry.npmmirror.com")
         );
-        assert_eq!(cfg.active.get("npm").map(String::as_str), Some("npm_npmmirror"));
+        assert_eq!(
+            cfg.active.get("npm").map(String::as_str),
+            Some("npm_npmmirror")
+        );
         assert!(!cfg.files.gradle_init);
     }
 

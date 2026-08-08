@@ -27,9 +27,9 @@ fn dir_for_off_path_tool(tool_name: &str) -> Result<String, String> {
         .clone()
         .filter(|s| !s.is_empty())
         .or_else(|| {
-            tool.path_off_path.as_ref().and_then(|p| {
-                Path::new(p).parent().map(|d| d.display().to_string())
-            })
+            tool.path_off_path
+                .as_ref()
+                .and_then(|p| Path::new(p).parent().map(|d| d.display().to_string()))
         })
         .ok_or_else(|| format!("无法解析 {} 的 bin 目录", tool_name))
 }
@@ -77,7 +77,10 @@ fn append_dir_to_user_path(dir: &str) -> Result<PathAppendResultDto, String> {
     set_user_env("PATH", Some(&new_path))?;
 
     if let Some(proc_path) = read_process_env("PATH") {
-        let merged = if path_entries(&proc_path).iter().any(|e| paths_same(e, &canonical)) {
+        let merged = if path_entries(&proc_path)
+            .iter()
+            .any(|e| paths_same(e, &canonical))
+        {
             proc_path
         } else if proc_path.trim().is_empty() {
             canonical.clone()
@@ -91,9 +94,7 @@ fn append_dir_to_user_path(dir: &str) -> Result<PathAppendResultDto, String> {
 
     Ok(PathAppendResultDto {
         success: true,
-        message: format!(
-            "已将 {canonical} 追加到用户 PATH。请新开终端验证，或点击「重新检测」。"
-        ),
+        message: format!("已将 {canonical} 追加到用户 PATH。请新开终端验证，或点击「重新检测」。"),
         path_dir: Some(canonical),
         already_present: false,
     })

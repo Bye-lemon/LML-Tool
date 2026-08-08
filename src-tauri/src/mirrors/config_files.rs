@@ -25,7 +25,12 @@ pub fn user_npmrc_path() -> PathBuf {
 
 pub fn pip_ini_path() -> PathBuf {
     dirs::home_dir()
-        .map(|h| h.join("AppData").join("Roaming").join("pip").join("pip.ini"))
+        .map(|h| {
+            h.join("AppData")
+                .join("Roaming")
+                .join("pip")
+                .join("pip.ini")
+        })
         .unwrap_or_else(|| PathBuf::from("pip.ini"))
 }
 
@@ -78,7 +83,11 @@ pub fn apply_npmrc_file(registry_url: &str, with_backup: bool) -> Result<ApplySt
     Ok(step_ok("file", "npmrc", &format!("已写入 {written}")))
 }
 
-pub fn apply_pip_ini(index_url: &str, trusted_host: Option<&str>, with_backup: bool) -> Result<ApplyStepDto, String> {
+pub fn apply_pip_ini(
+    index_url: &str,
+    trusted_host: Option<&str>,
+    with_backup: bool,
+) -> Result<ApplyStepDto, String> {
     let path = pip_ini_path();
     if with_backup && path.is_file() {
         let _ = backup_file("pip", &path);
@@ -105,7 +114,11 @@ pub fn apply_pip_ini(index_url: &str, trusted_host: Option<&str>, with_backup: b
         body.push('\n');
     }
     fs::write(&path, body).map_err(|e| e.to_string())?;
-    Ok(step_ok("file", "pip.ini", &format!("已写入 {}", path.display())))
+    Ok(step_ok(
+        "file",
+        "pip.ini",
+        &format!("已写入 {}", path.display()),
+    ))
 }
 
 pub fn apply_bunfig(registry_url: &str, with_backup: bool) -> Result<ApplyStepDto, String> {
@@ -117,9 +130,7 @@ pub fn apply_bunfig(registry_url: &str, with_backup: bool) -> Result<ApplyStepDt
         let existing = fs::read_to_string(&path).map_err(|e| e.to_string())?;
         upsert_bunfig_registry(&existing, registry_url)
     } else {
-        format!(
-            "{LML_BUNFIG_MARKER}\n[install]\nregistry = \"{registry_url}\"\n"
-        )
+        format!("{LML_BUNFIG_MARKER}\n[install]\nregistry = \"{registry_url}\"\n")
     };
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -154,7 +165,10 @@ fn upsert_bunfig_registry(existing: &str, registry_url: &str) -> String {
         }
     }
     if !found_registry {
-        if !lines.iter().any(|l| l.trim().eq_ignore_ascii_case("[install]")) {
+        if !lines
+            .iter()
+            .any(|l| l.trim().eq_ignore_ascii_case("[install]"))
+        {
             lines.push("[install]".to_string());
         }
         lines.push(format!("registry = \"{registry_url}\""));
@@ -223,7 +237,11 @@ fn upsert_ini_line(content: &str, key: &str, value: &str) -> String {
     let new_line = format!("{key} = {value}");
     let mut found = false;
     for line in &mut lines {
-        if line.trim_start().to_lowercase().starts_with(&prefix.to_lowercase()) {
+        if line
+            .trim_start()
+            .to_lowercase()
+            .starts_with(&prefix.to_lowercase())
+        {
             *line = new_line.clone();
             found = true;
             break;
@@ -295,7 +313,9 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
                 }
                 if name == "mirrors" {
                     wrote_mirrors_section = true;
-                    writer.write_event(Event::Start(e.clone())).map_err(xml_write_err)?;
+                    writer
+                        .write_event(Event::Start(e.clone()))
+                        .map_err(xml_write_err)?;
                     write_lml_mirror(&mut writer, mirror_url)?;
                     inserted_mirror = true;
                     buf.clear();
@@ -338,10 +358,14 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
             }
             Ok(Event::Decl(e)) => writer.write_event(Event::Decl(e)).map_err(xml_write_err)?,
             Ok(Event::PI(e)) => writer.write_event(Event::PI(e)).map_err(xml_write_err)?,
-            Ok(Event::DocType(e)) => writer.write_event(Event::DocType(e)).map_err(xml_write_err)?,
+            Ok(Event::DocType(e)) => writer
+                .write_event(Event::DocType(e))
+                .map_err(xml_write_err)?,
             Ok(Event::Comment(e)) => {
                 if !skip_until_mirror_end {
-                    writer.write_event(Event::Comment(e)).map_err(xml_write_err)?;
+                    writer
+                        .write_event(Event::Comment(e))
+                        .map_err(xml_write_err)?;
                 }
             }
             Ok(Event::Eof) => break,
@@ -383,7 +407,9 @@ fn write_lml_mirror(writer: &mut Writer<Vec<u8>>, url: &str) -> Result<(), Strin
     mirror.push_attribute(("name", "lml-tool mirror"));
     mirror.push_attribute(("url", url));
     mirror.push_attribute(("mirrorOf", "central"));
-    writer.write_event(Event::Empty(mirror)).map_err(xml_write_err)?;
+    writer
+        .write_event(Event::Empty(mirror))
+        .map_err(xml_write_err)?;
     Ok(())
 }
 
@@ -437,7 +463,10 @@ fn replace_gradle_block(existing: &str, block: &str) -> String {
 }
 
 /// 移植自 scripts/ensure-cargo-mirror.mjs
-pub fn apply_cargo_mirror(sparse_index_url: &str, with_backup: bool) -> Result<ApplyStepDto, String> {
+pub fn apply_cargo_mirror(
+    sparse_index_url: &str,
+    with_backup: bool,
+) -> Result<ApplyStepDto, String> {
     let home = cargo_home();
     let path = cargo_config_path();
     if with_backup && path.is_file() {
@@ -468,7 +497,11 @@ git-fetch-with-cli = true
 "#
         );
         fs::write(&path, body).map_err(|e| e.to_string())?;
-        return Ok(step_ok("file", "cargo config.toml", "已创建 cargo 镜像配置"));
+        return Ok(step_ok(
+            "file",
+            "cargo config.toml",
+            "已创建 cargo 镜像配置",
+        ));
     }
 
     let existing = fs::read_to_string(&path).map_err(|e| e.to_string())?;
@@ -494,7 +527,12 @@ pub fn read_cargo_registry() -> Option<String> {
     for line in content.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with("registry = ") || trimmed.starts_with("index = ") {
-            let v = trimmed.splitn(2, '=').nth(1)?.trim().trim_matches('"').to_string();
+            let v = trimmed
+                .splitn(2, '=')
+                .nth(1)?
+                .trim()
+                .trim_matches('"')
+                .to_string();
             if !v.is_empty() {
                 return Some(v);
             }
@@ -604,7 +642,8 @@ mod tests {
     <mirror id="other" url="https://example.com" mirrorOf="*"/>
   </mirrors>
 </settings>"#;
-        let updated = upsert_maven_mirror(xml, "https://maven.aliyun.com/repository/public").unwrap();
+        let updated =
+            upsert_maven_mirror(xml, "https://maven.aliyun.com/repository/public").unwrap();
         assert!(updated.contains(r#"id="lml-tool""#));
         assert!(updated.contains("maven.aliyun.com"));
         let url = extract_lml_mirror_url(&updated);

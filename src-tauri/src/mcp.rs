@@ -194,7 +194,10 @@ async fn handle_tools_call(
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            let bypass_local = obj.get("bypass_local").and_then(|v| v.as_bool()).unwrap_or(false);
+            let bypass_local = obj
+                .get("bypass_local")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let path = proxy_config_path();
             proxy::apply_proxy(&path, &server_profile_id, bypass_profile_ids, bypass_local)
                 .map_err(|e| e.to_string())
@@ -226,9 +229,8 @@ async fn handle_tools_call(
         }
         "toolchain_node_detect" => {
             let project_dir = get("project_dir");
-            let dto = toolchain::detect_node_ecosystem(
-                project_dir.as_deref().map(std::path::Path::new),
-            );
+            let dto =
+                toolchain::detect_node_ecosystem(project_dir.as_deref().map(std::path::Path::new));
             Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
         }
         "toolchain_python_detect" => {
@@ -240,9 +242,8 @@ async fn handle_tools_call(
         }
         "toolchain_bun_detect" => {
             let project_dir = get("project_dir");
-            let dto = toolchain::detect_bun_ecosystem(
-                project_dir.as_deref().map(std::path::Path::new),
-            );
+            let dto =
+                toolchain::detect_bun_ecosystem(project_dir.as_deref().map(std::path::Path::new));
             Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
         }
         "toolchain_git_detect" => {
@@ -252,7 +253,10 @@ async fn handle_tools_call(
         "toolchain_install" => {
             let ecosystem = get("ecosystem").ok_or("缺少 ecosystem")?;
             let tool = get("tool").ok_or("缺少 tool")?;
-            let confirm = obj.get("confirm").and_then(|v| v.as_bool()).unwrap_or(false);
+            let confirm = obj
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             if !confirm {
                 return Err("安装类操作需要 confirm: true".to_string());
             }
@@ -269,7 +273,10 @@ async fn handle_tools_call(
         }
         "toolchain_nvm_use" => {
             let version = get("version").ok_or("缺少 version")?;
-            let confirm = obj.get("confirm").and_then(|v| v.as_bool()).unwrap_or(false);
+            let confirm = obj
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             if !confirm {
                 return Err("nvm use 需要 confirm: true".to_string());
             }

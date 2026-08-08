@@ -1,4 +1,4 @@
-use crate::ports::dto::{PortLookupDto, PortListenerDto};
+use crate::ports::dto::{PortListenerDto, PortLookupDto};
 use crate::ports::scan::list_listeners;
 
 pub fn lookup_port(port: u16) -> Result<PortLookupDto, String> {

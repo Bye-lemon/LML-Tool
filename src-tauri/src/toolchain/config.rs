@@ -39,4 +39,3 @@ pub fn write_preferred_python(path: &str) -> Result<(), String> {
 
     write_full_value(&mut root)
 }
-

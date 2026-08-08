@@ -38,13 +38,16 @@ pub fn verify_install_confirm_token(tool: &str, token: &str) -> bool {
     token == prev_hash
 }
 
-pub fn assert_install_confirmed(tool: &str, confirm_token: Option<&str>, force_yes: bool) -> Result<(), String> {
+pub fn assert_install_confirmed(
+    tool: &str,
+    confirm_token: Option<&str>,
+    force_yes: bool,
+) -> Result<(), String> {
     if force_yes {
         return Ok(());
     }
-    let token = confirm_token.ok_or_else(|| {
-        "缺少确认：请传入 confirm_token 或使用 CLI --yes".to_string()
-    })?;
+    let token = confirm_token
+        .ok_or_else(|| "缺少确认：请传入 confirm_token 或使用 CLI --yes".to_string())?;
     if verify_install_confirm_token(tool, token) {
         Ok(())
     } else {
@@ -52,16 +55,26 @@ pub fn assert_install_confirmed(tool: &str, confirm_token: Option<&str>, force_y
     }
 }
 
-pub fn install_node_tool(tool: &str, confirm_token: Option<&str>, force_yes: bool) -> Result<InstallResultDto, String> {
+pub fn install_node_tool(
+    tool: &str,
+    confirm_token: Option<&str>,
+    force_yes: bool,
+) -> Result<InstallResultDto, String> {
     assert_install_confirmed(tool, confirm_token, force_yes)?;
     match tool {
         "pnpm" => run_install("npm", &["install", "-g", "pnpm@latest"], tool),
         "corepack" => run_install("corepack", &["enable"], tool),
-        _ => Err(format!("不支持的 Node 工具: {tool}（白名单: pnpm, corepack）")),
+        _ => Err(format!(
+            "不支持的 Node 工具: {tool}（白名单: pnpm, corepack）"
+        )),
     }
 }
 
-pub fn install_python_tool(tool: &str, confirm_token: Option<&str>, force_yes: bool) -> Result<InstallResultDto, String> {
+pub fn install_python_tool(
+    tool: &str,
+    confirm_token: Option<&str>,
+    force_yes: bool,
+) -> Result<InstallResultDto, String> {
     assert_install_confirmed(tool, confirm_token, force_yes)?;
     match tool {
         "uv" => {
@@ -79,10 +92,7 @@ fn run_install(program: &str, args: &[&str], tool: &str) -> Result<InstallResult
     let message = if success {
         format!("{tool} 安装完成")
     } else {
-        format!(
-            "{tool} 安装失败 (exit {:?})",
-            out.status_code
-        )
+        format!("{tool} 安装失败 (exit {:?})", out.status_code)
     };
     Ok(InstallResultDto {
         tool: tool.to_string(),

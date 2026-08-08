@@ -94,9 +94,9 @@ fn node_path_under_nvm_symlink(symlink: Option<&str>) -> bool {
         return false;
     };
     let symlink_norm = normalize_path(symlink_dir);
-    where_exe("node").into_iter().any(|p| {
-        normalize_path(&p).starts_with(&symlink_norm)
-    })
+    where_exe("node")
+        .into_iter()
+        .any(|p| normalize_path(&p).starts_with(&symlink_norm))
 }
 
 fn normalize_path(p: &str) -> String {
@@ -136,7 +136,10 @@ pub fn parse_nvm_list_output(stdout: &str) -> (Option<String>, Vec<NvmVersionDto
         if active {
             current = Some(version.clone());
         }
-        if versions.iter().any(|v: &NvmVersionDto| v.version == version) {
+        if versions
+            .iter()
+            .any(|v: &NvmVersionDto| v.version == version)
+        {
             if active {
                 if let Some(entry) = versions.iter_mut().find(|v| v.version == version) {
                     entry.active = true;
@@ -221,10 +224,7 @@ pub fn nvm_use(
                 "已执行 nvm use {ver}。请在新终端中运行 node -v 验证（当前进程 PATH 可能未更新）。"
             )
         } else {
-            format!(
-                "nvm use {ver} 失败 (exit {:?})",
-                out.status_code
-            )
+            format!("nvm use {ver} 失败 (exit {:?})", out.status_code)
         };
 
         Ok(InstallResultDto {

@@ -3,14 +3,16 @@ use serde_json::json;
 use crate::audit::{audit_command_err, audit_command_ok};
 use crate::toolchain::{
     self, apply_preferred_python_path, generate_install_confirm_token, install_node_tool,
-    install_python_tool, nvm_list_status, nvm_use, preferred_python_confirm_token,
-    BunEcosystemDto, DevEnvironmentDto, GitEcosystemDto, InstallResultDto, NodeEcosystemDto,
-    NvmStatusDto, PathAppendResultDto, PathCleanResultDto, PythonEcosystemDto,
-    PythonPathApplyResultDto,
+    install_python_tool, nvm_list_status, nvm_use, preferred_python_confirm_token, BunEcosystemDto,
+    DevEnvironmentDto, GitEcosystemDto, InstallResultDto, NodeEcosystemDto, NvmStatusDto,
+    PathAppendResultDto, PathCleanResultDto, PythonEcosystemDto, PythonPathApplyResultDto,
 };
 
 #[tauri::command]
-pub fn append_user_path_cmd(tool: String, confirm_token: String) -> Result<PathAppendResultDto, String> {
+pub fn append_user_path_cmd(
+    tool: String,
+    confirm_token: String,
+) -> Result<PathAppendResultDto, String> {
     let res = toolchain::append_user_path_for_tool(&tool, Some(&confirm_token), false);
     match &res {
         Ok(dto) if dto.success => audit_command_ok(
@@ -28,7 +30,10 @@ pub fn append_user_path_cmd(tool: String, confirm_token: String) -> Result<PathA
 }
 
 #[tauri::command]
-pub fn clean_user_path_cmd(mode: String, confirm_token: String) -> Result<PathCleanResultDto, String> {
+pub fn clean_user_path_cmd(
+    mode: String,
+    confirm_token: String,
+) -> Result<PathCleanResultDto, String> {
     let res = toolchain::clean_user_path(&mode, Some(&confirm_token), false);
     match &res {
         Ok(dto) if dto.success => audit_command_ok(
@@ -90,14 +95,20 @@ pub fn get_install_confirm_token(tool: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn install_node_tool_cmd(tool: String, confirm_token: String) -> Result<InstallResultDto, String> {
+pub fn install_node_tool_cmd(
+    tool: String,
+    confirm_token: String,
+) -> Result<InstallResultDto, String> {
     let res = install_node_tool(&tool, Some(&confirm_token), false);
     audit_install("toolchain_install", &tool, &res);
     res
 }
 
 #[tauri::command]
-pub fn install_python_tool_cmd(tool: String, confirm_token: String) -> Result<InstallResultDto, String> {
+pub fn install_python_tool_cmd(
+    tool: String,
+    confirm_token: String,
+) -> Result<InstallResultDto, String> {
     let res = install_python_tool(&tool, Some(&confirm_token), false);
     audit_install("toolchain_install", &tool, &res);
     res
@@ -126,7 +137,11 @@ pub fn apply_preferred_python_cmd(
             "apply_preferred_python",
             json!({ "path": path, "prepended_dirs": dto.prepended_dirs }),
         ),
-        Ok(dto) => audit_command_err("apply_preferred_python", json!({ "path": path }), &dto.message),
+        Ok(dto) => audit_command_err(
+            "apply_preferred_python",
+            json!({ "path": path }),
+            &dto.message,
+        ),
         Err(e) => audit_command_err("apply_preferred_python", json!({ "path": path }), e),
     }
     res
@@ -139,10 +154,9 @@ pub fn get_nvm_status() -> Result<NvmStatusDto, String> {
 
 fn audit_install(kind: &str, tool: &str, res: &Result<InstallResultDto, String>) {
     match res {
-        Ok(dto) if dto.success => audit_command_ok(
-            kind,
-            json!({ "tool": tool, "message": dto.message }),
-        ),
+        Ok(dto) if dto.success => {
+            audit_command_ok(kind, json!({ "tool": tool, "message": dto.message }))
+        }
         Ok(dto) => audit_command_err(kind, json!({ "tool": tool }), &dto.message),
         Err(e) => audit_command_err(kind, json!({ "tool": tool }), e),
     }
@@ -157,7 +171,9 @@ pub fn cli_detect_node_ecosystem(project_dir: Option<String>) -> Result<NodeEcos
     Ok(toolchain::detect_node_ecosystem(dir.as_deref()))
 }
 
-pub fn cli_detect_python_ecosystem(project_dir: Option<String>) -> Result<PythonEcosystemDto, String> {
+pub fn cli_detect_python_ecosystem(
+    project_dir: Option<String>,
+) -> Result<PythonEcosystemDto, String> {
     let dir = project_dir.map(std::path::PathBuf::from);
     Ok(toolchain::detect_python_ecosystem(dir.as_deref()))
 }
@@ -171,17 +187,11 @@ pub fn cli_detect_git_ecosystem() -> Result<GitEcosystemDto, String> {
     Ok(toolchain::detect_git_ecosystem())
 }
 
-pub fn cli_install_node_tool(
-    tool: String,
-    yes: bool,
-) -> Result<InstallResultDto, String> {
+pub fn cli_install_node_tool(tool: String, yes: bool) -> Result<InstallResultDto, String> {
     install_node_tool(&tool, None, yes)
 }
 
-pub fn cli_install_python_tool(
-    tool: String,
-    yes: bool,
-) -> Result<InstallResultDto, String> {
+pub fn cli_install_python_tool(tool: String, yes: bool) -> Result<InstallResultDto, String> {
     install_python_tool(&tool, None, yes)
 }
 
@@ -189,7 +199,10 @@ pub fn cli_nvm_list() -> Result<NvmStatusDto, String> {
     Ok(nvm_list_status())
 }
 
-pub fn cli_apply_preferred_python(path: String, yes: bool) -> Result<PythonPathApplyResultDto, String> {
+pub fn cli_apply_preferred_python(
+    path: String,
+    yes: bool,
+) -> Result<PythonPathApplyResultDto, String> {
     apply_preferred_python_path(&path, None, yes)
 }
 

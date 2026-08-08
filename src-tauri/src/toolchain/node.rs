@@ -238,7 +238,11 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(".npmrc");
-        std::fs::write(&path, "# comment\nregistry=https://registry.npmmirror.com\n").unwrap();
+        std::fs::write(
+            &path,
+            "# comment\nregistry=https://registry.npmmirror.com\n",
+        )
+        .unwrap();
         assert_eq!(
             read_npmrc_registry(&path).as_deref(),
             Some("https://registry.npmmirror.com")

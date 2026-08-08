@@ -59,8 +59,8 @@ pub fn refresh_jump_list(extra: &[(&str, &str)]) -> Result<(), String> {
                 .map_err(|e| format!("Jump List collection: {e}"))?;
 
         for (title, args) in &entries {
-            let link =
-                create_link(&exe, title, args).map_err(|e| format!("Jump List link {title}: {e}"))?;
+            let link = create_link(&exe, title, args)
+                .map_err(|e| format!("Jump List link {title}: {e}"))?;
             collection
                 .AddObject(&link)
                 .map_err(|e| format!("Jump List AddObject: {e}"))?;

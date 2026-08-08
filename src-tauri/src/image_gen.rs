@@ -157,7 +157,10 @@ pub fn list_services() -> Result<ImageGenServicesResponse, String> {
     })
 }
 
-fn resolve_service<'a>(settings: &'a ImageGenSettings, service_id: &str) -> Result<&'a ImageGenService, String> {
+fn resolve_service<'a>(
+    settings: &'a ImageGenSettings,
+    service_id: &str,
+) -> Result<&'a ImageGenService, String> {
     let id = service_id.trim();
     if id.is_empty() {
         return Err("请选择服务".to_string());
@@ -215,7 +218,9 @@ pub fn aspect_ratio_to_size(aspect_ratio: &str) -> Option<&'static str> {
 /// HTTP status, Content-Type, and Content-Length to aid debugging.
 /// Uses `bytes()` first (not `text()`) so we get the raw bytes even
 /// when the response body is truncated/corrupted by upstream proxies.
-async fn read_response_text(resp: reqwest::Response) -> Result<(String, reqwest::StatusCode), String> {
+async fn read_response_text(
+    resp: reqwest::Response,
+) -> Result<(String, reqwest::StatusCode), String> {
     let status = resp.status();
     let content_type = resp
         .headers()
@@ -225,21 +230,16 @@ async fn read_response_text(resp: reqwest::Response) -> Result<(String, reqwest:
         .to_string();
     let content_length: Option<u64> = resp.content_length();
 
-    let cl_str = || {
-        content_length.map_or(String::new(), |n| format!(", Content-Length: {n}"))
-    };
+    let cl_str = || content_length.map_or(String::new(), |n| format!(", Content-Length: {n}"));
 
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| {
-            format!(
-                "读取响应失败 (HTTP {}{}{}): {e}",
-                status.as_u16(),
-                cl_str(),
-                format!(", Content-Type: {content_type}")
-            )
-        })?;
+    let bytes = resp.bytes().await.map_err(|e| {
+        format!(
+            "读取响应失败 (HTTP {}{}{}): {e}",
+            status.as_u16(),
+            cl_str(),
+            format!(", Content-Type: {content_type}")
+        )
+    })?;
 
     if bytes.is_empty() && status.is_success() {
         return Err(format!(
@@ -513,7 +513,10 @@ pub async fn generate_images(req: &ImageGenRequest) -> Result<Vec<GeneratedImage
     }
 
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("JSON 解析失败: {e}"))?;
-    Ok(tag_output_format(parse_generated_images(&v)?, &output_format))
+    Ok(tag_output_format(
+        parse_generated_images(&v)?,
+        &output_format,
+    ))
 }
 
 pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, String> {
@@ -561,7 +564,12 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
 
     form = append_image_paths(form, &req.image_paths)?;
 
-    if let Some(mask_path) = req.mask_path.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    if let Some(mask_path) = req
+        .mask_path
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
         let bytes =
             std::fs::read(mask_path).map_err(|e| format!("读取 mask 失败 ({mask_path}): {e}"))?;
         let name = filename_for_path(mask_path, "mask.png");
@@ -570,7 +578,12 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
             .mime_str("image/png")
             .map_err(|e| e.to_string())?;
         form = form.part("mask", part);
-    } else if let Some(mask_b64) = req.mask_base64.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    } else if let Some(mask_b64) = req
+        .mask_base64
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
         let payload = mask_b64
             .strip_prefix("data:")
             .and_then(|rest| rest.split_once(',').map(|(_, p)| p))
@@ -610,7 +623,10 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
     }
 
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("JSON 解析失败: {e}"))?;
-    Ok(tag_output_format(parse_generated_images(&v)?, &output_format))
+    Ok(tag_output_format(
+        parse_generated_images(&v)?,
+        &output_format,
+    ))
 }
 
 #[cfg(test)]
@@ -636,8 +652,11 @@ mod tests {
             "https://gateway.example.com/v1/images/edits"
         );
         assert_eq!(
-            normalize_images_url("https://api.openai.com/v1/images/generations", "generations")
-                .unwrap(),
+            normalize_images_url(
+                "https://api.openai.com/v1/images/generations",
+                "generations"
+            )
+            .unwrap(),
             "https://api.openai.com/v1/images/generations"
         );
     }

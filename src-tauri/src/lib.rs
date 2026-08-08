@@ -12,8 +12,8 @@ mod image_gen;
 mod llm;
 mod mirrors;
 mod paths;
-mod ports;
 mod platform;
+mod ports;
 mod startup_nav;
 mod toolchain;
 mod unified_config;
@@ -27,7 +27,6 @@ mod secrets;
 
 pub use app_state::{FilePickAllowlist, FileSaveAllowlist, McpState, PdfPickAllowlist};
 pub use commands::run_apply_network_and_exit;
-pub use startup_nav::apply_runtime_args;
 pub use dto::{
     CliTenantSummary, ConfigSampleDto, IntegrationTargetDto, McpToolCategory, McpToolItem,
     NavGroupDto, NavLinkDto, NetworkConfigDto, NetworkProfileDto, SkillIntegrationTargetDto,
@@ -37,18 +36,19 @@ pub use ec2_model::{AwsCredsDto, MachineDto, TenantDto};
 pub use general_settings::{
     effective_mcp_tool_ids, load_general_settings, save_general_settings, GeneralSettings,
 };
+pub use startup_nav::apply_runtime_args;
 
 pub use commands::{
-    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_network_profile,
-    cli_apply_proxy, cli_apply_proxy_profile, cli_config_dir, cli_disable_proxy, cli_export_config_backup,
-    cli_get_env_states, cli_import_config_backup, cli_init_config_dir, cli_list_ec2_instances,
-    cli_list_network_interfaces, cli_list_network_profiles, cli_list_proxy_profiles,
-    cli_load_ec2_tenants, cli_load_env_config, cli_preview_config_backup, cli_proxy_state,
-    cli_reboot_ec2_instance, cli_start_ec2_instance, cli_stop_ec2_instance,
-    cli_detect_node_ecosystem, cli_detect_python_ecosystem, cli_detect_bun_ecosystem,
-    cli_detect_git_ecosystem, cli_install_node_tool,
-    cli_install_python_tool, cli_nvm_list, cli_nvm_use, cli_apply_preferred_python, cli_scan_all_mirrors, cli_apply_mirror_preset,
-    cli_list_mirror_backups, cli_restore_mirror_backup, cli_get_mirrors_config_status,
+    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_mirror_preset,
+    cli_apply_network_profile, cli_apply_preferred_python, cli_apply_proxy,
+    cli_apply_proxy_profile, cli_config_dir, cli_detect_bun_ecosystem, cli_detect_git_ecosystem,
+    cli_detect_node_ecosystem, cli_detect_python_ecosystem, cli_disable_proxy,
+    cli_export_config_backup, cli_get_env_states, cli_get_mirrors_config_status,
+    cli_import_config_backup, cli_init_config_dir, cli_install_node_tool, cli_install_python_tool,
+    cli_list_ec2_instances, cli_list_mirror_backups, cli_list_network_interfaces,
+    cli_list_network_profiles, cli_list_proxy_profiles, cli_load_ec2_tenants, cli_load_env_config,
+    cli_nvm_list, cli_nvm_use, cli_preview_config_backup, cli_proxy_state, cli_reboot_ec2_instance,
+    cli_restore_mirror_backup, cli_scan_all_mirrors, cli_start_ec2_instance, cli_stop_ec2_instance,
 };
 
 use tauri::{Emitter, Manager};
@@ -207,7 +207,10 @@ pub fn run() {
                 });
             }
             if let Ok(extra) = commands::nav_links_for_jump_list_internal() {
-                let refs: Vec<(&str, &str)> = extra.iter().map(|(t, u)| (t.as_str(), u.as_str())).collect();
+                let refs: Vec<(&str, &str)> = extra
+                    .iter()
+                    .map(|(t, u)| (t.as_str(), u.as_str()))
+                    .collect();
                 let _ = platform::refresh_jump_list(&refs);
             } else {
                 let _ = platform::refresh_jump_list(&[]);

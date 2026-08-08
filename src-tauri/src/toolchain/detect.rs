@@ -22,9 +22,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn run_command(program: &str, args: &[&str]) -> Result<CmdOutput, String> {
     let mut cmd = Command::new(program);
-    cmd.args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -93,7 +91,10 @@ pub fn where_exe(name: &str) -> Vec<String> {
 }
 
 pub fn first_line(stdout: &str) -> Option<String> {
-    stdout.lines().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string())
+    stdout
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.trim().to_string())
 }
 
 pub fn output_to_cmd(output: Output) -> CmdOutput {

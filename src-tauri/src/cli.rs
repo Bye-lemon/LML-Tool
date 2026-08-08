@@ -426,7 +426,10 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                             println!("server\t{}\t{}\t{}", row.profile_id, row.name, row.server);
                         }
                         for row in &cfg.bypass_profiles {
-                            println!("bypass\t{}\t{}\t{}", row.profile_id, row.name, row.bypass_display);
+                            println!(
+                                "bypass\t{}\t{}\t{}",
+                                row.profile_id, row.name, row.bypass_display
+                            );
                         }
                     }
                 }
@@ -435,7 +438,8 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     bypass_profiles,
                     bypass_local,
                 } => {
-                    let msg = crate::cli_apply_proxy(server_profile, bypass_profiles, bypass_local)?;
+                    let msg =
+                        crate::cli_apply_proxy(server_profile, bypass_profiles, bypass_local)?;
                     if json {
                         print_json(&OkMessage { message: msg });
                     } else {
@@ -619,7 +623,8 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                             );
                             println!(
                                 "identity={:?} <{}>",
-                                dto.identity.name, dto.identity.email.as_deref().unwrap_or("")
+                                dto.identity.name,
+                                dto.identity.email.as_deref().unwrap_or("")
                             );
                         }
                     }

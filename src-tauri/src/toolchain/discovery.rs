@@ -271,7 +271,12 @@ fn build_tool_specs() -> Vec<ToolSpec> {
             candidates: vec![
                 home_dir().join(".local").join("bin").join("poetry.exe"),
                 local_app_data()
-                    .map(|l| l.join("pypoetry").join("venv").join("Scripts").join("poetry.exe"))
+                    .map(|l| {
+                        l.join("pypoetry")
+                            .join("venv")
+                            .join("Scripts")
+                            .join("poetry.exe")
+                    })
                     .unwrap_or_else(|| PathBuf::from("poetry.exe")),
             ],
         },

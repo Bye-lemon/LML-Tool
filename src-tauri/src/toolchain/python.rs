@@ -4,9 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::config::read_preferred_python;
 use super::detect::{first_line, run_command, where_exe};
-use super::dto::{
-    PipMatchDto, PythonEcosystemDto, PythonInstallDto, PypiLayerDto, ToolVersionDto,
-};
+use super::dto::{PipMatchDto, PypiLayerDto, PythonEcosystemDto, PythonInstallDto, ToolVersionDto};
 use super::path_util::paths_same;
 use super::python_path::is_preferred_path_applied;
 use crate::env::read_effective_env;
@@ -56,12 +54,7 @@ pub fn detect_python_ecosystem(project_dir: Option<&Path>) -> PythonEcosystemDto
 
 pub(crate) fn resolve_effective_python(
     installs: &[PythonInstallDto],
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Vec<String>,
-) {
+) -> (Option<String>, Option<String>, Option<String>, Vec<String>) {
     let mut warnings = Vec::new();
     let path_default = installs.first().map(|p| p.path.clone());
     let config_preferred = read_preferred_python();
@@ -73,15 +66,10 @@ pub(crate) fn resolve_effective_python(
         } else if !Path::new(pref).is_file() {
             warnings.push(format!("配置的首选 Python 不存在: {pref}"));
             path_default.clone()
-        } else if installs
-            .iter()
-            .any(|i| paths_match_python(&i.path, pref))
-        {
+        } else if installs.iter().any(|i| paths_match_python(&i.path, pref)) {
             Some(pref.clone())
         } else {
-            warnings.push(format!(
-                "配置的首选 Python 不在当前检测结果中: {pref}"
-            ));
+            warnings.push(format!("配置的首选 Python 不在当前检测结果中: {pref}"));
             Some(pref.clone())
         }
     } else {
@@ -294,9 +282,12 @@ fn pip_exe_belongs_to_install(pip_exe: &str, python_exe: &str) -> bool {
     };
     let scripts_dir = install_root.join("Scripts");
     let pip_path = Path::new(pip_exe);
-    let in_scripts = pip_path
-        .parent()
-        .is_some_and(|parent| paths_same(&parent.display().to_string(), &scripts_dir.display().to_string()));
+    let in_scripts = pip_path.parent().is_some_and(|parent| {
+        paths_same(
+            &parent.display().to_string(),
+            &scripts_dir.display().to_string(),
+        )
+    });
     if !in_scripts {
         return false;
     }
@@ -361,7 +352,10 @@ pub(crate) fn parse_pip_version_path(stdout: &str) -> Option<String> {
     let lower = line.to_lowercase();
     let from_idx = lower.find(" from ")?;
     let rest = &line[from_idx + 6..];
-    let end = rest.find(" (python").or_else(|| rest.find(" (")).unwrap_or(rest.len());
+    let end = rest
+        .find(" (python")
+        .or_else(|| rest.find(" ("))
+        .unwrap_or(rest.len());
     let path = rest[..end].trim();
     if path.is_empty() {
         None
@@ -376,7 +370,12 @@ fn normalize_path(p: &str) -> String {
 
 fn pip_ini_path() -> PathBuf {
     dirs::home_dir()
-        .map(|h| h.join("AppData").join("Roaming").join("pip").join("pip.ini"))
+        .map(|h| {
+            h.join("AppData")
+                .join("Roaming")
+                .join("pip")
+                .join("pip.ini")
+        })
         .unwrap_or_else(|| PathBuf::from("pip.ini"))
 }
 
@@ -556,7 +555,11 @@ pub(crate) fn parse_pip_config_list(stdout: &str) -> Vec<(String, String, String
         let Some((left, value)) = trimmed.split_once('=') else {
             continue;
         };
-        let value = value.trim().trim_matches('\'').trim_matches('"').to_string();
+        let value = value
+            .trim()
+            .trim_matches('\'')
+            .trim_matches('"')
+            .to_string();
         let left = left.trim();
         let Some((scope, key)) = left.rsplit_once('.') else {
             continue;
@@ -637,7 +640,8 @@ mod tests {
     #[test]
     fn pip_paths_consistent_same_install() {
         let py = r"C:\Users\Administrator\AppData\Local\Programs\Python\Python312\python.exe";
-        let pip_exe = r"C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Scripts\pip.exe";
+        let pip_exe =
+            r"C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Scripts\pip.exe";
         let pip_module =
             r"C:\Users\Administrator\AppData\Local\Programs\Python\Python312\Lib\site-packages\pip";
         assert!(pip_exe_belongs_to_install(pip_exe, py));
@@ -666,7 +670,11 @@ mod tests {
     fn pip_paths_consistent_no_pip_in_path() {
         let py = r"C:\Python312\python.exe";
         let pip_module = r"C:\Python312\Lib\site-packages\pip";
-        assert!(pip_paths_consistent(&None, &Some(pip_module.into()), Some(py)));
+        assert!(pip_paths_consistent(
+            &None,
+            &Some(pip_module.into()),
+            Some(py)
+        ));
     }
 
     #[test]
@@ -678,9 +686,8 @@ mod tests {
 
     #[test]
     fn pip_module_roaming_user_site() {
-        let site = PathBuf::from(
-            r"C:\Users\Administrator\AppData\Roaming\Python\Python312\site-packages",
-        );
+        let site =
+            PathBuf::from(r"C:\Users\Administrator\AppData\Roaming\Python\Python312\site-packages");
         let module = PathBuf::from(
             r"C:\Users\Administrator\AppData\Roaming\Python\Python312\site-packages\pip",
         );
@@ -740,14 +747,8 @@ index-url = "https://mirrors.aliyun.com/pypi/simple/"
             is_preferred: false,
         }];
         let (effective, path_default, preferred, warnings) = resolve_effective_python(&installs);
-        assert_eq!(
-            effective.as_deref(),
-            Some(r"C:\Python312\python.exe")
-        );
-        assert_eq!(
-            path_default.as_deref(),
-            Some(r"C:\Python312\python.exe")
-        );
+        assert_eq!(effective.as_deref(), Some(r"C:\Python312\python.exe"));
+        assert_eq!(path_default.as_deref(), Some(r"C:\Python312\python.exe"));
         assert!(preferred.is_none());
         assert!(warnings.is_empty());
     }

@@ -143,9 +143,7 @@ fn urls_match(a: &str, b: &str) -> bool {
 }
 
 fn normalize_url(s: &str) -> String {
-    s.trim()
-        .trim_end_matches('/')
-        .to_lowercase()
+    s.trim().trim_end_matches('/').to_lowercase()
 }
 
 pub fn npmrc_display_path() -> String {

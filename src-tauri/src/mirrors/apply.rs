@@ -7,8 +7,8 @@ use crate::env;
 use crate::paths::env_config_path;
 
 use super::config_files::{
-    apply_cargo_mirror, apply_gradle_init, apply_maven_mirror, apply_npmrc_file, apply_pip_ini,
-    apply_bunfig, apply_uv_toml, trusted_host_for_pip_preset,
+    apply_bunfig, apply_cargo_mirror, apply_gradle_init, apply_maven_mirror, apply_npmrc_file,
+    apply_pip_ini, apply_uv_toml, trusted_host_for_pip_preset,
 };
 use super::dto::{ApplyReportDto, ApplyScope, ApplyStepDto};
 use super::presets::{env_profile_for_preset, load_mirrors_config, validate_preset_id};

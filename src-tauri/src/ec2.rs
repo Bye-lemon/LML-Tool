@@ -114,10 +114,7 @@ async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Optio
         .ok()?;
     for r in out.reservations() {
         if let Some(i) = r.instances().first() {
-            let name = i
-                .state()
-                .and_then(|s| s.name())
-                .map(instance_state_name);
+            let name = i.state().and_then(|s| s.name()).map(instance_state_name);
             return Some(name.unwrap_or_else(|| "unknown".to_string()));
         }
     }

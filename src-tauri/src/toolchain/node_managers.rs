@@ -11,9 +11,7 @@ pub fn node_manager_warnings() -> Vec<String> {
         );
     }
     if std::env::var("VOLTA_HOME").is_ok() || where_exe("volta").first().is_some() {
-        warnings.push(
-            "检测到 Volta，可能与 nvm-windows 或其它 Node 安装共存".to_string(),
-        );
+        warnings.push("检测到 Volta，可能与 nvm-windows 或其它 Node 安装共存".to_string());
     }
 
     for path in where_exe("node") {

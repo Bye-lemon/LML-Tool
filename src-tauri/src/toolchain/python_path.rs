@@ -5,18 +5,21 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use super::config::write_preferred_python;
-use crate::env::{read_process_env, read_user_env, set_user_env};
 use super::dto::PythonPathApplyResultDto;
 use super::install::{assert_install_confirmed, generate_install_confirm_token};
 use super::path_util::{path_entries, paths_same};
 use super::python::{detect_python_installs, is_windows_store_alias, paths_match_python};
+use crate::env::{read_process_env, read_user_env, set_user_env};
 
 fn normalize_path_key(path: &str) -> String {
     super::path_util::normalize_path_key(path)
 }
 
 pub fn preferred_python_confirm_key(python_exe: &str) -> String {
-    let hash = format!("{:x}", Sha256::digest(normalize_path_key(python_exe).as_bytes()));
+    let hash = format!(
+        "{:x}",
+        Sha256::digest(normalize_path_key(python_exe).as_bytes())
+    );
     format!("python-use-{}", &hash[..16.min(hash.len())])
 }
 
@@ -105,11 +108,11 @@ pub fn apply_preferred_python_path(
 
     let mut warnings = Vec::new();
     let installs = detect_python_installs(&mut warnings);
-    let known = installs.iter().any(|i| paths_match_python(&i.path, python_exe));
+    let known = installs
+        .iter()
+        .any(|i| paths_match_python(&i.path, python_exe));
     if !known {
-        return Err(format!(
-            "未在检测结果中找到该 Python 安装: {python_exe}"
-        ));
+        return Err(format!("未在检测结果中找到该 Python 安装: {python_exe}"));
     }
 
     let (install_dir, scripts_dir) = python_dirs_for_exe(python_exe)?;
@@ -146,7 +149,12 @@ mod tests {
         assert_eq!(result[0], r"C:\Python312\Scripts");
         assert_eq!(result[1], r"C:\Python312");
         assert_eq!(result[2], r"C:\Other\bin");
-        assert!(!result.iter().any(|e| e == r"C:\Python312\Scripts" && result.iter().filter(|x| *x == "C:\\Python312\\Scripts").count() > 1));
+        assert!(!result.iter().any(|e| e == r"C:\Python312\Scripts"
+            && result
+                .iter()
+                .filter(|x| *x == "C:\\Python312\\Scripts")
+                .count()
+                > 1));
     }
 
     #[test]

@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use super::dto::{PathCleanResultDto, PathEntryAuditDto, PathGovernanceDto, PathLayerGovernanceDto};
+use super::dto::{
+    PathCleanResultDto, PathEntryAuditDto, PathGovernanceDto, PathLayerGovernanceDto,
+};
 use super::install::{assert_install_confirmed, generate_install_confirm_token};
 use super::path_util::{normalize_path_key, path_entries, path_entry_exists};
 use crate::env::{read_process_env, read_user_env, set_user_env};
@@ -153,9 +155,7 @@ mod tests {
 
     #[test]
     fn detects_duplicate_and_missing() {
-        let raw = format!(
-            "C:\\Windows\\System32;C:\\Windows\\System32;C:\\__lml_missing_path__"
-        );
+        let raw = format!("C:\\Windows\\System32;C:\\Windows\\System32;C:\\__lml_missing_path__");
         let layer = audit_layer(&raw, "process");
         assert_eq!(layer.total, 3);
         assert_eq!(layer.duplicate_count, 1);
