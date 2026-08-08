@@ -238,7 +238,7 @@ export default function HomePage() {
           size="sm"
           value={tag || "all"}
           onValueChange={(v) => startTransition(() => setTag(v === "all" ? "" : (v ?? "")))}
-          className="mb-6 flex flex-wrap justify-start gap-2"
+          className="mb-6 flex max-h-28 flex-wrap justify-start gap-2 overflow-y-auto"
           aria-label="按标签筛选"
         >
           <ToggleGroupItem value="all" aria-label="全部标签">

@@ -55,7 +55,7 @@ export function VisualHubLayout({ title, description, tabs, navLabel }: VisualHu
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead kicker="Visual" title={title} lead={description} className="mb-3" underline={false} />
       <div className="animate-fade-in-up mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-3 motion-reduce:animate-none">
-        <nav aria-label={navLabel} className="flex min-w-0 flex-wrap gap-1">
+        <nav aria-label={navLabel} className="flex min-w-0 flex-wrap gap-1.5">
           {tabs.map(({ to, label, end }) => (
             <NavLink
               key={to}
@@ -63,7 +63,7 @@ export function VisualHubLayout({ title, description, tabs, navLabel }: VisualHu
               end={end}
               className={({ isActive }) =>
                 cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
                   isActive
                     ? "bg-foreground text-background"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
