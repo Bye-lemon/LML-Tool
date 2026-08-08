@@ -52,6 +52,11 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
       { id: "image-gen", toolId: "image-gen", label: "GPT-Image 生图", path: "/image-gen" },
     ],
   },
+  {
+    key: "visual",
+    title: "视觉工具箱",
+    items: [{ id: "look-scanned", toolId: "look-scanned", label: "扫描件效果", path: "/look-scanned" }],
+  },
 ];
 
 /** Nav item id → route path (includes toolchains sub-routes). */

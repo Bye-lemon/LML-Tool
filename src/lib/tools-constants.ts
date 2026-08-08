@@ -38,6 +38,7 @@ export type ToolId =
   | "pdf-viewer"
   | "file-base64"
   | "image-gen"
+  | "look-scanned"
   | "settings";
 
 export interface ToolDef {
@@ -103,6 +104,13 @@ export const TOOLS: ToolDef[] = [
     label: "GPT-Image 生图",
     tags: ["AI", "图片"],
     desc: "调用 GPT-Image-2 生成或编辑图片，支持多服务与批量下载",
+  },
+
+  {
+    id: "look-scanned",
+    label: "扫描件效果",
+    tags: ["视觉", "PDF", "图片"],
+    desc: "把 PDF 或图片做成扫描件外观：倾斜、噪点、纸色、模糊等",
   },
 ];
 

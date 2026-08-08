@@ -21,6 +21,7 @@ export const ROUTES = {
   pdfViewer: "/pdf-viewer",
   fileBase64: "/file-base64",
   imageGen: "/image-gen",
+  lookScanned: "/look-scanned",
   settings: "/settings",
   settingsSection: (section: string) => `/settings/${section}`,
 } as const;
@@ -37,6 +38,7 @@ export const TOOL_ROUTE: Record<string, string> = {
   "pdf-viewer": ROUTES.pdfViewer,
   "file-base64": ROUTES.fileBase64,
   "image-gen": ROUTES.imageGen,
+  "look-scanned": ROUTES.lookScanned,
   settings: ROUTES.settings,
 };
 
@@ -60,6 +62,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "pdf-viewer": "PDF 注释查看器",
   "file-base64": "Base64 编解码",
   "image-gen": "GPT-Image 生图",
+  "look-scanned": "扫描件效果",
   settings: "设置",
   "settings/general": "设置 · 通用",
   "settings/mcp": "设置 · MCP",
@@ -96,6 +99,7 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
     "pdf-viewer": "pdf-viewer",
     "file-base64": "file-base64",
     "image-gen": "image-gen",
+    "look-scanned": "look-scanned",
   };
   return map[segment] ?? "home";
 }

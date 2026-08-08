@@ -24,6 +24,7 @@ import {
   FlaskConical,
   GitBranch,
   Wifi,
+  Scan,
 } from "lucide-react";
 import { ToolCarousel } from "@/components/home/ToolCarousel";
 import { StaggerList, FadeIn } from "@/components/layout/motion";
@@ -50,6 +51,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   nav: Link2,
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
+  "look-scanned": Scan,
 };
 
 export default function HomePage() {

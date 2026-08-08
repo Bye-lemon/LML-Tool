@@ -1,0 +1,461 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
+import { Download, ImageDown, RotateCcw } from "lucide-react";
+import { PageShell } from "@/components/layout/PageShell";
+import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookScannedDropzone } from "@/components/look-scanned/LookScannedDropzone";
+import { LookScannedParamsForm } from "@/components/look-scanned/LookScannedParamsForm";
+import { LookScannedPreview } from "@/components/look-scanned/LookScannedPreview";
+import { base64ToUint8Array, resolvePath } from "@/lib/base64";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import {
+  applyPreset,
+  assembleScannedPdf,
+  buildPagesFromDocument,
+  bytesToBase64,
+  classifyFileName,
+  createImagesDocument,
+  createPdfDocument,
+  defaultScanParams,
+  fnv1a64,
+  imageDataToJpegBytes,
+  IMAGE_EXTENSIONS,
+  PDF_EXTENSIONS,
+  runScanEffects,
+  validateScanParams,
+  type ScanDocument,
+  type ScanPage,
+  type ScanParams,
+  type ScanPresetId,
+} from "@/lib/look-scanned";
+import * as api from "@/lib/tauri-commands";
+import { isTauriRuntime } from "@/lib/tools";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
+
+function downloadBytes(bytes: Uint8Array, mime: string, filename: string) {
+  const blob = new Blob([Uint8Array.from(bytes)], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function readPathAsBytes(path: string): Promise<Uint8Array> {
+  await api.syncFileReadAllowlist(path);
+  const b64 = await api.encodeFileAsBase64(path, false);
+  return base64ToUint8Array(b64);
+}
+
+async function readPdfPathAsBytes(path: string): Promise<Uint8Array> {
+  try {
+    await invoke("sync_pdf_read_allowlist", { path });
+    const b64 = await invoke<string>("read_file_as_base64", { path });
+    return base64ToUint8Array(b64);
+  } catch {
+    return readPathAsBytes(path);
+  }
+}
+
+function basenameFromPath(path: string): string {
+  const parts = path.replace(/\\/g, "/").split("/");
+  return parts[parts.length - 1] || "file";
+}
+
+export default function LookScannedPage() {
+  const [params, setParams] = useState<ScanParams>(defaultScanParams);
+  const [seedInput, setSeedInput] = useState("");
+  const [doc, setDoc] = useState<ScanDocument | null>(null);
+  const [pages, setPages] = useState<ScanPage[]>([]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [preview, setPreview] = useState<ImageData | null>(null);
+  const [dropActive, setDropActive] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [status, setStatus] = useState("选择 PDF 或图片开始");
+  const previewGen = useRef(0);
+  const dpiRerasterGen = useRef(0);
+
+  const effectiveSeed = useCallback(() => {
+    if (seedInput.trim()) return seedInput.trim();
+    if (!doc) return "0";
+    return fnv1a64(doc.seedBytes);
+  }, [doc, seedInput]);
+
+  const refreshPreview = useCallback((sourcePages: ScanPage[], index: number, p: ScanParams, seed: string) => {
+    const page = sourcePages[index];
+    if (!page) {
+      setPreview(null);
+      return;
+    }
+    const err = validateScanParams(p);
+    if (err) {
+      setStatus(err);
+      return;
+    }
+    const gen = ++previewGen.current;
+    // Defer heavy work so slider stays responsive.
+    requestAnimationFrame(() => {
+      if (gen !== previewGen.current) return;
+      try {
+        const out = runScanEffects(page.imageData, p, `${seed}:page:${index}`);
+        if (gen !== previewGen.current) return;
+        setPreview(out);
+        setStatus(`预览 · ${page.label} · seed ${seed.slice(0, 12)}${seed.length > 12 ? "…" : ""}`);
+      } catch (e) {
+        if (gen !== previewGen.current) return;
+        setStatus(`预览失败：${String(e)}`);
+      }
+    });
+  }, []);
+
+  // Debounced preview when params / page / seed change (no re-decode).
+  useEffect(() => {
+    if (pages.length === 0) {
+      setPreview(null);
+      return;
+    }
+    const seed = effectiveSeed();
+    const t = window.setTimeout(() => {
+      refreshPreview(pages, pageIndex, params, seed);
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [pages, pageIndex, params, effectiveSeed, refreshPreview]);
+
+  // Re-rasterize PDF when DPI changes; for images only update pt sizes.
+  useEffect(() => {
+    if (!doc) return;
+    const gen = ++dpiRerasterGen.current;
+    let cancelled = false;
+    void (async () => {
+      try {
+        setLoading(true);
+        const nextPages = await buildPagesFromDocument(doc, params.dpi);
+        if (cancelled || gen !== dpiRerasterGen.current) return;
+        setPages(nextPages);
+        setPageIndex((i) => Math.min(i, Math.max(0, nextPages.length - 1)));
+        setStatus(
+          doc.kind === "pdf"
+            ? `已就绪 · PDF ${nextPages.length} 页 · ${params.dpi} DPI`
+            : `已就绪 · ${nextPages.length} 张图片 · ${params.dpi} DPI`,
+        );
+      } catch (e) {
+        if (!cancelled) notifyOperationError("重新渲染失败", e);
+      } finally {
+        if (!cancelled && gen === dpiRerasterGen.current) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, params.dpi]);
+
+  const clearDocument = useCallback(() => {
+    previewGen.current += 1;
+    setDoc(null);
+    setPages([]);
+    setPageIndex(0);
+    setPreview(null);
+    setStatus("选择 PDF 或图片开始");
+  }, []);
+
+  const loadFromBrowserFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+
+      const kinds = files.map((f) => classifyFileName(f.name));
+      if (kinds.some((k) => k === "unknown")) {
+        notifyOperationError("不支持的文件", "仅支持 PDF 与 png / jpg / webp");
+        return;
+      }
+      const hasPdf = kinds.some((k) => k === "pdf");
+      const hasImage = kinds.some((k) => k === "image");
+      if (hasPdf && hasImage) {
+        notifyOperationError("类型冲突", "请不要同时选择 PDF 与图片");
+        return;
+      }
+      if (hasPdf && files.length > 1) {
+        notifyOperationError("PDF 限制", "一次只能处理一个 PDF");
+        return;
+      }
+
+      setLoading(true);
+      try {
+        if (hasPdf) {
+          const file = files[0]!;
+          const buf = new Uint8Array(await file.arrayBuffer());
+          setPageIndex(0);
+          setDoc(createPdfDocument(buf, file.name));
+          setStatus(`已加载 PDF · ${file.name}`);
+        } else {
+          const items = await Promise.all(
+            files.map(async (f) => ({
+              bytes: new Uint8Array(await f.arrayBuffer()),
+              name: f.name,
+            })),
+          );
+          const { doc: document } = await createImagesDocument(items, params.dpi);
+          setPageIndex(0);
+          setDoc(document);
+          setStatus(`已加载 ${items.length} 张图片`);
+        }
+      } catch (e) {
+        notifyOperationError("加载失败", e);
+        setLoading(false);
+      }
+      // loading cleared by dpi rasterize effect when doc updates
+    },
+    [params.dpi],
+  );
+
+  const pickWithDialog = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const picked = await openDialog({
+        multiple: true,
+        directory: false,
+        filters: [
+          { name: "PDF / 图片", extensions: [...PDF_EXTENSIONS, ...IMAGE_EXTENSIONS] },
+          { name: "PDF", extensions: [...PDF_EXTENSIONS] },
+          { name: "图片", extensions: [...IMAGE_EXTENSIONS] },
+        ],
+      });
+      if (!picked) return;
+      const paths = (Array.isArray(picked) ? picked : [picked]).map((p) => resolvePath(p)).filter(Boolean);
+      if (paths.length === 0) return;
+
+      const kinds = paths.map((p) => classifyFileName(p));
+      if (kinds.some((k) => k === "unknown")) {
+        notifyOperationError("不支持的文件", "仅支持 PDF 与 png / jpg / webp");
+        return;
+      }
+      const hasPdf = kinds.some((k) => k === "pdf");
+      const hasImage = kinds.some((k) => k === "image");
+      if (hasPdf && hasImage) {
+        notifyOperationError("类型冲突", "请不要同时选择 PDF 与图片");
+        return;
+      }
+      if (hasPdf && paths.length > 1) {
+        notifyOperationError("PDF 限制", "一次只能处理一个 PDF");
+        return;
+      }
+
+      setLoading(true);
+      try {
+        if (hasPdf) {
+          const path = paths[0]!;
+          const buf = await readPdfPathAsBytes(path);
+          setPageIndex(0);
+          setDoc(createPdfDocument(buf, basenameFromPath(path)));
+          setStatus(`已加载 PDF · ${basenameFromPath(path)}`);
+        } else {
+          const items = await Promise.all(
+            paths.map(async (path) => ({
+              bytes: await readPathAsBytes(path),
+              name: basenameFromPath(path),
+            })),
+          );
+          const { doc: document } = await createImagesDocument(items, params.dpi);
+          setPageIndex(0);
+          setDoc(document);
+          setStatus(`已加载 ${items.length} 张图片`);
+        }
+      } catch (inner) {
+        notifyOperationError("打开文件失败", inner);
+        setLoading(false);
+      }
+    } catch (e) {
+      notifyOperationError("打开文件失败", e);
+      setLoading(false);
+    }
+  }, [params.dpi]);
+
+  const onApplyPreset = useCallback((id: ScanPresetId) => {
+    setParams(applyPreset(id));
+  }, []);
+
+  const exportPdf = useCallback(async () => {
+    if (!doc || pages.length === 0) {
+      notifyOperationError("导出失败", "请先加载文件");
+      return;
+    }
+    const err = validateScanParams(params);
+    if (err) {
+      notifyOperationError("参数无效", err);
+      return;
+    }
+    setExporting(true);
+    setStatus("正在生成扫描 PDF…");
+    try {
+      const seed = effectiveSeed();
+      const processed: ScanPage[] = [];
+      for (let i = 0; i < pages.length; i++) {
+        setStatus(`处理第 ${i + 1} / ${pages.length} 页…`);
+        const page = pages[i]!;
+        processed.push({
+          ...page,
+          imageData: runScanEffects(page.imageData, params, `${seed}:page:${i}`),
+        });
+      }
+      setStatus("组装 PDF…");
+      const pdfBytes = await assembleScannedPdf(processed, params.jpegQuality);
+      const filename = `${doc.baseName}.scanned.pdf`;
+
+      if (isTauriRuntime()) {
+        let savePath: string | null = null;
+        try {
+          savePath = await saveDialog({
+            defaultPath: filename,
+            filters: [{ name: "PDF", extensions: ["pdf"] }],
+          });
+        } catch {
+          savePath = null;
+        }
+        if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
+        if (!savePath) {
+          setStatus("已取消保存");
+          return;
+        }
+        await api.syncFileSaveAllowlist(savePath);
+        await api.writeBase64ToFile(bytesToBase64(pdfBytes), savePath);
+        notifyOperationSuccess("已保存", filename);
+        setStatus(`已保存 · ${filename}`);
+      } else {
+        downloadBytes(pdfBytes, "application/pdf", filename);
+        notifyOperationSuccess("已下载", filename);
+        setStatus(`已下载 · ${filename}`);
+      }
+    } catch (e) {
+      notifyOperationError("导出失败", e);
+      setStatus(`导出失败：${String(e)}`);
+    } finally {
+      setExporting(false);
+    }
+  }, [doc, pages, params, effectiveSeed]);
+
+  const exportCurrentImage = useCallback(async () => {
+    if (!doc || !preview) {
+      notifyOperationError("导出失败", "没有可保存的预览");
+      return;
+    }
+    setExporting(true);
+    try {
+      const jpeg = await imageDataToJpegBytes(preview, params.jpegQuality);
+      const filename = `${doc.baseName}-p${String(pageIndex + 1).padStart(3, "0")}.jpg`;
+      if (isTauriRuntime()) {
+        const savePath = await pickSavePath(filename, ["jpg", "jpeg"]);
+        if (!savePath) return;
+        const finalPath = savePath.includes(".") ? savePath : `${savePath}.jpg`;
+        if (finalPath !== savePath) await api.syncFileSaveAllowlist(finalPath);
+        await api.writeBase64ToFile(bytesToBase64(jpeg), finalPath);
+        notifyOperationSuccess("已保存", filename);
+        setStatus(`已保存 · ${filename}`);
+      } else {
+        downloadBytes(jpeg, "image/jpeg", filename);
+        notifyOperationSuccess("已下载", filename);
+        setStatus(`已下载 · ${filename}`);
+      }
+    } catch (e) {
+      notifyOperationError("保存图片失败", e);
+    } finally {
+      setExporting(false);
+    }
+  }, [doc, preview, params.jpegQuality, pageIndex]);
+
+  const busy = loading || exporting;
+  const fileLabel = doc
+    ? doc.kind === "pdf"
+      ? `${doc.baseName}.pdf · ${pages.length} 页`
+      : `${doc.baseName} · ${pages.length} 张`
+    : null;
+
+  return (
+    <PageShell wide className="flex min-h-0 flex-1 flex-col">
+      <ToolPageHead
+        kicker="Visual"
+        title="扫描件效果"
+        lead="把 PDF 或图片做成扫描件外观：倾斜、纸色、噪点、模糊、边缘阴影与 JPEG 压缩。参数均可实时调节。灵感来自 make-look-scanned。"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={!doc || busy} onClick={clearDocument}>
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              清除
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!preview || busy}
+              onClick={() => void exportCurrentImage()}
+            >
+              <ImageDown className="mr-1.5 h-3.5 w-3.5" />
+              保存当前页
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!doc || pages.length === 0 || busy}
+              onClick={() => void exportPdf()}
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" />
+              生成扫描 PDF
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+        <Card className="h-fit">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">输入与参数</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <LookScannedDropzone
+              active={dropActive}
+              hasDocument={!!doc}
+              kind={doc?.kind ?? null}
+              fileLabel={fileLabel}
+              disabled={busy}
+              useNativePicker={isTauriRuntime()}
+              onNativePick={() => void pickWithDialog()}
+              onDragState={setDropActive}
+              onFiles={(files) => void loadFromBrowserFiles(files)}
+            />
+            <LookScannedParamsForm
+              params={params}
+              seedInput={seedInput}
+              disabled={busy}
+              onParamsChange={setParams}
+              onSeedChange={setSeedInput}
+              onApplyPreset={onApplyPreset}
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">预览</CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col">
+            <LookScannedPreview
+              imageData={preview}
+              pageIndex={pageIndex}
+              pageCount={pages.length}
+              loading={loading}
+              status={status}
+              onPageChange={setPageIndex}
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </PageShell>
+  );
+}
