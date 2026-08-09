@@ -1,0 +1,17 @@
+---
+description: Guard release/version bump changes with manifest parsing and quality gates.
+alwaysApply: true
+---
+
+# Release quality gates
+
+When changing release metadata or bumping versions:
+
+- Keep `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` version values in sync.
+- Remember that `Cargo.toml` is TOML, not JSON: scalar assignments such as `version = "0.2.8"` must not use trailing commas.
+- Before tagging or pushing a release commit, run at least:
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check`
+  - `npm run typecheck`
+  - `npm run lint:ci`
+  - `npm run format:check`
+- If Release fails during "Quality gates", inspect the matching CI run first; both workflows share the same early Rust and frontend checks.
