@@ -131,7 +131,10 @@ fn file_is_allowed(requested_canon: &Path, allow: &FilePickAllowlist) -> Result<
             .canonical_path
             .lock()
             .map_err(|_| "内部锁错误".to_string())?;
-        if allowed.as_ref().is_some_and(|p| p.as_path() == requested_canon) {
+        if allowed
+            .as_ref()
+            .is_some_and(|p| p.as_path() == requested_canon)
+        {
             return Ok(true);
         }
     }
