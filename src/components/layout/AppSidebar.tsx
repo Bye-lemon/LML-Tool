@@ -25,6 +25,19 @@ import {
   GitBranch,
   Folder,
   Wifi,
+  Scan,
+  Eye,
+  ChartColumn,
+  Images,
+  Shapes,
+  Palette,
+  BoxSelect,
+  Diff,
+  Aperture,
+  Blend,
+  Move,
+  ChartScatter,
+  Camera,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -47,6 +60,18 @@ const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>>
   nav: Link2,
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
+  "look-scanned": Scan,
+  "color-lab": Palette,
+  "analytics-lab": ChartColumn,
+  "segment-lab": Shapes,
+  "geom-lab": Move,
+  morphology: Aperture,
+  "filter-lab": Blend,
+  "detect-lab": ChartScatter,
+  "template-match": BoxSelect,
+  "image-diff": Diff,
+  "webcam-capture": Camera,
+  "cv-bench": Images,
 };
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -54,6 +79,7 @@ const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>
   system: Monitor,
   dev: Code2,
   tools: Wrench,
+  visual: Eye,
 };
 
 interface AppSidebarProps {

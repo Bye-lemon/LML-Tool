@@ -38,6 +38,18 @@ export type ToolId =
   | "pdf-viewer"
   | "file-base64"
   | "image-gen"
+  | "look-scanned"
+  | "color-lab"
+  | "analytics-lab"
+  | "cv-bench"
+  | "segment-lab"
+  | "geom-lab"
+  | "template-match"
+  | "image-diff"
+  | "morphology"
+  | "filter-lab"
+  | "detect-lab"
+  | "webcam-capture"
   | "settings";
 
 export interface ToolDef {
@@ -104,7 +116,106 @@ export const TOOLS: ToolDef[] = [
     tags: ["AI", "图片"],
     desc: "调用 GPT-Image-2 生成或编辑图片，支持多服务与批量下载",
   },
+
+  {
+    id: "look-scanned",
+    label: "扫描件效果",
+    tags: ["视觉", "PDF", "图片"],
+    desc: "把 PDF 或图片做成扫描件外观：倾斜、噪点、纸色、模糊等",
+  },
+
+  {
+    id: "color-lab",
+    label: "色彩实验室",
+    tags: ["视觉", "图片", "颜色"],
+    desc: "HSV 阈值与 RGB/HSV/Lab 通道、CLAHE/伽马等色彩光照调参",
+  },
+
+  {
+    id: "analytics-lab",
+    label: "分析学实验室",
+    tags: ["视觉", "图片", "分析"],
+    desc: "直方图、统计、剖面、ROI、色彩、频域与质量分析",
+  },
+
+  {
+    id: "segment-lab",
+    label: "分割与边缘",
+    tags: ["视觉", "图片", "分割"],
+    desc: "阈值轮廓、Canny 边缘与 Hough 直线/圆检测",
+  },
+
+  {
+    id: "geom-lab",
+    label: "几何变换",
+    tags: ["视觉", "图片", "几何"],
+    desc: "Resize / Reshape / 仿射 / 透视矫正",
+  },
+
+  {
+    id: "morphology",
+    label: "形态学实验室",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "腐蚀/膨胀/开闭/梯度/顶帽等形态学调参与导出",
+  },
+
+  {
+    id: "filter-lab",
+    label: "滤波实验室",
+    tags: ["视觉", "图片", "滤波"],
+    desc: "盒式/高斯/中值/双边/锐化滤波对比预览",
+  },
+
+  {
+    id: "detect-lab",
+    label: "检测测量",
+    tags: ["视觉", "图片", "测量"],
+    desc: "连通域 Blob 过滤与像素比例测量标注",
+  },
+
+  {
+    id: "template-match",
+    label: "模板匹配",
+    tags: ["视觉", "图片", "匹配"],
+    desc: "归一化模板匹配、多尺度与热力图",
+  },
+
+  {
+    id: "image-diff",
+    label: "图像差分",
+    tags: ["视觉", "图片", "比对"],
+    desc: "绝对差分、阈值掩码与 SSIM 质量图",
+  },
+
+  {
+    id: "webcam-capture",
+    label: "摄像头实况",
+    tags: ["视觉", "图片", "采集"],
+    desc: "摄像头预览、冻结帧与 PNG 导出",
+  },
+
+  {
+    id: "cv-bench",
+    label: "图像调试台",
+    tags: ["视觉", "图片", "OpenCV"],
+    desc: "多图浏览与白名单算子管线：HSV、形态学、距离变换等",
+  },
 ];
+
+/** Old flat tool ids → hub tool id (feature-toggle / pin migration). */
+export const LEGACY_TOOL_ID_TO_HUB: Record<string, ToolId> = {
+  "hsv-threshold": "color-lab",
+  "image-hist": "analytics-lab",
+  "threshold-contour": "segment-lab",
+  "edge-canny": "segment-lab",
+  "hough-detect": "segment-lab",
+  "perspective-warp": "geom-lab",
+  "affine-warp": "geom-lab",
+  resize: "geom-lab",
+  reshape: "geom-lab",
+  "blob-lab": "detect-lab",
+  "measure-annotate": "detect-lab",
+};
 
 export type ThemeMode = "light" | "dark" | "system";
 

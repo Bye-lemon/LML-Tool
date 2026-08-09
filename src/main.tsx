@@ -29,7 +29,31 @@ const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
 const ImageGenPage = lazy(() => import("@/pages/ImageGenPage"));
+const LookScannedPage = lazy(() => import("@/pages/LookScannedPage"));
+const HsvThresholdPage = lazy(() => import("@/pages/HsvThresholdPage"));
+const AnalyticsLabPage = lazy(() => import("@/pages/AnalyticsLabPage"));
+const CvBenchPage = lazy(() => import("@/pages/CvBenchPage"));
+const ThresholdContourPage = lazy(() => import("@/pages/ThresholdContourPage"));
+const EdgeCannyPage = lazy(() => import("@/pages/EdgeCannyPage"));
+const PerspectiveWarpPage = lazy(() => import("@/pages/PerspectiveWarpPage"));
+const ColorLabPage = lazy(() => import("@/pages/ColorLabPage"));
+const TemplateMatchPage = lazy(() => import("@/pages/TemplateMatchPage"));
+const ImageDiffPage = lazy(() => import("@/pages/ImageDiffPage"));
+const MorphologyPage = lazy(() => import("@/pages/MorphologyPage"));
+const AffineWarpPage = lazy(() => import("@/pages/AffineWarpPage"));
+const FilterLabPage = lazy(() => import("@/pages/FilterLabPage"));
+const ImageResizePage = lazy(() => import("@/pages/ImageResizePage"));
+const ImageReshapePage = lazy(() => import("@/pages/ImageReshapePage"));
+const BlobLabPage = lazy(() => import("@/pages/BlobLabPage"));
+const MeasureAnnotatePage = lazy(() => import("@/pages/MeasureAnnotatePage"));
+const HoughDetectPage = lazy(() => import("@/pages/HoughDetectPage"));
+const WebcamCapturePage = lazy(() => import("@/pages/WebcamCapturePage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
+
+const GeomLabLayout = lazy(() => import("@/pages/visual/GeomLabLayout"));
+const ColorLabHubLayout = lazy(() => import("@/pages/visual/ColorLabHubLayout"));
+const SegmentLabLayout = lazy(() => import("@/pages/visual/SegmentLabLayout"));
+const DetectLabLayout = lazy(() => import("@/pages/visual/DetectLabLayout"));
 
 function HashDeepLinkBootstrap() {
   const navigate = useNavigate();
@@ -72,6 +96,53 @@ createRoot(document.querySelector("#app")!).render(
               <Route path="pdf-viewer" element={<PdfViewerPage />} errorElement={routeErrorElement()} />
               <Route path="file-base64" element={<FileBase64Page />} errorElement={routeErrorElement()} />
               <Route path="image-gen" element={<ImageGenPage />} errorElement={routeErrorElement()} />
+              <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
+
+              <Route path="color-lab" element={<ColorLabHubLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<Navigate to="hsv" replace />} />
+                <Route path="hsv" element={<HsvThresholdPage />} errorElement={routeErrorElement()} />
+                <Route path="adjust" element={<ColorLabPage />} errorElement={routeErrorElement()} />
+              </Route>
+              <Route path="analytics" element={<AnalyticsLabPage />} errorElement={routeErrorElement()} />
+              <Route path="segment" element={<SegmentLabLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<Navigate to="threshold" replace />} />
+                <Route path="threshold" element={<ThresholdContourPage />} errorElement={routeErrorElement()} />
+                <Route path="canny" element={<EdgeCannyPage />} errorElement={routeErrorElement()} />
+                <Route path="hough" element={<HoughDetectPage />} errorElement={routeErrorElement()} />
+              </Route>
+              <Route path="geom" element={<GeomLabLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<Navigate to="resize" replace />} />
+                <Route path="resize" element={<ImageResizePage />} errorElement={routeErrorElement()} />
+                <Route path="reshape" element={<ImageReshapePage />} errorElement={routeErrorElement()} />
+                <Route path="affine" element={<AffineWarpPage />} errorElement={routeErrorElement()} />
+                <Route path="perspective" element={<PerspectiveWarpPage />} errorElement={routeErrorElement()} />
+              </Route>
+              <Route path="detect" element={<DetectLabLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<Navigate to="blob" replace />} />
+                <Route path="blob" element={<BlobLabPage />} errorElement={routeErrorElement()} />
+                <Route path="measure" element={<MeasureAnnotatePage />} errorElement={routeErrorElement()} />
+              </Route>
+
+              <Route path="template-match" element={<TemplateMatchPage />} errorElement={routeErrorElement()} />
+              <Route path="image-diff" element={<ImageDiffPage />} errorElement={routeErrorElement()} />
+              <Route path="morphology" element={<MorphologyPage />} errorElement={routeErrorElement()} />
+              <Route path="filter-lab" element={<FilterLabPage />} errorElement={routeErrorElement()} />
+              <Route path="webcam-capture" element={<WebcamCapturePage />} errorElement={routeErrorElement()} />
+              <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
+
+              {/* Legacy flat paths → hub tabs */}
+              <Route path="hsv-threshold" element={<Navigate to="/color-lab/hsv" replace />} />
+              <Route path="image-hist" element={<Navigate to="/analytics" replace />} />
+              <Route path="threshold-contour" element={<Navigate to="/segment/threshold" replace />} />
+              <Route path="edge-canny" element={<Navigate to="/segment/canny" replace />} />
+              <Route path="hough-detect" element={<Navigate to="/segment/hough" replace />} />
+              <Route path="perspective-warp" element={<Navigate to="/geom/perspective" replace />} />
+              <Route path="affine-warp" element={<Navigate to="/geom/affine" replace />} />
+              <Route path="resize" element={<Navigate to="/geom/resize" replace />} />
+              <Route path="reshape" element={<Navigate to="/geom/reshape" replace />} />
+              <Route path="blob-lab" element={<Navigate to="/detect/blob" replace />} />
+              <Route path="measure-annotate" element={<Navigate to="/detect/measure" replace />} />
+
               <Route path="settings" errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="general" replace />} />
                 <Route path=":section" element={<SettingsPage />} errorElement={routeErrorElement()} />

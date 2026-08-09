@@ -1,9 +1,8 @@
-import { Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TitleBar } from "@/components/layout/TitleBar";
-import { CommandPalette } from "@/components/layout/CommandPalette";
 import { FetchProgressBar } from "@/components/layout/FetchProgressBar";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { QueryDevtools } from "@/components/QueryDevtools";
@@ -17,11 +16,20 @@ import { useAppShell } from "@/hooks/useAppShell";
 import { useStartupNavigation } from "@/hooks/useStartupNavigation";
 import { isTauriRuntime } from "@/lib/tools";
 
+const CommandPalette = lazy(() =>
+  import("@/components/layout/CommandPalette").then((m) => ({ default: m.CommandPalette })),
+);
+
 function AppLayoutInner() {
   useConfigChangeInvalidation();
   useStartupNavigation();
   const modals = useModals();
   const shell = useAppShell(modals);
+  const [commandPaletteMounted, setCommandPaletteMounted] = useState(false);
+
+  useEffect(() => {
+    if (shell.commandOpen) setCommandPaletteMounted(true);
+  }, [shell.commandOpen]);
 
   return (
     <div className="bg-background flex h-dvh flex-col overflow-hidden">
@@ -30,11 +38,15 @@ function AppLayoutInner() {
         <SkipLink />
         <FetchProgressBar />
         {shell.shortcutsHelp}
-        <CommandPalette
-          open={shell.commandOpen}
-          onOpenChange={shell.setCommandOpen}
-          enabledToolIds={shell.enabledToolIds}
-        />
+        {commandPaletteMounted ? (
+          <Suspense fallback={null}>
+            <CommandPalette
+              open={shell.commandOpen}
+              onOpenChange={shell.setCommandOpen}
+              enabledToolIds={shell.enabledToolIds}
+            />
+          </Suspense>
+        ) : null}
         <AppSidebar
           expanded={shell.sidebarExpanded}
           enabledToolIds={shell.enabledToolIds}

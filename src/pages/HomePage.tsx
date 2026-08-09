@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, useTransition } from "react";
 import { useOutletContext } from "react-router-dom";
 import { ArrowUpRight, Pin, PinOff, Search, X } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { CardsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -24,9 +25,19 @@ import {
   FlaskConical,
   GitBranch,
   Wifi,
+  Scan,
+  ChartColumn,
+  Images,
+  Shapes,
+  Palette,
+  BoxSelect,
+  Diff,
+  Aperture,
+  Move,
+  Blend,
+  ChartScatter,
+  Camera,
 } from "lucide-react";
-import { ToolCarousel } from "@/components/home/ToolCarousel";
-import { StaggerList, FadeIn } from "@/components/layout/motion";
 import type { AppOutletContext } from "@/AppLayout";
 import {
   formatRelativeTime,
@@ -36,6 +47,8 @@ import {
   isToolPinned,
   togglePinnedTool,
 } from "@/lib/toolbox-storage";
+
+const ToolCarousel = lazy(() => import("@/components/home/ToolCarousel").then((m) => ({ default: m.ToolCarousel })));
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   ec2: Server,
@@ -50,13 +63,49 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   nav: Link2,
   "pdf-viewer": FileText,
   "file-base64": FileCode2,
+  "look-scanned": Scan,
+  "color-lab": Palette,
+  "analytics-lab": ChartColumn,
+  "segment-lab": Shapes,
+  "geom-lab": Move,
+  morphology: Aperture,
+  "filter-lab": Blend,
+  "detect-lab": ChartScatter,
+  "template-match": BoxSelect,
+  "image-diff": Diff,
+  "webcam-capture": Camera,
+  "cv-bench": Images,
 };
+
+function useDeferredReady(timeoutMs = 120): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const arm = () => {
+      if (!cancelled) setReady(true);
+    };
+    // First paint shell, then fill heavy home sections.
+    const ric =
+      typeof window !== "undefined" && "requestIdleCallback" in window
+        ? window.requestIdleCallback(arm, { timeout: timeoutMs })
+        : null;
+    const fallback = window.setTimeout(arm, timeoutMs);
+    return () => {
+      cancelled = true;
+      if (ric != null && "cancelIdleCallback" in window) window.cancelIdleCallback(ric);
+      window.clearTimeout(fallback);
+    };
+  }, [timeoutMs]);
+  return ready;
+}
 
 export default function HomePage() {
   const { enabledToolIds, onOpenTool } = useOutletContext<AppOutletContext>();
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState("");
   const [pinVersion, setPinVersion] = useState(0);
+  const [isPending, startTransition] = useTransition();
+  const sectionsReady = useDeferredReady(100);
 
   const pinnedIds = useMemo(() => {
     void pinVersion;
@@ -108,7 +157,7 @@ export default function HomePage() {
       <ToolPageHead kicker="Home" title="工具" lead="搜索或按标签筛选，快速打开各功能模块。" />
 
       {(pinnedTools.length > 0 || recentTools.length > 0 || recentActions.length > 0) && (
-        <FadeIn className="mb-6 grid gap-4 lg:grid-cols-2">
+        <div className="mb-6 grid gap-4 lg:grid-cols-2">
           {pinnedTools.length > 0 && (
             <div className="rounded-md border p-4">
               <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wide uppercase">固定工具</p>
@@ -146,12 +195,10 @@ export default function HomePage() {
               </ul>
             </div>
           )}
-        </FadeIn>
+        </div>
       )}
 
-      <ToolCarousel tools={toolList} icons={ICONS} fallbackIcon={Home} onOpen={onOpenTool} />
-
-      <FadeIn className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative max-w-md flex-1">
           <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
@@ -159,7 +206,10 @@ export default function HomePage() {
             className="h-10 pr-9 pl-9"
             placeholder="搜索工具名称、描述或标签…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              startTransition(() => setSearch(v));
+            }}
             aria-label="搜索工具"
           />
           {search && (
@@ -168,7 +218,7 @@ export default function HomePage() {
               variant="ghost"
               size="icon"
               className="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2"
-              onClick={() => setSearch("")}
+              onClick={() => startTransition(() => setSearch(""))}
               aria-label="清除搜索"
             >
               <X className="h-4 w-4" />
@@ -177,8 +227,9 @@ export default function HomePage() {
         </div>
         <p className="text-muted-foreground text-sm">
           共 <span className="text-foreground font-medium">{filtered.length}</span> 个工具
+          {isPending ? <span className="ml-2 text-xs">筛选中…</span> : null}
         </p>
-      </FadeIn>
+      </div>
 
       {allTags.length > 0 && (
         <ToggleGroup
@@ -186,8 +237,8 @@ export default function HomePage() {
           variant="outline"
           size="sm"
           value={tag || "all"}
-          onValueChange={(v) => setTag(v === "all" ? "" : v)}
-          className="mb-6 flex flex-wrap justify-start gap-2"
+          onValueChange={(v) => startTransition(() => setTag(v === "all" ? "" : (v ?? "")))}
+          className="mb-6 flex max-h-28 flex-wrap justify-start gap-2 overflow-y-auto"
           aria-label="按标签筛选"
         >
           <ToggleGroupItem value="all" aria-label="全部标签">
@@ -201,85 +252,97 @@ export default function HomePage() {
         </ToggleGroup>
       )}
 
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={Search}
-          title="未找到匹配的工具"
-          description={search || tag ? "试试调整搜索词或清除标签筛选。" : "请在设置中启用至少一个工具。"}
-          action={
-            (search || tag) && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearch("");
-                  setTag("");
-                }}
-              >
-                清除筛选
-              </Button>
-            )
-          }
-        />
+      {!sectionsReady ? (
+        <CardsPageSkeleton count={6} />
       ) : (
-        <StaggerList className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" staggerMs={30}>
-          {filtered.map((t) => {
-            const Icon = ICONS[t.id] ?? Home;
-            return (
-              <Button
-                key={t.id}
-                type="button"
-                variant="ghost"
-                className="group h-auto w-full justify-start p-0 text-left font-normal hover:bg-transparent"
-                onClick={() => onOpenTool(t.id)}
-              >
-                <Card className="interactive-card w-full">
-                  <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
-                    <div className="bg-muted text-foreground group-hover:bg-accent rounded-md p-2.5 transition-[background-color,transform] duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <CardTitle className="text-base">{t.label}</CardTitle>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 opacity-0 group-hover:opacity-100"
-                            aria-label={isToolPinned(t.toolId) ? "取消固定" : "固定到首页"}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              togglePinnedTool(t.toolId);
-                              setPinVersion((v) => v + 1);
-                            }}
-                          >
-                            {isToolPinned(t.toolId) ? (
-                              <PinOff className="h-3.5 w-3.5" />
-                            ) : (
-                              <Pin className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
-                          <ArrowUpRight className="text-muted-foreground h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100" />
+        <>
+          <Suspense fallback={null}>
+            <ToolCarousel tools={toolList} icons={ICONS} fallbackIcon={Home} onOpen={onOpenTool} />
+          </Suspense>
+
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={Search}
+              title="未找到匹配的工具"
+              description={search || tag ? "试试调整搜索词或清除标签筛选。" : "请在设置中启用至少一个工具。"}
+              action={
+                (search || tag) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      startTransition(() => {
+                        setSearch("");
+                        setTag("");
+                      });
+                    }}
+                  >
+                    清除筛选
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((t) => {
+                const Icon = ICONS[t.id] ?? Home;
+                return (
+                  <Button
+                    key={t.id}
+                    type="button"
+                    variant="ghost"
+                    className="group h-auto w-full justify-start p-0 text-left font-normal hover:bg-transparent"
+                    onClick={() => onOpenTool(t.id)}
+                  >
+                    <Card className="interactive-card w-full">
+                      <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
+                        <div className="bg-muted text-foreground group-hover:bg-accent rounded-md p-2.5 transition-[background-color,transform] duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
+                          <Icon className="h-5 w-5" />
                         </div>
-                      </div>
-                      {t.desc && <CardDescription className="mt-1.5 line-clamp-2">{t.desc}</CardDescription>}
-                    </div>
-                  </CardHeader>
-                  {(t.tags?.length ?? 0) > 0 && (
-                    <CardContent className="flex flex-wrap gap-1.5 pt-0">
-                      {t.tags!.map((tg) => (
-                        <Badge key={tg} variant="secondary" className="text-xs font-normal">
-                          {tg}
-                        </Badge>
-                      ))}
-                    </CardContent>
-                  )}
-                </Card>
-              </Button>
-            );
-          })}
-        </StaggerList>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <CardTitle className="text-base">{t.label}</CardTitle>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 opacity-0 group-hover:opacity-100"
+                                aria-label={isToolPinned(t.toolId) ? "取消固定" : "固定到首页"}
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  togglePinnedTool(t.toolId);
+                                  setPinVersion((v) => v + 1);
+                                }}
+                              >
+                                {isToolPinned(t.toolId) ? (
+                                  <PinOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Pin className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                              <ArrowUpRight className="text-muted-foreground h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100" />
+                            </div>
+                          </div>
+                          {t.desc && <CardDescription className="mt-1.5 line-clamp-2">{t.desc}</CardDescription>}
+                        </div>
+                      </CardHeader>
+                      {(t.tags?.length ?? 0) > 0 && (
+                        <CardContent className="flex flex-wrap gap-1.5 pt-0">
+                          {t.tags!.map((tg) => (
+                            <Badge key={tg} variant="secondary" className="text-xs font-normal">
+                              {tg}
+                            </Badge>
+                          ))}
+                        </CardContent>
+                      )}
+                    </Card>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </PageShell>
   );

@@ -21,6 +21,51 @@ export const ROUTES = {
   pdfViewer: "/pdf-viewer",
   fileBase64: "/file-base64",
   imageGen: "/image-gen",
+  lookScanned: "/look-scanned",
+  /** @deprecated use colorHsv */
+  hsvThreshold: "/color-lab/hsv",
+  /** @deprecated use analytics */
+  imageHist: "/analytics",
+  analytics: "/analytics",
+  cvBench: "/cv-bench",
+  /** @deprecated use segmentThreshold */
+  thresholdContour: "/segment/threshold",
+  /** @deprecated use segmentCanny */
+  edgeCanny: "/segment/canny",
+  /** @deprecated use geomPerspective */
+  perspectiveWarp: "/geom/perspective",
+  colorLab: "/color-lab",
+  colorHsv: "/color-lab/hsv",
+  colorAdjust: "/color-lab/adjust",
+  templateMatch: "/template-match",
+  imageDiff: "/image-diff",
+  morphology: "/morphology",
+  /** @deprecated use geomAffine */
+  affineWarp: "/geom/affine",
+  filterLab: "/filter-lab",
+  geom: "/geom",
+  geomResize: "/geom/resize",
+  geomReshape: "/geom/reshape",
+  geomAffine: "/geom/affine",
+  geomPerspective: "/geom/perspective",
+  /** @deprecated use geomResize */
+  resize: "/geom/resize",
+  /** @deprecated use geomReshape */
+  reshape: "/geom/reshape",
+  segment: "/segment",
+  segmentThreshold: "/segment/threshold",
+  segmentCanny: "/segment/canny",
+  segmentHough: "/segment/hough",
+  detect: "/detect",
+  detectBlob: "/detect/blob",
+  detectMeasure: "/detect/measure",
+  /** @deprecated use detectBlob */
+  blobLab: "/detect/blob",
+  /** @deprecated use detectMeasure */
+  measureAnnotate: "/detect/measure",
+  /** @deprecated use segmentHough */
+  houghDetect: "/segment/hough",
+  webcamCapture: "/webcam-capture",
   settings: "/settings",
   settingsSection: (section: string) => `/settings/${section}`,
 } as const;
@@ -37,6 +82,30 @@ export const TOOL_ROUTE: Record<string, string> = {
   "pdf-viewer": ROUTES.pdfViewer,
   "file-base64": ROUTES.fileBase64,
   "image-gen": ROUTES.imageGen,
+  "look-scanned": ROUTES.lookScanned,
+  "color-lab": ROUTES.colorLab,
+  "analytics-lab": ROUTES.analytics,
+  "cv-bench": ROUTES.cvBench,
+  "geom-lab": ROUTES.geom,
+  "segment-lab": ROUTES.segment,
+  "detect-lab": ROUTES.detect,
+  "template-match": ROUTES.templateMatch,
+  "image-diff": ROUTES.imageDiff,
+  morphology: ROUTES.morphology,
+  "filter-lab": ROUTES.filterLab,
+  "webcam-capture": ROUTES.webcamCapture,
+  // legacy tool ids → hub paths
+  "hsv-threshold": ROUTES.colorHsv,
+  "image-hist": ROUTES.analytics,
+  "threshold-contour": ROUTES.segmentThreshold,
+  "edge-canny": ROUTES.segmentCanny,
+  "perspective-warp": ROUTES.geomPerspective,
+  "affine-warp": ROUTES.geomAffine,
+  resize: ROUTES.geomResize,
+  reshape: ROUTES.geomReshape,
+  "blob-lab": ROUTES.detectBlob,
+  "measure-annotate": ROUTES.detectMeasure,
+  "hough-detect": ROUTES.segmentHough,
   settings: ROUTES.settings,
 };
 
@@ -60,6 +129,29 @@ const ROUTE_TITLES: Record<string, string> = {
   "pdf-viewer": "PDF 注释查看器",
   "file-base64": "Base64 编解码",
   "image-gen": "GPT-Image 生图",
+  "look-scanned": "扫描件效果",
+  "color-lab": "色彩实验室",
+  "color-lab/hsv": "色彩实验室 · HSV",
+  "color-lab/adjust": "色彩实验室 · 色彩与光照",
+  analytics: "分析学实验室",
+  "cv-bench": "图像调试台",
+  geom: "几何变换",
+  "geom/resize": "几何变换 · Resize",
+  "geom/reshape": "几何变换 · Reshape",
+  "geom/affine": "几何变换 · 仿射",
+  "geom/perspective": "几何变换 · 透视",
+  segment: "分割与边缘",
+  "segment/threshold": "分割与边缘 · 阈值轮廓",
+  "segment/canny": "分割与边缘 · Canny",
+  "segment/hough": "分割与边缘 · Hough",
+  detect: "检测测量",
+  "detect/blob": "检测测量 · Blob",
+  "detect/measure": "检测测量 · 测量",
+  "template-match": "模板匹配",
+  "image-diff": "图像差分",
+  morphology: "形态学实验室",
+  "filter-lab": "滤波实验室",
+  "webcam-capture": "摄像头实况",
   settings: "设置",
   "settings/general": "设置 · 通用",
   "settings/mcp": "设置 · MCP",
@@ -96,6 +188,30 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
     "pdf-viewer": "pdf-viewer",
     "file-base64": "file-base64",
     "image-gen": "image-gen",
+    "look-scanned": "look-scanned",
+    "color-lab": "color-lab",
+    analytics: "analytics-lab",
+    "cv-bench": "cv-bench",
+    geom: "geom-lab",
+    segment: "segment-lab",
+    detect: "detect-lab",
+    "template-match": "template-match",
+    "image-diff": "image-diff",
+    morphology: "morphology",
+    "filter-lab": "filter-lab",
+    "webcam-capture": "webcam-capture",
+    // legacy flat paths (before redirect)
+    "hsv-threshold": "color-lab",
+    "image-hist": "analytics-lab",
+    "threshold-contour": "segment-lab",
+    "edge-canny": "segment-lab",
+    "perspective-warp": "geom-lab",
+    "affine-warp": "geom-lab",
+    resize: "geom-lab",
+    reshape: "geom-lab",
+    "blob-lab": "detect-lab",
+    "measure-annotate": "detect-lab",
+    "hough-detect": "segment-lab",
   };
   return map[segment] ?? "home";
 }
@@ -115,6 +231,10 @@ export function getRouteTitle(pathname: string): string {
   }
   if (parts[0] === "net" && parts[1]) {
     return ROUTE_TITLES[`net/${parts[1]}`] ?? ROUTE_TITLES.net;
+  }
+  if (parts.length >= 2) {
+    const nested = `${parts[0]}/${parts[1]}`;
+    if (ROUTE_TITLES[nested]) return ROUTE_TITLES[nested];
   }
   return ROUTE_TITLES[parts[0]] ?? parts[0];
 }

@@ -52,6 +52,24 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
       { id: "image-gen", toolId: "image-gen", label: "GPT-Image 生图", path: "/image-gen" },
     ],
   },
+  {
+    key: "visual",
+    title: "视觉工具箱",
+    items: [
+      { id: "look-scanned", toolId: "look-scanned", label: "扫描件效果", path: "/look-scanned" },
+      { id: "color-lab", toolId: "color-lab", label: "色彩实验室", path: "/color-lab" },
+      { id: "analytics-lab", toolId: "analytics-lab", label: "分析学实验室", path: "/analytics" },
+      { id: "segment-lab", toolId: "segment-lab", label: "分割与边缘", path: "/segment" },
+      { id: "geom-lab", toolId: "geom-lab", label: "几何变换", path: "/geom" },
+      { id: "morphology", toolId: "morphology", label: "形态学实验室", path: "/morphology" },
+      { id: "filter-lab", toolId: "filter-lab", label: "滤波实验室", path: "/filter-lab" },
+      { id: "detect-lab", toolId: "detect-lab", label: "检测测量", path: "/detect" },
+      { id: "template-match", toolId: "template-match", label: "模板匹配", path: "/template-match" },
+      { id: "image-diff", toolId: "image-diff", label: "图像差分", path: "/image-diff" },
+      { id: "webcam-capture", toolId: "webcam-capture", label: "摄像头实况", path: "/webcam-capture" },
+      { id: "cv-bench", toolId: "cv-bench", label: "图像调试台", path: "/cv-bench" },
+    ],
+  },
 ];
 
 /** Nav item id → route path (includes toolchains sub-routes). */

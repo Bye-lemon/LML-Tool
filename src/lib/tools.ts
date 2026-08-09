@@ -1,10 +1,17 @@
-import { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY, SIDEBAR_GROUPS_KEY, TOOLS } from "./tools-constants";
+import {
+  ENABLED_TOOLS_KEY,
+  LEGACY_TOOL_ID_TO_HUB,
+  SIDEBAR_EXPANDED_KEY,
+  SIDEBAR_GROUPS_KEY,
+  TOOLS,
+} from "./tools-constants";
 
 export {
   ENABLED_TOOLS_KEY,
   SIDEBAR_EXPANDED_KEY,
   SIDEBAR_GROUPS_KEY,
   CONFIG_FEATURE_TO_TOOL_IDS,
+  LEGACY_TOOL_ID_TO_HUB,
   THEME_KEY,
 } from "./tools-constants";
 
@@ -40,9 +47,21 @@ export function loadEnabledTools(): Set<string> | null {
 
     const validIds = new Set(TOOLS.filter((t) => t.id !== "home").map((t) => t.id));
 
-    const loaded = new Set(parsed.filter((id): id is string => typeof id === "string" && validIds.has(id)));
-
+    const loaded = new Set<string>();
     let migrated = false;
+    for (const id of parsed) {
+      if (typeof id !== "string") continue;
+      if (validIds.has(id)) {
+        loaded.add(id);
+        continue;
+      }
+      const hub = LEGACY_TOOL_ID_TO_HUB[id];
+      if (hub && validIds.has(hub)) {
+        loaded.add(hub);
+        migrated = true;
+      }
+    }
+
     for (const id of DEFAULT_ON_UPGRADE_TOOL_IDS) {
       if (validIds.has(id) && !loaded.has(id)) {
         loaded.add(id);
