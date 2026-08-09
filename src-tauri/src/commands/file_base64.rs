@@ -112,6 +112,43 @@ fn decode_base64_bytes(payload: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp"];
+
+fn is_image_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .map(|ext| {
+            IMAGE_EXTENSIONS
+                .iter()
+                .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        })
+        .unwrap_or(false)
+}
+
+fn file_is_allowed(requested_canon: &Path, allow: &FilePickAllowlist) -> Result<bool, String> {
+    {
+        let allowed = allow
+            .canonical_path
+            .lock()
+            .map_err(|_| "内部锁错误".to_string())?;
+        if allowed.as_ref().is_some_and(|p| p.as_path() == requested_canon) {
+            return Ok(true);
+        }
+    }
+    {
+        let allowed_dir = allow
+            .canonical_dir
+            .lock()
+            .map_err(|_| "内部锁错误".to_string())?;
+        if let Some(dir) = allowed_dir.as_ref() {
+            if requested_canon.parent() == Some(dir.as_path()) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 fn read_allowed_file(path: &str, allow: &FilePickAllowlist) -> Result<PathBuf, String> {
     let requested = PathBuf::from(path.trim());
     let requested_canon = requested
@@ -120,15 +157,8 @@ fn read_allowed_file(path: &str, allow: &FilePickAllowlist) -> Result<PathBuf, S
     if !requested_canon.is_file() {
         return Err("路径不是文件".to_string());
     }
-    let allowed = allow
-        .canonical_path
-        .lock()
-        .map_err(|_| "内部锁错误".to_string())?;
-    let expect = allowed
-        .as_ref()
-        .ok_or_else(|| "请先在应用内选择文件后再读取".to_string())?;
-    if *expect != requested_canon {
-        return Err("只能读取最近一次通过本应用选中的文件".to_string());
+    if !file_is_allowed(&requested_canon, allow)? {
+        return Err("只能读取最近一次通过本应用选中的文件或目录内的图片".to_string());
     }
     let len = std::fs::metadata(&requested_canon)
         .map_err(|e| e.to_string())?
@@ -214,6 +244,74 @@ pub fn sync_file_read_allowlist(
         .map_err(|_| "内部锁错误".to_string())?;
     *g = Some(c);
     Ok(())
+}
+
+#[tauri::command]
+pub fn sync_dir_read_allowlist(
+    path: String,
+    allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<(), String> {
+    let requested = PathBuf::from(path.trim());
+    let c = requested
+        .canonicalize()
+        .map_err(|_| "路径无效或不可访问".to_string())?;
+    if !c.is_dir() {
+        return Err("路径不是目录".to_string());
+    }
+    let mut g = allow
+        .canonical_dir
+        .lock()
+        .map_err(|_| "内部锁错误".to_string())?;
+    *g = Some(c);
+    Ok(())
+}
+
+/// 列出白名单目录下的图片文件（仅直接子文件，不递归）。
+#[tauri::command]
+pub fn list_image_files_in_dir(
+    path: String,
+    allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<Vec<String>, String> {
+    let requested = PathBuf::from(path.trim());
+    let requested_canon = requested
+        .canonicalize()
+        .map_err(|_| "路径无效或不可访问".to_string())?;
+    if !requested_canon.is_dir() {
+        return Err("路径不是目录".to_string());
+    }
+    {
+        let allowed = allow
+            .canonical_dir
+            .lock()
+            .map_err(|_| "内部锁错误".to_string())?;
+        let expect = allowed
+            .as_ref()
+            .ok_or_else(|| "请先在应用内选择文件夹后再读取".to_string())?;
+        if *expect != requested_canon {
+            return Err("只能列出最近一次通过本应用选中的文件夹".to_string());
+        }
+    }
+
+    let mut images: Vec<PathBuf> = Vec::new();
+    for entry in std::fs::read_dir(&requested_canon).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let file_path = entry.path();
+        if !file_path.is_file() {
+            continue;
+        }
+        if is_image_extension(&file_path) {
+            images.push(file_path);
+        }
+    }
+    images.sort_by(|a, b| {
+        a.file_name()
+            .unwrap_or_default()
+            .cmp(b.file_name().unwrap_or_default())
+    });
+    Ok(images
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[tauri::command]
@@ -375,6 +473,16 @@ mod tests {
         (allow, dir)
     }
 
+    fn temp_pick_allowlist() -> (FilePickAllowlist, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("lml-tool-pick-{}", uuid_simple()));
+        fs::create_dir_all(&dir).unwrap();
+        let allow = FilePickAllowlist {
+            canonical_path: Arc::new(Mutex::new(None)),
+            canonical_dir: Arc::new(Mutex::new(None)),
+        };
+        (allow, dir)
+    }
+
     fn uuid_simple() -> u64 {
         use std::time::{SystemTime, UNIX_EPOCH};
         SystemTime::now()
@@ -410,6 +518,70 @@ mod tests {
         register_save_path(allowed.to_str().unwrap(), &allow).unwrap();
         let err = write_allowed_path(other.to_str().unwrap(), &allow).unwrap_err();
         assert!(err.contains("只能写入"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn is_image_extension_matches_visual_formats() {
+        assert!(is_image_extension(Path::new("a.PNG")));
+        assert!(is_image_extension(Path::new("b.jpeg")));
+        assert!(is_image_extension(Path::new("c.webp")));
+        assert!(is_image_extension(Path::new("d.bmp")));
+        assert!(!is_image_extension(Path::new("e.gif")));
+        assert!(!is_image_extension(Path::new("f.txt")));
+    }
+
+    #[test]
+    fn dir_allowlist_lists_only_direct_image_children() {
+        let (allow, dir) = temp_pick_allowlist();
+        fs::write(dir.join("a.png"), b"png").unwrap();
+        fs::write(dir.join("b.JPG"), b"jpg").unwrap();
+        fs::write(dir.join("skip.txt"), b"txt").unwrap();
+        let nested = dir.join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("deep.png"), b"png").unwrap();
+
+        {
+            let mut g = allow.canonical_dir.lock().unwrap();
+            *g = Some(dir.canonicalize().unwrap());
+        }
+
+        let listed = {
+            let requested = dir.to_string_lossy().into_owned();
+            let requested_canon = PathBuf::from(&requested).canonicalize().unwrap();
+            assert!(requested_canon.is_dir());
+            let allowed = allow.canonical_dir.lock().unwrap();
+            assert_eq!(allowed.as_ref(), Some(&requested_canon));
+            drop(allowed);
+
+            let mut images: Vec<PathBuf> = Vec::new();
+            for entry in fs::read_dir(&requested_canon).unwrap() {
+                let entry = entry.unwrap();
+                let file_path = entry.path();
+                if file_path.is_file() && is_image_extension(&file_path) {
+                    images.push(file_path);
+                }
+            }
+            images.sort_by(|a, b| {
+                a.file_name()
+                    .unwrap_or_default()
+                    .cmp(b.file_name().unwrap_or_default())
+            });
+            images
+        };
+
+        assert_eq!(listed.len(), 2);
+        let names: Vec<_> = listed
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["a.png".to_string(), "b.JPG".to_string()]);
+
+        let png = listed[0].canonicalize().unwrap();
+        assert!(file_is_allowed(&png, &allow).unwrap());
+        let nested_png = nested.join("deep.png").canonicalize().unwrap();
+        assert!(!file_is_allowed(&nested_png, &allow).unwrap());
+
         let _ = fs::remove_dir_all(dir);
     }
 }

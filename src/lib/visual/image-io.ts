@@ -2,6 +2,9 @@
 
 export const VISUAL_IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "bmp"] as const;
 
+/** Soft cap when loading a folder or multi-select batch into memory. */
+export const MAX_VISUAL_BATCH_IMAGES = 200;
+
 export function basenameFromPath(path: string): string {
   const parts = path.replace(/\\/g, "/").split("/");
   return parts[parts.length - 1] || "file";
@@ -9,6 +12,13 @@ export function basenameFromPath(path: string): string {
 
 export function classifyImageName(name: string): boolean {
   return /\.(png|jpe?g|webp|bmp)$/i.test(name);
+}
+
+/** Keep image names only, sorted for stable carousel order. */
+export function filterAndSortImageNames(names: ReadonlyArray<string>): string[] {
+  return names
+    .filter((name) => classifyImageName(name))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
 }
 
 export function cloneImageData(src: ImageData): ImageData {

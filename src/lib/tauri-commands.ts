@@ -366,6 +366,14 @@ export async function syncFileReadAllowlist(path: string): Promise<void> {
   return invoke("sync_file_read_allowlist", { path });
 }
 
+export async function syncDirReadAllowlist(path: string): Promise<void> {
+  return invoke("sync_dir_read_allowlist", { path });
+}
+
+export async function listImageFilesInDir(path: string): Promise<string[]> {
+  return invoke<string[]>("list_image_files_in_dir", { path });
+}
+
 export async function syncFileSaveAllowlist(path: string): Promise<void> {
   return invoke("sync_file_save_allowlist", { path });
 }

@@ -22,10 +22,14 @@ pub struct PdfPickAllowlist {
     pub canonical_path: Arc<Mutex<Option<PathBuf>>>,
 }
 
-/// 允许「文件转 Base64」工具读取的规范路径
+/// 允许「文件转 Base64」/视觉工具读取的规范路径
+///
+/// - `canonical_path`：最近一次选中的单个文件
+/// - `canonical_dir`：最近一次选中的目录（可读其直接子文件中的图片）
 #[derive(Clone, Default)]
 pub struct FilePickAllowlist {
     pub canonical_path: Arc<Mutex<Option<PathBuf>>>,
+    pub canonical_dir: Arc<Mutex<Option<PathBuf>>>,
 }
 
 /// 允许 Base64 解码/文本保存写入的规范路径（来自 save dialog）

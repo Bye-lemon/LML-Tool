@@ -37,7 +37,9 @@ import {
   classifyImageName,
   decodeImageBytes,
   downloadBytes,
+  filterAndSortImageNames,
   imageDataToPngBytes,
+  MAX_VISUAL_BATCH_IMAGES,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
@@ -50,6 +52,17 @@ interface LoadedImage {
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
   return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
+}
+
+/** Read files under an already allowlisted directory (no per-file sync). */
+async function readDirChildBytes(path: string): Promise<Uint8Array> {
+  return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
+}
+
+function takeBatchCap<T>(items: T[], label: string): T[] {
+  if (items.length <= MAX_VISUAL_BATCH_IMAGES) return items;
+  notifyOperationSuccess("已截取", `${label}共 ${items.length} 张，仅加载前 ${MAX_VISUAL_BATCH_IMAGES} 张`);
+  return items.slice(0, MAX_VISUAL_BATCH_IMAGES);
 }
 
 function createOp(type: CvOpType): CvOp {
@@ -846,8 +859,25 @@ export default function CvBenchPage() {
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
+      const imageFiles = files.filter((f) => classifyImageName(f.name));
+      const capped = takeBatchCap(imageFiles, "所选");
       const items = await Promise.all(
-        files.map(async (f) => ({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name })),
+        capped.map(async (f) => ({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name })),
+      );
+      await appendImages(items);
+    },
+    [appendImages],
+  );
+
+  const loadFolderFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      const names = filterAndSortImageNames(files.map((f) => f.name));
+      const byName = new Map(files.map((f) => [f.name, f]));
+      const ordered = names.map((n) => byName.get(n)!).filter(Boolean);
+      const capped = takeBatchCap(ordered, "文件夹内");
+      const items = await Promise.all(
+        capped.map(async (f) => ({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name })),
       );
       await appendImages(items);
     },
@@ -862,13 +892,44 @@ export default function CvBenchPage() {
         filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
       });
       if (!picked) return;
-      const paths = (Array.isArray(picked) ? picked : [picked]).map((p) => resolvePath(p)).filter(Boolean);
-      const items = await Promise.all(
-        paths.map(async (path) => ({ bytes: await readPathBytes(path), name: basenameFromPath(path) })),
+      const paths = takeBatchCap(
+        (Array.isArray(picked) ? picked : [picked]).map((p) => resolvePath(p)).filter(Boolean),
+        "所选",
       );
+      // Sequential reads: file allowlist is a single slot.
+      const items: Array<{ bytes: Uint8Array; name: string }> = [];
+      for (const path of paths) {
+        items.push({ bytes: await readPathBytes(path), name: basenameFromPath(path) });
+      }
       await appendImages(items);
     } catch (e) {
       notifyOperationError("打开失败", e);
+    }
+  }, [appendImages]);
+
+  const pickNativeFolder = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const picked = await openDialog({ directory: true, multiple: false });
+      if (!picked) return;
+      const dir = resolvePath(picked);
+      if (!dir) return;
+      await api.syncDirReadAllowlist(dir);
+      const listed = await api.listImageFilesInDir(dir);
+      const paths = takeBatchCap(listed, "文件夹内");
+      if (paths.length === 0) {
+        notifyOperationError("无有效图片", "文件夹内没有 png / jpg / webp / bmp");
+        return;
+      }
+      const items = await Promise.all(
+        paths.map(async (path) => ({
+          bytes: await readDirChildBytes(path),
+          name: basenameFromPath(path),
+        })),
+      );
+      await appendImages(items);
+    } catch (e) {
+      notifyOperationError("打开文件夹失败", e);
     }
   }, [appendImages]);
 
@@ -991,7 +1052,7 @@ export default function CvBenchPage() {
       <ToolPageHead
         kicker="Visual"
         title="图像调试台"
-        lead="多图浏览与白名单算子管线；用 JSON 保存管线，替代原 .ocs 脚本。"
+        lead="多图浏览与白名单算子管线；支持多选图片或选择文件夹批量载入，用 JSON 保存管线。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -1052,12 +1113,15 @@ export default function CvBenchPage() {
                 hasImage={images.length > 0}
                 label={current ? `${index + 1}/${images.length} · ${current.label}` : null}
                 multiple
-                hint="可多选；支持 png / jpg / webp / bmp"
+                allowFolder
+                hint="可多选图片，或选择文件夹加载其中图片；支持 png / jpg / webp / bmp（不递归子目录）"
                 disabled={busy}
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative()}
+                onNativeFolderPick={() => void pickNativeFolder()}
                 onDragState={setDropActive}
                 onFiles={(f) => void loadFiles(f)}
+                onFolderFiles={(f) => void loadFolderFiles(f)}
               />
               {images.length > 1 ? (
                 <div className="flex items-center justify-between gap-2">

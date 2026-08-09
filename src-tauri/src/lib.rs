@@ -101,6 +101,8 @@ pub fn run() {
             commands::sync_pdf_read_allowlist,
             commands::pick_pdf_file,
             commands::sync_file_read_allowlist,
+            commands::sync_dir_read_allowlist,
+            commands::list_image_files_in_dir,
             commands::sync_file_save_allowlist,
             commands::encode_file_as_base64,
             commands::read_file_as_text,
