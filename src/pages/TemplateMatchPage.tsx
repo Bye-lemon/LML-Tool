@@ -252,10 +252,7 @@ export default function TemplateMatchPage() {
               variant="outline"
               size="sm"
               onClick={() =>
-                void exportOpenCvScript(
-                  "template-match-opencv.py",
-                  buildTemplateMatchOpenCvScript(method, multiscale),
-                )
+                void exportOpenCvScript("template-match-opencv.py", buildTemplateMatchOpenCvScript(method, multiscale))
               }
             >
               <FileCode className="mr-1.5 h-3.5 w-3.5" />

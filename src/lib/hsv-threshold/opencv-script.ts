@@ -2,9 +2,7 @@ import { buildOpenCvScriptHeader, pyLiteral } from "@/lib/visual/opencv-script";
 import type { HsvRange } from "./hsv";
 
 export function buildHsvThresholdOpenCvScript(range: HsvRange): string {
-  const header = buildOpenCvScriptHeader("HSV 阈值调试 (inRange)", [
-    "OpenCV H range is 0–180 for HSV.",
-  ]);
+  const header = buildOpenCvScriptHeader("HSV 阈值调试 (inRange)", ["OpenCV H range is 0–180 for HSV."]);
   const lower = [range.hmin, range.smin, range.vmin];
   const upper = [range.hmax, range.smax, range.vmax];
   return `${header}def main() -> None:

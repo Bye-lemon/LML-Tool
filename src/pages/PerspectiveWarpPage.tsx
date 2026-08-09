@@ -414,10 +414,7 @@ export default function PerspectiveWarpPage() {
           size="sm"
           disabled={points.length !== 4}
           onClick={() =>
-            void exportOpenCvScript(
-              "perspective-warp-opencv.py",
-              buildPerspectiveWarpOpenCvScript(points, outW, outH),
-            )
+            void exportOpenCvScript("perspective-warp-opencv.py", buildPerspectiveWarpOpenCvScript(points, outW, outH))
           }
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
