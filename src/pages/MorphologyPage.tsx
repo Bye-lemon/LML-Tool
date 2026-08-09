@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
+  buildMorphologyOpenCvScript,
   coerceOddKernelSize,
   defaultMorphologyParams,
   MORPH_OPS,
@@ -27,6 +29,7 @@ import {
 } from "@/lib/morphology";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -39,39 +42,6 @@ import {
 } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
 import { base64ToUint8Array } from "@/lib/base64";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -263,6 +233,15 @@ export default function MorphologyPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("morphology-opencv.py", buildMorphologyOpenCvScript(params))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
             <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
@@ -318,24 +297,27 @@ export default function MorphologyPage() {
             </label>
 
             <div className="flex flex-col gap-2">
-              <RangeRow
+              <VisualParamRow
                 label="核大小"
+                hint="形态学结构元素尺寸。调大→腐蚀/膨胀影响范围更大；调小→更保留细节。"
                 value={params.kernelSize}
                 min={L.kernelSize.min}
                 max={L.kernelSize.max}
                 step={2}
                 onChange={(kernelSize) => patch({ kernelSize: coerceOddKernelSize(kernelSize) })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="迭代"
+                hint="重复执行次数。调大→形态学效果更强；调小→变化更轻。"
                 value={params.iterations}
                 min={L.iterations.min}
                 max={L.iterations.max}
                 onChange={(iterations) => patch({ iterations })}
               />
               {params.binary ? (
-                <RangeRow
+                <VisualParamRow
                   label="阈值"
+                  hint="二值化输入阈值。调大→更亮才进入前景；调小→前景范围更大。"
                   value={params.binaryThreshold}
                   min={L.binaryThreshold.min}
                   max={L.binaryThreshold.max}

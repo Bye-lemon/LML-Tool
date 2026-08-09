@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Crosshair, RotateCcw } from "lucide-react";
+import { Crosshair, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import {
@@ -42,6 +42,7 @@ import {
 } from "@/lib/image-analytics";
 import { parseImageExif, resolveImageSize, type ImageExifMeta } from "@/lib/image-exif";
 import {
+  buildImageHistOpenCvScript,
   computeGrayLineProfile,
   computeImageHistograms,
   extractMagnifierPatch,
@@ -53,6 +54,7 @@ import {
 } from "@/lib/image-hist";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { basenameFromPath, classifyImageName, decodeImageBytes, VISUAL_IMAGE_EXTENSIONS } from "@/lib/visual/image-io";
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
@@ -663,10 +665,21 @@ export default function AnalyticsLabPage() {
         className="mb-4"
         underline={false}
         actions={
-          <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-            清除
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={!source} onClick={clear}>
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              清除
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("image-hist-opencv.py", buildImageHistOpenCvScript())}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
+          </div>
         }
       />
 

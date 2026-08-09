@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   HOUGH_PARAM_LIMITS,
+  buildHoughDetectOpenCvScript,
   buildHoughExport,
   defaultHoughParams,
   overlayHoughResult,
@@ -23,6 +25,7 @@ import {
 } from "@/lib/hough-detect";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -32,39 +35,6 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -279,6 +249,15 @@ export default function HoughDetectPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("hough-detect-opencv.py", buildHoughDetectOpenCvScript(params))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
+        </Button>
         <Button type="button" size="sm" disabled={!preview || !showOverlay} onClick={() => void exportOverlay()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出叠加图
@@ -327,22 +306,25 @@ export default function HoughDetectPage() {
 
             <div className="flex flex-col gap-2">
               <p className="text-muted-foreground text-xs font-medium">Canny</p>
-              <RangeRow
+              <VisualParamRow
                 label="模糊"
+                hint="Hough 前的 Canny 降噪半径。调大→减少噪声边缘；调小→保留更多细节。"
                 value={params.blurRadius}
                 min={L.blurRadius.min}
                 max={L.blurRadius.max}
                 onChange={(blurRadius) => patch({ blurRadius })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="t1"
+                hint="Canny 低阈值。调大→弱边缘更少；调小→边缘更密集。"
                 value={params.t1}
                 min={L.t1.min}
                 max={L.t1.max}
                 onChange={(t1) => patch({ t1: Math.min(t1, params.t2) })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="t2"
+                hint="Canny 高阈值。调大→只用更强边缘投票；调小→更多边缘参与。"
                 value={params.t2}
                 min={L.t2.min}
                 max={L.t2.max}
@@ -353,30 +335,34 @@ export default function HoughDetectPage() {
             {params.mode === "lines" ? (
               <div className="flex flex-col gap-2">
                 <p className="text-muted-foreground text-xs font-medium">直线 Hough</p>
-                <RangeRow
+                <VisualParamRow
                   label="rho"
+                  hint="直线 Hough 距离分辨率。调大→累加器更粗更快；调小→定位更细。"
                   value={params.rho}
                   min={L.rho.min}
                   max={L.rho.max}
                   onChange={(rho) => patch({ rho })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="theta°"
+                  hint="直线角度分辨率。调大→角度搜索更粗；调小→角度更精细但更慢。"
                   value={params.theta}
                   min={L.theta.min}
                   max={L.theta.max}
                   step={0.5}
                   onChange={(theta) => patch({ theta })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="阈值"
+                  hint="直线投票阈值。调大→只保留更显著直线；调小→检测更多候选线。"
                   value={params.threshold}
                   min={L.threshold.min}
                   max={L.threshold.max}
                   onChange={(threshold) => patch({ threshold })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="最多"
+                  hint="导出/显示直线数量上限。调大→保留更多线；调小→只看最强线。"
                   value={params.maxLines}
                   min={L.maxLines.min}
                   max={L.maxLines.max}
@@ -386,51 +372,58 @@ export default function HoughDetectPage() {
             ) : (
               <div className="flex flex-col gap-2">
                 <p className="text-muted-foreground text-xs font-medium">圆 Hough</p>
-                <RangeRow
+                <VisualParamRow
                   label="dp"
+                  hint="圆 Hough 累加器缩放。调大→更快但更粗；调小→定位更精细。"
                   value={params.dp}
                   min={L.dp.min}
                   max={L.dp.max}
                   step={0.5}
                   onChange={(dp) => patch({ dp })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="minDist"
+                  hint="圆心最小间距。调大→抑制相近重复圆；调小→允许密集圆。"
                   value={params.minDist}
                   min={L.minDist.min}
                   max={L.minDist.max}
                   onChange={(minDist) => patch({ minDist })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="param1"
+                  hint="圆检测内部 Canny 高阈值。调大→边缘更严格；调小→更多边缘参与。"
                   value={params.param1}
                   min={L.param1.min}
                   max={L.param1.max}
                   onChange={(param1) => patch({ param1 })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="param2"
+                  hint="圆心投票阈值。调大→圆更少更可靠；调小→圆更多但误检增加。"
                   value={params.param2}
                   min={L.param2.min}
                   max={L.param2.max}
                   onChange={(param2) => patch({ param2 })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="minR"
+                  hint="最小圆半径。调大→排除小圆；调小→允许更小目标。"
                   value={params.minRadius}
                   min={L.minRadius.min}
                   max={L.minRadius.max}
                   onChange={(minRadius) => patch({ minRadius })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="maxR"
+                  hint="最大圆半径。调大→允许大圆；调小→排除大圆。"
                   value={params.maxRadius}
                   min={L.maxRadius.min}
                   max={L.maxRadius.max}
                   onChange={(maxRadius) => patch({ maxRadius })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="最多"
+                  hint="导出/显示圆数量上限。调大→保留更多圆；调小→只看最强圆。"
                   value={params.maxCircles}
                   min={L.maxCircles.min}
                   max={L.maxCircles.max}
@@ -439,8 +432,9 @@ export default function HoughDetectPage() {
               </div>
             )}
 
-            <RangeRow
+            <VisualParamRow
               label="maxSide"
+              hint="检测工作图最长边。调大→细节更多但更慢；调小→更快但小目标可能丢失。"
               value={params.maxSide}
               min={L.maxSide.min}
               max={L.maxSide.max}

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyBlobThreshold,
   blobsToExport,
+  buildBlobLabOpenCvScript,
   defaultBlobLabParams,
   drawBlobOverlay,
   filterBlobs,
@@ -25,6 +27,7 @@ import {
 } from "@/lib/blob-lab";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -40,41 +43,6 @@ const MODE_OPTIONS: { id: BlobThresholdMode; label: string }[] = [
   { id: "global", label: "全局阈值" },
   { id: "otsu", label: "Otsu 自动" },
 ];
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">
-        {step < 1 ? value.toFixed(2) : value}
-      </span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -272,6 +240,15 @@ export default function BlobLabPage() {
         >
           导出 Blob JSON
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("blob-lab-opencv.py", buildBlobLabOpenCvScript(params))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
+        </Button>
         <Button type="button" size="sm" disabled={!mask} onClick={() => void exportMask()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出掩码
@@ -310,7 +287,14 @@ export default function BlobLabPage() {
             </label>
 
             {params.mode === "global" ? (
-              <RangeRow label="阈值" value={params.thresh} min={0} max={255} onChange={(thresh) => patch({ thresh })} />
+              <VisualParamRow
+                label="阈值"
+                hint="全局前景阈值。调大→需要更亮才成为 Blob；调小→前景区域更多。"
+                value={params.thresh}
+                min={0}
+                max={255}
+                onChange={(thresh) => patch({ thresh })}
+              />
             ) : null}
 
             <div className="flex items-center justify-between gap-2">
@@ -326,30 +310,34 @@ export default function BlobLabPage() {
               </Button>
             </div>
 
-            <RangeRow
+            <VisualParamRow
               label="minArea"
+              hint="Blob 最小面积过滤。调大→剔除小噪点；调小→保留更小目标。"
               value={params.minArea}
               min={0}
               max={5000}
               onChange={(minArea) => patch({ minArea })}
             />
-            <RangeRow
+            <VisualParamRow
               label="maxArea"
+              hint="Blob 最大面积过滤。调大→允许更大连通域；调小→排除大块区域。"
               value={params.maxArea}
               min={0}
               max={500000}
               onChange={(maxArea) => patch({ maxArea })}
             />
-            <RangeRow
+            <VisualParamRow
               label="min圆度"
+              hint="圆度下界。调大→只保留更接近圆形的 Blob；调小→允许细长/不规则形状。"
               value={params.minCircularity}
               min={0}
               max={1}
               step={0.01}
               onChange={(minCircularity) => patch({ minCircularity })}
             />
-            <RangeRow
+            <VisualParamRow
               label="max圆度"
+              hint="圆度上界。调大→允许更圆的 Blob；调小→排除过圆目标。"
               value={params.maxCircularity}
               min={0}
               max={1}

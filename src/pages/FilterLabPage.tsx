@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
@@ -17,6 +18,7 @@ import {
   FILTER_KIND_LABELS,
   FILTER_PARAM_LIMITS,
   applyFilter,
+  buildFilterLabOpenCvScript,
   defaultFilterLabParams,
   parseFilterLabParamsJson,
   serializeFilterLabParams,
@@ -26,6 +28,7 @@ import {
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -36,41 +39,6 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">
-        {step < 1 ? value.toFixed(2) : value}
-      </span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -255,6 +223,15 @@ export default function FilterLabPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("filter-lab-opencv.py", buildFilterLabOpenCvScript(params))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
+            </Button>
             <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出 PNG
@@ -299,8 +276,9 @@ export default function FilterLabPage() {
 
             <div className="flex flex-col gap-2">
               {showRadius ? (
-                <RangeRow
+                <VisualParamRow
                   label="radius"
+                  hint="滤波核半径。调大→模糊/平滑更强；调小→保留更多细节。"
                   value={params.radius}
                   min={L.radius.min}
                   max={L.radius.max}
@@ -309,22 +287,25 @@ export default function FilterLabPage() {
               ) : null}
               {params.kind === "bilateral" ? (
                 <>
-                  <RangeRow
+                  <VisualParamRow
                     label="radius"
+                    hint="双边滤波邻域直径。调大→参考范围更广、速度更慢；调小→只平滑近邻。"
                     value={params.bilateralRadius}
                     min={L.bilateralRadius.min}
                     max={L.bilateralRadius.max}
                     onChange={(bilateralRadius) => patch({ bilateralRadius })}
                   />
-                  <RangeRow
+                  <VisualParamRow
                     label="σ color"
+                    hint="颜色相似度容忍。调大→跨颜色平滑更强；调小→更保护颜色边缘。"
                     value={params.sigmaColor}
                     min={L.sigmaColor.min}
                     max={L.sigmaColor.max}
                     onChange={(sigmaColor) => patch({ sigmaColor })}
                   />
-                  <RangeRow
+                  <VisualParamRow
                     label="σ space"
+                    hint="空间距离权重。调大→更大范围参与平滑；调小→影响更局部。"
                     value={params.sigmaSpace}
                     min={L.sigmaSpace.min}
                     max={L.sigmaSpace.max}
@@ -334,16 +315,18 @@ export default function FilterLabPage() {
               ) : null}
               {params.kind === "unsharp" ? (
                 <>
-                  <RangeRow
+                  <VisualParamRow
                     label="amount"
+                    hint="反锐化增强强度。调大→边缘更锐但易出光晕；调小→锐化更弱。"
                     value={params.amount}
                     min={L.amount.min}
                     max={L.amount.max}
                     step={0.05}
                     onChange={(amount) => patch({ amount })}
                   />
-                  <RangeRow
+                  <VisualParamRow
                     label="threshold"
+                    hint="反锐化差异阈值。调大→只锐化明显边缘；调小→细微纹理也被增强。"
                     value={params.threshold}
                     min={L.threshold.min}
                     max={L.threshold.max}

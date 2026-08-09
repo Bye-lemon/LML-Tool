@@ -6,3 +6,4 @@ export {
   validateImageReshapeParams,
 } from "./params";
 export { runImageReshape } from "./reshape";
+export { buildImageReshapeOpenCvScript } from "./opencv-script";

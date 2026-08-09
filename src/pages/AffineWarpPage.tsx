@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   AFFINE_PARAM_LIMITS,
+  buildAffineWarpOpenCvScript,
   defaultAffineWarpParams,
   formatAffineMatrix,
   matrixToJson,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/affine-warp";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
   bytesToBase64,
@@ -34,48 +37,6 @@ import {
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
 import { base64ToUint8Array } from "@/lib/base64";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <input
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="border-border bg-background h-7 w-full rounded border px-1 text-right text-xs tabular-nums"
-        aria-label={`${label}数值`}
-      />
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -294,6 +255,15 @@ export default function AffineWarpPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("affine-warp-opencv.py", buildAffineWarpOpenCvScript(params))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
+        </Button>
         <Button type="button" variant="outline" size="sm" disabled={!result} onClick={() => void exportMatrix()}>
           导出矩阵
         </Button>
@@ -319,40 +289,45 @@ export default function AffineWarpPage() {
               onFiles={(f) => void loadFiles(f)}
             />
             <div className="flex flex-col gap-2">
-              <RangeRow
+              <VisualParamRow
                 label="旋转 °"
+                hint="围绕中心旋转角度。调大→顺时针旋转更多；调小→逆时针方向更多。"
                 value={params.rotationDeg}
                 min={L.rotationDeg.min}
                 max={L.rotationDeg.max}
                 step={1}
                 onChange={(rotationDeg) => patch({ rotationDeg })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="缩放"
+                hint="整体缩放倍率。调大→图像放大；调小→图像缩小。"
                 value={params.scale}
                 min={L.scale.min}
                 max={L.scale.max}
                 step={0.05}
                 onChange={(scale) => patch({ scale })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="平移 X"
+                hint="水平平移像素。调大→向右移动；调小→向左移动。"
                 value={params.translateX}
                 min={L.translateX.min}
                 max={L.translateX.max}
                 step={1}
                 onChange={(translateX) => patch({ translateX })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="平移 Y"
+                hint="垂直平移像素。调大→向下移动；调小→向上移动。"
                 value={params.translateY}
                 min={L.translateY.min}
                 max={L.translateY.max}
                 step={1}
                 onChange={(translateY) => patch({ translateY })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="Shear X"
+                hint="水平错切系数。调大→上/下边水平错位更明显；调小→反向错切。"
                 value={params.shearX ?? 0}
                 min={L.shearX.min}
                 max={L.shearX.max}
@@ -411,15 +386,17 @@ export default function AffineWarpPage() {
             </div>
             {mode === "fixed" && (
               <div className="flex flex-col gap-2">
-                <RangeRow
+                <VisualParamRow
                   label="宽度"
+                  hint="固定输出画布宽度。调大→水平画布更宽；调小→可能裁掉左右内容。"
                   value={params.outW ?? source?.width ?? 512}
                   min={64}
                   max={4096}
                   onChange={(outW) => patch({ outW })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="高度"
+                  hint="固定输出画布高度。调大→垂直画布更高；调小→可能裁掉上下内容。"
                   value={params.outH ?? source?.height ?? 512}
                   min={64}
                   max={4096}

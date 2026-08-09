@@ -8,3 +8,4 @@ export {
 } from "./params";
 export type { HoughCircle, HoughExportPayload, HoughLine, HoughResult } from "./hough";
 export { buildHoughExport, overlayHoughResult, parseHoughExportJson, runHough } from "./hough";
+export { buildHoughDetectOpenCvScript } from "./opencv-script";

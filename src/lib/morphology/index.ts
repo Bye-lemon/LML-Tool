@@ -9,3 +9,4 @@ export {
   validateMorphologyParams,
 } from "./params";
 export { buildKernel, runMorphology } from "./morph";
+export { buildMorphologyOpenCvScript } from "./opencv-script";

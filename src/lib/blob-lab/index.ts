@@ -11,3 +11,4 @@ export {
 } from "./blobs";
 export type { BlobLabParams, BlobThresholdMode } from "./params";
 export { defaultBlobLabParams, parseBlobLabParamsJson, serializeBlobLabParams, validateBlobLabParams } from "./params";
+export { buildBlobLabOpenCvScript } from "./opencv-script";

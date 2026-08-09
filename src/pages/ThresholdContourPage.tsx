@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { morphClose, morphOpen } from "@/lib/cv-bench";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyThreshold,
+  buildThresholdContourOpenCvScript,
   contoursToExport,
   defaultThresholdContourParams,
   drawContours,
@@ -26,6 +28,7 @@ import {
 } from "@/lib/threshold-contour";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -52,39 +55,6 @@ const MORPH_OPTIONS: { id: MorphMode; label: string }[] = [
   { id: "open", label: "开运算" },
   { id: "close", label: "闭运算" },
 ];
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -319,6 +289,17 @@ export default function ThresholdContourPage() {
           type="button"
           variant="outline"
           size="sm"
+          onClick={() =>
+            void exportOpenCvScript("threshold-contour-opencv.py", buildThresholdContourOpenCvScript(params))
+          }
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
           disabled={!contours.length}
           onClick={() => void exportContoursJson()}
         >
@@ -362,20 +343,35 @@ export default function ThresholdContourPage() {
             </label>
 
             {params.mode === "global" ? (
-              <RangeRow label="阈值" value={params.thresh} min={0} max={255} onChange={(thresh) => patch({ thresh })} />
+              <VisualParamRow
+                label="阈值"
+                hint="全局二值化阈值。调大→需要更亮才变白；调小→更多区域进入前景。"
+                value={params.thresh}
+                min={0}
+                max={255}
+                onChange={(thresh) => patch({ thresh })}
+              />
             ) : null}
 
             {adaptive ? (
               <>
-                <RangeRow
+                <VisualParamRow
                   label="blockSize"
+                  hint="自适应阈值的局部窗口大小。调大→参考范围更广更平滑；调小→更贴近局部细节。"
                   value={params.blockSize}
                   min={3}
                   max={99}
                   step={2}
                   onChange={(blockSize) => patch({ blockSize })}
                 />
-                <RangeRow label="C" value={params.C} min={-20} max={20} onChange={(C) => patch({ C })} />
+                <VisualParamRow
+                  label="C"
+                  hint="自适应阈值常数偏移。调大→阈值更低、前景更多；调小→阈值更高、前景更少。"
+                  value={params.C}
+                  min={-20}
+                  max={20}
+                  onChange={(C) => patch({ C })}
+                />
               </>
             ) : null}
 
@@ -409,16 +405,18 @@ export default function ThresholdContourPage() {
 
             {params.morph !== "none" ? (
               <>
-                <RangeRow
+                <VisualParamRow
                   label="形态核"
+                  hint="开/闭运算核尺寸。调大→去噪或补洞更强；调小→更保留细小结构。"
                   value={params.morphKernel}
                   min={1}
                   max={9}
                   step={2}
                   onChange={(morphKernel) => patch({ morphKernel })}
                 />
-                <RangeRow
+                <VisualParamRow
                   label="迭代"
+                  hint="形态学重复次数。调大→开/闭效果更强；调小→只做轻微修正。"
                   value={params.morphIterations}
                   min={1}
                   max={5}
@@ -427,15 +425,17 @@ export default function ThresholdContourPage() {
               </>
             ) : null}
 
-            <RangeRow
+            <VisualParamRow
               label="minArea"
+              hint="轮廓最小面积过滤。调大→剔除更多小区域；调小→保留更小轮廓。"
               value={params.minArea}
               min={0}
               max={5000}
               onChange={(minArea) => patch({ minArea })}
             />
-            <RangeRow
+            <VisualParamRow
               label="maxArea"
+              hint="轮廓最大面积过滤。调大→允许更大区域；调小→排除大块连通域。"
               value={params.maxArea}
               min={0}
               max={500000}

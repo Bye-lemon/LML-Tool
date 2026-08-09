@@ -16,3 +16,4 @@ export {
   applyMedian,
   applyUnsharp,
 } from "./filters";
+export { buildFilterLabOpenCvScript } from "./opencv-script";

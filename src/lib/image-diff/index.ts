@@ -8,3 +8,4 @@ export {
   serializeImageDiffParams,
   validateImageDiffParams,
 } from "./params";
+export { buildImageDiffOpenCvScript } from "./opencv-script";

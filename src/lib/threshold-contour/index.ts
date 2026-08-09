@@ -19,3 +19,4 @@ export {
   thresholdOtsu,
   toGrayscale,
 } from "./threshold";
+export { buildThresholdContourOpenCvScript } from "./opencv-script";

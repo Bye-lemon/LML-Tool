@@ -13,3 +13,4 @@ export type { AffineMatrix2x3 } from "./matrix";
 export { applyAffine, buildAffineMatrix, formatAffineMatrix, invertAffine2x3, matrixToJson } from "./matrix";
 export type { AffineWarpResult } from "./warp";
 export { resolveAffineOutput, runAffineWarp, warpAffine } from "./warp";
+export { buildAffineWarpOpenCvScript } from "./opencv-script";

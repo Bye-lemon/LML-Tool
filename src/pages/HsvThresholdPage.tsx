@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Code2, Download, Pipette, RotateCcw } from "lucide-react";
+import { Download, FileCode, Pipette, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyHsvPreset,
+  buildHsvThresholdOpenCvScript,
   defaultHsvRange,
   expandHsvAroundSample,
   HSV_PRESETS,
@@ -26,6 +28,7 @@ import {
 } from "@/lib/hsv-threshold";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -36,44 +39,12 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
-import { opencvSnippetForTool } from "@/lib/visual/opencv-snippets";
 import { downsampleForPreview } from "@/lib/visual/preview";
 import { base64ToUint8Array } from "@/lib/base64";
 import { cn } from "@/lib/utils";
 
 const HSV_TOOL_ID = "hsv-threshold";
 const DEFAULT_TOLERANCE: HsvTolerance = { h: 10, s: 40, v: 40 };
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -288,20 +259,6 @@ export default function HsvThresholdPage() {
     }
   }, [parseImportedHsvJson]);
 
-  const copyOpenCvSnippet = useCallback(async () => {
-    const snippet = opencvSnippetForTool(HSV_TOOL_ID, range);
-    if (!snippet) {
-      notifyOperationError("无法生成片段", "当前参数无效");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(snippet);
-      notifyOperationSuccess("已复制 OpenCV 片段");
-    } catch (e) {
-      notifyOperationError("复制失败", e);
-    }
-  }, [range]);
-
   const onPreviewClick = useCallback(
     (e: MouseEvent<HTMLCanvasElement>) => {
       if (!pickMode || !source) return;
@@ -339,9 +296,14 @@ export default function HsvThresholdPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void copyOpenCvSnippet()}>
-          <Code2 className="mr-1.5 h-3.5 w-3.5" />
-          OpenCV 片段
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("hsv-threshold-opencv.py", buildHsvThresholdOpenCvScript(range))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
         </Button>
         <Button type="button" size="sm" disabled={!source} onClick={() => void exportMask()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
@@ -406,17 +368,80 @@ export default function HsvThresholdPage() {
                   已取色 HSV({sampled.h}, {sampled.s}, {sampled.v})
                 </p>
               ) : null}
-              <RangeRow label="H 容差" value={tolerance.h} min={0} max={90} onChange={(h) => patchTol({ h })} />
-              <RangeRow label="S 容差" value={tolerance.s} min={0} max={255} onChange={(s) => patchTol({ s })} />
-              <RangeRow label="V 容差" value={tolerance.v} min={0} max={255} onChange={(v) => patchTol({ v })} />
+              <VisualParamRow
+                label="H 容差"
+                hint="围绕取样色相扩展 Hue 范围。调大→命中更多相近颜色；调小→只保留更接近取样色的色相。"
+                value={tolerance.h}
+                min={0}
+                max={90}
+                onChange={(h) => patchTol({ h })}
+              />
+              <VisualParamRow
+                label="S 容差"
+                hint="围绕取样饱和度扩展范围。调大→允许颜色鲜艳度差异更大；调小→饱和度匹配更严格。"
+                value={tolerance.s}
+                min={0}
+                max={255}
+                onChange={(s) => patchTol({ s })}
+              />
+              <VisualParamRow
+                label="V 容差"
+                hint="围绕取样明度扩展范围。调大→允许亮暗差异更大；调小→亮度匹配更严格。"
+                value={tolerance.v}
+                min={0}
+                max={255}
+                onChange={(v) => patchTol({ v })}
+              />
             </div>
             <div className="flex flex-col gap-2">
-              <RangeRow label="H min" value={range.hmin} min={0} max={180} onChange={(hmin) => patch({ hmin })} />
-              <RangeRow label="H max" value={range.hmax} min={0} max={180} onChange={(hmax) => patch({ hmax })} />
-              <RangeRow label="S min" value={range.smin} min={0} max={255} onChange={(smin) => patch({ smin })} />
-              <RangeRow label="S max" value={range.smax} min={0} max={255} onChange={(smax) => patch({ smax })} />
-              <RangeRow label="V min" value={range.vmin} min={0} max={255} onChange={(vmin) => patch({ vmin })} />
-              <RangeRow label="V max" value={range.vmax} min={0} max={255} onChange={(vmax) => patch({ vmax })} />
+              <VisualParamRow
+                label="H min"
+                hint="色相下界（OpenCV H: 0-180）。调大→排除更低色相；调小→包含更多低色相。"
+                value={range.hmin}
+                min={0}
+                max={180}
+                onChange={(hmin) => patch({ hmin })}
+              />
+              <VisualParamRow
+                label="H max"
+                hint="色相上界（OpenCV H: 0-180）。调大→包含更多高色相；调小→更早截断高色相。"
+                value={range.hmax}
+                min={0}
+                max={180}
+                onChange={(hmax) => patch({ hmax })}
+              />
+              <VisualParamRow
+                label="S min"
+                hint="饱和度下界。调大→过滤灰淡区域；调小→允许更低饱和度进入掩码。"
+                value={range.smin}
+                min={0}
+                max={255}
+                onChange={(smin) => patch({ smin })}
+              />
+              <VisualParamRow
+                label="S max"
+                hint="饱和度上界。调大→允许更鲜艳颜色；调小→排除过饱和区域。"
+                value={range.smax}
+                min={0}
+                max={255}
+                onChange={(smax) => patch({ smax })}
+              />
+              <VisualParamRow
+                label="V min"
+                hint="明度下界。调大→过滤暗部；调小→保留更暗区域。"
+                value={range.vmin}
+                min={0}
+                max={255}
+                onChange={(vmin) => patch({ vmin })}
+              />
+              <VisualParamRow
+                label="V max"
+                hint="明度上界。调大→保留更亮区域；调小→排除高亮区域。"
+                value={range.vmax}
+                min={0}
+                max={255}
+                onChange={(vmax) => patch({ vmax })}
+              />
             </div>
             <p className="text-muted-foreground text-xs">{status}</p>
           </CardContent>

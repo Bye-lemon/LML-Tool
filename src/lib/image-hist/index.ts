@@ -12,3 +12,4 @@ export {
   type PixelProbe,
   type PixelRgb,
 } from "./profiler";
+export { buildImageHistOpenCvScript } from "./opencv-script";

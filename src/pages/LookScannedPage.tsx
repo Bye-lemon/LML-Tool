@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { Download, ImageDown, RotateCcw } from "lucide-react";
+import { Download, FileCode, ImageDown, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyPreset,
   assembleScannedPdf,
+  buildLookScannedOpenCvScript,
   buildPagesFromDocument,
   bytesToBase64,
   classifyFileName,
@@ -34,6 +35,7 @@ import {
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 
 function downloadBytes(bytes: Uint8Array, mime: string, filename: string) {
   const blob = new Blob([Uint8Array.from(bytes)], { type: mime });
@@ -388,6 +390,15 @@ export default function LookScannedPage() {
             <Button type="button" variant="outline" size="sm" disabled={!doc || busy} onClick={clearDocument}>
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void exportOpenCvScript("look-scanned-opencv.py", buildLookScannedOpenCvScript(params))}
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
             </Button>
             <Button
               type="button"

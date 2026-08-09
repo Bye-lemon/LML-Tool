@@ -6,3 +6,4 @@ export {
   validateImageResizeParams,
 } from "./params";
 export { resolveResizeOutputSize, runImageResize } from "./resize";
+export { buildImageResizeOpenCvScript } from "./opencv-script";

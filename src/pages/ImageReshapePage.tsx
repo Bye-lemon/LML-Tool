@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
+  buildImageReshapeOpenCvScript,
   defaultImageReshapeParams,
   parseImageReshapeParamsJson,
   RESHAPE_PARAM_LIMITS,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/image-reshape";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -33,37 +36,6 @@ import {
 } from "@/lib/visual/image-io";
 
 const TOOL_ID = "reshape";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_2.75rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -271,6 +243,15 @@ export default function ImageReshapePage() {
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("image-reshape-opencv.py", buildImageReshapeOpenCvScript(params))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
+        </Button>
         <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出 PNG
@@ -308,15 +289,17 @@ export default function ImageReshapePage() {
                   <option value="reinterpret">重排 reinterpret</option>
                 </select>
               </div>
-              <RangeRow
+              <VisualParamRow
                 label="宽"
+                hint="目标画布宽度。调大→画布更宽；调小→画布更窄或裁剪更多。"
                 value={params.width}
                 min={L.size.min}
                 max={2048}
                 onChange={(width) => patch({ width })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="高"
+                hint="目标画布高度。调大→画布更高；调小→画布更矮或裁剪更多。"
                 value={params.height}
                 min={L.size.min}
                 max={2048}
@@ -324,22 +307,25 @@ export default function ImageReshapePage() {
               />
               {params.mode === "pad" ? (
                 <>
-                  <RangeRow
+                  <VisualParamRow
                     label="填 R"
+                    hint="填充背景红色通道。调大→背景更偏红/更亮；调小→红色成分更少。"
                     value={params.fillR}
                     min={0}
                     max={255}
                     onChange={(fillR) => patch({ fillR })}
                   />
-                  <RangeRow
+                  <VisualParamRow
                     label="填 G"
+                    hint="填充背景绿色通道。调大→背景更偏绿/更亮；调小→绿色成分更少。"
                     value={params.fillG}
                     min={0}
                     max={255}
                     onChange={(fillG) => patch({ fillG })}
                   />
-                  <RangeRow
+                  <VisualParamRow
                     label="填 B"
+                    hint="填充背景蓝色通道。调大→背景更偏蓝/更亮；调小→蓝色成分更少。"
                     value={params.fillB}
                     min={0}
                     max={255}

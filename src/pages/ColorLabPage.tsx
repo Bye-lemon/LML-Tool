@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -8,12 +8,14 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import {
   applyBrightnessContrast,
   applyClahe,
   applyGamma,
+  buildColorLabOpenCvScript,
   composeChannelGrid,
   defaultColorLabParams,
   parseColorLabParamsJson,
@@ -27,6 +29,7 @@ import {
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -53,41 +56,6 @@ const ENHANCE_OPTIONS: { id: EnhanceKind; label: string }[] = [
   { id: "gamma", label: "Gamma" },
   { id: "brightness", label: "亮度/对比度" },
 ];
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">
-        {step < 1 ? value.toFixed(2) : value}
-      </span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -294,6 +262,15 @@ export default function ColorLabPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("color-lab-opencv.py", buildColorLabOpenCvScript(params))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
+        </Button>
         <Button type="button" size="sm" disabled={!exportImage} onClick={() => void exportPng()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出预览
@@ -379,22 +356,25 @@ export default function ColorLabPage() {
                 </div>
                 {params.enhance === "clahe" ? (
                   <div className="flex flex-col gap-2">
-                    <RangeRow
+                    <VisualParamRow
                       label="clipLimit"
+                      hint="CLAHE 对比度裁剪上限。调大→局部对比更强但噪声更明显；调小→增强更温和。"
                       value={params.clahe.clipLimit}
                       min={1}
                       max={100}
                       onChange={(clipLimit) => patch({ clahe: { ...params.clahe, clipLimit } })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="tilesX"
+                      hint="CLAHE 横向网格数量。调大→局部适应更细；调小→增强更平滑、块更少。"
                       value={params.clahe.tilesX}
                       min={1}
                       max={16}
                       onChange={(tilesX) => patch({ clahe: { ...params.clahe, tilesX } })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="tilesY"
+                      hint="CLAHE 纵向网格数量。调大→局部适应更细；调小→增强更平滑、块更少。"
                       value={params.clahe.tilesY}
                       min={1}
                       max={16}
@@ -403,8 +383,9 @@ export default function ColorLabPage() {
                   </div>
                 ) : null}
                 {params.enhance === "gamma" ? (
-                  <RangeRow
+                  <VisualParamRow
                     label="gamma"
+                    hint="Gamma 非线性亮度校正。调大→暗部更压暗；调小→暗部提亮。"
                     value={params.gamma}
                     min={0.1}
                     max={3}
@@ -414,15 +395,17 @@ export default function ColorLabPage() {
                 ) : null}
                 {params.enhance === "brightness" ? (
                   <div className="flex flex-col gap-2">
-                    <RangeRow
+                    <VisualParamRow
                       label="亮度"
+                      hint="整体亮度偏移。调大→画面更亮；调小→画面更暗。"
                       value={params.brightness}
                       min={-128}
                       max={128}
                       onChange={(brightness) => patch({ brightness })}
                     />
-                    <RangeRow
+                    <VisualParamRow
                       label="对比度"
+                      hint="线性对比度倍率。调大→明暗差更大；调小→画面更平。"
                       value={params.contrast}
                       min={0}
                       max={3}

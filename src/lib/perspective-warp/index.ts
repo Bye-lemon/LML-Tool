@@ -23,3 +23,4 @@ export function runPerspectiveWarp(img: ImageData, params: PerspectiveWarpParams
   const H = getPerspectiveTransform(params.points, dst);
   return warpPerspective(img, H, params.outW, params.outH);
 }
+export { buildPerspectiveWarpOpenCvScript } from "./opencv-script";

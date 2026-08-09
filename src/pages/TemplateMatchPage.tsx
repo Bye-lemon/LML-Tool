@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
+  buildTemplateMatchOpenCvScript,
   defaultTemplateMatchScales,
   drawMatchRectangle,
   isHigherBetterMethod,
@@ -27,6 +28,7 @@ import {
 } from "@/lib/template-match";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -244,6 +246,20 @@ export default function TemplateMatchPage() {
             </Button>
             <Button type="button" variant="outline" size="sm" disabled={!matchResult} onClick={() => void exportJson()}>
               导出 JSON
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void exportOpenCvScript(
+                  "template-match-opencv.py",
+                  buildTemplateMatchOpenCvScript(method, multiscale),
+                )
+              }
+            >
+              <FileCode className="mr-1.5 h-3.5 w-3.5" />
+              导出 OpenCV 脚本
             </Button>
             <Button type="button" size="sm" disabled={!heatmap} onClick={() => void exportHeatmap()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />

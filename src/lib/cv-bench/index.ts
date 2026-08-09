@@ -38,3 +38,4 @@ export {
   serializePipeline,
   toGrayImage,
 } from "./ops";
+export { buildCvBenchOpenCvScript } from "./opencv-script";

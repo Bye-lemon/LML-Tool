@@ -19,3 +19,4 @@ export {
   splitRgb,
   splitYCrCb,
 } from "./spaces";
+export { buildColorLabOpenCvScript } from "./opencv-script";

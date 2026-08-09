@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Code2, Download, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { resolvePath } from "@/lib/base64";
 import {
+  buildCannyOpenCvScript,
   CANNY_PARAM_LIMITS,
   defaultCannyParams,
   parseCannyParamsJson,
@@ -21,6 +23,7 @@ import {
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import {
   basenameFromPath,
@@ -31,41 +34,9 @@ import {
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
-import { opencvSnippetForTool } from "@/lib/visual/opencv-snippets";
 import { base64ToUint8Array } from "@/lib/base64";
 
 const CANNY_TOOL_ID = "edge-canny";
-
-function RangeRow({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="accent-primary h-1.5 w-full"
-        aria-label={label}
-      />
-      <span className="text-muted-foreground text-right text-xs tabular-nums">{value}</span>
-    </label>
-  );
-}
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -237,20 +208,6 @@ export default function EdgeCannyPage() {
     }
   }, [parseImportedCannyJson]);
 
-  const copyOpenCvSnippet = useCallback(async () => {
-    const snippet = opencvSnippetForTool(CANNY_TOOL_ID, params);
-    if (!snippet) {
-      notifyOperationError("无法生成片段", "当前参数无效");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(snippet);
-      notifyOperationSuccess("已复制 OpenCV 片段");
-    } catch (e) {
-      notifyOperationError("复制失败", e);
-    }
-  }, [params]);
-
   const L = CANNY_PARAM_LIMITS;
 
   return (
@@ -266,9 +223,14 @@ export default function EdgeCannyPage() {
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void copyOpenCvSnippet()}>
-          <Code2 className="mr-1.5 h-3.5 w-3.5" />
-          OpenCV 片段
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void exportOpenCvScript("edge-canny-opencv.py", buildCannyOpenCvScript(params))}
+        >
+          <FileCode className="mr-1.5 h-3.5 w-3.5" />
+          导出 OpenCV 脚本
         </Button>
         <Button type="button" size="sm" disabled={!edges} onClick={() => void exportEdges()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
@@ -292,22 +254,25 @@ export default function EdgeCannyPage() {
               onFiles={(f) => void loadFiles(f)}
             />
             <div className="flex flex-col gap-2">
-              <RangeRow
+              <VisualParamRow
                 label="模糊"
+                hint="Canny 前的降噪模糊半径。调大→抑制噪声但边缘更钝；调小→细节更多但噪点也更容易成边。"
                 value={params.blurRadius}
                 min={L.blurRadius.min}
                 max={L.blurRadius.max}
                 onChange={(blurRadius) => patch({ blurRadius })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="t1"
+                hint="Canny 低阈值，决定弱边缘保留。调大→弱边更少；调小→更多弱边缘和噪声进入。"
                 value={params.t1}
                 min={L.t1.min}
                 max={L.t1.max}
                 onChange={(t1) => patch({ t1: Math.min(t1, params.t2) })}
               />
-              <RangeRow
+              <VisualParamRow
                 label="t2"
+                hint="Canny 高阈值，决定强边缘种子。调大→只保留更强边；调小→边缘更密集。"
                 value={params.t2}
                 min={L.t2.min}
                 max={L.t2.max}

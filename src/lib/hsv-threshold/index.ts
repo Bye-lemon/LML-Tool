@@ -11,3 +11,4 @@ export {
   validateHsvRange,
 } from "./hsv";
 export { applyHsvPreset, HSV_PRESETS, type HsvPresetId } from "./presets";
+export { buildHsvThresholdOpenCvScript } from "./opencv-script";
