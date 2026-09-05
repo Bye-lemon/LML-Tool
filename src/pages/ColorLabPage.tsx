@@ -1,3 +1,5 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -77,12 +79,13 @@ function applyEnhance(img: ImageData, params: ColorLabParams): ImageData {
 }
 
 export default function ColorLabPage() {
-  const [params, setParams] = useState<ColorLabParams>(defaultColorLabParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<ColorLabParams>("color-adjust", "params", defaultColorLabParams);
+  const [source, setSource] = useVisualState<ImageData | null>("color-adjust", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("color-adjust", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("color-adjust", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
-  const [status, setStatus] = useState("选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("color-adjust", "compareMode", "wipe");
+  const [status, setStatus] = useVisualState("color-adjust", "status", "选择图片开始");
 
   const enhanced = useMemo(() => {
     if (!source || params.viewMode !== "enhance") return null;
@@ -103,6 +106,33 @@ export default function ColorLabPage() {
 
   const exportImage = params.viewMode === "space" ? spacePreview : enhanced;
 
+  useVisualWorkbench({
+    toolId: "color-adjust",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      { id: "result", label: "色彩增强结果", kind: "image", image: enhanced },
+      ...(channelSplit?.channels.map((image, index) => ({
+        id: `channel-${index}`,
+        label: `${channelSplit.names[index]} 通道`,
+        kind: "image" as const,
+        image,
+      })) ?? []),
+    ],
+    params: params,
+  });
+
   useEffect(() => {
     const err = validateColorLabParams(params);
     if (err) setStatus(err);
@@ -115,16 +145,20 @@ export default function ColorLabPage() {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
       setStatus(`增强对比 · ${modeLabel} · ${enhanceLabel}`);
     }
-  }, [params, source, compareMode]);
+  }, [params, source, compareMode, setStatus]);
 
   const patch = (partial: Partial<ColorLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -247,7 +281,7 @@ export default function ColorLabPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, [parseImportedColorLabJson]);
+  }, [parseImportedColorLabJson, setParams]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">

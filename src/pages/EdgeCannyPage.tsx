@@ -1,3 +1,8 @@
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -15,7 +20,6 @@ import {
   CANNY_PARAM_LIMITS,
   defaultCannyParams,
   parseCannyParamsJson,
-  runCanny,
   runSobelMagnitude,
   validateCannyParams,
   type CannyParams,
@@ -45,20 +49,24 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function EdgeCannyPage() {
-  const [params, setParams] = useState<CannyParams>(defaultCannyParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<CannyParams>("edge-canny", "params", defaultCannyParams);
+  const [source, setSource] = useVisualState<ImageData | null>("edge-canny", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("edge-canny", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("edge-canny", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
-  const [showSobel, setShowSobel] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("edge-canny", "compareMode", "wipe");
+  const [showSobel, setShowSobel] = useVisualState("edge-canny", "showSobel", false);
+  const [status, setStatus] = useVisualState("edge-canny", "status", "选择图片开始");
 
-  const edges = useMemo(() => {
-    if (!source) return null;
-    const err = validateCannyParams(params);
-    if (err) return null;
-    return runCanny(source, params);
-  }, [source, params]);
+  const pipeline = useMemo<CvPipeline>(
+    () => ({ version: 1, ops: [{ id: "canny", type: "canny", enabled: true, ...params }] }),
+    [params],
+  );
+  const {
+    result: edges,
+    computing,
+    error: processingError,
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateCannyParams(params) });
 
   const sobel = useMemo(() => {
     if (!source || !showSobel) return null;
@@ -67,25 +75,60 @@ export default function EdgeCannyPage() {
 
   const after = showSobel ? sobel : edges;
 
+  useVisualWorkbench({
+    toolId: "edge-canny",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "Canny 边缘掩码",
+        kind: "binary-mask",
+        preview: edges,
+        prepare: source
+          ? async (signal) => edges ?? (await processVisualPipeline(source, pipeline, { signal })).image
+          : undefined,
+      },
+      { id: "sobel", label: "Sobel 梯度幅值", kind: "image", image: sobel },
+    ],
+    params: params,
+  });
+
   useEffect(() => {
     const err = validateCannyParams(params);
-    if (err) setStatus(err);
+    if (processingError) setStatus(processingError);
+    else if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
     else if (showSobel) setStatus("Sobel 梯度幅值对比");
     else {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
       setStatus(`对比预览 · ${modeLabel} · 白=边缘`);
     }
-  }, [params, source, compareMode, showSobel]);
+  }, [params, source, compareMode, showSobel, processingError, setStatus]);
 
   const patch = (partial: Partial<CannyParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -206,7 +249,7 @@ export default function EdgeCannyPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, [parseImportedCannyJson]);
+  }, [parseImportedCannyJson, setParams]);
 
   const L = CANNY_PARAM_LIMITS;
 
@@ -314,6 +357,7 @@ export default function EdgeCannyPage() {
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualComparePreview
+              loading={computing && !!source && !showSobel}
               before={source}
               after={after}
               mode={compareMode}

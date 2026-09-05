@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +14,6 @@ import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
@@ -17,7 +21,6 @@ import {
   defaultImageReshapeParams,
   parseImageReshapeParamsJson,
   RESHAPE_PARAM_LIMITS,
-  runImageReshape,
   validateImageReshapeParams,
   type ImageReshapeParams,
 } from "@/lib/image-reshape";
@@ -43,25 +46,72 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function ImageReshapePage() {
-  const [params, setParams] = useState<ImageReshapeParams>(defaultImageReshapeParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<ImageReshapeParams>("image-reshape", "params", defaultImageReshapeParams);
+  const [source, setSource] = useVisualState<ImageData | null>("image-reshape", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("image-reshape", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("image-reshape", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("side-by-side");
+  const [status, setStatus] = useVisualState("image-reshape", "status", "选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>(
+    "image-reshape",
+    "compareMode",
+    "side-by-side",
+  );
 
-  // Reshape is O(pixels) blit / reinterpret — defer only; keep full-res so reinterpret counts match.
-  const { result, computing } = useDeferredImagePreview(() => {
-    if (!source) return null;
-    const err = validateImageReshapeParams(params, source.width * source.height);
-    if (err) return null;
-    return runImageReshape(source, params);
-  }, [source, params]);
+  const binaryMask = sourceKind === "binary-mask";
+  const effectiveParams = useMemo<ImageReshapeParams>(
+    () => (binaryMask ? { ...params, fillR: 0, fillG: 0, fillB: 0 } : params),
+    [binaryMask, params],
+  );
+
+  const pipeline = useMemo<CvPipeline>(
+    () => ({ version: 1, ops: [{ id: "reshape", type: "reshape", enabled: true, ...effectiveParams }] }),
+    [effectiveParams],
+  );
+  const {
+    result: fullResult,
+    preview: result,
+    computing,
+    error: processingError,
+  } = useVisualPipelinePreview(source, pipeline, {
+    enabled: !validateImageReshapeParams(effectiveParams, source ? source.width * source.height : undefined),
+  });
+
+  useVisualWorkbench({
+    toolId: "image-reshape",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+          setParams((p) => ({ ...p, width: asset.image.width, height: asset.image.height }));
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "画布结果",
+        kind: binaryMask ? "binary-mask" : "image",
+        preview: result,
+        prepare: source
+          ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
+          : undefined,
+      },
+    ],
+    params: effectiveParams,
+  });
 
   useEffect(() => {
     const pixels = source ? source.width * source.height : undefined;
-    const err = validateImageReshapeParams(params, pixels);
-    if (err) setStatus(err);
+    const err = validateImageReshapeParams(effectiveParams, pixels);
+    if (processingError) setStatus(processingError);
+    else if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
     else {
       setStatus(
@@ -70,21 +120,25 @@ export default function ImageReshapePage() {
           : `${params.mode} → ${params.width}×${params.height} · 源 ${source.width}×${source.height}`,
       );
     }
-  }, [params, source, computing]);
+  }, [params, effectiveParams, source, computing, processingError, setStatus]);
 
   const patch = (partial: Partial<ImageReshapeParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setParams((p) => ({
-      ...p,
-      width: decoded.imageData.width,
-      height: decoded.imageData.height,
-    }));
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setParams((p) => ({
+        ...p,
+        width: decoded.imageData.width,
+        height: decoded.imageData.height,
+      }));
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setParams, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -134,17 +188,17 @@ export default function ImageReshapePage() {
       }
     }
     setParams((p) => ({ ...p, mode: "reinterpret", width: bestW, height: bestH }));
-  }, [source]);
+  }, [setParams, source]);
 
   const exportPng = useCallback(async () => {
     if (!source) return;
-    const err = validateImageReshapeParams(params, source.width * source.height);
+    const err = validateImageReshapeParams(effectiveParams, source.width * source.height);
     if (err) {
       notifyOperationError("参数无效", err);
       return;
     }
     try {
-      const full = runImageReshape(source, params);
+      const full = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "reshape").replace(/\.[^.]+$/, "")}-reshape.png`;
       if (isTauriRuntime()) {
@@ -159,10 +213,10 @@ export default function ImageReshapePage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [source, params, fileLabel]);
+  }, [source, effectiveParams, fullResult, pipeline, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const envelope = makeEnvelope(TOOL_ID, params);
+    const envelope = makeEnvelope(TOOL_ID, effectiveParams);
     try {
       if (isTauriRuntime()) {
         const { text, suggestedName } = prepareEnvelopeSave(envelope);
@@ -179,7 +233,7 @@ export default function ImageReshapePage() {
     } catch (e) {
       notifyOperationError("保存失败", e);
     }
-  }, [params]);
+  }, [effectiveParams]);
 
   const importJson = useCallback(async () => {
     try {
@@ -226,7 +280,7 @@ export default function ImageReshapePage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setParams]);
 
   const L = RESHAPE_PARAM_LIMITS;
 
@@ -247,7 +301,9 @@ export default function ImageReshapePage() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => void exportOpenCvScript("image-reshape-opencv.py", buildImageReshapeOpenCvScript(params))}
+          onClick={() =>
+            void exportOpenCvScript("image-reshape-opencv.py", buildImageReshapeOpenCvScript(effectiveParams))
+          }
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
           导出 OpenCV 脚本
@@ -310,7 +366,8 @@ export default function ImageReshapePage() {
                   <VisualParamRow
                     label="填 R"
                     hint="填充背景红色通道。调大→背景更偏红/更亮；调小→红色成分更少。"
-                    value={params.fillR}
+                    value={effectiveParams.fillR}
+                    disabled={binaryMask}
                     min={0}
                     max={255}
                     onChange={(fillR) => patch({ fillR })}
@@ -318,7 +375,8 @@ export default function ImageReshapePage() {
                   <VisualParamRow
                     label="填 G"
                     hint="填充背景绿色通道。调大→背景更偏绿/更亮；调小→绿色成分更少。"
-                    value={params.fillG}
+                    value={effectiveParams.fillG}
+                    disabled={binaryMask}
                     min={0}
                     max={255}
                     onChange={(fillG) => patch({ fillG })}
@@ -326,7 +384,8 @@ export default function ImageReshapePage() {
                   <VisualParamRow
                     label="填 B"
                     hint="填充背景蓝色通道。调大→背景更偏蓝/更亮；调小→蓝色成分更少。"
-                    value={params.fillB}
+                    value={effectiveParams.fillB}
+                    disabled={binaryMask}
                     min={0}
                     max={255}
                     onChange={(fillB) => patch({ fillB })}
@@ -339,6 +398,9 @@ export default function ImageReshapePage() {
                 </Button>
               ) : null}
             </div>
+            {binaryMask && (
+              <p className="text-muted-foreground text-xs">二值掩膜保留 0/255 像素值，新增画布固定填充黑色背景。</p>
+            )}
             <p className="text-muted-foreground text-xs">{status}</p>
           </CardContent>
         </Card>

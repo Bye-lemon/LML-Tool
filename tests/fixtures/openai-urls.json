@@ -1,0 +1,15 @@
+[
+  { "input": "https://example.test", "endpoint": "https://example.test/v1/chat/completions" },
+  { "input": " https://example.test/v1/ ", "endpoint": "https://example.test/v1/chat/completions" },
+  {
+    "input": "https://example.test/custom/chat/completions",
+    "endpoint": "https://example.test/custom/chat/completions"
+  },
+  {
+    "input": "https://example.test/custom/chat/completions/#",
+    "endpoint": "https://example.test/custom/chat/completions"
+  },
+  { "input": "https://example.test/custom/endpoint#", "endpoint": "https://example.test/custom/endpoint" },
+  { "input": "https://example.test/custom", "endpoint": "https://example.test/custom/v1/chat/completions" },
+  { "input": "https://example.test/v1/chat/completions/", "endpoint": "https://example.test/v1/chat/completions" }
+]

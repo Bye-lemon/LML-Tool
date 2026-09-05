@@ -1,3 +1,8 @@
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -9,7 +14,6 @@ import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
@@ -18,7 +22,6 @@ import {
   parseImageResizeParamsJson,
   RESIZE_PARAM_LIMITS,
   resolveResizeOutputSize,
-  runImageResize,
   validateImageResizeParams,
   type ImageResizeParams,
 } from "@/lib/image-resize";
@@ -45,47 +48,98 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function ImageResizePage() {
-  const [params, setParams] = useState<ImageResizeParams>(defaultImageResizeParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<ImageResizeParams>("image-resize", "params", defaultImageResizeParams);
+  const [source, setSource] = useVisualState<ImageData | null>("image-resize", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("image-resize", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("image-resize", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("side-by-side");
+  const [status, setStatus] = useVisualState("image-resize", "status", "选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>(
+    "image-resize",
+    "compareMode",
+    "side-by-side",
+  );
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
-  const { result, computing } = useDeferredImagePreview(() => {
-    if (!previewSource) return null;
-    if (validateImageResizeParams(params)) return null;
-    return runImageResize(previewSource, params);
-  }, [previewSource, params]);
+  const binaryMask = sourceKind === "binary-mask";
+  const effectiveParams = useMemo<ImageResizeParams>(
+    () => (binaryMask ? { ...params, interp: "nearest" } : params),
+    [binaryMask, params],
+  );
+
+  const pipeline = useMemo<CvPipeline>(
+    () => ({ version: 1, ops: [{ id: "resize", type: "resize", enabled: true, ...effectiveParams }] }),
+    [effectiveParams],
+  );
+  const {
+    result: fullResult,
+    preview: result,
+    computing,
+    error: processingError,
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateImageResizeParams(effectiveParams) });
+
+  useVisualWorkbench({
+    toolId: "image-resize",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+          setParams((p) => ({ ...p, width: asset.image.width, height: asset.image.height }));
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "缩放结果",
+        kind: binaryMask ? "binary-mask" : "image",
+        preview: result,
+        prepare: source
+          ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
+          : undefined,
+      },
+    ],
+    params: effectiveParams,
+  });
 
   useEffect(() => {
-    const err = validateImageResizeParams(params);
-    if (err) setStatus(err);
+    const err = validateImageResizeParams(effectiveParams);
+    if (processingError) setStatus(processingError);
+    else if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
     else {
       const size = resolveResizeOutputSize(source.width, source.height, params);
       setStatus(
         computing
           ? `Resize → ${size.outW}×${size.outH} · 计算中…`
-          : `Resize → ${size.outW}×${size.outH} · ${params.interp} · 预览≤1024`,
+          : `Resize → ${size.outW}×${size.outH} · ${effectiveParams.interp} · 预览≤1024`,
       );
     }
-  }, [params, source, computing]);
+  }, [params, effectiveParams, source, computing, processingError, setStatus]);
 
   const patch = (partial: Partial<ImageResizeParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setParams((p) => ({
-      ...p,
-      width: decoded.imageData.width,
-      height: decoded.imageData.height,
-    }));
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setParams((p) => ({
+        ...p,
+        width: decoded.imageData.width,
+        height: decoded.imageData.height,
+      }));
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setParams, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -121,13 +175,13 @@ export default function ImageResizePage() {
 
   const exportPng = useCallback(async () => {
     if (!source) return;
-    const err = validateImageResizeParams(params);
+    const err = validateImageResizeParams(effectiveParams);
     if (err) {
       notifyOperationError("参数无效", err);
       return;
     }
     try {
-      const full = runImageResize(source, params);
+      const full = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "resize").replace(/\.[^.]+$/, "")}-resize.png`;
       if (isTauriRuntime()) {
@@ -142,10 +196,10 @@ export default function ImageResizePage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [source, params, fileLabel]);
+  }, [source, effectiveParams, fullResult, pipeline, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const envelope = makeEnvelope(TOOL_ID, params);
+    const envelope = makeEnvelope(TOOL_ID, effectiveParams);
     try {
       if (isTauriRuntime()) {
         const { text, suggestedName } = prepareEnvelopeSave(envelope);
@@ -162,7 +216,7 @@ export default function ImageResizePage() {
     } catch (e) {
       notifyOperationError("保存失败", e);
     }
-  }, [params]);
+  }, [effectiveParams]);
 
   const importJson = useCallback(async () => {
     try {
@@ -209,7 +263,7 @@ export default function ImageResizePage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setParams]);
 
   const L = RESIZE_PARAM_LIMITS;
 
@@ -230,7 +284,9 @@ export default function ImageResizePage() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => void exportOpenCvScript("image-resize-opencv.py", buildImageResizeOpenCvScript(params))}
+          onClick={() =>
+            void exportOpenCvScript("image-resize-opencv.py", buildImageResizeOpenCvScript(effectiveParams))
+          }
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
           导出 OpenCV 脚本
@@ -316,12 +372,18 @@ export default function ImageResizePage() {
                 <select
                   id="resize-interp"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
-                  value={params.interp}
+                  value={effectiveParams.interp}
+                  disabled={binaryMask}
                   onChange={(e) => patch({ interp: e.target.value as ImageResizeParams["interp"] })}
                 >
                   <option value="nearest">最近邻</option>
                   <option value="bilinear">双线性</option>
                 </select>
+                {binaryMask && (
+                  <p className="text-muted-foreground mt-1 text-xs">
+                    二值掩膜固定使用最近邻插值，补边为黑色，保留 0/255 像素值。
+                  </p>
+                )}
               </div>
             </div>
             <p className="text-muted-foreground text-xs">{status}</p>

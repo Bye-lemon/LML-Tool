@@ -1,0 +1,271 @@
+import { useEffect, useState } from "react";
+import { encodeTokens } from "@/lib/tauri-commands";
+import type { TokenizerInfo, TokenResult } from "@/types/nlp";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Download } from "lucide-react";
+import { downloadNlpJson, tokenizerReport } from "@/lib/nlp-tokenizer-report";
+
+type Row = { model: string; result?: TokenResult; error?: string };
+export function TokenizerComparison({
+  text,
+  cached,
+  special,
+}: {
+  text: string;
+  cached: TokenizerInfo[];
+  special: boolean;
+}) {
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
+  const [limit, setLimit] = useState(200);
+  const [budget, setBudget] = useState(128);
+  const [view, setView] = useState<"text" | "pieces" | "ids">("text");
+  const models = chosen.length ? chosen : cached.slice(0, 2).map((item) => item.model);
+  const key = models.join("\n");
+  const tooLarge = new TextEncoder().encode(text).length > 65536;
+  useEffect(() => {
+    let cancelled = false;
+    setRows([]);
+    setRange(null);
+    setLimit(200);
+    if (key.split("\n").length < 2 || tooLarge) {
+      setBusy(false);
+      return;
+    }
+    setBusy(true);
+    const timer = setTimeout(() => {
+      void Promise.all(
+        key.split("\n").map(async (model): Promise<Row> => {
+          try {
+            return { model, result: await encodeTokens(model, text, special) };
+          } catch (error) {
+            return { model, error: String(error) };
+          }
+        }),
+      ).then((values) => {
+        if (!cancelled) {
+          setRows(values);
+          setBusy(false);
+        }
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [key, text, special, tooLarge]);
+  const chars = Array.from(text).length;
+  const counts = rows.flatMap((row) => (row.result ? [row.result.tokens.length] : []));
+  const minCount = counts.length ? Math.min(...counts) : 0;
+  return (
+    <section className="bg-card mt-6 space-y-4 rounded-xl border p-5" aria-label="多 Tokenizer 对比">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">多 Tokenizer 对比</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            选择最多 4 个已缓存的分词器，使用上方同一份文本及特殊 Token 设置。点击一个
+            Token，在其他模型中同步高亮对应原文位置。
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || !rows.some((row) => row.result)}
+          onClick={() => downloadNlpJson("tokenizer-comparison.json", tokenizerReport(text, special, rows, cached))}
+        >
+          <Download className="size-4" />
+          导出对比 JSON
+        </Button>
+      </div>
+      {models.length < 2 && (
+        <Alert role="note">
+          <AlertDescription>
+            请先在上方加载并选择至少两个 Tokenizer。每次加载完成后都会保留在本地缓存。
+          </AlertDescription>
+        </Alert>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {cached.map((item) => (
+          <label
+            key={item.model}
+            className={`flex max-w-full items-center gap-2 rounded-md border px-3 py-2 text-sm ${models.includes(item.model) ? "bg-muted/50 border-foreground/40" : ""}`}
+          >
+            <input
+              type="checkbox"
+              checked={models.includes(item.model)}
+              disabled={!models.includes(item.model) && models.length >= 4}
+              onChange={(e) => {
+                if (!e.target.checked && models.length === 1) return;
+                setChosen(e.target.checked ? [...models, item.model] : models.filter((id) => id !== item.model));
+              }}
+            />
+            <span className="break-all">{item.model}</span>
+          </label>
+        ))}
+      </div>
+      {tooLarge && (
+        <Alert variant="destructive">
+          <AlertDescription>比较输入上限为 64 KiB，请先使用文本切块工具。</AlertDescription>
+        </Alert>
+      )}
+      {busy && (
+        <p role="status" className="text-muted-foreground text-sm">
+          正在对比分词结果…
+        </p>
+      )}
+      {!!rows.length && (
+        <div className="overflow-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">分词统计对比</caption>
+            <thead>
+              <tr className="border-b">
+                <th className="p-2">模型</th>
+                <th>Tokens</th>
+                <th>字符 / Token</th>
+                <th>相对最少 Token 数</th>
+                <th>特殊 Token（位置 / ID / 词片段）</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.model} className="border-b">
+                  <th className="p-2 font-medium">{row.model}</th>
+                  <td>{row.result?.tokens.length ?? "失败"}</td>
+                  <td>{row.result?.tokens.length ? (chars / row.result.tokens.length).toFixed(2) : "—"}</td>
+                  <td>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono">
+                        {row.result && minCount > 0 ? `${(row.result.tokens.length / minCount).toFixed(2)}×` : "—"}
+                      </span>
+                      {row.result && minCount > 0 && (
+                        <span className="bg-muted h-1.5 w-16 overflow-hidden rounded-full" aria-hidden="true">
+                          <span
+                            className="bg-foreground block h-full"
+                            style={{ width: `${(row.result.tokens.length / Math.max(...counts)) * 100}%` }}
+                          />
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="max-w-80 p-2 text-xs break-all">
+                    {row.result
+                      ? row.result.tokens
+                          .flatMap((token, index) =>
+                            token.special ? [`#${index} / ${token.id} / ${JSON.stringify(token.token)}`] : [],
+                          )
+                          .join("；") || "无"
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!!rows.length && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            预览前 N 个 Token 覆盖的原文
+            <input
+              aria-label="Token 预算"
+              type="number"
+              min={1}
+              max={65536}
+              value={budget}
+              onChange={(e) => setBudget(Math.max(1, Math.min(65536, Number(e.target.value) || 1)))}
+              className="bg-background w-24 rounded border px-2 py-1"
+            />
+          </label>
+          <div className="flex gap-1" role="group" aria-label="对比分词显示方式">
+            {(
+              [
+                ["text", "原文"],
+                ["pieces", "词片段"],
+                ["ids", "Token IDs"],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                size="sm"
+                variant={view === value ? "secondary" : "ghost"}
+                aria-pressed={view === value}
+                onClick={() => setView(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      {range && (
+        <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+          已选原文 [{range.start}, {range.end})：
+          <span className="text-foreground font-mono">{JSON.stringify(text.slice(range.start, range.end))}</span>
+          <Button size="sm" variant="ghost" onClick={() => setRange(null)}>
+            清除高亮
+          </Button>
+        </p>
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {rows.map((row) => (
+          <article key={row.model} className="min-w-0 space-y-3 rounded-lg border p-3">
+            <h3 className="font-mono text-sm font-semibold break-all">{row.model}</h3>
+            {row.error && (
+              <Alert variant="destructive">
+                <AlertDescription>{row.error}</AlertDescription>
+              </Alert>
+            )}
+            {row.result && (
+              <>
+                <div className="max-h-72 overflow-auto leading-8">
+                  {row.result.tokens.slice(0, limit).map((token, index) => {
+                    const selected = range && token.end > range.start && token.start < range.end;
+                    return (
+                      <button
+                        type="button"
+                        key={index}
+                        title={`#${index} · ID ${token.id} · [${token.start}, ${token.end})${token.special ? " · 特殊 Token" : ""}`}
+                        aria-pressed={!!selected}
+                        onClick={() => setRange({ start: token.start, end: token.end })}
+                        className={`mr-1 rounded border px-1 font-mono text-xs whitespace-pre-wrap ${selected ? "bg-primary text-primary-foreground" : index % 2 ? "bg-muted" : "bg-background"}`}
+                      >
+                        {view === "ids"
+                          ? token.id
+                          : view === "pieces" || token.special
+                            ? token.token
+                            : text.slice(token.start, token.end) || token.token}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  显示 {Math.min(limit, row.result.tokens.length)} / {row.result.tokens.length} 个
+                  Tokens。字节级分词可能重复显示同一个字符。
+                </p>
+                <details>
+                  <summary className="cursor-pointer text-xs">
+                    前 {budget} Tokens 覆盖的原文（包含特殊 Token 计数）
+                  </summary>
+                  <pre className="mt-2 max-h-32 overflow-auto text-xs whitespace-pre-wrap">
+                    {text.slice(
+                      0,
+                      row.result.tokens.slice(0, budget).reduce((end, token) => Math.max(end, token.end), 0),
+                    )}
+                  </pre>
+                </details>
+              </>
+            )}
+          </article>
+        ))}
+      </div>
+      {rows.some((row) => (row.result?.tokens.length ?? 0) > limit) && (
+        <Button variant="outline" onClick={() => setLimit(limit + 200)}>
+          再显示 200 个 Tokens
+        </Button>
+      )}
+    </section>
+  );
+}

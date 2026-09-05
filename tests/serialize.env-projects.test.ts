@@ -31,9 +31,10 @@ describe("env-projects serialize", () => {
     expect(rows[0].vars).toEqual(["FOO_BAR"]);
   });
 
-  it("skips projects without vars on serialize", () => {
-    const out = serializeEnvProjectsForm([{ key: "1", id: "empty", label: "Empty", vars: [""], secretVars: [] }]);
-    expect(out).toEqual({ projects: {} });
+  it("rejects blank variables without silently deleting the project", () => {
+    expect(() =>
+      serializeEnvProjectsForm([{ key: "1", id: "empty", label: "Empty", vars: [""], secretVars: [] }]),
+    ).toThrow("变量名");
   });
 });
 

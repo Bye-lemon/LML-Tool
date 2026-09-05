@@ -90,7 +90,7 @@ export interface EnvProjectRow {
   label: string;
   /** 环境变量名列表；内置项目由 fields 推导 */
   vars: string[];
-  /** 存入凭据管理器的变量名；空则按命名启发式 */
+  /** 已解析的凭据变量列表；空数组表示明确禁用。 */
   secretVars: string[];
   active: string;
   profiles: EnvProfileRow[];
@@ -102,6 +102,8 @@ export interface EnvProjectDefRow {
   label: string;
   vars: string[];
   secretVars: string[];
+  originalId?: string;
+  originalVars?: string[];
 }
 
 export interface ImageGenServiceRow {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, Skull } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
-import { FadeIn, LoadingOverlay } from "@/components/layout/motion";
+import { FadeIn } from "@/components/layout/motion";
 import { TablePageSkeleton } from "@/components/layout/PageSkeletons";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -37,11 +37,10 @@ import { Table, TableBody, TableHeader } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useKillPortProcessMutation } from "@/hooks/useMutations";
-import { usePortListenersQuery } from "@/hooks/usePortsQueries";
+import { usePortListenersQuery, usePortLookupQuery } from "@/hooks/usePortsQueries";
 import { useGeneralSettingsQuery } from "@/hooks/useQueries";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { lookupPort } from "@/lib/tauri-commands";
-import type { PortListenerDto, PortLookupDto } from "@/types/ports";
+import type { PortListenerDto } from "@/types/ports";
 
 const AUTO_REFRESH_MS = 30_000;
 const PAGE_SIZE = 30;
@@ -133,7 +132,7 @@ function KillProcessDialog({
   if (!listener) return null;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange} busy={killing}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>确认结束进程</DialogTitle>
@@ -155,7 +154,12 @@ function KillProcessDialog({
             <span className="font-mono">{listener.protocol}</span>
           </div>
           <div className="flex items-center gap-2 pt-1">
-            <Checkbox id="kill-force" checked={force} onCheckedChange={(v) => setForce(v === true)} />
+            <Checkbox
+              id="kill-force"
+              checked={force}
+              disabled={killing}
+              onCheckedChange={(v) => setForce(v === true)}
+            />
             <Label htmlFor="kill-force" className="cursor-pointer font-normal">
               强制结束（无法优雅退出时使用）
             </Label>
@@ -181,9 +185,14 @@ export default function PortsPage() {
   const [page, setPage] = useState(1);
   const [lookupInput, setLookupInput] = useState("");
   const [lookupPortNum, setLookupPortNum] = useState<number | null>(null);
-  const [lookupResult, setLookupResult] = useState<PortLookupDto | null>(null);
-  const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupValidationError, setLookupValidationError] = useState<string | null>(null);
+  const {
+    data: lookupResult,
+    isFetching: lookupLoading,
+    error: lookupQueryError,
+    refetch: refetchLookup,
+  } = usePortLookupQuery(lookupPortNum, lookupPortNum !== null);
+  const lookupError = lookupValidationError ?? (lookupQueryError ? String(lookupQueryError) : null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [killTarget, setKillTarget] = useState<PortListenerDto | null>(null);
 
@@ -195,6 +204,7 @@ export default function PortsPage() {
     isLoading,
     isFetching,
     error,
+    dataUpdatedAt,
     refetch,
   } = usePortListenersQuery({
     refetchInterval: autoRefresh ? AUTO_REFRESH_MS : false,
@@ -231,40 +241,24 @@ export default function PortsPage() {
   }, [filtered, safePage]);
 
   const handleLookup = useCallback(async () => {
+    if (lookupLoading) return;
     const port = parsePortInput(lookupInput);
     if (port == null) {
-      setLookupError("请输入有效端口号（1–65535）");
-      setLookupResult(null);
+      setLookupValidationError("请输入有效端口号（1–65535）");
       setLookupPortNum(null);
       return;
     }
-    setLookupPortNum(port);
-    setLookupLoading(true);
-    setLookupError(null);
-    try {
-      const result = await lookupPort(port);
-      setLookupResult(result);
-    } catch (err) {
-      setLookupResult(null);
-      setLookupError(String(err));
-    } finally {
-      setLookupLoading(false);
-    }
-  }, [lookupInput]);
+    setLookupValidationError(null);
+    if (port === lookupPortNum) await refetchLookup();
+    else setLookupPortNum(port);
+  }, [lookupInput, lookupLoading, lookupPortNum, refetchLookup]);
 
   const handleKill = async (force: boolean) => {
-    if (!killTarget) return;
+    if (!killTarget || killMutation.isPending) return;
     try {
       const result = await killMutation.mutateAsync({ pid: killTarget.pid, force });
       notifyOperationSuccess("进程已结束", result.message);
       setKillTarget(null);
-      if (lookupPortNum != null) {
-        try {
-          setLookupResult(await lookupPort(lookupPortNum));
-        } catch {
-          /* ignore refresh errors */
-        }
-      }
     } catch (err) {
       notifyOperationError("结束进程失败", err);
     }
@@ -278,7 +272,7 @@ export default function PortsPage() {
     );
   }
 
-  if (error) {
+  if (error && !dataUpdatedAt) {
     return (
       <PageShell>
         <ToolPageHead title="端口管理" lead="查看本地监听端口、按端口查询占用、结束占用进程" />
@@ -309,6 +303,9 @@ export default function PortsPage() {
           }
         />
 
+        {error && (
+          <QueryErrorState title="刷新端口失败，显示上次已知状态" error={error} onRetry={() => void refetch()} />
+        )}
         {riskyCount > 0 && (
           <Alert variant="destructive" className="mb-4">
             <AlertTriangle className="size-4" />
@@ -407,7 +404,6 @@ export default function PortsPage() {
           }
         >
           <div className="relative">
-            <LoadingOverlay show={isFetching && !isLoading} label="刷新中…" />
             {filtered.length === 0 ? (
               <EmptyState
                 className={dataTableLayout.emptyState}

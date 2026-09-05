@@ -1,4 +1,5 @@
 import { makeEnvelope, serializeEnvelope, type VisualExportEnvelope } from "@/lib/visual/export-schema";
+import { validateGeometrySampling, type GeometrySampling } from "@/lib/visual/geometry-sampling";
 
 export type AffineOutputMode = "fit" | "fixed";
 
@@ -11,7 +12,7 @@ export type AffineOutputMode = "fit" | "fixed";
  * - shearX: optional horizontal shear factor (x' += shearX * y), default 0
  * - outputMode: "fit" expands canvas to the transformed AABB; "fixed" uses outW×outH (default: source size)
  */
-export interface AffineWarpParams {
+export interface AffineWarpParams extends GeometrySampling {
   rotationDeg: number;
   scale: number;
   translateX: number;
@@ -89,7 +90,7 @@ export function validateAffineWarpParams(params: AffineWarpParams): string | nul
       }
     }
   }
-  return null;
+  return validateGeometrySampling(params);
 }
 
 function asBool(v: unknown): boolean | null {
@@ -154,6 +155,14 @@ export function parseAffineWarpJson(raw: unknown): AffineWarpParams | null {
     const outH = asFiniteNumber(body.outH);
     if (outH == null) return null;
     params.outH = outH;
+  }
+  if (body.interp !== undefined) {
+    if (body.interp !== "nearest" && body.interp !== "bilinear") return null;
+    params.interp = body.interp;
+  }
+  if (body.opaqueBackground !== undefined) {
+    if (typeof body.opaqueBackground !== "boolean") return null;
+    params.opaqueBackground = body.opaqueBackground;
   }
 
   return validateAffineWarpParams(params) ? null : params;

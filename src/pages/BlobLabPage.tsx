@@ -1,3 +1,5 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -51,29 +53,54 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function BlobLabPage() {
-  const [params, setParams] = useState<BlobLabParams>(defaultBlobLabParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<BlobLabParams>("blob-lab", "params", defaultBlobLabParams);
+  const [source, setSource] = useVisualState<ImageData | null>("blob-lab", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("blob-lab", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("blob-lab", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(true);
-  const [status, setStatus] = useState("选择图片开始");
+  const [showOverlay, setShowOverlay] = useVisualState("blob-lab", "showOverlay", true);
+  const [status, setStatus] = useVisualState("blob-lab", "status", "选择图片开始");
 
   const mask = useMemo(() => {
     if (!source) return null;
     if (validateBlobLabParams(params)) return null;
-    return applyBlobThreshold(source, params);
-  }, [source, params]);
+    return sourceKind === "binary-mask" ? source : applyBlobThreshold(source, params);
+  }, [source, sourceKind, params]);
 
   const blobs = useMemo(() => {
     if (!mask) return [];
     return filterBlobs(labelBlobs(mask), params);
   }, [mask, params]);
 
+  const overlayImage = useMemo(() => (source && mask ? drawBlobOverlay(source, blobs) : null), [source, mask, blobs]);
+
   const preview = useMemo(() => {
     if (!source || !mask) return null;
     if (!showOverlay) return mask;
-    return drawBlobOverlay(source, blobs);
-  }, [source, mask, blobs, showOverlay]);
+    return overlayImage;
+  }, [source, mask, showOverlay, overlayImage]);
+
+  useVisualWorkbench({
+    toolId: "blob-lab",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      { id: "result", label: "Blob 掩码", kind: "binary-mask", image: mask },
+      { id: "overlay", label: "Blob 叠加图", kind: "image", image: overlayImage },
+    ],
+    params: { ...params, sourceKind },
+  });
 
   useEffect(() => {
     const err = validateBlobLabParams(params);
@@ -81,16 +108,20 @@ export default function BlobLabPage() {
     else if (source) {
       setStatus(showOverlay ? `Blob 叠加 · ${blobs.length} 个` : `掩码预览 · 白=前景 · ${blobs.length} 个`);
     }
-  }, [params, source, showOverlay, blobs.length]);
+  }, [params, source, showOverlay, blobs.length, setStatus]);
 
   const patch = (partial: Partial<BlobLabParams>) => setParams((p) => serializeBlobLabParams({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -217,7 +248,7 @@ export default function BlobLabPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setParams]);
 
   const topBlobs = blobs.slice(0, 50);
 
@@ -244,7 +275,14 @@ export default function BlobLabPage() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => void exportOpenCvScript("blob-lab-opencv.py", buildBlobLabOpenCvScript(params))}
+          onClick={() =>
+            void exportOpenCvScript(
+              "blob-lab-opencv.py",
+              buildBlobLabOpenCvScript(
+                sourceKind === "binary-mask" ? { ...params, mode: "global", thresh: 0, invert: false } : params,
+              ),
+            )
+          }
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
           导出 OpenCV 脚本
@@ -275,6 +313,7 @@ export default function BlobLabPage() {
               <span className="text-muted-foreground text-xs">阈值模式</span>
               <select
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+                disabled={sourceKind === "binary-mask"}
                 value={params.mode}
                 onChange={(e) => patch({ mode: e.target.value as BlobThresholdMode })}
               >
@@ -286,7 +325,7 @@ export default function BlobLabPage() {
               </select>
             </label>
 
-            {params.mode === "global" ? (
+            {sourceKind !== "binary-mask" && params.mode === "global" ? (
               <VisualParamRow
                 label="阈值"
                 hint="全局前景阈值。调大→需要更亮才成为 Blob；调小→前景区域更多。"
@@ -304,6 +343,7 @@ export default function BlobLabPage() {
                 size="sm"
                 variant="outline"
                 className="h-7"
+                disabled={sourceKind === "binary-mask"}
                 onClick={() => patch({ invert: !params.invert })}
               >
                 {params.invert ? "已反色" : "正常"}
@@ -358,7 +398,10 @@ export default function BlobLabPage() {
               </Button>
             </div>
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            <p className="text-muted-foreground text-xs">
+              {sourceKind === "binary-mask" && source ? "沿用输入掩码 · " : ""}
+              {status}
+            </p>
           </CardContent>
         </Card>
 

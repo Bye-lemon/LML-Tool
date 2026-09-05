@@ -27,7 +27,7 @@ export function downsampleForPreview(
       od[oi] = sd[si]!;
       od[oi + 1] = sd[si + 1]!;
       od[oi + 2] = sd[si + 2]!;
-      od[oi + 3] = 255;
+      od[oi + 3] = sd[si + 3]!;
     }
   }
   return { image: out, scale };

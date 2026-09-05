@@ -1,6 +1,14 @@
 export type { SsimResult } from "./diff";
-export { absDiff, computeSsim, maxAbsDiffValue, resizeImageData, ssimMapToImage, thresholdDiff } from "./diff";
-export type { ImageDiffExportMeta, ImageDiffMode, ImageDiffParams } from "./params";
+export {
+  absDiff,
+  alignImageDiffPair,
+  computeSsim,
+  maxAbsDiffValue,
+  resizeImageData,
+  ssimMapToImage,
+  thresholdDiff,
+} from "./diff";
+export type { ImageDiffExportMeta, ImageDiffMode, ImageDiffParams, ImageDiffSizePolicy } from "./params";
 export {
   buildImageDiffExportMeta,
   defaultImageDiffParams,

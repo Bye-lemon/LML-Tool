@@ -14,6 +14,10 @@
 
 见界面「MCP 服务」：端口、启用状态、工具列表、鉴权 Token 等字段。
 
+Token 保存在 Windows 凭据管理器。`mcp_auth_required` 由保存逻辑维护，表示服务是否必须鉴权；启用鉴权但无法读取 Token 时不会启动无鉴权服务。关闭鉴权会删除对应凭据。旧版磁盘中的空 `mcp_auth_token` 字段仍按引用已有凭据处理。
+
+服务仅绑定本机地址并校验 HTTP Host/Origin。不带 Origin 的本地客户端可以使用 `Authorization: Bearer <token>`；浏览器请求必须来自显式允许的本机 Origin。
+
 ## 在线导航镜像
 
 用于「工具 → 网页导航 → 在线导航镜像」从远程 YAML 同步卡片数据。

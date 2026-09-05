@@ -4,7 +4,7 @@ import { isTauriRuntime } from "@/lib/tools";
 export const DEFAULT_WEBSTACK_MIRROR_URL =
   "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml";
 
-let webstackMirrorSyncIntervalId: ReturnType<typeof setInterval> | null = null;
+let webstackMirrorSyncIntervalId: number | null = null;
 const webstackLogoSrcCache = new Map<string, string>();
 const webstackLogoInFlight = new Map<string, Promise<string>>();
 const webstackLogoRetryAt = new Map<string, number>();
@@ -28,7 +28,7 @@ export function setRefreshWebstackMirrorView(fn: (() => void) | null): void {
   refreshWebstackMirrorView = fn;
 }
 
-export function assignWebstackMirrorSyncInterval(id: ReturnType<typeof setInterval>): void {
+export function assignWebstackMirrorSyncInterval(id: number): void {
   webstackMirrorSyncIntervalId = id;
 }
 

@@ -5,6 +5,7 @@ import { queryKeys } from "@/lib/query-client";
 import { recordRecentAction } from "@/lib/toolbox-storage";
 import { toast } from "@/lib/toast";
 import type { GeneralSettingsPayload } from "@/types/settings";
+import type { PortListenerDto, PortLookupDto } from "@/types/ports";
 
 type Ec2InstanceRow = { key: string; id: string; alias: string; type: string; state: string; ip: string };
 
@@ -101,15 +102,19 @@ export function useEc2RebootMutation() {
 export function useApplyEnvProfileMutation() {
   const qc = useQueryClient();
   return useMutation({
+    // All projects persist their last-applied profile to the same config file.
+    scope: { id: "env-profile-write" },
     mutationFn: ({ manager, profileId }: { manager: string; profileId: string }) =>
       api.applyEnvProfile(manager, profileId),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.env.config });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
       void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
       void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
       void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
       void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.env.config }),
+        qc.invalidateQueries({ queryKey: queryKeys.env.states }),
+      ]);
     },
   });
 }
@@ -386,9 +391,23 @@ export function useKillPortProcessMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ pid, force }: { pid: number; force: boolean }) => api.killPortProcess(pid, force),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.ports.listeners });
-      void qc.invalidateQueries({ queryKey: ["ports", "lookup"] });
+    onSuccess: async (_result, { pid }) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: queryKeys.ports.listeners }),
+        qc.cancelQueries({ queryKey: ["ports", "lookup"] }),
+      ]);
+      // Commit the completed command before refreshing; a failed refresh must not
+      // leave the terminated process actionable or encourage repeating the command.
+      qc.setQueryData<PortListenerDto[]>(queryKeys.ports.listeners, (old) => old?.filter((row) => row.pid !== pid));
+      qc.setQueriesData<PortLookupDto>({ queryKey: ["ports", "lookup"] }, (old) => {
+        if (!old) return old;
+        const listeners = old.listeners.filter((row) => row.pid !== pid);
+        return { ...old, listeners, in_use: listeners.length > 0 };
+      });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.ports.listeners }),
+        qc.invalidateQueries({ queryKey: ["ports", "lookup"] }),
+      ]);
     },
   });
 }

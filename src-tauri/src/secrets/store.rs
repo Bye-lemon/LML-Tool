@@ -4,6 +4,34 @@
 const SERVICE: &str = "lml-tool";
 
 #[cfg(test)]
+pub(crate) static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+thread_local! {
+    static FAILURE: std::cell::RefCell<Option<(&'static str, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn fail_once(operation: &'static str, key: &str) {
+    FAILURE.with(|failure| *failure.borrow_mut() = Some((operation, key.into())));
+}
+
+#[cfg(test)]
+fn check_failure(operation: &str, key: &str) -> Result<(), String> {
+    FAILURE.with(|failure| {
+        let mut failure = failure.borrow_mut();
+        if failure
+            .as_ref()
+            .is_some_and(|(op, k)| *op == operation && k == key)
+        {
+            *failure = None;
+            return Err(format!("injected {operation} failure for {key}"));
+        }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
 use std::collections::HashMap;
 #[cfg(test)]
 use std::sync::{Mutex, OnceLock};
@@ -15,21 +43,34 @@ fn test_store() -> &'static Mutex<HashMap<String, String>> {
 }
 
 pub fn get(key: &str) -> Option<String> {
+    get_checked(key).ok().flatten()
+}
+
+pub fn get_checked(key: &str) -> Result<Option<String>, String> {
+    #[cfg(test)]
+    check_failure("get", key)?;
     #[cfg(test)]
     {
-        return test_store().lock().ok()?.get(key).cloned();
+        return Ok(test_store()
+            .lock()
+            .map_err(|_| "test store lock".to_string())?
+            .get(key)
+            .cloned());
     }
     #[cfg(not(test))]
     {
-        let entry = keyring::Entry::new(SERVICE, key).ok()?;
+        let entry = keyring::Entry::new(SERVICE, key).map_err(|e| e.to_string())?;
         match entry.get_password() {
-            Ok(v) if !v.is_empty() => Some(v),
-            _ => None,
+            Ok(v) if !v.is_empty() => Ok(Some(v)),
+            Ok(_) | Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(format!("读取凭据 {key} 失败: {e}")),
         }
     }
 }
 
 pub fn set(key: &str, value: &str) -> Result<(), String> {
+    #[cfg(test)]
+    check_failure("set", key)?;
     #[cfg(test)]
     {
         test_store()
@@ -44,5 +85,26 @@ pub fn set(key: &str, value: &str) -> Result<(), String> {
         entry
             .set_password(value)
             .map_err(|e| format!("写入凭据 {key} 失败: {e}"))
+    }
+}
+
+pub fn delete(key: &str) -> Result<(), String> {
+    #[cfg(test)]
+    check_failure("delete", key)?;
+    #[cfg(test)]
+    {
+        test_store()
+            .lock()
+            .map_err(|_| "test store lock".to_string())?
+            .remove(key);
+        Ok(())
+    }
+    #[cfg(not(test))]
+    {
+        let entry = keyring::Entry::new(SERVICE, key).map_err(|e| e.to_string())?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(format!("删除凭据 {key} 失败: {e}")),
+        }
     }
 }

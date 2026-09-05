@@ -2,7 +2,7 @@
 
 use toml::Value;
 
-use crate::unified_config::{read_full_value, write_full_value};
+use crate::unified_config::{read_full_value, update_config};
 
 pub fn read_preferred_python() -> Option<String> {
     let root = read_full_value().ok()?;
@@ -15,27 +15,28 @@ pub fn read_preferred_python() -> Option<String> {
 }
 
 pub fn write_preferred_python(path: &str) -> Result<(), String> {
-    let mut root = read_full_value()?;
-    let root_table = root
-        .as_table_mut()
-        .ok_or_else(|| "config.toml 根节点须为表".to_string())?;
+    update_config(|root| {
+        let root_table = root
+            .as_table_mut()
+            .ok_or_else(|| "config.toml 根节点须为表".to_string())?;
 
-    let mut toolchain = root_table
-        .get("toolchain")
-        .and_then(|v| v.as_table().cloned())
-        .unwrap_or_default();
+        let mut toolchain = root_table
+            .get("toolchain")
+            .and_then(|v| v.as_table().cloned())
+            .unwrap_or_default();
 
-    let mut python = toolchain
-        .get("python")
-        .and_then(|v| v.as_table().cloned())
-        .unwrap_or_default();
+        let mut python = toolchain
+            .get("python")
+            .and_then(|v| v.as_table().cloned())
+            .unwrap_or_default();
 
-    python.insert(
-        "preferred_path".to_string(),
-        Value::String(path.to_string()),
-    );
-    toolchain.insert("python".to_string(), Value::Table(python));
-    root_table.insert("toolchain".to_string(), Value::Table(toolchain));
+        python.insert(
+            "preferred_path".to_string(),
+            Value::String(path.to_string()),
+        );
+        toolchain.insert("python".to_string(), Value::Table(python));
+        root_table.insert("toolchain".to_string(), Value::Table(toolchain));
 
-    write_full_value(&mut root)
+        Ok(())
+    })
 }

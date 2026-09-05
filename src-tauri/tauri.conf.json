@@ -1,6 +1,6 @@
 {
   "productName": "lml-tool",
-  "version": "0.2.8",
+  "version": "0.2.10",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
   "build": {
@@ -52,7 +52,7 @@
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",
     "shortDescription": "英平的工具箱",
-    "resources": [],
+    "resources": ["licenses/opencv/"],
     "category": "DeveloperTool",
     "copyright": "",
     "macOS": {

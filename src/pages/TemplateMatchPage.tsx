@@ -1,3 +1,4 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -58,16 +59,16 @@ function formatScore(method: TemplateMatchMethod, score: number): string {
 }
 
 export default function TemplateMatchPage() {
-  const [method, setMethod] = useState<TemplateMatchMethod>("ccoeff_normed");
-  const [multiscale, setMultiscale] = useState(false);
-  const [previewMode, setPreviewMode] = useState<PreviewMode>("overlay");
-  const [haystack, setHaystack] = useState<ImageData | null>(null);
-  const [needle, setNeedle] = useState<ImageData | null>(null);
-  const [hayLabel, setHayLabel] = useState<string | null>(null);
-  const [needleLabel, setNeedleLabel] = useState<string | null>(null);
+  const [method, setMethod] = useVisualState<TemplateMatchMethod>("template-match", "method", "ccoeff_normed");
+  const [multiscale, setMultiscale] = useVisualState("template-match", "multiscale", false);
+  const [previewMode, setPreviewMode] = useVisualState<PreviewMode>("template-match", "previewMode", "overlay");
+  const [haystack, setHaystack] = useVisualState<ImageData | null>("template-match", "haystack", null);
+  const [needle, setNeedle] = useVisualState<ImageData | null>("template-match", "needle", null);
+  const [hayLabel, setHayLabel] = useVisualState<string | null>("template-match", "hayLabel", null);
+  const [needleLabel, setNeedleLabel] = useVisualState<string | null>("template-match", "needleLabel", null);
   const [hayDropActive, setHayDropActive] = useState(false);
   const [needleDropActive, setNeedleDropActive] = useState(false);
-  const [status, setStatus] = useState("加载主图与模板开始");
+  const [status, setStatus] = useVisualState("template-match", "status", "加载主图与模板开始");
 
   const scales = useMemo(() => defaultTemplateMatchScales(), []);
 
@@ -123,19 +124,55 @@ export default function TemplateMatchPage() {
     setStatus(
       `最佳位置 (${matchResult.bestX}, ${matchResult.bestY}) · 分数 ${formatScore(method, matchResult.bestScore)}${scaleText}`,
     );
-  }, [haystack, needle, matchResult, matchedNeedleSize, method]);
+  }, [haystack, needle, matchResult, matchedNeedleSize, method, setStatus]);
 
-  const loadHayBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setHaystack(decoded.imageData);
-    setHayLabel(name);
-  }, []);
+  useVisualWorkbench({
+    toolId: "template-match",
+    params: { method, multiscale },
+    inputs: [
+      {
+        id: "haystack",
+        label: "搜索图",
+        accept: ["image", "binary-mask", "alpha-mask"],
+        receive: (asset) => {
+          setHaystack(asset.image);
+          setHayLabel(asset.label);
+        },
+      },
+      {
+        id: "needle",
+        label: "模板图",
+        accept: ["image", "binary-mask", "alpha-mask"],
+        receive: (asset) => {
+          setNeedle(asset.image);
+          setNeedleLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "haystack", label: hayLabel || "搜索图", kind: "image", image: haystack },
+      { id: "needle", label: needleLabel || "模板图", kind: "image", image: needle },
+      { id: "result", label: previewMode === "heatmap" ? "匹配热力图" : "匹配结果", kind: "image", image: preview },
+    ],
+  });
 
-  const loadNeedleBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setNeedle(decoded.imageData);
-    setNeedleLabel(name);
-  }, []);
+  const loadHayBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setHaystack(decoded.imageData);
+      setHayLabel(name);
+    },
+    [setHayLabel, setHaystack],
+  );
+
+  const loadNeedleBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setNeedle(decoded.imageData);
+      setNeedleLabel(name);
+    },
+    [setNeedle, setNeedleLabel],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[], target: "hay" | "needle") => {
@@ -182,7 +219,7 @@ export default function TemplateMatchPage() {
     setNeedle(null);
     setHayLabel(null);
     setNeedleLabel(null);
-  }, []);
+  }, [setHayLabel, setHaystack, setNeedle, setNeedleLabel]);
 
   const exportHeatmap = useCallback(async () => {
     if (!heatmap) return;

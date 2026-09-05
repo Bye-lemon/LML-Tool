@@ -1,4 +1,95 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { CodeStatsOptions, CodeStatsReport } from "@/types/code-stats";
+import type { TokenizerInfo, TokenizerSource, TokenResult } from "@/types/nlp";
+import { isTauriRuntime } from "@/lib/tools-constants";
+
+export interface SystemFontInfo {
+  name: string;
+  path: string;
+  fileSize: number;
+  scope: "system" | "user";
+}
+
+export async function listSystemFonts(): Promise<SystemFontInfo[]> {
+  if (!isTauriRuntime()) throw new Error("请在 Windows 桌面应用中选择系统字体");
+  return invoke("list_system_fonts");
+}
+
+export async function scanCodeStats(options: CodeStatsOptions): Promise<CodeStatsReport> {
+  if (!isTauriRuntime()) throw new Error("请在桌面应用中统计本地目录的代码量。");
+  return invoke("scan_code_stats", { options });
+}
+
+export type NetworkProxyConfig = { mode: "system" | "custom" | "direct"; address: string };
+export async function getNetworkProxy(): Promise<NetworkProxyConfig> {
+  if (!isTauriRuntime()) throw new Error("请在桌面应用中配置网络代理。");
+  return invoke("get_network_proxy");
+}
+export async function setNetworkProxy(settings: NetworkProxyConfig): Promise<void> {
+  if (!isTauriRuntime()) throw new Error("请在桌面应用中配置网络代理。");
+  return invoke("set_network_proxy", { settings });
+}
+
+function requireNlpDesktop() {
+  if (!isTauriRuntime()) throw new Error("请在桌面应用中使用 Tokenizer 下载、缓存和分词功能。");
+}
+
+export interface NlpCacheSettings {
+  directory: string;
+}
+export interface NlpCacheMigrationPlan {
+  source: string;
+  destination: string;
+  files: string[];
+  bytes: number;
+  digest: string;
+}
+export async function getNlpCacheSettings(): Promise<NlpCacheSettings> {
+  requireNlpDesktop();
+  return invoke("nlp_cache_settings");
+}
+export async function previewNlpCacheMigration(directory: string): Promise<NlpCacheMigrationPlan> {
+  requireNlpDesktop();
+  return invoke("nlp_preview_cache_migration", { directory });
+}
+export async function applyNlpCacheMigration(directory: string, digest: string): Promise<NlpCacheSettings> {
+  requireNlpDesktop();
+  return invoke("nlp_apply_cache_migration", { directory, digest });
+}
+
+export async function loadTokenizer(model: string, source: TokenizerSource): Promise<TokenizerInfo> {
+  requireNlpDesktop();
+  return invoke("nlp_load_tokenizer", { model, source });
+}
+export interface TokenizerDownloadProgress {
+  model: string;
+  source: TokenizerSource;
+  phase:
+    | "waiting"
+    | "connecting"
+    | "inspecting"
+    | "converting"
+    | "downloading"
+    | "validating"
+    | "saving"
+    | "complete"
+    | "failed";
+  detail?: string;
+  downloaded: number;
+  total: number | null;
+}
+export async function getTokenizerDownloadProgress(): Promise<TokenizerDownloadProgress | null> {
+  requireNlpDesktop();
+  return invoke("nlp_download_progress");
+}
+export async function listTokenizers(): Promise<TokenizerInfo[]> {
+  requireNlpDesktop();
+  return invoke("nlp_list_tokenizers");
+}
+export async function encodeTokens(model: string, text: string, special: boolean): Promise<TokenResult> {
+  requireNlpDesktop();
+  return invoke("nlp_encode", { model, text, special });
+}
 import type { GeneralSettingsPayload } from "@/types/settings";
 import type { NavGroupDto, WebstackMirrorPayloadDto } from "@/types/nav";
 /** 类型化 Tauri invoke 封装；页面应优先使用此模块而非直接 invoke。 */
@@ -80,6 +171,10 @@ export interface GeneratedImageDto {
   b64: string;
   revised_prompt?: string | null;
   output_format?: string | null;
+}
+
+export async function stageVisualImage(input: string): Promise<string> {
+  return invoke<string>("stage_visual_image", { input });
 }
 
 export async function getImageGenServices(): Promise<ImageGenServicesResponseDto> {

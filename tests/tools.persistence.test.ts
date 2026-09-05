@@ -40,7 +40,7 @@ describe("tools persistence", () => {
   it("loadEnabledTools filters invalid tool ids and migrates upgrade defaults", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "invalid", "nav"]));
 
-    expect(loadEnabledTools()).toEqual(new Set(["ec2", "nav", ...UPGRADE_TOOL_IDS]));
+    expect(loadEnabledTools()).toEqual(new Set(["ec2", "nav", "code-stats", "font-lab", ...UPGRADE_TOOL_IDS]));
   });
 
   it("returns null when storage missing or invalid", () => {
@@ -49,6 +49,20 @@ describe("tools persistence", () => {
     storage.set(ENABLED_TOOLS_KEY, "not-json");
 
     expect(loadEnabledTools()).toBeNull();
+  });
+
+  it("introduces code stats once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("code-stats")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("code-stats")).toBe(false);
+  });
+
+  it("introduces font lab once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("font-lab")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("font-lab")).toBe(false);
   });
 
   it("saveEnabledTools roundtrips and applies upgrade defaults on load", () => {

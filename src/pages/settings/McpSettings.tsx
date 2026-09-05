@@ -102,7 +102,7 @@ export default function McpSettings() {
     try {
       const token = await generateToken.mutateAsync();
       setCurrentMcpAuthToken(token);
-      toast.success("MCP Token 已生成", "已写入 config.toml，请复制保存");
+      toast.success("MCP Token 已生成", "已保存到 Windows 凭据管理器，请复制保存");
     } catch (e) {
       toast.error("生成 Token 失败", String(e));
     }
@@ -163,8 +163,8 @@ export default function McpSettings() {
         lead="对外提供 Model Context Protocol，供 Cursor、Claude 等通过 JSON-RPC 调用本机能力。"
         note={
           <>
-            服务默认仅监听 <code>127.0.0.1</code>；鉴权 Token 写入 <code>config.toml</code>
-            。共享机器或生产环境请务必启用 Token。
+            服务仅监听 <code>127.0.0.1</code>；鉴权 Token 保存在 Windows 凭据管理器中。
+            启用鉴权后，凭据读取失败会阻止服务启动。
           </>
         }
       />

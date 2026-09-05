@@ -43,7 +43,27 @@ pub const SECTIONS: &[BackupSectionDef] = &[
     BackupSectionDef {
         id: "env",
         label: "环境变量",
-        root_keys: &["env"],
+        root_keys: &["env", "_env_credentials_version"],
+    },
+    BackupSectionDef {
+        id: "image_gen",
+        label: "图片生成",
+        root_keys: &["image_gen"],
+    },
+    BackupSectionDef {
+        id: "mirrors",
+        label: "镜像",
+        root_keys: &["mirrors"],
+    },
+    BackupSectionDef {
+        id: "toolchain",
+        label: "工具链",
+        root_keys: &["toolchain"],
+    },
+    BackupSectionDef {
+        id: "other",
+        label: "其他扩展配置",
+        root_keys: &[],
     },
 ];
 

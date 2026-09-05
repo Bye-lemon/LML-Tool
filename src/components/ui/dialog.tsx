@@ -3,10 +3,40 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const Dialog = DialogPrimitive.Root;
+const DialogBusyContext = React.createContext(false);
+
+function Dialog({
+  busy = false,
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root> & { busy?: boolean }) {
+  const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
+  return (
+    <DialogBusyContext.Provider value={busy}>
+      <DialogPrimitive.Root
+        {...props}
+        open={open ?? internalOpen}
+        onOpenChange={(next) => {
+          if (!next && busy) return;
+          setInternalOpen(next);
+          onOpenChange?.(next);
+        }}
+      />
+    </DialogBusyContext.Provider>
+  );
+}
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
-const DialogClose = DialogPrimitive.Close;
+const DialogClose = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Close>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Close>
+>(({ disabled, ...props }, ref) => {
+  const busy = React.useContext(DialogBusyContext);
+  return <DialogPrimitive.Close ref={ref} {...props} disabled={disabled || busy} />;
+});
+DialogClose.displayName = "DialogClose";
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -38,10 +68,10 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="focus-geist absolute top-4 right-4 rounded-md opacity-70 transition-opacity hover:opacity-100">
+      <DialogClose className="focus-geist absolute top-4 right-4 rounded-md opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none disabled:opacity-50">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
+      </DialogClose>
     </DialogPrimitive.Content>
   </DialogPortal>
 ));

@@ -1,3 +1,5 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -43,12 +45,13 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function HoughDetectPage() {
-  const [params, setParams] = useState<HoughParams>(defaultHoughParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<HoughParams>("hough-detect", "params", defaultHoughParams);
+  const [source, setSource] = useVisualState<ImageData | null>("hough-detect", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("hough-detect", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("hough-detect", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(true);
-  const [status, setStatus] = useState("选择图片开始");
+  const [showOverlay, setShowOverlay] = useVisualState("hough-detect", "showOverlay", true);
+  const [status, setStatus] = useVisualState("hough-detect", "status", "选择图片开始");
 
   const result = useMemo(() => {
     if (!source) return null;
@@ -56,10 +59,33 @@ export default function HoughDetectPage() {
     return runHough(source, params);
   }, [source, params]);
 
+  const overlayImage = useMemo(() => (source && result ? overlayHoughResult(source, result) : null), [source, result]);
+
   const preview = useMemo(() => {
     if (!source || !result) return null;
-    return showOverlay ? overlayHoughResult(source, result) : source;
-  }, [source, result, showOverlay]);
+    return showOverlay ? overlayImage : source;
+  }, [source, result, showOverlay, overlayImage]);
+
+  useVisualWorkbench({
+    toolId: "hough-detect",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      { id: "result", label: "Hough 检测叠加图", kind: "image", image: overlayImage },
+    ],
+    params: params,
+  });
 
   useEffect(() => {
     const err = validateHoughParams(params);
@@ -81,18 +107,22 @@ export default function HoughDetectPage() {
     } else {
       setStatus(`检测到 ${result.circles.length} 个圆${scaleNote}`);
     }
-  }, [params, source, result]);
+  }, [params, source, result, setStatus]);
 
   const patch = (partial: Partial<HoughParams>) => setParams((p) => ({ ...p, ...partial }));
 
   const setMode = (mode: HoughMode) => patch({ mode });
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -232,7 +262,7 @@ export default function HoughDetectPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setParams]);
 
   const L = HOUGH_PARAM_LIMITS;
 

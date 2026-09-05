@@ -36,7 +36,10 @@ export type ToolId =
   | "ports"
   | "nav"
   | "pdf-viewer"
+  | "nlp"
   | "file-base64"
+  | "code-stats"
+  | "font-lab"
   | "image-gen"
   | "look-scanned"
   | "color-lab"
@@ -65,6 +68,18 @@ export interface ToolDef {
 }
 
 export const TOOLS: ToolDef[] = [
+  {
+    id: "font-lab",
+    label: "字体排版实验室",
+    tags: ["视觉", "字体", "CJK", "Typography", "Pillow", "OpenCV"],
+    desc: "字体字符覆盖与度量、CJK 西文混排对齐、字面预览与 Pillow 脚本导出",
+  },
+  {
+    id: "nlp",
+    label: "NLP 工具箱",
+    tags: ["NLP", "AI", "Tokenizer", "Unicode", "Parquet", "Regex", "Chat Template"],
+    desc: "单样本与数据集分析：分词效率、文本回归与重叠、模式评测、Unicode 诊断",
+  },
   { id: "home", label: "Home" },
 
   { id: "ec2", label: "EC2 机器", tags: ["云服务", "AWS"], desc: "管理 EC2 实例开关机、重启与状态" },
@@ -109,6 +124,13 @@ export const TOOLS: ToolDef[] = [
   { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 中的注释与批注" },
 
   { id: "file-base64", label: "Base64 编解码", tags: ["编码", "工具"], desc: "文件与 Base64 互转，可选 MIME 前缀" },
+
+  {
+    id: "code-stats",
+    label: "代码量统计",
+    tags: ["开发", "代码", "tokei", "统计"],
+    desc: "按语言与文件统计代码、注释和空白行，查看分布图与明细表",
+  },
 
   {
     id: "image-gen",

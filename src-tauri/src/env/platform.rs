@@ -130,13 +130,7 @@ pub(crate) fn collect_env_var(name: &str) -> EnvVarDto {
 }
 
 pub(crate) fn mask_secret(value: &str) -> String {
-    if value.is_empty() {
-        return String::new();
-    }
-    if value.len() <= 8 {
-        return "*".repeat(value.len());
-    }
-    format!("{}…{}", &value[..4], &value[value.len() - 4..])
+    crate::text::mask(value, 4, 4)
 }
 
 pub(crate) fn collect_env_var_secret(name: &str) -> EnvVarDto {

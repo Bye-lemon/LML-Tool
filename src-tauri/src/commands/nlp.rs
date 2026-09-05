@@ -1,0 +1,574 @@
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration,
+};
+use tokenizers::Tokenizer;
+
+const MAX_FILE: usize = 64 * 1024 * 1024;
+type Loaded = HashMap<String, Arc<Tokenizer>>;
+static LOADED: OnceLock<Mutex<Loaded>> = OnceLock::new();
+pub(super) static DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static PROGRESS: Mutex<Option<DownloadProgress>> = Mutex::new(None);
+
+#[derive(Clone, Serialize)]
+pub struct DownloadProgress {
+    model: String,
+    source: String,
+    phase: String,
+    downloaded: usize,
+    total: Option<u64>,
+    detail: String,
+}
+
+pub(super) fn detail(phase: &str, message: &str) {
+    if let Ok(mut state) = PROGRESS.lock() {
+        if let Some(state) = state.as_mut() {
+            state.phase = phase.into();
+            state.detail = message.into();
+            state.downloaded = 0;
+            state.total = None;
+        }
+    }
+}
+
+fn progress(phase: &str, downloaded: usize, total: Option<u64>) {
+    if let Ok(mut state) = PROGRESS.lock() {
+        if let Some(state) = state.as_mut() {
+            if !(state.phase == "inspecting" && phase == "downloading") {
+                state.phase = phase.into();
+            }
+            state.downloaded = downloaded;
+            state.total = total;
+        }
+    }
+}
+
+#[tauri::command]
+pub fn nlp_download_progress() -> Result<Option<DownloadProgress>, String> {
+    Ok(PROGRESS.lock().map_err(|e| e.to_string())?.clone())
+}
+
+fn source_origin(source: &str) -> Result<String, String> {
+    let host = match source {
+        "huggingface" => "huggingface.co",
+        "hf-mirror" => "hf-mirror.com",
+        _ => return Err("未知下载源".into()),
+    };
+    Ok(format!("https://{host}"))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TokenizerInfo {
+    model: String,
+    algorithm: String,
+    vocab_size: usize,
+    bytes: usize,
+    #[serde(default)]
+    repository: Option<super::nlp_repository::RepositoryInfo>,
+}
+
+// Strict identifiers keep URL construction and Windows cache paths unambiguous.
+pub(super) fn model_id(input: &str) -> Result<String, String> {
+    let input = input.trim();
+    let id = if input.starts_with("https://") {
+        let url = reqwest::Url::parse(input).map_err(|_| "无效的模型链接")?;
+        if !matches!(url.host_str(), Some("huggingface.co" | "hf-mirror.com"))
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.port().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err("仅支持 Hugging Face 或 hf-mirror 的模型主页链接".into());
+        }
+        url.path().trim_matches('/').to_owned()
+    } else {
+        input.to_owned()
+    };
+    let parts: Vec<_> = id.split('/').collect();
+    if parts.len() != 2
+        || parts.iter().any(|part| {
+            part.is_empty()
+                || part.len() > 96
+                || part.starts_with('.')
+                || part.ends_with('.')
+                || !part
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+        })
+    {
+        return Err("请输入 user/model 或模型主页链接（不含 tree/blob 路径）".into());
+    }
+    Ok(id)
+}
+
+pub(super) fn cache_file(id: &str) -> Result<std::path::PathBuf, String> {
+    // Hashing avoids case collisions, Windows reserved names and long paths.
+    let key = format!("{:x}", Sha256::digest(id.as_bytes()));
+    Ok(super::nlp_cache::cache_root()?
+        .join(key)
+        .join("tokenizer.json"))
+}
+
+pub(super) fn parse(id: &str, bytes: &[u8]) -> Result<(TokenizerInfo, Tokenizer), String> {
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|e| format!("无效的 tokenizer.json：{e}"))?;
+    let mut tokenizer =
+        Tokenizer::from_bytes(bytes).map_err(|e| format!("不支持的 tokenizer.json：{e}"))?;
+    tokenizer.with_truncation(None).map_err(|e| e.to_string())?;
+    tokenizer.with_padding(None);
+    let info = TokenizerInfo {
+        model: id.to_owned(),
+        algorithm: value["model"]["type"]
+            .as_str()
+            .unwrap_or("Unknown")
+            .to_owned(),
+        vocab_size: tokenizer.get_vocab_size(true),
+        bytes: bytes.len(),
+        repository: None,
+    };
+    Ok((info, tokenizer))
+}
+
+fn remember(id: String, tokenizer: Tokenizer) -> Result<(), String> {
+    let mut loaded = LOADED
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(|e| e.to_string())?;
+    if loaded.len() >= 4 {
+        loaded.clear();
+    }
+    loaded.insert(id, Arc::new(tokenizer));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn nlp_load_tokenizer(model: String, source: String) -> Result<TokenizerInfo, String> {
+    let id = model_id(&model)?;
+    let origin = source_origin(&source)?;
+    {
+        let mut state = PROGRESS.lock().map_err(|e| e.to_string())?;
+        if state
+            .as_ref()
+            .is_some_and(|p| !matches!(p.phase.as_str(), "complete" | "failed"))
+        {
+            return Err("已有 Tokenizer 正在后台加载，请等待完成".into());
+        }
+        *state = Some(DownloadProgress {
+            model: id.clone(),
+            source,
+            phase: "waiting".into(),
+            downloaded: 0,
+            total: None,
+            detail: String::new(),
+        });
+    }
+    let result = load_tokenizer_file(id, origin).await;
+    if let Ok(mut state) = PROGRESS.lock() {
+        if let Some(state) = state.as_mut() {
+            state.phase = if result.is_ok() { "complete" } else { "failed" }.into();
+        }
+    }
+    result
+}
+
+fn download_error(error: reqwest::Error) -> String {
+    let hint = if error.is_timeout() {
+        "连接或读取超时，请检查网络、DNS 和代理连接。"
+    } else if error.is_connect() {
+        "无法建立 HTTPS 连接，请检查 DNS、代理或网络拦截。"
+    } else {
+        "请求或传输失败，请检查网络后重试。"
+    };
+    let mut details = vec![error.to_string()];
+    let mut cause = std::error::Error::source(&error);
+    while let Some(current) = cause {
+        let message = current.to_string();
+        if details.last() != Some(&message) {
+            details.push(message);
+        }
+        cause = current.source();
+    }
+    format!("Tokenizer 下载失败：{hint} 详情：{}", details.join(" → "))
+}
+
+#[cfg(test)]
+async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(600))
+        .connect_timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::limited(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    fetch_bytes(&client, url).await
+}
+
+pub(super) async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
+    let mut response = client.get(url).send().await.map_err(download_error)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        let code = response
+            .headers()
+            .get("x-error-code")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        let reason = match code {
+            "EntryNotFound" => "仓库清单中的文件在此下载源不存在，请检查镜像同步状态。",
+            "RevisionNotFound" => "仓库中不存在 main 分支。当前下载固定使用 main 分支。",
+            "RepoNotFound" => "仓库不存在或当前无权访问，请检查模型 ID 和公开访问权限。",
+            _ => "未找到请求的仓库、版本或文件；若官方存在而镜像不存在，请切换官方源。",
+        };
+        return Err(format!(
+            "下载资源不存在（HTTP 404）：{reason} 请求地址：{url}"
+        ));
+    }
+    if !response.status().is_success() {
+        return Err(format!(
+            "请求失败（HTTP {}）。请检查仓库权限和下载源。请求地址：{url}",
+            response.status()
+        ));
+    }
+    if response
+        .content_length()
+        .is_some_and(|n| n > MAX_FILE as u64)
+    {
+        return Err("Tokenizer 文件超过 64 MiB 限制".into());
+    }
+    let mut bytes = Vec::new();
+    let total = response.content_length();
+    progress("downloading", 0, total);
+    while let Some(chunk) = response.chunk().await.map_err(download_error)? {
+        if bytes.len() + chunk.len() > MAX_FILE {
+            return Err("Tokenizer 文件超过 64 MiB 限制".into());
+        }
+        bytes.extend_from_slice(&chunk);
+        progress("downloading", bytes.len(), total);
+    }
+    if total.is_some_and(|expected| expected != bytes.len() as u64) {
+        return Err("下载文件不完整，请重试".into());
+    }
+    Ok(bytes)
+}
+
+async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo, String> {
+    let _guard = DOWNLOAD.lock().await;
+    let path = cache_file(&id)?;
+    progress("connecting", 0, None);
+    let mut repository = None;
+    let bytes = if path.exists() {
+        if let Ok(bytes) = std::fs::read(path.with_file_name("info.json")) {
+            if let Ok(info) = serde_json::from_slice::<TokenizerInfo>(&bytes) {
+                repository = info.repository;
+            }
+        }
+        std::fs::read(&path).map_err(|e| e.to_string())?
+    } else {
+        let proxy = super::network_proxy::get_network_proxy()?;
+        let client = super::network_proxy::builder_for(&proxy)?
+            .timeout(Duration::from_secs(600))
+            .connect_timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let stage = super::nlp_cache::cache_root()?
+            .join(format!(".staging-{:032x}", rand::random::<u128>()));
+        std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+        let result = super::nlp_repository::load(&id, &origin, &client, &stage, &proxy).await;
+        // Only this freshly created staging directory is removed, never an existing cache.
+        let _ = std::fs::remove_dir_all(&stage);
+        let (bytes, info) = result?;
+        repository = Some(info);
+        bytes
+    };
+    progress("validating", bytes.len(), Some(bytes.len() as u64));
+    let parse_id = id.clone();
+    let (mut info, tokenizer, bytes) = tauri::async_runtime::spawn_blocking(move || {
+        parse(&parse_id, &bytes).map(|(info, tokenizer)| (info, tokenizer, bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    info.repository = repository;
+    if !path.exists() {
+        progress("saving", bytes.len(), Some(bytes.len() as u64));
+        let dir = path.parent().ok_or("无效缓存目录")?;
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let temp = dir.join("tokenizer.part");
+        std::fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
+        std::fs::rename(&temp, &path).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(
+        path.with_file_name("info.json"),
+        serde_json::to_vec(&info).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    remember(id, tokenizer)?;
+    Ok(info)
+}
+
+#[tauri::command]
+pub fn nlp_list_tokenizers() -> Result<Vec<TokenizerInfo>, String> {
+    let dir = super::nlp_cache::cache_root()?;
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+    let mut result = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let path = entry.path();
+        if !path.join("tokenizer.json").is_file() {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(path.join("info.json")) {
+            if let Ok(info) = serde_json::from_slice::<TokenizerInfo>(&bytes) {
+                result.push(info);
+            }
+        }
+    }
+    result.sort_by(|a, b| a.model.cmp(&b.model));
+    Ok(result)
+}
+
+#[derive(Serialize)]
+pub struct TokenPiece {
+    id: u32,
+    token: String,
+    start: usize,
+    end: usize,
+    special: bool,
+}
+#[derive(Serialize)]
+pub struct TokenResult {
+    tokens: Vec<TokenPiece>,
+    decoded: String,
+}
+
+fn encode(tokenizer: &Tokenizer, text: &str, special: bool) -> Result<TokenResult, String> {
+    let encoding = tokenizer.encode(text, special).map_err(|e| e.to_string())?;
+    // Rust offsets are UTF-8 bytes; the UI slices UTF-16 strings. Byte fragments
+    // may share a character span, so expand to character boundaries explicitly.
+    let mut starts = vec![0; text.len() + 1];
+    let mut ends = vec![0; text.len() + 1];
+    let mut utf16 = 0;
+    for (byte, ch) in text.char_indices() {
+        for i in byte..byte + ch.len_utf8() {
+            starts[i] = utf16;
+            ends[i] = utf16 + ch.len_utf16();
+        }
+        ends[byte] = utf16;
+        utf16 += ch.len_utf16();
+    }
+    starts[text.len()] = utf16;
+    ends[text.len()] = utf16;
+    let tokens = encoding
+        .get_ids()
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| {
+            let (start, end) = encoding.get_offsets()[i];
+            TokenPiece {
+                id,
+                token: encoding.get_tokens()[i].clone(),
+                start: starts[start.min(text.len())],
+                end: ends[end.min(text.len())],
+                special: encoding.get_special_tokens_mask()[i] == 1,
+            }
+        })
+        .collect();
+    let decoded = tokenizer
+        .decode(encoding.get_ids(), false)
+        .map_err(|e| e.to_string())?;
+    Ok(TokenResult { tokens, decoded })
+}
+
+#[tauri::command]
+pub async fn nlp_encode(model: String, text: String, special: bool) -> Result<TokenResult, String> {
+    if text.len() > 64 * 1024 {
+        return Err("输入超过 64 KiB，请缩短文本".into());
+    }
+    let id = model_id(&model)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let tokenizer = LOADED
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get(&id)
+            .cloned();
+        let tokenizer = match tokenizer {
+            Some(tokenizer) => tokenizer,
+            None => {
+                let bytes =
+                    std::fs::read(cache_file(&id)?).map_err(|_| "请先下载并加载 Tokenizer")?;
+                let (_, tokenizer) = parse(&id, &bytes)?;
+                remember(id.clone(), tokenizer)?;
+                LOADED
+                    .get()
+                    .unwrap()
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .get(&id)
+                    .cloned()
+                    .ok_or("请重新加载 Tokenizer")?
+            }
+        };
+        encode(&tokenizer, &text, special)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mirror_endpoint_is_exact() {
+        assert_eq!(source_origin("hf-mirror").unwrap(), "https://hf-mirror.com");
+        assert!(source_origin("other").is_err());
+    }
+
+    fn http_fixture(responses: Vec<&'static str>) -> String {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}/tokenizer.json", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for response in responses {
+                let deadline = std::time::Instant::now() + Duration::from_secs(5);
+                loop {
+                    if let Ok((mut stream, _)) = listener.accept() {
+                        super::super::network_proxy::read_test_request(&mut stream);
+                        let _ = stream.write_all(response.as_bytes());
+                        break;
+                    }
+                    if std::time::Instant::now() > deadline {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn download_follows_redirects_and_handles_unknown_lengths() {
+        let url = http_fixture(vec!["HTTP/1.1 302 Found\r\nLocation: /file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nhi\r\n0\r\n\r\n"]);
+        assert_eq!(download_bytes(&url).await.unwrap(), b"hi");
+    }
+
+    #[tokio::test]
+    async fn download_rejects_http_errors_oversize_and_truncation() {
+        for response in [
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 67108865\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nhi",
+        ] {
+            assert!(download_bytes(&http_fixture(vec![response])).await.is_err());
+        }
+    }
+    #[test]
+    fn loads_four_model_families() {
+        let models = [
+            serde_json::json!({"type":"BPE","vocab":{"h":0,"i":1},"merges":[]}),
+            serde_json::json!({"type":"WordPiece","vocab":{"[UNK]":0,"hi":1},"unk_token":"[UNK]","continuing_subword_prefix":"##","max_input_chars_per_word":100}),
+            serde_json::json!({"type":"Unigram","vocab":[["<unk>",0.0],["hi",-1.0]],"unk_id":0,"byte_fallback":false}),
+            serde_json::json!({"type":"WordLevel","vocab":{"[UNK]":0,"hi":1},"unk_token":"[UNK]"}),
+        ];
+        for model in models {
+            let mut value = serde_json::json!({"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,"pre_tokenizer":null,"post_processor":null,"decoder":null});
+            value["model"] = model;
+            let (_, tokenizer) = parse("test/model", &serde_json::to_vec(&value).unwrap()).unwrap();
+            let result = encode(&tokenizer, "hi", false).unwrap();
+            assert!(!result.tokens.is_empty());
+            assert_eq!(result.tokens.first().unwrap().start, 0);
+            assert_eq!(result.tokens.last().unwrap().end, 2);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires live Hugging Face / hf-mirror connectivity"]
+    async fn live_sources_parse_and_encode() {
+        live_source("huggingface.co").await;
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires live hf-mirror connectivity"]
+    async fn live_sources_mirror_parse_and_encode() {
+        live_source("hf-mirror.com").await;
+    }
+
+    async fn live_source(host: &str) {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .unwrap();
+        {
+            let bytes = client
+                .get(format!(
+                    "https://{host}/openai-community/gpt2/resolve/main/tokenizer.json"
+                ))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap();
+            let (info, tokenizer) = parse("openai-community/gpt2", &bytes).unwrap();
+            let text = "Hello 世界 👋";
+            let result = encode(&tokenizer, text, false).unwrap();
+            assert_eq!(info.algorithm, "BPE");
+            assert_eq!(result.decoded, text);
+            println!(
+                "{host}: {} tokens, exact Unicode round trip",
+                result.tokens.len()
+            );
+        }
+    }
+    #[test]
+    fn accepts_mirror_and_rejects_unsafe_paths() {
+        assert_eq!(
+            model_id("https://hf-mirror.com/Qwen/Qwen3-0.6B/").unwrap(),
+            "Qwen/Qwen3-0.6B"
+        );
+        assert_eq!(model_id(" org/model ").unwrap(), "org/model");
+        for input in [
+            "../model",
+            "org/..",
+            "org/model/tree/main",
+            "https://evil.com/a/b",
+            "https://huggingface.co/a/b?x=1",
+            "C:\\foo",
+        ] {
+            assert!(model_id(input).is_err(), "{input}");
+        }
+    }
+    #[test]
+    fn wordlevel_unicode_offsets_and_no_truncation() {
+        let data = br#"{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,"pre_tokenizer":{"type":"WhitespaceSplit"},"post_processor":null,"decoder":null,"model":{"type":"WordLevel","vocab":{"[UNK]":0,"hello":1},"unk_token":"[UNK]"}}"#;
+        let mut value: serde_json::Value = serde_json::from_slice(data).unwrap();
+        value["truncation"] = serde_json::json!({"direction":"Right","max_length":1,"strategy":"LongestFirst","stride":0});
+        value["padding"] = serde_json::json!({"strategy":{"Fixed":8},"direction":"Right","pad_to_multiple_of":null,"pad_id":0,"pad_type_id":0,"pad_token":"[UNK]"});
+        let (_, tokenizer) = parse("test/model", &serde_json::to_vec(&value).unwrap()).unwrap();
+        let result = encode(&tokenizer, "hello 中文 😀", false).unwrap();
+        assert_eq!(result.tokens.len(), 3);
+        assert_eq!((result.tokens[1].start, result.tokens[1].end), (6, 8));
+        assert_eq!((result.tokens[2].start, result.tokens[2].end), (9, 11));
+    }
+
+    #[test]
+    fn special_tokens_follow_post_processor() {
+        let data = br#"{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":null,"pre_tokenizer":null,"post_processor":{"type":"BertProcessing","sep":["[SEP]",3],"cls":["[CLS]",2]},"decoder":null,"model":{"type":"WordLevel","vocab":{"[UNK]":0,"hello":1,"[CLS]":2,"[SEP]":3},"unk_token":"[UNK]"}}"#;
+        let (_, tokenizer) = parse("test/model", data).unwrap();
+        assert_eq!(encode(&tokenizer, "hello", false).unwrap().tokens.len(), 1);
+        let result = encode(&tokenizer, "hello", true).unwrap();
+        assert_eq!(
+            result.tokens.iter().map(|t| t.id).collect::<Vec<_>>(),
+            vec![2, 1, 3]
+        );
+        assert!(result.tokens[0].special && result.tokens[2].special);
+        assert!(!result.tokens[1].special);
+    }
+}

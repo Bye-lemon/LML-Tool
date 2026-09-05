@@ -1,3 +1,8 @@
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, Pipette, RotateCcw } from "lucide-react";
@@ -9,7 +14,6 @@ import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
@@ -18,7 +22,6 @@ import {
   defaultHsvRange,
   expandHsvAroundSample,
   HSV_PRESETS,
-  hsvInRangeMask,
   parseHsvRangeJson,
   rgbToHsvOpenCvInt,
   validateHsvRange,
@@ -83,38 +86,78 @@ function sampleSourceAt(
 }
 
 export default function HsvThresholdPage() {
-  const [range, setRange] = useState<HsvRange>(defaultHsvRange);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [range, setRange] = useVisualState<HsvRange>("hsv-threshold", "range", defaultHsvRange);
+  const [source, setSource] = useVisualState<ImageData | null>("hsv-threshold", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("hsv-threshold", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("hsv-threshold", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
-  const [pickMode, setPickMode] = useState(false);
-  const [tolerance, setTolerance] = useState<HsvTolerance>(DEFAULT_TOLERANCE);
-  const [sampled, setSampled] = useState<{ h: number; s: number; v: number } | null>(null);
-  const [status, setStatus] = useState("选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("hsv-threshold", "compareMode", "wipe");
+  const [pickMode, setPickMode] = useVisualState("hsv-threshold", "pickMode", false);
+  const [tolerance, setTolerance] = useVisualState<HsvTolerance>("hsv-threshold", "tolerance", DEFAULT_TOLERANCE);
+  const [sampled, setSampled] = useVisualState<{ h: number; s: number; v: number } | null>(
+    "hsv-threshold",
+    "sampled",
+    null,
+  );
+  const [status, setStatus] = useVisualState("hsv-threshold", "status", "选择图片开始");
   const previewWrapRef = useRef<HTMLDivElement>(null);
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
-  const { result: mask, computing } = useDeferredImagePreview(() => {
-    if (!previewSource) return null;
-    const err = validateHsvRange(range);
-    if (err) return null;
-    return hsvInRangeMask(previewSource, range);
-  }, [previewSource, range]);
+  const pipeline = useMemo<CvPipeline>(
+    () => ({ version: 1, ops: [{ id: "hsv", type: "hsvInRange", enabled: true, range }] }),
+    [range],
+  );
+  const {
+    result: fullResult,
+    preview: mask,
+    computing,
+    error: processingError,
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateHsvRange(range) });
+
+  useVisualWorkbench({
+    toolId: "hsv-threshold",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+          setSampled(null);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "HSV 掩码",
+        kind: "binary-mask",
+        preview: mask,
+        prepare: source
+          ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
+          : undefined,
+      },
+    ],
+    params: { range, tolerance },
+  });
 
   useEffect(() => {
     const err = validateHsvRange(range);
-    if (err) setStatus(err);
+    if (processingError) setStatus(processingError);
+    else if (err) setStatus(err);
     else if (source) {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
       setStatus(computing ? `对比预览 · ${modeLabel} · 计算中…` : `对比预览 · ${modeLabel} · 白=命中 · 预览≤1024`);
     }
-  }, [range, source, compareMode, computing]);
+  }, [range, source, compareMode, computing, processingError, setStatus]);
 
   useEffect(() => {
     if (!sampled) return;
     setRange(expandHsvAroundSample(sampled, tolerance));
-  }, [sampled, tolerance]);
+  }, [sampled, setRange, tolerance]);
 
   const patch = (partial: Partial<HsvRange>) => {
     setSampled(null);
@@ -122,13 +165,17 @@ export default function HsvThresholdPage() {
   };
   const patchTol = (partial: Partial<HsvTolerance>) => setTolerance((t) => ({ ...t, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setSampled(null);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setSampled(null);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSampled, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -170,7 +217,7 @@ export default function HsvThresholdPage() {
       return;
     }
     try {
-      const fullMask = hsvInRangeMask(source, range);
+      const fullMask = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(fullMask);
       const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-hsv-mask.png`;
       if (isTauriRuntime()) {
@@ -185,7 +232,7 @@ export default function HsvThresholdPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [source, range, fileLabel]);
+  }, [source, range, fullResult, pipeline, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope(HSV_TOOL_ID, range);
@@ -257,7 +304,7 @@ export default function HsvThresholdPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, [parseImportedHsvJson]);
+  }, [parseImportedHsvJson, setRange, setSampled]);
 
   const onPreviewClick = useCallback(
     (e: MouseEvent<HTMLCanvasElement>) => {
@@ -269,7 +316,7 @@ export default function HsvThresholdPage() {
       setSampled(hsv);
       setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${px.x}, ${px.y})`);
     },
-    [pickMode, source, compareMode],
+    [pickMode, source, compareMode, setSampled, setStatus],
   );
 
   return (

@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { runRegexStructureWorker } from "@/lib/nlp-pattern-client";
+import type { RegexStructure, RegexStructureNode } from "@/lib/nlp-pattern-ast";
+import { useNlpResource } from "@/lib/nlp-resources";
+
+export function RegexStructureGraph({
+  source,
+  flags,
+  onSelect,
+}: {
+  source: string;
+  flags: string;
+  onSelect: (start: number, end: number) => void;
+}) {
+  const [structure, setStructure] = useState<RegexStructure | null>(null);
+  const [selected, setSelected] = useState<RegexStructureNode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const task = useRef<AbortController | null>(null);
+  useNlpResource({
+    source: "正则 AST 结构",
+    kind: "json",
+    filename: "regex-structure.json",
+    description: "真实 AST 节点及表达式位置",
+    getText: useCallback(
+      () => (structure ? JSON.stringify({ schema: "lml-regex-structure", version: 1, ...structure }, null, 2) : ""),
+      [structure],
+    ),
+    enabled: !!structure,
+  });
+  useEffect(() => {
+    task.current?.abort();
+    setStructure(null);
+    setSelected(null);
+    setError("");
+    setBusy(false);
+    return () => task.current?.abort();
+  }, [source, flags]);
+  async function parse() {
+    task.current?.abort();
+    const controller = new AbortController();
+    task.current = controller;
+    setBusy(true);
+    setError("");
+    setStructure(null);
+    setSelected(null);
+    try {
+      const next = await runRegexStructureWorker(source, flags, controller.signal);
+      if (!controller.signal.aborted) setStructure(next);
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  const select = (node: RegexStructureNode) => {
+    setSelected(node);
+    onSelect(node.start, node.end);
+  };
+  return (
+    <section className="bg-card mt-5 space-y-4 rounded-xl border p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-medium">正则语法结构</h2>
+          <p className="text-muted-foreground mt-1 text-xs">
+            regexpp / ECMAScript 2024 的真实 AST：分支、连接、捕获、量词、断言与字符集合。点击节点定位表达式范围。
+          </p>
+        </div>
+        <Button variant="outline" disabled={busy} onClick={() => void parse()}>
+          {busy ? "解析中…" : "解析结构（不执行匹配）"}
+        </Button>
+      </div>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {structure ? (
+        <>
+          <p className="text-muted-foreground text-xs">
+            {structure.parser} · {structure.nodes.length} 个节点 · 边表示语法父子关系，不表示引擎执行轨迹或等价自动机。
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="选择语法节点"
+              value={selected?.id ?? ""}
+              className="bg-background max-w-full rounded-md border p-2 text-xs"
+              onChange={(event) => {
+                const node = structure.nodes[Number(event.target.value)];
+                if (event.target.value !== "" && node) select(node);
+              }}
+            >
+              <option value="">通过列表定位语法节点…</option>
+              {structure.nodes.map((node) => (
+                <option value={node.id} key={node.id}>
+                  {node.label} · [{node.start}, {node.end})
+                </option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const url = URL.createObjectURL(
+                  new Blob([JSON.stringify({ schema: "lml-regex-structure", version: 1, ...structure }, null, 2)], {
+                    type: "application/json",
+                  }),
+                );
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "regex-structure.json";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+            >
+              导出结构 JSON
+            </Button>
+          </div>
+          <div className="max-h-[28rem] overflow-auto rounded-lg border">
+            <svg
+              role="img"
+              aria-label="正则 AST 结构图"
+              width={Math.max(600, ...structure.nodes.map((node) => node.depth * 32 + 480))}
+              height={structure.nodes.length * 68 + 16}
+              className="font-mono text-xs"
+            >
+              {structure.nodes
+                .filter((node) => node.parentId !== null)
+                .map((node) => {
+                  const parent = structure.nodes[node.parentId!];
+                  return (
+                    <path
+                      key={`edge-${node.id}`}
+                      d={`M ${parent.depth * 32 + 30} ${parent.id * 68 + 60} V ${node.id * 68 + 34} H ${node.depth * 32 + 16}`}
+                      fill="none"
+                      stroke="currentColor"
+                      opacity="0.25"
+                    />
+                  );
+                })}
+              {structure.nodes.map((node) => (
+                <g
+                  key={node.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`结构节点 ${node.label}，表达式位置 ${node.start} 到 ${node.end}`}
+                  onClick={() => select(node)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      select(node);
+                    }
+                  }}
+                  className="focus:text-primary cursor-pointer outline-none"
+                >
+                  <title>
+                    {node.detail} · [{node.start}, {node.end}) · {node.raw}
+                  </title>
+                  <rect
+                    x={node.depth * 32 + 16}
+                    y={node.id * 68 + 8}
+                    width={440}
+                    height={52}
+                    rx={7}
+                    fill={selected?.id === node.id ? "var(--muted)" : "var(--card)"}
+                    stroke="currentColor"
+                    strokeOpacity={selected?.id === node.id ? 0.9 : 0.25}
+                  />
+                  <text x={node.depth * 32 + 28} y={node.id * 68 + 29} fill="currentColor">
+                    {Array.from(node.label).length > 28
+                      ? `${Array.from(node.label).slice(0, 28).join("")}…`
+                      : node.label}
+                  </text>
+                  <text x={node.depth * 32 + 28} y={node.id * 68 + 47} fill="currentColor" opacity="0.6">
+                    {node.type} · [{node.start}, {node.end})
+                  </text>
+                </g>
+              ))}
+            </svg>
+          </div>
+          {selected && (
+            <div className="space-y-2 border-l-2 pl-3">
+              <p className="text-sm font-medium">{selected.label}</p>
+              <p className="text-muted-foreground text-sm">{selected.detail}</p>
+              <pre className="overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
+                {source.slice(0, selected.start)}
+                <mark>{source.slice(selected.start, selected.end) || "ε"}</mark>
+                {source.slice(selected.end)}
+              </pre>
+            </div>
+          )}
+          {structure.warnings.map((warning) => (
+            <p className="text-muted-foreground text-xs" key={warning}>
+              {warning}
+            </p>
+          ))}
+        </>
+      ) : (
+        !busy &&
+        !error && (
+          <p className="text-muted-foreground rounded-lg border border-dashed p-5 text-sm">
+            表达式准备好后解析结构。语法错误或不支持的节点会明确报错，不生成近似图。
+          </p>
+        )
+      )}
+    </section>
+  );
+}

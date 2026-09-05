@@ -1,3 +1,4 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Crosshair, FileCode, RotateCcw } from "lucide-react";
@@ -56,6 +57,7 @@ import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { basenameFromPath, classifyImageName, decodeImageBytes, VISUAL_IMAGE_EXTENSIONS } from "@/lib/visual/image-io";
+import { cropImage } from "@/lib/cv-bench";
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
@@ -445,21 +447,21 @@ function RoiInputs({ roi, source, onChange }: { roi: RoiRect; source: ImageData;
 }
 
 export default function AnalyticsLabPage() {
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [hists, setHists] = useState<ImageHistograms | null>(null);
-  const [imageStats, setImageStats] = useState<ImageStatsSummary | null>(null);
-  const [meta, setMeta] = useState<ImageExifMeta | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [source, setSource] = useVisualState<ImageData | null>("analytics", "source", null);
+  const [hists, setHists] = useVisualState<ImageHistograms | null>("analytics", "hists", null);
+  const [imageStats, setImageStats] = useVisualState<ImageStatsSummary | null>("analytics", "imageStats", null);
+  const [meta, setMeta] = useVisualState<ImageExifMeta | null>("analytics", "meta", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("analytics", "fileLabel", null);
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
-  const [probe, setProbe] = useState<PixelProbe | null>(null);
-  const [profileMode, setProfileMode] = useState(false);
-  const [lineFrom, setLineFrom] = useState<ImagePoint | null>(null);
-  const [lineTo, setLineTo] = useState<ImagePoint | null>(null);
-  const [profile, setProfile] = useState<GrayLineProfile | null>(null);
-  const [roi, setRoi] = useState<RoiRect | null>(null);
+  const [status, setStatus] = useVisualState("analytics", "status", "选择图片开始");
+  const [probe, setProbe] = useVisualState<PixelProbe | null>("analytics", "probe", null);
+  const [profileMode, setProfileMode] = useVisualState("analytics", "profileMode", false);
+  const [lineFrom, setLineFrom] = useVisualState<ImagePoint | null>("analytics", "lineFrom", null);
+  const [lineTo, setLineTo] = useVisualState<ImagePoint | null>("analytics", "lineTo", null);
+  const [profile, setProfile] = useVisualState<GrayLineProfile | null>("analytics", "profile", null);
+  const [roi, setRoi] = useVisualState<RoiRect | null>("analytics", "roi", null);
   const [roiDragPreview, setRoiDragPreview] = useState<RoiRect | null>(null);
-  const [activeTab, setActiveTab] = useState("histogram");
+  const [activeTab, setActiveTab] = useVisualState("analytics", "activeTab", "histogram");
 
   const roiMode = activeTab === "project";
   const effectiveProfileMode = activeTab === "profile" || (profileMode && !roiMode);
@@ -533,25 +535,79 @@ export default function AnalyticsLabPage() {
     if (!histPack) return;
     setHists(histPack.hists);
     setImageStats(histPack.stats);
-  }, [histPack]);
+  }, [histPack, setHists, setImageStats]);
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const [decoded, exif] = await Promise.all([decodeImageBytes(bytes, name), parseImageExif(bytes)]);
-    const img = decoded.imageData;
-    // Paint UI first; hist/stats/FFT/etc. run deferred by active tab only.
-    setSource(img);
-    setHists(null);
-    setImageStats(null);
-    setRoi(defaultRoi(img));
-    setMeta(exif);
-    setFileLabel(name);
-    setProbe(null);
-    setLineFrom(null);
-    setLineTo(null);
-    setProfile(null);
-    setRoiDragPreview(null);
-    setStatus(`已加载 · ${name} · ${img.width}×${img.height}`);
-  }, []);
+  useVisualWorkbench({
+    toolId: "analytics",
+    params: { roi, activeTab },
+    inputs: [
+      {
+        id: "source",
+        label: "分析图像",
+        accept: ["image", "binary-mask", "alpha-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setFileLabel(asset.label);
+          setMeta(null);
+          setHists(null);
+          setImageStats(null);
+          setRoi(defaultRoi(asset.image));
+          setProbe(null);
+          setLineFrom(null);
+          setLineTo(null);
+          setProfile(null);
+          setRoiDragPreview(null);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel || "分析原图", kind: "image", image: source },
+      ...(source && roi
+        ? [
+            {
+              id: "roi",
+              label: "当前 ROI 图像",
+              kind: "image" as const,
+              prepare: async () => cropImage(source, roi.x, roi.y, roi.width, roi.height),
+            },
+          ]
+        : []),
+      { id: "spectrum", label: "频谱图", kind: "image", image: activeTab === "spectrum" ? spectrumImage : null },
+    ],
+  });
+
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const [decoded, exif] = await Promise.all([decodeImageBytes(bytes, name), parseImageExif(bytes)]);
+      const img = decoded.imageData;
+      // Paint UI first; hist/stats/FFT/etc. run deferred by active tab only.
+      setSource(img);
+      setHists(null);
+      setImageStats(null);
+      setRoi(defaultRoi(img));
+      setMeta(exif);
+      setFileLabel(name);
+      setProbe(null);
+      setLineFrom(null);
+      setLineTo(null);
+      setProfile(null);
+      setRoiDragPreview(null);
+      setStatus(`已加载 · ${name} · ${img.width}×${img.height}`);
+    },
+    [
+      setFileLabel,
+      setHists,
+      setImageStats,
+      setLineFrom,
+      setLineTo,
+      setMeta,
+      setProbe,
+      setProfile,
+      setRoi,
+      setSource,
+      setStatus,
+    ],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -599,7 +655,20 @@ export default function AnalyticsLabPage() {
     setRoiDragPreview(null);
     setProfileMode(false);
     setStatus("选择图片开始");
-  }, []);
+  }, [
+    setFileLabel,
+    setHists,
+    setImageStats,
+    setLineFrom,
+    setLineTo,
+    setMeta,
+    setProbe,
+    setProfile,
+    setProfileMode,
+    setRoi,
+    setSource,
+    setStatus,
+  ]);
 
   const onLineChange = useCallback(
     (from: ImagePoint | null, to: ImagePoint | null) => {
@@ -615,7 +684,7 @@ export default function AnalyticsLabPage() {
         setProfile(null);
       }
     },
-    [source],
+    [setLineFrom, setLineTo, setProfile, setStatus, source],
   );
 
   const toggleProfileMode = useCallback(() => {
@@ -628,7 +697,7 @@ export default function AnalyticsLabPage() {
       return !v;
     });
     setActiveTab("profile");
-  }, []);
+  }, [setActiveTab, setLineFrom, setLineTo, setProfile, setProfileMode]);
 
   const handleTabChange = useCallback(
     (value: string) => {
@@ -640,7 +709,7 @@ export default function AnalyticsLabPage() {
         setProfileMode(false);
       }
     },
-    [source],
+    [setActiveTab, setProfileMode, source],
   );
 
   const updateRoi = useCallback(
@@ -648,7 +717,7 @@ export default function AnalyticsLabPage() {
       if (!source) return;
       setRoi(clampRoi(next, source.width, source.height));
     },
-    [source],
+    [setRoi, source],
   );
 
   const computingHint =

@@ -1,6 +1,7 @@
 mod app_state;
 mod audit;
 mod backup;
+mod code_stats;
 mod commands;
 mod config;
 mod dto;
@@ -14,7 +15,9 @@ mod mirrors;
 mod paths;
 mod platform;
 mod ports;
+mod process;
 mod startup_nav;
+mod text;
 mod toolchain;
 mod unified_config;
 mod webstack_mirror;
@@ -73,7 +76,27 @@ pub fn run() {
         .manage(FilePickAllowlist::default())
         .manage(FileSaveAllowlist::default())
         .invoke_handler(tauri::generate_handler![
+            commands::nlp_cache_settings,
+            commands::get_network_proxy,
+            commands::set_network_proxy,
+            commands::nlp_preview_cache_migration,
+            commands::nlp_apply_cache_migration,
+            commands::nlp_load_tokenizer,
+            commands::nlp_download_progress,
+            commands::nlp_list_tokenizers,
+            commands::nlp_encode,
+            commands::nlp_benchmark_start,
+            commands::nlp_benchmark_status,
+            commands::nlp_benchmark_result,
+            commands::nlp_benchmark_cancel,
+            commands::nlp_embedding_begin,
+            commands::nlp_embedding_file,
+            commands::nlp_embedding_cancel,
+            commands::nlp_embedding_progress,
+            commands::nlp_chat_template,
             commands::get_config_dir,
+            commands::scan_code_stats,
+            commands::list_system_fonts,
             commands::load_ec2_config,
             commands::load_nav_config,
             commands::load_webstack_mirror_cache,
@@ -137,6 +160,7 @@ pub fn run() {
             commands::save_image_gen_settings,
             commands::generate_gpt_images,
             commands::edit_gpt_images,
+            commands::stage_visual_image,
             commands::sync_autostart,
             commands::list_config_backup_sections,
             commands::export_config_backup,

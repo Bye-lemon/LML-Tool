@@ -60,43 +60,25 @@ pub fn get_env_states(path: &Path) -> Result<Vec<ManagerEnvStateDto>, String> {
 }
 
 fn update_active_in_env_toml(path: &Path, manager: &str, profile_id: &str) -> Result<(), String> {
-    let content = if path.exists() {
-        std::fs::read_to_string(path).map_err(|e| e.to_string())?
-    } else {
-        String::new()
-    };
-    let mut val: toml::Value = if content.trim().is_empty() {
-        toml::Value::Table(toml::map::Map::new())
-    } else {
-        toml::from_str(&content).map_err(|e| format!("解析 config.toml 失败: {e}"))?
-    };
-    if !val.is_table() {
-        val = toml::Value::Table(toml::map::Map::new());
+    if path != crate::unified_config::config_path() {
+        return Err("仅允许修改当前统一配置".into());
     }
-    if let Some(root) = val.as_table_mut() {
-        let env = root
-            .entry("env")
-            .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
-        if let Some(env_table) = env.as_table_mut() {
-            let section = env_table
-                .entry(manager.to_string())
-                .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
-            if let Some(sec) = section.as_table_mut() {
-                sec.insert(
-                    "active".to_string(),
-                    toml::Value::String(profile_id.to_string()),
-                );
-            }
+    crate::unified_config::update_config(|root| {
+        let section = root
+            .get_mut("env")
+            .and_then(|env| env.get_mut(manager))
+            .and_then(toml::Value::as_table_mut)
+            .ok_or("项目配置已变化，请重新加载")?;
+        if section
+            .get("profiles")
+            .and_then(|p| p.get(profile_id))
+            .is_none()
+        {
+            return Err("Profile 已变化，请重新加载".into());
         }
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(
-        path,
-        toml::to_string_pretty(&val).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())
+        section.insert("active".into(), toml::Value::String(profile_id.into()));
+        Ok(())
+    })
 }
 
 pub fn apply_env_profile(path: &Path, manager: &str, profile_id: &str) -> Result<String, String> {

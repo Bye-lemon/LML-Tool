@@ -1,7 +1,6 @@
 // 解析 ~/.lml-tool/config.toml 中的 [tenants.*] 段，与 docs/配置/ec2.md 一致
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::fs;
 use std::path::Path;
 
 use crate::ec2_model::{AwsCredsDto, MachineDto, TenantDto};
@@ -38,9 +37,7 @@ pub fn load_ec2_config(
     if !path.exists() {
         return Ok(vec![]);
     }
-    let s = fs::read_to_string(path)?;
-    let mut val: toml::Value = toml::from_str(&s)?;
-    crate::secrets::hydrate_root(&mut val);
+    let val = crate::unified_config::read_config_value(path)?;
     let raw: RawToml = val
         .try_into()
         .map_err(|e: toml::de::Error| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;

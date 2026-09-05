@@ -485,6 +485,50 @@ fn extract_request_token(path: &str, headers: &[httparse::Header<'_>]) -> Option
 const MAX_MCP_BODY_BYTES: usize = 256 * 1024;
 const MAX_MCP_HEADER_BYTES: usize = 16 * 1024;
 
+fn trusted_http_headers(headers: &[httparse::Header<'_>], port: u16) -> bool {
+    let allowed_hosts = [
+        format!("127.0.0.1:{port}"),
+        format!("localhost:{port}"),
+        format!("[::1]:{port}"),
+    ];
+    let hosts: Vec<_> = headers
+        .iter()
+        .filter(|h| h.name.eq_ignore_ascii_case("host"))
+        .collect();
+    if hosts.len() != 1
+        || !std::str::from_utf8(hosts[0].value).is_ok_and(|s| {
+            allowed_hosts
+                .iter()
+                .any(|h| h.eq_ignore_ascii_case(s.trim()))
+        })
+    {
+        return false;
+    }
+    let origins: Vec<_> = headers
+        .iter()
+        .filter(|h| h.name.eq_ignore_ascii_case("origin"))
+        .collect();
+    if origins.len() > 1 {
+        return false;
+    }
+    origins.first().is_none_or(|h| {
+        std::str::from_utf8(h.value).is_ok_and(|origin| {
+            allowed_hosts
+                .iter()
+                .any(|host| origin.eq_ignore_ascii_case(&format!("http://{host}")))
+        })
+    })
+}
+
+async fn read_http(
+    stream: &mut tokio::net::TcpStream,
+    buffer: &mut [u8],
+) -> std::io::Result<usize> {
+    tokio::time::timeout(std::time::Duration::from_secs(15), stream.read(buffer))
+        .await
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "MCP read timeout"))?
+}
+
 fn parse_content_length(headers: &[httparse::Header<'_>]) -> Option<usize> {
     for h in headers {
         if h.name.eq_ignore_ascii_case("content-length") {
@@ -503,13 +547,14 @@ async fn serve_connection(mut stream: tokio::net::TcpStream, settings: Arc<Gener
 
     // 读取并解析到完整 HTTP 头（body 可能已跟在后面，一并处理）
     let (header_len, declared) = loop {
-        let n = match stream.read(&mut tmp).await {
+        let n = match read_http(&mut stream, &mut tmp).await {
             Ok(0) => return,
             Ok(n) => n,
             Err(_) => return,
         };
         buf.extend_from_slice(&tmp[..n]);
-        if buf.len() > MAX_MCP_HEADER_BYTES {
+        let header_end = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|n| n + 4);
+        if header_end.unwrap_or(buf.len()) > MAX_MCP_HEADER_BYTES {
             let resp =
                 "HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             let _ = stream.write_all(resp.as_bytes()).await;
@@ -521,6 +566,10 @@ async fn serve_connection(mut stream: tokio::net::TcpStream, settings: Arc<Gener
 
         match req.parse(&buf) {
             Ok(Status::Complete(n)) => {
+                if !trusted_http_headers(req.headers, settings.mcp_port) {
+                    let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                    return;
+                }
                 let method = req.method.unwrap_or("").to_string();
                 let path = req.path.unwrap_or("/").to_string();
 
@@ -531,6 +580,21 @@ async fn serve_connection(mut stream: tokio::net::TcpStream, settings: Arc<Gener
                 }
 
                 let declared = parse_content_length(req.headers);
+                if declared.is_none()
+                    || req
+                        .headers
+                        .iter()
+                        .filter(|h| h.name.eq_ignore_ascii_case("content-length"))
+                        .count()
+                        != 1
+                    || req
+                        .headers
+                        .iter()
+                        .any(|h| h.name.eq_ignore_ascii_case("transfer-encoding"))
+                {
+                    let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                    return;
+                }
 
                 // 若配置了 MCP 鉴权 token，要求请求必须携带且一致（这里在读取 body 前完成）
                 if let Some(ref expected) = settings.mcp_auth_token {
@@ -579,7 +643,7 @@ async fn serve_connection(mut stream: tokio::net::TcpStream, settings: Arc<Gener
         }
 
         while body.len() < len {
-            let k = match stream.read(&mut tmp).await {
+            let k = match read_http(&mut stream, &mut tmp).await {
                 Ok(0) => break,
                 Ok(k) => k,
                 Err(_) => break,
@@ -629,21 +693,28 @@ pub async fn run_server(
     let addr = format!("127.0.0.1:{}", port);
     let listener = TcpListener::bind(&addr).await?;
     let settings = Arc::new(settings);
+    let permits = Arc::new(tokio::sync::Semaphore::new(64));
+    let mut connections = tokio::task::JoinSet::new();
     loop {
         tokio::select! {
             _ = &mut shutdown => break,
+            Some(_) = connections.join_next(), if !connections.is_empty() => {},
             accept_result = listener.accept() => {
                 let (stream, _) = match accept_result {
                     Ok(x) => x,
                     Err(_) => continue,
                 };
                 let set = Arc::clone(&settings);
-                tokio::spawn(async move {
-                    serve_connection(stream, set).await;
+                let Ok(permit) = permits.clone().try_acquire_owned() else { continue; };
+                connections.spawn(async move {
+                    let _permit = permit;
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(180), serve_connection(stream, set)).await;
                 });
             }
         }
     }
+    connections.abort_all();
+    while connections.join_next().await.is_some() {}
     Ok(())
 }
 
@@ -690,5 +761,75 @@ mod auth_tests {
             value: b"Basic abc",
         }];
         assert_eq!(extract_request_token("/mcp", &headers), None);
+    }
+}
+
+#[cfg(test)]
+mod http_boundary_tests {
+    use super::*;
+
+    async fn request(origin: Option<&str>, host: Option<&str>, token: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let settings = Arc::new(GeneralSettings {
+            mcp_port: port,
+            mcp_auth_token: Some("test-token".into()),
+            ..GeneralSettings::default()
+        });
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            serve_connection(stream, settings).await;
+        });
+        let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let host = host
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("127.0.0.1:{port}"));
+        let origin = origin
+            .map(|s| format!("Origin: {s}\r\n"))
+            .unwrap_or_default();
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
+        client.write_all(format!("POST /mcp HTTP/1.1\r\nHost: {host}\r\n{origin}Authorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).await.unwrap();
+        server.await.unwrap();
+        response
+    }
+
+    #[tokio::test]
+    async fn rejects_browser_origin_and_rebinding_but_accepts_local_client() {
+        assert!(request(Some("https://evil.example"), None, "test-token")
+            .await
+            .starts_with("HTTP/1.1 403"));
+        assert!(request(Some("null"), None, "test-token")
+            .await
+            .starts_with("HTTP/1.1 403"));
+        assert!(request(None, Some("rebind.example:12806"), "test-token")
+            .await
+            .starts_with("HTTP/1.1 403"));
+        assert!(request(None, None, "wrong")
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(request(None, None, "test-token")
+            .await
+            .starts_with("HTTP/1.1 200"));
+    }
+
+    #[test]
+    fn only_exact_origin_and_single_host_are_trusted() {
+        let headers = [
+            httparse::Header {
+                name: "Host",
+                value: b"localhost:12806",
+            },
+            httparse::Header {
+                name: "Origin",
+                value: b"http://localhost:12806",
+            },
+        ];
+        assert!(trusted_http_headers(&headers, 12806));
+        assert!(!trusted_http_headers(&headers, 12807));
+        assert!(!trusted_http_headers(&[headers[0], headers[0]], 12806));
     }
 }

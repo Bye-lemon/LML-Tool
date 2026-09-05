@@ -1,3 +1,4 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -14,6 +15,7 @@ import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   absDiff,
+  alignImageDiffPair,
   buildImageDiffOpenCvScript,
   buildImageDiffExportMeta,
   computeSsim,
@@ -23,6 +25,7 @@ import {
   thresholdDiff,
   type ImageDiffMode,
   type ImageDiffParams,
+  type ImageDiffSizePolicy,
 } from "@/lib/image-diff";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
@@ -54,26 +57,36 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 type Slot = "a" | "b";
 
 export default function ImageDiffPage() {
-  const [params, setParams] = useState<ImageDiffParams>(defaultImageDiffParams);
-  const [imageA, setImageA] = useState<ImageData | null>(null);
-  const [imageB, setImageB] = useState<ImageData | null>(null);
-  const [labelA, setLabelA] = useState<string | null>(null);
-  const [labelB, setLabelB] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<ImageDiffParams>("image-diff", "params", defaultImageDiffParams);
+  const [imageA, setImageA] = useVisualState<ImageData | null>("image-diff", "imageA", null);
+  const [imageB, setImageB] = useVisualState<ImageData | null>("image-diff", "imageB", null);
+  const [labelA, setLabelA] = useVisualState<string | null>("image-diff", "labelA", null);
+  const [labelB, setLabelB] = useVisualState<string | null>("image-diff", "labelB", null);
   const [dropA, setDropA] = useState(false);
   const [dropB, setDropB] = useState(false);
-  const [status, setStatus] = useState("加载图 A 与图 B 开始对比");
+  const [status, setStatus] = useVisualState("image-diff", "status", "加载图 A 与图 B 开始对比");
 
   const patch = (partial: Partial<ImageDiffParams>) => setParams((p) => serializeImageDiffParams({ ...p, ...partial }));
 
+  const sizePolicy = params.sizePolicy ?? "strict";
+  const comparison = useMemo(() => {
+    if (!imageA || !imageB) return { pair: null, error: null };
+    try {
+      return { pair: alignImageDiffPair(imageA, imageB, sizePolicy), error: null };
+    } catch (error) {
+      return { pair: null, error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [imageA, imageB, sizePolicy]);
+
   const diffResult = useMemo(() => {
-    if (!imageA || !imageB) return null;
-    return absDiff(imageA, imageB);
-  }, [imageA, imageB]);
+    if (!comparison.pair) return null;
+    return absDiff(...comparison.pair);
+  }, [comparison.pair]);
 
   const ssimResult = useMemo(() => {
-    if (!imageA || !imageB) return null;
-    return computeSsim(imageA, imageB);
-  }, [imageA, imageB]);
+    if (!comparison.pair) return null;
+    return computeSsim(...comparison.pair);
+  }, [comparison.pair]);
 
   const preview = useMemo(() => {
     if (!imageA || !imageB) return null;
@@ -90,10 +103,14 @@ export default function ImageDiffPage() {
       setStatus("加载图 A 与图 B 开始对比");
       return;
     }
+    if (comparison.error) {
+      setStatus(comparison.error);
+      return;
+    }
     const sizeNote =
       imageA.width === imageB.width && imageA.height === imageB.height
         ? `${imageA.width}×${imageA.height}`
-        : `A ${imageA.width}×${imageA.height} · B ${imageB.width}×${imageB.height}（已对齐至 A）`;
+        : `A ${imageA.width}×${imageA.height} · B ${imageB.width}×${imageB.height}（已按最近邻缩放 B 至 A）`;
     if (params.mode === "ssim" && ssimResult) {
       setStatus(`SSIM 对比 · ${sizeNote} · 均值 ${ssimResult.meanSsim.toFixed(4)}`);
     } else if (params.mode === "threshold") {
@@ -101,18 +118,56 @@ export default function ImageDiffPage() {
     } else {
       setStatus(`绝对差分 · ${sizeNote}`);
     }
-  }, [imageA, imageB, params, ssimResult]);
+  }, [imageA, imageB, params, setStatus, ssimResult, comparison.error]);
 
-  const loadBytes = useCallback(async (slot: Slot, bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    if (slot === "a") {
-      setImageA(decoded.imageData);
-      setLabelA(name);
-    } else {
-      setImageB(decoded.imageData);
-      setLabelB(name);
-    }
-  }, []);
+  useVisualWorkbench({
+    toolId: "image-diff",
+    params: serializeImageDiffParams(params),
+    inputs: [
+      {
+        id: "a",
+        label: "基准图 A",
+        accept: ["image", "binary-mask", "alpha-mask"],
+        receive: (asset) => {
+          setImageA(asset.image);
+          setLabelA(asset.label);
+        },
+      },
+      {
+        id: "b",
+        label: "待比较图 B",
+        accept: ["image", "binary-mask", "alpha-mask"],
+        receive: (asset) => {
+          setImageB(asset.image);
+          setLabelB(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "a", label: labelA || "基准图 A", kind: "image", image: imageA },
+      { id: "b", label: labelB || "待比较图 B", kind: "image", image: imageB },
+      {
+        id: "result",
+        label: params.mode === "threshold" ? "差异区域掩码" : "图像差异结果",
+        kind: params.mode === "threshold" ? "binary-mask" : "image",
+        image: preview,
+      },
+    ],
+  });
+
+  const loadBytes = useCallback(
+    async (slot: Slot, bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      if (slot === "a") {
+        setImageA(decoded.imageData);
+        setLabelA(name);
+      } else {
+        setImageB(decoded.imageData);
+        setLabelB(name);
+      }
+    },
+    [setImageA, setImageB, setLabelA, setLabelB],
+  );
 
   const loadFiles = useCallback(
     async (slot: Slot, fileList: FileList | File[]) => {
@@ -198,14 +253,14 @@ export default function ImageDiffPage() {
     }
   }, [params, ssimResult?.meanSsim]);
 
-  const ready = !!imageA && !!imageB;
+  const ready = !!comparison.pair;
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         kicker="Visual"
         title="图像差分"
-        lead="对比绝对差分、阈值掩码与 SSIM；尺寸不一致时自动缩放图 B。"
+        lead="对比绝对差分、阈值掩码与 SSIM。默认要求同尺寸，也可主动选择缩放图 B。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!imageA && !imageB} onClick={clearAll}>
@@ -258,13 +313,26 @@ export default function ImageDiffPage() {
                 active={dropB}
                 hasImage={!!imageB}
                 label={labelB}
-                hint="将缩放至图 A 尺寸"
+                hint={sizePolicy === "strict" ? "与图 A 保持同尺寸" : "比较时按最近邻缩放至图 A 尺寸"}
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("b")}
                 onDragState={setDropB}
                 onFiles={(f) => void loadFiles("b", f)}
               />
             </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-muted-foreground text-xs">尺寸策略</span>
+              <select
+                aria-label="尺寸策略"
+                className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+                value={sizePolicy}
+                onChange={(event) => patch({ sizePolicy: event.target.value as ImageDiffSizePolicy })}
+              >
+                <option value="strict">严格同尺寸</option>
+                <option value="resize-b">缩放 B 到 A（最近邻）</option>
+              </select>
+            </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">显示模式</span>
@@ -330,7 +398,7 @@ export default function ImageDiffPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={preview} emptyText="加载两张图后显示对比结果" />
+              <VisualCanvasPreview imageData={preview} emptyText={comparison.error ?? "加载两张图后显示对比结果"} />
             </CardContent>
           </Card>
         </div>

@@ -398,34 +398,35 @@ fn save_apply_preferences(
     if !config_path.exists() {
         return Ok(());
     }
-    let content = std::fs::read_to_string(config_path).map_err(|e| e.to_string())?;
-    let mut root: toml::Value = toml::from_str(&content).map_err(|e| e.to_string())?;
-    let proxy = root
-        .as_table_mut()
-        .and_then(|t| t.get_mut("proxy"))
-        .and_then(|v| v.as_table_mut())
-        .ok_or_else(|| "配置中缺少 [proxy] 段".to_string())?;
-    proxy.insert(
-        "default_server_profile".to_string(),
-        toml::Value::String(server_profile_id.trim().to_string()),
-    );
-    let arr: Vec<toml::Value> = bypass_profile_ids
-        .iter()
-        .map(|id| toml::Value::String(id.trim().to_string()))
-        .filter(|v| !v.as_str().unwrap_or("").is_empty())
-        .collect();
-    proxy.insert(
-        "default_bypass_profiles".to_string(),
-        toml::Value::Array(arr),
-    );
-    proxy.remove("default_bypass_profile");
-    proxy.insert(
-        "bypass_local".to_string(),
-        toml::Value::Boolean(bypass_local),
-    );
-    let out = toml::to_string_pretty(&root).map_err(|e| e.to_string())?;
-    std::fs::write(config_path, out).map_err(|e| e.to_string())?;
-    Ok(())
+    if config_path != crate::unified_config::config_path() {
+        return Err("仅允许修改当前统一配置".into());
+    }
+    crate::unified_config::update_config(|root| {
+        let proxy = root
+            .as_table_mut()
+            .and_then(|t| t.get_mut("proxy"))
+            .and_then(|v| v.as_table_mut())
+            .ok_or_else(|| "配置中缺少 [proxy] 段".to_string())?;
+        proxy.insert(
+            "default_server_profile".to_string(),
+            toml::Value::String(server_profile_id.trim().to_string()),
+        );
+        let arr: Vec<toml::Value> = bypass_profile_ids
+            .iter()
+            .map(|id| toml::Value::String(id.trim().to_string()))
+            .filter(|v| !v.as_str().unwrap_or("").is_empty())
+            .collect();
+        proxy.insert(
+            "default_bypass_profiles".to_string(),
+            toml::Value::Array(arr),
+        );
+        proxy.remove("default_bypass_profile");
+        proxy.insert(
+            "bypass_local".to_string(),
+            toml::Value::Boolean(bypass_local),
+        );
+        Ok(())
+    })
 }
 
 pub fn apply_proxy(

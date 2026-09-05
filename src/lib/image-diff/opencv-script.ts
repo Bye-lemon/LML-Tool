@@ -2,6 +2,7 @@ import { buildOpenCvScriptHeader, pyLiteral } from "@/lib/visual/opencv-script";
 import type { ImageDiffParams } from "./params";
 
 export function buildImageDiffOpenCvScript(params: ImageDiffParams): string {
+  const sizePolicy = params.sizePolicy ?? "strict";
   const header = buildOpenCvScriptHeader(
     "图像差分",
     [
@@ -16,8 +17,8 @@ export function buildImageDiffOpenCvScript(params: ImageDiffParams): string {
     out = diff`;
   } else if (params.mode === "threshold") {
     body = `    diff = cv2.absdiff(a, b)
-    gray = cv2.cvtColor(diff, cv2.COLOR_BGR2GRAY)
-    _, out = cv2.threshold(gray, ${pyLiteral(params.thresh)}, 255, cv2.THRESH_BINARY)`;
+    magnitude = np.max(diff, axis=2)
+    out = np.where(magnitude >= ${pyLiteral(params.thresh)}, 255, 0).astype(np.uint8)`;
   } else {
     body = `    # Lightweight SSIM-like map (Gaussian blur + luminance). For full SSIM:
     # from skimage.metrics import structural_similarity as ssim
@@ -37,6 +38,7 @@ export function buildImageDiffOpenCvScript(params: ImageDiffParams): string {
 
   return `${header}IMAGE_A = Path("a.png")
 IMAGE_B = Path("b.png")
+SIZE_POLICY = ${pyLiteral(sizePolicy)}
 
 
 def main() -> None:
@@ -45,7 +47,9 @@ def main() -> None:
     if a is None or b is None:
         raise SystemExit("failed to read IMAGE_A / IMAGE_B")
     if a.shape != b.shape:
-        b = cv2.resize(b, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
+        if SIZE_POLICY != "resize-b":
+            raise SystemExit("image sizes differ; use same-size images or select resize-b explicitly")
+        b = cv2.resize(b, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST)
 ${body}
     cv2.imwrite(str(OUTPUT_PATH), out)
     print(f"wrote diff -> {OUTPUT_PATH}")

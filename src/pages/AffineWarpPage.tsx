@@ -1,3 +1,5 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -45,27 +47,56 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function AffineWarpPage() {
-  const [params, setParams] = useState<AffineWarpParams>(defaultAffineWarpParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<AffineWarpParams>("affine-warp", "params", defaultAffineWarpParams);
+  const [source, setSource] = useVisualState<ImageData | null>("affine-warp", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("affine-warp", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("affine-warp", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
+  const [status, setStatus] = useVisualState("affine-warp", "status", "选择图片开始");
+
+  const binaryMask = sourceKind === "binary-mask";
+  const effectiveParams = useMemo<AffineWarpParams>(
+    () => (binaryMask ? { ...params, interp: "nearest", opaqueBackground: true } : params),
+    [binaryMask, params],
+  );
 
   const result = useMemo(() => {
     if (!source) return null;
-    const err = validateAffineWarpParams(params);
+    const err = validateAffineWarpParams(effectiveParams);
     if (err) return null;
     try {
-      return runAffineWarp(source, params);
+      return runAffineWarp(source, effectiveParams);
     } catch {
       return null;
     }
-  }, [source, params]);
+  }, [source, effectiveParams]);
 
   const matrixText = result ? formatAffineMatrix(result.matrix) : null;
 
+  useVisualWorkbench({
+    toolId: "affine-warp",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+          setParams((p) => ({ ...p, outW: p.outW ?? asset.image.width, outH: p.outH ?? asset.image.height }));
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      { id: "result", label: "仿射变换结果", kind: binaryMask ? "binary-mask" : "image", image: result?.image ?? null },
+    ],
+    params: effectiveParams,
+  });
+
   useEffect(() => {
-    const err = validateAffineWarpParams(params);
+    const err = validateAffineWarpParams(effectiveParams);
     if (err) {
       setStatus(err);
       return;
@@ -80,21 +111,25 @@ export default function AffineWarpPage() {
     } else {
       setStatus("无法生成预览");
     }
-  }, [params, source, result]);
+  }, [params, effectiveParams, source, result, setStatus]);
 
   const patch = (partial: Partial<AffineWarpParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setParams((p) => ({
-      ...p,
-      outW: p.outW ?? decoded.imageData.width,
-      outH: p.outH ?? decoded.imageData.height,
-    }));
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setParams((p) => ({
+        ...p,
+        outW: p.outW ?? decoded.imageData.width,
+        outH: p.outH ?? decoded.imageData.height,
+      }));
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setParams, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -130,7 +165,7 @@ export default function AffineWarpPage() {
 
   const resetParams = useCallback(() => {
     setParams(defaultAffineWarpParams());
-  }, []);
+  }, [setParams]);
 
   const exportPng = useCallback(async () => {
     if (!result) return;
@@ -152,7 +187,7 @@ export default function AffineWarpPage() {
   }, [result, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const text = serializeAffineWarpParams(params);
+    const text = serializeAffineWarpParams(effectiveParams);
     const name = "affine-warp.json";
     try {
       if (isTauriRuntime()) {
@@ -169,7 +204,7 @@ export default function AffineWarpPage() {
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
-  }, [params]);
+  }, [effectiveParams]);
 
   const exportMatrix = useCallback(async () => {
     if (!result) return;
@@ -234,7 +269,7 @@ export default function AffineWarpPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setParams]);
 
   const L = AFFINE_PARAM_LIMITS;
   const mode: AffineOutputMode = params.outputMode ?? "fit";
@@ -259,7 +294,7 @@ export default function AffineWarpPage() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => void exportOpenCvScript("affine-warp-opencv.py", buildAffineWarpOpenCvScript(params))}
+          onClick={() => void exportOpenCvScript("affine-warp-opencv.py", buildAffineWarpOpenCvScript(effectiveParams))}
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
           导出 OpenCV 脚本
@@ -412,6 +447,26 @@ export default function AffineWarpPage() {
                 </pre>
               </div>
             )}
+            <div>
+              <Label htmlFor="affine-interp" className="text-xs">
+                插值
+              </Label>
+              <select
+                id="affine-interp"
+                className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
+                value={effectiveParams.interp ?? "bilinear"}
+                disabled={binaryMask}
+                onChange={(e) => patch({ interp: e.target.value as AffineWarpParams["interp"] })}
+              >
+                <option value="nearest">最近邻</option>
+                <option value="bilinear">双线性</option>
+              </select>
+              {binaryMask && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                  二值掩膜固定使用最近邻插值，边界填充不透明黑色，保留 0/255 像素值。
+                </p>
+              )}
+            </div>
             <p className="text-muted-foreground text-xs">{status}</p>
           </CardContent>
         </Card>

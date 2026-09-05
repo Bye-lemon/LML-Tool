@@ -43,7 +43,8 @@ if __name__ == "__main__":
     out = cv2.LUT(bgr, table)`;
       break;
     case "brightness":
-      body = `    out = cv2.convertScaleAbs(bgr, alpha=${pyLiteral(params.contrast)}, beta=${pyLiteral(params.brightness)})`;
+      body = `    adjusted = bgr.astype(np.float64) * ${pyLiteral(params.contrast)} + ${pyLiteral(params.brightness)}
+    out = np.clip(np.floor(adjusted + 0.5), 0, 255).astype(np.uint8)`;
       break;
     default:
       body = "    out = bgr";

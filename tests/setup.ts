@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+import { beforeEach } from "vitest";
+import { resetVisualWorkspace } from "@/lib/visual/workspace";
+
+beforeEach(() => resetVisualWorkspace());
 
 // jsdom does not always provide ImageData; canvas-based tools need it in unit tests.
 if (typeof globalThis.ImageData === "undefined") {

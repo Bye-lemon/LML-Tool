@@ -13,198 +13,178 @@ fn is_secret_env_var(name: &str) -> bool {
         || upper.contains("API_KEY")
 }
 
-pub fn hydrate_root(root: &mut Value) {
-    let Some(root_table) = root.as_table_mut() else {
-        return;
-    };
+// One descriptor list drives hydration, persistence and transaction snapshots.
+fn fields(root: &Value) -> Vec<(String, Vec<String>, &'static str)> {
+    let mut out = Vec::new();
+    if let Some(tenants) = root.get("tenants").and_then(Value::as_table) {
+        for (id, tenant) in tenants {
+            if tenant.get("aws").and_then(Value::as_table).is_some() {
+                for field in ["secret_access_key", "session_token"] {
+                    out.push((
+                        format!("ec2/{id}/{field}"),
+                        vec!["tenants".into(), id.clone(), "aws".into()],
+                        field,
+                    ));
+                }
+            }
+        }
+    }
+    for (section, field) in [("llm", "api_key"), ("general", "mcp_auth_token")] {
+        if root.get(section).and_then(Value::as_table).is_some() {
+            out.push((format!("{section}/{field}"), vec![section.into()], field));
+        }
+    }
+    if let Some(services) = root
+        .get("image_gen")
+        .and_then(|v| v.get("services"))
+        .and_then(Value::as_table)
+    {
+        for (id, service) in services {
+            if service.is_table() {
+                out.push((
+                    format!("image_gen/services/{id}/api_key"),
+                    vec!["image_gen".into(), "services".into(), id.clone()],
+                    "api_key",
+                ));
+            }
+        }
+    }
+    out
+}
 
-    hydrate_tenants(root_table);
-    hydrate_llm(root_table);
-    hydrate_image_gen(root_table);
-    hydrate_general(root_table);
-    hydrate_env(root_table);
+fn field_table<'a>(root: &'a mut Value, path: &[String]) -> &'a mut toml::map::Map<String, Value> {
+    let mut current = root;
+    for part in path {
+        current = current.get_mut(part).expect("validated credential path");
+    }
+    current.as_table_mut().expect("validated credential table")
+}
+
+pub(crate) fn credential_keys(root: &Value) -> std::collections::HashSet<String> {
+    let mut keys = env_credential_keys(root, false);
+    keys.extend(fields(root).into_iter().map(|(key, _, _)| key));
+    keys
+}
+
+/// Diagnostic export must never write or delete credentials.
+pub fn scrub_root(root: &mut Value) {
+    for (_, path, field) in fields(root) {
+        let table = field_table(root, &path);
+        if table.contains_key(field) {
+            table.insert(field.into(), Value::String(String::new()));
+        }
+    }
+    if let Some(env) = root.get_mut("env").and_then(Value::as_table_mut) {
+        for id in env_project_ids(env) {
+            let vars = project_secret_vars(env, &id);
+            if let Some(profiles) = env
+                .get_mut(&id)
+                .and_then(|v| v.get_mut("profiles"))
+                .and_then(Value::as_table_mut)
+            {
+                for (_, profile) in profiles.iter_mut() {
+                    if let Some(table) = profile.as_table_mut() {
+                        for var in &vars {
+                            if table.contains_key(var) {
+                                table.insert(var.clone(), Value::String(String::new()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn hydrate_root(root: &mut Value) -> Result<(), String> {
+    for (key, path, field) in fields(root) {
+        let table = field_table(root, &path);
+        // Legacy empty token fields represented a stored credential. New saves
+        // record intent separately, so a missing credential cannot disable auth.
+        let required = field == "mcp_auth_token"
+            && table
+                .get("mcp_auth_required")
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| table.contains_key(field));
+        if field == "mcp_auth_token"
+            && table.get("mcp_auth_required").and_then(Value::as_bool) == Some(false)
+        {
+            table.remove(field);
+            continue;
+        }
+        let present = table
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        if !present {
+            if let Some(value) = store::get_checked(&key)? {
+                table.insert(field.into(), Value::String(value));
+            } else if required {
+                return Err("MCP 要求鉴权，但凭据缺失；请恢复凭据或明确关闭鉴权".into());
+            }
+        }
+    }
+    if let Some(table) = root.as_table_mut() {
+        hydrate_env(table)?;
+    }
+    Ok(())
 }
 
 pub fn redact_root(root: &mut Value) -> Result<(), String> {
-    let Some(root_table) = root.as_table_mut() else {
-        return Ok(());
-    };
-
-    redact_tenants(root_table)?;
-    redact_llm(root_table)?;
-    redact_image_gen(root_table)?;
-    redact_general(root_table)?;
-    redact_env(root_table)?;
-    Ok(())
-}
-
-fn hydrate_string_field(key: &str, table: &mut toml::map::Map<String, Value>, field: &str) {
-    let current = table
-        .get(field)
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .unwrap_or("");
-    if !current.is_empty() {
-        return;
+    for (key, path, field) in fields(root) {
+        let table = field_table(root, &path);
+        // Save inputs are hydrated snapshots: empty/missing means explicit clear.
+        let value = table
+            .get(field)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if field == "mcp_auth_token" {
+            table.insert(
+                "mcp_auth_required".into(),
+                Value::Boolean(!value.is_empty()),
+            );
+        }
+        if value.is_empty() {
+            store::delete(&key)?;
+        } else {
+            store::set(&key, &value)?;
+        }
+        if table.contains_key(field) {
+            table.insert(field.into(), Value::String(String::new()));
+        }
     }
-    if let Some(stored) = store::get(key) {
-        table.insert(field.to_string(), Value::String(stored));
-    }
-}
-
-fn redact_string_field(
-    key: &str,
-    table: &mut toml::map::Map<String, Value>,
-    field: &str,
-) -> Result<(), String> {
-    let Some(value) = table
-        .get(field)
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-    else {
-        return Ok(());
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        // 留空 TOML；若凭据库中已有值则保留（避免表单未回传密钥时误删）
-        table.insert(field.to_string(), Value::String(String::new()));
-        return Ok(());
-    }
-    store::set(key, trimmed)?;
-    table.insert(field.to_string(), Value::String(String::new()));
-    Ok(())
-}
-
-fn hydrate_tenants(root: &mut toml::map::Map<String, Value>) {
-    let Some(tenants) = root.get_mut("tenants").and_then(|v| v.as_table_mut()) else {
-        return;
-    };
-    for (tenant_id, tenant) in tenants.iter_mut() {
-        let Some(aws) = tenant
-            .as_table_mut()
-            .and_then(|t| t.get_mut("aws"))
-            .and_then(|v| v.as_table_mut())
-        else {
-            continue;
-        };
-        hydrate_string_field(
-            &format!("ec2/{tenant_id}/secret_access_key"),
-            aws,
-            "secret_access_key",
-        );
-        hydrate_string_field(
-            &format!("ec2/{tenant_id}/session_token"),
-            aws,
-            "session_token",
-        );
-    }
-}
-
-fn redact_tenants(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
-    let Some(tenants) = root.get_mut("tenants").and_then(|v| v.as_table_mut()) else {
-        return Ok(());
-    };
-    for (tenant_id, tenant) in tenants.iter_mut() {
-        let Some(aws) = tenant
-            .as_table_mut()
-            .and_then(|t| t.get_mut("aws"))
-            .and_then(|v| v.as_table_mut())
-        else {
-            continue;
-        };
-        redact_string_field(
-            &format!("ec2/{tenant_id}/secret_access_key"),
-            aws,
-            "secret_access_key",
-        )?;
-        redact_string_field(
-            &format!("ec2/{tenant_id}/session_token"),
-            aws,
-            "session_token",
-        )?;
+    if let Some(table) = root.as_table_mut() {
+        redact_env(table)?;
     }
     Ok(())
 }
 
-fn hydrate_llm(root: &mut toml::map::Map<String, Value>) {
-    let Some(llm) = root.get_mut("llm").and_then(|v| v.as_table_mut()) else {
-        return;
-    };
-    hydrate_string_field("llm/api_key", llm, "api_key");
-}
-
-fn redact_llm(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
-    let Some(llm) = root.get_mut("llm").and_then(|v| v.as_table_mut()) else {
-        return Ok(());
-    };
-    redact_string_field("llm/api_key", llm, "api_key")
-}
-
-fn hydrate_image_gen(root: &mut toml::map::Map<String, Value>) {
-    let Some(image_gen) = root.get_mut("image_gen").and_then(|v| v.as_table_mut()) else {
-        return;
-    };
-    let Some(services) = image_gen.get_mut("services").and_then(|v| v.as_table_mut()) else {
-        return;
-    };
-    for (service_id, service) in services.iter_mut() {
-        let Some(table) = service.as_table_mut() else {
-            continue;
-        };
-        hydrate_string_field(
-            &format!("image_gen/services/{service_id}/api_key"),
-            table,
-            "api_key",
-        );
-    }
-}
-
-fn redact_image_gen(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
-    let Some(image_gen) = root.get_mut("image_gen").and_then(|v| v.as_table_mut()) else {
-        return Ok(());
-    };
-    let Some(services) = image_gen.get_mut("services").and_then(|v| v.as_table_mut()) else {
-        return Ok(());
-    };
-    for (service_id, service) in services.iter_mut() {
-        let Some(table) = service.as_table_mut() else {
-            continue;
-        };
-        redact_string_field(
-            &format!("image_gen/services/{service_id}/api_key"),
-            table,
-            "api_key",
-        )?;
-    }
-    Ok(())
-}
-
-fn hydrate_general(root: &mut toml::map::Map<String, Value>) {
-    let Some(general) = root.get_mut("general").and_then(|v| v.as_table_mut()) else {
-        return;
-    };
-    hydrate_string_field("general/mcp_auth_token", general, "mcp_auth_token");
-}
-
-fn redact_general(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
-    let Some(general) = root.get_mut("general").and_then(|v| v.as_table_mut()) else {
-        return Ok(());
-    };
-    redact_string_field("general/mcp_auth_token", general, "mcp_auth_token")
-}
-
-fn hydrate_env(root: &mut toml::map::Map<String, Value>) {
+fn hydrate_env(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
+    let legacy_keys = root
+        .get("_env_credentials_version")
+        .and_then(Value::as_integer)
+        != Some(2);
     let Some(env) = root.get_mut("env").and_then(|v| v.as_table_mut()) else {
-        return;
+        return Ok(());
     };
-    hydrate_env_projects(env);
+    hydrate_env_projects(env, legacy_keys, false)
 }
 
 fn redact_env(root: &mut toml::map::Map<String, Value>) -> Result<(), String> {
+    let legacy_keys = root
+        .get("_env_credentials_version")
+        .and_then(Value::as_integer)
+        != Some(2);
     let Some(env) = root.get_mut("env").and_then(|v| v.as_table_mut()) else {
         return Ok(());
     };
-    redact_env_projects(env)
+    // Resolve omitted fields before any credential writes can overwrite a legacy key.
+    hydrate_env_projects(env, legacy_keys, true)?;
+    redact_env_projects(env)?;
+    root.insert("_env_credentials_version".into(), Value::Integer(2));
+    Ok(())
 }
 
 fn project_secret_vars(env: &toml::map::Map<String, Value>, project_id: &str) -> Vec<String> {
@@ -216,9 +196,7 @@ fn project_secret_vars(env: &toml::map::Map<String, Value>, project_id: &str) ->
             .iter()
             .filter_map(|v| v.as_str().map(str::to_string))
             .collect();
-        if !explicit.is_empty() {
-            return explicit;
-        }
+        return explicit;
     }
     project_vars(env, project_id)
         .into_iter()
@@ -251,7 +229,11 @@ fn env_project_ids(env: &toml::map::Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-fn hydrate_env_projects(env: &mut toml::map::Map<String, Value>) {
+fn hydrate_env_projects(
+    env: &mut toml::map::Map<String, Value>,
+    legacy_keys: bool,
+    only_missing: bool,
+) -> Result<(), String> {
     for project_id in env_project_ids(env) {
         let secret_vars = project_secret_vars(env, &project_id);
         if secret_vars.is_empty() {
@@ -268,10 +250,26 @@ fn hydrate_env_projects(env: &mut toml::map::Map<String, Value>) {
                 continue;
             };
             for var in &secret_vars {
-                hydrate_string_field(&format!("env/{project_id}/{profile_id}/{var}"), table, var);
+                let key = env_credential_key(&project_id, profile_id, var);
+                let legacy = format!("env/{project_id}/{profile_id}/{var}");
+                if only_missing && table.contains_key(var) {
+                    continue;
+                }
+                if table
+                    .get(var)
+                    .and_then(Value::as_str)
+                    .is_some_and(|v| !v.trim().is_empty())
+                {
+                    continue;
+                }
+                let stored = store::get_checked(if legacy_keys { &legacy } else { &key })?;
+                if let Some(stored) = stored {
+                    table.insert(var.clone(), Value::String(stored));
+                }
             }
         }
     }
+    Ok(())
 }
 
 fn redact_env_projects(env: &mut toml::map::Map<String, Value>) -> Result<(), String> {
@@ -291,11 +289,54 @@ fn redact_env_projects(env: &mut toml::map::Map<String, Value>) -> Result<(), St
                 continue;
             };
             for var in &secret_vars {
-                redact_string_field(&format!("env/{project_id}/{profile_id}/{var}"), table, var)?;
+                let key = env_credential_key(&project_id, profile_id, var);
+                if let Some(value) = table.get(var).and_then(Value::as_str) {
+                    if value.trim().is_empty() {
+                        store::delete(&key)?;
+                    } else {
+                        store::set(&key, value)?;
+                    }
+                    table.insert(var.clone(), Value::String(String::new()));
+                }
             }
         }
     }
     Ok(())
+}
+
+pub(crate) fn env_credential_key(project: &str, profile: &str, var: &str) -> String {
+    fn encode(value: &str) -> String {
+        value
+            .replace('%', "%25")
+            .replace('/', "%2F")
+            .replace('\\', "%5C")
+    }
+    format!(
+        "env/{}/{}/{}",
+        encode(project),
+        encode(profile),
+        encode(var)
+    )
+}
+
+pub(crate) fn env_credential_keys(root: &Value, legacy: bool) -> std::collections::HashSet<String> {
+    let mut keys = std::collections::HashSet::new();
+    if let Some(env) = root.get("env").and_then(Value::as_table) {
+        for id in env_project_ids(env) {
+            if let Some(profiles) = env[&id].get("profiles").and_then(Value::as_table) {
+                for profile in profiles.keys() {
+                    for var in project_secret_vars(env, &id) {
+                        keys.insert(if legacy {
+                            format!("env/{id}/{profile}/{var}")
+                        } else {
+                            env_credential_key(&id, profile, &var)
+                        });
+                    }
+                }
+            }
+        }
+    }
+    keys
 }
 
 #[cfg(test)]
@@ -304,6 +345,7 @@ mod tests {
 
     #[test]
     fn redact_then_hydrate_ec2_secret() {
+        let _guard = store::TEST_SERIAL.lock().unwrap();
         let mut root: Value = toml::from_str(
             r#"[tenants.t1.aws]
 access_key_id = "AKIA"
@@ -320,7 +362,7 @@ secret_access_key = "plain-secret"
             ""
         );
 
-        hydrate_root(&mut root);
+        hydrate_root(&mut root).unwrap();
         assert_eq!(
             root["tenants"]["t1"]["aws"]["secret_access_key"]
                 .as_str()
@@ -331,6 +373,7 @@ secret_access_key = "plain-secret"
 
     #[test]
     fn redact_llm_api_key_clears_toml() {
+        let _guard = store::TEST_SERIAL.lock().unwrap();
         let mut root: Value = toml::from_str(
             r#"[llm]
 api_key = "sk-test"
@@ -339,12 +382,13 @@ api_key = "sk-test"
         .unwrap();
         redact_root(&mut root).unwrap();
         assert_eq!(root["llm"]["api_key"].as_str().unwrap(), "");
-        hydrate_root(&mut root);
+        hydrate_root(&mut root).unwrap();
         assert_eq!(root["llm"]["api_key"].as_str().unwrap(), "sk-test");
     }
 
     #[test]
     fn redact_image_gen_service_api_key() {
+        let _guard = store::TEST_SERIAL.lock().unwrap();
         let mut root: Value = toml::from_str(
             r#"[image_gen.services.openai]
 api_key = "sk-image-test"
@@ -358,12 +402,29 @@ api_key = "sk-image-test"
                 .unwrap(),
             ""
         );
-        hydrate_root(&mut root);
+        hydrate_root(&mut root).unwrap();
         assert_eq!(
             root["image_gen"]["services"]["openai"]["api_key"]
                 .as_str()
                 .unwrap(),
             "sk-image-test"
+        );
+    }
+
+    #[test]
+    fn diagnostic_scrub_never_changes_store() {
+        let _guard = store::TEST_SERIAL.lock().unwrap();
+        store::set("llm/api_key", "current-value").unwrap();
+        let mut root: Value = toml::from_str("[llm]\napi_key = 'stale-value'\n[env.diag]\nvars = ['API_KEY']\n[env.diag.profiles.one]\nAPI_KEY = 'env-secret'").unwrap();
+        scrub_root(&mut root);
+        assert_eq!(root["llm"]["api_key"].as_str(), Some(""));
+        assert_eq!(
+            root["env"]["diag"]["profiles"]["one"]["API_KEY"].as_str(),
+            Some("")
+        );
+        assert_eq!(
+            store::get_checked("llm/api_key").unwrap().as_deref(),
+            Some("current-value")
         );
     }
 }

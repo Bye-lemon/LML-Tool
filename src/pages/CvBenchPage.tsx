@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronLeft, ChevronRight, Download, FileCode, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -10,17 +10,20 @@ import { VisualComparePreview, type VisualCompareMode } from "@/components/visua
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { OPENCV_ENGINE } from "@/lib/visual/opencv-runtime";
+import { processVisualImage } from "@/lib/visual/processing";
+import { getVisualAsset, type VisualResourceKind } from "@/lib/visual/workspace";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import {
   buildCvBenchOpenCvScript,
   createDefaultPipeline,
   createDistTransformPreset,
   newOpId,
-  parsePipelineJson,
+  validatePipeline,
   resultExportFilename,
-  runPipeline,
-  runPipelineOnAll,
+  runPipelineBatch,
   serializePipeline,
   type CvOp,
   type CvOpType,
@@ -44,12 +47,48 @@ import { downsampleForPreview } from "@/lib/visual/preview";
 
 interface LoadedImage {
   label: string;
-  imageData: ImageData;
+  kind: VisualResourceKind;
+  file?: File;
+  path?: string;
+  assetId?: string;
 }
 
 async function readPathBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);
   return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
+}
+
+async function loadBenchImage(item: LoadedImage): Promise<ImageData> {
+  if (item.assetId) {
+    const asset = getVisualAsset(item.assetId);
+    if (!asset) throw new Error("共享图像已不可用");
+    return asset.image;
+  }
+  const bytes = item.file
+    ? new Uint8Array(await item.file.arrayBuffer())
+    : item.path
+      ? await readPathBytes(item.path)
+      : null;
+  if (!bytes) throw new Error("图片来源无效");
+  return (await decodeImageBytes(bytes, item.label)).imageData;
+}
+
+function pipelineOutputKind(pipeline: CvPipeline, inputKind: VisualResourceKind): VisualResourceKind {
+  let kind = inputKind;
+  for (const op of pipeline.ops) {
+    if (!op.enabled) continue;
+    if (["hsvInRange", "threshold", "canny", "morphOpen", "morphClose"].includes(op.type)) kind = "binary-mask";
+    else if (op.type === "morphology") kind = op.binary || kind === "binary-mask" ? "binary-mask" : "image";
+    else if (
+      op.type === "crop" ||
+      op.type === "gamma" ||
+      (op.type === "resize" && op.interp === "nearest") ||
+      (op.type === "reshape" && op.mode !== "pad")
+    )
+      continue;
+    else kind = "image";
+  }
+  return kind;
 }
 
 function createOp(type: CvOpType): CvOp {
@@ -174,7 +213,7 @@ const OP_LABELS: Record<CvOpType, string> = {
   crop: "裁剪 ROI",
   grayscale: "灰度",
   equalize: "直方图均衡",
-  blur: "模糊/去噪近似",
+  blur: "均值模糊",
   hsvInRange: "HSV inRange",
   morphOpen: "形态学开（兼容）",
   morphClose: "形态学闭（兼容）",
@@ -787,25 +826,79 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
 }
 
 export default function CvBenchPage() {
-  const [images, setImages] = useState<LoadedImage[]>([]);
-  const [index, setIndex] = useState(0);
-  const [pipeline, setPipeline] = useState<CvPipeline>(createDefaultPipeline);
+  const [images, setImages] = useVisualState<LoadedImage[]>("cv-bench", "images", []);
+  const [index, setIndex] = useVisualState("cv-bench", "index", 0);
+  const [pipeline, setPipeline] = useVisualState<CvPipeline>("cv-bench", "pipeline", createDefaultPipeline);
   const [dropActive, setDropActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("加载一张或多张图片");
+  const [batchStatus, setBatchStatus] = useState<string | null>(null);
   const [addType, setAddType] = useState<CvOpType>("hsvInRange");
   const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
-
+  const [loaded, setLoaded] = useState<{ item: LoadedImage; image: ImageData } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const job = useRef<AbortController | null>(null);
   const current = images[index] ?? null;
-  const previewSource = useMemo(() => (current ? downsampleForPreview(current.imageData).image : null), [current]);
-  const { result: output, computing } = useDeferredImagePreview(() => {
-    if (!previewSource) return null;
-    try {
-      return runPipeline(previewSource, pipeline);
-    } catch {
-      return null;
-    }
-  }, [previewSource, pipeline]);
+  const source = loaded?.item === current ? loaded.image : null;
+  const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
+  const {
+    result: fullOutput,
+    preview: output,
+    computing,
+    error: processingError,
+    progress,
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !busy });
+
+  useEffect(() => {
+    let active = true;
+    setLoaded(null);
+    setLoadError(null);
+    if (current)
+      void loadBenchImage(current)
+        .then((image) => {
+          if (active) setLoaded({ item: current, image });
+        })
+        .catch((error: unknown) => {
+          if (active) setLoadError(error instanceof Error ? error.message : String(error));
+        });
+    return () => {
+      active = false;
+    };
+  }, [current]);
+  useEffect(
+    () => () => {
+      job.current?.abort();
+    },
+    [],
+  );
+
+  useVisualWorkbench({
+    toolId: "cv-bench",
+    inputs: [
+      {
+        id: "source",
+        label: "加入图片队列",
+        accept: ["image", "binary-mask", "alpha-mask"],
+        receive: (asset) => {
+          setImages((previous) => [...previous, { label: asset.label, assetId: asset.id, kind: asset.kind }]);
+          setIndex(images.length);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: current?.label ?? "输入图像", kind: current?.kind ?? "image", image: source },
+      {
+        id: "result",
+        label: "管线结果",
+        kind: pipelineOutputKind(pipeline, current?.kind ?? "image"),
+        preview: output,
+        image: fullOutput,
+        prepare: async (signal) =>
+          source ? (fullOutput ?? (await processVisualImage(source, pipeline, { signal }))) : null,
+      },
+    ],
+    params: { engine: OPENCV_ENGINE, pipeline },
+  });
 
   useEffect(() => {
     if (busy) return;
@@ -813,43 +906,36 @@ export default function CvBenchPage() {
       setStatus("加载一张或多张图片");
       return;
     }
+    if (loadError || processingError) {
+      setStatus(loadError ?? processingError!);
+      return;
+    }
     const base = `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`;
-    setStatus(computing ? `${base} · 计算中…` : `${base} · 预览≤1024`);
-  }, [busy, current, index, images.length, pipeline.ops, computing]);
+    setStatus(
+      !source
+        ? `${base} · 解码中…`
+        : computing
+          ? `${base} · ${progress ? "第 " + (progress.index + 1) + " 步 " + progress.type : "计算中…"}`
+          : `${base} · 原图处理，预览≤1024`,
+    );
+  }, [busy, current, index, images.length, pipeline.ops, source, computing, loadError, processingError, progress]);
 
   const appendImages = useCallback(
-    async (items: Array<{ bytes: Uint8Array; name: string }>) => {
-      setBusy(true);
-      try {
-        const loaded: LoadedImage[] = [];
-        for (const item of items) {
-          if (!classifyImageName(item.name)) continue;
-          const decoded = await decodeImageBytes(item.bytes, item.name);
-          loaded.push({ label: item.name, imageData: decoded.imageData });
-        }
-        if (loaded.length === 0) {
-          notifyOperationError("无有效图片", "请选择 png / jpg / webp / bmp");
-          return;
-        }
-        setImages((prev) => [...prev, ...loaded]);
-        setIndex((i) => (images.length === 0 ? 0 : i));
-        setStatus(`已加入 ${loaded.length} 张`);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      } finally {
-        setBusy(false);
+    (items: LoadedImage[]) => {
+      const valid = items.filter((item) => item.assetId || classifyImageName(item.label));
+      if (!valid.length) {
+        notifyOperationError("无有效图片", "请选择 png / jpg / webp / bmp");
+        return;
       }
+      setImages((previous) => [...previous, ...valid]);
+      setBatchStatus(null);
     },
-    [images.length],
+    [setImages],
   );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
-      const files = Array.from(fileList);
-      const items = await Promise.all(
-        files.map(async (f) => ({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name })),
-      );
-      await appendImages(items);
+      appendImages(Array.from(fileList, (file) => ({ label: file.name, file, kind: "image" as const })));
     },
     [appendImages],
   );
@@ -863,12 +949,9 @@ export default function CvBenchPage() {
       });
       if (!picked) return;
       const paths = (Array.isArray(picked) ? picked : [picked]).map((p) => resolvePath(p)).filter(Boolean);
-      const items = await Promise.all(
-        paths.map(async (path) => ({ bytes: await readPathBytes(path), name: basenameFromPath(path) })),
-      );
-      await appendImages(items);
-    } catch (e) {
-      notifyOperationError("打开失败", e);
+      appendImages(paths.map((path) => ({ label: basenameFromPath(path), path, kind: "image" })));
+    } catch (error) {
+      notifyOperationError("打开失败", error);
     }
   }, [appendImages]);
 
@@ -881,14 +964,21 @@ export default function CvBenchPage() {
   };
 
   const exportResult = useCallback(async () => {
-    if (!current) return;
+    if (!source || !current) return;
+    const controller = new AbortController();
+    job.current = controller;
+    const cached = fullOutput;
+    setBusy(true);
     try {
-      const full = runPipeline(current.imageData, pipeline);
+      const full = cached ?? (await processVisualImage(source, pipeline, { signal: controller.signal }));
+      controller.signal.throwIfAborted();
       const bytes = await imageDataToPngBytes(full);
+      controller.signal.throwIfAborted();
       const name = resultExportFilename(current.label);
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(name, ["png"]);
         if (!savePath) return;
+        controller.signal.throwIfAborted();
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.png`;
         if (finalPath !== savePath) await api.syncFileSaveAllowlist(finalPath);
         await api.writeBase64ToFile(bytesToBase64(bytes), finalPath);
@@ -897,38 +987,55 @@ export default function CvBenchPage() {
         downloadBytes(bytes, "image/png", name);
         notifyOperationSuccess("已下载", name);
       }
-    } catch (e) {
-      notifyOperationError("导出失败", e);
+    } catch (error) {
+      if (!controller.signal.aborted) notifyOperationError("导出失败", error);
+    } finally {
+      if (job.current === controller) job.current = null;
+      setBusy(false);
     }
-  }, [current, pipeline]);
+  }, [source, current, fullOutput, pipeline]);
 
   const exportAllResults = useCallback(async () => {
-    if (images.length === 0) return;
+    if (!images.length) return;
+    const controller = new AbortController();
+    job.current = controller;
     setBusy(true);
+    setBatchStatus(null);
     try {
-      const total = images.length;
-      setStatus(`导出中 0/${total}`);
-      const results = runPipelineOnAll(images, pipeline);
-      for (let i = 0; i < results.length; i++) {
-        const item = results[i]!;
-        setStatus(`导出中 ${i + 1}/${total}`);
-        // Yield so progress text can paint between downloads.
-        await new Promise<void>((r) => setTimeout(r, 0));
-        const bytes = await imageDataToPngBytes(item.imageData);
-        downloadBytes(bytes, "image/png", item.filename);
+      setStatus(`导出中 0/${images.length}`);
+      const summary = await runPipelineBatch(
+        images.map((item) => ({ label: item.label, load: () => loadBenchImage(item) })),
+        pipeline,
+        {
+          signal: controller.signal,
+          onProgress: (completed, total) => setStatus(`导出中 ${completed}/${total}`),
+          onResult: async (item) => {
+            const bytes = await imageDataToPngBytes(item.imageData);
+            controller.signal.throwIfAborted();
+            downloadBytes(bytes, "image/png", item.filename);
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          },
+        },
+      );
+      const failures = summary.failures.map((item) => `${item.label}：${item.error}`).join("；");
+      setBatchStatus(`已导出 ${summary.succeeded}/${images.length} 张${failures ? "；失败：" + failures : ""}`);
+      if (!summary.failures.length) notifyOperationSuccess("已导出全部", `${summary.succeeded} 张`);
+    } catch (error) {
+      if (controller.signal.aborted) setBatchStatus("已取消批量导出，已完成的文件保留");
+      else {
+        setBatchStatus(error instanceof Error ? error.message : String(error));
+        notifyOperationError("批量导出失败", error);
       }
-      notifyOperationSuccess("已导出全部", `${total} 张`);
-    } catch (e) {
-      notifyOperationError("批量导出失败", e);
     } finally {
+      if (job.current === controller) job.current = null;
       setBusy(false);
     }
   }, [images, pipeline]);
 
   const exportPipeline = useCallback(async () => {
-    const text = serializePipeline(pipeline);
     const name = "cv-pipeline.json";
     try {
+      const text = serializePipeline(validatePipeline(pipeline));
       if (isTauriRuntime()) {
         let savePath: string | null = null;
         try {
@@ -957,11 +1064,7 @@ export default function CvBenchPage() {
         if (!picked) return;
         const path = resolvePath(picked);
         await api.syncFileReadAllowlist(path);
-        const parsed = parsePipelineJson(JSON.parse(await api.readFileAsText(path)));
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 version:1 与 ops[]");
-          return;
-        }
+        const parsed = validatePipeline(JSON.parse(await api.readFileAsText(path)));
         setPipeline(parsed);
         notifyOperationSuccess("已载入管线");
         return;
@@ -972,19 +1075,27 @@ export default function CvBenchPage() {
       input.onchange = async () => {
         const file = input.files?.[0];
         if (!file) return;
-        const parsed = parsePipelineJson(JSON.parse(await file.text()));
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 version:1 与 ops[]");
-          return;
+        try {
+          const parsed = validatePipeline(JSON.parse(await file.text()));
+          setPipeline(parsed);
+          notifyOperationSuccess("已载入管线");
+        } catch (error) {
+          notifyOperationError("导入失败", error);
         }
-        setPipeline(parsed);
-        notifyOperationSuccess("已载入管线");
       };
       input.click();
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setPipeline]);
+
+  const exportScript = useCallback(async () => {
+    try {
+      await exportOpenCvScript("cv-bench-opencv.py", buildCvBenchOpenCvScript(pipeline));
+    } catch (error) {
+      notifyOperationError("脚本导出失败", error);
+    }
+  }, [pipeline]);
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -998,7 +1109,7 @@ export default function CvBenchPage() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={images.length === 0}
+              disabled={images.length === 0 || busy}
               onClick={() => {
                 setImages([]);
                 setIndex(0);
@@ -1013,16 +1124,16 @@ export default function CvBenchPage() {
             <Button type="button" variant="outline" size="sm" onClick={() => void exportPipeline()}>
               导出管线
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void exportOpenCvScript("cv-bench-opencv.py", buildCvBenchOpenCvScript(pipeline))}
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => void exportScript()}>
               <FileCode className="mr-1.5 h-3.5 w-3.5" />
               导出 OpenCV 脚本
             </Button>
-            <Button type="button" size="sm" disabled={!current || busy} onClick={() => void exportResult()}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!source || busy || !!processingError}
+              onClick={() => void exportResult()}
+            >
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
             </Button>
@@ -1036,6 +1147,11 @@ export default function CvBenchPage() {
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出全部结果
             </Button>
+            {busy ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => job.current?.abort()}>
+                取消处理
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -1066,13 +1182,16 @@ export default function CvBenchPage() {
                     size="sm"
                     variant="ghost"
                     className="h-7 w-7 p-0"
-                    disabled={index <= 0}
+                    disabled={index <= 0 || busy}
+                    aria-label="上一张图片"
                     onClick={() => setIndex((i) => i - 1)}
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
                   <input
                     type="range"
+                    aria-label="当前图片"
+                    disabled={busy}
                     min={0}
                     max={images.length - 1}
                     value={index}
@@ -1084,14 +1203,22 @@ export default function CvBenchPage() {
                     size="sm"
                     variant="ghost"
                     className="h-7 w-7 p-0"
-                    disabled={index >= images.length - 1}
+                    disabled={index >= images.length - 1 || busy}
+                    aria-label="下一张图片"
                     onClick={() => setIndex((i) => i + 1)}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               ) : null}
-              <p className="text-muted-foreground text-xs">{status}</p>
+              <p className="text-muted-foreground text-xs" role="status">
+                {status}
+              </p>
+              {batchStatus ? (
+                <p className="text-muted-foreground text-xs" role="status">
+                  {batchStatus}
+                </p>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -1166,7 +1293,7 @@ export default function CvBenchPage() {
               after={output}
               mode={compareMode}
               onModeChange={setCompareMode}
-              loading={busy || (computing && !!previewSource)}
+              loading={busy || (!source && !!current && !loadError) || (computing && !!previewSource)}
               emptyText="配置管线后显示输入/输出对比"
               className="min-h-[18rem] flex-1"
             />

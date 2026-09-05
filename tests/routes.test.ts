@@ -6,6 +6,8 @@ describe("toolIdFromPath", () => {
     expect(toolIdFromPath("/ec2")).toBe("ec2");
     expect(toolIdFromPath("/settings/general")).toBe("settings");
     expect(toolIdFromPath("/pdf-viewer")).toBe("pdf-viewer");
+    expect(toolIdFromPath("/code-stats")).toBe("code-stats");
+    expect(toolIdFromPath("/font-lab")).toBe("font-lab");
   });
 
   it("falls back to home for unknown paths", () => {
@@ -18,6 +20,8 @@ describe("pathFromToolId", () => {
   it("maps tool ids to paths", () => {
     expect(pathFromToolId("ec2")).toBe(ROUTES.ec2);
     expect(pathFromToolId("nav")).toBe(ROUTES.nav);
+    expect(pathFromToolId("code-stats")).toBe(ROUTES.codeStats);
+    expect(pathFromToolId("font-lab")).toBe(ROUTES.fontLab);
     expect(pathFromToolId("net")).toBe(ROUTES.netProxy);
     expect(pathFromToolId("missing")).toBe(ROUTES.home);
   });
@@ -27,6 +31,8 @@ describe("getRouteTitle", () => {
   it("returns tool titles", () => {
     expect(getRouteTitle("/ec2")).toBe("EC2 机器");
     expect(getRouteTitle("/home")).toBe("Home");
+    expect(getRouteTitle("/code-stats")).toBe("代码量统计");
+    expect(getRouteTitle("/font-lab")).toBe("字体排版实验室");
   });
 
   it("returns settings section titles", () => {

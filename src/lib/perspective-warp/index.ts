@@ -21,6 +21,6 @@ export function runPerspectiveWarp(img: ImageData, params: PerspectiveWarpParams
   if (err) throw new Error(err);
   const dst = destinationQuad(params.outW, params.outH);
   const H = getPerspectiveTransform(params.points, dst);
-  return warpPerspective(img, H, params.outW, params.outH);
+  return warpPerspective(img, H, params.outW, params.outH, params);
 }
 export { buildPerspectiveWarpOpenCvScript } from "./opencv-script";

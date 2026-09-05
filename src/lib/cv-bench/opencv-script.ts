@@ -1,162 +1,319 @@
+import { buildAffineOpenCvBody } from "@/lib/affine-warp/opencv-script";
+import { buildPerspectiveOpenCvBody } from "@/lib/perspective-warp/opencv-script";
 import { buildOpenCvScriptHeader, pyLiteral } from "@/lib/visual/opencv-script";
+import { OPENCV_ENGINE } from "@/lib/visual/opencv-runtime";
+import { MAX_VISUAL_PIXELS, MAX_VISUAL_SIDE } from "./allocation";
 import type { CvOp, CvPipeline } from "./ops";
+import { validatePipeline } from "./schema";
 
-function morphShapeConst(shape: string): string {
-  switch (shape) {
-    case "ellipse":
-      return "cv2.MORPH_ELLIPSE";
-    case "cross":
-      return "cv2.MORPH_CROSS";
-    default:
-      return "cv2.MORPH_RECT";
-  }
-}
-
-function morphOpConst(op: string): string {
-  switch (op) {
-    case "erode":
-      return "cv2.MORPH_ERODE";
-    case "dilate":
-      return "cv2.MORPH_DILATE";
-    case "open":
-      return "cv2.MORPH_OPEN";
-    case "close":
-      return "cv2.MORPH_CLOSE";
-    case "gradient":
-      return "cv2.MORPH_GRADIENT";
-    case "tophat":
-      return "cv2.MORPH_TOPHAT";
-    case "blackhat":
-      return "cv2.MORPH_BLACKHAT";
-    default:
-      return "cv2.MORPH_OPEN";
-  }
+function block(lines: string[], indent: string): string {
+  return lines.map((line) => indent + line).join("\n");
 }
 
 function emitOp(op: CvOp, indent: string): string {
+  const p = pyLiteral;
   switch (op.type) {
     case "crop":
-      return `${indent}img = img[${pyLiteral(op.y)}:${pyLiteral(op.y + op.height)}, ${pyLiteral(op.x)}:${pyLiteral(op.x + op.width)}]`;
+      return block(
+        [
+          "h, w = img.shape[:2]",
+          `x, y = ${p(op.x)}, ${p(op.y)}`,
+          "if x >= w or y >= h:",
+          '    raise ValueError("crop origin lies outside the current image")',
+          `img = img[y:min(h, y + ${p(op.height)}), x:min(w, x + ${p(op.width)})].copy()`,
+        ],
+        indent,
+      );
     case "grayscale":
-      return `${indent}img = cv2.cvtColor(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)`;
+      return block(["img = _with_alpha(_gray(img), img)"], indent);
     case "equalize":
-      return `${indent}ycrcb = cv2.cvtColor(img, cv2.COLOR_BGR2YCrCb)\n${indent}y, cr, cb = cv2.split(ycrcb)\n${indent}y = cv2.equalizeHist(y)\n${indent}img = cv2.cvtColor(cv2.merge([y, cr, cb]), cv2.COLOR_YCrCb2BGR)`;
-    case "blur": {
-      const k = Math.max(1, Math.round(op.radius) * 2 + 1);
-      return `${indent}img = cv2.blur(img, (${pyLiteral(k)}, ${pyLiteral(k)}))`;
+    case "clahe":
+      return block(
+        [
+          "lab = cv2.cvtColor(_bgr(img), cv2.COLOR_BGR2LAB)",
+          "lightness, a, b = cv2.split(lab)",
+          ...(op.type === "equalize"
+            ? ["lightness = cv2.equalizeHist(lightness)"]
+            : [
+                `clahe = cv2.createCLAHE(clipLimit=${p(op.clipLimit)}, tileGridSize=(${p(op.tilesX)}, ${p(op.tilesY)}))`,
+                "lightness = clahe.apply(lightness)",
+              ]),
+          "color = cv2.cvtColor(cv2.merge([lightness, a, b]), cv2.COLOR_LAB2BGR)",
+          "img = _with_alpha(color, img)",
+        ],
+        indent,
+      );
+    case "blur":
+    case "filter": {
+      if (op.radius === 0 && (op.type === "blur" || op.kind !== "bilateral")) {
+        return block(["img = img.copy()  # radius zero is an identity operation"], indent);
+      }
+      if (op.type === "filter" && op.kind === "unsharp" && op.amount === 0) {
+        return block(["img = img.copy()  # zero sharpening amount"], indent);
+      }
+      const kernel = op.radius * 2 + 1;
+      const kind = op.type === "blur" ? "box" : op.kind;
+      const lines = ["color = _bgr(img)"];
+      if (kind === "box") {
+        lines.push(
+          `filtered = cv2.blur(color, (${kernel}, ${kernel}), anchor=(-1, -1), borderType=cv2.BORDER_REPLICATE)`,
+        );
+      } else if (kind === "gaussian") {
+        lines.push(
+          `filtered = cv2.GaussianBlur(color, (${kernel}, ${kernel}), sigmaX=0, sigmaY=0, borderType=cv2.BORDER_REPLICATE)`,
+        );
+      } else if (kind === "median") {
+        lines.push(`filtered = cv2.medianBlur(color, ${kernel})  # OpenCV uses BORDER_REPLICATE`);
+      } else if (op.type === "filter" && kind === "bilateral") {
+        lines.push(
+          `filtered = cv2.bilateralFilter(color, d=${op.bilateralRadius * 2 + 1}, sigmaColor=${p(op.sigmaColor)}, sigmaSpace=${p(op.sigmaSpace)}, borderType=cv2.BORDER_REPLICATE)`,
+        );
+      } else if (op.type === "filter" && kind === "unsharp") {
+        lines.push(
+          `blurred = cv2.GaussianBlur(color, (${kernel}, ${kernel}), sigmaX=0, sigmaY=0, borderType=cv2.BORDER_REPLICATE)`,
+          `filtered = cv2.addWeighted(color, ${p(1 + op.amount)}, blurred, ${p(-op.amount)}, 0)`,
+        );
+        if (op.threshold > 0) {
+          lines.push(
+            "difference = cv2.absdiff(color, blurred)",
+            `cutoff = np.full_like(difference, ${Math.ceil(op.threshold)})`,
+            "mask = cv2.compare(difference, cutoff, cv2.CMP_GE)",
+            "filtered = cv2.copyTo(filtered, mask, color.copy())  # threshold each channel separately",
+          );
+        }
+      }
+      lines.push("img = _with_alpha(filtered, img)");
+      return block(lines, indent);
     }
     case "hsvInRange":
-      return `${indent}hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)\n${indent}mask = cv2.inRange(hsv, np.array([${pyLiteral(op.range.hmin)}, ${pyLiteral(op.range.smin)}, ${pyLiteral(op.range.vmin)}], np.uint8), np.array([${pyLiteral(op.range.hmax)}, ${pyLiteral(op.range.smax)}, ${pyLiteral(op.range.vmax)}], np.uint8))\n${indent}img = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)`;
+      return block(
+        [
+          "hsv = cv2.cvtColor(_bgr(img), cv2.COLOR_BGR2HSV)",
+          `lower = np.array(${p([op.range.hmin, op.range.smin, op.range.vmin])}, dtype=np.uint8)`,
+          `upper = np.array(${p([op.range.hmax, op.range.smax, op.range.vmax])}, dtype=np.uint8)`,
+          "if int(lower[0]) <= int(upper[0]):",
+          "    mask = cv2.inRange(hsv, lower, upper)",
+          "else:",
+          "    high = np.array([180, upper[1], upper[2]], dtype=np.uint8)",
+          "    low = np.array([0, lower[1], lower[2]], dtype=np.uint8)",
+          "    mask = cv2.bitwise_or(cv2.inRange(hsv, lower, high), cv2.inRange(hsv, low, upper))",
+          "img = _opaque(mask)",
+        ],
+        indent,
+      );
     case "morphOpen":
-      return `${indent}k = cv2.getStructuringElement(cv2.MORPH_RECT, (${pyLiteral(op.kernel)}, ${pyLiteral(op.kernel)}))\n${indent}img = cv2.morphologyEx(img, cv2.MORPH_OPEN, k, iterations=${pyLiteral(op.iterations)})`;
     case "morphClose":
-      return `${indent}k = cv2.getStructuringElement(cv2.MORPH_RECT, (${pyLiteral(op.kernel)}, ${pyLiteral(op.kernel)}))\n${indent}img = cv2.morphologyEx(img, cv2.MORPH_CLOSE, k, iterations=${pyLiteral(op.iterations)})`;
     case "morphology": {
-      const k = Math.max(1, Math.round(op.kernelSize));
-      const shape = morphShapeConst(op.shape);
-      const mop = morphOpConst(op.morph);
-      const prep = op.binary
-        ? `${indent}gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)\n${indent}_, work = cv2.threshold(gray, ${pyLiteral(op.binaryThreshold)}, 255, cv2.THRESH_BINARY)`
-        : `${indent}work = img`;
-      const apply =
-        op.morph === "erode"
-          ? `${indent}out = cv2.erode(work, k, iterations=${pyLiteral(op.iterations)})`
-          : op.morph === "dilate"
-            ? `${indent}out = cv2.dilate(work, k, iterations=${pyLiteral(op.iterations)})`
-            : `${indent}out = cv2.morphologyEx(work, ${mop}, k, iterations=${pyLiteral(op.iterations)})`;
-      return `${prep}\n${indent}k = cv2.getStructuringElement(${shape}, (${pyLiteral(k)}, ${pyLiteral(k)}))\n${apply}\n${indent}img = cv2.cvtColor(out, cv2.COLOR_GRAY2BGR) if len(out.shape) == 2 else out`;
+      const kernel = op.type === "morphology" ? op.kernelSize : op.kernel;
+      const shape = op.type === "morphology" ? op.shape : "rect";
+      const operation = op.type === "morphology" ? op.morph : op.type === "morphOpen" ? "open" : "close";
+      const binary = op.type !== "morphology" || op.binary;
+      const threshold = op.type === "morphology" ? op.binaryThreshold : 127;
+      return block(
+        [
+          "work = _gray(img)",
+          ...(binary ? [`_, work = cv2.threshold(work, ${p(threshold)}, 255, cv2.THRESH_BINARY)`] : []),
+          `kernel = cv2.getStructuringElement(cv2.MORPH_${shape.toUpperCase()}, (${kernel}, ${kernel}))`,
+          `work = cv2.morphologyEx(work, cv2.MORPH_${operation.toUpperCase()}, kernel, iterations=${op.iterations}, borderType=cv2.BORDER_CONSTANT, borderValue=0)`,
+          "img = _opaque(work)",
+        ],
+        indent,
+      );
     }
-    case "filter": {
-      const k = Math.max(1, Math.round(op.radius) * 2 + 1);
-      switch (op.kind) {
-        case "box":
-          return `${indent}img = cv2.blur(img, (${pyLiteral(k)}, ${pyLiteral(k)})) if ${pyLiteral(k)} > 1 else img`;
-        case "gaussian":
-          return `${indent}img = cv2.GaussianBlur(img, (${pyLiteral(k)}, ${pyLiteral(k)}), 0) if ${pyLiteral(k)} > 1 else img`;
-        case "median":
-          return `${indent}img = cv2.medianBlur(img, ${pyLiteral(k)}) if ${pyLiteral(k)} > 1 else img`;
-        case "bilateral": {
-          const d = Math.max(1, Math.round(op.bilateralRadius) * 2 + 1);
-          return `${indent}img = cv2.bilateralFilter(img, d=${pyLiteral(d)}, sigmaColor=${pyLiteral(op.sigmaColor)}, sigmaSpace=${pyLiteral(op.sigmaSpace)})`;
-        }
-        case "unsharp":
-          return `${indent}blur = cv2.GaussianBlur(img, (${pyLiteral(k)}, ${pyLiteral(k)}), 0) if ${pyLiteral(k)} > 1 else img\n${indent}diff = img.astype(np.float32) - blur.astype(np.float32)\n${indent}if ${pyLiteral(op.threshold)} > 0:\n${indent}    diff = np.where(np.abs(diff) >= ${pyLiteral(op.threshold)}, diff, 0)\n${indent}img = np.clip(img.astype(np.float32) + ${pyLiteral(op.amount)} * diff, 0, 255).astype(np.uint8)`;
-        default:
-          return `${indent}# unknown filter`;
-      }
-    }
-    case "affineWarp": {
-      return `${indent}h, w = img.shape[:2]\n${indent}cx, cy = w / 2.0, h / 2.0\n${indent}M = cv2.getRotationMatrix2D((cx, cy), ${pyLiteral(op.rotationDeg)}, ${pyLiteral(op.scale)})\n${indent}M[0, 2] += ${pyLiteral(op.translateX)}\n${indent}M[1, 2] += ${pyLiteral(op.translateY)}\n${indent}src = img\n${indent}if ${pyLiteral(op.flipH)} or ${pyLiteral(op.flipV)}:\n${indent}    code = -1 if ${pyLiteral(op.flipH)} and ${pyLiteral(op.flipV)} else (1 if ${pyLiteral(op.flipH)} else 0)\n${indent}    src = cv2.flip(src, code)\n${indent}if ${pyLiteral(op.outputMode)} == "fixed":\n${indent}    img = cv2.warpAffine(src, M, (${pyLiteral(op.outW)}, ${pyLiteral(op.outH)}))\n${indent}else:\n${indent}    corners = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float32)\n${indent}    pts = np.hstack([corners, np.ones((4, 1), np.float32)]) @ M.T\n${indent}    min_xy, max_xy = pts.min(0), pts.max(0)\n${indent}    Mf = M.copy(); Mf[0, 2] -= min_xy[0]; Mf[1, 2] -= min_xy[1]\n${indent}    img = cv2.warpAffine(src, Mf, (max(1, int(np.ceil(max_xy[0] - min_xy[0]))), max(1, int(np.ceil(max_xy[1] - min_xy[1])))))`;
-    }
-    case "resize": {
-      const interp = op.interp === "nearest" ? "cv2.INTER_NEAREST" : "cv2.INTER_LINEAR";
-      if (op.mode === "scale") {
-        return `${indent}img = cv2.resize(img, None, fx=${pyLiteral(op.scale)}, fy=${pyLiteral(op.scale)}, interpolation=${interp})`;
-      }
-      if (op.keepAspect) {
-        return `${indent}tw, th = ${pyLiteral(op.width)}, ${pyLiteral(op.height)}\n${indent}h, w = img.shape[:2]\n${indent}s = min(tw / w, th / h)\n${indent}nw, nh = max(1, int(round(w * s))), max(1, int(round(h * s)))\n${indent}resized = cv2.resize(img, (nw, nh), interpolation=${interp})\n${indent}canvas = np.zeros((th, tw, 3), dtype=np.uint8)\n${indent}x0, y0 = (tw - nw) // 2, (th - nh) // 2\n${indent}canvas[y0 : y0 + nh, x0 : x0 + nw] = resized\n${indent}img = canvas`;
-      }
-      return `${indent}img = cv2.resize(img, (${pyLiteral(op.width)}, ${pyLiteral(op.height)}), interpolation=${interp})`;
-    }
-    case "reshape": {
-      if (op.mode === "pad") {
-        return `${indent}tw, th = ${pyLiteral(op.width)}, ${pyLiteral(op.height)}\n${indent}h, w = img.shape[:2]\n${indent}out = np.full((th, tw, 3), (${pyLiteral(op.fillB)}, ${pyLiteral(op.fillG)}, ${pyLiteral(op.fillR)}), dtype=np.uint8)\n${indent}x0, y0 = max(0, (tw - w) // 2), max(0, (th - h) // 2)\n${indent}cw, ch = min(w, tw), min(h, th)\n${indent}sx, sy = max(0, (w - tw) // 2), max(0, (h - th) // 2)\n${indent}out[y0 : y0 + ch, x0 : x0 + cw] = img[sy : sy + ch, sx : sx + cw]\n${indent}img = out`;
-      }
-      if (op.mode === "crop") {
-        return `${indent}tw, th = ${pyLiteral(op.width)}, ${pyLiteral(op.height)}\n${indent}h, w = img.shape[:2]\n${indent}x0, y0 = max(0, (w - tw) // 2), max(0, (h - th) // 2)\n${indent}img = img[y0 : y0 + min(th, h), x0 : x0 + min(tw, w)]`;
-      }
-      return `${indent}tw, th = ${pyLiteral(op.width)}, ${pyLiteral(op.height)}\n${indent}flat = img.reshape(-1, 3)\n${indent}need = tw * th\n${indent}if flat.shape[0] != need:\n${indent}    raise SystemExit(f"reinterpret requires {need} pixels")\n${indent}img = flat.reshape(th, tw, 3)`;
-    }
+    case "affineWarp":
+      return buildAffineOpenCvBody(op, "img", "img", indent).replace(
+        `${indent}img = cv2.warpAffine`,
+        `${indent}_check_size(out_w, out_h)\n${indent}img = cv2.warpAffine`,
+      );
+    case "resize":
+      return block(
+        [
+          `img = _resize_bgra(img, ${p(op.mode)}, ${op.width}, ${op.height}, ${p(op.scale)}, ${p(op.keepAspect)}, ${op.interp === "nearest" ? "cv2.INTER_NEAREST" : "cv2.INTER_LINEAR"})`,
+        ],
+        indent,
+      );
+    case "reshape":
+      return block(
+        [
+          `img = _reshape_bgra(img, ${p(op.mode)}, ${op.width}, ${op.height}, (${op.fillB}, ${op.fillG}, ${op.fillR}, 255))`,
+        ],
+        indent,
+      );
     case "distanceTransform":
-      return `${indent}gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)\n${indent}_, binmask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)\n${indent}dist = cv2.distanceTransform(binmask, cv2.DIST_L2, 5)\n${indent}img = cv2.cvtColor(cv2.normalize(dist, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8), cv2.COLOR_GRAY2BGR)`;
-    case "clahe":
-      return `${indent}lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)\n${indent}l, a, b = cv2.split(lab)\n${indent}clahe = cv2.createCLAHE(clipLimit=${pyLiteral(op.clipLimit)}, tileGridSize=(${pyLiteral(op.tilesX)}, ${pyLiteral(op.tilesY)}))\n${indent}img = cv2.cvtColor(cv2.merge([clahe.apply(l), a, b]), cv2.COLOR_LAB2BGR)`;
+      return block(
+        [
+          "# Native distance semantics: zero background, any nonzero gray foreground.",
+          "# Add an explicit threshold step before this operation when needed.",
+          "dist = cv2.distanceTransform(_gray(img), cv2.DIST_L2, cv2.DIST_MASK_PRECISE, dstType=cv2.CV_32F)",
+          "normalized = cv2.normalize(dist, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)",
+          "img = _opaque(normalized)",
+        ],
+        indent,
+      );
     case "gamma":
-      return `${indent}inv = 1.0 / max(${pyLiteral(op.gamma)}, 1e-6)\n${indent}table = np.array([((i / 255.0) ** inv) * 255 for i in range(256)]).astype("uint8")\n${indent}img = cv2.LUT(img, table)`;
+      return block(
+        [
+          `inv_gamma = 1.0 / ${p(op.gamma)}`,
+          "# Match the positive Math.round LUT; cv2.LUT processes the image, not Python loops.",
+          "table = np.floor(255.0 * (np.arange(256, dtype=np.float64) / 255.0) ** inv_gamma + 0.5).astype(np.uint8)",
+          "img = _with_alpha(cv2.LUT(_bgr(img), table), img)",
+        ],
+        indent,
+      );
     case "canny": {
-      const k = Math.max(1, Math.round(op.blurRadius) * 2 + 1);
-      return `${indent}gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)\n${indent}if ${pyLiteral(k)} > 1:\n${indent}    gray = cv2.GaussianBlur(gray, (${pyLiteral(k)}, ${pyLiteral(k)}), 0)\n${indent}edges = cv2.Canny(gray, ${pyLiteral(op.t1)}, ${pyLiteral(op.t2)}, L2gradient=${pyLiteral(!!op.l2gradient)})\n${indent}img = cv2.cvtColor(edges, cv2.COLOR_GRAY2BGR)`;
+      const kernel = op.blurRadius * 2 + 1;
+      return block(
+        [
+          "gray = _gray(img)",
+          ...(op.blurRadius > 0
+            ? [
+                `gray = cv2.GaussianBlur(gray, (${kernel}, ${kernel}), sigmaX=0, sigmaY=0, borderType=cv2.BORDER_REPLICATE)`,
+              ]
+            : []),
+          `edges = cv2.Canny(gray, ${p(op.t1)}, ${p(op.t2)}, apertureSize=3, L2gradient=${p(op.l2gradient ?? false)})`,
+          "img = _opaque(edges)",
+        ],
+        indent,
+      );
     }
     case "threshold": {
-      const ttype = op.invert ? "cv2.THRESH_BINARY_INV" : "cv2.THRESH_BINARY";
-      if (op.mode === "global") {
-        return `${indent}gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)\n${indent}_, m = cv2.threshold(gray, ${pyLiteral(op.thresh)}, 255, ${ttype})\n${indent}img = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)`;
-      }
-      if (op.mode === "otsu") {
-        return `${indent}gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)\n${indent}_, m = cv2.threshold(gray, 0, 255, ${ttype} | cv2.THRESH_OTSU)\n${indent}img = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)`;
-      }
-      const adaptive = op.mode === "adaptive-mean" ? "cv2.ADAPTIVE_THRESH_MEAN_C" : "cv2.ADAPTIVE_THRESH_GAUSSIAN_C";
-      return `${indent}gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)\n${indent}m = cv2.adaptiveThreshold(gray, 255, ${adaptive}, ${ttype}, ${pyLiteral(op.blockSize)}, ${pyLiteral(op.C)})\n${indent}img = cv2.cvtColor(m, cv2.COLOR_GRAY2BGR)`;
+      const polarity = op.invert ? "cv2.THRESH_BINARY_INV" : "cv2.THRESH_BINARY";
+      const lines = ["gray = _gray(img)"];
+      if (op.mode === "global") lines.push(`_, mask = cv2.threshold(gray, ${p(op.thresh)}, 255, ${polarity})`);
+      else if (op.mode === "otsu") lines.push(`_, mask = cv2.threshold(gray, 0, 255, ${polarity} | cv2.THRESH_OTSU)`);
+      else
+        lines.push(
+          `mask = cv2.adaptiveThreshold(gray, 255, ${op.mode === "adaptive-mean" ? "cv2.ADAPTIVE_THRESH_MEAN_C" : "cv2.ADAPTIVE_THRESH_GAUSSIAN_C"}, ${polarity}, ${op.blockSize}, ${p(op.C)})`,
+        );
+      lines.push("img = _opaque(mask)");
+      return block(lines, indent);
     }
-    case "perspectiveWarp": {
-      const src = op.points.map((p) => [Math.round(p.x), Math.round(p.y)]);
-      const dst = [
-        [0, 0],
-        [op.outW - 1, 0],
-        [op.outW - 1, op.outH - 1],
-        [0, op.outH - 1],
-      ];
-      return `${indent}src = np.array(${pyLiteral(src)}, dtype=np.float32)\n${indent}dst = np.array(${pyLiteral(dst)}, dtype=np.float32)\n${indent}M = cv2.getPerspectiveTransform(src, dst)\n${indent}img = cv2.warpPerspective(img, M, (${pyLiteral(op.outW)}, ${pyLiteral(op.outH)}))`;
+    case "perspectiveWarp":
+      return buildPerspectiveOpenCvBody(op, "img", "img", indent)
+        .replace(
+          `${indent}M = cv2.getPerspectiveTransform`,
+          `${indent}_validate_quad(img, src)\n${indent}_check_size(${op.outW}, ${op.outH})\n${indent}M = cv2.getPerspectiveTransform`,
+        )
+        .replace(
+          `${indent}img = cv2.warpPerspective`,
+          `${indent}if not np.isfinite(M).all() or abs(cv2.determinant(M)) < 1e-12:\n${indent}    raise ValueError("perspective transform is singular")\n${indent}img = cv2.warpPerspective`,
+        );
+    default: {
+      const unsupported: never = op;
+      throw new Error(`不支持的 OpenCV 算子：${String(unsupported)}`);
     }
-    default:
-      return `${indent}# unsupported op`;
   }
 }
 
+/** Helpers only manage image channels, sizes and array layout; pixel algorithms use cv2. */
+const helpers = `
+def _check_size(width: int, height: int) -> None:
+    if width < 1 or height < 1 or width > ${MAX_VISUAL_SIDE} or height > ${MAX_VISUAL_SIDE} or width * height > ${MAX_VISUAL_PIXELS}:
+        raise ValueError(f"image size {width}x{height} exceeds the pipeline allocation limit")
+
+
+def _as_bgra(image: np.ndarray) -> np.ndarray:
+    if image is None:
+        raise ValueError(f"failed to read {INPUT_PATH}")
+    if image.dtype != np.uint8:
+        raise ValueError("this pipeline requires 8-bit input; convert high-bit-depth images explicitly")
+    _check_size(image.shape[1], image.shape[0])
+    if image.ndim == 2:
+        return cv2.cvtColor(image, cv2.COLOR_GRAY2BGRA)
+    if image.ndim != 3 or image.shape[2] not in (1, 3, 4):
+        raise ValueError("input must be gray, BGR or BGRA")
+    if image.shape[2] == 1:
+        return cv2.cvtColor(image, cv2.COLOR_GRAY2BGRA)
+    if image.shape[2] == 3:
+        return cv2.cvtColor(image, cv2.COLOR_BGR2BGRA)
+    return image.copy()
+
+
+def _bgr(image: np.ndarray) -> np.ndarray:
+    return cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
+
+
+def _gray(image: np.ndarray) -> np.ndarray:
+    return cv2.cvtColor(image, cv2.COLOR_BGRA2GRAY)
+
+
+def _opaque(gray: np.ndarray) -> np.ndarray:
+    return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGRA)
+
+
+def _with_alpha(color: np.ndarray, source: np.ndarray) -> np.ndarray:
+    if color.ndim == 2:
+        color = cv2.cvtColor(color, cv2.COLOR_GRAY2BGR)
+    b, g, r = cv2.split(color)
+    return cv2.merge([b, g, r, source[:, :, 3]])
+
+
+def _half_up(value: float) -> int:
+    return max(1, int(np.floor(value + 0.5)))
+
+
+def _resize_bgra(image: np.ndarray, mode: str, tw: int, th: int, scale: float, keep_aspect: bool, interpolation: int) -> np.ndarray:
+    h, w = image.shape[:2]
+    if mode == "scale":
+        tw, th = _half_up(w * scale), _half_up(h * scale)
+    _check_size(tw, th)
+    if mode == "absolute" and keep_aspect:
+        scale = min(tw / w, th / h)
+        dw, dh = _half_up(w * scale), _half_up(h * scale)
+    else:
+        dw, dh = tw, th
+    resized = cv2.resize(image, (dw, dh), interpolation=interpolation)
+    x, y = (tw - dw) // 2, (th - dh) // 2
+    return cv2.copyMakeBorder(resized, y, th - dh - y, x, tw - dw - x,
+                              cv2.BORDER_CONSTANT | cv2.BORDER_ISOLATED, value=(0, 0, 0, 255))
+
+
+def _reshape_bgra(image: np.ndarray, mode: str, tw: int, th: int, fill: tuple) -> np.ndarray:
+    _check_size(tw, th)
+    h, w = image.shape[:2]
+    if mode == "reinterpret":
+        if tw * th != w * h:
+            raise ValueError("reinterpret requires the same number of pixels")
+        return np.ascontiguousarray(image).reshape(th, tw, 4).copy()
+    px, py = (tw - w) // 2, (th - h) // 2
+    sx = max(0, (w - tw) // 2) if mode == "crop" else max(0, -px)
+    sy = max(0, (h - th) // 2) if mode == "crop" else max(0, -py)
+    dx, dy = max(0, px), max(0, py)
+    cw, ch = min(w - sx, tw - dx), min(h - sy, th - dy)
+    region = np.ascontiguousarray(image[sy:sy + ch, sx:sx + cw])
+    return cv2.copyMakeBorder(region, dy, th - ch - dy, dx, tw - cw - dx,
+                              cv2.BORDER_CONSTANT | cv2.BORDER_ISOLATED, value=fill)
+
+
+def _validate_quad(image: np.ndarray, points: np.ndarray) -> None:
+    h, w = image.shape[:2]
+    if np.any(points < 0) or np.any(points[:, 0] > w) or np.any(points[:, 1] > h):
+        raise ValueError("perspective control points lie outside the current image")
+    if abs(cv2.contourArea(points)) < 1:
+        raise ValueError("perspective quadrilateral area is too small")
+
+
+`;
+
 export function buildCvBenchOpenCvScript(pipeline: CvPipeline): string {
-  const header = buildOpenCvScriptHeader("图像调试台", ["Ops run in listed order; disabled ops are skipped."]);
-  const enabled = pipeline.ops.filter((o) => o.enabled);
+  const enabled = validatePipeline(pipeline).ops.filter((op) => op.enabled);
+  const header = buildOpenCvScriptHeader("图像调试台", [
+    "Ops run in listed order; disabled ops are skipped.",
+    `Toolbox backend: ${OPENCV_ENGINE}. Python executes the installed cv2 build.`,
+    "Same operation contract; different OpenCV versions/builds are not guaranteed bit-exact.",
+    "Working format: 8-bit BGRA. Color filters preserve alpha; masks are opaque.",
+    "Use an alpha-capable output format such as PNG to retain transparency.",
+  ]);
   const body =
     enabled.length === 0
       ? "    # (no enabled ops)"
-      : enabled.map((op, i) => `    # ${i + 1}. ${op.type}\n${emitOp(op, "    ")}`).join("\n");
-  return `${header}def main() -> None:
-    img = cv2.imread(str(INPUT_PATH), cv2.IMREAD_COLOR)
-    if img is None:
-        raise SystemExit(f"failed to read {INPUT_PATH}")
+      : enabled.map((op, index) => `    # ${index + 1}. ${op.type}\n${emitOp(op, "    ")}`).join("\n");
+  return `${header}${helpers}def main() -> None:
+    img = _as_bgra(cv2.imread(str(INPUT_PATH), cv2.IMREAD_UNCHANGED))
 ${body}
-    cv2.imwrite(str(OUTPUT_PATH), img)
-    print(f"wrote pipeline result -> {OUTPUT_PATH}")
+    if not cv2.imwrite(str(OUTPUT_PATH), img):
+        raise RuntimeError(f"failed to write {OUTPUT_PATH}")
+    print(f"wrote pipeline result -> {OUTPUT_PATH}; OpenCV {cv2.__version__}")
 
 
 if __name__ == "__main__":

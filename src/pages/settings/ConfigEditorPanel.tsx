@@ -21,6 +21,12 @@ import * as api from "@/lib/tauri-commands";
 import { CONFIG_SAVE_BAR_COLLAPSED_KEY, type ConfigFeature } from "./settingsConstants";
 import { getReactConfigForm, hasReactConfigForm } from "./config-forms/registry";
 import type { ConfigFormHandle } from "./config-forms/types";
+import {
+  parseEnvFormData,
+  parseEnvProjectsFormData,
+  serializeEnvForm,
+  serializeEnvProjectsForm,
+} from "./config-forms/serialize";
 
 interface ConfigEditorPanelProps {
   feature: ConfigFeature;
@@ -30,6 +36,18 @@ const RAW_MODE = "raw";
 const EDITOR_MODE = "editor";
 
 type EditorMode = typeof RAW_MODE | typeof EDITOR_MODE;
+
+function editorDataError(content: string, featureId: string): string | null {
+  const data = parseTomlSafe(content);
+  if (data === null) return "TOML 语法错误，请在 Raw 中修正后再切换 Editor。";
+  try {
+    if (featureId === "env") serializeEnvForm(parseEnvFormData(data));
+    if (featureId === "env-projects") serializeEnvProjectsForm(parseEnvProjectsFormData(data));
+    return null;
+  } catch (error) {
+    return `${error instanceof Error ? error.message : String(error)}。请在 Raw 中修正。`;
+  }
+}
 
 export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
   const { showConfirm } = useModals();
@@ -44,6 +62,9 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
   const [lastLoadedContent, setLastLoadedContent] = useState("");
   const [saving, setSaving] = useState(false);
   const [usingDefault, setUsingDefault] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const editorLocked = loadState !== "ready" || usingDefault || (feature.id === "env-projects" && saving);
+  const writeInFlight = useRef(false);
   const [saveBarCollapsed, setSaveBarCollapsed] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const editorTheme = useResolvedEditorTheme();
@@ -61,31 +82,39 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
   }, []);
 
   const loadContent = useCallback(async () => {
+    setLoadState("loading");
     try {
       const content = await api.readConfigFile(feature.file);
       const value = content ?? "";
       setLastLoadedContent(value);
       setRawContent(value);
+      const error = editorDataError(value, feature.id);
+      if (error) {
+        setMode(RAW_MODE);
+        setFormError(error);
+      } else {
+        setFormError(null);
+      }
       setEditorMountKey((k) => k + 1);
-      setFormError(null);
+      setLoadState("ready");
     } catch (e) {
-      setLastLoadedContent("");
-      setRawContent("");
+      setLoadState("error");
+      setFormError("加载配置失败，请重试加载后再编辑或保存。");
       toast.error("加载配置失败", String(e));
     }
-  }, [feature.file]);
+  }, [feature.file, feature.id]);
 
   useEffect(() => {
     void loadContent();
   }, [loadContent]);
 
-  const editorInitialData = useMemo(() => {
-    const data = parseTomlSafe(rawContent);
-    return data && typeof data === "object" ? data : {};
-  }, [rawContent]);
+  const editorInitialData = useMemo(
+    () => (editorDataError(rawContent, feature.id) ? null : parseTomlSafe(rawContent)),
+    [rawContent, feature.id],
+  );
 
   const readEditorValue = useCallback((): Record<string, unknown> | null => {
-    if (!configFormRef.current) return null;
+    if (!configFormRef.current) throw new Error("配置表单尚未就绪，请稍后重试。");
     try {
       setFormError(null);
       return configFormRef.current.getValue();
@@ -104,6 +133,7 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
   }, [mode, rawContent, readEditorValue]);
 
   const handleModeChange = (nextMode: string) => {
+    if (editorLocked) return;
     const m = nextMode as EditorMode;
     if (m === mode) return;
 
@@ -118,6 +148,11 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
       }
       setMode(RAW_MODE);
     } else {
+      const error = editorDataError(rawContent, feature.id);
+      if (error) {
+        setFormError(error);
+        return;
+      }
       setMode(EDITOR_MODE);
       setEditorMountKey((k) => k + 1);
       setFormError(null);
@@ -126,29 +161,29 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
 
   const handleReset = () => {
     setRawContent(lastLoadedContent);
+    const error = editorDataError(lastLoadedContent, feature.id);
+    if (error) {
+      setMode(RAW_MODE);
+      setFormError(error);
+    } else {
+      setFormError(null);
+    }
     if (mode === EDITOR_MODE) {
       setEditorMountKey((k) => k + 1);
     }
-    setFormError(null);
     toast.info("已重置为上次加载的版本");
   };
 
   const handleUseDefault = async () => {
-    let defaultContent = "";
+    if (loadState !== "ready") return;
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
+    setUsingDefault(true);
     try {
       const list = await api.listConfigSamples();
       const sample = (list || []).find((s) => s.id === feature.defaultSampleId);
-      defaultContent = sample ? sample.content : "";
-    } catch {
-      /* ignore */
-    }
-    if (!defaultContent) {
-      toast.error("无法获取默认模板");
-      return;
-    }
-
-    setUsingDefault(true);
-    try {
+      const defaultContent = sample?.content;
+      if (!defaultContent) throw new Error("无法获取默认模板");
       await writeConfig.mutateAsync({ name: feature.file, content: defaultContent, featureId: feature.id });
       setLastLoadedContent(defaultContent);
       setRawContent(defaultContent);
@@ -159,26 +194,42 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
     } catch (e) {
       toast.error("写入默认模板失败", String(e));
     } finally {
+      writeInFlight.current = false;
       setUsingDefault(false);
     }
   };
 
   const handleSave = async () => {
-    if (isFullConfig) {
-      const ok = await showConfirm(
-        "覆盖完整配置",
-        "保存将覆盖整个 config.toml（包含 EC2、网络、代理等所有段）。确定继续？",
-      );
-      if (!ok) return;
-    }
-
+    if (loadState !== "ready") return;
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
     setSaving(true);
     try {
+      if (isFullConfig) {
+        const ok = await showConfirm(
+          "覆盖完整配置",
+          "保存将覆盖整个 config.toml（包含 EC2、网络、代理等所有段）。确定继续？",
+        );
+        if (!ok) return;
+      }
       const content = getContentFromCurrentMode();
       await writeConfig.mutateAsync({ name: feature.file, content, featureId: feature.id });
-      setLastLoadedContent(content);
-      setRawContent(content);
-      setFormError(null);
+      let savedContent = content;
+      if (feature.id === "env-projects") {
+        const saved = parseTomlSafe(content);
+        if (saved?.projects && typeof saved.projects === "object") {
+          for (const section of Object.values(saved.projects)) {
+            if (section && typeof section === "object") {
+              delete (section as Record<string, unknown>).__source_id;
+              delete (section as Record<string, unknown>).__var_renames;
+            }
+          }
+          savedContent = stringifyToml(saved);
+        }
+        setRawContent(savedContent);
+        setEditorMountKey((key) => key + 1);
+      }
+      setLastLoadedContent(savedContent);
       toast.success("配置已保存");
     } catch (e) {
       if (e instanceof Error && e.message && mode === EDITOR_MODE) {
@@ -187,6 +238,7 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
         toast.error("保存失败", String(e));
       }
     } finally {
+      writeInFlight.current = false;
       setSaving(false);
     }
   };
@@ -248,9 +300,14 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
         </TabsList>
       </Tabs>
 
-      {formError && mode === EDITOR_MODE ? (
+      {formError ? (
         <Alert variant="destructive" className="mb-4">
           <AlertDescription>{formError}</AlertDescription>
+          {loadState === "error" && (
+            <Button type="button" variant="outline" onClick={() => void loadContent()}>
+              重试加载
+            </Button>
+          )}
         </Alert>
       ) : null}
 
@@ -269,6 +326,7 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
                 theme={editorTheme}
                 extensions={cmExtensions}
                 onChange={(value) => setRawContent(value)}
+                editable={!editorLocked}
                 basicSetup={{ lineNumbers: true, foldGutter: true }}
               />
             </CardContent>
@@ -282,7 +340,16 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
         role="tabpanel"
         hidden={mode !== EDITOR_MODE}
       >
-        {mode === EDITOR_MODE && useReactForm && ReactConfigForm ? (
+        {loadState === "loading" && (
+          <div className="flex justify-center py-12">
+            <Spinner />
+          </div>
+        )}
+        {loadState === "ready" &&
+        mode === EDITOR_MODE &&
+        useReactForm &&
+        ReactConfigForm &&
+        editorInitialData !== null ? (
           <Suspense
             fallback={
               <div className="flex justify-center py-12">
@@ -290,7 +357,9 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
               </div>
             }
           >
-            <ReactConfigForm key={editorMountKey} ref={configFormRef} initialData={editorInitialData} />
+            <fieldset disabled={editorLocked} inert={editorLocked}>
+              <ReactConfigForm key={editorMountKey} ref={configFormRef} initialData={editorInitialData} />
+            </fieldset>
           </Suspense>
         ) : null}
       </div>
@@ -314,17 +383,22 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="flex flex-wrap items-center gap-3 pt-3 data-[state=closed]:hidden">
-              <Button type="button" variant="secondary" disabled={usingDefault} onClick={handleUseDefault}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={loadState !== "ready" || saving || usingDefault}
+                onClick={handleUseDefault}
+              >
                 {usingDefault ? <Spinner size="sm" /> : null}
                 用默认模板创建
               </Button>
-              <Button type="button" variant="outline" onClick={handleReset}>
+              <Button type="button" variant="outline" disabled={editorLocked} onClick={handleReset}>
                 重置
               </Button>
             </CollapsibleContent>
           </Collapsible>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button type="button" disabled={saving} onClick={handleSave}>
+            <Button type="button" disabled={loadState !== "ready" || saving || usingDefault} onClick={handleSave}>
               {saving ? <Spinner size="sm" /> : null}
               保存
             </Button>

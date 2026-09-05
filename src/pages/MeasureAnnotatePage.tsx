@@ -1,3 +1,5 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { RotateCcw, Trash2 } from "lucide-react";
@@ -248,23 +250,66 @@ function MeasureCanvas({
 }
 
 export default function MeasureAnnotatePage() {
-  const [mode, setMode] = useState<MeasureMode>("distance");
-  const [calibration, setCalibration] = useState<MeasureCalibration>(() =>
+  const [mode, setMode] = useVisualState<MeasureMode>("measure-annotate", "mode", "distance");
+  const [calibration, setCalibration] = useVisualState<MeasureCalibration>("measure-annotate", "calibration", () =>
     serializeMeasureCalibration({ pxPerUnit: null, unitLabel: "px" }),
   );
-  const [pxPerUnitInput, setPxPerUnitInput] = useState("");
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [pxPerUnitInput, setPxPerUnitInput] = useVisualState("measure-annotate", "pxPerUnitInput", "");
+  const [source, setSource] = useVisualState<ImageData | null>("measure-annotate", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("measure-annotate", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("measure-annotate", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [annotations, setAnnotations] = useState<MeasureAnnotation[]>([]);
-  const [draft, setDraft] = useState<Point[]>([]);
-  const [status, setStatus] = useState("选择图片开始测量");
+  const [annotations, setAnnotations] = useVisualState<MeasureAnnotation[]>("measure-annotate", "annotations", []);
+  const [draft, setDraft] = useVisualState<Point[]>("measure-annotate", "draft", []);
+  const [status, setStatus] = useVisualState("measure-annotate", "status", "选择图片开始测量");
 
   const need = POINTS_NEEDED[mode];
 
+  useVisualWorkbench({
+    toolId: "measure-annotate",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+          setAnnotations([]);
+          setDraft([]);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "测量标注叠加图",
+        kind: "image",
+        preview: annotations.length ? source : null,
+        prepare:
+          source && annotations.length
+            ? async () => {
+                if (!source || !annotations.length) return null;
+                const canvas = document.createElement("canvas");
+                canvas.width = source.width;
+                canvas.height = source.height;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) throw new Error("无法绘制测量标注");
+                ctx.putImageData(source, 0, 0);
+                drawAnnotations(ctx, annotations, [], mode, { scale: 1, offsetX: 0, offsetY: 0 });
+                return ctx.getImageData(0, 0, source.width, source.height);
+              }
+            : undefined,
+      },
+    ],
+    params: { calibration, annotations },
+  });
+
   useEffect(() => {
     setAnnotations((prev) => recalibrateAnnotations(prev, calibration));
-  }, [calibration]);
+  }, [calibration, setAnnotations]);
 
   useEffect(() => {
     if (!source) {
@@ -278,11 +323,14 @@ export default function MeasureAnnotatePage() {
     } else {
       setStatus(`${modeLabel} · 已标注 ${annotations.length} 项`);
     }
-  }, [source, mode, draft.length, need, annotations.length]);
+  }, [source, mode, draft.length, need, annotations.length, setStatus]);
 
-  const patchCalibration = useCallback((partial: Partial<MeasureCalibration>) => {
-    setCalibration((c) => serializeMeasureCalibration({ ...c, ...partial }));
-  }, []);
+  const patchCalibration = useCallback(
+    (partial: Partial<MeasureCalibration>) => {
+      setCalibration((c) => serializeMeasureCalibration({ ...c, ...partial }));
+    },
+    [setCalibration],
+  );
 
   const applyPxPerUnit = useCallback(
     (raw: string) => {
@@ -295,17 +343,21 @@ export default function MeasureAnnotatePage() {
       const n = Number(trimmed);
       if (Number.isFinite(n) && n > 0) patchCalibration({ pxPerUnit: n });
     },
-    [patchCalibration],
+    [patchCalibration, setPxPerUnitInput],
   );
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setAnnotations([]);
-    setDraft([]);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setAnnotations([]);
+      setDraft([]);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setAnnotations, setDraft, setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -344,20 +396,23 @@ export default function MeasureAnnotatePage() {
     setFileLabel(null);
     setAnnotations([]);
     setDraft([]);
-  }, []);
+  }, [setAnnotations, setDraft, setFileLabel, setSource]);
 
   const clearAnnotations = useCallback(() => {
     setAnnotations([]);
     setDraft([]);
-  }, []);
+  }, [setAnnotations, setDraft]);
 
   const undoDraft = useCallback(() => {
     setDraft((d) => d.slice(0, -1));
-  }, []);
+  }, [setDraft]);
 
-  const removeAnnotation = useCallback((id: string) => {
-    setAnnotations((list) => list.filter((a) => a.id !== id));
-  }, []);
+  const removeAnnotation = useCallback(
+    (id: string) => {
+      setAnnotations((list) => list.filter((a) => a.id !== id));
+    },
+    [setAnnotations],
+  );
 
   const onImageClick = useCallback(
     (p: Point) => {
@@ -371,13 +426,16 @@ export default function MeasureAnnotatePage() {
         return next;
       });
     },
-    [mode, calibration],
+    [setDraft, mode, calibration, setAnnotations],
   );
 
-  const changeMode = useCallback((next: MeasureMode) => {
-    setMode(next);
-    setDraft([]);
-  }, []);
+  const changeMode = useCallback(
+    (next: MeasureMode) => {
+      setMode(next);
+      setDraft([]);
+    },
+    [setDraft, setMode],
+  );
 
   const exportJson = useCallback(async () => {
     const payload = {

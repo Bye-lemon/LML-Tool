@@ -14,7 +14,7 @@ export function buildBlobLabOpenCvScript(params: BlobLabParams): string {
         raise SystemExit(f"failed to read {INPUT_PATH}")
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
 ${threshBlock}
-    n, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    n, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=4)
     min_area = ${pyLiteral(params.minArea)}
     max_area = ${pyLiteral(params.maxArea)}
     min_circ = ${pyLiteral(params.minCircularity)}
@@ -30,9 +30,11 @@ ${threshBlock}
         x, y, w, h = (int(stats[i, cv2.CC_STAT_LEFT]), int(stats[i, cv2.CC_STAT_TOP]),
                       int(stats[i, cv2.CC_STAT_WIDTH]), int(stats[i, cv2.CC_STAT_HEIGHT]))
         comp = (labels == i).astype(np.uint8) * 255
-        cnts, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        peri = cv2.arcLength(cnts[0], True) if cnts else 0.0
-        circ = (4.0 * np.pi * area / (peri * peri)) if peri > 1e-6 else 0.0
+        # The page reports 4-neighbour boundary pixels, not polygon arc length.
+        cross = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+        interior = cv2.erode(comp, cross, borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        peri = float(np.count_nonzero((comp > 0) & (interior == 0)))
+        circ = min(1.0, 4.0 * np.pi * area / (peri * peri)) if peri > 0 else 0.0
         if circ < min_circ or circ > max_circ:
             continue
         kept += 1

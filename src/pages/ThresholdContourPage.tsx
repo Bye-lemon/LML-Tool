@@ -1,3 +1,5 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -9,11 +11,11 @@ import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { morphClose, morphOpen } from "@/lib/cv-bench";
+import type { CvOp } from "@/lib/cv-bench";
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
-  applyThreshold,
   buildThresholdContourOpenCvScript,
   contoursToExport,
   defaultThresholdContourParams,
@@ -62,59 +64,120 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
   return base64ToUint8Array(b64);
 }
 
-function applyMorph(mask: ImageData, params: ThresholdContourParams): ImageData {
-  if (params.morph === "none") return mask;
-  const kernel = params.morphKernel % 2 === 0 ? params.morphKernel + 1 : params.morphKernel;
-  if (params.morph === "open") return morphOpen(mask, kernel, params.morphIterations);
-  return morphClose(mask, kernel, params.morphIterations);
-}
-
 export default function ThresholdContourPage() {
-  const [params, setParams] = useState<ThresholdContourParams>(defaultThresholdContourParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<ThresholdContourParams>(
+    "threshold-contour",
+    "params",
+    defaultThresholdContourParams,
+  );
+  const [source, setSource] = useVisualState<ImageData | null>("threshold-contour", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("threshold-contour", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("threshold-contour", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
-  const [afterKind, setAfterKind] = useState<"contours" | "mask">("contours");
-  const [status, setStatus] = useState("选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("threshold-contour", "compareMode", "wipe");
+  const [afterKind, setAfterKind] = useVisualState<"contours" | "mask">("threshold-contour", "afterKind", "contours");
+  const [status, setStatus] = useVisualState("threshold-contour", "status", "选择图片开始");
 
-  const mask = useMemo(() => {
-    if (!source) return null;
-    if (validateThresholdContourParams(params)) return null;
-    const raw = applyThreshold(source, params);
-    return applyMorph(raw, params);
-  }, [source, params]);
+  const maskOps: CvOp[] = [];
+  if (sourceKind !== "binary-mask")
+    maskOps.push({
+      id: "threshold",
+      type: "threshold",
+      enabled: true,
+      mode: params.mode,
+      thresh: params.thresh,
+      blockSize: params.blockSize,
+      C: params.C,
+      invert: params.invert,
+    });
+  if (params.morph !== "none")
+    maskOps.push({
+      id: "morph",
+      type: params.morph === "open" ? "morphOpen" : "morphClose",
+      enabled: true,
+      kernel: params.morphKernel % 2 === 0 ? params.morphKernel + 1 : params.morphKernel,
+      iterations: params.morphIterations,
+    });
+  const maskProcessing = useVisualPipelinePreview(
+    source,
+    { version: 1, ops: maskOps },
+    {
+      enabled: !validateThresholdContourParams(params),
+    },
+  );
+  const mask = maskProcessing.result;
 
   const contours = useMemo(() => {
     if (!mask) return [];
     return findContours(mask, params.minArea, params.maxArea);
   }, [mask, params.minArea, params.maxArea]);
 
+  const contourImage = useMemo(
+    () => (source && mask ? drawContours(source, contours) : null),
+    [source, mask, contours],
+  );
+
   const after = useMemo(() => {
     if (!source || !mask) return null;
     if (afterKind === "mask") return mask;
-    return drawContours(source, contours);
-  }, [source, mask, contours, afterKind]);
+    return contourImage;
+  }, [source, mask, afterKind, contourImage]);
+
+  useVisualWorkbench({
+    toolId: "threshold-contour",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      { id: "result", label: "阈值掩码", kind: "binary-mask", image: mask },
+      { id: "contours", label: "轮廓叠加图", kind: "image", image: contourImage },
+    ],
+    params: { ...params, sourceKind },
+  });
 
   useEffect(() => {
     const err = validateThresholdContourParams(params);
-    if (err) setStatus(err);
+    if (err || maskProcessing.error) setStatus(err ?? maskProcessing.error!);
+    else if (maskProcessing.computing) setStatus("正在计算阈值掩码…");
     else if (source) {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
       const afterLabel = afterKind === "contours" ? "轮廓" : "掩码";
       setStatus(`对比预览 · ${modeLabel} · ${afterLabel} · ${contours.length} 个区域`);
     }
-  }, [params, source, compareMode, afterKind, contours.length]);
+  }, [
+    params,
+    source,
+    compareMode,
+    afterKind,
+    contours.length,
+    maskProcessing.error,
+    maskProcessing.computing,
+    setStatus,
+  ]);
 
   const patch = (partial: Partial<ThresholdContourParams>) =>
     setParams((p) => serializeThresholdContourParams({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -267,7 +330,7 @@ export default function ThresholdContourPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, [parseImportedThresholdJson]);
+  }, [parseImportedThresholdJson, setParams]);
 
   const topContours = contours.slice(0, 20);
   const adaptive = params.mode === "adaptive-mean" || params.mode === "adaptive-gaussian";
@@ -290,7 +353,12 @@ export default function ThresholdContourPage() {
           variant="outline"
           size="sm"
           onClick={() =>
-            void exportOpenCvScript("threshold-contour-opencv.py", buildThresholdContourOpenCvScript(params))
+            void exportOpenCvScript(
+              "threshold-contour-opencv.py",
+              buildThresholdContourOpenCvScript(
+                sourceKind === "binary-mask" ? { ...params, mode: "global", thresh: 0, invert: false } : params,
+              ),
+            )
           }
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
@@ -331,6 +399,7 @@ export default function ThresholdContourPage() {
               <span className="text-muted-foreground text-xs">阈值模式</span>
               <select
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+                disabled={sourceKind === "binary-mask"}
                 value={params.mode}
                 onChange={(e) => patch({ mode: e.target.value as ThresholdMode })}
               >
@@ -342,7 +411,7 @@ export default function ThresholdContourPage() {
               </select>
             </label>
 
-            {params.mode === "global" ? (
+            {sourceKind !== "binary-mask" && params.mode === "global" ? (
               <VisualParamRow
                 label="阈值"
                 hint="全局二值化阈值。调大→需要更亮才变白；调小→更多区域进入前景。"
@@ -353,7 +422,7 @@ export default function ThresholdContourPage() {
               />
             ) : null}
 
-            {adaptive ? (
+            {sourceKind !== "binary-mask" && adaptive ? (
               <>
                 <VisualParamRow
                   label="blockSize"
@@ -382,6 +451,7 @@ export default function ThresholdContourPage() {
                 size="sm"
                 variant="outline"
                 className="h-7"
+                disabled={sourceKind === "binary-mask"}
                 onClick={() => patch({ invert: !params.invert })}
               >
                 {params.invert ? "已反色" : "正常"}
@@ -455,7 +525,10 @@ export default function ThresholdContourPage() {
               </Button>
             </div>
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            <p className="text-muted-foreground text-xs">
+              {sourceKind === "binary-mask" && source ? "沿用输入掩码 · " : ""}
+              {status}
+            </p>
           </CardContent>
         </Card>
 

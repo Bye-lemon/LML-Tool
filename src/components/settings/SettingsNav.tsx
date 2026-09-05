@@ -40,6 +40,7 @@ export const SETTINGS_NAV_GROUPS: NavGroup[] = [
     key: "config",
     title: "配置文件管理",
     items: [
+      { id: "nlp-cache", label: "NLP 缓存" },
       { id: CONFIG_BACKUP_SECTION_ID, label: "配置备份" },
       ...CONFIG_FEATURES.map((f) => ({ id: f.id as SettingsSectionId, label: f.label })),
     ],
@@ -53,6 +54,7 @@ export const SETTINGS_NAV_GROUPS: NavGroup[] = [
     key: "system",
     title: "系统",
     items: [
+      { id: "network-proxy", label: "网络代理" },
       { id: HEALTH_CHECK_SECTION_ID, label: "健康检查" },
       { id: ACTIVITY_LOG_SECTION_ID, label: "操作日志" },
       { id: CLI_PARITY_SECTION_ID, label: "CLI 对照" },

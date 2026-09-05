@@ -1,3 +1,8 @@
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -10,7 +15,6 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
@@ -21,7 +25,6 @@ import {
   MORPH_PARAM_LIMITS,
   MORPH_SHAPES,
   parseMorphologyParamsJson,
-  runMorphology,
   validateMorphologyParams,
   type MorphOp,
   type MorphologyParams,
@@ -50,41 +53,99 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function MorphologyPage() {
-  const [params, setParams] = useState<MorphologyParams>(defaultMorphologyParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<MorphologyParams>("morphology", "params", defaultMorphologyParams);
+  const [source, setSource] = useVisualState<ImageData | null>("morphology", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("morphology", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("morphology", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
+  const [status, setStatus] = useVisualState("morphology", "status", "选择图片开始");
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
-  const { result, computing } = useDeferredImagePreview(() => {
-    if (!previewSource) return null;
-    const err = validateMorphologyParams(params);
-    if (err) return null;
-    return runMorphology(previewSource, params);
-  }, [previewSource, params]);
+  const pipeline = useMemo<CvPipeline>(
+    () => ({
+      version: 1,
+      ops: [
+        {
+          id: "morphology",
+          type: "morphology",
+          enabled: true,
+          morph: params.op,
+          kernelSize: params.kernelSize,
+          shape: params.shape,
+          iterations: params.iterations,
+          binary: sourceKind === "binary-mask" ? false : params.binary,
+          binaryThreshold: params.binaryThreshold,
+        },
+      ],
+    }),
+    [params, sourceKind],
+  );
+  const {
+    result: fullResult,
+    preview: result,
+    computing,
+    error: processingError,
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateMorphologyParams(params) });
+
+  useVisualWorkbench({
+    toolId: "morphology",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "形态学结果",
+        kind: sourceKind === "binary-mask" || params.binary ? "binary-mask" : "image",
+        preview: result,
+        prepare: source
+          ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
+          : undefined,
+      },
+    ],
+    params: { ...params, sourceKind },
+  });
 
   useEffect(() => {
     const err = validateMorphologyParams(params);
-    if (err) setStatus(err);
+    if (processingError) setStatus(processingError);
+    else if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
     else {
       const opLabel = MORPH_OPS.find((o) => o.id === params.op)?.label ?? params.op;
       const base =
         `${opLabel} · 核 ${params.kernelSize}×${params.kernelSize} ${params.shape} · ×${params.iterations}` +
-        (params.binary ? ` · 二值>${params.binaryThreshold}` : " · 灰度");
+        (sourceKind === "binary-mask"
+          ? " · 沿用输入掩码"
+          : params.binary
+            ? ` · 二值>${params.binaryThreshold}`
+            : " · 灰度");
       setStatus(computing ? `${base} · 计算中…` : `${base} · 预览≤1024`);
     }
-  }, [params, source, computing]);
+  }, [params, source, computing, processingError, setStatus, sourceKind]);
 
   const patch = (partial: Partial<MorphologyParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -126,7 +187,7 @@ export default function MorphologyPage() {
       return;
     }
     try {
-      const full = runMorphology(source, params);
+      const full = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "morph").replace(/\.[^.]+$/, "")}-morph.png`;
       if (isTauriRuntime()) {
@@ -141,7 +202,7 @@ export default function MorphologyPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [source, params, fileLabel]);
+  }, [source, params, fullResult, pipeline, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope("morphology", params);
@@ -211,7 +272,7 @@ export default function MorphologyPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, [parseImportedMorphologyJson]);
+  }, [parseImportedMorphologyJson, setParams]);
 
   const L = MORPH_PARAM_LIMITS;
 
@@ -237,7 +298,12 @@ export default function MorphologyPage() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void exportOpenCvScript("morphology-opencv.py", buildMorphologyOpenCvScript(params))}
+              onClick={() =>
+                void exportOpenCvScript(
+                  "morphology-opencv.py",
+                  buildMorphologyOpenCvScript(sourceKind === "binary-mask" ? { ...params, binary: false } : params),
+                )
+              }
             >
               <FileCode className="mr-1.5 h-3.5 w-3.5" />
               导出 OpenCV 脚本
@@ -314,7 +380,7 @@ export default function MorphologyPage() {
                 max={L.iterations.max}
                 onChange={(iterations) => patch({ iterations })}
               />
-              {params.binary ? (
+              {sourceKind !== "binary-mask" && params.binary ? (
                 <VisualParamRow
                   label="阈值"
                   hint="二值化输入阈值。调大→更亮才进入前景；调小→前景范围更大。"
@@ -333,9 +399,10 @@ export default function MorphologyPage() {
                 size="sm"
                 variant="outline"
                 className="h-7"
+                disabled={sourceKind === "binary-mask"}
                 onClick={() => patch({ binary: !params.binary })}
               >
-                {params.binary ? "二值开" : "灰度"}
+                {sourceKind === "binary-mask" ? "输入为掩码" : params.binary ? "二值开" : "灰度"}
               </Button>
             </div>
 

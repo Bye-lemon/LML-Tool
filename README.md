@@ -44,11 +44,19 @@ npm run tauri build
 
 | 类型 | 路径 | 说明 |
 |------|------|------|
-| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.8_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
-| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.8_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
+| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.10_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
+| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.10_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
 | **免安装 exe** | `release/lml-tool.exe` | 单文件，可直接运行，不写入注册表 |
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
+
+## 代码量统计
+
+桌面端 **工具 → 代码量统计** 使用内嵌 tokei 提供语言/文件明细、分布图及 CSV/JSON 导出，详见 [代码量统计说明](docs/code-stats.md)。
+
+## 字体排版实验室
+
+桌面端 **视觉工具箱 → 字体排版实验室** 支持搜索并选择 Windows 系统字体，或导入 TTF / OTF / TTC / OTC / WOFF / WOFF2。查看字符覆盖、字形数量、文件大小与升降部度量，组合 CJK 和西文字体，调整基线、字面高度、字号比例与偏移，并导出 SVG、PNG、度量 JSON 和 Pillow / OpenCV 复现脚本。详见 [需求调研与实现说明](docs/font-lab-research-and-design.md)。
 
 ## CLI 使用
 

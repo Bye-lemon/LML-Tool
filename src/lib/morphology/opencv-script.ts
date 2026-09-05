@@ -41,13 +41,13 @@ export function buildMorphologyOpenCvScript(params: MorphologyParams): string {
   const binaryPrep = params.binary
     ? `    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     _, work = cv2.threshold(gray, ${pyLiteral(params.binaryThreshold)}, 255, cv2.THRESH_BINARY)`
-    : `    work = bgr`;
+    : `    work = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)`;
   const apply =
     params.op === "erode"
-      ? `    out = cv2.erode(work, kernel, iterations=${pyLiteral(params.iterations)})`
+      ? `    out = cv2.erode(work, kernel, iterations=${pyLiteral(params.iterations)}, borderType=cv2.BORDER_CONSTANT, borderValue=0)`
       : params.op === "dilate"
-        ? `    out = cv2.dilate(work, kernel, iterations=${pyLiteral(params.iterations)})`
-        : `    out = cv2.morphologyEx(work, ${op}, kernel, iterations=${pyLiteral(params.iterations)})`;
+        ? `    out = cv2.dilate(work, kernel, iterations=${pyLiteral(params.iterations)}, borderType=cv2.BORDER_CONSTANT, borderValue=0)`
+        : `    out = cv2.morphologyEx(work, ${op}, kernel, iterations=${pyLiteral(params.iterations)}, borderType=cv2.BORDER_CONSTANT, borderValue=0)`;
   return `${header}def main() -> None:
     bgr = cv2.imread(str(INPUT_PATH), cv2.IMREAD_COLOR)
     if bgr is None:

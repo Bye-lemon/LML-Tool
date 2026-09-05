@@ -1,0 +1,56 @@
+LML Tool - OpenCV image-processing runtime notices
+Collected on 2026-09-05 for the dependency versions listed below.
+
+This attribution file is supplied by LML Tool. It does not replace or modify
+the accompanying upstream license and copyright texts.
+
+1. @techstark/opencv-js 5.0.0-release.1
+   Package author: Wilson (TechStark)
+   Repository: https://github.com/TechStark/opencv-js
+   Distribution: https://registry.npmjs.org/@techstark/opencv-js/-/opencv-js-5.0.0-release.1.tgz
+   License: Apache-2.0; see LICENSE-TechStark.txt.
+   The license text is copied unchanged from the installed npm distribution.
+
+2. OpenCV 5.0.0
+   Project: https://opencv.org/
+   Source: https://github.com/opencv/opencv/tree/5.0.0
+   License: Apache-2.0; see LICENSE-OpenCV.txt.
+   Upstream copyright notices: COPYRIGHT-OpenCV.txt.
+   The upstream release supplies COPYRIGHT; this NOTICE.txt is an LML Tool
+   attribution file, not an upstream OpenCV NOTICE file.
+
+3. Libraries identified by the packaged runtime's getBuildInformation()
+   Build timestamp: 2026-06-24T04:53:04Z
+   Target: Emscripten; SINGLE_FILE=1; USE_PTHREADS=0
+   - Protobuf 3.19.1: LICENSE-Protobuf.txt.
+   - zlib 1.3.2: LICENSE-Zlib.txt.
+   - FlatBuffers 25.9.23: LICENSE-Flatbuffers.txt.
+   These texts are copied from the OpenCV 5.0.0 source tree. The dependency
+   descriptions and versions above are reported by the shipped runtime.
+
+4. Emscripten and standard runtime attribution
+   - Emscripten: LICENSE-Emscripten.txt.
+   - musl libc: COPYRIGHT-Musl.txt.
+   - libc++: LICENSE-Libcxx.txt.
+   - compiler-rt: LICENSE-Compiler-RT.txt.
+   These license texts were collected from the Emscripten source repository
+   on the date above, including the upstream notices and exceptions.
+
+Integration notes
+The npm package's source files are not edited by LML Tool. Vite bundles and
+minifies the JavaScript into a local, lazy-loaded asset containing the WASM.
+LML Tool's loading, resource-management and operation adapters are separate
+application code. The application does not claim authorship of OpenCV or of
+the components listed here. The original copyright and disclaimer text is
+retained in the accompanying files.
+
+License source locations
+https://raw.githubusercontent.com/opencv/opencv/5.0.0/LICENSE
+https://raw.githubusercontent.com/opencv/opencv/5.0.0/COPYRIGHT
+https://raw.githubusercontent.com/opencv/opencv/5.0.0/3rdparty/protobuf/LICENSE
+https://raw.githubusercontent.com/opencv/opencv/5.0.0/3rdparty/zlib/LICENSE
+https://raw.githubusercontent.com/opencv/opencv/5.0.0/3rdparty/flatbuffers/LICENSE.txt
+https://raw.githubusercontent.com/emscripten-core/emscripten/main/LICENSE
+https://raw.githubusercontent.com/emscripten-core/emscripten/main/system/lib/libc/musl/COPYRIGHT
+https://raw.githubusercontent.com/emscripten-core/emscripten/main/system/lib/libcxx/LICENSE.TXT
+https://raw.githubusercontent.com/emscripten-core/emscripten/main/system/lib/compiler-rt/LICENSE.TXT

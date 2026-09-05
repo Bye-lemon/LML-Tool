@@ -12,13 +12,25 @@ export function normalizeLlmSettings(cfg: unknown): LlmSettingsShape {
   return out;
 }
 
-export function normalizeOpenAiBaseUrlForPageAgent(raw: string): string {
+export function normalizeOpenAiEndpoint(raw: string): string {
   if (!raw || typeof raw !== "string") return "";
   let s = raw.trim();
-  if (s.endsWith("#")) s = s.slice(0, -1).trim();
+  const exact = s.endsWith("#");
+  if (exact) s = s.replace(/#+$/, "").trim();
   s = s.replace(/\/+$/, "");
+  if (!s) return "";
+  if (exact || s.endsWith("/chat/completions")) return s;
+  return `${s.endsWith("/v1") ? s : `${s}/v1`}/chat/completions`;
+}
+
+export function normalizeOpenAiBaseUrlForPageAgent(raw: string): string {
+  const endpoint = normalizeOpenAiEndpoint(raw);
   const suf = "/chat/completions";
-  if (s.endsWith(suf)) s = s.slice(0, -suf.length).replace(/\/+$/, "");
-  if (!s.endsWith("/v1")) s = `${s}/v1`;
-  return s;
+  return endpoint.endsWith(suf) ? endpoint.slice(0, -suf.length) : endpoint;
+}
+
+/** PageAgent appends /chat/completions itself; exact endpoints use this adapter. */
+export function createOpenAiFetch(raw: string, send: typeof fetch = globalThis.fetch): typeof fetch {
+  const endpoint = normalizeOpenAiEndpoint(raw);
+  return (_input, init) => send(endpoint, init);
 }

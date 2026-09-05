@@ -135,7 +135,7 @@ describe("env config serialize", () => {
     const projects = parseEnvFormData(src);
     const npm = projects.find((p) => p.id === "npm");
     expect(npm?.profiles[0].values.NPM_CONFIG_REGISTRY).toBe("https://registry.npmmirror.com");
-    expect(serializeEnvForm(projects).env.npm).toEqual(src.env.npm);
+    expect(serializeEnvForm(projects).env.npm).toEqual({ ...src.env.npm, secret_vars: [] });
   });
 
   it("roundtrips custom env project", () => {

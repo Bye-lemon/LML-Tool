@@ -107,7 +107,7 @@ pub fn collect_credential_status() -> Result<Vec<CredentialKeyStatus>, String> {
                 for profile_id in profiles.keys() {
                     for var in &secret_vars {
                         keys.push((
-                            format!("env/{project_id}/{profile_id}/{var}"),
+                            crate::secrets::env_credential_key(project_id, profile_id, var),
                             format!("Env {project_id}/{profile_id}/{var}"),
                         ));
                     }
@@ -264,7 +264,7 @@ pub async fn write_diagnostic_bundle(
 
     let mut root =
         unified_config::read_full_value().unwrap_or(toml::Value::Table(toml::map::Map::new()));
-    crate::secrets::redact_root(&mut root)?;
+    crate::secrets::scrub_root(&mut root);
     let config_text = toml::to_string_pretty(&root).map_err(|e| e.to_string())?;
     zip.start_file("config-redacted.toml", opts)
         .map_err(|e| e.to_string())?;

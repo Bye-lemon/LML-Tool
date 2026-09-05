@@ -21,6 +21,8 @@ export interface ImageGenMaskEditorHandle {
 
 interface ImageGenMaskEditorProps {
   imageSrc: string;
+  strokes: MaskStroke[];
+  onStrokesChange: (strokes: MaskStroke[]) => void;
   className?: string;
 }
 
@@ -77,9 +79,8 @@ function useLoadedImage(src: string) {
 }
 
 export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenMaskEditorProps>(
-  function ImageGenMaskEditor({ imageSrc, className }, ref) {
+  function ImageGenMaskEditor({ imageSrc, strokes, onStrokesChange, className }, ref) {
     const image = useLoadedImage(imageSrc);
-    const [strokes, setStrokes] = useState<MaskStroke[]>([]);
     const [activeStroke, setActiveStroke] = useState<MaskStroke | null>(null);
     const [tool, setTool] = useState<"brush" | "eraser">("brush");
     const [brushSize, setBrushSize] = useState(24);
@@ -92,8 +93,8 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
     const naturalHeight = image?.naturalHeight ?? 0;
 
     useEffect(() => {
-      setStrokes([]);
       setActiveStroke(null);
+      isDrawing.current = false;
     }, [imageSrc]);
 
     useEffect(() => {
@@ -153,7 +154,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
       if (!isDrawing.current) return;
       isDrawing.current = false;
       if (activeStroke && activeStroke.points.length >= 4) {
-        setStrokes((prev) => [...prev, activeStroke]);
+        onStrokesChange([...strokes, activeStroke]);
       }
       setActiveStroke(null);
     };
@@ -161,7 +162,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
     useImperativeHandle(ref, () => ({
       exportMaskBase64: async () => exportMaskPng(strokes, naturalWidth, naturalHeight),
       clearMask: () => {
-        setStrokes([]);
+        onStrokesChange([]);
         setActiveStroke(null);
       },
       hasMask: () => strokes.length > 0,
@@ -213,7 +214,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
             size="sm"
             className="h-7"
             onClick={() => {
-              setStrokes([]);
+              onStrokesChange([]);
               setActiveStroke(null);
             }}
             title="清除蒙版"

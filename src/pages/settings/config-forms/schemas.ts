@@ -171,15 +171,43 @@ export const envProfileSchema = z.object({
   values: z.record(z.string(), z.string()),
 });
 
-export const envProjectSchema = z.object({
-  key: z.string(),
-  id: nonEmptyId,
-  label: z.string(),
-  vars: z.array(z.string()).min(1, "至少定义一个环境变量"),
-  secretVars: z.array(z.string()),
-  active: z.string(),
-  profiles: z.array(envProfileSchema).min(1, "至少保留一个 Profile"),
-});
+const envVarName = z
+  .string()
+  .trim()
+  .min(1, "变量名不能为空")
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "变量名须以字母或下划线开头，且仅包含字母、数字和下划线");
+const envVars = z
+  .array(envVarName)
+  .min(1, "至少定义一个环境变量")
+  .superRefine((vars, ctx) => {
+    const seen = new Set<string>();
+    vars.forEach((value, index) => {
+      const normalized = value.toUpperCase();
+      if (seen.has(normalized)) ctx.addIssue({ code: "custom", message: `变量名「${value}」重复`, path: [index] });
+      seen.add(normalized);
+    });
+  });
+
+export const envProjectSchema = z
+  .object({
+    key: z.string(),
+    id: nonEmptyId,
+    label: z.string(),
+    vars: envVars,
+    secretVars: z.array(z.string()),
+    active: z.string(),
+    profiles: z.array(envProfileSchema).min(1, "至少保留一个 Profile"),
+  })
+  .superRefine((project, ctx) => {
+    const ids = new Set<string>();
+    project.profiles.forEach((profile, index) => {
+      if (ids.has(profile.id))
+        ctx.addIssue({ code: "custom", message: `Profile ID「${profile.id}」重复`, path: ["profiles", index, "id"] });
+      ids.add(profile.id);
+    });
+    if (project.active && !ids.has(project.active.trim()))
+      ctx.addIssue({ code: "custom", message: "记录的 Profile 不存在，请重新选择", path: ["active"] });
+  });
 
 export const envFormSchema = z
   .object({
@@ -191,13 +219,15 @@ export const envProjectDefSchema = z.object({
   key: z.string(),
   id: nonEmptyId,
   label: z.string(),
-  vars: z.array(z.string()).min(1, "至少定义一个环境变量"),
+  vars: envVars,
   secretVars: z.array(z.string()),
+  originalId: z.string().optional(),
+  originalVars: z.array(z.string()).optional(),
 });
 
 export const envProjectsFormSchema = z
   .object({
-    projects: z.array(envProjectDefSchema).min(1, "至少保留一个项目"),
+    projects: z.array(envProjectDefSchema),
   })
   .superRefine((data, ctx) => uniqueFieldIds(data.projects, "projects", ctx));
 

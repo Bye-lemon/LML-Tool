@@ -81,7 +81,7 @@ describe("opencv script export", () => {
     expect(buildColorLabOpenCvScript({ ...base, viewMode: "enhance", enhance: "clahe" })).toContain("createCLAHE");
     expect(buildColorLabOpenCvScript({ ...base, viewMode: "enhance", enhance: "gamma" })).toContain("LUT");
     expect(buildColorLabOpenCvScript({ ...base, viewMode: "enhance", enhance: "brightness" })).toContain(
-      "convertScaleAbs",
+      "np.clip(np.floor(adjusted + 0.5)",
     );
   });
 
@@ -94,7 +94,7 @@ describe("opencv script export", () => {
     expect(filter).toContain("bilateralFilter");
 
     const affine = buildAffineWarpOpenCvScript(defaultAffineWarpParams());
-    expect(affine).toContain("getRotationMatrix2D");
+    expect(affine).toContain("co * sx, (co * shear - si) * sy");
     expect(affine).toContain("warpAffine");
   });
 

@@ -1,0 +1,125 @@
+import { useEffect, useState } from "react";
+import { isTauriRuntime as isTauri } from "@/lib/tools-constants";
+import { getNetworkProxy, setNetworkProxy, type NetworkProxyConfig as Settings } from "@/lib/tauri-commands";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export default function NetworkProxySettings() {
+  const [settings, setSettings] = useState<Settings>({ mode: "system", address: "" });
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (!isTauri()) return;
+    void getNetworkProxy()
+      .then((value) => {
+        if (alive) {
+          setSettings(value);
+          setReady(true);
+        }
+      })
+      .catch((e) => {
+        if (alive) setError(String(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  async function save() {
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      await setNetworkProxy(settings);
+      setSaved(true);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold">网络代理</h2>
+        <p className="text-muted-foreground mt-2 text-sm">
+          设置 Tokenizer 下载使用的网络代理。保存后对新下载生效，进行中的下载继续使用原连接。
+        </p>
+      </div>
+      {!isTauri() && (
+        <Alert>
+          <AlertDescription>请在桌面应用中配置网络代理。</AlertDescription>
+        </Alert>
+      )}
+      <fieldset disabled={!ready || busy} className="space-y-4">
+        <legend className="mb-3 text-sm font-medium">连接方式</legend>
+        {(
+          [
+            ["system", "使用系统代理", "自动读取系统代理设置及代理环境变量；不支持 PAC 自动配置脚本。"],
+            ["custom", "使用指定代理", "通过下方填写的代理服务器连接。"],
+            ["direct", "不使用代理（直连）", "忽略系统代理和代理环境变量，直接连接下载源。"],
+          ] as const
+        ).map(([mode, label, description]) => (
+          <label
+            key={mode}
+            htmlFor={`proxy-${mode}`}
+            aria-label={label}
+            className="flex cursor-pointer items-start gap-3 rounded-lg border p-4"
+          >
+            <input
+              id={`proxy-${mode}`}
+              type="radio"
+              name="network-proxy"
+              value={mode}
+              checked={settings.mode === mode}
+              onChange={() => {
+                setSettings({ ...settings, mode });
+                setSaved(false);
+              }}
+              className="mt-1"
+            />
+            <span>
+              <span className="text-sm font-medium">{label}</span>
+              <span className="text-muted-foreground mt-1 block text-sm">{description}</span>
+            </span>
+          </label>
+        ))}
+        {settings.mode === "custom" && (
+          <div className="space-y-2">
+            <label htmlFor="network-proxy-address" className="text-sm font-medium">
+              代理地址
+            </label>
+            <Input
+              id="network-proxy-address"
+              value={settings.address}
+              placeholder="http://127.0.0.1:7890"
+              onChange={(e) => {
+                setSettings({ ...settings, address: e.target.value });
+                setSaved(false);
+              }}
+            />
+            <p className="text-muted-foreground text-sm">
+              支持 HTTP、HTTPS、SOCKS5、SOCKS5H，例如 socks5h://127.0.0.1:1080。暂不支持需要账号密码的代理。
+            </p>
+          </div>
+        )}
+        <Button onClick={() => void save()} disabled={busy || !ready}>
+          {busy ? "保存中…" : "保存代理设置"}
+        </Button>
+      </fieldset>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {saved && (
+        <Alert>
+          <AlertDescription>代理设置已保存，下次 Tokenizer 下载将使用此设置。</AlertDescription>
+        </Alert>
+      )}
+    </section>
+  );
+}

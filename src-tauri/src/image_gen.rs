@@ -268,12 +268,7 @@ async fn read_response_text(
 }
 
 fn truncate_body(s: &str) -> String {
-    let t = s.trim();
-    if t.len() <= ERR_BODY_MAX {
-        t.to_string()
-    } else {
-        format!("{}…", &t[..ERR_BODY_MAX])
-    }
+    crate::text::truncate(s.trim(), ERR_BODY_MAX)
 }
 
 fn validate_quality(quality: &str) -> Result<&str, String> {

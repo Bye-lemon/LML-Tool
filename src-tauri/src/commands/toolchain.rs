@@ -95,21 +95,31 @@ pub fn get_install_confirm_token(tool: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn install_node_tool_cmd(
+pub async fn install_node_tool_cmd(
     tool: String,
     confirm_token: String,
 ) -> Result<InstallResultDto, String> {
-    let res = install_node_tool(&tool, Some(&confirm_token), false);
+    let task_tool = tool.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        install_node_tool(&task_tool, Some(&confirm_token), false)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     audit_install("toolchain_install", &tool, &res);
     res
 }
 
 #[tauri::command]
-pub fn install_python_tool_cmd(
+pub async fn install_python_tool_cmd(
     tool: String,
     confirm_token: String,
 ) -> Result<InstallResultDto, String> {
-    let res = install_python_tool(&tool, Some(&confirm_token), false);
+    let task_tool = tool.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        install_python_tool(&task_tool, Some(&confirm_token), false)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     audit_install("toolchain_install", &tool, &res);
     res
 }

@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, RefreshCw } from "lucide-react";
 import { useApplyEnvProfileMutation } from "@/hooks/useMutations";
 import { useEnvConfigQuery, useEnvStatesQuery } from "@/hooks/useQueries";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
-import { LoadingOverlay, StaggerList } from "@/components/layout/motion";
+import { StaggerList } from "@/components/layout/motion";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CardsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -75,7 +76,22 @@ function getManagerEnvConfig(envConfig: EnvConfigDto, manager: string): ManagerE
   return envConfig.managers.find((m) => m.manager === manager) ?? { manager, active: "", profiles: [] };
 }
 
-function EnvVarRows({ managerMeta, state }: { managerMeta: EnvManagerDisplay; state?: ManagerEnvStateDto }) {
+function EnvVarRows({
+  managerMeta,
+  state,
+  stateLoading,
+}: {
+  managerMeta: EnvManagerDisplay;
+  state?: ManagerEnvStateDto;
+  stateLoading: boolean;
+}) {
+  if (!state) {
+    return stateLoading ? (
+      <Skeleton className="h-16 w-full" aria-label="加载环境状态" />
+    ) : (
+      <p className="text-muted-foreground text-sm">环境状态未知，请刷新重试。</p>
+    );
+  }
   const fromState = state?.env_vars ?? [];
   const byName = new Map(fromState.map((ev) => [ev.name, ev]));
   const names = managerMeta.vars.length ? [...managerMeta.vars] : fromState.map((ev) => ev.name);
@@ -141,18 +157,16 @@ function ProfileCards({
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {profiles.map((p) => {
-        const isActive =
-          (state?.active_profile_id && state.active_profile_id === p.profile_id) || managerCfg.active === p.profile_id;
+        const isActive = state?.matched_profile_id === p.profile_id;
         const label = p.name || p.profile_id;
         const summary = p.summary || "—";
-        const applyKey = `${managerMeta.id}:${p.profile_id}`;
-        const isLoading = applyingKey === applyKey;
+        const isLoading = applyingKey === p.profile_id;
 
         return (
           <button
             key={p.profile_id}
             type="button"
-            disabled={isLoading}
+            disabled={applyingKey !== null}
             className={cn(
               "group bg-card interactive-card focus-geist flex flex-col rounded-md border border-l-[3px] p-4 text-left focus-visible:outline-none disabled:opacity-60",
               isActive && "border-foreground/40 bg-muted ring-foreground/10 ring-1",
@@ -178,7 +192,7 @@ function ProfileCards({
               {isLoading ? (
                 <>
                   <Spinner size="xs" />
-                  应用中…
+                  提交中…
                 </>
               ) : isActive ? (
                 "重新应用"
@@ -198,12 +212,14 @@ function EnvSection({
   envConfig,
   envStates,
   applyingKey,
+  stateLoading,
   onApply,
 }: {
   managerMeta: EnvManagerDisplay;
   envConfig: EnvConfigDto;
   envStates: ManagerEnvStateDto[];
   applyingKey: string | null;
+  stateLoading: boolean;
   onApply: (manager: string, profileId: string) => void;
 }) {
   const state = envStates.find((s) => s.manager === managerMeta.id);
@@ -220,7 +236,9 @@ function EnvSection({
           <h2 className="text-lg font-semibold" id={`env-section-${managerMeta.id}`}>
             {managerMeta.label}
           </h2>
-          <Badge variant={hasEnv ? "success" : "outline"}>{hasEnv ? "已设置" : "未设置"}</Badge>
+          <Badge variant={hasEnv ? "success" : "outline"}>
+            {state ? (hasEnv ? "已设置" : "未设置") : stateLoading ? "加载中" : "状态未知"}
+          </Badge>
         </div>
         {state?.active_profile_id ? (
           <span className="text-muted-foreground text-xs">
@@ -231,7 +249,10 @@ function EnvSection({
       <CardContent className="grid gap-6 p-0 lg:grid-cols-2">
         <div className="space-y-3 p-5">
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">当前环境变量</h3>
-          <EnvVarRows managerMeta={managerMeta} state={state} />
+          <EnvVarRows managerMeta={managerMeta} state={state} stateLoading={stateLoading} />
+          {state && !state.matched_profile_id && (
+            <p className="text-muted-foreground text-xs">当前环境未匹配已配置的 Profile。</p>
+          )}
         </div>
         <div className="space-y-3 border-t p-5 lg:border-t-0 lg:border-l">
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">选择 Profile</h3>
@@ -258,17 +279,23 @@ export default function EnvPage() {
     error: configError,
     refetch: refetchConfig,
   } = useEnvConfigQuery<EnvConfigDto>();
-  const { data: envStates = [] as ManagerEnvStateDto[], refetch: refetchStates } =
-    useEnvStatesQuery<ManagerEnvStateDto[]>();
+  const {
+    data: envStates = [] as ManagerEnvStateDto[],
+    refetch: refetchStates,
+    isLoading: statesLoading,
+    isFetching: statesFetching,
+    error: statesError,
+  } = useEnvStatesQuery<ManagerEnvStateDto[]>();
 
-  const [applyingKey, setApplyingKey] = useState<string | null>(null);
+  const [applyingProfiles, setApplyingProfiles] = useState<Record<string, string>>({});
+  const applyingManagers = useRef(new Set<string>());
 
   const loading = configLoading;
-  const refreshing = configFetching && !configLoading;
+  const refreshing = (configFetching || statesFetching) && !configLoading;
   const error = configError ?? null;
 
   const loadData = useCallback(async () => {
-    await Promise.all([refetchConfig(), refetchStates()]);
+    await Promise.all([refetchConfig({ throwOnError: true }), refetchStates({ throwOnError: true })]);
   }, [refetchConfig, refetchStates]);
 
   const handleRefresh = useCallback(async () => {
@@ -281,21 +308,27 @@ export default function EnvPage() {
 
   const handleApply = useCallback(
     async (manager: string, profileId: string) => {
-      const key = `${manager}:${profileId}`;
-      setApplyingKey(key);
+      if (applyingManagers.current.has(manager)) return;
+      applyingManagers.current.add(manager);
+      setApplyingProfiles((current) => ({ ...current, [manager]: profileId }));
       try {
         const msg = await applyEnvProfile.mutateAsync({ manager, profileId });
-        await showAlert("应用结果", msg);
+        toast.success("应用结果", msg);
         if (manager === "npm" || manager === "pip" || manager === "uv") {
           toast.info("环境变量已更新", "可在镜像加速页查看 registry / PyPI 是否与期望一致。");
         }
       } catch (err) {
-        await showAlert("应用失败", String(err));
+        toast.error("应用失败", String(err));
       } finally {
-        setApplyingKey(null);
+        applyingManagers.current.delete(manager);
+        setApplyingProfiles((current) => {
+          const next = { ...current };
+          delete next[manager];
+          return next;
+        });
       }
     },
-    [showAlert, applyEnvProfile],
+    [applyEnvProfile],
   );
 
   const managerDisplays = useMemo(() => buildManagerDisplays(envConfig), [envConfig]);
@@ -362,7 +395,9 @@ export default function EnvPage() {
       />
 
       <div className="relative space-y-5" aria-live="polite">
-        <LoadingOverlay show={refreshing} label="刷新中…" />
+        {statesError && (
+          <QueryErrorState title="读取环境状态失败" error={statesError} onRetry={() => void handleRefresh()} />
+        )}
         {error ? (
           <QueryErrorState title="加载失败" error={error} onRetry={() => void handleRefresh()} />
         ) : managerDisplays.length === 0 ? (
@@ -376,7 +411,8 @@ export default function EnvPage() {
                   managerMeta={m}
                   envConfig={envConfig}
                   envStates={envStates}
-                  applyingKey={applyingKey}
+                  applyingKey={applyingProfiles[m.id] ?? null}
+                  stateLoading={statesLoading}
                   onApply={handleApply}
                 />
               </div>

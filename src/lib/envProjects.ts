@@ -5,9 +5,9 @@ export function colorForEnvProject(id: string): string {
   return `hsl(${hue} 55% 45%)`;
 }
 
-export function isVarSecret(varName: string, secretVars: string[]): boolean {
-  if (secretVars.length > 0) {
-    return secretVars.includes(varName);
+export function isVarSecret(varName: string, secretVars?: string[]): boolean {
+  if (secretVars !== undefined) {
+    return secretVars.some((name) => name.toUpperCase() === varName.toUpperCase());
   }
   return isSecretEnvVar(varName);
 }

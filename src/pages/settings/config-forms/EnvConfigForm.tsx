@@ -77,7 +77,7 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
   const projectId = form.watch(`projects.${projectIndex}.id`);
 
   const profiles = form.watch(`projects.${projectIndex}.profiles`) ?? [];
-  const profileIdOptions = profiles.map((p) => p.id?.trim()).filter(Boolean);
+  const profileIdOptions = [...new Set(profiles.map((p) => p.id?.trim()).filter(Boolean))];
 
   const addProfile = () => {
     const profiles = getValues(`projects.${projectIndex}.profiles`);
@@ -105,10 +105,10 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
           name={`projects.${projectIndex}.active`}
           render={({ field }) => (
             <FormItem className="flex flex-row items-center gap-3 space-y-0">
-              <FormLabel className="shrink-0">当前激活 Profile</FormLabel>
+              <FormLabel className="shrink-0">记录的 Profile</FormLabel>
               <Select
-                value={field.value || "__none__"}
-                onValueChange={(value) => field.onChange(value === "__none__" ? "" : value)}
+                value={field.value ? `profile:${field.value}` : "__none__"}
+                onValueChange={(value) => field.onChange(value === "__none__" ? "" : value.slice("profile:".length))}
               >
                 <FormControl>
                   <SelectTrigger className="w-[220px]">
@@ -118,12 +118,13 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
                 <SelectContent>
                   <SelectItem value="__none__">（未记录）</SelectItem>
                   {profileIdOptions.map((id) => (
-                    <SelectItem key={id} value={id}>
+                    <SelectItem key={id} value={`profile:${id}`}>
                       {id}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <FormMessage />
             </FormItem>
           )}
         />
@@ -135,7 +136,19 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
           title={`Profile ${pi + 1}`}
           action={
             fields.length > 1 ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => remove(pi)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (
+                    getValues(`projects.${projectIndex}.active`) ===
+                    getValues(`projects.${projectIndex}.profiles.${pi}.id`)
+                  )
+                    form.setValue(`projects.${projectIndex}.active`, "", { shouldDirty: true });
+                  remove(pi);
+                }}
+              >
                 <Trash2 className="mr-1 h-4 w-4" />
                 删除
               </Button>
@@ -150,7 +163,15 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
                 <FormItem>
                   <FormLabel>Profile ID</FormLabel>
                   <FormControl>
-                    <Input placeholder="official" {...field} />
+                    <Input
+                      placeholder="official"
+                      {...field}
+                      onChange={(e) => {
+                        if (getValues(`projects.${projectIndex}.active`) === field.value)
+                          form.setValue(`projects.${projectIndex}.active`, e.target.value, { shouldDirty: true });
+                        field.onChange(e);
+                      }}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

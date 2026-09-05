@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use super::detect::run_command;
+use super::detect::run_command_timeout;
 use super::dto::InstallResultDto;
 
 const CONFIRM_BUCKET_SECS: u64 = 300;
@@ -87,7 +87,7 @@ pub fn install_python_tool(
 }
 
 fn run_install(program: &str, args: &[&str], tool: &str) -> Result<InstallResultDto, String> {
-    let out = run_command(program, args)?;
+    let out = run_command_timeout(program, args, std::time::Duration::from_secs(600))?;
     let success = out.success;
     let message = if success {
         format!("{tool} 安装完成")

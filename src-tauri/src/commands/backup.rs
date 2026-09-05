@@ -19,24 +19,30 @@ pub fn list_config_backup_sections() -> Vec<serde_json::Value> {
 }
 
 #[tauri::command]
-pub fn export_config_backup(
+pub async fn export_config_backup(
     path: String,
     password: String,
     sections: Vec<String>,
 ) -> Result<(), String> {
-    export_backup_to_path(Path::new(&path), &password, &sections)
+    tauri::async_runtime::spawn_blocking(move || {
+        export_backup_to_path(Path::new(&path), &password, &sections)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn preview_config_backup(
+pub async fn preview_config_backup(
     path: String,
     password: String,
 ) -> Result<ConfigBackupPreview, String> {
-    preview_backup(Path::new(&path), &password)
+    tauri::async_runtime::spawn_blocking(move || preview_backup(Path::new(&path), &password))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn import_config_backup(
+pub async fn import_config_backup(
     path: String,
     password: String,
     mode: String,
@@ -46,7 +52,11 @@ pub fn import_config_backup(
         "replace" => ConfigBackupImportMode::Replace,
         _ => ConfigBackupImportMode::Merge,
     };
-    import_backup_from_path(Path::new(&path), &password, import_mode, &sections)
+    tauri::async_runtime::spawn_blocking(move || {
+        import_backup_from_path(Path::new(&path), &password, import_mode, &sections)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 pub fn cli_export_config_backup(

@@ -1,11 +1,7 @@
 //! 子进程封装：Windows 隐藏窗口、10s 超时。
 
-use std::process::{Command, Output, Stdio};
-use std::sync::mpsc;
+use std::process::{Command, Output};
 use std::time::Duration;
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 
 #[derive(Debug, Clone)]
 pub struct CmdOutput {
@@ -17,31 +13,16 @@ pub struct CmdOutput {
 
 const TIMEOUT_SECS: u64 = 10;
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
 pub fn run_command(program: &str, args: &[&str]) -> Result<CmdOutput, String> {
-    let mut cmd = Command::new(program);
-    cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    run_command_timeout(program, args, Duration::from_secs(TIMEOUT_SECS))
+}
 
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(cmd.output());
-    });
-
-    let output = match rx.recv_timeout(Duration::from_secs(TIMEOUT_SECS)) {
-        Ok(Ok(out)) => out,
-        Ok(Err(e)) => return Err(format!("执行 {program} 失败: {e}")),
-        Err(mpsc::RecvTimeoutError::Timeout) => {
-            return Err(format!("{program} 超时 ({TIMEOUT_SECS}s)"));
-        }
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            return Err(format!("{program} 执行线程异常退出"));
-        }
-    };
-    Ok(output_to_cmd(output))
+pub(super) fn run_command_timeout(
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<CmdOutput, String> {
+    crate::process::run(Command::new(program).args(args), timeout).map(output_to_cmd)
 }
 
 /// nvm-windows 为 cmd 脚本，统一经 `cmd /C nvm ...` 调用。

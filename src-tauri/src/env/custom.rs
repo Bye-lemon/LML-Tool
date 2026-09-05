@@ -57,16 +57,16 @@ pub(crate) fn project_profile_summaries(section: &RawEnvProject) -> Vec<EnvProfi
     out
 }
 
+fn profile_value(value: Option<&str>) -> &str {
+    value.filter(|v| !v.trim().is_empty()).unwrap_or("")
+}
+
 fn profile_matches(profile: &toml::Value, vars: &[String]) -> bool {
     let Some(table) = profile.as_table() else {
         return false;
     };
     for var in vars {
-        let expected = table
-            .get(var)
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .unwrap_or("");
+        let expected = profile_value(table.get(var).and_then(|v| v.as_str()));
         let actual = read_effective_env(var).unwrap_or_default();
         if expected != actual {
             return false;
@@ -87,11 +87,7 @@ pub(crate) fn apply_project(section: &RawEnvProject, profile_id: &str) -> Result
         .ok_or_else(|| format!("未找到 profile: {profile_id}"))?;
     let table = profile.as_table().ok_or("profile 须为 TOML 表")?;
     for var in vars {
-        let val = table
-            .get(var)
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .unwrap_or("");
+        let val = profile_value(table.get(var).and_then(|v| v.as_str()));
         set_user_env(var, if val.is_empty() { None } else { Some(val) })?;
     }
     Ok(format!("已应用 env 项目（{} 个变量）", vars.len()))
@@ -124,4 +120,16 @@ pub(crate) fn query_project(project_id: &str, section: &RawEnvProject) -> Manage
         }
     });
     state_shell(project_id, &active, env_vars, effective, matched)
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::profile_value;
+
+    #[test]
+    fn preserve_nonblank_environment_values_exactly() {
+        assert_eq!(profile_value(Some(" password ")), " password ");
+        assert_eq!(profile_value(Some(" ")), "");
+        assert_eq!(profile_value(None), "");
+    }
 }

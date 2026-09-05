@@ -36,6 +36,8 @@ export type SettingsSectionId =
   | typeof ACTIVITY_LOG_SECTION_ID
   | typeof HEALTH_CHECK_SECTION_ID
   | typeof CLI_PARITY_SECTION_ID
+  | "nlp-cache"
+  | "network-proxy"
   | "ec2"
   | "nav"
   | "network"

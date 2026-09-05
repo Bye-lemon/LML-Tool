@@ -15,6 +15,7 @@ import { useConfigChangeInvalidation } from "@/hooks/useConfigChangeListener";
 import { useAppShell } from "@/hooks/useAppShell";
 import { useStartupNavigation } from "@/hooks/useStartupNavigation";
 import { isTauriRuntime } from "@/lib/tools";
+import { VisualResourceDialog } from "@/components/visual/VisualResourceDialog";
 
 const CommandPalette = lazy(() =>
   import("@/components/layout/CommandPalette").then((m) => ({ default: m.CommandPalette })),
@@ -38,6 +39,7 @@ function AppLayoutInner() {
         <SkipLink />
         <FetchProgressBar />
         {shell.shortcutsHelp}
+        <VisualResourceDialog enabledToolIds={shell.enabledToolIds} />
         {commandPaletteMounted ? (
           <Suspense fallback={null}>
             <CommandPalette

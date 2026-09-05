@@ -1,0 +1,143 @@
+import type { ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import CodeStatsPage from "@/pages/CodeStatsPage";
+import { CodeStatsTable } from "@/components/code-stats/CodeStatsTable";
+import type { CodeStatsReport } from "@/types/code-stats";
+
+const mocks = vi.hoisted(() => ({ scan: vi.fn(), open: vi.fn(), desktop: vi.fn(() => true), download: vi.fn() }));
+vi.mock("@/lib/tauri-commands", () => ({ scanCodeStats: mocks.scan }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
+vi.mock("@/lib/tools", () => ({ isTauriRuntime: mocks.desktop }));
+vi.mock("@/lib/code-stats", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  downloadCodeStats: mocks.download,
+}));
+// Give Recharts a measured canvas in jsdom; browser QA covers actual responsiveness.
+vi.mock("recharts", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+    <div style={{ width: 600, height: 320 }}>{children}</div>
+  ),
+}));
+
+const report: CodeStatsReport = {
+  root: "D:\\demo",
+  options: {
+    path: "D:\\demo",
+    excludes: [".git", "node_modules", "target", "dist", "build", ".venv", "venv"],
+    includeHidden: false,
+    respectIgnore: true,
+  },
+  totals: { files: 2, code: 8, comments: 2, blanks: 1, lines: 11 },
+  languages: [
+    { language: "Rust", files: 1, code: 5, comments: 1, blanks: 1, lines: 7 },
+    { language: "Python", files: 1, code: 3, comments: 1, blanks: 0, lines: 4 },
+  ],
+  files: [
+    { path: "src/main.rs", language: "Rust", code: 5, comments: 1, blanks: 1, lines: 7 },
+    { path: "scripts/统计.py", language: "Python", code: 3, comments: 1, blanks: 0, lines: 4 },
+  ],
+  filesTruncated: false,
+  warnings: [],
+  elapsedMs: 80,
+  scannedAt: "2026-09-05T12:00:00Z",
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.desktop.mockReturnValue(true);
+  mocks.scan.mockResolvedValue(report);
+  mocks.open.mockResolvedValue("D:\\demo");
+});
+afterEach(cleanup);
+
+async function start() {
+  await userEvent.click(screen.getByRole("button", { name: "选择目录" }));
+  await userEvent.click(screen.getByRole("button", { name: "开始统计" }));
+}
+
+it("selects a directory, sends options, displays both views and filters files by language", async () => {
+  render(<CodeStatsPage />);
+  expect(screen.getByRole("button", { name: "开始统计" })).toBeDisabled();
+  await start();
+  expect(mocks.scan).toHaveBeenCalledWith(report.options);
+  const table = await screen.findByRole("table", { name: "语言汇总表" });
+  expect(screen.getByText("语言分布")).toBeInTheDocument();
+  expect(screen.getByText("语言行数构成")).toBeInTheDocument();
+  await userEvent.click(within(table).getByRole("button", { name: "Python" }));
+  expect(await screen.findByText("scripts/统计.py")).toBeInTheDocument();
+  expect(screen.queryByText("src/main.rs")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(screen.getByText("src/main.rs")).toBeInTheDocument();
+  await userEvent.type(screen.getByRole("textbox", { name: "搜索统计明细" }), "main");
+  expect(screen.queryByText("scripts/统计.py")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "导出当前筛选 CSV" }));
+  expect(mocks.download.mock.calls[0]![0]).toContain("src/main.rs");
+  expect(mocks.download.mock.calls[0]![0]).not.toContain("统计.py");
+});
+
+it("prevents overlapping scans, keeps the last result on failure, and permits retry", async () => {
+  render(<CodeStatsPage />);
+  await start();
+  await screen.findByRole("table", { name: "语言汇总表" });
+  let fail!: (reason: Error) => void;
+  mocks.scan.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  );
+  fireEvent.change(screen.getByLabelText("项目目录"), { target: { value: "D:\\missing" } });
+  expect(screen.getByText(/条件已修改/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "开始统计" }));
+  expect(screen.getByLabelText("项目目录")).toBeDisabled();
+  fireEvent.submit(screen.getByLabelText("项目目录").closest("form")!);
+  expect(mocks.scan).toHaveBeenCalledTimes(2);
+  await act(async () => fail(new Error("无法访问目录")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("上次成功");
+  expect(screen.getByRole("table", { name: "语言汇总表" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "开始统计" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+it("handles directory picker cancellation and an empty result", async () => {
+  mocks.open.mockResolvedValueOnce(null);
+  mocks.scan.mockResolvedValue({
+    ...report,
+    totals: { files: 0, code: 0, comments: 0, blanks: 0, lines: 0 },
+    languages: [],
+    files: [],
+  });
+  render(<CodeStatsPage />);
+  await userEvent.click(screen.getByRole("button", { name: "选择目录" }));
+  expect(screen.getByLabelText("项目目录")).toHaveValue("");
+  await start();
+  expect(await screen.findByText(/未找到可统计的源文件/)).toBeInTheDocument();
+  expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
+});
+
+it("explains the desktop requirement without invoking native APIs", () => {
+  mocks.desktop.mockReturnValue(false);
+  render(<CodeStatsPage />);
+  expect(screen.getByRole("button", { name: "选择目录" })).toBeDisabled();
+  expect(screen.getByText(/请在桌面应用中使用此工具/)).toBeInTheDocument();
+  expect(mocks.scan).not.toHaveBeenCalled();
+});
+
+it("paginates file details and exports matching rows beyond the current page", async () => {
+  const large = {
+    ...report,
+    files: Array.from({ length: 55 }, (_, i) => ({ ...report.files[0]!, path: `src/file-${i}.rs`, code: i })),
+  };
+  render(<CodeStatsTable report={large} language="" onLanguageChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole("tab", { name: "文件明细" }));
+  expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(51);
+  await userEvent.click(screen.getByRole("button", { name: "下一页" }));
+  expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(6);
+  await userEvent.click(screen.getByRole("button", { name: "导出当前筛选 CSV" }));
+  expect(mocks.download.mock.calls[0]![0].split("\r\n")).toHaveLength(56);
+  await userEvent.click(screen.getByRole("button", { name: "代码行" }));
+  expect(screen.getByText("src/file-0.rs")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+});

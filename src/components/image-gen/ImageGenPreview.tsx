@@ -1,6 +1,4 @@
-import type { RefObject } from "react";
 import { ChevronLeft, ChevronRight, Download, ImageIcon } from "lucide-react";
-import { ImageGenMaskEditor, type ImageGenMaskEditorHandle } from "@/components/image-gen/ImageGenMaskEditor";
 import { downloadGeneratedImage } from "@/components/image-gen/downloadImage";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
@@ -22,8 +20,6 @@ interface ImageGenPreviewProps {
   onSelectedIndexChange: (index: number) => void;
   sourceImageSrc: string | null;
   referencePreviewSrc?: string | null;
-  showMaskEditor: boolean;
-  maskEditorRef: RefObject<ImageGenMaskEditorHandle | null>;
   requestedTransparent?: boolean;
 }
 
@@ -34,8 +30,6 @@ export function ImageGenPreview({
   onSelectedIndexChange,
   sourceImageSrc,
   referencePreviewSrc,
-  showMaskEditor,
-  maskEditorRef,
   requestedTransparent,
 }: ImageGenPreviewProps) {
   const current = results[selectedIndex];
@@ -46,14 +40,6 @@ export function ImageGenPreview({
 
   const goPrev = () => onSelectedIndexChange(Math.max(0, selectedIndex - 1));
   const goNext = () => onSelectedIndexChange(Math.min(total - 1, selectedIndex + 1));
-
-  if (showMaskEditor && sourceImageSrc) {
-    return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <ImageGenMaskEditor ref={maskEditorRef} imageSrc={sourceImageSrc} />
-      </div>
-    );
-  }
 
   if (!current) {
     const previewSrc = mode === "generate" ? referencePreviewSrc : sourceImageSrc;

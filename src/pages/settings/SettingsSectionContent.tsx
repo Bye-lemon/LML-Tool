@@ -20,6 +20,8 @@ import {
   LazyConfigEditorPanel,
   LazyFeatureToggle,
   LazyGeneralSettings,
+  LazyNlpCacheSettings,
+  LazyNetworkProxySettings,
   LazyHealthCheckSettings,
   LazyMcpSettings,
 } from "./settingsLazySections";
@@ -38,6 +40,8 @@ export function SettingsSectionContent({
 }: SettingsSectionContentProps) {
   return (
     <Suspense fallback={<SettingsFormSkeleton />}>
+      {activeSection === "nlp-cache" && <LazyNlpCacheSettings />}
+      {activeSection === "network-proxy" && <LazyNetworkProxySettings />}
       {activeSection === GENERAL_SECTION_ID && <LazyGeneralSettings />}
       {activeSection === MCP_SECTION_ID && <LazyMcpSettings />}
       {activeSection === AGENT_INTEGRATION_SECTION_ID && <LazyAgentIntegrationSettings />}

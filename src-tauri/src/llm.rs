@@ -95,11 +95,21 @@ fn normalize_openai_url(raw: &str) -> Result<String, String> {
 }
 
 fn truncate_body(s: &str) -> String {
-    let t = s.trim();
-    if t.len() <= ERR_BODY_MAX {
-        t.to_string()
-    } else {
-        format!("{}…", &t[..ERR_BODY_MAX])
+    crate::text::truncate(s.trim(), ERR_BODY_MAX)
+}
+
+#[cfg(test)]
+mod endpoint_contract_tests {
+    #[test]
+    fn shared_frontend_backend_fixtures() {
+        let fixtures: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/openai-urls.json")).unwrap();
+        for case in fixtures.as_array().unwrap() {
+            assert_eq!(
+                super::normalize_openai_url(case["input"].as_str().unwrap()).unwrap(),
+                case["endpoint"].as_str().unwrap()
+            );
+        }
     }
 }
 

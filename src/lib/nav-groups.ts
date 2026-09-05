@@ -11,12 +11,14 @@ export interface NavGroupDef {
   key: string;
   title: string;
   items: NavItemDef[];
+  keepGroup?: boolean;
 }
 
 export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
     key: "cloud",
-    title: "云服务",
+    title: "云服务管理",
+    keepGroup: true,
     items: [{ id: "ec2", toolId: "ec2", label: "EC2 机器", path: "/ec2" }],
   },
   {
@@ -49,13 +51,26 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
       { id: "nav", toolId: "nav", label: "网页导航", path: "/nav" },
       { id: "pdf-viewer", toolId: "pdf-viewer", label: "PDF 注释查看器", path: "/pdf-viewer" },
       { id: "file-base64", toolId: "file-base64", label: "Base64 编解码", path: "/file-base64" },
+      { id: "code-stats", toolId: "code-stats", label: "代码量统计", path: "/code-stats" },
       { id: "image-gen", toolId: "image-gen", label: "GPT-Image 生图", path: "/image-gen" },
+    ],
+  },
+  {
+    key: "nlp",
+    title: "NLP 工具箱",
+    keepGroup: true,
+    items: [
+      { id: "nlp", toolId: "nlp", label: "分词实验室", path: "/nlp" },
+      { id: "nlp-diff", toolId: "nlp", label: "文本对比实验室", path: "/nlp/diff" },
+      { id: "nlp-regex", toolId: "nlp", label: "模式匹配实验室", path: "/nlp/regex" },
+      { id: "nlp-unicode", toolId: "nlp", label: "Unicode 检查", path: "/nlp/unicode" },
     ],
   },
   {
     key: "visual",
     title: "视觉工具箱",
     items: [
+      { id: "font-lab", toolId: "font-lab", label: "字体排版实验室", path: "/font-lab" },
       { id: "look-scanned", toolId: "look-scanned", label: "扫描件效果", path: "/look-scanned" },
       { id: "color-lab", toolId: "color-lab", label: "色彩实验室", path: "/color-lab" },
       { id: "analytics-lab", toolId: "analytics-lab", label: "分析学实验室", path: "/analytics" },
@@ -99,5 +114,6 @@ export function getVisibleNavItems(enabledToolIds: Set<string>): NavItemDef[] {
 }
 
 export function isNavPathActive(pathname: string, path: string): boolean {
+  if (path === "/nlp") return pathname === path;
   return pathname === path || pathname.startsWith(`${path}/`);
 }

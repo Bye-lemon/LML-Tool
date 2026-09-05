@@ -23,6 +23,7 @@ function vendorChunk(id) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  worker: { format: "es" },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -46,6 +47,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     strictPort: true,
+    watch: { ignored: ["**/.venv/**"] },
   },
   build: {
     outDir: "dist",
@@ -59,4 +61,3 @@ export default defineConfig(({ mode }) => ({
     },
   },
 }));
-

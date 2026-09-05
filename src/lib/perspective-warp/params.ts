@@ -3,7 +3,7 @@ export interface Point {
   y: number;
 }
 
-export interface PerspectiveWarpParams {
+export interface PerspectiveWarpParams extends GeometrySampling {
   points: Point[];
   outW: number;
   outH: number;
@@ -93,7 +93,7 @@ export function validatePerspectiveWarpParams(
 ): string | null {
   const quadErr = validateQuadPoints(params.points, imgW, imgH);
   if (quadErr) return quadErr;
-  return validateOutputSize(params.outW, params.outH);
+  return validateOutputSize(params.outW, params.outH) ?? validateGeometrySampling(params);
 }
 
 function parsePoint(raw: unknown): Point | null {
@@ -106,7 +106,7 @@ function parsePoint(raw: unknown): Point | null {
 
 export function parsePerspectiveWarpJson(raw: unknown): PerspectiveWarpParams | null {
   if (!raw || typeof raw !== "object") return null;
-  const o = raw as { points?: unknown; outW?: unknown; outH?: unknown };
+  const o = raw as { points?: unknown; outW?: unknown; outH?: unknown; interp?: unknown; opaqueBackground?: unknown };
   if (!Array.isArray(o.points) || o.points.length !== 4) return null;
   const points: Point[] = [];
   for (const p of o.points) {
@@ -116,9 +116,18 @@ export function parsePerspectiveWarpJson(raw: unknown): PerspectiveWarpParams | 
   }
   if (typeof o.outW !== "number" || typeof o.outH !== "number") return null;
   const params: PerspectiveWarpParams = { points, outW: o.outW, outH: o.outH };
+  if (o.interp !== undefined) {
+    if (o.interp !== "nearest" && o.interp !== "bilinear") return null;
+    params.interp = o.interp;
+  }
+  if (o.opaqueBackground !== undefined) {
+    if (typeof o.opaqueBackground !== "boolean") return null;
+    params.opaqueBackground = o.opaqueBackground;
+  }
   return validatePerspectiveWarpParams(params) ? null : params;
 }
 
 export function serializePerspectiveWarpParams(params: PerspectiveWarpParams): string {
   return JSON.stringify(params, null, 2);
 }
+import { validateGeometrySampling, type GeometrySampling } from "@/lib/visual/geometry-sampling";

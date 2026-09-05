@@ -78,11 +78,20 @@ pub fn export_backup_to_path(
         return Err("备份密码不能为空".to_string());
     }
     let sections = sections::normalize_section_ids(section_ids)?;
-    let mut config = unified_config::read_full_value()?;
-    config = filter_config_by_sections(&config, &sections);
+    let config = unified_config::read_full_value()?;
+    export_value(path, password, &config, &sections)
+}
+
+fn export_value(
+    path: &Path,
+    password: &str,
+    config: &Value,
+    sections: &[String],
+) -> Result<(), String> {
+    let config = filter_config_by_sections(config, sections);
 
     let payload = ConfigBackupPayload {
-        exported_sections: sections.clone(),
+        exported_sections: sections.to_vec(),
         config,
     };
     let plaintext = serde_json::to_vec(&payload).map_err(|e| format!("序列化备份内容失败: {e}"))?;
@@ -136,22 +145,16 @@ pub fn import_backup_from_path(
         return Err("备份中不包含所选配置段".to_string());
     }
 
-    let pre_import = create_pre_import_backup(password)?;
-
-    let mut merged = match mode {
-        ConfigBackupImportMode::Merge => {
-            let mut current = unified_config::read_full_value()?;
-            apply_sections(&mut current, &payload.config, &effective_sections);
-            current
-        }
-        ConfigBackupImportMode::Replace => {
-            let mut next = toml::Value::Table(Table::new());
-            apply_sections(&mut next, &payload.config, &effective_sections);
-            next
-        }
-    };
-
-    unified_config::write_full_value(&mut merged)?;
+    let pre_import = unified_config::update_config(|current| {
+        let backup = create_pre_import_backup(password, current)?;
+        let mut next = match mode {
+            ConfigBackupImportMode::Merge => current.clone(),
+            ConfigBackupImportMode::Replace => Value::Table(Table::new()),
+        };
+        apply_sections(&mut next, &payload.config, &effective_sections);
+        *current = next;
+        Ok(backup)
+    })?;
 
     let mode_label = match mode {
         ConfigBackupImportMode::Merge => "merge",
@@ -202,8 +205,19 @@ fn decrypt_payload(path: &Path, password: &str) -> Result<ConfigBackupPayload, S
     Ok(payload)
 }
 
+fn selected_root_keys(root: &Value, ids: &[String]) -> Vec<String> {
+    let mut keys = sections::root_keys_for_sections(ids);
+    if ids.iter().any(|id| id == "other") {
+        let known = sections::root_keys_for_sections(&sections::all_section_ids());
+        if let Some(table) = root.as_table() {
+            keys.extend(table.keys().filter(|key| !known.contains(key)).cloned());
+        }
+    }
+    keys
+}
+
 fn filter_config_by_sections(root: &Value, section_ids: &[String]) -> Value {
-    let keys = sections::root_keys_for_sections(section_ids);
+    let keys = selected_root_keys(root, section_ids);
     let root_table = root.as_table().cloned().unwrap_or_default();
     let mut out = Table::new();
     for key in keys {
@@ -215,7 +229,7 @@ fn filter_config_by_sections(root: &Value, section_ids: &[String]) -> Value {
 }
 
 fn apply_sections(current: &mut Value, incoming: &Value, section_ids: &[String]) {
-    let keys = sections::root_keys_for_sections(section_ids);
+    let keys = selected_root_keys(incoming, section_ids);
     let current_table = current.as_table_mut().expect("config root must be table");
     let incoming_table = incoming.as_table().cloned().unwrap_or_default();
     for key in keys {
@@ -274,13 +288,19 @@ pub fn preview_backup_envelope(path: &Path, password: &str) -> Result<ConfigBack
     Ok(build_preview_from_envelope(&envelope, &payload))
 }
 
-fn create_pre_import_backup(password: &str) -> Result<Option<String>, String> {
-    let dir = crate::paths::config_dir().join("backups");
+fn create_pre_import_backup(password: &str, current: &Value) -> Result<Option<String>, String> {
+    let dir = unified_config::config_path()
+        .parent()
+        .ok_or("配置目录无效")?
+        .join("backups");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
-    let path = dir.join(format!("pre-import-{stamp}.lml-backup"));
+    let path = dir.join(format!(
+        "pre-import-{stamp}-{:032x}.lml-backup",
+        rand::random::<u128>()
+    ));
     if unified_config::config_path().exists() {
-        export_backup_to_path(&path, password, &sections::all_section_ids())?;
+        export_value(&path, password, current, &sections::all_section_ids())?;
         Ok(Some(path.to_string_lossy().to_string()))
     } else {
         Ok(None)
@@ -294,14 +314,10 @@ fn machine_hint() -> String {
 }
 
 fn mask_secret(value: &str) -> String {
-    let t = value.trim();
-    if t.is_empty() {
-        return "（空）".to_string();
+    if value.trim().is_empty() {
+        return "（空）".into();
     }
-    if t.len() <= 6 {
-        return "*".repeat(t.len());
-    }
-    format!("{}…{}", &t[..3], &t[t.len() - 2..])
+    crate::text::mask(value.trim(), 3, 2)
 }
 
 fn collect_secret_hints(root: &Value) -> Vec<(String, String)> {

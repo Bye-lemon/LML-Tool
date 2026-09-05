@@ -1,5 +1,5 @@
 import { getLlmSettings } from "@/lib/tauri-commands";
-import { normalizeLlmSettings, normalizeOpenAiBaseUrlForPageAgent } from "@/lib/llm-settings";
+import { createOpenAiFetch, normalizeLlmSettings, normalizeOpenAiBaseUrlForPageAgent } from "@/lib/llm-settings";
 
 export { normalizeLlmSettings, type LlmSettingsShape } from "@/lib/llm-settings";
 
@@ -8,6 +8,7 @@ interface PageAgentReadyOk {
   baseURL: string;
   model: string;
   apiKey: string;
+  endpointInput: string;
 }
 
 interface PageAgentReadyFail {
@@ -98,13 +99,12 @@ function getPageAgentReadyFromLlmCfg(cfg: unknown): PageAgentReady {
   if (!String(c.api_key || "").trim()) {
     return { ok: false, message: "请先在设置 → 通用 中填写页面自动化 LLM 的 API Key。" };
   }
-  return { ok: true, baseURL, model, apiKey: c.api_key! };
+  return { ok: true, baseURL, model, apiKey: c.api_key!, endpointInput: c.base_url! };
 }
 
 function makeHomePageAgentCacheKey(info: PageAgentReadyOk): string {
   const key = String(info.apiKey || "");
-  const suffix = key.length <= 4 ? key : key.slice(-4);
-  return `${info.baseURL}|${info.model}|${suffix}`;
+  return JSON.stringify([info.endpointInput, info.model, key]);
 }
 
 export async function ensureHomePageAgentFromSettings(): Promise<
@@ -129,6 +129,7 @@ export async function ensureHomePageAgentFromSettings(): Promise<
     baseURL: info.baseURL,
     model: info.model,
     apiKey: info.apiKey,
+    customFetch: createOpenAiFetch(info.endpointInput),
     language: "zh-CN",
     instructions: {
       system:

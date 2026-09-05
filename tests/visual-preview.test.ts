@@ -37,4 +37,15 @@ describe("downsampleForPreview", () => {
     const { image } = downsampleForPreview(src);
     expect(Math.max(image.width, image.height)).toBe(1024);
   });
+
+  it("preserves transparent and partially transparent source samples", () => {
+    const src = solid(2048, 2);
+    src.data[3] = 0;
+    src.data[2 * 4 + 3] = 87;
+    const before = src.data.slice();
+    const { image } = downsampleForPreview(src);
+    expect(image.data[3]).toBe(0);
+    expect(image.data[7]).toBe(87);
+    expect(src.data).toEqual(before);
+  });
 });

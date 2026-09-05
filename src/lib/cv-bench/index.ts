@@ -1,5 +1,5 @@
-export type { PipelineBatchItem, PipelineBatchResult } from "./batch";
-export { resultExportFilename, runPipelineOnAll } from "./batch";
+export type { PipelineBatchItem, PipelineBatchResult, PipelineBatchSource, PipelineBatchSummary } from "./batch";
+export { resultExportFilename, runPipelineOnAll, runPipelineBatch } from "./batch";
 export type {
   AffineWarpBenchOp,
   BlurOp,
@@ -33,9 +33,11 @@ export {
   morphOpen,
   newOpId,
   parsePipelineJson,
+  PipelineStepError,
   runOp,
   runPipeline,
   serializePipeline,
   toGrayImage,
 } from "./ops";
 export { buildCvBenchOpenCvScript } from "./opencv-script";
+export { cvPipelineSchema, cvOpSchema, validatePipeline } from "./schema";

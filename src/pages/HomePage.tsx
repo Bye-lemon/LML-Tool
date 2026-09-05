@@ -37,6 +37,7 @@ import {
   Blend,
   ChartScatter,
   Camera,
+  Type,
 } from "lucide-react";
 import type { AppOutletContext } from "@/AppLayout";
 import {
@@ -51,6 +52,7 @@ import {
 const ToolCarousel = lazy(() => import("@/components/home/ToolCarousel").then((m) => ({ default: m.ToolCarousel })));
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  "font-lab": Type,
   ec2: Server,
   "net-proxy": Globe,
   "net-interface": Wifi,
@@ -62,7 +64,9 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   mirrors: Layers,
   nav: Link2,
   "pdf-viewer": FileText,
+  nlp: FileCode2,
   "file-base64": FileCode2,
+  "code-stats": ChartColumn,
   "look-scanned": Scan,
   "color-lab": Palette,
   "analytics-lab": ChartColumn,

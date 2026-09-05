@@ -3,6 +3,7 @@ import type { ToolId } from "@/lib/tools";
 
 export const ROUTES = {
   home: "/home",
+  nlp: "/nlp",
   ec2: "/ec2",
   net: "/net/proxy",
   netProxy: "/net/proxy",
@@ -20,6 +21,8 @@ export const ROUTES = {
   nav: "/nav",
   pdfViewer: "/pdf-viewer",
   fileBase64: "/file-base64",
+  codeStats: "/code-stats",
+  fontLab: "/font-lab",
   imageGen: "/image-gen",
   lookScanned: "/look-scanned",
   /** @deprecated use colorHsv */
@@ -72,6 +75,7 @@ export const ROUTES = {
 
 export const TOOL_ROUTE: Record<string, string> = {
   home: ROUTES.home,
+  nlp: ROUTES.nlp,
   ec2: ROUTES.ec2,
   net: ROUTES.netProxy,
   env: ROUTES.env,
@@ -81,6 +85,8 @@ export const TOOL_ROUTE: Record<string, string> = {
   nav: ROUTES.nav,
   "pdf-viewer": ROUTES.pdfViewer,
   "file-base64": ROUTES.fileBase64,
+  "code-stats": ROUTES.codeStats,
+  "font-lab": ROUTES.fontLab,
   "image-gen": ROUTES.imageGen,
   "look-scanned": ROUTES.lookScanned,
   "color-lab": ROUTES.colorLab,
@@ -127,7 +133,13 @@ const ROUTE_TITLES: Record<string, string> = {
   ports: "端口管理",
   nav: "网页导航",
   "pdf-viewer": "PDF 注释查看器",
+  nlp: "分词实验室",
+  "nlp/unicode": "Unicode 检查",
+  "nlp/diff": "文本对比实验室",
+  "nlp/regex": "模式匹配实验室",
   "file-base64": "Base64 编解码",
+  "code-stats": "代码量统计",
+  "font-lab": "字体排版实验室",
   "image-gen": "GPT-Image 生图",
   "look-scanned": "扫描件效果",
   "color-lab": "色彩实验室",
@@ -169,6 +181,8 @@ const ROUTE_TITLES: Record<string, string> = {
   "settings/env-projects": "设置 · 环境变量项目",
   "settings/mirrors": "设置 · 镜像",
   "settings/image-gen": "设置 · GPT-Image",
+  "settings/nlp-cache": "设置 · NLP 缓存",
+  "settings/network-proxy": "设置 · 网络代理",
   "settings/full": "设置 · 完整配置",
 };
 
@@ -186,7 +200,10 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
     ports: "ports",
     nav: "nav",
     "pdf-viewer": "pdf-viewer",
+    nlp: "nlp",
     "file-base64": "file-base64",
+    "code-stats": "code-stats",
+    "font-lab": "font-lab",
     "image-gen": "image-gen",
     "look-scanned": "look-scanned",
     "color-lab": "color-lab",

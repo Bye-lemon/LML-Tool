@@ -1,4 +1,5 @@
 import type { AffineWarpParams } from "./params";
+import { sampleNearest, type GeometrySampling } from "@/lib/visual/geometry-sampling";
 import { validateAffineWarpParams } from "./params";
 import { applyAffine, buildAffineMatrix, invertAffine2x3, type AffineMatrix2x3 } from "./matrix";
 
@@ -82,23 +83,30 @@ export function resolveAffineOutput(
   return { outW, outH, matrix };
 }
 
-/** Warp with src→dst matrix M via inverse mapping + bilinear sampling. */
-export function warpAffine(img: ImageData, M: AffineMatrix2x3, outW: number, outH: number): ImageData {
+/** Warp with src→dst matrix M via inverse mapping. */
+export function warpAffine(
+  img: ImageData,
+  M: AffineMatrix2x3,
+  outW: number,
+  outH: number,
+  sampling: GeometrySampling = {},
+): ImageData {
   const Minv = invertAffine2x3(M);
   const out = new ImageData(outW, outH);
   const dst = out.data;
   const [a, b, tx, c, d, ty] = Minv;
+  const sample = sampling.interp === "nearest" ? sampleNearest : sampleBilinear;
 
   for (let v = 0; v < outH; v++) {
     for (let u = 0; u < outW; u++) {
       const x = a * u + b * v + tx;
       const y = c * u + d * v + ty;
-      const [r, g, bch, alpha] = sampleBilinear(img, x, y);
+      const [r, g, bch, alpha] = sample(img, x, y);
       const di = (v * outW + u) * 4;
       dst[di] = r;
       dst[di + 1] = g;
       dst[di + 2] = bch;
-      dst[di + 3] = alpha;
+      dst[di + 3] = sampling.opaqueBackground ? 255 : alpha;
     }
   }
   return out;
@@ -116,6 +124,6 @@ export function runAffineWarp(img: ImageData, params: AffineWarpParams): AffineW
   if (err) throw new Error(err);
   const forward = buildAffineMatrix(params, img.width, img.height);
   const { outW, outH, matrix } = resolveAffineOutput(params, img.width, img.height, forward);
-  const image = warpAffine(img, matrix, outW, outH);
+  const image = warpAffine(img, matrix, outW, outH, params);
   return { image, matrix, outW, outH };
 }

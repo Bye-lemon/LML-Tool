@@ -1,31 +1,14 @@
 import { cloneImageData, luminance } from "@/lib/visual/image-io";
+import type { ImageDiffSizePolicy } from "./params";
 
 const SSIM_WINDOW = 8;
 const SSIM_RADIUS = SSIM_WINDOW / 2;
 const SSIM_C1 = (0.01 * 255) ** 2;
 const SSIM_C2 = (0.03 * 255) ** 2;
 
-/** Scale `src` to `width`×`height` via canvas when available, else nearest-neighbor. */
+/** Deterministic nearest-neighbor resize matching cv2.INTER_NEAREST, preserving alpha. */
 export function resizeImageData(src: ImageData, width: number, height: number): ImageData {
   if (src.width === width && src.height === height) return cloneImageData(src);
-
-  if (typeof document !== "undefined") {
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const tmp = document.createElement("canvas");
-      tmp.width = src.width;
-      tmp.height = src.height;
-      const tctx = tmp.getContext("2d");
-      if (tctx) {
-        tctx.putImageData(src, 0, 0);
-        ctx.drawImage(tmp, 0, 0, width, height);
-        return ctx.getImageData(0, 0, width, height);
-      }
-    }
-  }
 
   const out = new ImageData(width, height);
   const sw = src.width;
@@ -33,28 +16,37 @@ export function resizeImageData(src: ImageData, width: number, height: number): 
   const sdata = src.data;
   const odata = out.data;
   for (let y = 0; y < height; y++) {
-    const sy = Math.min(sh - 1, Math.round((y / height) * sh));
+    const sy = Math.min(sh - 1, Math.floor((y / height) * sh));
     for (let x = 0; x < width; x++) {
-      const sx = Math.min(sw - 1, Math.round((x / width) * sw));
+      const sx = Math.min(sw - 1, Math.floor((x / width) * sw));
       const si = (sy * sw + sx) * 4;
       const oi = (y * width + x) * 4;
       odata[oi] = sdata[si]!;
       odata[oi + 1] = sdata[si + 1]!;
       odata[oi + 2] = sdata[si + 2]!;
-      odata[oi + 3] = 255;
+      odata[oi + 3] = sdata[si + 3]!;
     }
   }
   return out;
 }
 
-function alignPair(a: ImageData, b: ImageData): [ImageData, ImageData] {
+export function alignImageDiffPair(
+  a: ImageData,
+  b: ImageData,
+  sizePolicy: ImageDiffSizePolicy = "strict",
+): [ImageData, ImageData] {
   if (a.width === b.width && a.height === b.height) return [a, b];
+  if (sizePolicy !== "resize-b") {
+    throw new Error(
+      `尺寸不一致：A ${a.width}×${a.height}，B ${b.width}×${b.height}。请选择同尺寸图片，或主动选择“缩放 B 到 A”。`,
+    );
+  }
   return [a, resizeImageData(b, a.width, a.height)];
 }
 
-/** Per-channel absolute difference; sizes are aligned by scaling B to A. */
-export function absDiff(a: ImageData, b: ImageData): ImageData {
-  const [imgA, imgB] = alignPair(a, b);
+/** Per-channel absolute difference; strict image dimensions unless resize-b is requested. */
+export function absDiff(a: ImageData, b: ImageData, sizePolicy: ImageDiffSizePolicy = "strict"): ImageData {
+  const [imgA, imgB] = alignImageDiffPair(a, b, sizePolicy);
   const w = imgA.width;
   const h = imgA.height;
   const out = new ImageData(w, h);
@@ -144,8 +136,8 @@ export interface SsimResult {
 }
 
 /** Windowed SSIM on luminance (8×8 box filter). */
-export function computeSsim(a: ImageData, b: ImageData): SsimResult {
-  const [imgA, imgB] = alignPair(a, b);
+export function computeSsim(a: ImageData, b: ImageData, sizePolicy: ImageDiffSizePolicy = "strict"): SsimResult {
+  const [imgA, imgB] = alignImageDiffPair(a, b, sizePolicy);
   const w = imgA.width;
   const h = imgA.height;
   const n = w * h;

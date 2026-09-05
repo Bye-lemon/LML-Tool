@@ -1,3 +1,6 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -213,13 +216,27 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function PerspectiveWarpPage() {
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [points, setPoints] = useState<Point[]>([]);
-  const [outW, setOutW] = useState<number>(DEFAULT_OUTPUT_SIZE.width);
-  const [outH, setOutH] = useState<number>(DEFAULT_OUTPUT_SIZE.height);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [source, setSource] = useVisualState<ImageData | null>("perspective-warp", "source", null);
+  const [points, setPoints] = useVisualState<Point[]>("perspective-warp", "points", []);
+  const [outW, setOutW] = useVisualState<number>("perspective-warp", "outW", DEFAULT_OUTPUT_SIZE.width);
+  const [outH, setOutH] = useVisualState<number>("perspective-warp", "outH", DEFAULT_OUTPUT_SIZE.height);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("perspective-warp", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("perspective-warp", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
+  const [status, setStatus] = useVisualState("perspective-warp", "status", "选择图片开始");
+
+  const [sampling, setSampling] = useVisualState<GeometrySampling>("perspective-warp", "sampling", {});
+  const binaryMask = sourceKind === "binary-mask";
+  const effectiveParams = useMemo(
+    () => ({
+      points,
+      outW,
+      outH,
+      ...sampling,
+      ...(binaryMask ? { interp: "nearest" as const, opaqueBackground: true } : {}),
+    }),
+    [points, outW, outH, sampling, binaryMask],
+  );
 
   const warped = useMemo(() => {
     if (!source || points.length !== 4) return null;
@@ -227,11 +244,37 @@ export default function PerspectiveWarpPage() {
     const sizeErr = validateOutputSize(outW, outH);
     if (quadErr || sizeErr) return null;
     try {
-      return runPerspectiveWarp(source, { points, outW, outH });
+      return runPerspectiveWarp(source, effectiveParams);
     } catch {
       return null;
     }
-  }, [source, points, outW, outH]);
+  }, [source, points, outW, outH, effectiveParams]);
+
+  useVisualWorkbench({
+    toolId: "perspective-warp",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+          const quad = defaultInsetQuad(asset.image.width, asset.image.height);
+          const size = defaultOutputSize(quad);
+          setPoints(quad);
+          setOutW(size.width);
+          setOutH(size.height);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      { id: "result", label: "透视矫正结果", kind: binaryMask ? "binary-mask" : "image", image: warped },
+    ],
+    params: effectiveParams,
+  });
 
   useEffect(() => {
     if (!source) {
@@ -244,19 +287,23 @@ export default function PerspectiveWarpPage() {
     else if (sizeErr) setStatus(sizeErr);
     else if (warped) setStatus(`已矫正 · 输出 ${outW}×${outH}`);
     else setStatus("无法生成预览");
-  }, [source, points, outW, outH, warped]);
+  }, [source, points, outW, outH, warped, setStatus]);
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    const quad = defaultInsetQuad(decoded.imageData.width, decoded.imageData.height);
-    const size = defaultOutputSize(quad);
-    setSource(decoded.imageData);
-    setPoints(quad);
-    setOutW(size.width);
-    setOutH(size.height);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      const quad = defaultInsetQuad(decoded.imageData.width, decoded.imageData.height);
+      const size = defaultOutputSize(quad);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setPoints(quad);
+      setOutW(size.width);
+      setOutH(size.height);
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setOutH, setOutW, setPoints, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -297,7 +344,7 @@ export default function PerspectiveWarpPage() {
     const size = defaultOutputSize(quad);
     setOutW(size.width);
     setOutH(size.height);
-  }, [source]);
+  }, [setOutH, setOutW, setPoints, source]);
 
   const exportPng = useCallback(async () => {
     if (!warped) return;
@@ -319,7 +366,7 @@ export default function PerspectiveWarpPage() {
   }, [warped, fileLabel]);
 
   const exportJson = useCallback(async () => {
-    const envelope = makeEnvelope(PERSPECTIVE_WARP_TOOL_ID, { points, outW, outH });
+    const envelope = makeEnvelope(PERSPECTIVE_WARP_TOOL_ID, effectiveParams);
     try {
       if (isTauriRuntime()) {
         const { text, suggestedName } = prepareEnvelopeSave(envelope);
@@ -336,7 +383,7 @@ export default function PerspectiveWarpPage() {
     } catch (e) {
       notifyOperationError("保存参数失败", e);
     }
-  }, [points, outW, outH]);
+  }, [effectiveParams]);
 
   const parseImportedPerspectiveJson = useCallback((raw: unknown) => {
     const envelope = parseEnvelope(raw);
@@ -363,6 +410,7 @@ export default function PerspectiveWarpPage() {
         setPoints(parsed.points);
         setOutW(parsed.outW);
         setOutH(parsed.outH);
+        setSampling({ interp: parsed.interp, opaqueBackground: parsed.opaqueBackground });
         notifyOperationSuccess("已载入参数");
         return;
       }
@@ -381,6 +429,7 @@ export default function PerspectiveWarpPage() {
           setPoints(parsed.points);
           setOutW(parsed.outW);
           setOutH(parsed.outH);
+          setSampling({ interp: parsed.interp, opaqueBackground: parsed.opaqueBackground });
           notifyOperationSuccess("已载入参数");
         } catch (e) {
           notifyOperationError("读取失败", e);
@@ -390,7 +439,7 @@ export default function PerspectiveWarpPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, [parseImportedPerspectiveJson]);
+  }, [parseImportedPerspectiveJson, setOutH, setOutW, setPoints, setSampling]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -414,7 +463,10 @@ export default function PerspectiveWarpPage() {
           size="sm"
           disabled={points.length !== 4}
           onClick={() =>
-            void exportOpenCvScript("perspective-warp-opencv.py", buildPerspectiveWarpOpenCvScript(points, outW, outH))
+            void exportOpenCvScript(
+              "perspective-warp-opencv.py",
+              buildPerspectiveWarpOpenCvScript(points, outW, outH, effectiveParams),
+            )
           }
         >
           <FileCode className="mr-1.5 h-3.5 w-3.5" />
@@ -459,6 +511,26 @@ export default function PerspectiveWarpPage() {
                 max={4096}
                 onChange={setOutH}
               />
+            </div>
+            <div>
+              <Label htmlFor="perspective-interp" className="text-xs">
+                插值
+              </Label>
+              <select
+                id="perspective-interp"
+                className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
+                value={effectiveParams.interp ?? "bilinear"}
+                disabled={binaryMask}
+                onChange={(e) => setSampling((p) => ({ ...p, interp: e.target.value as GeometrySampling["interp"] }))}
+              >
+                <option value="nearest">最近邻</option>
+                <option value="bilinear">双线性</option>
+              </select>
+              {binaryMask && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                  二值掩膜固定使用最近邻插值，边界填充不透明黑色，保留 0/255 像素值。
+                </p>
+              )}
             </div>
             <p className="text-muted-foreground text-xs">{status}</p>
           </CardContent>

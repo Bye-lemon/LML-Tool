@@ -22,10 +22,10 @@ pub(crate) struct ParsedEnvConfig {
 
 pub(crate) fn normalize_env_project(_id: &str, value: &Value) -> Option<RawEnvProject> {
     let table = value.as_table()?;
-    if !table
+    if table
         .get("vars")
         .and_then(|v| v.as_array())
-        .is_some_and(|a| !a.is_empty())
+        .is_none_or(|a| a.is_empty())
     {
         return None;
     }
@@ -48,10 +48,7 @@ pub(crate) fn parse_env_config(path: &Path) -> Result<ParsedEnvConfig, String> {
     if !path.exists() {
         return Ok(ParsedEnvConfig::default());
     }
-    let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut raw: Value =
-        toml::from_str(&s).map_err(|e| format!("解析 config.toml [env] 段失败: {e}"))?;
-    crate::secrets::hydrate_root(&mut raw);
+    let raw = crate::unified_config::read_config_value(path)?;
     let root = raw.as_table().cloned().unwrap_or_default();
     let env = root.get("env").and_then(|v| v.as_table());
     Ok(ParsedEnvConfig {
@@ -60,7 +57,7 @@ pub(crate) fn parse_env_config(path: &Path) -> Result<ParsedEnvConfig, String> {
 }
 
 pub(crate) fn project_secret_vars(section: &RawEnvProject) -> Vec<String> {
-    if let Some(explicit) = section.secret_vars.as_ref().filter(|v| !v.is_empty()) {
+    if let Some(explicit) = section.secret_vars.as_ref() {
         return explicit.clone();
     }
     section

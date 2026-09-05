@@ -1,0 +1,93 @@
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import EnvPage from "@/pages/EnvPage";
+
+const mocks = vi.hoisted(() => ({
+  apply: vi.fn(),
+  states: { data: [] as unknown[], isLoading: false, isFetching: false, error: null as Error | null },
+  refetch: vi.fn(),
+}));
+vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showAlert: vi.fn() }) }));
+vi.mock("@/hooks/useMutations", () => ({ useApplyEnvProfileMutation: () => ({ mutateAsync: mocks.apply }) }));
+vi.mock("@/hooks/useQueries", () => ({
+  useEnvConfigQuery: () => ({
+    data: {
+      managers: ["one", "two"].map((manager) => ({
+        manager,
+        label: manager,
+        vars: ["API_HOST"],
+        active: "a",
+        profiles: [
+          { profile_id: "a", name: "Profile A" },
+          { profile_id: "b", name: "Profile B" },
+        ],
+      })),
+    },
+    isLoading: false,
+    isFetching: false,
+    refetch: mocks.refetch,
+  }),
+  useEnvStatesQuery: () => ({ ...mocks.states, refetch: mocks.refetch }),
+}));
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.states = { data: [], isLoading: false, isFetching: false, error: null };
+});
+afterEach(cleanup);
+const renderPage = () =>
+  render(
+    <MemoryRouter>
+      <EnvPage />
+    </MemoryRouter>,
+  );
+
+it("keeps unknown, loading and failed state distinct from unset", () => {
+  mocks.states.isLoading = true;
+  mocks.states.isFetching = true;
+  const { rerender } = renderPage();
+  expect(screen.queryByText("未设置")).not.toBeInTheDocument();
+  expect(screen.getAllByLabelText("加载环境状态")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: /刷新/ })).toBeDisabled();
+  mocks.states = { data: [], isLoading: false, isFetching: false, error: new Error("read failed") };
+  rerender(
+    <MemoryRouter>
+      <EnvPage />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("读取环境状态失败")).toBeInTheDocument();
+  expect(screen.queryByText("未设置")).not.toBeInTheDocument();
+});
+
+it("marks actual matching profile instead of the last applied profile", () => {
+  mocks.states.data = [
+    { manager: "one", active_profile_id: "a", matched_profile_id: "b", env_vars: [], effective_source: "env" },
+  ];
+  renderPage();
+  const section = screen.getByRole("heading", { name: "one" }).closest("[aria-labelledby]") as HTMLElement;
+  expect(
+    within(within(section).getByRole("button", { name: /Profile A/ })).queryByText("当前"),
+  ).not.toBeInTheDocument();
+  expect(within(within(section).getByRole("button", { name: /Profile B/ })).getByText("当前")).toBeInTheDocument();
+});
+
+it("locks all profiles of the busy manager and preserves other pending managers", async () => {
+  const finishes: Array<() => void> = [];
+  mocks.apply.mockImplementation(() => new Promise<string>((resolve) => finishes.push(() => resolve("done"))));
+  renderPage();
+  const first = screen.getAllByRole("button", { name: /Profile A/ });
+  const second = screen.getAllByRole("button", { name: /Profile B/ });
+  await userEvent.click(first[0]);
+  expect(first[0]).toBeDisabled();
+  expect(second[0]).toBeDisabled();
+  expect(first[1]).toBeEnabled();
+  await userEvent.click(second[0]);
+  expect(mocks.apply).toHaveBeenCalledTimes(1);
+  await userEvent.click(first[1]);
+  await act(async () => finishes[0]());
+  expect(first[0]).toBeEnabled();
+  expect(first[1]).toBeDisabled();
+  await act(async () => finishes[1]());
+  expect(first[1]).toBeEnabled();
+});

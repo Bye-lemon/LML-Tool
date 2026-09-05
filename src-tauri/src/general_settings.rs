@@ -101,33 +101,34 @@ pub fn effective_mcp_tool_ids(settings: &GeneralSettings) -> Vec<String> {
     out
 }
 
-#[derive(Debug, Deserialize)]
+pub fn load_general_settings_checked() -> Result<GeneralSettings, String> {
+    let val = unified_config::read_full_value()?;
+    if val.as_table().is_some_and(|t| t.is_empty()) {
+        return Ok(GeneralSettings::default());
+    }
+    let general = match val.get("general") {
+        Some(general) => general,
+        None if val.get("close_behavior").is_some() => &val,
+        None => return Ok(GeneralSettings::default()),
+    };
+    general
+        .clone()
+        .try_into()
+        .map_err(|e| format!("通用配置无效: {e}"))
+}
+
+#[cfg(test)]
+#[derive(Deserialize)]
 struct GeneralConfigRoot {
     general: Option<GeneralSettings>,
 }
 
+/// UI shell fallback never starts MCP on a failed configuration/credential read.
 pub fn load_general_settings() -> GeneralSettings {
-    let path = general_config_path();
-    let s = match std::fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(_) => return GeneralSettings::default(),
-    };
-    let mut val: toml::Value = match toml::from_str(&s) {
-        Ok(v) => v,
-        Err(_) => return GeneralSettings::default(),
-    };
-    crate::secrets::hydrate_root(&mut val);
-    if let Some(general_val) = val.get("general") {
-        if let Ok(g) = general_val.clone().try_into() as Result<GeneralSettings, toml::de::Error> {
-            return g;
-        }
-    }
-    if let Ok(root) = toml::from_str::<GeneralConfigRoot>(&s) {
-        if let Some(g) = root.general {
-            return g;
-        }
-    }
-    toml::from_str(&s).unwrap_or_else(|_| GeneralSettings::default())
+    load_general_settings_checked().unwrap_or_else(|error| {
+        eprintln!("读取通用配置失败，MCP 保持关闭: {error}");
+        GeneralSettings::default()
+    })
 }
 
 pub fn save_general_settings(cfg: &GeneralSettings) -> Result<(), String> {

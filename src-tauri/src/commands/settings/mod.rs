@@ -6,10 +6,12 @@ use tauri::Manager;
 use crate::app_state::McpState;
 use crate::audit::{audit_command_err, audit_command_ok, audit_log};
 use crate::dto::McpToolCategory;
-use crate::general_settings::{load_general_settings, save_general_settings, GeneralSettings};
+use crate::general_settings::{
+    load_general_settings_checked, save_general_settings, GeneralSettings,
+};
 
 pub fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
-    let settings = load_general_settings();
+    let settings = load_general_settings_checked()?;
 
     {
         let mut guard = state.shutdown_tx.lock().map_err(|e| e.to_string())?;
@@ -38,7 +40,7 @@ pub fn do_restart_mcp_server(state: &McpState) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_general_settings() -> Result<GeneralSettings, String> {
-    Ok(load_general_settings())
+    load_general_settings_checked()
 }
 
 #[tauri::command]
@@ -93,12 +95,12 @@ pub async fn save_mcp_settings_and_restart(
 
 #[tauri::command]
 pub fn get_mcp_enabled() -> Result<bool, String> {
-    Ok(load_general_settings().mcp_enabled)
+    Ok(load_general_settings_checked()?.mcp_enabled)
 }
 
 #[tauri::command]
 pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> {
-    let mut settings = load_general_settings();
+    let mut settings = load_general_settings_checked()?;
     settings.mcp_enabled = !settings.mcp_enabled;
     if let Err(err) = save_general_settings(&settings).map_err(|e| e.to_string()) {
         audit_command_err(
@@ -123,7 +125,7 @@ pub fn generate_mcp_auth_token() -> Result<String, String> {
     let mut buf = [0u8; 24];
     getrandom::getrandom(&mut buf).map_err(|e| e.to_string())?;
     let token = base64::engine::general_purpose::STANDARD.encode(buf);
-    let mut settings = load_general_settings();
+    let mut settings = load_general_settings_checked()?;
     settings.mcp_auth_token = Some(token.clone());
     let res = save_general_settings(&settings).map_err(|e| e.to_string());
     match &res {

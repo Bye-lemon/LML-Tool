@@ -1,3 +1,4 @@
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, CameraOff, Download, Snowflake } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -23,9 +24,14 @@ export default function WebcamCapturePage() {
   const streamRef = useRef<MediaStream | null>(null);
   const [live, setLive] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [frozen, setFrozen] = useState<ImageData | null>(null);
+  const [frozen, setFrozen] = useVisualState<ImageData | null>("webcam-capture", "frozen", null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("点击「启动摄像头」开始预览");
+  useVisualWorkbench({
+    toolId: "webcam-capture",
+    inputs: [],
+    resources: [{ id: "source", label: "摄像头冻结帧", kind: "image", image: frozen }],
+  });
 
   const releaseCamera = useCallback(() => {
     stopMediaStream(streamRef.current);
@@ -80,7 +86,7 @@ export default function WebcamCapturePage() {
     } catch (e) {
       setError(formatCameraError(e));
     }
-  }, [live]);
+  }, [live, setFrozen]);
 
   const downloadPng = useCallback(async () => {
     if (!frozen) return;
@@ -97,7 +103,7 @@ export default function WebcamCapturePage() {
   const clearFrozen = useCallback(() => {
     setFrozen(null);
     setStatus(live ? "摄像头已启动 · 可冻结当前帧" : "点击「启动摄像头」开始预览");
-  }, [live]);
+  }, [live, setFrozen]);
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">

@@ -10,6 +10,11 @@ import { readHashPath } from "@/lib/routes";
 import { lazy } from "react";
 import "./index.css";
 
+const NlpPage = lazy(() => import("@/pages/NlpPage"));
+const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
+const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
+const TextDiffPage = lazy(() => import("@/pages/nlp/TextDiffPage"));
+const RegexPage = lazy(() => import("@/pages/nlp/RegexPage"));
 const HomePage = lazy(() => import("@/pages/HomePage"));
 const Ec2Page = lazy(() => import("@/pages/Ec2Page"));
 const NetLayout = lazy(() => import("@/pages/net/NetLayout"));
@@ -28,6 +33,8 @@ const PortsPage = lazy(() => import("@/pages/PortsPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
+const CodeStatsPage = lazy(() => import("@/pages/CodeStatsPage"));
+const FontLabPage = lazy(() => import("@/pages/FontLabPage"));
 const ImageGenPage = lazy(() => import("@/pages/ImageGenPage"));
 const LookScannedPage = lazy(() => import("@/pages/LookScannedPage"));
 const HsvThresholdPage = lazy(() => import("@/pages/HsvThresholdPage"));
@@ -73,6 +80,16 @@ createRoot(document.querySelector("#app")!).render(
           <Routes>
             <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
               <Route index element={<Navigate to="/home" replace />} />
+              <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
+                <Route index element={<NlpPage />} />
+                <Route path="unicode" element={<UnicodePage />} />
+                <Route path="diff" element={<TextDiffPage />} />
+                <Route path="chunks" element={<Navigate to="/nlp" replace />} />
+                <Route path="corpus" element={<Navigate to="/nlp/diff?mode=dataset" replace />} />
+                <Route path="chat-template" element={<Navigate to="/nlp" replace />} />
+                <Route path="cleaning" element={<Navigate to="/nlp/unicode" replace />} />
+                <Route path="regex" element={<RegexPage />} />
+              </Route>
               <Route path="home" element={<HomePage />} errorElement={routeErrorElement()} />
               <Route path="ec2" element={<Ec2Page />} errorElement={routeErrorElement()} />
               <Route path="net" element={<NetLayout />} errorElement={routeErrorElement()}>
@@ -95,6 +112,8 @@ createRoot(document.querySelector("#app")!).render(
               <Route path="nav" element={<NavPage />} errorElement={routeErrorElement()} />
               <Route path="pdf-viewer" element={<PdfViewerPage />} errorElement={routeErrorElement()} />
               <Route path="file-base64" element={<FileBase64Page />} errorElement={routeErrorElement()} />
+              <Route path="code-stats" element={<CodeStatsPage />} errorElement={routeErrorElement()} />
+              <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />
               <Route path="image-gen" element={<ImageGenPage />} errorElement={routeErrorElement()} />
               <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
 

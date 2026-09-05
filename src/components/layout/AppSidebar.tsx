@@ -59,7 +59,16 @@ const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>>
   mirrors: Layers,
   nav: Link2,
   "pdf-viewer": FileText,
+  nlp: FileCode2,
+  "nlp-unicode": Braces,
+  "nlp-diff": Diff,
+  "nlp-chunks": Layers,
+  "nlp-corpus": Database,
+  "nlp-chat-template": FileText,
+  "nlp-cleaning": Wrench,
+  "nlp-regex": Braces,
   "file-base64": FileCode2,
+  "code-stats": ChartColumn,
   "look-scanned": Scan,
   "color-lab": Palette,
   "analytics-lab": ChartColumn,
@@ -76,6 +85,7 @@ const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>>
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   cloud: Cloud,
+  nlp: Braces,
   system: Monitor,
   dev: Code2,
   tools: Wrench,
@@ -237,7 +247,7 @@ function SidebarNavGroup({
   const isOpen = groupsExpanded[group.key] ?? true;
 
   if (!expanded) {
-    if (group.items.length === 1) {
+    if (group.items.length === 1 && !group.keepGroup) {
       const item = group.items[0];
       const Icon = ITEM_ICON_MAP[item.id] ?? GroupIcon;
       const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
@@ -246,7 +256,7 @@ function SidebarNavGroup({
     return <CollapsedGroupFlyout group={group} settingsActive={settingsActive} />;
   }
 
-  if (group.items.length === 1) {
+  if (group.items.length === 1 && !group.keepGroup) {
     const item = group.items[0];
     const Icon = ITEM_ICON_MAP[item.id] ?? GroupIcon;
     const active = isNavPathActive(location.pathname, item.path) && !settingsActive;

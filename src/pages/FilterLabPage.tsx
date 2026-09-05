@@ -1,3 +1,8 @@
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, RotateCcw } from "lucide-react";
@@ -10,14 +15,12 @@ import { VisualComparePreview, type VisualCompareMode } from "@/components/visua
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { resolvePath } from "@/lib/base64";
 import { base64ToUint8Array } from "@/lib/base64";
 import {
   FILTER_KINDS,
   FILTER_KIND_LABELS,
   FILTER_PARAM_LIMITS,
-  applyFilter,
   buildFilterLabOpenCvScript,
   defaultFilterLabParams,
   parseFilterLabParamsJson,
@@ -47,37 +50,76 @@ async function readPathBytes(path: string): Promise<Uint8Array> {
 }
 
 export default function FilterLabPage() {
-  const [params, setParams] = useState<FilterLabParams>(defaultFilterLabParams);
-  const [source, setSource] = useState<ImageData | null>(null);
-  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [params, setParams] = useVisualState<FilterLabParams>("filter-lab", "params", defaultFilterLabParams);
+  const [source, setSource] = useVisualState<ImageData | null>("filter-lab", "source", null);
+  const [fileLabel, setFileLabel] = useVisualState<string | null>("filter-lab", "fileLabel", null);
+  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("filter-lab", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useState("选择图片开始");
-  const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
+  const [status, setStatus] = useVisualState("filter-lab", "status", "选择图片开始");
+  const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("filter-lab", "compareMode", "wipe");
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
-  const { result: filtered, computing } = useDeferredImagePreview(() => {
-    if (!previewSource) return null;
-    const err = validateFilterLabParams(params);
-    if (err) return null;
-    return applyFilter(previewSource, params);
-  }, [previewSource, params]);
+  const pipeline = useMemo<CvPipeline>(
+    () => ({ version: 1, ops: [{ id: "filter", type: "filter", enabled: true, ...params }] }),
+    [params],
+  );
+  const {
+    result: fullResult,
+    preview: filtered,
+    computing,
+    error: processingError,
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateFilterLabParams(params) });
+
+  useVisualWorkbench({
+    toolId: "filter-lab",
+    inputs: [
+      {
+        id: "source",
+        label: "输入图像",
+        accept: ["image", "binary-mask"],
+        receive: (asset) => {
+          setSource(asset.image);
+          setSourceKind(asset.kind);
+          setFileLabel(asset.label);
+        },
+      },
+    ],
+    resources: [
+      { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
+      {
+        id: "result",
+        label: "滤波结果",
+        kind: "image",
+        preview: filtered,
+        prepare: source
+          ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
+          : undefined,
+      },
+    ],
+    params: params,
+  });
 
   useEffect(() => {
     const err = validateFilterLabParams(params);
-    if (err) setStatus(err);
+    if (processingError) setStatus(processingError);
+    else if (err) setStatus(err);
     else if (!source) setStatus("选择图片开始");
     else if (computing) setStatus(`${FILTER_KIND_LABELS[params.kind]} · 计算中…`);
     else setStatus(`${FILTER_KIND_LABELS[params.kind]} · ${compareMode} · 预览≤1024`);
-  }, [params, source, compareMode, computing]);
+  }, [params, source, compareMode, computing, processingError, setStatus]);
 
   const patch = (partial: Partial<FilterLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(async (bytes: Uint8Array, name: string) => {
-    const decoded = await decodeImageBytes(bytes, name);
-    setSource(decoded.imageData);
-    setFileLabel(name);
-    setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-  }, []);
+  const loadBytes = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const decoded = await decodeImageBytes(bytes, name);
+      setSource(decoded.imageData);
+      setSourceKind("image");
+      setFileLabel(name);
+      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
+    },
+    [setFileLabel, setSource, setSourceKind, setStatus],
+  );
 
   const loadFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -119,7 +161,7 @@ export default function FilterLabPage() {
       return;
     }
     try {
-      const full = applyFilter(source, params);
+      const full = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(full);
       const stem = (fileLabel || "filter-lab").replace(/\.[^.]+$/, "");
       const name = `${stem}-${params.kind}.png`;
@@ -135,7 +177,7 @@ export default function FilterLabPage() {
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
-  }, [source, fileLabel, params]);
+  }, [source, params, fullResult, pipeline, fileLabel]);
 
   const exportJson = useCallback(async () => {
     const text = JSON.stringify(serializeFilterLabParams(params), null, 2);
@@ -199,7 +241,7 @@ export default function FilterLabPage() {
     } catch (e) {
       notifyOperationError("导入失败", e);
     }
-  }, []);
+  }, [setParams]);
 
   const L = FILTER_PARAM_LIMITS;
   const showRadius =

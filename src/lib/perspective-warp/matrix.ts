@@ -1,4 +1,5 @@
 import type { Point } from "./params";
+import { sampleNearest, type GeometrySampling } from "@/lib/visual/geometry-sampling";
 
 /** Solve Ax = b with partial pivoting (square A). */
 function solveLinearSystem(A: number[][], b: number[]): number[] {
@@ -95,11 +96,18 @@ function sampleBilinear(img: ImageData, x: number, y: number): [number, number, 
 }
 
 /** Warp image using homography H (src → dst); output size outW × outH. */
-export function warpPerspective(img: ImageData, H: number[], outW: number, outH: number): ImageData {
+export function warpPerspective(
+  img: ImageData,
+  H: number[],
+  outW: number,
+  outH: number,
+  sampling: GeometrySampling = {},
+): ImageData {
   const Hinv = invert3x3(H);
   const out = new ImageData(outW, outH);
   const dst = out.data;
   const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = Hinv;
+  const sample = sampling.interp === "nearest" ? sampleNearest : sampleBilinear;
 
   for (let v = 0; v < outH; v++) {
     for (let u = 0; u < outW; u++) {
@@ -108,12 +116,12 @@ export function warpPerspective(img: ImageData, H: number[], outW: number, outH:
       const wp = h6 * u + h7 * v + h8;
       const x = xp / wp;
       const y = yp / wp;
-      const [r, g, b, a] = sampleBilinear(img, x, y);
+      const [r, g, b, a] = sample(img, x, y);
       const di = (v * outW + u) * 4;
       dst[di] = r;
       dst[di + 1] = g;
       dst[di + 2] = b;
-      dst[di + 3] = a;
+      dst[di + 3] = sampling.opaqueBackground ? 255 : a;
     }
   }
   return out;

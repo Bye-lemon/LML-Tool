@@ -34,12 +34,18 @@ export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
 
 /** 升级后默认开启、避免旧 localStorage 漏掉的新工具 */
 const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
+const CODE_STATS_DISCOVERED_KEY = "lml-tool-code-stats-discovered";
+const FONT_LAB_DISCOVERED_KEY = "lml-tool-font-lab-discovered";
 
 export function loadEnabledTools(): Set<string> | null {
   try {
     const raw = localStorage.getItem(ENABLED_TOOLS_KEY);
 
-    if (!raw) return null;
+    if (!raw) {
+      localStorage.setItem(CODE_STATS_DISCOVERED_KEY, "1");
+      localStorage.setItem(FONT_LAB_DISCOVERED_KEY, "1");
+      return null;
+    }
 
     const parsed = JSON.parse(raw) as unknown;
 
@@ -69,6 +75,16 @@ export function loadEnabledTools(): Set<string> | null {
       }
     }
 
+    // Introduce this tool once, while preserving a later explicit disable.
+    if (localStorage.getItem(CODE_STATS_DISCOVERED_KEY) !== "1") {
+      loaded.add("code-stats");
+      migrated = true;
+    }
+    if (localStorage.getItem(FONT_LAB_DISCOVERED_KEY) !== "1") {
+      loaded.add("font-lab");
+      migrated = true;
+    }
+
     if (migrated) {
       saveEnabledTools(loaded);
     }
@@ -82,6 +98,8 @@ export function loadEnabledTools(): Set<string> | null {
 export function saveEnabledTools(ids: Iterable<string>) {
   try {
     localStorage.setItem(ENABLED_TOOLS_KEY, JSON.stringify(Array.from(ids)));
+    localStorage.setItem(CODE_STATS_DISCOVERED_KEY, "1");
+    localStorage.setItem(FONT_LAB_DISCOVERED_KEY, "1");
   } catch {
     /* ignore */
   }

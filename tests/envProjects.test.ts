@@ -30,8 +30,9 @@ describe("isVarSecret", () => {
     expect(isVarSecret("REGISTRY", [])).toBe(false);
   });
 
-  it("falls back to heuristic when secret_vars empty", () => {
-    expect(isVarSecret("API_KEY", [])).toBe(true);
+  it("uses heuristics only when secret_vars is omitted", () => {
+    expect(isVarSecret("API_KEY")).toBe(true);
+    expect(isVarSecret("API_KEY", [])).toBe(false);
     expect(isVarSecret("REGISTRY", [])).toBe(false);
   });
 });

@@ -8,6 +8,8 @@ import {
   type SettingsSectionId,
 } from "./settingsConstants";
 
+export const LazyNlpCacheSettings = lazy(() => import("./NlpCacheSettings"));
+export const LazyNetworkProxySettings = lazy(() => import("./NetworkProxySettings"));
 export const LazyGeneralSettings = lazy(() => import("./GeneralSettings"));
 export const LazyMcpSettings = lazy(() => import("./McpSettings"));
 export const LazyAgentIntegrationSettings = lazy(() => import("./AgentIntegrationSettings"));

@@ -3,6 +3,88 @@ use serde_json::json;
 use crate::audit::{audit_command_err, audit_command_ok};
 use crate::image_gen;
 use crate::unified_config;
+use base64::Engine;
+use sha2::{Digest, Sha256};
+use std::io::Write;
+
+/// Materialize an internal image resource for providers requiring file-path inputs.
+/// The caller supplies pixels encoded as PNG, never a destination path.
+#[tauri::command]
+pub fn stage_visual_image(input: String) -> Result<String, String> {
+    if input.len() > 90 * 1024 * 1024 {
+        return Err("共享图片编码超过 64 MB 限制".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(input)
+        .map_err(|_| "共享图片编码无效".to_string())?;
+    validate_shared_png(&bytes)?;
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let directory = crate::paths::app_cache_dir().join("visual-resources");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let path = directory.join(format!("{digest}.png"));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
+        Ok(mut file) => {
+            if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+                drop(file);
+                // Roll back only the new cache file created by this call.
+                let _ = std::fs::remove_file(&path);
+                return Err(error.to_string());
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let existing = std::fs::read(&path).map_err(|error| error.to_string())?;
+            if existing != bytes {
+                return Err("共享图片缓存不完整，请重新生成资源".into());
+            }
+        }
+        Err(error) => return Err(error.to_string()),
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+fn validate_shared_png(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() < 33
+        || bytes.len() > 64 * 1024 * 1024
+        || &bytes[..8] != b"\x89PNG\r\n\x1a\n"
+        || &bytes[12..16] != b"IHDR"
+    {
+        return Err("共享资源必须是有效 PNG 图片（最大 64 MB）".into());
+    }
+    let width = u32::from_be_bytes(bytes[16..20].try_into().map_err(|_| "PNG 宽度无效")?);
+    let height = u32::from_be_bytes(bytes[20..24].try_into().map_err(|_| "PNG 高度无效")?);
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 64 * 1024 * 1024 {
+        return Err("共享图片尺寸超出处理限制".into());
+    }
+    tauri::image::Image::from_bytes(bytes).map_err(|_| "共享 PNG 图片无法解码".to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod visual_resource_tests {
+    use super::*;
+    #[test]
+    fn accepts_rgba_png_with_transparency() {
+        let bytes = include_bytes!("../../../tests/fixtures/visual-pipeline.png");
+        assert!(validate_shared_png(bytes).is_ok());
+        let mut truncated = bytes.to_vec();
+        truncated.truncate(40);
+        assert!(validate_shared_png(&truncated).is_err());
+    }
+    #[test]
+    fn rejects_invalid_and_oversized_png_before_decode() {
+        assert!(validate_shared_png(b"not a png").is_err());
+        let mut bytes = vec![0; 33];
+        bytes[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        bytes[12..16].copy_from_slice(b"IHDR");
+        bytes[16..20].copy_from_slice(&u32::MAX.to_be_bytes());
+        bytes[20..24].copy_from_slice(&100_u32.to_be_bytes());
+        assert!(validate_shared_png(&bytes).unwrap_err().contains("尺寸"));
+    }
+}
 
 #[tauri::command]
 pub fn get_image_gen_services() -> Result<image_gen::ImageGenServicesResponse, String> {

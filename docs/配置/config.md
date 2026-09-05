@@ -2,7 +2,7 @@
 
 配置文件路径：**`~/.lml-tool/config.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\config.toml`）。
 
-所有用户配置合并于**单一文件** `config.toml`，便于备份与版本管理。
+主要工具配置合并于**单一文件** `config.toml`，便于备份与版本管理。敏感值保存在 Windows 凭据管理器，磁盘字段为空占位；Tokenizer 网络代理与缓存目录另存为 JSON 设置。
 
 ## 文件结构概览
 
@@ -15,6 +15,9 @@
 | `[network.*]` | network.toml | 网络 profile |
 | `[proxy.*]` | proxy.toml | 本地代理 profile（Windows） |
 | `[env.*]` | env.toml | 用户级环境变量 profile |
+| `[mirrors.*]` | mirrors.toml | 镜像偏好 |
+| `[image_gen.*]` | image-gen.toml | 图片生成服务 |
+| `[toolchain.*]` | — | 工具链偏好 |
 
 各段的字段含义见 `docs/配置/` 下对应文档（路径已更新为「config.toml 中的某段」）。
 
