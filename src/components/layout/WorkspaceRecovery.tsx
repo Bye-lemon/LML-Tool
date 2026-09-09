@@ -1,13 +1,12 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceRecovery, resolveRecovery } from "@/lib/workspace-recovery";
 import { restoreNlpDrafts } from "@/lib/nlp-workspace";
 import { useModals } from "@/components/layout/ConfirmProvider";
+import { toast } from "@/lib/toast";
 
 export function WorkspaceRecovery() {
   const { showConfirm } = useModals();
   const { pending, error } = useWorkspaceRecovery();
-  const [message, setMessage] = useState("");
   return (
     <>
       {pending && (
@@ -25,7 +24,7 @@ export function WorkspaceRecovery() {
             onClick={() => {
               restoreNlpDrafts(pending);
               resolveRecovery();
-              setMessage("已恢复未编辑页面的草稿；历史任务未自动重启。");
+              toast.info("已恢复未编辑页面的草稿；历史任务未自动重启。");
             }}
           >
             恢复草稿
@@ -41,7 +40,7 @@ export function WorkspaceRecovery() {
                 })
               ) {
                 resolveRecovery();
-                setMessage("继续使用本次工作内容。");
+                toast.info("继续使用本次工作内容。");
               }
             }}
           >
@@ -52,11 +51,6 @@ export function WorkspaceRecovery() {
       {error && (
         <p role="alert" className="text-destructive m-3 text-sm">
           {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="text-muted-foreground m-3 text-sm">
-          {message}
         </p>
       )}
     </>
