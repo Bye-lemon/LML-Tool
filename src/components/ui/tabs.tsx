@@ -26,7 +26,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=inactive]:hover:text-foreground focus-geist inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+      "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=inactive]:hover:text-foreground focus-windows inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "data-[state=active]:animate-fade-in focus-geist mt-4 focus-visible:outline-none motion-reduce:data-[state=active]:animate-none",
+      "data-[state=active]:animate-fade-in focus-windows mt-4 focus-visible:outline-none motion-reduce:data-[state=active]:animate-none",
       className,
     )}
     {...props}

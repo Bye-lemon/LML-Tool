@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EmbeddingComparison } from "@/components/nlp/EmbeddingComparison";
-import { EMBEDDING_MODELS, type EmbeddingConfig, type EmbeddingResult } from "@/lib/nlp-embedding";
+import { EMBEDDING_MODELS, type EmbeddingConfig, type EmbeddingResult, type EmbeddingModel } from "@/lib/nlp-embedding";
 
 type Task = {
   status: "idle" | "running" | "done";
@@ -11,7 +11,29 @@ type Task = {
   input: { left: string; right: string; config: EmbeddingConfig } | null;
   result: EmbeddingResult | null;
 };
-const mocks = vi.hoisted(() => ({ task: null as unknown as Task, start: vi.fn(), cancel: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  task: null as unknown as Task,
+  start: vi.fn(),
+  cancel: vi.fn(),
+  ready: true,
+  custom: null as EmbeddingModel | null,
+}));
+vi.mock("@/lib/nlp-embedding-models", () => ({
+  useEmbeddingModels: () => ({
+    models: mocks.ready
+      ? [
+          { model: "Xenova/multilingual-e5-small", ready: true },
+          ...(mocks.custom ? [{ model: mocks.custom.id, ready: true, descriptor: mocks.custom }] : []),
+        ]
+      : [],
+    error: "",
+  }),
+  useEmbeddingOwner: () => "",
+  getEmbeddingModelOptions: (models: { model: string; descriptor?: EmbeddingModel }[]) =>
+    models
+      .map((cache) => cache.descriptor ?? EMBEDDING_MODELS.find((model) => model.id === cache.model))
+      .filter(Boolean),
+}));
 vi.mock("@/lib/nlp-embedding-client", () => ({
   useEmbeddingTask: () => mocks.task,
   startEmbedding: mocks.start,
@@ -24,7 +46,7 @@ const config: EmbeddingConfig = {
   mode: "symmetric",
   units: "document",
   allowTruncation: false,
-  offline: false,
+  offline: true,
 };
 function report(): EmbeddingResult {
   const a = Array<number>(384).fill(0),
@@ -74,6 +96,8 @@ function report(): EmbeddingResult {
   };
 }
 beforeEach(() => {
+  mocks.ready = true;
+  mocks.custom = null;
   mocks.task = { status: "idle", detail: "", error: "", input: null, result: null };
   mocks.start.mockReset().mockResolvedValue(undefined);
   mocks.cancel.mockReset();
@@ -85,17 +109,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("passes explicit retrieval, line, truncation, offline and download-source settings", () => {
+it("selects a registered local model from the laboratory cache", async () => {
+  mocks.custom = {
+    ...EMBEDDING_MODELS[0],
+    id: "local/registered-model",
+    label: "本地模型包",
+    dimensions: 768,
+    pooling: "cls",
+    local: true,
+  };
+  render(<EmbeddingComparison left="left input" right="right input" />);
+  fireEvent.change(screen.getByLabelText("Embedding 模型"), { target: { value: mocks.custom.id } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "计算本地语义表征" })));
+  expect(mocks.start).toHaveBeenCalledWith(
+    "left input",
+    "right input",
+    expect.objectContaining({ model: mocks.custom.id, offline: true }),
+  );
+});
+
+it("uses only shared model cache and passes retrieval, line and truncation settings", () => {
   render(<EmbeddingComparison left={"A1\nA2"} right={"B1\nB2"} />);
-  fireEvent.change(screen.getByLabelText("Embedding 下载源"), { target: { value: "huggingface" } });
+  expect(screen.queryByLabelText("Embedding 下载源")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Embedding 任务"), { target: { value: "retrieval" } });
   fireEvent.change(screen.getByLabelText("Embedding 比较单位"), { target: { value: "lines" } });
   fireEvent.click(screen.getByLabelText("允许超长输入截断并记录"));
-  fireEvent.click(screen.getByLabelText("仅使用缓存（不联网）"));
   fireEvent.click(screen.getByRole("button", { name: "计算本地语义表征" }));
   expect(mocks.start).toHaveBeenCalledWith("A1\nA2", "B1\nB2", {
     ...config,
-    source: "huggingface",
+    source: "hf-mirror",
     mode: "retrieval",
     units: "lines",
     allowTruncation: true,
@@ -201,6 +243,13 @@ it("keeps the running task when the panel unmounts and exposes explicit cancella
   view.unmount();
   expect(mocks.cancel).not.toHaveBeenCalled();
   render(<EmbeddingComparison left="left" right="right" />);
-  fireEvent.click(screen.getByRole("button", { name: "取消推理与下载" }));
+  fireEvent.click(screen.getByRole("button", { name: "取消推理" }));
   expect(mocks.cancel).toHaveBeenCalledOnce();
+});
+
+it("blocks comparison until the lab has a complete model cache", () => {
+  mocks.ready = false;
+  render(<EmbeddingComparison left="left" right="right" />);
+  expect(screen.getByRole("button", { name: "计算本地语义表征" })).toBeDisabled();
+  expect(screen.getByText(/请先在侧栏的 Embedding 实验室中下载模型/)).toBeInTheDocument();
 });

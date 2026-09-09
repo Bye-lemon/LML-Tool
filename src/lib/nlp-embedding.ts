@@ -1,4 +1,39 @@
-export const EMBEDDING_MODELS = [
+export const EMBEDDING_PROTOCOL = {
+  version: 1,
+  transformers: "3.8.1",
+  onnxruntime: "1.22.0-dev.20250409-89f8206ba4",
+  dtype: "q8",
+  normalized: true,
+  batchSize: 1,
+  truncationSide: "right",
+  device: "wasm",
+  numThreads: 1,
+} as const;
+const RUNTIME_FINGERPRINT = `:transformers-${EMBEDDING_PROTOCOL.transformers}:ort-${EMBEDDING_PROTOCOL.onnxruntime}`;
+export type EmbeddingModel = {
+  id: string;
+  revision: string;
+  label: string;
+  maxTokens: number;
+  dimensions: number;
+  prefix: boolean;
+  pooling: "mean" | "cls";
+  queryPrefix: string;
+  passagePrefix: string;
+  specialTokens: readonly [number, number];
+  fingerprint: string;
+  local: boolean;
+  protocol: typeof EMBEDDING_PROTOCOL;
+};
+export type EmbeddingTimings = {
+  cacheMs: number;
+  loadMs: number;
+  tokenizeMs: number;
+  inferenceMs: number;
+  totalMs: number;
+  warm: boolean;
+};
+export const EMBEDDING_MODELS: readonly EmbeddingModel[] = [
   {
     id: "Xenova/multilingual-e5-small",
     revision: "761b726dd34fb83930e26aab4e9ac3899aa1fa78",
@@ -6,6 +41,13 @@ export const EMBEDDING_MODELS = [
     maxTokens: 512,
     dimensions: 384,
     prefix: true,
+    pooling: "mean",
+    queryPrefix: "query: ",
+    passagePrefix: "passage: ",
+    specialTokens: [0, 2],
+    fingerprint: "761b726dd34fb83930e26aab4e9ac3899aa1fa78:q8:mean:query-passage:v1" + RUNTIME_FINGERPRINT,
+    local: false,
+    protocol: EMBEDDING_PROTOCOL,
   },
   {
     id: "Xenova/all-MiniLM-L6-v2",
@@ -14,6 +56,13 @@ export const EMBEDDING_MODELS = [
     maxTokens: 256,
     dimensions: 384,
     prefix: false,
+    pooling: "mean",
+    queryPrefix: "",
+    passagePrefix: "",
+    specialTokens: [101, 102],
+    fingerprint: "751bff37182d3f1213fa05d7196b954e230abad9:q8:mean:none:v1" + RUNTIME_FINGERPRINT,
+    local: false,
+    protocol: EMBEDDING_PROTOCOL,
   },
 ] as const;
 export type EmbeddingConfig = {
@@ -39,7 +88,7 @@ export type EmbeddingResult = {
   revision: string;
   runtime: string;
   dtype: "q8";
-  pooling: "mean";
+  pooling: "mean" | "cls";
   normalized: true;
   dimensions: number;
   batchSize: 1;
@@ -48,6 +97,9 @@ export type EmbeddingResult = {
   leftPrefix: string;
   rightPrefix: string;
   inferenceMs: number;
+  timings?: EmbeddingTimings;
+  modelSpec?: EmbeddingModel;
+  fingerprint?: string;
   left: EmbeddingUnit[];
   right: EmbeddingUnit[];
   matrix: number[][];

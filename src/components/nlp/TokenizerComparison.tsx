@@ -4,6 +4,7 @@ import type { TokenizerInfo, TokenResult } from "@/types/nlp";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadNlpJson, tokenizerReport } from "@/lib/nlp-tokenizer-report";
 
 type Row = { model: string; result?: TokenResult; error?: string };
@@ -63,12 +64,12 @@ export function TokenizerComparison({
   return (
     <section className="bg-card mt-6 space-y-4 rounded-xl border p-5" aria-label="多 Tokenizer 对比">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">多 Tokenizer 对比</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-medium">分词器对比</h2>
+          <HelpTooltip label="分词器对比说明">
             选择最多 4 个已缓存的分词器，使用上方同一份文本及特殊 Token 设置。点击一个
             Token，在其他模型中同步高亮对应原文位置。
-          </p>
+          </HelpTooltip>
         </div>
         <Button
           size="sm"
@@ -82,9 +83,7 @@ export function TokenizerComparison({
       </div>
       {models.length < 2 && (
         <Alert role="note">
-          <AlertDescription>
-            请先在上方加载并选择至少两个 Tokenizer。每次加载完成后都会保留在本地缓存。
-          </AlertDescription>
+          <AlertDescription>请在 Tokenizer 管理中准备至少两个分词器，再从本页缓存列表中选择。</AlertDescription>
         </Alert>
       )}
       <div className="flex flex-wrap gap-3">
@@ -108,7 +107,7 @@ export function TokenizerComparison({
       </div>
       {tooLarge && (
         <Alert variant="destructive">
-          <AlertDescription>比较输入上限为 64 KiB，请先使用文本切块工具。</AlertDescription>
+          <AlertDescription>比较输入上限为 64 KiB，请缩短输入。</AlertDescription>
         </Alert>
       )}
       {busy && (
@@ -143,7 +142,7 @@ export function TokenizerComparison({
                       {row.result && minCount > 0 && (
                         <span className="bg-muted h-1.5 w-16 overflow-hidden rounded-full" aria-hidden="true">
                           <span
-                            className="bg-foreground block h-full"
+                            className="bg-primary block h-full"
                             style={{ width: `${(row.result.tokens.length / Math.max(...counts)) * 100}%` }}
                           />
                         </span>

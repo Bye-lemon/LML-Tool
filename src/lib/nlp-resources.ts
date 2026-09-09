@@ -111,14 +111,12 @@ export function useNlpResource({
   enabled = true,
 }: NlpResourceRegistration) {
   const scope = useContext(ScopeContext);
-  const owner = useRef(
-    scope ?? {
-      path: normalizePath(typeof window === "undefined" ? "" : window.location.hash) || activePath,
-      id: activeScopeId,
-    },
-  ).current;
-  const ownerPath = owner.path;
-  const scopeId = owner.id;
+  const fallbackOwner = useRef({
+    path: normalizePath(typeof window === "undefined" ? "" : window.location.hash) || activePath,
+    id: activeScopeId,
+  }).current;
+  const ownerPath = (scope ?? fallbackOwner).path;
+  const scopeId = (scope ?? fallbackOwner).id;
   const id = useId();
   const read = useRef(getText);
   read.current = getText;

@@ -187,7 +187,7 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
       await writeConfig.mutateAsync({ name: feature.file, content: defaultContent, featureId: feature.id });
       setLastLoadedContent(defaultContent);
       setRawContent(defaultContent);
-      toast.success(`已用默认模板写入 ${feature.file}`);
+      toast.success(`已用默认模板更新 config.toml 的${feature.label}配置`);
       if (mode === EDITOR_MODE) {
         setEditorMountKey((k) => k + 1);
       }
@@ -249,25 +249,25 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
       tomlLanguage,
       EditorView.theme({
         "&": {
-          backgroundColor: "hsl(var(--card))",
-          color: "hsl(var(--foreground))",
+          backgroundColor: "var(--card)",
+          color: "var(--foreground)",
         },
         ".cm-content": {
-          caretColor: "hsl(var(--primary))",
+          caretColor: "var(--primary)",
         },
         ".cm-cursor, .cm-dropCursor": {
-          borderLeftColor: "hsl(var(--primary))",
+          borderLeftColor: "var(--primary)",
         },
         "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, &.cm-focused .cm-content ::selection": {
-          backgroundColor: "hsl(var(--primary) / 0.22) !important",
+          backgroundColor: "color-mix(in srgb, var(--primary) 22%, transparent) !important",
         },
         ".cm-gutters": {
-          backgroundColor: "hsl(var(--muted))",
-          color: "hsl(var(--muted-foreground))",
-          borderRight: "1px solid hsl(var(--border))",
+          backgroundColor: "var(--muted)",
+          color: "var(--muted-foreground)",
+          borderRight: "1px solid var(--border)",
         },
         ".cm-activeLineGutter": {
-          backgroundColor: "hsl(var(--muted))",
+          backgroundColor: "var(--muted)",
         },
       }),
       ...(editorTheme === "dark" ? [oneDark] : [lightSyntaxHighlighting]),
@@ -275,23 +275,24 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
     [editorTheme],
   );
 
-  const configNote = feature.id === "ec2" ? "AWS 凭证以明文保存在 config.toml，请勿共享该目录或提交到版本库。" : "";
+  const configNote =
+    feature.id === "ec2" ? "AWS 敏感值由 Windows 凭据管理器保存；编辑器会读取敏感值，请勿分享编辑内容。" : "";
 
   const title = `${feature.label} 配置`;
   const leadText = isFullConfig ? (
     <>
-      目录 <code>{configDir}</code> · 编辑完整 <strong>{feature.file}</strong>
+      文件 <code>{configDir}\config.toml</code>
       （保存将覆盖全部配置段，建议优先使用分模块编辑器）
     </>
   ) : (
     <>
-      目录 <code>{configDir}</code> · 编辑 <strong>{feature.file}</strong> 对应片段（合并写入 config.toml）
+      文件 <code>{configDir}\config.toml</code> · 仅合并更新{feature.label}配置段
     </>
   );
 
   return (
     <>
-      <ToolPageHead kicker={feature.file} title={title} lead={leadText} note={configNote || undefined} />
+      <ToolPageHead title={title} lead={leadText} note={configNote || undefined} />
 
       <Tabs value={mode} onValueChange={handleModeChange} className="mb-4">
         <TabsList>
@@ -398,7 +399,14 @@ export default function ConfigEditorPanel({ feature }: ConfigEditorPanelProps) {
             </CollapsibleContent>
           </Collapsible>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button type="button" disabled={loadState !== "ready" || saving || usingDefault} onClick={handleSave}>
+            <Button
+              type="button"
+              data-workbench-command="save"
+              aria-keyshortcuts="Control+S"
+              title="保存（Ctrl+S）"
+              disabled={loadState !== "ready" || saving || usingDefault}
+              onClick={handleSave}
+            >
               {saving ? <Spinner size="sm" /> : null}
               保存
             </Button>

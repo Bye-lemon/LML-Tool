@@ -6,8 +6,19 @@ import CodeStatsPage from "@/pages/CodeStatsPage";
 import { CodeStatsTable } from "@/components/code-stats/CodeStatsTable";
 import type { CodeStatsReport } from "@/types/code-stats";
 
-const mocks = vi.hoisted(() => ({ scan: vi.fn(), open: vi.fn(), desktop: vi.fn(() => true), download: vi.fn() }));
-vi.mock("@/lib/tauri-commands", () => ({ scanCodeStats: mocks.scan }));
+const mocks = vi.hoisted(() => ({
+  scan: vi.fn(),
+  progress: vi.fn(),
+  cancel: vi.fn(),
+  open: vi.fn(),
+  desktop: vi.fn(() => true),
+  download: vi.fn(),
+}));
+vi.mock("@/lib/tauri-commands", () => ({
+  scanCodeStats: mocks.scan,
+  getCodeStatsProgress: mocks.progress,
+  cancelCodeStats: mocks.cancel,
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
 vi.mock("@/lib/tools", () => ({ isTauriRuntime: mocks.desktop }));
 vi.mock("@/lib/code-stats", async (importOriginal) => ({
@@ -48,6 +59,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.desktop.mockReturnValue(true);
   mocks.scan.mockResolvedValue(report);
+  mocks.progress.mockResolvedValue(null);
+  mocks.cancel.mockResolvedValue(true);
   mocks.open.mockResolvedValue("D:\\demo");
 });
 afterEach(cleanup);
@@ -61,7 +74,7 @@ it("selects a directory, sends options, displays both views and filters files by
   render(<CodeStatsPage />);
   expect(screen.getByRole("button", { name: "开始统计" })).toBeDisabled();
   await start();
-  expect(mocks.scan).toHaveBeenCalledWith(report.options);
+  expect(mocks.scan).toHaveBeenCalledWith(report.options, expect.any(String));
   const table = await screen.findByRole("table", { name: "语言汇总表" });
   expect(screen.getByText("语言分布")).toBeInTheDocument();
   expect(screen.getByText("语言行数构成")).toBeInTheDocument();
@@ -140,4 +153,75 @@ it("paginates file details and exports matching rows beyond the current page", a
   await userEvent.click(screen.getByRole("button", { name: "代码行" }));
   expect(screen.getByText("src/file-0.rs")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+});
+
+it("shows polled progress and cooperatively cancels without replacing the last result", async () => {
+  render(<CodeStatsPage />);
+  await start();
+  await screen.findByRole("table", { name: "语言汇总表" });
+  let rejectScan!: (reason: Error) => void;
+  mocks.scan.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectScan = reject;
+      }),
+  );
+  mocks.progress.mockResolvedValue({
+    visitedFiles: 24,
+    processedFiles: 8,
+    currentFile: "src/large.rs",
+    cancelRequested: false,
+  });
+  await userEvent.click(screen.getByRole("button", { name: "开始统计" }));
+  expect(await screen.findByText(/已检查 24 个文件，已处理 8 个源文件/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "取消统计" }));
+  expect(mocks.cancel).toHaveBeenCalledWith(mocks.scan.mock.calls[1]![1]);
+  expect(screen.getByRole("button", { name: "正在停止…" })).toBeDisabled();
+  await act(async () => rejectScan(new Error("统计已取消；未发布不完整结果")));
+  expect(await screen.findByText(/统计已取消；未发布不完整结果。下方保留/)).toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "语言汇总表" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "开始统计" })).toBeEnabled();
+});
+
+it("requests cancellation for its own active job on page unmount", async () => {
+  let resolveScan!: (value: CodeStatsReport) => void;
+  mocks.scan.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveScan = resolve;
+      }),
+  );
+  const view = render(<CodeStatsPage />);
+  await start();
+  const id = mocks.scan.mock.calls[0]![1];
+  view.unmount();
+  expect(mocks.cancel).toHaveBeenCalledWith(id);
+  await act(async () => resolveScan(report));
+});
+
+it("keeps scanning and permits another cancel attempt if cancellation fails", async () => {
+  let rejectScan!: (reason: Error) => void;
+  mocks.scan.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectScan = reject;
+      }),
+  );
+  mocks.cancel.mockRejectedValueOnce(new Error("injected cancel failure"));
+  render(<CodeStatsPage />);
+  await start();
+  await userEvent.click(screen.getByRole("button", { name: "取消统计" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("无法请求取消");
+  expect(screen.getByRole("button", { name: "取消统计" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "统计中…" })).toBeDisabled();
+  await act(async () => rejectScan(new Error("injected scan failure")));
+});
+
+it("recognizes structured queue cancellation without displaying a generic object error", async () => {
+  mocks.scan.mockRejectedValueOnce({ code: "cancelled", message: "任务已取消", retryable: false });
+  render(<CodeStatsPage />);
+  await start();
+  expect(await screen.findByText(/统计已取消；未发布不完整结果/)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "开始统计" })).toBeEnabled();
 });

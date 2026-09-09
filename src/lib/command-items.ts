@@ -60,7 +60,7 @@ export function buildCommandItems(enabledToolIds: Set<string>, actionCtx: Comman
 
   const actions: CommandItemDef[] = (actionCtx.networkProfiles ?? []).slice(0, 6).map((p) => ({
     id: `action-net-${p.profile_id}`,
-    label: `应用网络：${p.name}`,
+    label: `预览网络配置：${p.name}`,
     keywords: `网络 profile ${p.name} ${p.profile_id}`,
     group: "快捷操作",
     kind: "action",

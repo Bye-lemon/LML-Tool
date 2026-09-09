@@ -1,4 +1,5 @@
 import { isLikelyGrayscale, luminance } from "@/lib/visual/image-io";
+import { canvasThemeColor } from "@/lib/canvas-theme";
 
 export interface ChannelHist {
   bins: Uint32Array;
@@ -46,7 +47,7 @@ export function drawHistogram(canvas: HTMLCanvasElement, hist: ChannelHist, colo
   if (!ctx) return;
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "hsl(var(--muted) / 0.35)";
+  ctx.fillStyle = canvasThemeColor(canvas, "--muted");
   ctx.fillRect(0, 0, w, h);
 
   let max = 1;
@@ -58,7 +59,7 @@ export function drawHistogram(canvas: HTMLCanvasElement, hist: ChannelHist, colo
   const plotH = h - padTop - padBottom;
   const plotW = w - padX * 2;
 
-  ctx.fillStyle = "hsl(var(--muted-foreground))";
+  ctx.fillStyle = canvasThemeColor(canvas, "--muted-foreground");
   ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
   ctx.fillText(title, padX, 14);
 

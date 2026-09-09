@@ -122,6 +122,9 @@ if (process.argv.includes("--download")) {
       if (url.pathname === "/" && request.method === "GET") {
         response.setHeader("Content-Type", "text/html;charset=utf-8");
         response.end(page);
+      } else if (url.pathname === "/app" && request.method === "GET") {
+        response.setHeader("Content-Type", "text/html;charset=utf-8");
+        response.end(await readFile(resolve(dist, "index.html"), "utf8"));
       } else if (url.pathname === "/report" && request.method === "POST") {
         let text = "";
         for await (const chunk of request) {
@@ -151,6 +154,9 @@ if (process.argv.includes("--download")) {
             ".mjs": "text/javascript",
             ".wasm": "application/wasm",
             ".json": "application/json",
+            ".css": "text/css",
+            ".woff2": "font/woff2",
+            ".svg": "image/svg+xml",
           }[extname(path)] ?? "application/octet-stream",
         );
         createReadStream(path).pipe(response);
@@ -185,6 +191,7 @@ let active = null;
 let currentRun = null;
 let rpc = [];
 let progress = [];
+let acceptedModel = modelManifest.model;
 function launch() {
   active = new Worker(workerAsset,{type:'module'});
   active.onmessage = async event => {
@@ -192,7 +199,7 @@ function launch() {
     if(data.type==='file') {
       rpc.push({model:data.model,file:data.file});
       try {
-        assert(data.model===modelManifest.model,'Wrong requested model');
+        assert(data.model===acceptedModel,'Wrong requested model');
         assert(modelManifest.files.some(item=>item.file===data.file),'Unexpected requested asset: '+data.file);
         const response=await fetch('/model/'+data.file);
         assert(response.ok,'Local model cache miss: '+data.file);
@@ -202,21 +209,21 @@ function launch() {
     } else if(data.type==='progress') {
       if(data.phase==='encoding') progress.push(data.detail);
       document.querySelector('#status').textContent='RUNNING · '+(data.detail??data.status??'loading model');
-    } else if(data.type==='result' || data.type==='error') {
+    } else if(data.type==='result' || data.type==='encoded' || data.type==='error') {
       const job=currentRun; currentRun=null;
       clearTimeout(job.timer);
-      if(data.type==='result') job.resolve(data.result); else job.reject(new Error(data.error));
+      if(data.type==='result') job.resolve(data.result); else if(data.type==='encoded') job.resolve(data); else job.reject(new Error(data.error));
     }
   };
   active.onerror = event => {
     if(currentRun) {clearTimeout(currentRun.timer);currentRun.reject(new Error(event.message));currentRun=null;}
   };
 }
-function run(left,right,overrides={}) {
+function run(left,right,overrides={},modelSpec) {
   return new Promise((resolve,reject)=>{
     assert(!currentRun,'Concurrent inference is unsupported in this harness');
     currentRun={resolve,reject,timer:setTimeout(()=>{active.terminate();currentRun=null;reject(new Error('Inference exceeded 120 seconds'));},120000)};
-    active.postMessage({type:'run',native:true,left,right,config:{...config,...overrides}});
+    active.postMessage({type:'run',native:true,left,right,config:{...config,...overrides},...(modelSpec?{modelSpec}:{})});
   });
 }
 function verifyVectors(result) {
@@ -247,6 +254,8 @@ document.querySelector('#run').onclick=async()=>{
     log('Running identical, related and unrelated sentence inference...');
     const base=await run(same,[same,related,unrelated].join('\\n'));
     verifyVectors(base);
+    assert(base.timings && !base.timings.warm && base.timings.loadMs>0,'First inference must report a cold model load');
+    assert(base.modelSpec.protocol.transformers==='3.8.1' && base.modelSpec.protocol.batchSize===1,'Missing encoding protocol provenance');
     approx(base.matrix[0][0],1,0.000001,'Identical text cosine');
     assert(base.matrix[0][1]>base.matrix[0][2]+(modelManifest.prefix?0:0.1),'Related sentence must score above unrelated control');
     assert(new Set(rpc.map(item=>item.file)).size===4,'Expected all four pinned local model files');
@@ -283,6 +292,7 @@ document.querySelector('#run').onclick=async()=>{
     log('Checking actual truncated IDs and retained special tokens...');
     const truncated=await run(oversized,same,{units:'document',allowTruncation:true});
     verifyVectors(truncated);
+    assert(truncated.timings.warm && truncated.timings.loadMs===0,'Repeated inference must reuse the resident model');
     const unit=truncated.left[0];
     assert(unit.tokens>modelManifest.budget && unit.usedTokens===modelManifest.budget,'Truncated token counts are incorrect');
     assert(unit.inputIds[0]===modelManifest.boundaryIds[0] && unit.inputIds.at(-1)===modelManifest.boundaryIds[1],'Model CLS/BOS and SEP/EOS must survive truncation');
@@ -290,17 +300,55 @@ document.querySelector('#run').onclick=async()=>{
     assert(truncated.truncationSide==='right','Incorrect truncation side');
     assert(rpc.length===warmFileCount,'Warm model was unexpectedly reloaded');
     results.truncation={totalTokens:unit.tokens,usedTokens:unit.usedTokens,inputIds:unit.inputIds,encodedText:unit.encodedText,side:truncated.truncationSide,inferenceMs:truncated.inferenceMs};
+    log('Checking laboratory passage batches beyond the comparison 32-line limit...');
+    const batchItems=Array.from({length:33},(_,index)=>({text:same,index:index*2}));
+    const batch=await new Promise((resolve,reject)=>{
+      currentRun={resolve,reject,timer:setTimeout(()=>{active.terminate();currentRun=null;reject(new Error('Batch inference exceeded 120 seconds'));},120000)};
+      active.postMessage({type:'encode',native:true,role:'passage',items:batchItems,config:{...config,mode:'retrieval',offline:true}});
+    });
+    assert(batch.units.length===33,'Laboratory batch was incorrectly limited to 32 lines');
+    assert(batch.timings.warm && batch.timings.loadMs===0,'Batch must share the comparison resident model');
+    assert(batch.fingerprint===base.fingerprint,'Comparison and batch fingerprints disagree');
+    assert(batch.units.every((unit,i)=>unit.index===i*2 && unit.text===same),'Source line identities lost');
+    assert(batch.units.every(unit=>unit.vector.length===384 && unit.vector.every(Number.isFinite)),'Invalid batch vectors');
+    if(modelManifest.prefix) assert(batch.units.every(unit=>/^<s>\\s*passage:/.test(unit.encodedText)),'Batch did not use passage prefix');
+    const control=await run(same,same,{units:'document',mode:'retrieval',offline:true});
+    const batchDelta=Math.max(...batch.units[0].vector.map((value,i)=>Math.abs(value-control.right[0].vector[i])));
+    assert(batchDelta<0.00001,'Laboratory and comparison passage encodings disagree');
+    results.labBatch={count:batch.units.length,firstLine:batch.units[0].index+1,lastLine:batch.units.at(-1).index+1,encodedText:batch.units[0].encodedText,maxVectorDelta:batchDelta,inferenceMs:batch.inferenceMs,timings:batch.timings,fingerprint:batch.fingerprint};
     active.terminate();
     const beforeReload=rpc.length;
     log('Creating a fresh Worker and reloading with offline:true...');
     launch();
     const offline=await run(same,same,{units:'document',offline:true});
     verifyVectors(offline);
+    assert(!offline.timings.warm && offline.timings.loadMs>0,'Fresh Worker must report cold loading');
     approx(offline.matrix[0][0],1,0.000001,'Offline identical cosine');
     assert(rpc.length>=beforeReload+4,'Offline check must reload files in a fresh Worker');
     const maxDelta=Math.max(...offline.left[0].vector.map((value,index)=>Math.abs(value-base.left[0].vector[index])));
     assert(maxDelta<0.00001,'Fresh offline vector differs from prior inference: '+maxDelta);
     results.offline={fileRequests:rpc.length-beforeReload,maxVectorDelta:maxDelta,cosine:offline.matrix[0][0],inferenceMs:offline.inferenceMs};
+    log('Checking a registered local model descriptor and CLS pooling with the same immutable fixture bytes...');
+    const alias='local/'+'a'.repeat(64);
+    const dynamicSpec={...base.modelSpec,id:alias,revision:'b'.repeat(64),fingerprint:'b'.repeat(64),local:true,label:'Local validation model'};
+    acceptedModel=alias;
+    const localMean=await run(same,same,{model:alias,units:'document',offline:true},dynamicSpec);
+    const aliasDelta=Math.max(...localMean.left[0].vector.map((value,index)=>Math.abs(value-base.left[0].vector[index])));
+    assert(aliasDelta<0.00001,'Dynamic model descriptor changed the mean representation');
+    assert(localMean.modelSpec.id===alias && localMean.fingerprint===dynamicSpec.fingerprint,'Dynamic model identity was lost');
+    const clsSpec={...dynamicSpec,pooling:'cls',fingerprint:'c'.repeat(64)};
+    const cls=await run(same,same,{model:alias,units:'document',offline:true},clsSpec);
+    assert(cls.pooling==='cls' && cls.dimensions===384,'CLS pooling contract mismatch');
+    for(const unit of [...cls.left,...cls.right]) {
+      assert(unit.vector.length===384 && unit.vector.every(Number.isFinite),'Invalid CLS vector');
+      approx(Math.sqrt(unit.vector.reduce((sum,value)=>sum+value*value,0)),1,0.00001,'CLS vector L2 norm');
+    }
+    approx(cls.matrix[0][0],1,0.000001,'CLS identical cosine');
+    const beforeWarmCls=rpc.length;
+    const clsWarm=await run(same,same,{model:alias,units:'document',offline:true},clsSpec);
+    assert(clsWarm.timings.warm && clsWarm.timings.loadMs===0 && rpc.length===beforeWarmCls,'CLS model did not stay warm');
+    results.localDescriptor={id:alias,maxVectorDelta:aliasDelta,meanTimings:localMean.timings,clsTimings:cls.timings,warmClsTimings:clsWarm.timings,clsCosine:cls.matrix[0][0]};
+    acceptedModel=modelManifest.model;
     const report={status:'PASS',startedAt,completedAt:new Date().toISOString(),workerAsset,modelManifest,results,rpc,progress};
     log(report);
     document.querySelector('#status').textContent='PASS · real production Worker + ONNX WASM';

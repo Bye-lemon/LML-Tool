@@ -30,86 +30,69 @@ beforeEach(async () => {
   });
 });
 
-it("keeps the download and progress across page unmount and restores completion", async () => {
+it("keeps one laboratory with three tabs and selects cached models without downloading", async () => {
+  mocks.list.mockResolvedValue([info, { ...info, model: "org/second" }]);
+  render(<NlpPage />);
+  expect(screen.getByRole("heading", { name: "分词实验室" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tokenizer 管理" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "加载 Tokenizer" })).not.toBeInTheDocument();
+  await screen.findByRole("option", { name: /org\/second/ });
+  fireEvent.change(screen.getByLabelText("实验分词器"), { target: { value: "org/second" } });
+  await waitFor(() => expect(mocks.encode).toHaveBeenLastCalledWith("org/second", "", false));
+  expect(mocks.load).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("输入文本"), { target: { value: "shared input" } });
+  fireEvent.click(screen.getByRole("button", { name: "分词器对比" }));
+  expect(screen.getByLabelText("输入文本")).toHaveValue("shared input");
+  expect(screen.getByRole("region", { name: "多 Tokenizer 对比" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "分词可视化" }));
+  expect(screen.getByLabelText("输入文本")).toHaveValue("shared input");
+});
+
+it("continues a download across tabs and restores its completion on return", async () => {
   let finish!: (value: unknown) => void;
   mocks.load.mockImplementation(
-    () =>
+    (_model, _source, onProgress) =>
       new Promise((resolve) => {
         finish = resolve;
+        onProgress({
+          model: "org/model",
+          source: "huggingface",
+          phase: "downloading",
+          downloaded: 50,
+          total: 100,
+          detail: "",
+        });
       }),
   );
-  const first = render(<NlpPage />);
+  const view = render(<NlpPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Tokenizer 管理" }));
   fireEvent.change(screen.getByLabelText("Hugging Face 模型"), { target: { value: "org/model" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
   await waitFor(() => expect(screen.getByLabelText("Tokenizer 下载进度")).toHaveAttribute("value", "50"));
-  first.unmount();
-  render(<NlpPage />);
-  expect(screen.getByLabelText("Tokenizer 下载进度")).toHaveAttribute("value", "50");
-  expect(screen.getByLabelText("Hugging Face 模型")).toHaveValue("org/model");
-  expect(mocks.load).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "分词器对比" }));
+  expect(screen.queryByRole("button", { name: "正在加载…" })).not.toBeInTheDocument();
+  view.unmount();
+  mocks.list.mockResolvedValue([info]);
   await act(async () => finish(info));
+  render(<NlpPage />);
   expect(await screen.findByText("1 Tokens")).toBeInTheDocument();
-  expect(screen.queryByLabelText("Tokenizer 下载进度")).not.toBeInTheDocument();
-});
-afterEach(cleanup);
-
-it("keeps the two top-level workbench modes distinct and restores the single sample draft", async () => {
-  render(<NlpPage />);
-  fireEvent.change(screen.getByLabelText("输入文本"), { target: { value: "single sample stays here" } });
-  fireEvent.click(screen.getByRole("button", { name: "数据集" }));
-  expect(screen.getByRole("region", { name: "分词评估数据集" })).toBeInTheDocument();
-  expect(screen.queryByLabelText("输入文本")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "单模型观察" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "单样本" }));
-  expect(screen.getByLabelText("输入文本")).toHaveValue("single sample stays here");
-  expect(screen.getByRole("button", { name: "多模型对比" })).toBeInTheDocument();
-  await waitFor(() => expect(mocks.list).toHaveBeenCalled());
+  expect(mocks.load).toHaveBeenCalledTimes(1);
 });
 
-it("loads purpose-specific examples and preserves shared text when switching experiment modes", async () => {
+it("retries failed downloads through the selected mirror", async () => {
+  mocks.load.mockRejectedValueOnce("网络错误");
   render(<NlpPage />);
-  fireEvent.click(screen.getByRole("button", { name: "数字" }));
-  expect((screen.getByLabelText("输入文本") as HTMLTextAreaElement).value).toContain("3.1415926535");
-  fireEvent.click(screen.getByRole("button", { name: "多模型对比" }));
-  expect(screen.getByRole("region", { name: "多 Tokenizer 对比" })).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "分词结果" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "单模型观察" }));
-  expect((screen.getByLabelText("输入文本") as HTMLTextAreaElement).value).toContain("3.1415926535");
-  expect(screen.getByRole("region", { name: "分词结果" })).toBeInTheDocument();
-  await waitFor(() => expect(mocks.list).toHaveBeenCalled());
-});
-
-it("passes the selected mirror and keeps the model available after a download failure", async () => {
-  mocks.load.mockRejectedValueOnce("网络错误，请切换下载源");
-  render(<NlpPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Tokenizer 管理" }));
   fireEvent.change(screen.getByLabelText("Hugging Face 模型"), { target: { value: "org/model" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("网络错误");
+  await screen.findByText("网络错误");
   fireEvent.change(screen.getByLabelText("下载源"), { target: { value: "hf-mirror" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
-  await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith("org/model", "hf-mirror"));
-  expect(await screen.findByText("1 Tokens")).toBeInTheDocument();
-  expect(localStorage.getItem("lml-nlp-source")).toBe("hf-mirror");
+  await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith("org/model", "hf-mirror", expect.any(Function)));
 });
 
-it("restores a download that completed while the page was closed", async () => {
-  let finish!: (value: unknown) => void;
-  mocks.load.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const first = render(<NlpPage />);
-  fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
-  first.unmount();
-  await act(async () => finish(info));
-  render(<NlpPage />);
-  expect(await screen.findByText("1 Tokens")).toBeInTheDocument();
-  expect(mocks.load).toHaveBeenCalledTimes(1);
-});
-
-it("ignores a stale encode response after the input changes", async () => {
+it("ignores stale encode responses after input changes", async () => {
+  mocks.list.mockResolvedValue([info]);
   let finish!: (value: unknown) => void;
   mocks.encode.mockImplementationOnce(
     () =>
@@ -118,7 +101,6 @@ it("ignores a stale encode response after the input changes", async () => {
       }),
   );
   render(<NlpPage />);
-  fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
   await waitFor(() => expect(mocks.encode).toHaveBeenCalledOnce());
   fireEvent.change(screen.getByLabelText("输入文本"), { target: { value: "hello" } });
   await screen.findByRole("button", { name: "Token 0: 42" });
@@ -126,24 +108,5 @@ it("ignores a stale encode response after the input changes", async () => {
     finish({ tokens: [{ id: 99, token: "stale", start: 0, end: 1, special: false }], decoded: "stale" }),
   );
   expect(screen.queryByRole("button", { name: "Token 0: 99" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Token 0: 42" }));
-  expect(screen.getByText("[0, 5)")).toBeInTheDocument();
 });
-
-it("loads cached models and prevents duplicate submits", async () => {
-  mocks.list.mockResolvedValue([info]);
-  let finish!: (value: unknown) => void;
-  mocks.load.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  render(<NlpPage />);
-  await screen.findByRole("option", { name: /org\/model/ });
-  fireEvent.change(screen.getByLabelText(/本地缓存/), { target: { value: "org/model" } });
-  fireEvent.submit(screen.getByLabelText("Hugging Face 模型").closest("form")!);
-  expect(mocks.load).toHaveBeenCalledOnce();
-  await act(async () => finish(info));
-  expect(await screen.findByText("1 Tokens")).toBeInTheDocument();
-});
+afterEach(cleanup);

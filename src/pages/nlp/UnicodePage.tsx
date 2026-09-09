@@ -1,14 +1,21 @@
+import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { useMemo, useRef, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { TextTransfer } from "@/components/nlp/TextTransfer";
-import { WorkbenchModeTabs } from "@/components/nlp/DatasetInput";
-import { UnicodeDataset } from "@/components/nlp/UnicodeDataset";
-import { useWorkbenchMode } from "@/lib/nlp-workbench-mode";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import {
   inspectUnicode,
@@ -19,7 +26,6 @@ import {
 } from "@/lib/nlp-unicode";
 
 export default function UnicodePage() {
-  const [mode, setMode] = useWorkbenchMode("/nlp/unicode");
   const { text, setText } = useNlpWorkspace("/nlp/unicode");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [selection, setSelection] = useState<{ text: string; start: number; end: number } | null>(null);
@@ -44,67 +50,63 @@ export default function UnicodePage() {
   const encoded = useMemo(() => representUnicode(tooLong ? "" : text, representation), [text, representation, tooLong]);
   return (
     <PageShell>
-      <ToolPageHead
-        kicker="NLP 工具箱"
-        title="Unicode 检查"
-        lead="检查不可见字符、组合标记和字节编码，预览规范化结果。文本仅在本地处理。"
-      />
-      <WorkbenchModeTabs value={mode} onChange={setMode} />
-      {mode === "dataset" ? (
-        <UnicodeDataset
-          onInspect={(value) => {
-            setText(value);
-            setMode("sample");
-          }}
-        />
-      ) : (
-        <>
-          <section className="bg-card space-y-4 rounded-xl border p-5">
-            <label htmlFor="unicode-input" className="text-sm font-medium">
-              输入文本
-            </label>
-            <Textarea
-              ref={inputRef}
-              id="unicode-input"
-              value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                setLimit(200);
-              }}
-              className="min-h-36 font-mono"
-            />
-            {active && (
-              <div className="space-y-2 text-sm" aria-label="原文定位">
-                <p>
-                  已定位 UTF-16 [{active.start}, {active.end}) ·{" "}
-                  {visibleCharacter(text.slice(active.start, active.end))}
-                </p>
-                <pre className="bg-muted max-h-36 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap">
-                  {text.slice(Math.max(0, active.start - 120), active.start)}
-                  <mark>{visibleCharacter(text.slice(active.start, active.end))}</mark>
-                  {text.slice(active.end, active.end + 120)}
-                </pre>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <Button variant="outline" size="sm" onClick={() => setText("你好 👨‍👩‍👧‍👦\ne\u0301 / é / Ａ\u00a0B\u200bC")}>
-                填入示例
-              </Button>
-              <span>
-                {text.length.toLocaleString()} UTF-16 单元 · {analysis.entries.length.toLocaleString()} 码点 ·{" "}
-                {analysis.graphemes.toLocaleString()} 字素簇 · {analysis.bytes.toLocaleString()} UTF-8 字节
-              </span>
+      <ToolPageHead kicker="NLP 工具箱" title="Unicode 检查" help="文本仅在本地处理。" actions={<NlpShareButton />} />
+      <>
+        <section className="bg-card space-y-4 rounded-xl border p-5">
+          <label htmlFor="unicode-input" className="text-sm font-medium">
+            输入文本
+          </label>
+          <Textarea
+            ref={inputRef}
+            id="unicode-input"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setLimit(200);
+            }}
+            className="min-h-36 font-mono"
+          />
+          {active && (
+            <div className="space-y-2 text-sm" aria-label="原文定位">
+              <p>
+                已定位 UTF-16 [{active.start}, {active.end}) · {visibleCharacter(text.slice(active.start, active.end))}
+              </p>
+              <pre className="bg-muted max-h-36 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap">
+                {text.slice(Math.max(0, active.start - 120), active.start)}
+                <mark>{visibleCharacter(text.slice(active.start, active.end))}</mark>
+                {text.slice(active.end, active.end + 120)}
+              </pre>
             </div>
-            {tooLong && (
-              <Alert variant="destructive">
-                <AlertDescription>最多分析 64,000 个 UTF-16 单元，请缩小文本后重试。</AlertDescription>
-              </Alert>
-            )}
-          </section>
+          )}
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span>
+              {text.length.toLocaleString()} UTF-16 单元
+              {!tooLong && (
+                <>
+                  {" "}
+                  · {analysis.entries.length.toLocaleString()} 码点 · {analysis.graphemes.toLocaleString()} 字素簇 ·{" "}
+                  {analysis.bytes.toLocaleString()} UTF-8 字节
+                </>
+              )}
+            </span>
+          </div>
+          {tooLong && (
+            <Alert variant="destructive">
+              <AlertDescription>最多分析 64,000 个 UTF-16 单元，请缩小文本后重试。</AlertDescription>
+            </Alert>
+          )}
+        </section>
+        {!tooLong && (
           <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
             <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-medium">字符明细</h2>
+                <div className="flex items-center gap-1">
+                  <h2 className="font-medium">字符明细</h2>
+                  <HelpTooltip label="字符位置与编码说明">
+                    位置从 0 开始，按 UTF-16 计数；字素簇表示一个用户感知字符。孤立代理项编码成 UTF-8 时会替换为
+                    U+FFFD。
+                  </HelpTooltip>
+                </div>
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -129,9 +131,6 @@ export default function UnicodePage() {
               <p className="text-muted-foreground text-xs">
                 显示 {entries.length} / {analysis.entries.length} 个码点 ·{" "}
                 {analysis.entries.filter((entry) => entry.flags.length).length} 个带特征标记的字符
-              </p>
-              <p className="text-muted-foreground text-xs">
-                位置从 0 开始，按 UTF-16 计数；字素簇表示一个用户感知字符。孤立代理项编码成 UTF-8 时会替换为 U+FFFD。
               </p>
               <div className="max-h-[28rem] overflow-auto rounded-md border">
                 <table className="w-full text-left text-sm">
@@ -199,7 +198,41 @@ export default function UnicodePage() {
                     <option key={value}>{value}</option>
                   ))}
                 </select>
-                <span className="text-muted-foreground text-sm">
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm" disabled={tooLong} className="ml-auto">
+                      对比
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden">
+                    <DialogHeader className="shrink-0 pr-6">
+                      <DialogTitle>四种规范化对照</DialogTitle>
+                      <DialogDescription>基于当前输入生成 NFC、NFD、NFKC、NFKD，对照不会修改原文。</DialogDescription>
+                    </DialogHeader>
+                    <div className="grid min-h-0 gap-4 overflow-y-auto sm:grid-cols-2">
+                      {!tooLong &&
+                        (["NFC", "NFD", "NFKC", "NFKD"] as const).map((kind) => {
+                          const value = text.normalize(kind);
+                          return (
+                            <section
+                              key={kind}
+                              className="min-w-0 space-y-2 rounded-lg border p-3"
+                              aria-label={`${kind} 规范化对照`}
+                            >
+                              <h3 className="text-sm font-medium">{kind}</h3>
+                              <p className="text-muted-foreground text-xs">
+                                {Array.from(value).length} 码点 · {value === text ? "无变化" : "有变化"}
+                              </p>
+                              <pre className="bg-muted/40 max-h-48 min-h-24 overflow-auto rounded p-3 font-mono text-sm break-all whitespace-pre-wrap">
+                                {value || "暂无输入"}
+                              </pre>
+                            </section>
+                          );
+                        })}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+                <span className="text-muted-foreground basis-full text-xs">
                   {normalized === text ? "内容无变化" : "预览有变化，尚未修改输入"}
                 </span>
               </div>
@@ -214,21 +247,6 @@ export default function UnicodePage() {
                 应用到当前输入
               </Button>
               {!tooLong && <TextTransfer text={normalized} source="Unicode 检查" />}
-              <details className="border-t pt-3">
-                <summary className="cursor-pointer text-sm">四种规范化对照</summary>
-                {!tooLong &&
-                  (["NFC", "NFD", "NFKC", "NFKD"] as const).map((kind) => (
-                    <div key={kind} className="mt-3 text-xs">
-                      <p className="font-medium">
-                        {kind} · {Array.from(text.normalize(kind)).length} 码点 ·{" "}
-                        {text.normalize(kind) === text ? "无变化" : "有变化"}
-                      </p>
-                      <pre className="bg-muted/40 mt-1 max-h-20 overflow-auto rounded p-2 break-all whitespace-pre-wrap">
-                        {text.normalize(kind)}
-                      </pre>
-                    </div>
-                  ))}
-              </details>
               <div className="space-y-3 border-t pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-medium">编码表示</h2>
@@ -249,8 +267,8 @@ export default function UnicodePage() {
               </div>
             </section>
           </div>
-        </>
-      )}
+        )}
+      </>
     </PageShell>
   );
 }

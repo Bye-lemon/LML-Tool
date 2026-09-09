@@ -47,7 +47,117 @@ pub fn update_config<T>(change: impl FnOnce(&mut Value) -> Result<T, String>) ->
     Ok(result)
 }
 
+/// A typed application section, with a one-time, non-destructive legacy JSON import.
+/// All reads, migration decisions and changes share the config.toml transaction lock.
+pub fn read_settings<T>(
+    section: &str,
+    legacy_file: &str,
+    validate: impl Fn(&T) -> Result<(), String>,
+) -> Result<Option<T>, String>
+where
+    T: serde::Serialize + serde::de::DeserializeOwned,
+{
+    let _guard = lock_config()?;
+    let mut root = read_full_value_unlocked()?;
+    let (settings, migrated) = settings_from_root(&root, section, legacy_file, &validate)?;
+    if migrated {
+        if let Some(settings) = &settings {
+            put_settings(&mut root, section, settings)?;
+            persist_root(&root)?;
+        }
+    }
+    Ok(settings)
+}
+
+pub fn update_settings<T, R>(
+    section: &str,
+    legacy_file: &str,
+    validate: impl Fn(&T) -> Result<(), String>,
+    change: impl FnOnce(Option<T>) -> Result<(T, R), String>,
+) -> Result<R, String>
+where
+    T: serde::Serialize + serde::de::DeserializeOwned,
+{
+    let _guard = lock_config()?;
+    let mut root = read_full_value_unlocked()?;
+    let (settings, _) = settings_from_root(&root, section, legacy_file, &validate)?;
+    let (settings, result) = change(settings)?;
+    validate(&settings)?;
+    put_settings(&mut root, section, &settings)?;
+    persist_root(&root)?;
+    Ok(result)
+}
+
+fn settings_from_root<T: serde::de::DeserializeOwned>(
+    root: &Value,
+    section: &str,
+    legacy_file: &str,
+    validate: &impl Fn(&T) -> Result<(), String>,
+) -> Result<(Option<T>, bool), String> {
+    if let Some(value) = root.get(section) {
+        let settings: T = value
+            .clone()
+            .try_into()
+            .map_err(|_| format!("config.toml 中的 {section} 格式无效，未覆盖配置"))?;
+        validate(&settings)?;
+        return Ok((Some(settings), false));
+    }
+    let migrations = root.get("config_migrations");
+    if migrations.is_some_and(|value| !value.is_table()) {
+        return Err("config.toml 中的 config_migrations 必须为表".into());
+    }
+    if migrations
+        .and_then(|value| value.get(section))
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        return Ok((None, false));
+    }
+    let path = effective_config_dir().join(legacy_file);
+    let metadata = match std::fs::metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok((None, false)),
+        Err(error) => return Err(format!("读取旧配置 {legacy_file} 失败：{error}")),
+    };
+    if metadata.len() > 8 * 1024 * 1024 {
+        return Err(format!("旧配置 {legacy_file} 超过 8 MiB，未迁移或覆盖"));
+    }
+    let settings: T = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
+        .map_err(|_| format!("旧配置 {legacy_file} 格式无效，未迁移或覆盖"))?;
+    validate(&settings)?;
+    Ok((Some(settings), true))
+}
+
+fn put_settings<T: serde::Serialize>(
+    root: &mut Value,
+    section: &str,
+    settings: &T,
+) -> Result<(), String> {
+    let table = root.as_table_mut().ok_or("config.toml 根节点必须为表")?;
+    let migrations = table
+        .entry("config_migrations".to_string())
+        .or_insert_with(|| Value::Table(Table::new()))
+        .as_table_mut()
+        .ok_or("config_migrations 必须为表")?;
+    migrations.insert(section.to_owned(), Value::Boolean(true));
+    table.insert(
+        section.to_owned(),
+        Value::try_from(settings).map_err(|e| e.to_string())?,
+    );
+    Ok(())
+}
+
 pub const CONFIG_FILE_NAME: &str = "config.toml";
+
+/// Populate all application sections before whole-file editing or backup export.
+/// Legacy files remain untouched; each validated section is imported at most once.
+pub fn migrate_application_settings() -> Result<(), String> {
+    crate::commands::get_network_proxy()?;
+    crate::commands::nlp_cache_settings()?;
+    crate::project_session::list()?;
+    crate::toolchain::workbench::custom_sources::list()?;
+    Ok(())
+}
 
 /// 单元测试用：覆盖配置根目录（`~/.lml-tool` 的父路径为用户 home）。
 #[cfg(test)]
@@ -719,19 +829,19 @@ pub fn is_allowed_config_file(name: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::secrets::TEST_SERIAL;
     use std::fs;
     use std::sync::MutexGuard;
 
-    struct TestConfigDir {
+    pub(crate) struct TestConfigDir {
         _serial: MutexGuard<'static, ()>,
         home: PathBuf,
     }
 
     impl TestConfigDir {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let serial = TEST_SERIAL.lock().expect("test serial lock");
             let home = std::env::temp_dir().join(format!(
                 "lml-unified-config-{}",
@@ -758,6 +868,93 @@ mod tests {
 
     fn test_config_dir() -> PathBuf {
         effective_config_dir()
+    }
+
+    #[test]
+    fn application_json_settings_migrate_once_and_keep_other_sections() {
+        let _config = TestConfigDir::new();
+        write_full("[extension]\nkeep = 'unchanged'\n").unwrap();
+        let dir = test_config_dir();
+        let fixtures = [
+            (
+                "network-proxy.json",
+                serde_json::json!({"mode": "direct", "address": ""}),
+            ),
+            (
+                "nlp-cache.json",
+                serde_json::json!({"directory": dir.join("cache").to_string_lossy()}),
+            ),
+            ("project-sessions.json", serde_json::json!([])),
+            (
+                "development-sources.json",
+                serde_json::json!({"schema": 1, "items": []}),
+            ),
+        ];
+        for (name, value) in &fixtures {
+            fs::write(dir.join(name), serde_json::to_vec(value).unwrap()).unwrap();
+        }
+        assert!(matches!(
+            crate::commands::get_network_proxy().unwrap().mode,
+            crate::commands::ProxyMode::Direct
+        ));
+        assert_eq!(
+            crate::commands::nlp_cache_settings().unwrap().directory,
+            dir.join("cache").to_string_lossy()
+        );
+        assert!(crate::project_session::list().unwrap().is_empty());
+        assert!(crate::toolchain::workbench::custom_sources::list()
+            .unwrap()
+            .is_empty());
+        let root = read_full_value().unwrap();
+        assert_eq!(root["extension"]["keep"].as_str(), Some("unchanged"));
+        for section in [
+            "network_proxy",
+            "nlp_cache",
+            "project_sessions",
+            "development_sources",
+        ] {
+            assert!(root.get(section).is_some());
+            assert_eq!(root["config_migrations"][section].as_bool(), Some(true));
+        }
+        for (name, value) in &fixtures {
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&fs::read(dir.join(name)).unwrap())
+                    .unwrap(),
+                *value
+            );
+        }
+        // A retained old file cannot replace the current section or resurrect a removed one.
+        fs::write(dir.join("network-proxy.json"), "broken legacy JSON").unwrap();
+        assert!(crate::commands::get_network_proxy().is_ok());
+        update_config(|root| {
+            root.as_table_mut().unwrap().remove("network_proxy");
+            Ok(())
+        })
+        .unwrap();
+        assert!(matches!(
+            crate::commands::get_network_proxy().unwrap().mode,
+            crate::commands::ProxyMode::System
+        ));
+    }
+
+    #[test]
+    fn settings_migration_rejects_invalid_input_and_rolls_back_failed_writes() {
+        let _config = TestConfigDir::new();
+        write_full("[extension]\nkeep = 'unchanged'\n").unwrap();
+        let old = fs::read(config_path()).unwrap();
+        let legacy = test_config_dir().join("network-proxy.json");
+        fs::write(&legacy, r#"{"mode":"custom","address":"file:///invalid"}"#).unwrap();
+        assert!(crate::commands::get_network_proxy().is_err());
+        assert_eq!(fs::read(config_path()).unwrap(), old);
+        fs::write(&legacy, "broken JSON").unwrap();
+        assert!(crate::commands::get_network_proxy().is_err());
+        assert_eq!(fs::read(config_path()).unwrap(), old);
+        fs::write(&legacy, r#"{"mode":"direct","address":""}"#).unwrap();
+        FAIL_FILE_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(crate::commands::get_network_proxy().is_err());
+        assert_eq!(fs::read(config_path()).unwrap(), old);
+        assert!(legacy.is_file());
+        assert!(crate::commands::get_network_proxy().is_ok());
     }
 
     #[test]

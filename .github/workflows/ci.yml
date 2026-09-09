@@ -8,6 +8,7 @@ on:
       - main
       - "feature/**"
       - "cursor/**"
+      - "codex/**"
 
 permissions:
   contents: read
@@ -17,6 +18,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  frontend:
+    name: Frontend checks (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Disable Git autocrlf
+        run: git config --global core.autocrlf false
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Check generated IPC contract
+        run: npm run ipc:check
+      - name: Typecheck frontend
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint:ci
+      - name: Check formatting
+        run: npm run format:check
+      - name: Test with coverage
+        run: npm run test:coverage
+      - name: Build frontend
+        run: npm run build
+      - name: NPM audit
+        run: npm audit --audit-level=high
+
   rust-windows:
     name: Rust tests (Windows)
     runs-on: windows-latest
@@ -29,16 +60,6 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install frontend dependencies
-        shell: bash
-        run: npm ci
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -61,17 +82,6 @@ jobs:
 
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --tests
-
-      - name: Frontend test, lint and build
-        shell: bash
-        run: |
-          npm test &&
-          npm run test:coverage &&
-          npm run typecheck &&
-          npm run lint:ci &&
-          npm run format:check &&
-          npm audit --audit-level=high &&
-          npm run build
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2

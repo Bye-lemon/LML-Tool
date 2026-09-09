@@ -31,3 +31,12 @@ pub struct KillProcessResultDto {
     pub pid: u32,
     pub message: String,
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct KillProcessPreviewDto {
+    pub confirm_token: String,
+    pub pid: u32,
+    pub executable_path: String,
+    pub started_at: String,
+    pub listeners: Vec<PortListenerDto>,
+}

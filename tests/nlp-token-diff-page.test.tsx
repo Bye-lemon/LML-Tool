@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TextDiffPage from "@/pages/nlp/TextDiffPage";
-import ChunkingPage from "@/pages/nlp/ChunkingPage";
 import { setNlpText } from "@/lib/nlp-workspace";
 import type { TokenResult } from "@/types/nlp";
 const mocks = vi.hoisted(() => ({ list: vi.fn(), encode: vi.fn() }));
@@ -48,43 +47,13 @@ it("renders encode failure as a callout", async () => {
   fireEvent.change(screen.getByLabelText("比较粒度"), { target: { value: "token" } });
   expect(await screen.findByRole("alert")).toHaveTextContent("model unavailable");
 });
-it("re-tokenizes character chunks and labels actual counts separately from overlap", async () => {
-  vi.useFakeTimers();
-  setNlpText("abcdef");
-  mocks.encode.mockImplementation(async (_model: string, text: string) => ({
-    tokens: Array.from(text, (_char, index) => ({
-      id: index,
-      token: "x",
-      special: false,
-      start: index,
-      end: index + 1,
-    })),
-    decoded: text,
-  }));
-  render(<ChunkingPage />);
-  fireEvent.change(screen.getByLabelText("块大小"), { target: { value: "3" } });
-  fireEvent.change(screen.getByLabelText("重叠量"), { target: { value: "1" } });
-  fireEvent.click(screen.getByLabelText("逐块重新分词统计"));
-  // Finish cache discovery before advancing the debounce, then drain the per-chunk promises.
-  await act(async () => {});
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(300);
-  });
-  expect(screen.getByRole("button", { name: /块 1 · 3 字符.*3 单块 Token/ })).toBeInTheDocument();
-  expect(mocks.encode).toHaveBeenCalledWith("test/model", "abc", false);
-  expect(screen.getByTitle("[2, 3) · 与后块重叠")).toHaveTextContent("c");
-});
 
-it("does not attach a stale per-chunk count to a newly generated chunk", async () => {
-  const pending: ((value: TokenResult) => void)[] = [];
-  mocks.encode.mockImplementation(() => new Promise<TokenResult>((resolve) => pending.push(resolve)));
-  render(<ChunkingPage />);
-  fireEvent.click(screen.getByLabelText("逐块重新分词统计"));
-  await waitFor(() => expect(mocks.encode).toHaveBeenCalledWith("test/model", "old", false));
-  fireEvent.change(screen.getByLabelText("切块输入文本"), { target: { value: "new text" } });
-  await waitFor(() => expect(mocks.encode).toHaveBeenCalledWith("test/model", "new text", false));
-  await act(async () => pending[1](result(1, "new text")));
-  expect(screen.getByRole("button", { name: /块 1 · 8 字符.*1 单块 Token/ })).toBeInTheDocument();
-  await act(async () => pending[0]({ tokens: [], decoded: "old" }));
-  expect(screen.getByRole("button", { name: /块 1 · 8 字符.*1 单块 Token/ })).toBeInTheDocument();
+it("does not claim equality before a Tokenizer is available", async () => {
+  mocks.list.mockResolvedValue([]);
+  render(<TextDiffPage />);
+  fireEvent.change(screen.getByLabelText("比较粒度"), { target: { value: "token" } });
+  await waitFor(() => expect(mocks.list).toHaveBeenCalled());
+  expect(screen.queryByText("当前比较设置下没有差异。")).not.toBeInTheDocument();
+  expect(screen.queryByText("新增 0 Token")).not.toBeInTheDocument();
+  expect(screen.getByText("选择已缓存的 Tokenizer 后查看比较结果。")).toBeInTheDocument();
 });

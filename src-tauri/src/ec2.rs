@@ -9,7 +9,10 @@ use serde::Serialize;
 use std::sync::OnceLock;
 
 use crate::config;
+use crate::ec2_model::{MachineDto, TenantDto};
 use crate::paths::ec2_config_path;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
 
 /// 使用 rustls-ring 的 HTTPS 客户端（避免 Windows 上编译 aws-lc-sys）
 fn ec2_http_client() -> &'static aws_smithy_runtime_api::client::http::SharedHttpClient {
@@ -28,8 +31,10 @@ fn ec2_http_client() -> &'static aws_smithy_runtime_api::client::http::SharedHtt
 fn ec2_op_error_msg(e: impl ProvideErrorMetadata + std::fmt::Display) -> String {
     let meta = e.meta();
     let code = meta.code().unwrap_or("Error");
-    let msg = meta.message().unwrap_or("未知错误");
-    format!("{}: {}", code, msg)
+    match meta.message() {
+        Some(msg) => format!("{}: {}", code, msg),
+        None => e.to_string(),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -80,45 +85,89 @@ pub(crate) async fn list_ec2_instances_impl(tenant_id: String) -> Result<Vec<Ins
         .http_client(ec2_http_client().clone())
         .build();
     let client = Ec2Client::from_conf(cfg);
-    let mut rows = Vec::new();
-    for m in &tenant.machines {
-        let state = describe_instance_state(&client, &m.id)
+    list_configured_instances(&tenant.machines, |ids| async {
+        let out = client
+            .describe_instances()
+            .set_instance_ids(Some(ids))
+            .send()
             .await
-            .unwrap_or_else(|| "unknown".to_string());
-        let (itype, ip) = describe_instance_info(&client, &m.id)
-            .await
-            .unwrap_or(("-".to_string(), "-".to_string()));
-        rows.push(InstanceRow {
-            key: m.key.clone(),
-            id: m.id.clone(),
-            alias: m.alias.clone(),
-            instance_type: itype,
-            state,
-            ip,
-        });
+            .map_err(ec2_op_error_msg)?;
+        Ok(out
+            .reservations()
+            .iter()
+            .flat_map(|r| r.instances().iter().cloned())
+            .collect())
+    })
+    .await
+}
+
+/// Resolve configured resources before constructing a client or sending requests.
+fn configured_machine<'a>(
+    tenant: &'a TenantDto,
+    instance_id: &str,
+) -> Result<&'a MachineDto, String> {
+    tenant
+        .machines
+        .iter()
+        .find(|m| m.id == instance_id)
+        .ok_or_else(|| "实例不在配置中".to_string())
+}
+
+/// Injected transport keeps failure and deduplication tests entirely offline.
+async fn list_configured_instances<F, Fut>(
+    machines: &[MachineDto],
+    mut describe: F,
+) -> Result<Vec<InstanceRow>, String>
+where
+    F: FnMut(Vec<String>) -> Fut,
+    Fut: Future<Output = Result<Vec<aws_sdk_ec2::types::Instance>, String>>,
+{
+    let mut seen = HashSet::new();
+    let ids: Vec<String> = machines
+        .iter()
+        .filter(|m| seen.insert(m.id.clone()))
+        .map(|m| m.id.clone())
+        .collect();
+    let mut instances = HashMap::new();
+    for chunk in ids.chunks(100) {
+        for instance in describe(chunk.to_vec()).await? {
+            if let Some(id) = instance.instance_id() {
+                instances.insert(id.to_string(), instance);
+            }
+        }
     }
-    Ok(rows)
+    machines
+        .iter()
+        .map(|m| {
+            let i = instances
+                .get(&m.id)
+                .ok_or_else(|| format!("未找到配置中的实例：{}", m.id))?;
+            Ok(InstanceRow {
+                key: m.key.clone(),
+                id: m.id.clone(),
+                alias: m.alias.clone(),
+                state: i
+                    .state()
+                    .and_then(|s| s.name())
+                    .map(instance_state_name)
+                    .unwrap_or_else(|| "unknown".to_string()),
+                instance_type: i
+                    .instance_type()
+                    .map(|t| normalize_instance_type(t.as_str()))
+                    .unwrap_or_else(|| "-".to_string()),
+                ip: i
+                    .public_ip_address()
+                    .or_else(|| i.private_ip_address())
+                    .unwrap_or("-")
+                    .to_string(),
+            })
+        })
+        .collect()
 }
 
 fn instance_state_name(name: &aws_sdk_ec2::types::InstanceStateName) -> String {
     // 避免 Debug 格式（可能带引号/变体包装）导致前端状态判断失败
     name.as_str().to_lowercase()
-}
-
-async fn describe_instance_state(client: &Ec2Client, instance_id: &str) -> Option<String> {
-    let out = client
-        .describe_instances()
-        .instance_ids(instance_id)
-        .send()
-        .await
-        .ok()?;
-    for r in out.reservations() {
-        if let Some(i) = r.instances().first() {
-            let name = i.state().and_then(|s| s.name()).map(instance_state_name);
-            return Some(name.unwrap_or_else(|| "unknown".to_string()));
-        }
-    }
-    None
 }
 
 /// 规范化实例类型显示：小写、下划线改点，无点时在尺寸后缀前插入点（如 c32xlarge -> c3.2xlarge）
@@ -142,30 +191,6 @@ pub(crate) fn normalize_instance_type(s: &str) -> String {
     s
 }
 
-async fn describe_instance_info(client: &Ec2Client, instance_id: &str) -> Option<(String, String)> {
-    let out = client
-        .describe_instances()
-        .instance_ids(instance_id)
-        .send()
-        .await
-        .ok()?;
-    for r in out.reservations() {
-        if let Some(i) = r.instances().first() {
-            let itype = i
-                .instance_type()
-                .map(|t| normalize_instance_type(&format!("{t:?}")))
-                .unwrap_or_else(|| "-".to_string());
-            let ip = i
-                .public_ip_address()
-                .map(|s| s.to_string())
-                .or_else(|| i.private_ip_address().map(|s| s.to_string()))
-                .unwrap_or_else(|| "-".to_string());
-            return Some((itype, ip));
-        }
-    }
-    None
-}
-
 /// 获取 EC2 实例详情（内部 IP、安全组、可用区等）
 pub(crate) async fn get_ec2_instance_detail_impl(
     tenant_id: String,
@@ -177,11 +202,7 @@ pub(crate) async fn get_ec2_instance_detail_impl(
         .iter()
         .find(|t| t.tenant_id == tenant_id)
         .ok_or_else(|| "租户不存在".to_string())?;
-    let machine = tenant
-        .machines
-        .iter()
-        .find(|m| m.id == instance_id)
-        .ok_or_else(|| "实例不在配置中".to_string())?;
+    let machine = configured_machine(tenant, &instance_id)?;
     let creds = Credentials::new(
         &tenant.aws.access_key_id,
         &tenant.aws.secret_access_key,
@@ -256,6 +277,7 @@ pub(crate) async fn start_ec2_instance_impl(
         .iter()
         .find(|t| t.tenant_id == tenant_id)
         .ok_or_else(|| "租户不存在".to_string())?;
+    configured_machine(tenant, &instance_id)?;
     let creds = Credentials::new(
         &tenant.aws.access_key_id,
         &tenant.aws.secret_access_key,
@@ -290,6 +312,7 @@ pub(crate) async fn stop_ec2_instance_impl(
         .iter()
         .find(|t| t.tenant_id == tenant_id)
         .ok_or_else(|| "租户不存在".to_string())?;
+    configured_machine(tenant, &instance_id)?;
     let creds = Credentials::new(
         &tenant.aws.access_key_id,
         &tenant.aws.secret_access_key,
@@ -324,6 +347,7 @@ pub(crate) async fn reboot_ec2_instance_impl(
         .iter()
         .find(|t| t.tenant_id == tenant_id)
         .ok_or_else(|| "租户不存在".to_string())?;
+    configured_machine(tenant, &instance_id)?;
     let creds = Credentials::new(
         &tenant.aws.access_key_id,
         &tenant.aws.secret_access_key,
@@ -348,7 +372,94 @@ pub(crate) async fn reboot_ec2_instance_impl(
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_instance_type;
+    use super::*;
+
+    fn machine(id: &str, key: &str) -> MachineDto {
+        MachineDto {
+            id: id.into(),
+            key: key.into(),
+            alias: key.into(),
+        }
+    }
+
+    #[test]
+    fn configured_scope_rejects_unknown_and_cross_tenant_instances() {
+        let tenant = TenantDto {
+            tenant_id: "test".into(),
+            aws: crate::ec2_model::AwsCredsDto {
+                alias: "test".into(),
+                region: "test".into(),
+                access_key_id: String::new(),
+                secret_access_key: String::new(),
+                session_token: None,
+            },
+            machines: vec![machine("i-allowed", "one")],
+        };
+        assert!(configured_machine(&tenant, "i-allowed").is_ok());
+        assert_eq!(
+            configured_machine(&tenant, "i-other").unwrap_err(),
+            "实例不在配置中"
+        );
+        assert!(configured_machine(&tenant, "").is_err());
+    }
+
+    #[tokio::test]
+    async fn list_propagates_mock_permission_and_network_errors() {
+        for message in ["UnauthorizedOperation: denied", "dispatch failure: timeout"] {
+            let result = list_configured_instances(&[machine("i-one", "one")], |_| {
+                std::future::ready(Err(message.to_string()))
+            })
+            .await;
+            assert_eq!(result.unwrap_err(), message);
+        }
+    }
+
+    #[tokio::test]
+    async fn list_deduplicates_requests_and_preserves_configured_aliases() {
+        let machines = vec![machine("i-one", "first"), machine("i-one", "second")];
+        let rows = list_configured_instances(&machines, |ids| {
+            assert_eq!(ids, vec!["i-one"]);
+            std::future::ready(Ok(vec![aws_sdk_ec2::types::Instance::builder()
+                .instance_id("i-one")
+                .private_ip_address("10.0.0.1")
+                .instance_type(aws_sdk_ec2::types::InstanceType::T3Micro)
+                .state(
+                    aws_sdk_ec2::types::InstanceState::builder()
+                        .name(aws_sdk_ec2::types::InstanceStateName::Running)
+                        .build(),
+                )
+                .build()]))
+        })
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].key, "first");
+        assert_eq!(rows[1].key, "second");
+        assert_eq!(rows[0].state, "running");
+        assert_eq!(rows[0].instance_type, "t3.micro");
+        assert_eq!(rows[0].ip, "10.0.0.1");
+    }
+
+    #[tokio::test]
+    async fn list_reports_missing_instances_instead_of_unknown_rows() {
+        let result = list_configured_instances(&[machine("i-missing", "one")], |_| {
+            std::future::ready(Ok(vec![]))
+        })
+        .await;
+        assert!(result.unwrap_err().contains("i-missing"));
+    }
+
+    #[tokio::test]
+    async fn empty_config_never_calls_transport() {
+        let rows = list_configured_instances(&[], |_| {
+            panic!("empty config must not query all AWS instances");
+            #[allow(unreachable_code)]
+            std::future::ready(Ok(vec![]))
+        })
+        .await
+        .unwrap();
+        assert!(rows.is_empty());
+    }
 
     #[test]
     fn normalize_instance_type_keeps_dots() {

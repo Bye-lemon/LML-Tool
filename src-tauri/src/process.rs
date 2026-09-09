@@ -1,11 +1,21 @@
 //! Bounded process execution. Each Windows job owns the launched process tree.
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::{Duration, Instant};
 
 const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 
-fn drain(mut stream: impl Read) -> std::io::Result<Vec<u8>> {
+pub(crate) type OutputObserver = Arc<dyn Fn(&[u8], bool) + Send + Sync>;
+
+fn drain(
+    mut stream: impl Read,
+    observer: Option<OutputObserver>,
+    stderr: bool,
+) -> std::io::Result<Vec<u8>> {
     let mut output = Vec::new();
     let mut buffer = [0; 8192];
     loop {
@@ -15,6 +25,9 @@ fn drain(mut stream: impl Read) -> std::io::Result<Vec<u8>> {
         }
         let keep = n.min(MAX_OUTPUT.saturating_sub(output.len()));
         output.extend_from_slice(&buffer[..keep]);
+        if let Some(callback) = &observer {
+            callback(&buffer[..n], stderr);
+        }
     }
 }
 
@@ -116,6 +129,18 @@ mod job {
 }
 
 pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Output, String> {
+    run_observed(command, timeout, None, None)
+}
+
+pub(crate) fn run_observed(
+    command: &mut Command,
+    timeout: Duration,
+    cancelled: Option<&AtomicBool>,
+    observer: Option<OutputObserver>,
+) -> Result<Output, String> {
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("任务已取消，未启动命令".into());
+    }
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -146,10 +171,16 @@ pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Output, St
     }
     let stdout = child.stdout.take().ok_or("缺少 stdout")?;
     let stderr = child.stderr.take().ok_or("缺少 stderr")?;
-    let out = std::thread::spawn(move || drain(stdout));
-    let err = std::thread::spawn(move || drain(stderr));
+    let stdout_observer = observer.clone();
+    let out = std::thread::spawn(move || drain(stdout, stdout_observer, false));
+    let err = std::thread::spawn(move || drain(stderr, observer, true));
     let deadline = Instant::now() + timeout;
     let status = loop {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            break Err(
+                "任务已取消；已停止本次命令的进程树，已发生的安装或文件变更不自动回滚".into(),
+            );
+        }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Err(error) => break Err(error.to_string()),
@@ -183,6 +214,41 @@ pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Output, St
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    #[test]
+    fn observed_output_can_cancel_a_running_command() {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let signal = cancelled.clone();
+        let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured = observed.clone();
+        let observer: OutputObserver = Arc::new(move |bytes, _| {
+            captured.lock().unwrap().extend_from_slice(bytes);
+            signal.store(true, Ordering::Release);
+        });
+        let started = Instant::now();
+        let error = run_observed(
+            Command::new("powershell").args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::WriteLine('ready'); Start-Sleep -Seconds 30",
+            ]),
+            Duration::from_secs(10),
+            Some(&cancelled),
+            Some(observer),
+        )
+        .unwrap_err();
+        assert!(error.contains("取消"));
+        assert!(String::from_utf8_lossy(&observed.lock().unwrap()).contains("ready"));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(run_observed(
+            &mut Command::new("nonexistent-command"),
+            Duration::from_secs(1),
+            Some(&cancelled),
+            None
+        )
+        .unwrap_err()
+        .contains("未启动"));
+    }
     #[test]
     fn returns_output_and_reaps_timeout() {
         let output = run(

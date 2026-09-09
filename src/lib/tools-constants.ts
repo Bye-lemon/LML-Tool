@@ -77,7 +77,7 @@ export const TOOLS: ToolDef[] = [
   {
     id: "nlp",
     label: "NLP 工具箱",
-    tags: ["NLP", "AI", "Tokenizer", "Unicode", "Parquet", "Regex", "Chat Template"],
+    tags: ["NLP", "AI", "Tokenizer", "Embedding", "向量检索", "Unicode", "Parquet", "Regex"],
     desc: "单样本与数据集分析：分词效率、文本回归与重叠、模式评测、Unicode 诊断",
   },
   { id: "home", label: "Home" },
@@ -101,15 +101,15 @@ export const TOOLS: ToolDef[] = [
   {
     id: "toolchains",
     label: "工具链",
-    tags: ["开发", "Node", "Python", "Bun", "Git"],
-    desc: "检测 Node / Python / Bun / Git 生态工具版本、registry 与配置",
+    tags: ["开发", "Node", "Python", "Bun", "Git", "Rust", "Go"],
+    desc: "开发环境诊断、安装实例与版本管理，操作预览、执行日志和结果验证",
   },
 
   {
     id: "mirrors",
-    label: "镜像加速",
+    label: "软件源与下载",
     tags: ["开发", "镜像"],
-    desc: "跨生态镜像聚合、preset 应用与配置文件备份恢复",
+    desc: "软件源溯源、下载地址测试、单层配置预览与备份恢复",
   },
 
   {

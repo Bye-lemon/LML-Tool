@@ -13,6 +13,7 @@ mod path_governance;
 mod path_util;
 mod python;
 mod python_path;
+pub mod workbench;
 
 pub use bun::{detect_bun_ecosystem, effective_bun_registry};
 pub use detect::run_command;

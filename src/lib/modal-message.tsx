@@ -1,5 +1,4 @@
-import { MonospacePath } from "@/components/toolchain/display";
-import { ToolchainPathBox } from "@/components/toolchain/ToolchainTable";
+import { MonospacePath, PathBox } from "@/components/ui/path-display";
 import { cn } from "@/lib/utils";
 /** Windows 绝对路径（含 site-packages 等长路径） */
 const WINDOWS_PATH_RE = /([A-Za-z]:[\\/](?:[^\s,，。:\n]|\\)+)/g;
@@ -49,9 +48,9 @@ function MessageParagraph({ text, className }: { text: string; className?: strin
             </span>
           ) : null
         ) : (
-          <ToolchainPathBox key={index} className="overflow-hidden">
+          <PathBox key={index} className="overflow-hidden">
             <MonospacePath value={part.value} mode="break" />
-          </ToolchainPathBox>
+          </PathBox>
         ),
       )}
     </div>
@@ -88,9 +87,9 @@ export function PathAwareText({ children, className }: { children: string; class
             </span>
           ) : null
         ) : (
-          <ToolchainPathBox key={index} className="overflow-hidden">
+          <PathBox key={index} className="overflow-hidden">
             <MonospacePath value={part.value} mode="truncate" />
-          </ToolchainPathBox>
+          </PathBox>
         ),
       )}
     </div>

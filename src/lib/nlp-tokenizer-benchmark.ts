@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { setDesktopTask } from "@/lib/desktop-tasks";
+import { showSystemNotification } from "@/lib/system-notification";
 import type { DatasetRecord, DatasetManifest } from "./nlp-dataset";
 import type { BenchmarkProgress, BenchmarkReport, BenchmarkRequest } from "@/types/nlp";
 
@@ -26,7 +28,20 @@ const subscribe = (listener: () => void) => {
   };
 };
 function publish(patch: Partial<State>) {
+  const wasBusy = state.busy;
   state = { ...state, ...patch };
+  setDesktopTask(
+    "tokenizer-benchmark",
+    state.busy
+      ? {
+          state: "running",
+          progress: state.progress?.total ? (state.progress.completed / state.progress.total) * 100 : undefined,
+        }
+      : null,
+  );
+  if (wasBusy && !state.busy && state.progress?.phase === "complete") {
+    void showSystemNotification("分词评估完成", "评估结果已就绪。", "/nlp");
+  }
   listeners.forEach((listener) => listener());
 }
 export function useTokenizerBenchmark() {
@@ -40,7 +55,7 @@ export async function refreshTokenizerBenchmark() {
   try {
     const progress = await invoke<BenchmarkProgress | null>("nlp_benchmark_status");
     if (!progress) return;
-    const busy = progress.phase === "running" || progress.phase === "cancelling";
+    const busy = progress.phase === "queued" || progress.phase === "running" || progress.phase === "cancelling";
     publish({
       progress,
       busy,

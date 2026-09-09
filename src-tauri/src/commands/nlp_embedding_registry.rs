@@ -1,0 +1,406 @@
+use super::nlp_embedding::{regular, FILES};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tauri_plugin_dialog::DialogExt;
+
+pub(super) const LOCAL_MAX_BYTES: u64 = 512 * 1024 * 1024;
+fn encoding_protocol() -> serde_json::Value {
+    serde_json::json!({"version":1,"transformers":"3.8.1","onnxruntime":"1.22.0-dev.20250409-89f8206ba4","dtype":"q8","normalized":true,"batchSize":1,"truncationSide":"right","device":"wasm","numThreads":1})
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSpec {
+    pub id: String,
+    pub revision: String,
+    pub label: String,
+    pub dimensions: usize,
+    pub max_tokens: usize,
+    pub pooling: String,
+    pub query_prefix: String,
+    pub passage_prefix: String,
+    pub special_tokens: [u32; 2],
+    pub fingerprint: String,
+    pub local: bool,
+    pub prefix: bool,
+    pub protocol: serde_json::Value,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ImportManifest {
+    schema_version: u32,
+    label: String,
+    dimensions: usize,
+    max_tokens: usize,
+    pooling: String,
+    #[serde(default)]
+    query_prefix: String,
+    #[serde(default)]
+    passage_prefix: String,
+}
+pub(super) fn registry_directory() -> Result<PathBuf, String> {
+    let root = super::nlp_cache::cache_root()?;
+    let embeddings = root.join("embeddings");
+    let registry = embeddings.join("registry");
+    for path in [&root, &embeddings, &registry] {
+        regular(path)?;
+    }
+    Ok(registry)
+}
+pub(super) fn model_spec(model: &str) -> Result<ModelSpec, String> {
+    let builtin = match model {
+        "Xenova/multilingual-e5-small" => Some((
+            "761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+            "Multilingual E5 Small · 中英文",
+            512,
+            "query: ",
+            "passage: ",
+            [0, 2],
+            "query-passage",
+        )),
+        "Xenova/all-MiniLM-L6-v2" => Some((
+            "751bff37182d3f1213fa05d7196b954e230abad9",
+            "MiniLM L6 v2 · 英语对照",
+            256,
+            "",
+            "",
+            [101, 102],
+            "none",
+        )),
+        _ => None,
+    };
+    if let Some((revision, label, max_tokens, query, passage, special_tokens, protocol)) = builtin {
+        return Ok(ModelSpec {
+            id: model.into(),
+            revision: revision.into(),
+            label: label.into(),
+            dimensions: 384,
+            max_tokens,
+            pooling: "mean".into(),
+            query_prefix: query.into(),
+            passage_prefix: passage.into(),
+            special_tokens,
+            fingerprint: format!("{revision}:q8:mean:{protocol}:v1:transformers-3.8.1:ort-1.22.0-dev.20250409-89f8206ba4"),
+            local: false,
+            prefix: !query.is_empty(),
+            protocol: encoding_protocol(),
+        });
+    }
+    let id = model
+        .strip_prefix("local/")
+        .filter(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or("未支持的 embedding 模型")?;
+    let path = registry_directory()?.join(format!("{id}.json"));
+    regular(&path)?;
+    if fs::metadata(&path).map_err(|_| "本地模型登记不存在")?.len() > 32768 {
+        return Err("本地模型登记超过容量限制".into());
+    }
+    let spec: ModelSpec = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+        .map_err(|_| "本地模型登记损坏")?;
+    if spec.id != model || spec.revision != id || spec.fingerprint != id || !spec.local {
+        return Err("本地模型登记身份不一致".into());
+    }
+    validate_spec(&spec)?;
+    Ok(spec)
+}
+fn validate_spec(spec: &ModelSpec) -> Result<(), String> {
+    if spec.protocol != encoding_protocol() {
+        return Err("模型运行时协议已变化，请重新导入模型并重建向量库".into());
+    }
+    if spec.label.trim().is_empty()
+        || spec.label.len() > 240
+        || !(2..=4096).contains(&spec.dimensions)
+        || !(8..=8192).contains(&spec.max_tokens)
+        || !["mean", "cls"].contains(&spec.pooling.as_str())
+        || spec.query_prefix.len() > 512
+        || spec.passage_prefix.len() > 512
+    {
+        return Err("模型名称、维度、长度、Pooling 或前缀配置无效".into());
+    }
+    Ok(())
+}
+pub(super) fn model_ids() -> Result<Vec<String>, String> {
+    let mut ids = vec![
+        "Xenova/multilingual-e5-small".into(),
+        "Xenova/all-MiniLM-L6-v2".into(),
+    ];
+    let dir = registry_directory()?;
+    if dir.exists() {
+        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.extension().and_then(|v| v.to_str()) == Some("json") {
+                if let Some(name) = path
+                    .file_stem()
+                    .and_then(|v| v.to_str())
+                    .filter(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+                {
+                    ids.push(format!("local/{name}"));
+                }
+            }
+        }
+    }
+    ids.sort();
+    Ok(ids)
+}
+fn read_package_file(root: &Path, name: &str, limit: u64) -> Result<Vec<u8>, String> {
+    let path = root.join(name);
+    regular(&path)?;
+    let meta = fs::metadata(&path).map_err(|e| format!("{name}：{e}"))?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > limit {
+        return Err(format!("{name} 为空、不是文件或超过容量限制"));
+    }
+    fs::read(path).map_err(|e| e.to_string())
+}
+type PackageFiles = Vec<(String, Vec<u8>)>;
+
+fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
+    regular(root)?;
+    regular(&root.join("onnx"))?;
+    let manifest: ImportManifest =
+        serde_json::from_slice(&read_package_file(root, "embedding-model.json", 32768)?)
+            .map_err(|e| format!("embedding-model.json 无效：{e}"))?;
+    if manifest.schema_version != 1 {
+        return Err("模型包 schemaVersion 必须为 1".into());
+    }
+    let mut files = Vec::new();
+    let mut fingerprint = Sha256::new();
+    fingerprint
+        .update(b"lml-embedding-v1:q8:unit-batch:normalized:right-truncation-preserve-boundaries");
+    fingerprint.update(serde_json::to_vec(&encoding_protocol()).map_err(|e| e.to_string())?);
+    fingerprint.update(serde_json::to_vec(&manifest).map_err(|e| e.to_string())?);
+    for name in FILES {
+        let bytes = read_package_file(
+            root,
+            name,
+            if name.ends_with(".onnx") {
+                LOCAL_MAX_BYTES
+            } else {
+                24 * 1024 * 1024
+            },
+        )?;
+        fingerprint.update(name.as_bytes());
+        fingerprint.update(Sha256::digest(&bytes));
+        files.push((name.to_string(), bytes));
+    }
+    let config: serde_json::Value =
+        serde_json::from_slice(&files[0].1).map_err(|_| "config.json 不是有效 JSON")?;
+    let tokenizer_config: serde_json::Value =
+        serde_json::from_slice(&files[2].1).map_err(|_| "tokenizer_config.json 不是有效 JSON")?;
+    let tokenizer_json: serde_json::Value =
+        serde_json::from_slice(&files[1].1).map_err(|_| "tokenizer.json 不是有效 JSON")?;
+    if tokenizer_json
+        .get("truncation")
+        .is_some_and(|value| !value.is_null())
+        || tokenizer_json
+            .get("padding")
+            .is_some_and(|value| !value.is_null())
+    {
+        return Err("tokenizer.json 不得预设截断或填充；模型实验由运行时统一控制这些设置".into());
+    }
+    let length_valid = tokenizer_config
+        .get("model_max_length")
+        .filter(|value| !value.is_null())
+        .is_none_or(|value| {
+            value
+                .as_f64()
+                .is_some_and(|limit| limit.is_finite() && limit >= manifest.max_tokens as f64)
+        });
+    let side_valid = tokenizer_config
+        .get("truncation_side")
+        .filter(|value| !value.is_null())
+        .is_none_or(|value| value.as_str() == Some("right"));
+    if !length_valid || !side_valid {
+        return Err("tokenizer_config.json 的长度预算或截断方向与模型包约定不一致".into());
+    }
+    if !matches!(config["model_type"].as_str(), Some("bert" | "xlm-roberta"))
+        || config.get("auto_map").is_some()
+        || tokenizer_config.get("auto_map").is_some()
+    {
+        return Err("本地包仅支持 BERT / XLM-R 的内置实现，不支持自定义代码或 auto_map".into());
+    }
+    if config["hidden_size"].as_u64() != Some(manifest.dimensions as u64)
+        || config["max_position_embeddings"].as_u64().unwrap_or(0) < manifest.max_tokens as u64
+    {
+        return Err(
+            "config.json 的 hidden_size / max_position_embeddings 与模型包元数据不一致".into(),
+        );
+    }
+    let tokenizer = tokenizers::Tokenizer::from_bytes(&files[1].1)
+        .map_err(|e| format!("分词器无法载入：{e}"))?;
+    let boundary = tokenizer.encode("", true).map_err(|e| e.to_string())?;
+    if boundary.get_ids().len() != 2 {
+        return Err("只支持带一个起始和一个结束 Token 的单序列模板".into());
+    }
+    let special_tokens = [boundary.get_ids()[0], boundary.get_ids()[1]];
+    for input in [
+        &manifest.query_prefix,
+        &manifest.passage_prefix,
+        "local embedding validation",
+    ] {
+        let encoded = tokenizer.encode(input, true).map_err(|e| e.to_string())?;
+        if encoded.get_ids().first() != Some(&special_tokens[0])
+            || encoded.get_ids().last() != Some(&special_tokens[1])
+        {
+            return Err("分词器特殊 Token 模板不一致".into());
+        }
+    }
+    let hash = format!("{:x}", fingerprint.finalize());
+    let spec = ModelSpec {
+        id: format!("local/{hash}"),
+        revision: hash.clone(),
+        label: manifest.label,
+        dimensions: manifest.dimensions,
+        max_tokens: manifest.max_tokens,
+        pooling: manifest.pooling,
+        prefix: !manifest.query_prefix.is_empty(),
+        query_prefix: manifest.query_prefix,
+        passage_prefix: manifest.passage_prefix,
+        special_tokens,
+        fingerprint: hash,
+        local: true,
+        protocol: encoding_protocol(),
+    };
+    validate_spec(&spec)?;
+    Ok((spec, files))
+}
+fn import_package(root: &Path) -> Result<super::nlp_embedding_cache::ModelCache, String> {
+    let (spec, files) = validate_package(root)?;
+    let registry = registry_directory()?;
+    fs::create_dir_all(&registry).map_err(|e| e.to_string())?;
+    let directory = super::nlp_embedding_cache::directory_for(&spec)?;
+    fs::create_dir_all(directory.join("onnx")).map_err(|e| e.to_string())?;
+    // Content-derived identity makes repeat import idempotent and never overwrites another version.
+    for (name, bytes) in files {
+        let path = directory.join(&name);
+        let checksum = path.with_extension("sha256");
+        regular(&path)?;
+        regular(&checksum)?;
+        fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+        fs::write(checksum, format!("{:x}", Sha256::digest(&bytes))).map_err(|e| e.to_string())?;
+    }
+    let registration = registry.join(format!("{}.json", spec.revision));
+    regular(&registration)?;
+    fs::write(
+        registration,
+        serde_json::to_vec_pretty(&spec).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    super::nlp_embedding_cache::inspect(&spec.id, true)
+}
+#[tauri::command]
+pub async fn nlp_embedding_import(
+    app: tauri::AppHandle,
+) -> Result<Option<super::nlp_embedding_cache::ModelCache>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("选择包含 embedding-model.json 的本地模型目录")
+        .pick_folder(move |folder| {
+            let _ = tx.send(folder.map(|path| path.to_string()));
+        });
+    let Some(selected) = rx.await.map_err(|_| "模型目录选择失败")? else {
+        return Ok(None);
+    };
+    let _guard = super::nlp::DOWNLOAD.lock().await;
+    tauri::async_runtime::spawn_blocking(move || import_package(Path::new(&selected)).map(Some))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn nlp_embedding_validate(
+    model: String,
+    fingerprint: String,
+    error: Option<String>,
+) -> Result<super::nlp_embedding_cache::ModelCache, String> {
+    let _guard = super::nlp::DOWNLOAD.lock().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        let spec = model_spec(&model)?;
+        if !spec.local || spec.fingerprint != fingerprint { return Err("本地模型验证身份不一致".into()); }
+        let path = registry_directory()?.join(format!("{}.validation.json", spec.revision)); regular(&path)?;
+        let error = error.map(|message| message.chars().take(4000).collect::<String>());
+        let record = serde_json::json!({ "fingerprint": fingerprint, "verified": error.is_none(), "error": error });
+        fs::write(&path, serde_json::to_vec(&record).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        super::nlp_embedding_cache::inspect(&model, true)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn builtins_pin_inference_protocol_and_reject_unknown_ids() {
+        let e5 = model_spec("Xenova/multilingual-e5-small").unwrap();
+        assert_eq!(e5.query_prefix, "query: ");
+        assert_eq!(e5.special_tokens, [0, 2]);
+        assert!(e5.fingerprint.contains("q8:mean"));
+        assert!(model_spec("local/../../secret").is_err());
+        assert!(model_spec("unknown/model").is_err());
+    }
+    #[test]
+    fn manifest_rejects_unknown_fields_and_invalid_protocols() {
+        assert!(serde_json::from_str::<ImportManifest>(r#"{"schemaVersion":1,"label":"x","dimensions":384,"maxTokens":512,"pooling":"mean","trust_remote_code":true}"#).is_err());
+        let mut model = model_spec("Xenova/all-MiniLM-L6-v2").unwrap();
+        model.dimensions = 8193;
+        assert!(validate_spec(&model).is_err());
+        model.dimensions = 768;
+        model.pooling = "custom".into();
+        assert!(validate_spec(&model).is_err());
+    }
+    fn package_fixture() -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "lml-embedding-package-test-{:x}",
+            rand::random::<u64>()
+        ));
+        fs::create_dir_all(path.join("onnx")).unwrap();
+        fs::write(path.join("embedding-model.json"), br#"{"schemaVersion":1,"label":"local-model","dimensions":16,"maxTokens":32,"pooling":"mean"}"#).unwrap();
+        fs::write(
+            path.join("config.json"),
+            br#"{"model_type":"bert","hidden_size":16,"max_position_embeddings":32}"#,
+        )
+        .unwrap();
+        fs::write(
+            path.join("tokenizer_config.json"),
+            br#"{"tokenizer_class":"BertTokenizer","model_max_length":32}"#,
+        )
+        .unwrap();
+        fs::write(path.join("tokenizer.json"), br###"{"version":"1.0","truncation":null,"padding":null,"added_tokens":[],"normalizer":{"type":"BertNormalizer","clean_text":true,"handle_chinese_chars":true,"strip_accents":null,"lowercase":true},"pre_tokenizer":{"type":"BertPreTokenizer"},"post_processor":{"type":"BertProcessing","sep":["[SEP]",3],"cls":["[CLS]",2]},"decoder":{"type":"WordPiece","prefix":"##","cleanup":true},"model":{"type":"WordPiece","unk_token":"[UNK]","continuing_subword_prefix":"##","max_input_chars_per_word":100,"vocab":{"[PAD]":0,"[UNK]":1,"[CLS]":2,"[SEP]":3,"local":4,"embedding":5,"validation":6}}}"###).unwrap();
+        fs::write(
+            path.join("onnx/model_quantized.onnx"),
+            b"runtime-validation-is-required",
+        )
+        .unwrap();
+        path
+    }
+    #[test]
+    fn package_identity_covers_model_bytes_and_configuration_and_derives_boundaries() {
+        let path = package_fixture();
+        let (first, _) = validate_package(&path).unwrap();
+        assert_eq!(first.special_tokens, [2, 3]);
+        assert_eq!(first.dimensions, 16);
+        assert!(first.id.starts_with("local/"));
+        assert_eq!(
+            validate_package(&path).unwrap().0.fingerprint,
+            first.fingerprint
+        );
+        fs::write(path.join("onnx/model_quantized.onnx"), b"different-weights").unwrap();
+        assert_ne!(
+            validate_package(&path).unwrap().0.fingerprint,
+            first.fingerprint
+        );
+        fs::write(
+            path.join("config.json"),
+            br#"{"model_type":"bert","hidden_size":17,"max_position_embeddings":32}"#,
+        )
+        .unwrap();
+        assert!(validate_package(&path).unwrap_err().contains("不一致"));
+    }
+    #[test]
+    fn package_rejects_custom_code_configuration_before_copying() {
+        let path = package_fixture();
+        fs::write(path.join("config.json"), br#"{"model_type":"bert","hidden_size":16,"max_position_embeddings":32,"auto_map":{"AutoModel":"custom.Model"}}"#).unwrap();
+        assert!(validate_package(&path).unwrap_err().contains("auto_map"));
+    }
+}

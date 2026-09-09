@@ -45,6 +45,9 @@ async function runPipeline(request) {
     globalThis.importScripts = () => { throw new Error('Unexpected importScripts'); };
     globalThis.fetch = () => { throw new Error('Unexpected network access'); };
     globalThis.process = undefined;
+    globalThis.module = undefined;
+    globalThis.exports = undefined;
+    globalThis.require = undefined;
     import(workerData).then(() => {
       parentPort.on('message', data => self.onmessage({ data }));
       parentPort.postMessage({ kind: 'ready' });

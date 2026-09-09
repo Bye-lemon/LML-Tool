@@ -38,9 +38,10 @@ export const SETTINGS_NAV_GROUPS: NavGroup[] = [
   },
   {
     key: "config",
-    title: "配置文件管理",
+    title: "应用配置",
     items: [
       { id: "nlp-cache", label: "NLP 缓存" },
+      { id: "mirrors", label: "软件源与下载" },
       { id: CONFIG_BACKUP_SECTION_ID, label: "配置备份" },
       ...CONFIG_FEATURES.map((f) => ({ id: f.id as SettingsSectionId, label: f.label })),
     ],

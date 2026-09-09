@@ -2,6 +2,7 @@ node_modules/
 dist/
 .cargo-test-home/
 src-tauri/target/
+src-tauri/tauri.release.generated.json
 *.log
 .DS_Store
 
@@ -90,3 +91,8 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/windows,visualstudiocode,rust,vue
+
+# Local validation artifacts
+/output/
+/coverage/
+/.playwright-cli/

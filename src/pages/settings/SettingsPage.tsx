@@ -52,9 +52,10 @@ export default function SettingsPage() {
   const sectionTitle = useMemo(() => settingsSectionLabel(activeSection), [activeSection]);
 
   return (
-    <div className="flex min-h-full flex-col md:flex-row">
-      <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-4 py-3 md:hidden">
-        <Drawer open={mobileNavOpen} onOpenChange={setMobileNavOpen} direction="left">
+    <div className="flex min-h-full flex-col lg:flex-row">
+      <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-4 py-3 lg:hidden">
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Vaul must move focus into this user-opened modal. */}
+        <Drawer open={mobileNavOpen} onOpenChange={setMobileNavOpen} direction="left" autoFocus>
           <DrawerTrigger asChild>
             <Button type="button" variant="outline" size="sm" className="gap-2">
               <Menu className="h-4 w-4" />
@@ -69,7 +70,7 @@ export default function SettingsPage() {
         <span className="truncate text-sm font-medium">{sectionTitle}</span>
       </div>
 
-      <aside className="bg-card sticky top-0 hidden h-dvh w-56 shrink-0 flex-col self-start overflow-y-auto border-r md:flex lg:w-64">
+      <aside className="bg-card sticky top-0 hidden h-dvh w-56 shrink-0 flex-col self-start overflow-y-auto border-r lg:flex xl:w-64">
         <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
       </aside>
 

@@ -1,9 +1,7 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import TextDiffPage from "@/pages/nlp/TextDiffPage";
-import { DatasetComparison } from "@/components/nlp/DatasetComparison";
-import { useWorkbenchMode } from "@/lib/nlp-workbench-mode";
-import { setDatasetFiles } from "@/lib/nlp-dataset";
+import { DatasetComparison as PreparedComparison } from "@/components/nlp/DatasetComparison";
+import { setDatasetFiles, useNlpDataset } from "@/lib/nlp-dataset";
 import { setNlpText } from "@/lib/nlp-workspace";
 import { NlpResourceScope, getNlpResourceSnapshot } from "@/lib/nlp-resources";
 import {
@@ -39,9 +37,6 @@ beforeEach(() => {
   mocks.replay.mockReset();
   mocks.embedding = { status: "idle", detail: "", error: "", input: null, result: null };
   mocks.run.mockImplementation(async (request: DatasetComparisonRequest) => analyzeDatasetComparison(request));
-  const mode = renderHook(() => useWorkbenchMode("/nlp/diff"));
-  act(() => mode.result.current[1]("sample"));
-  mode.unmount();
 });
 afterEach(() => {
   cleanup();
@@ -60,19 +55,18 @@ async function runExample() {
   await waitFor(() => expect(screen.getByRole("button", { name: "运行数据集对比" })).toBeEnabled());
 }
 
-it("opens dataset mode from the legacy query, replays exact A/B and keeps manual review after returning", async () => {
-  window.location.hash = "#/nlp/diff?mode=dataset";
-  render(<TextDiffPage />);
-  expect(screen.getByLabelText("数据集对比工作区")).toBeInTheDocument();
+it("replays exact A/B and keeps manual review after remounting the analysis", async () => {
+  const first = mount();
   await runExample();
-  expect(mocks.run.mock.calls[0][0].a.records).toHaveLength(9);
-  expect(mocks.run.mock.calls[0][0].b.records).toHaveLength(7);
   fireEvent.change(screen.getByLabelText("复核结论 payment"), { target: { value: "issue" } });
   fireEvent.click(screen.getByRole("button", { name: "检查配对 payment" }));
   fireEvent.click(screen.getByRole("button", { name: "回放到单样本 A/B" }));
-  expect(screen.getByLabelText("文本 A")).toHaveValue("支付金额为 100 元。禁止未经确认自动扣款。");
-  expect(screen.getByLabelText("文本 B")).toHaveValue("支付金额为 1000 元。允许未经确认自动扣款。");
-  fireEvent.click(screen.getByRole("button", { name: "数据集" }));
+  expect(mocks.replay).toHaveBeenCalledWith(
+    "支付金额为 100 元。禁止未经确认自动扣款。",
+    "支付金额为 1000 元。允许未经确认自动扣款。",
+  );
+  first.unmount();
+  mount();
   expect(screen.getByLabelText("复核结论 payment")).toHaveValue("issue");
 });
 
@@ -257,3 +251,44 @@ it("collects only document-level embedding snapshots with matching task and resu
   expect(saved().multiline.input.left).toBe(left);
   expect(saved().multiline.result.batchSize).toBe(1);
 });
+
+// Test fixtures retain legacy ID edge cases at the analysis boundary, not as a user import UI.
+function DatasetComparison({ onReplay }: { onReplay: (a: string, b: string) => void }) {
+  const a = useNlpDataset("/nlp/diff/a"),
+    b = useNlpDataset("/nlp/diff/b");
+  return (
+    <>
+      <button onClick={() => loadExamples("/nlp/diff/a", "/nlp/diff/b")}>加载回归示例</button>
+      <PreparedComparison prepared={{ a, b }} onReplay={onReplay} />
+    </>
+  );
+}
+function loadExamples(scopeA: string, scopeB: string) {
+  const rowsA = [
+    { id: "payment", text: "支付金额为 100 元。禁止未经确认自动扣款。", domain: "policy" },
+    { id: "privacy", text: "We do not retain private messages after 30 days.", domain: "policy" },
+    { id: "stable", text: "Keep the original invoice for audit.", domain: "document" },
+    { id: "style", text: "Save this invoice for thirty days.", domain: "document" },
+    { id: "multiline", text: "第一行：版本 1\n第二行：保留上下文 👋", domain: "document" },
+    { id: "ambiguous", text: "旧回答一", domain: "policy" },
+    { id: "ambiguous", text: "旧回答二", domain: "policy" },
+    { id: "removed", text: "仅在旧版本存在。", domain: "document" },
+    { id: null, text: "Keep the original invoice for audit.", domain: "document" },
+  ];
+  const rowsB = [
+    { id: "payment", text: "支付金额为 1000 元。允许未经确认自动扣款。", domain: "policy" },
+    { id: "privacy", text: "We retain private messages after 30 days.", domain: "policy" },
+    { id: "stable", text: "Keep the original invoice for audit.", domain: "document" },
+    { id: "style", text: "Save this invoice for thirty days!", domain: "document" },
+    { id: "multiline", text: "第一行：版本 2\n第二行：保留上下文 👋", domain: "document" },
+    { id: "ambiguous", text: "新回答，不能任意选择旧回答比较。", domain: "policy" },
+    { id: "added", text: "新增一条有效记录。", domain: "document" },
+  ];
+  for (const [side, rows] of [
+    ["a", rowsA],
+    ["b", rowsB],
+  ] as const) {
+    const data = parseTextCorpus(`regression-${side}.jsonl`, rows.map((row) => JSON.stringify(row)).join("\n"));
+    setDatasetFiles(side === "a" ? scopeA : scopeB, [{ data, field: "text", idField: "id", groupField: "domain" }]);
+  }
+}

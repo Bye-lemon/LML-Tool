@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
 import { TabsPageSkeleton } from "@/components/layout/PageSkeletons";
@@ -14,16 +14,16 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useApplyProxyMutation, useDisableProxyMutation } from "@/hooks/useMutations";
 import { useProxyConfigQuery, useProxyStateQuery } from "@/hooks/useQueries";
-import { queryKeys } from "@/lib/query-client";
-import { useQueryClient } from "@tanstack/react-query";
 import { ProxyStatusCard } from "./shared";
+import { Link } from "react-router-dom";
+import { proxyOverridePreview } from "@/lib/proxy-preview";
 
 export default function ProxyPage() {
-  const qc = useQueryClient();
   const [selectedServerProfile, setSelectedServerProfile] = useState("");
   const [selectedBypassProfiles, setSelectedBypassProfiles] = useState<string[]>([]);
   const [bypassLocal, setBypassLocal] = useState(false);
   const [applyingProxy, setApplyingProxy] = useState(false);
+  const operationLock = useRef(false);
 
   const {
     data: proxyCfg,
@@ -31,7 +31,12 @@ export default function ProxyPage() {
     error: proxyCfgError,
     refetch: refetchProxyCfg,
   } = useProxyConfigQuery();
-  const { data: proxyState, isFetching: proxyStateFetching, refetch: refetchProxyState } = useProxyStateQuery();
+  const {
+    data: proxyState,
+    isFetching: proxyStateFetching,
+    error: proxyStateError,
+    refetch: refetchProxyState,
+  } = useProxyStateQuery();
 
   const applyProxy = useApplyProxyMutation();
   const disableProxy = useDisableProxyMutation();
@@ -73,12 +78,29 @@ export default function ProxyPage() {
     void refetchProxyState();
   }, [refetchProxyState]);
 
-  const handleDisableProxy = async () => {
+  const runProxyOperation = async (
+    operation: () => Promise<string | null>,
+    successTitle: string,
+    errorTitle: string,
+  ) => {
+    if (operationLock.current || applyProxy.isPending || disableProxy.isPending) return;
+    operationLock.current = true;
+    setApplyingProxy(true);
     try {
-      const msg = await disableProxy.mutateAsync();
-      notifyOperationSuccess("已关闭代理", msg);
+      const msg = await operation();
+      if (msg !== null) notifyOperationSuccess(successTitle, msg);
     } catch (err) {
-      notifyOperationError("关闭代理失败", err);
+      notifyOperationError(errorTitle, err);
+    } finally {
+      // A failed write may have partially applied; read actual state before another write.
+      try {
+        await refetchProxyState();
+      } catch (err) {
+        notifyOperationError("读取代理状态失败", err);
+      } finally {
+        operationLock.current = false;
+        setApplyingProxy(false);
+      }
     }
   };
 
@@ -98,18 +120,12 @@ export default function ProxyPage() {
     });
   };
 
-  const handleProxyToggle = async (enabled: boolean) => {
-    if (enabled) {
-      try {
-        const msg = await applyCurrentProxySelection();
-        if (msg) notifyOperationSuccess("已启用代理", msg);
-      } catch (err) {
-        notifyOperationError("启用代理失败", err);
-      }
-      return;
-    }
-    await handleDisableProxy();
-  };
+  const handleProxyToggle = (enabled: boolean) =>
+    runProxyOperation(
+      enabled ? applyCurrentProxySelection : () => disableProxy.mutateAsync(),
+      enabled ? "已启用代理" : "已关闭代理",
+      enabled ? "启用代理失败" : "关闭代理失败",
+    );
 
   const toggleBypassProfile = (profileId: string, enabled: boolean) => {
     setSelectedBypassProfiles((prev) => {
@@ -118,24 +134,12 @@ export default function ProxyPage() {
     });
   };
 
-  const handleApplyProxy = async () => {
-    setApplyingProxy(true);
-    try {
-      const msg = await applyCurrentProxySelection();
-      if (msg) {
-        notifyOperationSuccess("应用结果", msg);
-        void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
-      }
-    } catch (err) {
-      notifyOperationError("应用失败", err);
-    } finally {
-      setApplyingProxy(false);
-    }
-  };
+  const handleApplyProxy = () => runProxyOperation(applyCurrentProxySelection, "应用结果", "应用失败");
 
   const selectedServer = serverProfiles.find((p) => p.profile_id === selectedServerProfile);
+  const desiredOverride = proxyOverridePreview(bypassProfiles, selectedBypassProfiles, bypassLocal);
   const canApplyProxy = serverProfiles.length > 0 && (selectedBypassProfiles.length > 0 || bypassLocal);
-  const proxyToggling = disableProxy.isPending || applyProxy.isPending;
+  const proxyToggling = applyingProxy || disableProxy.isPending || applyProxy.isPending;
 
   if (proxyCfgLoading) {
     return <TabsPageSkeleton />;
@@ -144,7 +148,7 @@ export default function ProxyPage() {
   if (proxyCfgError) {
     return (
       <>
-        <ToolPageHead kicker="Proxy" title="本地代理" lead="切换 Windows 系统代理 profile 与排除规则。" />
+        <ToolPageHead kicker="Proxy" title="本地代理" />
         <QueryErrorState title="初始化失败" error={proxyCfgError} onRetry={() => void refetchProxyCfg()} />
       </>
     );
@@ -152,12 +156,19 @@ export default function ProxyPage() {
 
   return (
     <>
-      <ToolPageHead kicker="Proxy" title="本地代理" lead="切换 Windows 系统代理 profile 与排除规则。" />
+      <ToolPageHead
+        kicker="Proxy"
+        title="本地代理"
+        help="修改当前 Windows 用户的系统代理。仅遵循系统代理的应用受影响；本工具自身的请求代理由设置中的网络代理控制。"
+      />
 
       <div className="space-y-4">
+        {proxyStateError && (
+          <QueryErrorState title="读取代理状态失败" error={proxyStateError} onRetry={refreshProxyState} />
+        )}
         <FadeIn>
           <ProxyStatusCard
-            state={proxyState ?? null}
+            state={proxyStateError ? null : (proxyState ?? null)}
             refreshing={proxyStateFetching}
             toggling={proxyToggling}
             canEnable={canApplyProxy}
@@ -166,13 +177,46 @@ export default function ProxyPage() {
           />
         </FadeIn>
 
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full table-fixed text-left text-sm">
+            <caption className="text-muted-foreground p-3 text-left">
+              实际状态与点击「应用」后的目标值；修改选择不会立即写入系统。
+            </caption>
+            <thead>
+              <tr className="border-b">
+                <th className="p-3">项目</th>
+                <th className="p-3">当前实际值</th>
+                <th className="p-3">待应用值</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["状态", proxyState?.enabled ? "启用" : "关闭", "启用"],
+                ["代理服务器", proxyState?.server || "未设置", selectedServer?.server || "未选择"],
+                ["排除规则", proxyState?.proxy_override || "无", desiredOverride || "无"],
+              ].map(([label, actual, desired]) => (
+                <tr key={label} className="border-b last:border-0">
+                  <th className="p-3 font-medium">{label}</th>
+                  <td className="p-3 break-all">{proxyStateError || !proxyState ? "状态未知" : actual}</td>
+                  <td className="p-3 break-all">
+                    {desired}
+                    {!proxyStateError && proxyState && actual !== desired && (
+                      <span className="text-muted-foreground ml-2 text-xs">有变更</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
         <FadeIn delay={40}>
           <Card>
             <CardContent className="grid gap-4 p-4 lg:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="proxy-server-profile">代理 Profile</Label>
                 <Select
-                  value={selectedServerProfile || undefined}
+                  value={selectedServerProfile}
                   onValueChange={setSelectedServerProfile}
                   disabled={serverProfiles.length === 0}
                 >
@@ -237,7 +281,7 @@ export default function ProxyPage() {
 
         <FadeIn delay={120}>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" disabled={!canApplyProxy || applyingProxy} onClick={() => void handleApplyProxy()}>
+            <Button type="button" disabled={!canApplyProxy || proxyToggling} onClick={() => void handleApplyProxy()}>
               {applyingProxy ? (
                 <>
                   <Spinner size="sm" />
@@ -254,7 +298,14 @@ export default function ProxyPage() {
         </FadeIn>
 
         {serverProfiles.length === 0 && (
-          <EmptyState title="未配置代理 Profile" description="请在 设置 → 配置文件管理 → 代理 中配置代理 Profile。" />
+          <EmptyState
+            title="未配置代理 Profile"
+            action={
+              <Button asChild>
+                <Link to="/settings/proxy">配置代理 Profile</Link>
+              </Button>
+            }
+          />
         )}
       </div>
     </>

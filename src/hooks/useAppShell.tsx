@@ -11,7 +11,7 @@ import {
 import { setupTray } from "@/app/tray";
 import { clearWebstackMirrorSyncTimer, setRefreshWebstackMirrorView } from "@/app/webstack";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
-import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { pathFromToolId, ROUTES, toolIdFromPath } from "@/lib/routes";
 import { toolIdForNav } from "@/lib/nav-groups";
 import { recordToolVisit } from "@/lib/toolbox-storage";
@@ -19,13 +19,13 @@ import { loadEnabledTools, loadSidebarExpanded, saveEnabledTools, saveSidebarExp
 import type { ModalsApi } from "@/types/modals";
 
 export function useAppShell(modals: ModalsApi) {
-  useDocumentTitle();
   const navigate = useNavigate();
   const location = useLocation();
   const pageAgentBtnRef = useRef<HTMLButtonElement>(null);
 
   const activeTool = toolIdFromPath(location.pathname);
   const [sidebarExpanded, setSidebarExpanded] = useState(loadSidebarExpanded);
+  const compactWindow = useMediaQuery("(max-width: 959px)");
   const [pageAgentActive, setPageAgentActive] = useState(false);
   const [queryDevtoolsOpen, setQueryDevtoolsOpen] = useState(false);
   const [enabledToolIds, setEnabledToolIds] = useState<Set<string>>(() => {
@@ -40,7 +40,8 @@ export function useAppShell(modals: ModalsApi) {
   }, [sidebarExpanded]);
 
   useEffect(() => {
-    setTimeout(() => setupTray().catch(() => {}), 100);
+    const timer = setTimeout(() => setupTray().catch(() => {}), 100);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -137,6 +138,7 @@ export function useAppShell(modals: ModalsApi) {
   });
 
   return {
+    compactWindow,
     activeTool,
     sidebarExpanded,
     pageAgentActive,

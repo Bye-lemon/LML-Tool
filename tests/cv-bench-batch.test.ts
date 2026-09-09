@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
-  return { default: await createRequire(import.meta.url)("@techstark/opencv-js") };
+  const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
+  return { initializeOpenCv: async () => cv };
 });
 import { createDefaultPipeline, resultExportFilename, runPipelineOnAll, type CvPipeline } from "../src/lib/cv-bench";
 

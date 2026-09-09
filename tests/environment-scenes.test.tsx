@@ -1,0 +1,131 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import EnvironmentScenesPanel from "@/components/env/EnvironmentScenesPanel";
+const mocks = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), remove: vi.fn(), preview: vi.fn(), apply: vi.fn() }));
+vi.mock("@/lib/environment-scenes", () => ({ sceneApi: mocks }));
+vi.mock("@/lib/tauri-commands", () => ({
+  loadEnvConfig: async () => ({
+    managers: [{ manager: "mock", label: "Mock env", profiles: [{ profile_id: "p", name: "Mock profile" }] }],
+  }),
+  loadProxyConfig: async () => ({ server_profiles: [], bypass_profiles: [] }),
+  loadNetworkConfig: async () => ({ profiles: [] }),
+  listNetworkInterfaces: async () => [],
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: () => {
+    throw new Error("Native invocation forbidden");
+  },
+}));
+const scene = {
+  id: "mock-scene",
+  name: "Mock 场景",
+  environment: [{ manager: "mock", profile_id: "p" }],
+  proxy: null,
+  network: null,
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.list.mockResolvedValue({ scenes: [scene] });
+  mocks.save.mockResolvedValue(undefined);
+  mocks.preview.mockResolvedValue({
+    name: scene.name,
+    token: "mock-one-shot",
+    expires_in_seconds: 120,
+    items: [{ label: "Mock env", before: "Mock before", after: "Mock after" }],
+  });
+  mocks.apply.mockResolvedValue({
+    success: true,
+    steps: [{ label: "Mock env", status: "applied", message: "Mock applied" }],
+  });
+});
+afterEach(cleanup);
+function view() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <EnvironmentScenesPanel />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { invalidate };
+}
+async function selectScene() {
+  await userEvent.click(await screen.findByRole("button", { name: /^Mock 场景$/ }));
+}
+it("loads and edits without applying; cancelled preview never writes", async () => {
+  view();
+  await selectScene();
+  expect(mocks.preview).not.toHaveBeenCalled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(within(dialog).getByText("当前：Mock before")).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+it("consumes the preview token once and refreshes affected cached states", async () => {
+  const { invalidate } = view();
+  await selectScene();
+  await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+  await userEvent.click(await screen.findByRole("button", { name: "确认应用" }));
+  await screen.findByText("场景已应用");
+  expect(mocks.apply).toHaveBeenCalledExactlyOnceWith("mock-one-shot");
+  expect(invalidate).toHaveBeenCalledTimes(3);
+});
+it("keeps recovery failures visible instead of declaring the whole scene applied", async () => {
+  mocks.apply.mockResolvedValue({
+    success: false,
+    steps: [
+      { label: "网络", status: "failed", message: "mock DNS failed" },
+      { label: "环境", status: "restore_failed", message: "mock restoration denied" },
+    ],
+  });
+  view();
+  await selectScene();
+  await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+  await userEvent.click(await screen.findByRole("button", { name: "确认应用" }));
+  await screen.findByText("场景未完整应用，请核实各步骤结果");
+  expect(screen.getByText(/mock restoration denied/)).toBeInTheDocument();
+  expect(screen.queryByText("场景已应用")).not.toBeInTheDocument();
+});
+it("rejects changed or expired previews visibly and requires another preview", async () => {
+  mocks.apply.mockRejectedValue(new Error("配置已变化，请重新预览"));
+  view();
+  await selectScene();
+  await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+  await userEvent.click(await screen.findByRole("button", { name: "确认应用" }));
+  await screen.findByText("配置已变化，请重新预览");
+  expect(screen.queryByRole("button", { name: "确认应用" })).not.toBeInTheDocument();
+  expect(mocks.apply).toHaveBeenCalledOnce();
+});
+it("saves only on explicit click and reports write failure", async () => {
+  mocks.save.mockRejectedValue(new Error("mock disk full"));
+  view();
+  await selectScene();
+  fireEvent.change(screen.getByLabelText("场景名称"), { target: { value: "edited" } });
+  expect(mocks.save).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "保存场景" }));
+  await screen.findByText("mock disk full");
+  expect(mocks.save).toHaveBeenCalledWith({ ...scene, name: "edited" });
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+it("does not delete a saved scene when removal confirmation is cancelled", async () => {
+  view();
+  await userEvent.click(await screen.findByRole("button", { name: "删除场景 Mock 场景" }));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "取消" }));
+  expect(mocks.remove).not.toHaveBeenCalled();
+});
+it("blocks actions after initialization failure and permits retry", async () => {
+  mocks.list.mockRejectedValueOnce(new Error("mock unreadable configuration"));
+  view();
+  await screen.findByText("mock unreadable configuration");
+  expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "重新加载" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "预览变更" })).toBeEnabled());
+  expect(mocks.apply).not.toHaveBeenCalled();
+});

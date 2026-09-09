@@ -119,7 +119,7 @@ const MAG_RADIUS = 6;
 const MAG_SCALE = 8;
 
 const ANALYTICS_TAB_TRIGGER =
-  "data-[state=active]:bg-foreground data-[state=active]:text-background rounded-md px-3 py-1.5 data-[state=active]:shadow-none";
+  "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-md px-3 py-1.5 data-[state=active]:shadow-none";
 
 const ANALYTICS_TABS = [
   { value: "histogram", label: "直方图" },
@@ -730,7 +730,6 @@ export default function AnalyticsLabPage() {
       <ToolPageHead
         kicker="Visual"
         title="分析学实验室"
-        lead="直方图、统计、剖面、ROI 投影、色彩、频域与质量指标；悬停读像素，投影页可拖 ROI。"
         className="mb-4"
         underline={false}
         actions={

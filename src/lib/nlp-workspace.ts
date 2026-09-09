@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
+import { stageRecoveryDrafts, type SavedDrafts } from "@/lib/workspace-recovery";
 
 export const NLP_TOOLS = [
   { path: "/nlp", label: "分词实验室" },
   { path: "/nlp/diff", label: "文本对比实验室" },
-  { path: "/nlp/regex", label: "模式匹配实验室" },
+  { path: "/nlp/embedding", label: "Embedding 实验室" },
+  { path: "/nlp/regex", label: "正则实验室" },
   { path: "/nlp/unicode", label: "Unicode 检查" },
 ] as const;
 
-const SAMPLE = "你好，世界！Hello, world! 👋\nTokenization turns text into tokens.";
 export type NlpTargetSlot = "primary" | "secondary";
 type Transfer = {
   id: number;
@@ -20,13 +21,28 @@ type Transfer = {
 };
 type Draft = { primary: string; secondary: string };
 type Workspace = { text: string; drafts: Record<string, Draft>; history: Transfer[]; revision: number };
-let state: Workspace = { text: SAMPLE, drafts: {}, history: [], revision: 0 };
+let state: Workspace = { text: "", drafts: {}, history: [], revision: 0 };
+let sharedTextEdited = false;
 const listeners = new Set<() => void>();
 function publish(next: Workspace) {
   state = next;
+  stageRecoveryDrafts({ text: next.text, drafts: next.drafts });
   listeners.forEach((fn) => fn());
 }
+export function restoreNlpDrafts(saved: SavedDrafts) {
+  // A scope edited in this run always wins over the previous session.
+  const untouched = Object.fromEntries(
+    Object.entries(saved.drafts).filter(([scope]) => !sharedTextEdited && !Object.hasOwn(state.drafts, scope)),
+  );
+  publish({
+    ...state,
+    text: sharedTextEdited ? state.text : saved.text,
+    drafts: { ...untouched, ...state.drafts },
+    revision: state.revision + 1,
+  });
+}
 export function setNlpText(text: string) {
+  sharedTextEdited = true;
   publish({ ...state, text, drafts: {}, revision: state.revision + 1 });
 }
 function draftFor(scope: string): Draft {

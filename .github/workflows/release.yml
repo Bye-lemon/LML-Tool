@@ -61,11 +61,23 @@ jobs:
           npm run lint:ci &&
           npm run format:check
 
+      - name: Prepare signed Windows release
+        shell: pwsh
+        env:
+          LML_UPDATER_PUBLIC_KEY: ${{ vars.LML_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./scripts/prepare-windows-release.ps1
+
       - name: Build and publish release
         uses: tauri-apps/tauri-action@v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          args: --config "${{ github.workspace }}/src-tauri/tauri.release.generated.json"
           tagName: ${{ github.ref_name }}
           releaseName: "lml-tool ${{ github.ref_name }}"
           releaseBody: |
@@ -77,5 +89,5 @@ jobs:
             - MSI: `lml-tool_*_x64_*.msi`
 
             窗口标题仍为「英平的工具箱」。详见下方 Assets。
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false

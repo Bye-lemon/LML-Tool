@@ -1,6 +1,5 @@
-import { useEffect, useRef } from "react";
 import { FileImage } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 
 interface VisualImageDropzoneProps {
   active: boolean;
@@ -27,68 +26,18 @@ export function VisualImageDropzone({
   onDragState,
   onFiles,
 }: VisualImageDropzoneProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!hasImage && inputRef.current) inputRef.current.value = "";
-  }, [hasImage]);
-
-  const openPicker = () => {
-    if (disabled) return;
-    if (useNativePicker) {
-      onNativePick?.();
-      return;
-    }
-    inputRef.current?.click();
-  };
-
   return (
-    <div
-      className={cn(
-        "border-border/80 bg-muted/20 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors",
-        active && "border-foreground/40 bg-muted/40",
-        disabled && "pointer-events-none opacity-50",
-      )}
-      onDragEnter={(e) => {
-        e.preventDefault();
-        onDragState(true);
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        onDragState(true);
-      }}
-      onDragLeave={(e) => {
-        e.preventDefault();
-        onDragState(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        onDragState(false);
-        if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files);
-      }}
-      onClick={openPicker}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openPicker();
-        }
-      }}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        className="hidden"
-        accept="image/png,image/jpeg,image/webp,image/bmp,.png,.jpg,.jpeg,.webp,.bmp"
-        multiple={multiple}
-        onChange={(e) => {
-          if (e.target.files?.length) onFiles(e.target.files);
-        }}
-      />
-      <FileImage className="text-muted-foreground h-7 w-7" />
-      <div className="text-sm font-medium">{hasImage ? label || "已加载" : "拖拽或点击选择图片"}</div>
-      <p className="text-muted-foreground max-w-xs text-xs leading-relaxed">{hint}</p>
-    </div>
+    <FileDropzone
+      label={hasImage ? label || "已加载图片" : "选择图片"}
+      icon={<FileImage className="text-muted-foreground size-7" />}
+      hint={hint}
+      accept="image/png,image/jpeg,image/webp,image/bmp,.png,.jpg,.jpeg,.webp,.bmp"
+      multiple={multiple}
+      disabled={disabled}
+      active={active}
+      onDragState={onDragState}
+      onNativePick={useNativePicker ? onNativePick : undefined}
+      onFiles={onFiles}
+    />
   );
 }

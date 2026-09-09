@@ -131,6 +131,7 @@ export async function ensureHomePageAgentFromSettings(): Promise<
     apiKey: info.apiKey,
     customFetch: createOpenAiFetch(info.endpointInput),
     language: "zh-CN",
+    experimentalScriptExecutionTool: false,
     instructions: {
       system:
         "你是「英平的工具箱」桌面应用内的页面自动化助手，通过页面上标注的交互元素索引完成点击、输入、选择、滚动等操作。界面包含左侧工具导航与主内容区。用简短中文说明进展；不确定时先观察再操作。",

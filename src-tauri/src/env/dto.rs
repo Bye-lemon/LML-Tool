@@ -7,6 +7,10 @@ pub struct EnvVarDto {
     pub name: String,
     pub value: String,
     pub persisted: bool,
+    pub persisted_value: Option<String>,
+    pub process_value: Option<String>,
+    pub source: String,
+    pub process_differs: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -2,14 +2,12 @@ import { useCallback, useEffect, useMemo, useState, type RefObject } from "react
 import { NavLink, useLocation, useMatch } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Home,
   Server,
   Globe,
   Terminal,
   Link2,
   FileText,
   FileCode2,
-  Settings,
   Mic,
   Database,
   ChevronsLeft,
@@ -40,6 +38,7 @@ import {
   Camera,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { WindowsHomeIcon as Home, WindowsSettingsIcon as Settings } from "@/components/ui/windows-glyph";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -62,10 +61,6 @@ const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>>
   nlp: FileCode2,
   "nlp-unicode": Braces,
   "nlp-diff": Diff,
-  "nlp-chunks": Layers,
-  "nlp-corpus": Database,
-  "nlp-chat-template": FileText,
-  "nlp-cleaning": Wrench,
   "nlp-regex": Braces,
   "file-base64": FileCode2,
   "code-stats": ChartColumn,
@@ -94,6 +89,7 @@ const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>
 
 interface AppSidebarProps {
   expanded: boolean;
+  compact?: boolean;
   enabledToolIds: Set<string>;
   settingsActive: boolean;
   pageAgentActive: boolean;
@@ -142,7 +138,7 @@ function SidebarNavItem({
         {active && !reduceMotion && (
           <motion.span
             layoutId="sidebar-nav-active"
-            className="bg-secondary absolute inset-0 rounded-md"
+            className="windows-nav-indicator absolute inset-0 rounded-md bg-[var(--selected)]"
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
           />
         )}
@@ -292,6 +288,7 @@ function SidebarNavGroup({
 
 export function AppSidebar({
   expanded,
+  compact = false,
   enabledToolIds,
   settingsActive,
   pageAgentActive,
@@ -316,8 +313,10 @@ export function AppSidebar({
 
   return (
     <aside
+      data-focus-region="导航"
+      tabIndex={-1}
       className={cn(
-        "bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+        "app-sidebar bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
         expanded ? "w-[220px]" : "w-[76px]",
       )}
       style={{ width: expanded ? "var(--shell-sidebar-expanded-w)" : "var(--shell-sidebar-w)" }}
@@ -326,8 +325,8 @@ export function AppSidebar({
       <div className="p-3">
         <h2 className={cn("text-muted-foreground text-sm font-semibold", !expanded && "sr-only")}>工具</h2>
       </div>
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-2">
-        <SidebarNavLink to={ROUTES.home} label="Home" expanded={expanded} icon={Home} active={!!homeMatch} />
+      <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 [&>*]:shrink-0">
+        <SidebarNavLink to={ROUTES.home} label="工作台" expanded={expanded} icon={Home} active={!!homeMatch} />
         {navGroups.map((group) => (
           <SidebarNavGroup
             key={group.key}
@@ -374,8 +373,9 @@ export function AppSidebar({
           variant="ghost"
           className={cn("justify-start gap-3", !expanded && "justify-center px-0")}
           onClick={onToggleExpand}
+          disabled={compact}
           aria-pressed={expanded}
-          title={expanded ? "收起导航" : "展开导航"}
+          title={compact ? "窄窗口使用紧凑导航" : expanded ? "收起导航" : "展开导航"}
         >
           {expanded ? <ChevronsLeft className="h-5 w-5" /> : <ChevronsRight className="h-5 w-5" />}
           {expanded && <span>{expanded ? "收起导航" : "展开导航"}</span>}

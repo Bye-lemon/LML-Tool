@@ -26,7 +26,7 @@ it("computes true edit distances with explicit units and exposes the actual sequ
     after: "ABC",
     options: { unit: "codepoint", normalization: "none" },
   });
-  expect(screen.getByLabelText("左侧指标序列")).toHaveTextContent('["C","A"]');
+  expect(screen.getByLabelText("文本 A 指标序列")).toHaveTextContent('["C","A"]');
   const card = screen.getByText("Damerau–Levenshtein").parentElement!;
   expect(within(card).getByText("2", { exact: true })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "导出指标 JSON" })).toBeEnabled();

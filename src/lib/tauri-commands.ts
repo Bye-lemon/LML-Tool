@@ -1,7 +1,15 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
+export * from "./development-workbench-api";
+import { invokeCommand as invoke } from "@/lib/command-error";
+import type { DownloadProgress } from "@/lib/generated/ipc-types";
 import type { CodeStatsOptions, CodeStatsReport } from "@/types/code-stats";
 import type { TokenizerInfo, TokenizerSource, TokenResult } from "@/types/nlp";
 import { isTauriRuntime } from "@/lib/tools-constants";
+
+export async function setWindowBackdrop(dark: boolean, enabled: boolean): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("set_window_backdrop", { dark, enabled });
+}
 
 export interface SystemFontInfo {
   name: string;
@@ -15,9 +23,22 @@ export async function listSystemFonts(): Promise<SystemFontInfo[]> {
   return invoke("list_system_fonts");
 }
 
-export async function scanCodeStats(options: CodeStatsOptions): Promise<CodeStatsReport> {
+export async function scanCodeStats(options: CodeStatsOptions, jobId?: string): Promise<CodeStatsReport> {
   if (!isTauriRuntime()) throw new Error("请在桌面应用中统计本地目录的代码量。");
-  return invoke("scan_code_stats", { options });
+  return invoke("scan_code_stats", { options, jobId });
+}
+
+export interface CodeStatsProgress {
+  visitedFiles: number;
+  processedFiles: number;
+  currentFile: string;
+  cancelRequested: boolean;
+}
+export async function getCodeStatsProgress(jobId: string): Promise<CodeStatsProgress | null> {
+  return invoke("get_code_stats_progress", { jobId });
+}
+export async function cancelCodeStats(jobId: string): Promise<boolean> {
+  return invoke("cancel_code_stats", { jobId });
 }
 
 export type NetworkProxyConfig = { mode: "system" | "custom" | "direct"; address: string };
@@ -57,27 +78,17 @@ export async function applyNlpCacheMigration(directory: string, digest: string):
   return invoke("nlp_apply_cache_migration", { directory, digest });
 }
 
-export async function loadTokenizer(model: string, source: TokenizerSource): Promise<TokenizerInfo> {
+export async function loadTokenizer(
+  model: string,
+  source: TokenizerSource,
+  onProgress?: (progress: TokenizerDownloadProgress) => void,
+): Promise<TokenizerInfo> {
   requireNlpDesktop();
-  return invoke("nlp_load_tokenizer", { model, source });
+  const channel = onProgress ? new Channel<TokenizerDownloadProgress>() : undefined;
+  if (channel && onProgress) channel.onmessage = onProgress;
+  return invoke("nlp_load_tokenizer", { model, source, onProgress: channel });
 }
-export interface TokenizerDownloadProgress {
-  model: string;
-  source: TokenizerSource;
-  phase:
-    | "waiting"
-    | "connecting"
-    | "inspecting"
-    | "converting"
-    | "downloading"
-    | "validating"
-    | "saving"
-    | "complete"
-    | "failed";
-  detail?: string;
-  downloaded: number;
-  total: number | null;
-}
+export type TokenizerDownloadProgress = DownloadProgress;
 export async function getTokenizerDownloadProgress(): Promise<TokenizerDownloadProgress | null> {
   requireNlpDesktop();
   return invoke("nlp_download_progress");
@@ -203,7 +214,7 @@ export async function saveMcpSettingsAndRestart(cfg: GeneralSettingsPayload): Pr
   return invoke("save_mcp_settings_and_restart", { cfg });
 }
 
-export async function loadEc2Config(): Promise<Array<{ tenant_id: string; aws: { alias: string } }>> {
+export async function loadEc2Config(): Promise<Array<{ tenant_id: string; aws: { alias: string; region: string } }>> {
   return invoke("load_ec2_config");
 }
 
@@ -314,6 +325,17 @@ export async function loadNetworkConfig(): Promise<NetworkConfigDto | null> {
   return invoke<NetworkConfigDto>("load_network_config");
 }
 
+export interface NetworkInterfaceDetails {
+  name: string;
+  status: string;
+  description: string;
+  ipv4: string[];
+  dns: string[];
+}
+export async function getNetworkInterfaceDetails(): Promise<NetworkInterfaceDetails[]> {
+  return invoke("get_network_interface_details");
+}
+
 export async function listNetworkInterfaces(): Promise<string[]> {
   return invoke<string[]>("list_network_interfaces");
 }
@@ -322,8 +344,29 @@ export async function isProcessElevated(): Promise<boolean> {
   return invoke<boolean>("is_process_elevated");
 }
 
-export async function applyNetworkProfile(profileId: string, interfaceOverride: string): Promise<string> {
-  return invoke<string>("apply_network_profile", { profileId, interfaceOverride });
+export interface NetworkPreviewDto {
+  current: {
+    mode: string;
+    ip: string;
+    mask: string;
+    gateway: string;
+    gateway_metric?: number | null;
+    dns_display: string;
+  };
+  target: NetworkConfigDto["profiles"][number];
+  snapshot_token: string;
+}
+
+export async function previewNetworkProfile(profileId: string, interfaceOverride: string): Promise<NetworkPreviewDto> {
+  return invoke("preview_network_profile", { profileId, interfaceOverride });
+}
+
+export async function applyNetworkProfile(
+  profileId: string,
+  interfaceOverride: string,
+  expectedPreview: string,
+): Promise<string> {
+  return invoke<string>("apply_network_profile", { profileId, interfaceOverride, expectedPreview });
 }
 
 export async function loadNavConfig<T = NavGroupDto[]>(): Promise<T> {
@@ -558,132 +601,6 @@ export async function consumeStartupOpenUrl(): Promise<string | null> {
   return invoke<string | null>("consume_startup_open_url");
 }
 
-export type {
-  DevEnvironmentDto,
-  PathAppendResultDto,
-  NodeEcosystemDto,
-  PythonEcosystemDto,
-  BunEcosystemDto,
-  GitEcosystemDto,
-  InstallResultDto,
-  NodeInstallTool,
-  PythonInstallTool,
-} from "@/types/toolchain";
-export type {
-  MirrorSnapshotDto,
-  MirrorBackupEntryDto,
-  ApplyMirrorReportDto,
-  MirrorApplyScope,
-  MirrorsConfigStatusDto,
-} from "@/types/mirrors";
-export type { NvmStatusDto } from "@/types/toolchain";
-
-export async function detectDevEnvironment(): Promise<import("@/types/toolchain").DevEnvironmentDto> {
-  return invoke("detect_dev_environment_cmd");
-}
-
-export async function detectNodeEcosystem(
-  projectDir?: string | null,
-): Promise<import("@/types/toolchain").NodeEcosystemDto> {
-  return invoke("detect_node_ecosystem", { projectDir: projectDir ?? null });
-}
-
-export async function detectPythonEcosystem(
-  projectDir?: string | null,
-): Promise<import("@/types/toolchain").PythonEcosystemDto> {
-  return invoke("detect_python_ecosystem", { projectDir: projectDir ?? null });
-}
-
-export async function detectBunEcosystem(
-  projectDir?: string | null,
-): Promise<import("@/types/toolchain").BunEcosystemDto> {
-  return invoke("detect_bun_ecosystem", { projectDir: projectDir ?? null });
-}
-
-export async function detectGitEcosystem(): Promise<import("@/types/toolchain").GitEcosystemDto> {
-  return invoke("detect_git_ecosystem");
-}
-
-export async function appendUserPath(
-  tool: string,
-  confirmToken: string,
-): Promise<import("@/types/toolchain").PathAppendResultDto> {
-  return invoke("append_user_path_cmd", { tool, confirmToken });
-}
-
-export async function cleanUserPath(
-  mode: "duplicates" | "missing" | "all",
-  confirmToken: string,
-): Promise<import("@/types/toolchain").PathCleanResultDto> {
-  return invoke("clean_user_path_cmd", { mode, confirmToken });
-}
-
-export async function revealPathInExplorer(raw: string): Promise<void> {
-  return invoke("reveal_path_in_explorer_cmd", { raw });
-}
-
-export async function getPreferredPythonConfirmToken(path: string): Promise<string> {
-  return invoke<string>("get_preferred_python_confirm_token", { path });
-}
-
-export async function applyPreferredPython(
-  path: string,
-  confirmToken: string,
-): Promise<import("@/types/toolchain").PythonPathApplyResultDto> {
-  return invoke("apply_preferred_python_cmd", { path, confirmToken });
-}
-
-export async function getInstallConfirmToken(tool: string): Promise<string> {
-  return invoke<string>("get_install_confirm_token", { tool });
-}
-
-export async function installNodeTool(
-  tool: import("@/types/toolchain").NodeInstallTool,
-  confirmToken: string,
-): Promise<import("@/types/toolchain").InstallResultDto> {
-  return invoke("install_node_tool_cmd", { tool, confirmToken });
-}
-
-export async function installPythonTool(
-  tool: import("@/types/toolchain").PythonInstallTool,
-  confirmToken: string,
-): Promise<import("@/types/toolchain").InstallResultDto> {
-  return invoke("install_python_tool_cmd", { tool, confirmToken });
-}
-
-export async function scanAllMirrors(
-  projectDir?: string | null,
-): Promise<import("@/types/mirrors").MirrorSnapshotDto[]> {
-  return invoke("scan_all_mirrors_cmd", { projectDir: projectDir ?? null });
-}
-
-export async function listMirrorBackups(ecosystem: string): Promise<import("@/types/mirrors").MirrorBackupEntryDto[]> {
-  return invoke("list_mirror_backups_cmd", { ecosystem });
-}
-
-export async function applyMirrorPreset(
-  ecosystem: string,
-  presetId: string,
-  scope: import("@/types/mirrors").MirrorApplyScope,
-): Promise<import("@/types/mirrors").ApplyMirrorReportDto> {
-  return invoke("apply_mirror_preset_cmd", { ecosystem, presetId, scope });
-}
-
-export async function restoreMirrorBackup(backupId: string): Promise<string> {
-  return invoke<string>("restore_mirror_backup_cmd", { backupId });
-}
-
-export async function getMirrorsConfigStatus(): Promise<import("@/types/mirrors").MirrorsConfigStatusDto> {
-  return invoke("get_mirrors_config_status");
-}
-
-export async function nvmUseCmd(
-  version: string,
-  confirmToken: string,
-): Promise<import("@/types/toolchain").InstallResultDto> {
-  return invoke("nvm_use_cmd", { version, confirmToken });
-}
-
 export async function listPortListeners(): Promise<import("@/types/ports").PortListenerDto[]> {
   return invoke("list_port_listeners_cmd");
 }
@@ -695,6 +612,13 @@ export async function lookupPort(port: number): Promise<import("@/types/ports").
 export async function killPortProcess(
   pid: number,
   force: boolean,
+  confirmToken: string,
 ): Promise<import("@/types/ports").KillProcessResultDto> {
-  return invoke("kill_port_process_cmd", { pid, force });
+  return invoke("kill_port_process_cmd", { pid, force, confirmToken });
+}
+
+export async function previewKillPortProcess(
+  listener: import("@/types/ports").PortListenerDto,
+): Promise<import("@/types/ports").KillProcessPreviewDto> {
+  return invoke("preview_kill_port_process_cmd", { listener });
 }

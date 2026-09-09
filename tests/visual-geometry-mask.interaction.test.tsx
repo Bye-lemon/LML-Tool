@@ -31,10 +31,10 @@ vi.mock("@/lib/visual/processing", async () => {
     ) => (await executeVisualPipeline(source, pipeline, options)).image,
   };
 });
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
   const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
-  return { default: cv };
+  return { initializeOpenCv: async () => cv };
 });
 vi.mock("@/components/visual/VisualComparePreview", () => ({ VisualComparePreview: () => null }));
 vi.mock("@/components/visual/VisualCanvasPreview", () => ({ VisualCanvasPreview: () => null }));

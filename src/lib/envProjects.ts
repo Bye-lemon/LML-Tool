@@ -1,8 +1,7 @@
 export function colorForEnvProject(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  const hue = hash % 360;
-  return `hsl(${hue} 55% 45%)`;
+  return `var(--chart-${(hash % 8) + 1})`;
 }
 
 export function isVarSecret(varName: string, secretVars?: string[]): boolean {

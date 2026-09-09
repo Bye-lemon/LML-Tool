@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { fileURLToPath } from "url";
+import { browserDependencies } from "./scripts/browser-dependencies.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -10,8 +11,15 @@ function vendorChunk(id) {
   if (!id.includes("node_modules")) return undefined;
   if (id.includes("pdfjs-dist")) return "pdf";
   if (id.includes("page-agent") || id.includes("@page-agent")) return "page-agent";
-  if (id.includes("@codemirror") || id.includes("@uiw/react-codemirror")) return "codemirror";
-  if (id.includes("@tanstack/react-query")) return "query";
+  if (
+    id.includes("@codemirror") ||
+    id.includes("@uiw/react-codemirror") ||
+    id.includes("@lezer") ||
+    id.includes("style-mod") ||
+    id.includes("w3c-keyname")
+  )
+    return "codemirror";
+  if (id.includes("@tanstack/react-query") || id.includes("@tanstack/query-core")) return "query";
   if (id.includes("recharts") || id.includes("d3-")) return "charts";
   if (id.includes("embla-carousel")) return "carousel";
   if (id.includes("konva") || id.includes("react-konva")) return "konva";
@@ -22,7 +30,8 @@ function vendorChunk(id) {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  base: "./",
+  plugins: [browserDependencies(), react(), tailwindcss()],
   worker: { format: "es" },
   resolve: {
     alias: {
@@ -57,6 +66,7 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         manualChunks: vendorChunk,
+        onlyExplicitManualChunks: false,
       },
     },
   },

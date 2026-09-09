@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, Skull } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
@@ -34,13 +34,15 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableHeader } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PortMonitorPanel } from "@/components/ports/PortMonitorPanel";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useKillPortProcessMutation } from "@/hooks/useMutations";
 import { usePortListenersQuery, usePortLookupQuery } from "@/hooks/usePortsQueries";
 import { useGeneralSettingsQuery } from "@/hooks/useQueries";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import type { PortListenerDto } from "@/types/ports";
+import type { KillProcessPreviewDto, PortListenerDto } from "@/types/ports";
+import { previewKillPortProcess } from "@/lib/tauri-commands";
 
 const AUTO_REFRESH_MS = 30_000;
 const PAGE_SIZE = 30;
@@ -112,12 +114,14 @@ function riskBadge(level: PortListenerDto["risk_level"], reason: string | null |
 function KillProcessDialog({
   open,
   listener,
+  preview,
   onOpenChange,
   onConfirm,
   killing,
 }: {
   open: boolean;
   listener: PortListenerDto | null;
+  preview: KillProcessPreviewDto | null;
   onOpenChange: (open: boolean) => void;
   onConfirm: (force: boolean) => void;
   killing: boolean;
@@ -152,6 +156,22 @@ function KillProcessDialog({
             </span>
             <span className="text-muted-foreground">协议</span>
             <span className="font-mono">{listener.protocol}</span>
+            <span className="text-muted-foreground">程序路径</span>
+            <span className="font-mono break-all">{preview?.executable_path}</span>
+          </div>
+          <div className="space-y-1">
+            <p>此进程当前占用的全部监听端口：</p>
+            <ul className="max-h-32 overflow-auto font-mono text-xs">
+              {preview?.listeners.map((row) => (
+                <li key={`${row.protocol}:${row.local_address}:${row.port}`}>
+                  {row.protocol} {row.local_address}:{row.port}
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground text-xs">
+              确认在 60
+              秒内有效；端口或进程身份变化后需要重新预览。普通退出仅请求关闭程序窗口，无窗口的服务请先在所属终端停止。
+            </p>
           </div>
           <div className="flex items-center gap-2 pt-1">
             <Checkbox
@@ -169,7 +189,7 @@ function KillProcessDialog({
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={killing}>
             取消
           </Button>
-          <Button variant="destructive" onClick={() => onConfirm(force)} disabled={killing}>
+          <Button variant="destructive" onClick={() => onConfirm(force)} disabled={killing || !preview}>
             {killing ? <Spinner className="mr-2 size-4" /> : null}
             结束进程
           </Button>
@@ -179,7 +199,7 @@ function KillProcessDialog({
   );
 }
 
-export default function PortsPage() {
+function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) {
   const [filterText, setFilterText] = useState("");
   const [protocolFilter, setProtocolFilter] = useState<ProtocolFilter>("all");
   const [page, setPage] = useState(1);
@@ -195,6 +215,16 @@ export default function PortsPage() {
   const lookupError = lookupValidationError ?? (lookupQueryError ? String(lookupQueryError) : null);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [killTarget, setKillTarget] = useState<PortListenerDto | null>(null);
+  const [killPreview, setKillPreview] = useState<KillProcessPreviewDto | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const previewInFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const { data: generalSettings } = useGeneralSettingsQuery();
   const mcpPort = generalSettings?.mcp_port ?? 12806;
@@ -211,6 +241,9 @@ export default function PortsPage() {
   });
 
   const killMutation = useKillPortProcessMutation();
+  useEffect(() => {
+    onBusyChange(previewing || killTarget !== null || killMutation.isPending);
+  }, [previewing, killTarget, killMutation.isPending, onBusyChange]);
 
   const filtered = useMemo(() => {
     return listeners.filter((row) => {
@@ -253,55 +286,75 @@ export default function PortsPage() {
     else setLookupPortNum(port);
   }, [lookupInput, lookupLoading, lookupPortNum, refetchLookup]);
 
-  const handleKill = async (force: boolean) => {
-    if (!killTarget || killMutation.isPending) return;
+  const handlePreviewKill = async (listener: PortListenerDto) => {
+    if (previewInFlight.current || killMutation.isPending) return;
+    previewInFlight.current = true;
+    setPreviewing(true);
     try {
-      const result = await killMutation.mutateAsync({ pid: killTarget.pid, force });
+      const preview = await previewKillPortProcess(listener);
+      if (!mounted.current) return;
+      setKillPreview(preview);
+      setKillTarget(listener);
+    } catch (err) {
+      if (mounted.current) notifyOperationError("无法确认进程", err);
+    } finally {
+      previewInFlight.current = false;
+      if (mounted.current) setPreviewing(false);
+    }
+  };
+
+  const handleKill = async (force: boolean) => {
+    if (!killTarget || !killPreview || killMutation.isPending) return;
+    try {
+      const result = await killMutation.mutateAsync({
+        pid: killTarget.pid,
+        force,
+        confirmToken: killPreview.confirm_token,
+      });
       notifyOperationSuccess("进程已结束", result.message);
       setKillTarget(null);
+      setKillPreview(null);
     } catch (err) {
       notifyOperationError("结束进程失败", err);
+      // Backend consumes each confirmation once, including failed attempts.
+      setKillTarget(null);
+      setKillPreview(null);
     }
   };
 
   if (isLoading) {
     return (
-      <PageShell noEnter>
+      <div>
         <TablePageSkeleton />
-      </PageShell>
+      </div>
     );
   }
 
   if (error && !dataUpdatedAt) {
     return (
-      <PageShell>
-        <ToolPageHead title="端口管理" lead="查看本地监听端口、按端口查询占用、结束占用进程" />
+      <div>
         <QueryErrorState title="加载失败" error={error} onRetry={() => void refetch()} />
-      </PageShell>
+      </div>
     );
   }
 
   return (
     <TooltipProvider>
-      <PageShell>
-        <ToolPageHead
-          title="端口管理"
-          lead="查看本地监听端口、按端口查询占用、结束占用进程"
-          actions={
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <Switch id="ports-auto-refresh" checked={autoRefresh} onCheckedChange={setAutoRefresh} />
-                <Label htmlFor="ports-auto-refresh" className="cursor-pointer text-sm font-normal">
-                  自动刷新（30s）
-                </Label>
-              </div>
-              <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-                {isFetching ? <Spinner className="mr-2 size-4" /> : <RefreshCw className="mr-2 size-4" />}
-                刷新
-              </Button>
+      <div>
+        <div className="mb-4 flex justify-end">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Switch id="ports-auto-refresh" checked={autoRefresh} onCheckedChange={setAutoRefresh} />
+              <Label htmlFor="ports-auto-refresh" className="cursor-pointer text-sm font-normal">
+                自动刷新（30s）
+              </Label>
             </div>
-          }
-        />
+            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+              {isFetching ? <Spinner className="mr-2 size-4" /> : <RefreshCw className="mr-2 size-4" />}
+              刷新
+            </Button>
+          </div>
+        </div>
 
         {error && (
           <QueryErrorState title="刷新端口失败，显示上次已知状态" error={error} onRetry={() => void refetch()} />
@@ -471,8 +524,8 @@ export default function PortsPage() {
                             variant="ghost"
                             size="sm"
                             className="text-destructive hover:text-destructive"
-                            disabled={row.pid < 100 || killMutation.isPending}
-                            onClick={() => setKillTarget(row)}
+                            disabled={row.pid < 100 || killMutation.isPending || previewing}
+                            onClick={() => void handlePreviewKill(row)}
                           >
                             <Skull className="mr-1 size-3.5" />
                             结束进程
@@ -487,15 +540,43 @@ export default function PortsPage() {
           </div>
         </DataTableCard>
         <KillProcessDialog
+          key={killPreview?.confirm_token ?? "closed"}
           open={killTarget != null}
           listener={killTarget}
+          preview={killPreview}
           onOpenChange={(open) => {
-            if (!open) setKillTarget(null);
+            if (!open) {
+              setKillTarget(null);
+              setKillPreview(null);
+            }
           }}
           onConfirm={(force) => void handleKill(force)}
           killing={killMutation.isPending}
         />
-      </PageShell>
+      </div>
     </TooltipProvider>
+  );
+}
+
+export default function PortsPage() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <PageShell wide>
+      <ToolPageHead title="端口管理" />
+      <Tabs defaultValue="listeners" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="listeners">监听列表</TabsTrigger>
+          <TabsTrigger value="monitor" disabled={busy}>
+            变化监测
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="listeners">
+          <PortsListPanel onBusyChange={setBusy} />
+        </TabsContent>
+        <TabsContent value="monitor">
+          <PortMonitorPanel />
+        </TabsContent>
+      </Tabs>
+    </PageShell>
   );
 }

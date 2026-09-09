@@ -27,7 +27,7 @@ pub struct EmbeddingDownload {
     pub downloaded: usize,
     pub total: Option<u64>,
 }
-fn revision(model: &str) -> Result<&'static str, String> {
+pub(super) fn revision(model: &str) -> Result<&'static str, String> {
     match model {
         "Xenova/multilingual-e5-small" => Ok("761b726dd34fb83930e26aab4e9ac3899aa1fa78"),
         "Xenova/all-MiniLM-L6-v2" => Ok("751bff37182d3f1213fa05d7196b954e230abad9"),
@@ -54,7 +54,7 @@ async fn cancellable<T>(
         }
     }
 }
-fn regular(path: &Path) -> Result<(), String> {
+pub(super) fn regular(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(meta) => {
             #[cfg(windows)]
@@ -114,9 +114,32 @@ pub async fn nlp_embedding_file(
     source: String,
     file: String,
     offline: bool,
+    webview: tauri::Webview,
+    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<tauri::ipc::Response, String> {
+    embedding_file_impl(
+        job,
+        model,
+        source,
+        file,
+        offline,
+        on_progress.map(|id| id.channel_on(webview)),
+    )
+    .await
+}
+
+async fn embedding_file_impl(
+    job: u64,
+    model: String,
+    source: String,
+    file: String,
+    offline: bool,
+    on_progress: Option<tauri::ipc::Channel<EmbeddingDownload>>,
+) -> Result<tauri::ipc::Response, String> {
+    let mut channel = crate::progress_channel::ProgressChannel::new(on_progress);
     active(job)?;
-    let rev = revision(&model)?;
+    let spec = super::nlp_embedding_registry::model_spec(&model)?;
+    let rev = &spec.revision;
     if !FILES.contains(&file.as_str()) {
         return Err("未支持的 embedding 文件".into());
     }
@@ -145,15 +168,19 @@ pub async fn nlp_embedding_file(
     }
     let checksum = path.with_extension("sha256");
     let limit = if file.ends_with(".onnx") {
-        MAX_BYTES
+        if spec.local {
+            super::nlp_embedding_registry::LOCAL_MAX_BYTES as usize
+        } else {
+            MAX_BYTES
+        }
     } else {
         24 * 1024 * 1024
     };
     if let Some(data) = read_cached_file(&path, &checksum, limit)? {
         return Ok(tauri::ipc::Response::new(data));
     }
-    if offline {
-        return Err("embedding 缓存缺失或校验失败，请先联网加载一次".into());
+    if offline || spec.local {
+        return Err("embedding 缓存缺失或校验失败，请先在 Embedding 实验室下载或修复模型".into());
     }
     let settings = super::network_proxy::get_network_proxy()?;
     let client = super::network_proxy::builder_for(&settings)?
@@ -179,15 +206,26 @@ pub async fn nlp_embedding_file(
             return Err("embedding 文件超过容量限制".into());
         }
         data.extend_from_slice(&chunk);
+        let snapshot = EmbeddingDownload {
+            job,
+            file: file.clone(),
+            downloaded: data.len(),
+            total,
+        };
         if let Ok(mut progress) = PROGRESS.lock() {
-            *progress = Some(EmbeddingDownload {
-                job,
-                file: file.clone(),
-                downloaded: data.len(),
-                total,
-            });
+            *progress = Some(snapshot.clone());
         }
+        channel.send(&snapshot, false);
     }
+    channel.send(
+        &EmbeddingDownload {
+            job,
+            file: file.clone(),
+            downloaded: data.len(),
+            total,
+        },
+        true,
+    );
     active(job)?;
     if data.is_empty() || total.is_some_and(|x| x != data.len() as u64) {
         return Err("embedding 文件为空或下载不完整".into());
@@ -266,47 +304,55 @@ mod tests {
         let _lock = TEST_EPOCH.lock().await;
         let job = nlp_embedding_begin();
         let model = "Xenova/all-MiniLM-L6-v2".to_owned();
-        let bad_model = nlp_embedding_file(
+        let bad_model = embedding_file_impl(
             job,
             "org/untrusted".into(),
             "hf-mirror".into(),
             "config.json".into(),
             true,
+            None,
         )
         .await
         .err()
         .unwrap();
         assert!(bad_model.contains("未支持的 embedding 模型"));
-        let bad_path = nlp_embedding_file(
+        let bad_path = embedding_file_impl(
             job,
             model.clone(),
             "hf-mirror".into(),
             "onnx/../../outside".into(),
             true,
+            None,
         )
         .await
         .err()
         .unwrap();
         assert!(bad_path.contains("未支持的 embedding 文件"));
-        let bad_source = nlp_embedding_file(
+        let bad_source = embedding_file_impl(
             job,
             model.clone(),
             "https://arbitrary.example".into(),
             "config.json".into(),
             true,
+            None,
         )
         .await
         .err()
         .unwrap();
         assert!(bad_source.contains("未知模型下载源"));
         nlp_embedding_cancel(job);
-        assert!(
-            nlp_embedding_file(job, model, "hf-mirror".into(), "config.json".into(), true)
-                .await
-                .err()
-                .unwrap()
-                .contains("已取消")
-        );
+        assert!(embedding_file_impl(
+            job,
+            model,
+            "hf-mirror".into(),
+            "config.json".into(),
+            true,
+            None
+        )
+        .await
+        .err()
+        .unwrap()
+        .contains("已取消"));
     }
     fn cached_fixture() -> (std::path::PathBuf, std::path::PathBuf) {
         let directory = std::env::temp_dir().join(format!(

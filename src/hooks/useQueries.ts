@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ec2RefetchInterval, updateEc2Tracking } from "@/lib/ec2-tracking";
 
 import * as api from "@/lib/tauri-commands";
 
@@ -22,11 +23,18 @@ export function useEc2Instances(tenantId: string) {
   return useQuery({
     queryKey: queryKeys.ec2.instances(tenantId),
 
-    queryFn: () => api.listEc2Instances(tenantId),
+    queryFn: async ({ signal }) => {
+      const requestStartedAt = Date.now();
+      const rows = await api.listEc2Instances(tenantId);
+      if (!signal.aborted) updateEc2Tracking(tenantId, rows, Date.now(), requestStartedAt);
+      return rows;
+    },
 
     enabled: !!tenantId,
 
     ...queryPresets.ec2Instances,
+    refetchInterval: () => ec2RefetchInterval(tenantId),
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -171,15 +179,19 @@ export function useNetworkBundleQuery(enabled = true) {
     queryKey: queryKeys.net.networkBundle,
 
     queryFn: async () => {
-      const [network, interfaces, elevated] = await Promise.all([
+      const [network, interfaces, elevated, detailsResult] = await Promise.all([
         api.loadNetworkConfig(),
 
         api.listNetworkInterfaces(),
 
         api.isProcessElevated(),
+        api.getNetworkInterfaceDetails().then(
+          (details) => ({ details, detailsError: null as string | null }),
+          (error: unknown) => ({ details: [] as api.NetworkInterfaceDetails[], detailsError: String(error) }),
+        ),
       ]);
 
-      return { network, interfaces, elevated };
+      return { network, interfaces, elevated, ...detailsResult };
     },
 
     enabled,

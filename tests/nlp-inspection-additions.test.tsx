@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import UnicodePage from "@/pages/nlp/UnicodePage";
 import { inspectUnicode } from "@/lib/nlp-unicode";
-import { inspectCorpus, parseTextCorpus } from "@/lib/nlp-corpus";
+import { parseTextCorpus } from "@/lib/nlp-corpus";
 import { setNlpText } from "@/lib/nlp-workspace";
 
 afterEach(cleanup);
@@ -19,14 +19,7 @@ it("locates an emoji with its complete UTF16 range and marks fullwidth forms", (
   expect(inspectUnicode("Ａｱ").entries.map((e) => e.flags)).toEqual([["全角形式"], ["半角形式"]]);
 });
 
-it("retains malformed JSONL source and distinguishes equal filenames in sample references", () => {
+it("retains malformed JSONL source", () => {
   const broken = parseTextCorpus("a.jsonl", '{"text":broken}');
   expect(broken.rows[0].raw).toBe('{"text":broken}');
-  const one = parseTextCorpus("same.txt", "hello");
-  const two = parseTextCorpus("same.txt", "hello");
-  const report = inspectCorpus([
-    { data: one, field: "text" },
-    { data: two, field: "text" },
-  ]);
-  expect(report.samples[0]).toMatchObject({ fileIndex: 1, file: "same.txt", line: 1, issues: ["重复文本"] });
 });

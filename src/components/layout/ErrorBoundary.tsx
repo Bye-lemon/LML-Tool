@@ -7,6 +7,7 @@ interface ErrorBoundaryProps {
   children: ReactNode;
   title?: string;
   onReset?: () => void;
+  onError?: () => void;
 }
 
 interface ErrorBoundaryState {
@@ -22,6 +23,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
+    this.props.onError?.();
   }
 
   handleReset = () => {

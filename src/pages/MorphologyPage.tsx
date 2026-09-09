@@ -281,7 +281,6 @@ export default function MorphologyPage() {
       <ToolPageHead
         kicker="Visual"
         title="形态学实验室"
-        lead="腐蚀/膨胀/开闭/梯度/顶帽/黑帽调试；可调核与迭代，支持二值化输入与 JSON 导出。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>

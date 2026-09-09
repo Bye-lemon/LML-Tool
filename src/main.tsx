@@ -6,14 +6,18 @@ import AppLayout from "@/AppLayout";
 import { ThemeProvider } from "@/components/theme-provider";
 import { routeErrorElement } from "@/components/layout/RouteErrorPage";
 import { queryClient } from "@/lib/query-client";
-import { readHashPath } from "@/lib/routes";
+import { readHashPath, ROUTES } from "@/lib/routes";
 import { lazy } from "react";
 import "./index.css";
 
+document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
+
+const DatasetLabPage = lazy(() => import("@/pages/nlp/DatasetLabPage"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
 const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
 const TextDiffPage = lazy(() => import("@/pages/nlp/TextDiffPage"));
+const EmbeddingLabPage = lazy(() => import("@/pages/nlp/EmbeddingLabPage"));
 const RegexPage = lazy(() => import("@/pages/nlp/RegexPage"));
 const HomePage = lazy(() => import("@/pages/HomePage"));
 const Ec2Page = lazy(() => import("@/pages/Ec2Page"));
@@ -22,13 +26,9 @@ const ProxyPage = lazy(() => import("@/pages/net/ProxyPage"));
 const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
 const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
-const NodePage = lazy(() => import("@/pages/toolchains/NodePage"));
-const PythonPage = lazy(() => import("@/pages/toolchains/PythonPage"));
-const BunPage = lazy(() => import("@/pages/toolchains/BunPage"));
-const GitPage = lazy(() => import("@/pages/toolchains/GitPage"));
-const InstallPage = lazy(() => import("@/pages/toolchains/InstallPage"));
-const DevEnvPage = lazy(() => import("@/pages/toolchains/DevEnvPage"));
-const MirrorsPage = lazy(() => import("@/pages/MirrorsPage"));
+const ToolManagementPage = lazy(() => import("@/pages/toolchains/ToolManagementPage"));
+const DiagnosticsPage = lazy(() => import("@/pages/toolchains/DiagnosticsPage"));
+const SourceDownloadsPage = lazy(() => import("@/pages/toolchains/SourceDownloadsPage"));
 const PortsPage = lazy(() => import("@/pages/PortsPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
@@ -82,39 +82,43 @@ createRoot(document.querySelector("#app")!).render(
               <Route index element={<Navigate to="/home" replace />} />
               <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
                 <Route index element={<NlpPage />} />
+                <Route path="datasets" element={<DatasetLabPage />} />
                 <Route path="unicode" element={<UnicodePage />} />
                 <Route path="diff" element={<TextDiffPage />} />
+                <Route path="embedding" element={<EmbeddingLabPage />} />
                 <Route path="chunks" element={<Navigate to="/nlp" replace />} />
-                <Route path="corpus" element={<Navigate to="/nlp/diff?mode=dataset" replace />} />
+                <Route path="corpus" element={<Navigate to="/nlp/datasets" replace />} />
                 <Route path="chat-template" element={<Navigate to="/nlp" replace />} />
                 <Route path="cleaning" element={<Navigate to="/nlp/unicode" replace />} />
                 <Route path="regex" element={<RegexPage />} />
               </Route>
               <Route path="home" element={<HomePage />} errorElement={routeErrorElement()} />
-              <Route path="ec2" element={<Ec2Page />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.ec2} element={<Ec2Page />} errorElement={routeErrorElement()} />
               <Route path="net" element={<NetLayout />} errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="proxy" replace />} />
-                <Route path="proxy" element={<ProxyPage />} errorElement={routeErrorElement()} />
-                <Route path="interface" element={<NetworkPage />} errorElement={routeErrorElement()} />
+                <Route path={ROUTES.netProxy} element={<ProxyPage />} errorElement={routeErrorElement()} />
+                <Route path={ROUTES.netInterface} element={<NetworkPage />} errorElement={routeErrorElement()} />
               </Route>
-              <Route path="env" element={<EnvPage />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.env} element={<EnvPage />} errorElement={routeErrorElement()} />
               <Route path="toolchains" element={<ToolchainsLayout />} errorElement={routeErrorElement()}>
                 <Route index element={<Navigate to="dev" replace />} />
-                <Route path="dev" element={<DevEnvPage />} errorElement={routeErrorElement()} />
-                <Route path="install" element={<InstallPage />} errorElement={routeErrorElement()} />
-                <Route path="node" element={<NodePage />} errorElement={routeErrorElement()} />
-                <Route path="python" element={<PythonPage />} errorElement={routeErrorElement()} />
-                <Route path="bun" element={<BunPage />} errorElement={routeErrorElement()} />
-                <Route path="git" element={<GitPage />} errorElement={routeErrorElement()} />
+                <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
+                <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
+                <Route path="node" element={<Navigate to="/toolchains/install?tool=node" replace />} />
+                <Route path="python" element={<Navigate to="/toolchains/install?tool=python" replace />} />
+                <Route path="bun" element={<Navigate to="/toolchains/install?tool=bun" replace />} />
+                <Route path="git" element={<Navigate to="/toolchains/install?tool=git" replace />} />
+                <Route path="rust" element={<Navigate to="/toolchains/install?tool=rustc" replace />} />
+                <Route path="go" element={<Navigate to="/toolchains/install?tool=go" replace />} />
               </Route>
-              <Route path="mirrors" element={<MirrorsPage />} errorElement={routeErrorElement()} />
-              <Route path="ports" element={<PortsPage />} errorElement={routeErrorElement()} />
-              <Route path="nav" element={<NavPage />} errorElement={routeErrorElement()} />
-              <Route path="pdf-viewer" element={<PdfViewerPage />} errorElement={routeErrorElement()} />
-              <Route path="file-base64" element={<FileBase64Page />} errorElement={routeErrorElement()} />
-              <Route path="code-stats" element={<CodeStatsPage />} errorElement={routeErrorElement()} />
+              <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.nav} element={<NavPage />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.pdfViewer} element={<PdfViewerPage />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.fileBase64} element={<FileBase64Page />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.codeStats} element={<CodeStatsPage />} errorElement={routeErrorElement()} />
               <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />
-              <Route path="image-gen" element={<ImageGenPage />} errorElement={routeErrorElement()} />
+              <Route path={ROUTES.imageGen} element={<ImageGenPage />} errorElement={routeErrorElement()} />
               <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
 
               <Route path="color-lab" element={<ColorLabHubLayout />} errorElement={routeErrorElement()}>

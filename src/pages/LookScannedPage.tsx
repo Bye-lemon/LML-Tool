@@ -1,4 +1,5 @@
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -434,6 +435,7 @@ export default function LookScannedPage() {
   }, [doc, preview, params.jpegQuality, pageIndex, setStatus]);
 
   const busy = loading || exporting;
+  useDesktopTask(busy);
   const fileLabel = doc
     ? doc.kind === "pdf"
       ? `${doc.baseName}.pdf · ${pages.length} 页`
@@ -445,7 +447,6 @@ export default function LookScannedPage() {
       <ToolPageHead
         kicker="Visual"
         title="扫描件效果"
-        lead="把 PDF 或图片做成扫描件外观：倾斜、纸色、噪点、模糊与边缘阴影，参数实时可调。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!doc || busy} onClick={clearDocument}>

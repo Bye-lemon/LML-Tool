@@ -10,23 +10,19 @@ pub struct CacheSettings {
     pub directory: String,
 }
 
-fn settings_file() -> PathBuf {
-    crate::paths::config_dir().join("nlp-cache.json")
+fn validate_settings(settings: &CacheSettings) -> Result<(), String> {
+    if !Path::new(&settings.directory).is_absolute() {
+        return Err("缓存配置必须为绝对路径".into());
+    }
+    Ok(())
 }
 
 pub(super) fn cache_root() -> Result<PathBuf, String> {
-    let path = settings_file();
-    if !path.exists() {
-        return Ok(crate::paths::config_dir().join("tokenizers"));
-    }
-    let settings: CacheSettings =
-        serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("无法读取 Tokenizer 缓存配置：{e}"))?;
-    let root = PathBuf::from(settings.directory);
-    if !root.is_absolute() {
-        return Err("缓存配置必须为绝对路径".into());
-    }
-    Ok(root)
+    Ok(
+        crate::unified_config::read_settings("nlp_cache", "nlp-cache.json", validate_settings)?
+            .map(|settings| PathBuf::from(settings.directory))
+            .unwrap_or_else(|| crate::paths::config_dir().join("tokenizers")),
+    )
 }
 
 #[tauri::command]
@@ -243,15 +239,19 @@ pub async fn nlp_apply_cache_migration(
         let settings = CacheSettings {
             directory: preview.destination,
         };
-        let path = settings_file();
-        fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-        let temp = path.with_extension("tmp");
-        fs::write(
-            &temp,
-            serde_json::to_vec(&settings).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        fs::rename(temp, path).map_err(|e| e.to_string())?;
+        crate::unified_config::update_settings(
+            "nlp_cache",
+            "nlp-cache.json",
+            validate_settings,
+            |_| {
+                Ok((
+                    CacheSettings {
+                        directory: settings.directory.clone(),
+                    },
+                    (),
+                ))
+            },
+        )?;
         // Keep the original copy: migration never destroys the user's old cache.
         Ok(settings)
     })

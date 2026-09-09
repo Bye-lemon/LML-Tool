@@ -144,7 +144,7 @@ export default function AgentIntegrationSettings() {
 
   return (
     <>
-      <ToolPageHead kicker="Integration" title="AI 集成" lead="集中管理 AI 对 lml-tool 的 Skill 与 MCP 一键集成。" />
+      <ToolPageHead kicker="Integration" title="AI 集成" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>

@@ -20,8 +20,8 @@ export type { ToolId, ToolDef, ThemeMode } from "./tools-constants";
 export { TOOLS, isTauriRuntime, getThemeMode } from "./tools-constants";
 
 const THEME_COLOR: Record<"light" | "dark", string> = {
-  light: "#FFFFFF",
-  dark: "#000000",
+  light: "#F3F3F3",
+  dark: "#202020",
 };
 
 export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {

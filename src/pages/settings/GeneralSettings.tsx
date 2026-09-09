@@ -33,6 +33,9 @@ import { generalFormToPayloadPatch, readLlmFromPageForm, toGeneralSettingsPageFo
 import { isTauriRuntime, type ThemeMode } from "@/lib/tools";
 import { getAlwaysShowTableActions, setAlwaysShowTableActions } from "@/lib/toolbox-storage";
 import * as api from "@/lib/tauri-commands";
+import { loadAccentMode, saveAccentMode } from "@/lib/windows-appearance";
+import { AppUpdateSection } from "@/components/settings/AppUpdateSection";
+import { WorkspaceRecoverySettings } from "@/components/settings/WorkspaceRecoverySettings";
 
 type CloseBehavior = GeneralSettingsPageValues["closeBehavior"];
 
@@ -40,7 +43,7 @@ const defaultPageForm: GeneralSettingsPageValues = {
   closeBehavior: "to_tray",
   autostartEnabled: false,
   startMinimized: false,
-  themeMode: "dark",
+  themeMode: "system",
   webstackMirrorUrl: DEFAULT_WEBSTACK_MIRROR_URL,
   webstackSyncIntervalMinutes: 0,
   base_url: "",
@@ -72,6 +75,7 @@ export default function GeneralSettings() {
   const llmTest = useLlmTestMutation();
 
   const [actualAutostart, setActualAutostart] = useState<boolean | null>(null);
+  const [systemAccent, setSystemAccent] = useState(() => loadAccentMode() === "system");
   const [savedApiKey, setSavedApiKey] = useState("");
   const [alwaysShowActions, setAlwaysShowActions] = useState(() => getAlwaysShowTableActions());
 
@@ -213,14 +217,14 @@ export default function GeneralSettings() {
 
   return (
     <>
-      <ToolPageHead kicker="General" title="通用" lead="外观、关闭行为、自启动与 LLM / 在线导航镜像配置。" />
+      <ToolPageHead kicker="General" title="通用" />
 
       <Form {...form}>
         <div className="space-y-4">
           <SettingsSection
             id="general-theme-title"
             title="外观主题"
-            hint="应用采用 Geist 设计系统；可选亮色、暗色或跟随系统。"
+            hint="Windows 高对比度开启时，优先使用系统对比色并关闭 Mica。"
             footer="切换后立即生效，并记住当前主题模式。"
           >
             <Controller
@@ -240,6 +244,17 @@ export default function GeneralSettings() {
                 />
               )}
             />
+            <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border px-3 py-2">
+              <Label htmlFor="windows-system-accent">跟随 Windows 强调色</Label>
+              <Switch
+                id="windows-system-accent"
+                checked={systemAccent}
+                onCheckedChange={(value) => {
+                  setSystemAccent(value);
+                  saveAccentMode(value ? "system" : "blue");
+                }}
+              />
+            </div>
           </SettingsSection>
 
           <SettingsSection
@@ -488,6 +503,8 @@ export default function GeneralSettings() {
       </Form>
 
       <SettingsSaveBar saving={saving} onSave={() => void handleSave()} />
+      <AppUpdateSection />
+      <WorkspaceRecoverySettings />
     </>
   );
 }

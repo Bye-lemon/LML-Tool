@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { getTokenizerDownloadProgress, loadTokenizer, type TokenizerDownloadProgress } from "@/lib/tauri-commands";
+import { loadTokenizer, type TokenizerDownloadProgress } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenizerSource } from "@/types/nlp";
 
 interface DownloadState {
@@ -36,33 +36,18 @@ export async function startNlpDownload(model: string, source: TokenizerSource) {
     busy: true,
     info: null,
     error: "",
-    progress: { model, source, phase: "waiting", downloaded: 0, total: null },
+    progress: { model, source, phase: "waiting", downloaded: 0, total: null, detail: "" },
   });
   let finished = false;
-  let polling = false;
-  const timer = setInterval(() => {
-    if (polling) return;
-    polling = true;
-    void getTokenizerDownloadProgress()
-      .then((progress) => {
-        if (!finished && progress && progress.source === source && !["complete", "failed"].includes(progress.phase))
-          publish({ progress });
-      })
-      .catch(() => {
-        /* The load command remains the authoritative result. */
-      })
-      .finally(() => {
-        polling = false;
-      });
-  }, 400);
   try {
-    const info = await loadTokenizer(model, source);
+    const info = await loadTokenizer(model, source, (progress) => {
+      if (!finished && progress.source === source) publish({ progress });
+    });
     publish({ info, model: info.model });
   } catch (e) {
     publish({ error: e instanceof Error ? e.message : String(e) });
   } finally {
     finished = true;
-    clearInterval(timer);
     publish({ busy: false, progress: null });
   }
 }

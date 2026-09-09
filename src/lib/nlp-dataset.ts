@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { readCorpusInWorker } from "./nlp-corpus-worker";
 import type { CorpusFile } from "./nlp-corpus";
 
@@ -240,15 +240,18 @@ const subscribe = (listener: () => void) => {
 export function useNlpDataset(scope: string) {
   const get = useCallback(() => stateFor(scope), [scope]);
   const state = useSyncExternalStore(subscribe, get, get);
-  return {
-    ...state,
-    setFiles: (files: DatasetFile[]) => setDatasetFiles(scope, files),
-    setConfig: (config: Partial<DatasetConfig>) =>
-      publish(scope, { config: normalizeDatasetConfig({ ...stateFor(scope).config, ...config }) }),
-    importFiles: (files: File[]) => importDatasetFiles(scope, files),
-    cancel: () => jobs.get(scope)?.abort(),
-    clear: () => {
-      if (!stateFor(scope).busy) publish(scope, { files: [], error: null });
-    },
-  };
+  return useMemo(
+    () => ({
+      ...state,
+      setFiles: (files: DatasetFile[]) => setDatasetFiles(scope, files),
+      setConfig: (config: Partial<DatasetConfig>) =>
+        publish(scope, { config: normalizeDatasetConfig({ ...stateFor(scope).config, ...config }) }),
+      importFiles: (files: File[]) => importDatasetFiles(scope, files),
+      cancel: () => jobs.get(scope)?.abort(),
+      clear: () => {
+        if (!stateFor(scope).busy) publish(scope, { files: [], error: null });
+      },
+    }),
+    [state, scope],
+  );
 }

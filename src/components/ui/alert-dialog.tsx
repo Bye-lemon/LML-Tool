@@ -14,7 +14,7 @@ const AlertDialogOverlay = React.forwardRef<
   <AlertDialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "data-[state=open]:animate-in data-[state=closed]:animate-out fixed inset-0 z-50 bg-black/40 dark:bg-black/80",
+      "data-[state=open]:animate-in data-[state=closed]:animate-out windows-overlay fixed inset-0 z-50 bg-[var(--overlay)]",
       className,
     )}
     {...props}

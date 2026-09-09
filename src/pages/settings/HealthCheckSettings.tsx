@@ -61,7 +61,7 @@ export default function HealthCheckSettings() {
       <ToolPageHead
         kicker="系统"
         title="健康检查"
-        lead="汇总配置、凭据、MCP 与外网连通状态；可导出脱敏诊断包便于排错。"
+        help="诊断包导出前会脱敏，包含配置、凭据、MCP 与网络连通检查结果。"
         actions={
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => refetch()}>

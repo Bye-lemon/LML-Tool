@@ -21,19 +21,28 @@ export function parseCodeExcludes(input: string): string[] {
 }
 
 // Stable by name, so filtering or changing the sort never changes a language's color.
-const LANGUAGE_COLORS = ["#0070f3", "#16a394", "#d97706", "#db4b73", "#5b7c99", "#8e78b5", "#7c922d", "#b57551"];
+const LANGUAGE_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-6)",
+  "var(--chart-7)",
+  "var(--chart-8)",
+];
 const COMMON_LANGUAGE_COLORS: Record<string, string> = {
-  TypeScript: "#0070f3",
-  TSX: "#16a394",
-  Rust: "#b57551",
-  JSON: "#5b7c99",
-  CSS: "#db4b73",
-  Python: "#7c922d",
-  TOML: "#d97706",
-  JavaScript: "#d97706",
-  JSX: "#16a394",
-  HTML: "#c75b39",
-  Markdown: "#8e78b5",
+  TypeScript: "var(--chart-1)",
+  TSX: "var(--chart-2)",
+  Rust: "var(--chart-8)",
+  JSON: "var(--chart-5)",
+  CSS: "var(--chart-4)",
+  Python: "var(--chart-7)",
+  TOML: "var(--chart-3)",
+  JavaScript: "var(--chart-3)",
+  JSX: "var(--chart-2)",
+  HTML: "var(--chart-7)",
+  Markdown: "var(--chart-6)",
 };
 export function languageColor(language: string): string {
   if (COMMON_LANGUAGE_COLORS[language]) return COMMON_LANGUAGE_COLORS[language];
@@ -54,7 +63,7 @@ export function languageDistribution(languages: CodeLanguageStats[], limit = 7) 
     visible.push({
       name: `其他 ${rest.length} 种语言`,
       value: rest.reduce((sum, row) => sum + row.code, 0),
-      color: "hsl(var(--muted-foreground))",
+      color: "var(--muted-foreground)",
     });
   return visible;
 }

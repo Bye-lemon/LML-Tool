@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectCorpus, parseCsv, parseTextCorpus, readCorpusFile } from "@/lib/nlp-corpus";
+import { parseCsv, parseTextCorpus, readCorpusFile } from "@/lib/nlp-corpus";
 
 describe("corpus text formats", () => {
   it("handles quoted CSV newlines, escaped quotes, BOM and malformed widths", () => {
@@ -12,22 +12,17 @@ describe("corpus text formats", () => {
   });
   it("preserves JSONL failures and null records, detects missing or non-string fields", () => {
     const data = parseTextCorpus("a.jsonl", '{"text":"hello"}\ninvalid\nnull\n{"other":1}\n{"text":42}\n');
-    const report = inspectCorpus([{ data, field: "text" }]);
-    expect(report).toMatchObject({ scanned: 5, invalid: 1, empty: 2, nonText: 1 });
+    expect(data.rows).toHaveLength(5);
+    expect(data.rows[1].error).toBeTruthy();
+    expect(data.rows[3].values).toEqual({ other: 1 });
+    expect(data.rows[4].values.text).toBe(42);
   });
-  it("reports exact cross-file duplicates, unicode lengths, flags and bounded scans", () => {
+  it("bounds parsed rows without changing Unicode or duplicate input", () => {
     const a = parseTextCorpus("a.txt", "你好👋\n你好👋\n\nbad�\na\u200Bb\nmore", 5);
-    const b = parseTextCorpus("b.csv", "text\n你好👋\n");
-    const report = inspectCorpus(
-      [
-        { data: a, field: "text" },
-        { data: b, field: "text" },
-      ],
-      3,
-    );
     expect(a).toMatchObject({ total: 6, limited: true });
-    expect(report).toMatchObject({ scanned: 6, duplicate: 2, empty: 1, replacement: 1, invisible: 1, tooLong: 1 });
-    expect(report.characters).toBe(16);
+    expect(a.rows).toHaveLength(5);
+    expect(a.rows[0].values.text).toBe("你好👋");
+    expect(a.rows[1].values.text).toBe("你好👋");
   });
   it("rejects unsupported files before reading", async () => {
     await expect(readCorpusFile(new File(["x"], "a.xlsx"))).rejects.toThrow("仅支持");

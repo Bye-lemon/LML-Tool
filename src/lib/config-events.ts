@@ -10,6 +10,12 @@ export function notifyConfigChanged(queryClient: QueryClient, featureId: string)
 }
 
 export function invalidateConfigFeature(queryClient: QueryClient, featureId: string) {
+  if (featureId === "full") {
+    // The full TOML editor can modify any application section, including named
+    // mirrors, proxy settings, cache directory and project session profiles.
+    void queryClient.invalidateQueries();
+    return;
+  }
   if (featureId === "ec2") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.ec2.tenants });
   }

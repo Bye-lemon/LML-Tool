@@ -46,7 +46,7 @@ export interface BenchmarkRequest {
 }
 export interface BenchmarkProgress {
   id: number;
-  phase: "running" | "cancelling" | "complete" | "cancelled" | "failed";
+  phase: "queued" | "running" | "cancelling" | "complete" | "cancelled" | "failed";
   completed: number;
   total: number;
   current_model: string;

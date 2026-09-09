@@ -1,0 +1,169 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useSyncExternalStore } from "react";
+import type { EmbeddingModel, EmbeddingTimings } from "./nlp-embedding";
+
+type SessionState = { model: string | null; loadedAt: number | null; busy: boolean; idleExpiresAt: number | null };
+let state: SessionState = { model: null, loadedAt: null, busy: false, idleExpiresAt: null };
+let worker: Worker | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+let sessionEpoch = 0;
+let invalidatedWhileBusy = false;
+const listeners = new Set<() => void>();
+const IDLE_MS = 5 * 60 * 1000;
+function publish(next: SessionState) {
+  state = next;
+  listeners.forEach((listener) => listener());
+}
+export function useEmbeddingSession() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    () => state,
+    () => state,
+  );
+}
+export function unloadEmbeddingSession() {
+  if (state.busy) throw new Error("请先取消或等待当前推理任务，再释放内存模型。");
+  destroy();
+}
+export function invalidateEmbeddingSession(model?: string) {
+  if (!model || state.model === model) {
+    if (state.busy) invalidatedWhileBusy = true;
+    else destroy();
+  }
+}
+function destroy() {
+  sessionEpoch++;
+  invalidatedWhileBusy = false;
+  clearTimeout(idleTimer);
+  worker?.terminate();
+  worker = null;
+  publish({ model: null, loadedAt: null, busy: false, idleExpiresAt: null });
+}
+/** A single resident worker shared by comparison and vector lab. Callers own the lease. */
+export async function runEmbeddingSession<T extends { inferenceMs: number; timings?: EmbeddingTimings }>(options: {
+  message: Record<string, unknown>;
+  model: string;
+  descriptor?: EmbeddingModel;
+  signal: AbortSignal;
+  source: string;
+  cacheMs?: number;
+  progress: (message: {
+    detail?: string;
+    phase?: string;
+    file?: string;
+    status?: string;
+    progress?: number;
+    completed?: number;
+    total?: number;
+  }) => void;
+}): Promise<T> {
+  const { signal, model, descriptor } = options;
+  signal.throwIfAborted();
+  if (state.busy) throw new Error("已有本地模型推理正在运行。");
+  clearTimeout(idleTimer);
+  if (state.model !== model) destroy();
+  const started = performance.now();
+  const native = isTauri();
+  let job: number | null = null;
+  const cancelJob = async () => {
+    if (job === null) return;
+    const activeJob = job;
+    job = null;
+    await invoke("nlp_embedding_cancel", { job: activeJob }).catch(() => {});
+  };
+  const epoch = ++sessionEpoch;
+  publish({ ...state, model, busy: true, idleExpiresAt: null });
+  const abortPending = () => {
+    if (epoch === sessionEpoch) destroy();
+    void cancelJob();
+  };
+  signal.addEventListener("abort", abortPending, { once: true });
+  try {
+    if (native) job = await invoke<number>("nlp_embedding_begin");
+    signal.throwIfAborted();
+    if (!worker) worker = new Worker(new URL("./nlp-embedding.worker.ts", import.meta.url), { type: "module" });
+    const activeWorker = worker;
+    const result = await new Promise<T>((resolve, reject) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = (error?: unknown, value?: T) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+        activeWorker.onmessage = null;
+        activeWorker.onerror = null;
+        if (value) resolve(value);
+        else reject(error);
+      };
+      const abort = () => finish(new DOMException("已取消本地推理。", "AbortError"));
+      const reset = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(new Error("模型加载或推理超过 5 分钟没有进展，已释放模型。")), 300000);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      reset();
+      activeWorker.onerror = (event) => finish(new Error(event.message || "本地推理 Worker 加载失败。"));
+      activeWorker.onmessage = (event) => {
+        if (settled) return;
+        const message = event.data;
+        reset();
+        if (message.type === "file") {
+          if (message.model !== model) {
+            finish(new Error("模型文件请求与当前任务不一致。"));
+            return;
+          }
+          void invoke<ArrayBuffer>("nlp_embedding_file", {
+            job,
+            model,
+            source: options.source,
+            file: message.file,
+            offline: true,
+          })
+            .then((buffer) => {
+              if (!settled) activeWorker.postMessage({ type: "file-result", id: message.id, buffer }, [buffer]);
+            })
+            .catch((error) => {
+              if (!settled) activeWorker.postMessage({ type: "file-result", id: message.id, error: String(error) });
+            });
+        } else if (message.type === "progress") options.progress(message);
+        else if (message.type === "result") finish(undefined, message.result);
+        else if (message.type === "encoded") finish(undefined, message);
+        else if (message.type === "error") finish(new Error(message.error));
+      };
+      try {
+        activeWorker.postMessage({ ...options.message, native, ...(descriptor ? { modelSpec: descriptor } : {}) });
+      } catch (error) {
+        finish(error);
+      }
+    });
+    signal.throwIfAborted();
+    const cacheMs = options.cacheMs ?? 0;
+    result.timings = {
+      loadMs: 0,
+      tokenizeMs: 0,
+      inferenceMs: result.inferenceMs,
+      warm: state.loadedAt !== null,
+      ...result.timings,
+      cacheMs,
+      totalMs: performance.now() - started + cacheMs,
+    };
+    if (invalidatedWhileBusy) destroy();
+    else {
+      publish({ model, busy: false, loadedAt: state.loadedAt ?? Date.now(), idleExpiresAt: Date.now() + IDLE_MS });
+      idleTimer = setTimeout(destroy, IDLE_MS);
+    }
+    return result;
+  } catch (error) {
+    if (epoch === sessionEpoch) destroy();
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", abortPending);
+    await cancelJob();
+  }
+}

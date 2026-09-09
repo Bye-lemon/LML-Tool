@@ -1,6 +1,5 @@
 export const CORPUS_ROW_LIMIT = 5000;
 export const CORPUS_FILE_LIMIT = 32 * 1024 * 1024;
-export type CorpusDuplicateMode = "exact" | "trim" | "normalized";
 
 export interface CorpusRow {
   line: number;
@@ -14,30 +13,6 @@ export interface CorpusFile {
   rows: CorpusRow[];
   total: number;
   limited: boolean;
-}
-export interface CorpusSample {
-  fileIndex?: number;
-  file: string;
-  line: number;
-  text: string;
-  issues: string[];
-  length: number;
-  truncated: boolean;
-}
-export interface CorpusReport {
-  scanned: number;
-  empty: number;
-  duplicate: number;
-  invalid: number;
-  nonText: number;
-  replacement: number;
-  invisible: number;
-  tooLong: number;
-  characters: number;
-  flagged: number;
-  lengthStats: { count: number; mean: number; median: number; p95: number; max: number };
-  histogram: { label: string; count: number }[];
-  samples: CorpusSample[];
 }
 
 /** RFC-style quoted cells, including embedded commas, escaped quotes and line breaks. */
@@ -160,102 +135,4 @@ export async function readCorpusFile(file: File): Promise<CorpusFile> {
     limited: total > values.length,
     rows: values.map((values, i) => ({ line: i + 1, values })),
   };
-}
-
-export function inspectCorpus(
-  files: { data: CorpusFile; field: string }[],
-  maxLength = 10000,
-  duplicateMode: CorpusDuplicateMode = "exact",
-): CorpusReport {
-  const report: CorpusReport = {
-    scanned: 0,
-    empty: 0,
-    duplicate: 0,
-    invalid: 0,
-    nonText: 0,
-    replacement: 0,
-    invisible: 0,
-    tooLong: 0,
-    characters: 0,
-    flagged: 0,
-    lengthStats: { count: 0, mean: 0, median: 0, p95: 0, max: 0 },
-    histogram: ["0", "1–100", "101–500", "501–2000", "2001–10000", ">10000"].map((label) => ({ label, count: 0 })),
-    samples: [],
-  };
-  const seen = new Set<string>();
-  const lengths: number[] = [];
-  for (const [fileIndex, { data, field }] of files.entries())
-    for (const row of data.rows) {
-      report.scanned++;
-      const issues: string[] = [];
-      const raw = Object.hasOwn(row.values, field) ? row.values[field] : undefined;
-      if (row.error) {
-        report.invalid++;
-        issues.push(row.error);
-      }
-      const text = typeof raw === "string" ? raw : "";
-      if (!row.error && raw != null && typeof raw !== "string") {
-        report.nonText++;
-        issues.push("非文本字段");
-      }
-      if (!row.error && (raw == null || (typeof raw === "string" && !text.trim()))) {
-        report.empty++;
-        issues.push("空值 / 空白");
-      }
-      if (text.trim()) {
-        const key =
-          duplicateMode === "normalized"
-            ? text.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim()
-            : duplicateMode === "trim"
-              ? text.trim()
-              : text;
-        if (seen.has(key)) {
-          report.duplicate++;
-          issues.push("重复文本");
-        } else seen.add(key);
-      }
-      if (text.includes("\uFFFD")) {
-        report.replacement++;
-        issues.push("含替换字符 �");
-      }
-      if (/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/u.test(text)) {
-        report.invisible++;
-        issues.push("含隐形 / 方向字符");
-      }
-      const length = Array.from(text).length;
-      if (!row.error && typeof raw === "string") lengths.push(length);
-      report.characters += length;
-      if (length > maxLength) {
-        report.tooLong++;
-        issues.push("超长");
-      }
-      if (!row.error && typeof raw === "string")
-        report.histogram[
-          length === 0 ? 0 : length <= 100 ? 1 : length <= 500 ? 2 : length <= 2000 ? 3 : length <= 10000 ? 4 : 5
-        ].count++;
-      if (issues.length) report.flagged++;
-      if (issues.length && report.samples.length < 500)
-        report.samples.push({
-          fileIndex,
-          file: data.name,
-          line: row.line,
-          text: text.slice(0, 100000),
-          issues,
-          length,
-          truncated: text.length > 100000,
-        });
-    }
-  lengths.sort((a, b) => a - b);
-  if (lengths.length)
-    report.lengthStats = {
-      count: lengths.length,
-      mean: lengths.reduce((sum, length) => sum + length, 0) / lengths.length,
-      median:
-        lengths.length % 2
-          ? lengths[Math.floor(lengths.length / 2)]
-          : (lengths[lengths.length / 2 - 1] + lengths[lengths.length / 2]) / 2,
-      p95: lengths[Math.ceil(lengths.length * 0.95) - 1],
-      max: lengths[lengths.length - 1],
-    };
-  return report;
 }

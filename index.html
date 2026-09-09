@@ -1,15 +1,31 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f3f3f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#202020" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <title>lml-tool</title>
+    <script src="/startup.js"></script>
+    <link rel="stylesheet" href="/startup.css" />
+    <link rel="preload" href="/startup-logo.svg" as="image" type="image/svg+xml" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="startup" class="startup">
+      <div class="startup__content">
+        <img class="startup__signature" src="/startup-logo.svg" alt="Level-up My Life Toolkits" width="1259" height="190" />
+        <div class="startup__console">
+          <p class="startup__label">STARTUP / CONSOLE</p>
+          <div id="startup-logs" class="startup__logs" role="status" aria-live="polite" aria-atomic="false">
+            <p class="startup__line">加载应用模块与界面资源</p>
+          </div>
+          <a id="startup-recovery" class="startup__recovery" href="" hidden>重新加载</a>
+        </div>
+      </div>
+      <p class="startup__dedication">Inspired by my wife, LML.</p>
+    </div>
+    <div id="app" inert></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -58,7 +58,14 @@ pub fn list_config_files() -> Result<Vec<String>, String> {
 #[tauri::command]
 pub fn read_config_file(name: String) -> Result<String, String> {
     allowed_config_name(&name)?;
-    unified_config::read_section(&name)
+    let content = unified_config::read_section(&name)?;
+    // Keep the Raw editor available to repair malformed TOML. Valid whole-file
+    // views include the settings that previously lived in standalone JSON files.
+    if name == CONFIG_FILE_NAME && content.parse::<toml::Value>().is_ok() {
+        unified_config::migrate_application_settings()?;
+        return unified_config::read_section(&name);
+    }
+    Ok(content)
 }
 
 #[tauri::command]

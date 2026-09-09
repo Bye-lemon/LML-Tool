@@ -22,3 +22,11 @@ export interface KillProcessResultDto {
   pid: number;
   message: string;
 }
+
+export interface KillProcessPreviewDto {
+  confirm_token: string;
+  pid: number;
+  executable_path: string;
+  started_at: string;
+  listeners: PortListenerDto[];
+}

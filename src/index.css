@@ -1,43 +1,52 @@
-@import "@fontsource/geist-sans/latin-400.css";
-@import "@fontsource/geist-sans/latin-500.css";
-@import "@fontsource/geist-sans/latin-600.css";
 @import "@fontsource/geist-mono/latin-400.css";
 @import "@fontsource/geist-mono/latin-500.css";
 @import "@fontsource/noto-sans-sc/chinese-simplified-400.css";
 @import "tailwindcss";
+@import "./styles/windows-theme.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-success: hsl(var(--success));
-  --color-success-foreground: hsl(var(--success-foreground));
-  --color-warning: hsl(var(--warning));
-  --color-warning-foreground: hsl(var(--warning-foreground));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-control: var(--control);
+  --color-control-hover: var(--control-hover);
+  --color-control-pressed: var(--control-pressed);
+  --color-control-disabled: var(--control-disabled);
+  --color-text-disabled: var(--text-disabled);
+  --color-link: var(--link);
+  --color-success-surface: var(--success-surface);
+  --color-warning-surface: var(--warning-surface);
+  --color-destructive-surface: var(--destructive-surface);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 6px);
   --radius-xl: calc(var(--radius) + 6px);
-  --font-sans: "Geist Sans", "Noto Sans SC", system-ui, sans-serif;
-  --font-mono: "Geist Mono", "Noto Sans SC", ui-monospace, monospace;
+  --font-sans:
+    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Noto Sans SC", system-ui,
+    sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Geist Mono", "Microsoft YaHei UI", monospace;
   --shadow-raised: 0 2px 2px rgba(0, 0, 0, 0.04);
   --shadow-popover:
     0 1px 1px rgba(0, 0, 0, 0.02), 0 4px 8px -4px rgba(0, 0, 0, 0.04), 0 16px 24px -8px rgba(0, 0, 0, 0.06);
@@ -95,85 +104,25 @@
   }
 }
 
-:root {
-  /* Geist light — https://vercel.com/design.md */
-  --background: 0 0% 100%;
-  --foreground: 0 0% 9%;
-  --card: 0 0% 100%;
-  --card-foreground: 0 0% 9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 0 0% 9%;
-  --primary: 217 100% 50%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 98%;
-  --secondary-foreground: 0 0% 9%;
-  --muted: 0 0% 98%;
-  --muted-foreground: 0 0% 40%;
-  --accent: 0 0% 96%;
-  --accent-foreground: 0 0% 9%;
-  --destructive: 358 75% 59%;
-  --destructive-foreground: 0 0% 100%;
-  --success: 142 72% 29%;
-  --success-foreground: 0 0% 100%;
-  --warning: 32 95% 44%;
-  --warning-foreground: 0 0% 9%;
-  --border: 0 0% 92%;
-  --input: 0 0% 92%;
-  --ring: 217 100% 50%;
-  --radius: 0.375rem;
-  --shell-sidebar-w: 76px;
-  --shell-sidebar-expanded-w: 220px;
-  --shell-sidebar-current-w: var(--shell-sidebar-w);
-  --shell-titlebar-h: 32px;
+@layer base {
+  * {
+    border-color: var(--border);
+  }
 }
 
-.dark {
-  /* Geist dark — https://vercel.com/design.dark.md */
-  --background: 0 0% 0%;
-  --foreground: 0 0% 93%;
-  --card: 0 0% 0%;
-  --card-foreground: 0 0% 93%;
-  --popover: 0 0% 0%;
-  --popover-foreground: 0 0% 93%;
-  --primary: 214 100% 48%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 9%;
-  --secondary-foreground: 0 0% 93%;
-  --muted: 0 0% 9%;
-  --muted-foreground: 0 0% 63%;
-  --accent: 0 0% 15%;
-  --accent-foreground: 0 0% 93%;
-  --destructive: 358 75% 59%;
-  --destructive-foreground: 0 0% 100%;
-  --success: 142 70% 45%;
-  --success-foreground: 0 0% 0%;
-  --warning: 32 100% 71%;
-  --warning-foreground: 0 0% 0%;
-  --border: 0 0% 20%;
-  --input: 0 0% 20%;
-  --ring: 211 100% 65%;
-  --shadow-raised: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 2px rgba(0, 0, 0, 0.32);
-  --shadow-popover:
-    0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 1px rgba(0, 0, 0, 0.24), 0 4px 8px -4px rgba(0, 0, 0, 0.48),
-    0 16px 24px -8px rgba(0, 0, 0, 0.64);
-  --shadow-modal:
-    0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 1px rgba(0, 0, 0, 0.24), 0 8px 16px -4px rgba(0, 0, 0, 0.48),
-    0 24px 32px -8px rgba(0, 0, 0, 0.72);
-}
-
-* {
-  border-color: hsl(var(--border));
+html {
+  font-size: calc(16px * var(--system-text-scale, 1));
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
-  letter-spacing: -0.006em;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
+  letter-spacing: normal;
+  background: var(--background);
+  color: var(--foreground);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -187,35 +136,48 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Geist focus ring — 2px surface gap + 2px blue ring (light: #FFF/#0066FF, dark: #000/#47A8FF) */
-.focus-geist:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px hsl(var(--background)),
-    0 0 0 4px hsl(var(--ring));
+/* Native Mica is the shell base; content and portalled controls stay readable.
+   Include html to override the opaque background in public/startup.css. */
+html[data-window-backdrop="mica"] {
+  background: transparent;
 }
 
-.hint-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 0.25rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 9999px;
-  font-size: 0.625rem;
-  font-weight: 500;
-  line-height: 1;
-  color: hsl(var(--muted-foreground));
-  background: hsl(var(--muted));
-  cursor: help;
-  text-decoration: none;
-  vertical-align: middle;
+html[data-window-backdrop="mica"] body,
+html[data-window-backdrop="mica"] .app-shell,
+html[data-window-backdrop="mica"] .titlebar,
+html[data-window-backdrop="mica"] .app-sidebar {
+  background: transparent;
 }
 
-.hint-trigger:hover {
-  color: hsl(var(--foreground));
-  background: hsl(var(--accent));
+html[data-window-backdrop="mica"] .titlebar,
+html[data-window-backdrop="mica"] .app-sidebar {
+  border-color: transparent;
+}
+
+html[data-window-backdrop="mica"] .app-content {
+  margin: 0 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+@media (forced-colors: active) {
+  html[data-window-backdrop="mica"],
+  html[data-window-backdrop="mica"] body,
+  html[data-window-backdrop="mica"] .app-shell,
+  html[data-window-backdrop="mica"] .titlebar,
+  html[data-window-backdrop="mica"] .app-sidebar,
+  html[data-window-backdrop="mica"] .app-content {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* A real outline survives Windows forced-colors, unlike a shadow-only ring. */
+.focus-windows:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-inner);
 }
 
 @keyframes spin {
@@ -268,7 +230,12 @@ body {
 }
 
 .animate-shimmer {
-  background-image: linear-gradient(90deg, hsl(var(--muted)) 0%, hsl(var(--muted) / 0.55) 45%, hsl(var(--muted)) 90%);
+  background-image: linear-gradient(
+    90deg,
+    var(--muted) 0%,
+    color-mix(in srgb, var(--muted) 55%, transparent) 45%,
+    var(--muted) 90%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.6s ease-in-out infinite;
 }
@@ -308,30 +275,30 @@ body {
 }
 
 .status-running {
-  color: hsl(var(--success));
+  color: var(--success);
 }
 .status-stopped {
-  color: hsl(var(--muted-foreground));
+  color: var(--muted-foreground);
 }
 .status-stopping,
 .status-pending {
-  color: hsl(var(--warning));
+  color: var(--warning);
 }
 
 /* Sonner toast theme sync */
 :root {
-  --normal-bg: hsl(var(--popover));
-  --normal-text: hsl(var(--popover-foreground));
-  --normal-border: hsl(var(--border));
-  --success-bg: hsl(var(--success) / 0.1);
-  --success-text: hsl(var(--success));
-  --success-border: hsl(var(--success) / 0.25);
-  --error-bg: hsl(var(--destructive) / 0.1);
-  --error-text: hsl(var(--destructive));
-  --error-border: hsl(var(--destructive) / 0.25);
-  --warning-bg: hsl(var(--warning) / 0.1);
-  --warning-text: hsl(var(--warning));
-  --warning-border: hsl(var(--warning) / 0.25);
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+  --success-bg: color-mix(in srgb, var(--success) 10%, transparent);
+  --success-text: var(--success);
+  --success-border: color-mix(in srgb, var(--success) 25%, transparent);
+  --error-bg: color-mix(in srgb, var(--destructive) 10%, transparent);
+  --error-text: var(--destructive);
+  --error-border: color-mix(in srgb, var(--destructive) 25%, transparent);
+  --warning-bg: color-mix(in srgb, var(--warning) 10%, transparent);
+  --warning-text: var(--warning);
+  --warning-border: color-mix(in srgb, var(--warning) 25%, transparent);
 }
 
 .nav-mirror-card-logo {
@@ -346,7 +313,7 @@ body {
 }
 
 #nprogress .bar {
-  background: hsl(var(--foreground));
+  background: var(--primary);
   height: 2px;
   position: fixed;
   z-index: 9999;
@@ -373,13 +340,73 @@ html[data-immersive-titlebar] #nprogress .bar {
   app-region: no-drag;
 }
 
+.windows-glyph {
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+}
+
+html[data-windows-scrollbars="always"] :is(.app-content, .app-sidebar nav) {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+.titlebar-control[data-native-hovered="true"] {
+  background: var(--control-hover);
+  color: var(--foreground);
+}
+
+.titlebar-control[data-native-pressed="true"] {
+  background: var(--control-pressed);
+}
+
+html[data-windows-reduced-motion="true"] *,
+html[data-windows-reduced-motion="true"] *::before,
+html[data-windows-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Narrow snapped windows keep the navigation reachable and forms within the viewport. */
+@media (max-width: 959px) {
+  :root {
+    --shell-sidebar-w: 56px;
+  }
+
+  .page-shell :is(input, textarea, select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-shell > .grid > * {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .page-shell :is([role="tablist"], [role="toolbar"]) {
+    height: auto;
+    flex-wrap: wrap;
+  }
+
+  [role="dialog"],
+  [role="alertdialog"] {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+  }
+}
+
 .image-gen-checkerboard {
-  background-color: hsl(var(--muted) / 0.35);
+  background-color: color-mix(in srgb, var(--muted) 35%, transparent);
   background-image:
-    linear-gradient(45deg, hsl(var(--foreground) / 0.06) 25%, transparent 25%),
-    linear-gradient(-45deg, hsl(var(--foreground) / 0.06) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, hsl(var(--foreground) / 0.06) 75%),
-    linear-gradient(-45deg, transparent 75%, hsl(var(--foreground) / 0.06) 75%);
+    linear-gradient(45deg, color-mix(in srgb, var(--foreground) 6%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--foreground) 6%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--foreground) 6%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--foreground) 6%, transparent) 75%);
   background-size: 16px 16px;
   background-position:
     0 0,
@@ -398,7 +425,7 @@ html[data-immersive-titlebar] #nprogress .bar {
 }
 
 .interactive-card:hover {
-  border-color: hsl(var(--foreground) / 0.2);
+  border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
   box-shadow: var(--shadow-raised);
   transform: translateY(-2px);
 }
@@ -406,10 +433,6 @@ html[data-immersive-titlebar] #nprogress .bar {
 .interactive-card:active {
   transform: translateY(0) scale(0.99);
   transition-duration: 100ms;
-}
-
-.dark .interactive-card:hover {
-  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .press-feedback {
@@ -445,31 +468,323 @@ html[data-immersive-titlebar] #nprogress .bar {
 
 /* CodeMirror 与 app 主题对齐 */
 .config-codemirror-wrap .cm-editor {
-  background-color: hsl(var(--card)) !important;
-  color: hsl(var(--foreground));
+  background-color: var(--card) !important;
+  color: var(--foreground);
   font-family: var(--font-mono);
   font-size: 13px;
 }
 
 .config-codemirror-wrap .cm-scroller {
-  background-color: hsl(var(--card));
+  background-color: var(--card);
 }
 
 .config-codemirror-wrap .cm-gutters {
-  background-color: hsl(var(--muted)) !important;
-  border-right: 1px solid hsl(var(--border)) !important;
+  background-color: var(--muted) !important;
+  border-right: 1px solid var(--border) !important;
 }
 
 .dark .config-codemirror-wrap .cm-editor,
 .dark .config-codemirror-wrap .cm-scroller {
-  background-color: hsl(var(--card)) !important;
+  background-color: var(--card) !important;
 }
 
 /* DataTableCard — shared table-in-card rhythm (PortsPage reference) */
 .data-table-card {
-  border-color: hsl(var(--border));
+  border-color: var(--border);
 }
 
 .data-table-card table {
   width: 100%;
+}
+
+/* Shared Windows surfaces also apply when native Mica is unavailable. */
+html,
+.app-shell,
+.titlebar,
+.app-sidebar {
+  background-color: var(--shell);
+}
+
+.app-content {
+  background: var(--background);
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+
+a:not([role="button"]):not([class]):any-link {
+  color: var(--link);
+}
+
+.windows-input:not(:disabled):hover {
+  background-color: var(--control-hover);
+}
+
+.windows-input:focus-visible,
+.windows-input[data-state="open"] {
+  background-color: var(--card);
+  border-bottom-color: var(--primary);
+  box-shadow: inset 0 -1px var(--primary);
+}
+
+.windows-nav-indicator::before {
+  content: "";
+  position: absolute;
+  inset: 25% auto 25% 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+[role="tab"][data-state="active"] {
+  box-shadow: inset 0 -2px var(--primary);
+}
+
+.windows-switch:disabled .windows-switch-thumb {
+  background: var(--text-disabled);
+}
+
+.diff-added {
+  background: var(--success-surface);
+  color: var(--success);
+  text-decoration: underline;
+  text-decoration-style: solid;
+}
+
+.diff-removed {
+  background: var(--destructive-surface);
+  color: var(--destructive);
+  text-decoration: line-through;
+}
+
+.search-match {
+  background: var(--warning-surface);
+  color: var(--warning);
+  outline: 1px solid var(--warning);
+}
+
+[data-sonner-toaster] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+  --success-bg: var(--success-surface);
+  --success-text: var(--success);
+  --success-border: var(--success);
+  --error-bg: var(--destructive-surface);
+  --error-text: var(--destructive);
+  --error-border: var(--destructive);
+  --warning-bg: var(--warning-surface);
+  --warning-text: var(--warning);
+  --warning-border: var(--warning);
+  --info-bg: var(--card);
+  --info-text: var(--link);
+  --info-border: var(--link);
+}
+
+.cm-editor,
+.cm-editor .cm-scroller,
+.cm-editor .cm-gutters,
+.cm-editor .cm-tooltip {
+  color: var(--foreground);
+  background-color: var(--card);
+}
+
+.cm-editor .cm-gutters {
+  color: var(--muted-foreground);
+  border-color: var(--border);
+}
+
+/* In-app Acrylic: only transient surfaces blur content behind the flyout.
+   The native backdrop flag also gates this on Windows transparency settings. */
+@supports (backdrop-filter: blur(24px)) {
+  @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+    html[data-window-backdrop="mica"] .windows-flyout {
+      background: color-mix(in srgb, var(--popover) 86%, transparent);
+      backdrop-filter: blur(24px) saturate(125%);
+      border-color: color-mix(in srgb, var(--foreground) 15%, transparent);
+      box-shadow:
+        var(--shadow-popover),
+        inset 0 1px rgb(255 255 255 / 12%);
+    }
+  }
+}
+
+/* Preserve OS palette and actual outlines even when browser forced rendering
+   removes shadows, transparent borders, background images and author colors. */
+@media (forced-colors: active) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+
+  .windows-button {
+    forced-color-adjust: none;
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+
+  html,
+  html.dark,
+  html[data-window-backdrop="mica"],
+  body,
+  .app-shell,
+  .titlebar,
+  .app-sidebar,
+  .app-content {
+    background: Canvas !important;
+    color: CanvasText;
+  }
+
+  :is(
+    button,
+    input,
+    textarea,
+    select,
+    [role="button"],
+    [role="combobox"],
+    [role="tab"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="switch"]
+  ) {
+    border-color: ButtonText;
+  }
+
+  :is(button, [role="button"], [role="tab"], [role="option"], [role="menuitem"]):is(:hover, [data-highlighted]),
+  [aria-current="page"],
+  [aria-selected="true"],
+  [aria-pressed="true"],
+  [aria-checked="true"],
+  [role="tab"][data-state="active"],
+  :is(.windows-checkbox, .windows-radio, .windows-switch):is([data-state="checked"], [data-state="indeterminate"]),
+  .windows-button-primary {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+
+  .windows-switch-thumb,
+  .windows-nav-indicator,
+  .windows-progress > div {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .windows-switch[data-state="checked"] .windows-switch-thumb {
+    background: HighlightText;
+  }
+
+  .windows-nav-indicator {
+    background: transparent;
+    outline: 1px solid HighlightText;
+  }
+
+  .windows-nav-indicator::before {
+    background: HighlightText;
+  }
+
+  .windows-progress {
+    border: 1px solid CanvasText;
+  }
+
+  :is(button, input, textarea, select, [role="button"], [role="checkbox"], [role="radio"], [role="switch"]):is(
+    :disabled,
+    [aria-disabled="true"],
+    [data-disabled]
+  ),
+  [role="option"][data-disabled],
+  [role="menuitem"][data-disabled] {
+    forced-color-adjust: none;
+    background: ButtonFace;
+    color: GrayText;
+    border-color: GrayText;
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid CanvasText !important;
+    outline-offset: 3px;
+    box-shadow: none !important;
+  }
+
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  [role="alert"],
+  [data-sonner-toast],
+  .interactive-card {
+    border: 1px solid CanvasText;
+  }
+
+  .windows-overlay {
+    background: Canvas;
+    opacity: 0.75;
+  }
+
+  .diff-added,
+  .diff-removed,
+  .search-match,
+  mark {
+    forced-color-adjust: none;
+    color: CanvasText;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+
+  .search-match,
+  mark {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .cm-editor,
+  .cm-editor :is(.cm-scroller, .cm-gutters, .cm-tooltip, .cm-line, .cm-line span) {
+    color: CanvasText !important;
+    background-color: Canvas !important;
+  }
+
+  .cm-editor :is(.cm-selectionBackground, .cm-selectionMatch, .cm-searchMatch),
+  .cm-editor.cm-focused .cm-selectionBackground {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    outline: 1px solid CanvasText;
+  }
+
+  .cm-editor :is(.cm-cursor, .cm-dropCursor) {
+    border-color: CanvasText !important;
+  }
+
+  .recharts-surface {
+    forced-color-adjust: none;
+  }
+
+  .recharts-surface text {
+    fill: CanvasText;
+  }
+
+  .recharts-cartesian-grid line,
+  .recharts-cartesian-axis line {
+    stroke: CanvasText;
+  }
+}
+.titlebar[data-window-active="false"] .titlebar-caption,
+.titlebar[data-window-active="false"] .titlebar-app-icon,
+.titlebar[data-window-active="false"] .titlebar-control {
+  color: var(--muted-foreground);
+  opacity: 0.65;
+}
+@media (forced-colors: active) {
+  .titlebar[data-window-active="false"] .titlebar-caption,
+  .titlebar[data-window-active="false"] .titlebar-app-icon,
+  .titlebar[data-window-active="false"] .titlebar-control {
+    color: GrayText;
+    opacity: 1;
+  }
 }

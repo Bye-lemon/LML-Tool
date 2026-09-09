@@ -247,7 +247,6 @@ export default function FontLabPage() {
       <ToolPageHead
         kicker="TYPOGRAPHY / 字体与图像"
         title="字体排版实验室"
-        lead="读懂字体度量，校准中西文混排。用真实字形轮廓比较基线、字面与行距，把参数带回 Pillow / OpenCV。"
         actions={
           <>
             {desktop && (
@@ -273,7 +272,7 @@ export default function FontLabPage() {
             {error}
           </p>
         )}
-        <StaggerList className="grid gap-4 xl:grid-cols-2" itemClassName="min-w-0">
+        <StaggerList className="grid gap-4 lg:grid-cols-2" itemClassName="min-w-0">
           {(["cjk", "latin"] as const).map((slot) => (
             <FontCard
               key={slot}

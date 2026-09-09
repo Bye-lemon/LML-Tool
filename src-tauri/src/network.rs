@@ -1,9 +1,75 @@
 // 网络配置：与 docs/配置/network.md 一致
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
 use crate::{NetworkConfigDto, NetworkProfileDto};
+
+#[path = "network_transaction.rs"]
+mod transaction;
+#[cfg(target_os = "windows")]
+use transaction::{apply_with_backend, WindowsNetwork};
+pub use transaction::{preview_profile, NetworkPreview};
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct NetworkInterfaceDetails {
+    pub name: String,
+    pub status: String,
+    pub description: String,
+    pub ipv4: Vec<String>,
+    pub dns: Vec<String>,
+}
+
+fn parse_interface_details(json: &str) -> Result<Vec<NetworkInterfaceDetails>, String> {
+    serde_json::from_str(json.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("无法解析网卡状态：{e}"))
+}
+
+#[cfg(test)]
+mod interface_details_tests {
+    use super::*;
+    #[test]
+    fn accepts_structured_adapter_arrays_without_system_calls() {
+        let result = parse_interface_details(r#"[{"name":"Mock 以太网","status":"Up","description":"Mock virtual adapter","ipv4":["192.0.2.8/24"],"dns":["192.0.2.53"]},{"name":"Mock disconnected","status":"Disconnected","description":"Mock","ipv4":[],"dns":[]}]"#).unwrap();
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].ipv4, ["192.0.2.8/24"]);
+        assert!(result[1].dns.is_empty());
+        assert!(parse_interface_details("\u{feff}[]").unwrap().is_empty());
+    }
+    #[test]
+    fn rejects_invalid_or_incomplete_status_instead_of_making_up_values() {
+        for invalid in [
+            "unstructured text",
+            "null",
+            r#"[{"name":"Mock"}]"#,
+            r#"[{"name":"Mock","status":"Up","description":"Mock","ipv4":"192.0.2.8","dns":[]}]"#,
+        ] {
+            assert!(parse_interface_details(invalid).is_err());
+        }
+    }
+}
+
+pub fn network_interface_details() -> Result<Vec<NetworkInterfaceDetails>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = transaction::powershell_json(
+            r#"
+$allAddresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop)
+$allServers = @(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction Stop)
+$rows = @(Get-NetAdapter -ErrorAction Stop | ForEach-Object {
+    $adapter = $_
+    $addresses = @($allAddresses | Where-Object { $_.InterfaceIndex -eq $adapter.ifIndex } | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" })
+    $servers = @($allServers | Where-Object { $_.InterfaceIndex -eq $adapter.ifIndex } | ForEach-Object { $_.ServerAddresses })
+    @{name=$adapter.Name;status=[string]$adapter.Status;description=$adapter.InterfaceDescription;ipv4=$addresses;dns=$servers}
+})
+ConvertTo-Json -InputObject $rows -Depth 4 -Compress
+"#,
+        )?;
+        parse_interface_details(&output)
+    }
+    #[cfg(not(target_os = "windows"))]
+    Err("仅支持 Windows".into())
+}
 
 #[derive(Debug, Deserialize)]
 struct RawNetworkToml {
@@ -123,6 +189,15 @@ pub fn apply_profile(
     profile_id: &str,
     interface_override: Option<&str>,
 ) -> Result<String, String> {
+    apply_profile_checked(config_path, profile_id, interface_override, None)
+}
+
+pub fn apply_profile_checked(
+    config_path: &Path,
+    profile_id: &str,
+    interface_override: Option<&str>,
+    expected_preview: Option<&str>,
+) -> Result<String, String> {
     let cfg = load_network_config(config_path).map_err(|e| e.to_string())?;
     let profile = cfg
         .profiles
@@ -150,7 +225,7 @@ pub fn apply_profile(
 
     #[cfg(target_os = "windows")]
     {
-        apply_windows(&iface, profile)
+        apply_with_backend(&mut WindowsNetwork, &iface, profile, expected_preview)
     }
 
     #[cfg(target_os = "linux")]
@@ -183,26 +258,8 @@ pub fn list_network_interfaces() -> Result<Vec<String>, String> {
 
 #[cfg(target_os = "windows")]
 fn list_interfaces_windows() -> Result<Vec<String>, String> {
-    let out = std::process::Command::new("netsh")
-        .args(["interface", "show", "interface"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let s = String::from_utf8_lossy(&out.stdout);
-    let mut names = Vec::new();
-    for line in s.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('-') || line.eq_ignore_ascii_case("Admin State") {
-            continue;
-        }
-        let cols: Vec<&str> = line.split_whitespace().collect();
-        if cols.len() >= 4 {
-            let name = cols[3..].join(" ");
-            if !name.is_empty() {
-                names.push(name);
-            }
-        }
-    }
-    Ok(names)
+    let output = transaction::powershell_json("ConvertTo-Json -Compress -InputObject @(Get-NetAdapter -IncludeHidden | Select-Object -ExpandProperty Name | Sort-Object)")?;
+    serde_json::from_str(output.trim()).map_err(|e| format!("网卡列表格式无效: {e}"))
 }
 
 #[cfg(target_os = "linux")]
@@ -247,140 +304,6 @@ fn netsh_error_detail(stdout: &[u8], stderr: &[u8]) -> String {
     } else {
         "无输出，请以管理员身份运行或检查网卡名称是否正确。".to_string()
     }
-}
-
-#[cfg(target_os = "windows")]
-fn apply_windows(iface: &str, profile: &NetworkProfileDto) -> Result<String, String> {
-    use std::process::Command;
-    if profile.mode == "dhcp" {
-        let out = Command::new("netsh")
-            .args([
-                "interface",
-                "ip",
-                "set",
-                "address",
-                &format!("name={}", iface),
-                "dhcp",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(format!(
-                "netsh 设置 DHCP 失败: {}",
-                netsh_error_detail(&out.stdout, &out.stderr)
-            ));
-        }
-        let out2 = Command::new("netsh")
-            .args([
-                "interface",
-                "ip",
-                "set",
-                "dns",
-                &format!("name={}", iface),
-                "dhcp",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out2.status.success() {
-            return Err(format!(
-                "netsh 设置 DNS DHCP 失败: {}",
-                netsh_error_detail(&out2.stdout, &out2.stderr)
-            ));
-        }
-        return Ok(format!("已应用「{}」：DHCP", profile.name));
-    }
-    // static
-    let out = Command::new("netsh")
-        .args([
-            "interface",
-            "ip",
-            "set",
-            "address",
-            &format!("name={}", iface),
-            "static",
-            &profile.ip,
-            &profile.mask,
-            &profile.gateway,
-        ])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(format!(
-            "netsh 设置静态 IP 失败（可能需管理员权限）: {}",
-            netsh_error_detail(&out.stdout, &out.stderr)
-        ));
-    }
-    if profile.dns_display == "自动" {
-        let out2 = Command::new("netsh")
-            .args([
-                "interface",
-                "ip",
-                "set",
-                "dns",
-                &format!("name={}", iface),
-                "dhcp",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out2.status.success() {
-            return Err(format!(
-                "netsh 设置 DNS 失败: {}",
-                netsh_error_detail(&out2.stdout, &out2.stderr)
-            ));
-        }
-    } else {
-        // 固定 DNS：先设主 DNS，再设备 DNS（若有）
-        let dns_list: Vec<&str> = profile
-            .dns_display
-            .split(',')
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if let Some(first) = dns_list.first() {
-            let out2 = Command::new("netsh")
-                .args([
-                    "interface",
-                    "ip",
-                    "set",
-                    "dns",
-                    &format!("name={}", iface),
-                    "static",
-                    first,
-                ])
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !out2.status.success() {
-                return Err(format!(
-                    "netsh 设置 DNS 失败: {}",
-                    netsh_error_detail(&out2.stdout, &out2.stderr)
-                ));
-            }
-        }
-        for (i, dns) in dns_list.iter().enumerate().skip(1) {
-            let out3 = Command::new("netsh")
-                .args([
-                    "interface",
-                    "ip",
-                    "add",
-                    "dns",
-                    &format!("name={}", iface),
-                    dns,
-                    &(i + 1).to_string(),
-                ])
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !out3.status.success() {
-                return Err(format!(
-                    "netsh 添加备 DNS 失败: {}",
-                    netsh_error_detail(&out3.stdout, &out3.stderr)
-                ));
-            }
-        }
-    }
-    Ok(format!(
-        "已应用「{}」：{} {}",
-        profile.name, profile.ip, profile.dns_display
-    ))
 }
 
 #[cfg(target_os = "linux")]

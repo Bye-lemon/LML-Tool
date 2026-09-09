@@ -5,10 +5,10 @@ import { getOpenCv, OpenCvResources, withOpenCv } from "../src/lib/visual/opencv
 // Vitest's SSR interop wraps a CommonJS Promise in a namespace with an unbound
 // `then`. Load the real package using Node's native CommonJS loader for these
 // numeric tests. Production browser/Worker loading is checked separately.
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
   const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
-  return { default: cv };
+  return { initializeOpenCv: async () => cv };
 });
 
 function image(width: number, values: number[][]): ImageData {

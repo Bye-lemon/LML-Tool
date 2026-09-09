@@ -13,6 +13,9 @@ it("selects exact named capture offsets and clears stale results when input chan
   setNlpText("date: 2026-09-05");
   vi.mocked(runRegexWorker).mockImplementation(async (request) => extractRegex(request));
   render(<RegexPage />);
+  fireEvent.change(screen.getByLabelText("正则表达式（不含 / 分隔符）"), {
+    target: { value: "(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "运行提取" }));
   await waitFor(() => expect(screen.getByRole("button", { name: '组 year: "2026"' })).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: '组 year: "2026"' }));
@@ -26,6 +29,9 @@ it("displays worker errors in the standard callout", async () => {
   setNlpText("aaaaa");
   vi.mocked(runRegexWorker).mockRejectedValue(new Error("正则执行超过 2 秒"));
   render(<RegexPage />);
+  fireEvent.change(screen.getByLabelText("正则表达式（不含 / 分隔符）"), {
+    target: { value: "(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "运行提取" }));
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("正则执行超过 2 秒"));
 });
@@ -33,7 +39,11 @@ it("previews named substitutions before applying, supports undo, and clears stal
   setNlpText("date: 2026-09-05");
   vi.mocked(runRegexWorker).mockImplementation(async (request) => extractRegex(request));
   render(<RegexPage />);
+  fireEvent.change(screen.getByLabelText("正则表达式（不含 / 分隔符）"), {
+    target: { value: "(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "替换预览" }));
+  fireEvent.change(screen.getByLabelText("替换模板"), { target: { value: "$<year>/$<month>/$<day>" } });
   fireEvent.click(screen.getByRole("button", { name: "运行替换预览" }));
   await waitFor(() => expect(screen.getByLabelText("替换结果")).toHaveValue("date: 2026/09/05"));
   expect(screen.getByLabelText("输入文本")).toHaveValue("date: 2026-09-05");

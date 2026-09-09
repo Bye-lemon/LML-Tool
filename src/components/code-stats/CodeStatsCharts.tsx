@@ -14,16 +14,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatCount, languageDistribution, percentage } from "@/lib/code-stats";
 import type { CodeStatsReport } from "@/types/code-stats";
 
-const tick = { fill: "hsl(var(--muted-foreground))", fontSize: 11 };
+const tick = { fill: "var(--muted-foreground)", fontSize: 11 };
 const composition = [
-  { key: "code", label: "代码", color: "hsl(var(--primary))" },
-  { key: "comments", label: "注释", color: "hsl(var(--muted-foreground))" },
-  { key: "blanks", label: "空白", color: "hsl(var(--border))" },
+  { key: "code", label: "代码", color: "var(--primary)" },
+  { key: "comments", label: "注释", color: "var(--muted-foreground)" },
+  { key: "blanks", label: "空白", color: "var(--border)" },
 ];
 const tooltipStyle = {
-  background: "hsl(var(--popover))",
-  color: "hsl(var(--popover-foreground))",
-  border: "1px solid hsl(var(--border))",
+  background: "var(--popover)",
+  color: "var(--popover-foreground)",
+  border: "1px solid var(--border)",
   borderRadius: 6,
   fontSize: 12,
 };
@@ -63,7 +63,7 @@ export function CodeStatsCharts({
                       innerRadius={72}
                       outerRadius={100}
                       paddingAngle={distribution.length > 1 ? 2 : 0}
-                      stroke="hsl(var(--card))"
+                      stroke="var(--card)"
                       isAnimationActive={false}
                     >
                       {distribution.map((row) => (
@@ -76,21 +76,21 @@ export function CodeStatsCharts({
                         name,
                       ]}
                       contentStyle={tooltipStyle}
-                      itemStyle={{ color: "hsl(var(--foreground))" }}
+                      itemStyle={{ color: "var(--foreground)" }}
                     />
                     <text
                       x="50%"
                       y="46%"
                       textAnchor="middle"
                       dominantBaseline="central"
-                      fill="hsl(var(--foreground))"
+                      fill="var(--foreground)"
                       className="font-mono text-xl font-semibold"
                     >
                       {new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 }).format(
                         report.totals.code,
                       )}
                     </text>
-                    <text x="50%" y="57%" textAnchor="middle" fill="hsl(var(--muted-foreground))" fontSize={12}>
+                    <text x="50%" y="57%" textAnchor="middle" fill="var(--muted-foreground)" fontSize={12}>
                       代码行
                     </text>
                   </PieChart>
@@ -144,7 +144,7 @@ export function CodeStatsCharts({
                 barSize={18}
                 accessibilityLayer
               >
-                <CartesianGrid stroke="hsl(var(--border))" horizontal={false} strokeDasharray="3 3" />
+                <CartesianGrid stroke="var(--border)" horizontal={false} strokeDasharray="3 3" />
                 <XAxis
                   type="number"
                   tick={tick}
@@ -159,7 +159,7 @@ export function CodeStatsCharts({
                 <Tooltip
                   formatter={(value: number) => `${formatCount(value)} 行`}
                   contentStyle={tooltipStyle}
-                  cursor={{ fill: "hsl(var(--muted))" }}
+                  cursor={{ fill: "var(--muted)" }}
                 />
                 {composition.map((item) => (
                   <Bar

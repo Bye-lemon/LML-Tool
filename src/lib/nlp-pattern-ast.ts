@@ -1,4 +1,5 @@
 import { RegExpParser, type AST } from "@eslint-community/regexpp";
+import { buildRegexNfa, type RegexNfa } from "./nlp-regex-nfa";
 
 export interface RegexStructureNode {
   id: number;
@@ -17,6 +18,8 @@ export interface RegexStructure {
   nodes: RegexStructureNode[];
   warnings: string[];
   parser: string;
+  nfa: RegexNfa | null;
+  nfaError: string | null;
 }
 export function parseRegexStructure(source: string, flags: string): RegexStructure {
   if (!source.length || source.length > 2048) throw new Error("结构解析支持 1–2,048 个 UTF-16 单元的表达式。");
@@ -127,5 +130,20 @@ export function parseRegexStructure(source: string, flags: string): RegexStructu
     for (const child of children) visit(child, id, depth + 1);
   };
   visit(ast, null, 0);
-  return { source, flags, nodes, warnings: [...warnings], parser: "@eslint-community/regexpp · ECMAScript 2024" };
+  let nfa: RegexNfa | null = null,
+    nfaError: string | null = null;
+  try {
+    nfa = buildRegexNfa(source, flags);
+  } catch (error) {
+    nfaError = error instanceof Error ? error.message : String(error);
+  }
+  return {
+    source,
+    flags,
+    nodes,
+    warnings: [...warnings],
+    parser: "@eslint-community/regexpp · ECMAScript 2024",
+    nfa,
+    nfaError,
+  };
 }

@@ -109,15 +109,15 @@ describe("syncThemeColorMeta", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sets Geist theme-color for dark mode", () => {
+  it("sets Windows theme-color for dark mode", () => {
     syncThemeColorMeta("dark");
 
-    expect(content).toBe("#000000");
+    expect(content).toBe("#202020");
   });
 
-  it("sets Geist theme-color for light mode", () => {
+  it("sets Windows theme-color for light mode", () => {
     syncThemeColorMeta("light");
 
-    expect(content).toBe("#FFFFFF");
+    expect(content).toBe("#F3F3F3");
   });
 });

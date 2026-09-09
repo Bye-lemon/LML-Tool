@@ -1,86 +1,76 @@
 # 前端设计规范（Design Spec）
 
-本项目的桌面端遵循 [Vercel Geist](https://vercel.com/design.md) 设计系统：极简、高对比、开发者向界面。色彩克制，以灰阶层次与边框定义区域；蓝色仅用于链接、焦点与状态信号。
+本项目使用 Windows / WinUI 的语义配色，支持浅色、深色及 Windows 系统高对比度。颜色按表面、文字、控件状态和信息状态分别定义；界面使用 Windows 字体栈，保留 Huashu 动效 token 并尊重系统减少动效设置。
 
 ---
 
 ## 1. 设计方向
 
-- **调性**：极简、高对比、工具感；像 Vercel Dashboard 或配置面板，而非消费级 App。
-- **原则**：留白充足、层次靠灰阶与边框、主操作使用 ink（近黑）实心按钮；少用装饰性渐变与大阴影。
+- **调性**：清晰、克制的 Windows 桌面工具界面。
+- **原则**：留白充足、层次靠灰阶与边框、主操作使用主题强调色实心按钮；少用装饰性渐变与大阴影。
 - **差异化**：等宽键名、端口/数值的 mono 输入；左线强调块用于设置分组。
 
 ---
 
 ## 2. 字体
 
-| 用途 | 变量 | 字体栈 |
-|------|------|--------|
-| 正文 / 标题 | `--font-sans` | Geist Sans, Noto Sans SC, system-ui, sans-serif |
-| 代码 / 键名 / 端口 | `--font-mono` | Geist Mono, Noto Sans SC, ui-monospace, monospace |
+| 用途               | 变量          | 字体栈                                                                                                       |
+| ------------------ | ------------- | ------------------------------------------------------------------------------------------------------------ |
+| 正文 / 标题        | `--font-sans` | Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Microsoft YaHei UI, Noto Sans SC, system-ui, sans-serif |
+| 代码 / 键名 / 端口 | `--font-mono` | Cascadia Code, Cascadia Mono, Consolas, Geist Mono, Microsoft YaHei UI, monospace                            |
 
 - 配置项键名、端口号、工具 ID 等使用 `font-family: var(--font-mono)`。
 - 数字输入建议加 `font-variant-numeric: tabular-nums` 避免抖动。
-- 正文默认 14px（`copy-14`），标题使用 semibold + 紧凑字距。
+- 正文默认 14px，标题使用 semibold + 紧凑字距。系统文本缩放通过根字号同步，新增控件使用 rem 并保证换行后可操作。
+- 标题栏、首页和设置导航使用 `WindowsGlyph`（Segoe Fluent Icons / Segoe MDL2 Assets）；工具领域图标保留 Lucide，避免无对应符号时错用系统字形。
 
 ---
 
 ## 3. 色彩
 
-Geist 灰阶按意图编号（100–1000），非单纯明度：
+颜色定义在 `src/styles/windows-theme.css`。参考 [WinUI 主题资源](https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/CommonStyles/Common_themeresources_any.xaml) 的颜色语义，将透明控件适配为可读的 Web 表面；这不是原生 XAML 资源的逐项复制。桌面端默认跟随系统强调色，可在通用设置切换固定 Windows 蓝色。下表强调色为固定蓝色及不可用时的回退值；系统色由 `windows-appearance.ts` 派生可读前景、悬停、按下及选区颜色，高对比度使用系统调色板。
 
-| 用途 | 浅色 | 说明 |
-|------|------|------|
-| 页面/卡片底 | `background-100` `#FFFFFF` | 主表面 |
-| 次级表面 | `background-200` `#FAFAFA` | 仅用于轻微分隔 |
-| 主文字 | `gray-1000` `#171717` | 标题、正文 |
-| 次文字 | `gray-900` `#666666` | 说明、元数据 |
-| 边框 | `gray-400` `#EBEBEB` | 默认边框 |
-| 链接/焦点 | `blue-700` `#0066FF` | 链接、`--ring` |
-| 错误 | `red-800` | 破坏性操作 |
-| 成功/警告 | `green` / `amber` | 状态徽章 |
+| 语义                | 浅色              | 深色              | 高对比度                  |
+| ------------------- | ----------------- | ----------------- | ------------------------- |
+| 窗口实色回退        | #F3F3F3           | #202020           | Canvas                    |
+| 内容表面            | #F9F9F9           | #272727           | Canvas                    |
+| 卡片                | #FFFFFF           | #2D2D2D           | Canvas                    |
+| 主文字              | #1A1A1A           | #FFFFFF           | CanvasText                |
+| 次文字              | #606060           | #CECECE           | CanvasText                |
+| 强调操作底色 / 文字 | #005FB8 / #FFFFFF | #60CDFF / #000000 | Highlight / HighlightText |
+| 链接                | #003E92           | #99EBFF           | LinkText                  |
+| 成功                | #0F7B0F           | #6CCB5F           | CanvasText + 文字或图标   |
+| 警告                | #9D5D00           | #FCE100           | CanvasText + 文字或图标   |
+| 错误                | #C42B1C           | #FF99A4           | CanvasText + 文字或图标   |
+| 控件轮廓            | #8A8A8A           | #9D9D9D           | ButtonText                |
+| 禁用文字            | #9B9B9B           | #858585           | GrayText                  |
+| 键盘焦点            | #1A1A1A           | #FFFFFF           | CanvasText                |
 
-- **主按钮**：`gray-1000` 实心底 + `background-100` 文字（`bg-foreground text-background`）。
-- **次按钮**：白底 + 半透明边框（`variant="outline"`）。
-- **禁止**：紫色渐变、Dracula 配色、大面积 accent 色铺满。
-
-### 深色主题（[design.dark.md](https://vercel.com/design.dark.md)）
-
-| 用途 | 色值 | 说明 |
-|------|------|------|
-| 页面/卡片底 | `background-100` `#000000` | 主表面（纯黑画布） |
-| 次级表面 | `background-200` `#171717` | 悬停、分隔，慎用 |
-| 主文字 | `gray-1000` `#EDEDED` | 标题、正文 |
-| 次文字 | `gray-900` `#A1A1A1` | 说明、元数据 |
-| 边框 | `gray-400` `#333333` | 默认边框 |
-| 链接 | `blue` `#0070F3` | 与浅色一致 |
-| 焦点环 | `blue-900` `#47A8FF` | 双层环外圈 |
-| 禁用 | `gray-100` 底 + `gray-700` 字 | 按钮/输入禁用态 |
-
-- **主按钮**：`gray-1000` 实心底（`#EDEDED`）+ `background-100` 标签（`#000000`）— 即 `bg-foreground text-background`。
-- **焦点环**：`box-shadow: 0 0 0 2px #000000, 0 0 0 4px #47A8FF`。
-- **阴影**：1px 白色描边层（8% 透明度）+ 黑色扩散层，见 `src/index.css` 中 `.dark` 的 `--shadow-*`。
-- **遮罩**：对话框/弹层 `bg-black/80`。
-
-实现见 `src/index.css` 中 `.dark` 变量块。
+- token 是完整 CSS 颜色：使用 `var(--foreground)`，不能再包在 `hsl()` 内。透明度使用 Tailwind 的 `/opacity` 或 `color-mix()`。
+- 新用户默认跟随系统；保留已保存的浅色、深色和跟随系统选择。启动页在 React 加载前应用相同模式。
+- `forced-colors: active` 优先使用用户选定的 Windows 对比色，不提供固定黑黄配色冒充系统主题。参见 [Microsoft 对比度主题指南](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/high-contrast-themes)。
+- 高对比度关闭 Mica，选中态保留边框/勾选/下划线，焦点使用真实 outline；禁用状态使用 GrayText，不能仅降低透明度。
+- 普通按钮、输入框、选中控件、状态提示分别使用 control、primary、success/warning/destructive 语义，不能用 foreground 代替强调色。
+- 图表系列使用 chart token，并通过标签、线型或表格提供颜色以外的识别方式。CodeMirror 背景、文字、光标和选区跟随主题。
+- 图像像素、PDF 页面、颜色样本和导出作品属于用户内容，不随 UI 主题重新着色；图像处理参数与算法不受主题影响。
 
 ---
 
 ## 4. 间距与圆角
 
 - **间距**：4px 基准 — 4、8、12、16、24、32、40、64、96px；组内 8px、组间 16px、区块间 32–40px。
-- **圆角**：日常控件 6px（`--radius: 0.375rem`）；菜单/弹层 12px（`rounded-xl`）；药丸/头像 9999px。
+- **圆角**：日常控件 4px（`--radius: 0.25rem`）；菜单/弹层 12px（`rounded-xl`）；药丸/头像 9999px。
 - **布局**：内容区最大宽度 1200px（`max-w-[75rem]`），两侧留白随断点增长。
 
-### 4.1 动效与交互（Huashu × Geist）
+### 4.1 动效与交互（Huashu × Windows）
 
-开发者工具场景采用 **配方 B**（稳定心流 + 物理手感），配色仍用 Geist token：
+开发者工具场景采用 **配方 B**（稳定心流 + 物理手感），配色使用 Windows 语义 token：
 
-| 类型 | 时长 | 缓动 | 用途 |
-|------|------|------|------|
-| 微交互 | 120–180ms | `expoOut` `cubic-bezier(0.16,1,0.3,1)` | 按钮按下、卡片悬停 |
-| UI 过渡 | 280ms | `expoOut` | 页面进入、列表 stagger |
-| Toggle | 200ms | `overshoot` `cubic-bezier(0.34,1.56,0.64,1)` | Switch 滑块 |
+| 类型    | 时长      | 缓动                                         | 用途                   |
+| ------- | --------- | -------------------------------------------- | ---------------------- |
+| 微交互  | 120–180ms | `expoOut` `cubic-bezier(0.16,1,0.3,1)`       | 按钮按下、卡片悬停     |
+| UI 过渡 | 280ms     | `expoOut`                                    | 页面进入、列表 stagger |
+| Toggle  | 200ms     | `overshoot` `cubic-bezier(0.34,1.56,0.64,1)` | Switch 滑块            |
 
 - **列表入场**：`StaggerList` 子项间隔 30ms，`translateY(10px) → 0` + opacity。
 - **表格行入场**：`DataTableRow` / `ToolchainTableRow` 传入 `staggerIndex`（配合 `.stagger-item` + `staggerStyle()`）。
@@ -97,7 +87,7 @@ Geist 灰阶按意图编号（100–1000），非单纯明度：
 - **卡片**：`0 2px 2px rgba(0,0,0,0.04)`（`--shadow-raised`）
 - **弹出层**：`--shadow-popover`
 - **对话框**：`--shadow-modal`
-- **焦点环**：双层 — 2px 表面色间隙 + 2px 蓝色环（`.focus-geist`）
+- **焦点环**：2px 对比色 outline + 2px 间隔（`.focus-windows`）；高对比度不能只用 box-shadow
 
 ---
 
@@ -113,38 +103,38 @@ Geist 灰阶按意图编号（100–1000），非单纯明度：
 
 ### 6.2 选项行（Option Row）
 
-- 细边框 + 6px 圆角；选中时左侧竖线为 `foreground`，背景 `muted`。
+- 细边框 + 6px 圆角；选中时使用 `primary` 边框或指示线，背景使用选中态语义色。
 
 ### 6.3 端口 / 数值输入
 
 - 宽度至少 `6.5ch`；mono + `tabular-nums`。
-- 焦点用 `:focus-within` + `.focus-geist`。
+- 焦点用 `:focus-within` + `.focus-windows`。
 
 ### 6.4 Tab
 
-- 底边线或 muted 底栏；激活态 `bg-foreground text-background`。
+- 底边线或 muted 底栏；激活态使用 primary，保留选中指示线。
 
 ### 6.5 提示类文本（标题 + ?）
 
-- `<abbr class="hint-trigger" title="…">?</abbr>`，样式见 `src/index.css`。
+- 页面说明使用 `ToolPageHead` 的 `help` 属性；标题旁的问号按钮在悬停和键盘聚焦时显示共享 Tooltip。风险、错误和操作前提保留在页面中。
 
 ---
 
 ## 7. 避免（Don'ts）
 
-- 不用 Inter、Roboto、Outfit 等泛用字体作主字体（已迁移至 Geist）。
+- 不用 Inter、Roboto、Outfit 等字体替换 Windows 主字体栈。
 - 不用紫色/粉色渐变或 Dracula 主题色。
 - 不用无目的的装饰性动效（纯 fade、全页同时入场）；可点击元素的物理反馈见 §4.1。
-- 不用 `background-200` 作通用填充（仅用于轻微分隔）。
+- 不硬编码页面黑白底或 Tailwind 固定状态色；复用语义 token。
 - 状态不只靠颜色 — 配合图标或文字。
 
 ---
 
 ## 8. 与现有实现对应
 
-- **样式入口**：`src/index.css`（Geist token、`.focus-geist`、`.hint-trigger`、`.interactive-card`、`.press-feedback`）。
+- **样式入口**：`src/styles/windows-theme.css`（Windows token）；`src/index.css`（`.focus-windows`、`.interactive-card`、`.press-feedback`、材质与高对比度适配）。
 - **动效**：`src/lib/motion-tokens.ts`、`src/components/layout/motion.tsx`。
-- **UI 组件**：`src/components/ui/*`（shadcn + Geist 变体）。
+- **UI 组件**：`src/components/ui/*`（Radix/shadcn + Windows 语义变体）。
 - **可访问性**：见 [ui-design.md](./ui-design.md)。
 
 新增或改版页面时，优先复用上述 token 与组件变体。
@@ -155,21 +145,49 @@ Geist 灰阶按意图编号（100–1000），非单纯明度：
 
 本桌面端**仅官方支持 Windows 10/11**，不承诺 macOS / Linux 桌面体验。
 
-| 维度 | 约定 |
-|------|------|
-| **构建产物** | `tauri.conf.json` → `bundle.targets`: `nsis`、`msi` |
-| **窗口 chrome** | `decorations: false` + 自定义 `TitleBar`（Windows 风格最小化/最大化/关闭） |
-| **凭据** | Windows Credential Manager（`src-tauri/src/secrets/`） |
-| **PATH / 注册表** | 用户 PATH 治理、网络 profile 等假定 Win32 API |
-| **非 Windows** | Rust 中部分命令为 stub；**不**为其它平台设计 UI 或窗口控件 |
+| 维度              | 约定                                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **构建产物**      | `tauri.conf.json` → `bundle.targets`: `nsis`、`msi`                                                                                                                                                           |
+| **窗口 chrome**   | `decorations: false` + `TitleBar`；原生最大化命中区支持 Snap，Alt+Space / 标题栏右键打开系统菜单。尺寸为 32px 标题栏、46px 窗口按钮，修改时同步 Rust 命中区。                                                 |
+| **贴靠与恢复**    | 最小尺寸 500×480；960px 以下折叠应用侧栏。窗口几何信息独立保存在 `window-state.json`，恢复时按显示器工作区和 DPI 修正。                                                                                       |
+| **滚动条**        | WebView2 使用 `fluentOverlay`，Radix 滚动条跟随系统自动隐藏偏好；旧运行时使用自身可用样式。                                                                                                                   |
+| **窗口材质**      | Windows 11 22H2+ 使用原生 Mica；`MicaBackdrop` 同步应用明暗主题，成功后才开放标题栏与侧栏透明层。内容区、卡片和浮层保留独立底色。Windows 10 / Windows 11 21H2、关闭透明效果、高对比度或调用失败使用实色背景。 |
+| **凭据**          | Windows Credential Manager（`src-tauri/src/secrets/`）                                                                                                                                                        |
+| **PATH / 注册表** | 用户 PATH 治理、网络 profile 等假定 Win32 API                                                                                                                                                                 |
+| **非 Windows**    | Rust 中部分命令为 stub；**不**为其它平台设计 UI 或窗口控件                                                                                                                                                    |
 
 前端与文档涉及平台时默认写「Windows」；勿为 macOS traffic lights 等增加分支，除非产品范围变更。
 
+Mica 由 `src-tauri/src/window_backdrop.rs` 调用 DWM 的公开 `DWMWA_SYSTEMBACKDROP_TYPE`。主窗口保持 `transparent: true` 与透明 WebView 背景；页面默认实色，只有 `html[data-window-backdrop="mica"]` 才透出原生材质。启动遮罩仍为实色。原生窗口消息监听系统设置、主题、强调色与节电变化；聚焦和恢复可见时也重新检查。高对比度、关闭透明效果和节电模式同步关闭 Mica 与 Web 模糊。材质可见程度由系统设置和壁纸决定。
+
+下拉选择、弹出菜单（含子菜单）、Popover 与 Tooltip 统一使用 `.windows-flyout`：24px 背景模糊、86% 主题色遮罩、细描边和顶部微高光。这是 WebView 内的 Acrylic 风格毛玻璃，模糊应用内容；并非 WinUI `AcrylicBrush` 或桌面背景 Acrylic。它复用原生 Mica 可用标记，并要求浏览器支持模糊且没有请求减少透明效果。高对比度、关闭系统透明效果、节电模式、Mica 不可用或浏览器不支持时使用实色。正文、编辑器、卡片和模态对话框保持实色，避免文字和数据受到背景干扰。
+
+材质分工参考 [Microsoft Acrylic 指南](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)：临时浮层适合 Acrylic，持久窗口基底使用 Mica。后续原生化建议与验收标准见 [Windows 原生体验路线图](./windows-native-roadmap.md)。
+
 ### 9.1 内容安全策略（CSP）
 
-| 环境 | 配置 | 说明 |
-|------|------|------|
-| **开发** | `src-tauri/tauri.dev.conf.json` | 允许 Vite localhost、`unsafe-eval`（HMR） |
-| **生产** | `src-tauri/tauri.conf.json` | 无 localhost；`script-src` 仅 `self` + `wasm-unsafe-eval`（PDF.js）；`connect-src` 保留 `https:`（页面自动化 LLM）与 Tauri `ipc`/`asset` 协议 |
+| 环境     | 配置                            | 说明                                                                                                                                          |
+| -------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **开发** | `src-tauri/tauri.dev.conf.json` | 允许 Vite localhost、`unsafe-eval`（HMR）                                                                                                     |
+| **生产** | `src-tauri/tauri.conf.json`     | 无 localhost；`script-src` 仅 `self` + `wasm-unsafe-eval`（PDF.js）；`connect-src` 保留 `https:`（页面自动化 LLM）与 Tauri `ipc`/`asset` 协议 |
 
 本地开发请用 `npm run tauri:dev`，不要用未合并 dev CSP 的配置启动。
+
+# 文案与文件导入约定
+
+说明不是每个区域的必备元素。仅保留输入格式、适用条件、操作后果和陌生概念；重复标题/按钮、功能枚举、内部实现与宣传文字直接删除。评审时先判断信息是否影响用户操作，再决定展示位置。
+
+| 信息                           | 展示方式                      | 示例                                               |
+| ------------------------------ | ----------------------------- | -------------------------------------------------- |
+| 可选格式、概念、计算口径       | 对应标题/控件旁 `HelpTooltip` | JSON 数组格式、正则标志语义、相似度含义            |
+| 关键后果、错误、当前状态       | 就地可见，不藏进问号          | 覆盖配置、输入已变化、截断、导出含原文             |
+| 长篇规范、指标定义、多步骤内容 | `details` 或专门文档          | BLEU / ROUGE 指标与执行口径                        |
+| 标题/按钮已表达的内容          | 删除                          | “点击选择文件”“支持启停、重启与详情查看”等重复介绍 |
+
+`ToolPageHead.help` 承载必要的页面级补充说明；`lead` / `note` 只用于必须直接呈现的内容。问号不能放在另一个按钮、链接或表单 label 内；提供明确名称，保留 Hover 和键盘聚焦能力。
+
+文件导入使用 `src/components/ui/file-dropzone.tsx`，由项目 shadcn `Button` 与 `Input` 组成，不新增上传库。按钮负责打开选择器，虚线区域接受拖拽；两条路径使用相同的类型、数量校验与业务回调。支持忙碌禁用、同文件重选、内联格式错误和文件名换行。业务模块保留容量限制、解析错误和 Tauri 路径授权，不以文件名代替真实路径。仅能使用原生路径的入口，在未实现可靠拖拽授权前保留真实的原生选择按钮。
+
+NLP 数据集操作使用三步工作区：准备数据与 8 条实际记录预览 → 选择分析 → 计算与结果。页面不重复显示侧栏已有的纯跳转入口，不提供内置示例或预填演示文本。模型与可视化切换复用 `LabModeTabs`，与视觉实验室使用同一选择态。单样本文本对比采用左侧上下排列 A/B 输入、右侧操作和结果，结果区独立滚动。少量输入页保证主操作在首屏；长表与图在明确容器内滚动，不把全页压缩为小字。
+
+Windows 主窗口配置 `dragDropEnabled: false`，使用 HTML5 File 内容导入；原生选择器继续按既有权限流程读写路径。PDF 与 Base64 不再注册绕过区域校验的全窗口路径拖拽监听。

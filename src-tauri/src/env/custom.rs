@@ -3,8 +3,7 @@
 use super::dto::{EnvProfileSummaryDto, ManagerEnvStateDto};
 use super::parse::{var_is_secret, RawEnvProject};
 use super::platform::{
-    collect_env_var, collect_env_var_secret, mask_secret, read_effective_env, set_user_env,
-    state_shell,
+    collect_env_var, collect_env_var_secret, mask_secret, read_effective_env, state_shell,
 };
 
 pub(crate) fn project_profile_summary(profile: &toml::Value, section: &RawEnvProject) -> String {
@@ -23,11 +22,7 @@ pub(crate) fn project_profile_summary(profile: &toml::Value, section: &RawEnvPro
         if var_is_secret(var, section) {
             return mask_secret(trimmed);
         }
-        return if trimmed.len() > 48 {
-            format!("{}…", &trimmed[..45])
-        } else {
-            trimmed.to_string()
-        };
+        return crate::text::truncate(trimmed, 45);
     }
     "—".into()
 }
@@ -75,7 +70,10 @@ fn profile_matches(profile: &toml::Value, vars: &[String]) -> bool {
     true
 }
 
-pub(crate) fn apply_project(section: &RawEnvProject, profile_id: &str) -> Result<String, String> {
+pub(crate) fn project_changes(
+    section: &RawEnvProject,
+    profile_id: &str,
+) -> Result<Vec<(String, Option<String>)>, String> {
     let vars = section
         .vars
         .as_ref()
@@ -86,11 +84,22 @@ pub(crate) fn apply_project(section: &RawEnvProject, profile_id: &str) -> Result
         .get(profile_id)
         .ok_or_else(|| format!("未找到 profile: {profile_id}"))?;
     let table = profile.as_table().ok_or("profile 须为 TOML 表")?;
+    let mut changes = Vec::new();
     for var in vars {
-        let val = profile_value(table.get(var).and_then(|v| v.as_str()));
-        set_user_env(var, if val.is_empty() { None } else { Some(val) })?;
+        let raw = table.get(var);
+        if raw.is_some_and(|v| !v.is_str()) {
+            return Err(format!("环境变量 {var} 的值必须是字符串"));
+        }
+        let val = profile_value(raw.and_then(|v| v.as_str()));
+        let value = if val.is_empty() {
+            None
+        } else {
+            Some(val.to_string())
+        };
+        super::platform::validate_env_input(var, value.as_deref())?;
+        changes.push((var.clone(), value));
     }
-    Ok(format!("已应用 env 项目（{} 个变量）", vars.len()))
+    Ok(changes)
 }
 
 pub(crate) fn query_project(project_id: &str, section: &RawEnvProject) -> ManagerEnvStateDto {
@@ -124,7 +133,34 @@ pub(crate) fn query_project(project_id: &str, section: &RawEnvProject) -> Manage
 
 #[cfg(test)]
 mod value_tests {
-    use super::profile_value;
+    use super::*;
+
+    #[test]
+    fn summary_truncation_handles_mixed_unicode_without_panicking() {
+        let raw = format!("{}中文😀{}", "a".repeat(44), "尾".repeat(20));
+        let profile: toml::Value = toml::Value::Table(
+            [("DISPLAY".into(), toml::Value::String(raw))]
+                .into_iter()
+                .collect(),
+        );
+        let section = RawEnvProject {
+            vars: Some(vec!["DISPLAY".into()]),
+            ..Default::default()
+        };
+        assert_eq!(
+            project_profile_summary(&profile, &section),
+            format!("{}中…", "a".repeat(44))
+        );
+    }
+
+    #[test]
+    fn malformed_profile_value_is_rejected_instead_of_deleting_variable() {
+        let section: RawEnvProject =
+            toml::from_str("vars = ['A']\n[profiles.bad]\nA = 123").unwrap();
+        assert!(project_changes(&section, "bad")
+            .unwrap_err()
+            .contains("必须是字符串"));
+    }
 
     #[test]
     fn preserve_nonblank_environment_values_exactly() {

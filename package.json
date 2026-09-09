@@ -1,9 +1,11 @@
 {
   "name": "lml-tool-desktop",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "ipc:generate": "node scripts/generate-ipc-types.mjs",
+    "ipc:check": "node scripts/generate-ipc-types.mjs --check",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
@@ -67,7 +69,6 @@
     "@fontsource/geist-sans": "^5.2.5",
     "@fontsource/noto-sans-sc": "^5.2.9",
     "@hookform/resolvers": "^5.4.0",
-    "@huggingface/jinja": "^0.5.10",
     "@huggingface/transformers": "^3.8.1",
     "@iarna/toml": "^2.2.5",
     "@radix-ui/react-alert-dialog": "^1.1.14",
@@ -123,6 +124,7 @@
     "recharts": "^2.15.4",
     "sonner": "^2.0.3",
     "tailwind-merge": "^3.3.0",
+    "umap-js": "1.4.0",
     "vaul": "^1.1.2",
     "zod": "^4.4.3"
   }

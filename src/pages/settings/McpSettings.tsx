@@ -160,7 +160,7 @@ export default function McpSettings() {
       <ToolPageHead
         kicker="MCP"
         title="MCP 服务"
-        lead="对外提供 Model Context Protocol，供 Cursor、Claude 等通过 JSON-RPC 调用本机能力。"
+        help="MCP（Model Context Protocol）允许 Cursor、Claude 等客户端调用本机工具。"
         note={
           <>
             服务仅监听 <code>127.0.0.1</code>；鉴权 Token 保存在 Windows 凭据管理器中。

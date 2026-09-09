@@ -1,0 +1,24 @@
+<?if $(sys.BUILDARCH)="x86"?>
+  <?define ProtocolWin64 = "no" ?>
+<?else?>
+  <?define ProtocolWin64 = "yes" ?>
+<?endif?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <!-- The parent MSI is perMachine; protocol activation must work for all users. -->
+      <Component Id="DesktopProtocolComponent" Guid="*" Win64="$(var.ProtocolWin64)">
+        <RegistryKey Root="HKLM" Key="Software\Classes\lml-tool">
+          <RegistryValue Type="string" Value="URL:lml-tool" KeyPath="yes" />
+          <RegistryValue Name="URL Protocol" Type="string" Value="" />
+          <RegistryKey Key="DefaultIcon">
+            <RegistryValue Type="string" Value="&quot;[!Path]&quot;,0" />
+          </RegistryKey>
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Type="string" Value="&quot;[!Path]&quot; --open-protocol &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::custom::{apply_project, project_profile_summaries, query_project};
+use super::custom::{project_changes, project_profile_summaries, query_project};
 use super::dto::{EnvConfigDto, ManagerEnvConfigDto, ManagerEnvStateDto};
 use super::parse::parse_env_config;
 
@@ -82,12 +82,20 @@ fn update_active_in_env_toml(path: &Path, manager: &str, profile_id: &str) -> Re
 }
 
 pub fn apply_env_profile(path: &Path, manager: &str, profile_id: &str) -> Result<String, String> {
+    let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+        .try_lock()
+        .map_err(|_| "已有系统变更正在运行")?;
     let cfg = parse_env_config(path)?;
     let section = cfg
         .projects
         .get(manager)
         .ok_or_else(|| format!("未找到 env 项目: {manager}"))?;
-    let msg = apply_project(section, profile_id)?;
-    update_active_in_env_toml(path, manager, profile_id)?;
-    Ok(msg)
+    let changes = project_changes(section, profile_id)?;
+    let _guard = super::platform::ENV_WRITE_LOCK
+        .lock()
+        .map_err(|_| "环境变量操作锁不可用")?;
+    super::transaction::apply_changes(&mut super::platform::NativeEnvStore, &changes, || {
+        update_active_in_env_toml(path, manager, profile_id)
+    })?;
+    Ok(format!("已应用 env 项目（{} 个变量）", changes.len()))
 }

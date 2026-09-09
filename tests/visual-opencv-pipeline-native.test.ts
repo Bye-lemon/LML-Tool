@@ -3,9 +3,10 @@ import { executeVisualPipeline } from "@/lib/visual/processing-kernel";
 import { getOpenCv } from "@/lib/visual/opencv-runtime";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
-  return { default: await createRequire(import.meta.url)("@techstark/opencv-js") };
+  const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
+  return { initializeOpenCv: async () => cv };
 });
 
 describe("native OpenCV pipeline ownership", () => {

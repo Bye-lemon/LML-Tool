@@ -1,0 +1,151 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import HomePage from "@/pages/HomePage";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+const mocks = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), run: vi.fn(), preview: vi.fn(), apply: vi.fn() }));
+vi.mock("@/lib/environment-scenes", () => ({ sceneApi: mocks }));
+vi.mock("@/lib/tauri-commands", () => ({
+  getNetworkInterfaceDetails: async () => [
+    { name: "Ethernet", ipv4: ["192.0.2.10"], dns: ["192.0.2.1"], status: "Up" },
+  ],
+  getCurrentProxyState: async () => ({ enabled: false, server: "", proxy_override: "" }),
+  getEnvStates: async () => [{ manager: "sdk", matched_profile_id: "office" }],
+  loadEnvConfig: async () => ({
+    managers: [{ manager: "sdk", label: "SDK", profiles: [{ profile_id: "office", name: "公司配置" }] }],
+  }),
+  loadProxyConfig: async () => ({ server_profiles: [], bypass_profiles: [] }),
+  loadNetworkConfig: async () => ({ profiles: [{ profile_id: "dhcp", name: "自动获取" }] }),
+  listNetworkInterfaces: async () => ["Ethernet"],
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: () => {
+    throw new Error("Native writes forbidden in tests");
+  },
+}));
+const work = {
+  id: "workbench-work",
+  name: "工作模式",
+  environment: [{ manager: "sdk", profile_id: "office" }],
+  mirrors: [],
+  proxy: null,
+  network: null,
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  localStorage.clear();
+  HTMLElement.prototype.hasPointerCapture ??= () => false;
+  HTMLElement.prototype.setPointerCapture ??= () => {};
+  HTMLElement.prototype.releasePointerCapture ??= () => {};
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  mocks.list.mockResolvedValue({ scenes: [work] });
+  mocks.run.mockResolvedValue(null);
+  mocks.preview.mockResolvedValue({
+    name: "工作模式",
+    token: "bound-mode",
+    expires_in_seconds: 120,
+    one_click_ready: false,
+    items: [{ label: "用户环境变量", before: "当前配置", after: "公司配置" }],
+  });
+  mocks.apply.mockResolvedValue({
+    success: true,
+    steps: [{ label: "环境变量", status: "applied", message: "已读回确认" }],
+  });
+  mocks.save.mockResolvedValue(undefined);
+});
+afterEach(cleanup);
+function mount() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <HomePage />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+describe("daily workbench and mode switching", () => {
+  it("shows actual summaries and two modes without starting configuration changes", async () => {
+    mount();
+    expect(await screen.findByText(/192.0.2.10/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "工作台" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "居家模式" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "搜索工具" })).not.toBeInTheDocument();
+    expect(mocks.preview).not.toHaveBeenCalled();
+    expect(mocks.apply).not.toHaveBeenCalled();
+  });
+  it("requires first confirmation and cancellation never applies the mode", async () => {
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "切换到工作模式" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("目标：公司配置")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(mocks.apply).not.toHaveBeenCalled();
+  });
+  it("remembers the confirmed target and consumes only its preview token", async () => {
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "切换到工作模式" }));
+    await userEvent.click(await screen.findByRole("button", { name: "确认切换" }));
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalledExactlyOnceWith("bound-mode", true));
+    expect(await screen.findByText("工作模式 · 切换完成")).toBeInTheDocument();
+  });
+  it("directly applies unchanged approved targets after fresh preflight", async () => {
+    mocks.preview.mockResolvedValue({ name: "工作模式", token: "fresh-approved", one_click_ready: true, items: [] });
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "切换到工作模式" }));
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalledExactlyOnceWith("fresh-approved", false));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.preview).toHaveBeenCalledExactlyOnceWith(work);
+  });
+  it("configures all four categories without changing the machine", async () => {
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "配置居家模式" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("combobox", { name: "环境 · SDK" }));
+    await userEvent.click(screen.getByRole("option", { name: "公司配置" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: "镜像源" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "npm" }));
+    await userEvent.click(screen.getByRole("option", { name: "npmmirror" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: "代理" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "系统代理" }));
+    await userEvent.click(screen.getByRole("option", { name: "关闭" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: "IP / DNS" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "网卡配置" }));
+    await userEvent.click(screen.getByRole("option", { name: "自动获取" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "目标网卡" }));
+    await userEvent.click(screen.getByRole("option", { name: "Ethernet" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存模式配置" }));
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "workbench-home",
+          name: "居家模式",
+          environment: [{ manager: "sdk", profile_id: "office" }],
+          mirrors: [{ source: "npm", scope: "file", value: "https://registry.npmmirror.com/" }],
+          proxy: expect.objectContaining({ enabled: false }),
+          network: { profile_id: "dhcp", interface: "Ethernet" },
+        }),
+      ),
+    );
+    expect(mocks.apply).not.toHaveBeenCalled();
+  });
+  it("does not report partial failure as successful mode activation", async () => {
+    mocks.preview.mockResolvedValue({ token: "fresh", one_click_ready: true, items: [] });
+    mocks.apply.mockResolvedValue({
+      success: false,
+      steps: [
+        { label: "网络", status: "failed", message: "网卡应用失败" },
+        { label: "镜像源", status: "restore_failed", message: "后续修改，未覆盖" },
+      ],
+    });
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "切换到工作模式" }));
+    expect(await screen.findByText("工作模式 · 未完整切换")).toBeInTheDocument();
+    expect(screen.getByText("镜像源：后续修改，未覆盖")).toBeInTheDocument();
+    expect(screen.queryByText("最近切换")).not.toBeInTheDocument();
+  });
+});

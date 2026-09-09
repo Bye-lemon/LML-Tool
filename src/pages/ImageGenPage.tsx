@@ -1,5 +1,5 @@
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
 
@@ -32,14 +32,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ROUTES } from "@/lib/routes";
 
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { toast } from "@/lib/toast";
+
 import { base64ToUint8Array } from "@/lib/base64";
-import { imageHasAlphaChannel } from "@/lib/image-format";
-import { showSystemNotification } from "@/lib/system-notification";
 
-import { encodeFileAsBase64, syncFileReadAllowlist } from "@/lib/tauri-commands";
+import { createImageQueueReader } from "@/lib/image-gen-queue-reader";
+import { ImageGenHistory } from "@/components/image-gen/ImageGenHistory";
+import {
+  cancelImageGenTask,
+  enqueueImageGenTask,
+  listImageGenTasks,
+  readImageGenTaskResults,
+  type QueuedImageTask,
+  type QueuedImageRequest,
+} from "@/lib/image-gen-queue";
 
-import { useEditGptImagesMutation, useGenerateGptImagesMutation } from "@/hooks/useMutations";
+import { encodeFileAsBase64, syncFileReadAllowlist, stageVisualImage } from "@/lib/tauri-commands";
 
 import { useImageGenServicesQuery } from "@/hooks/useQueries";
 
@@ -71,15 +78,38 @@ export default function ImageGenPage() {
     refetch: refetchServices,
   } = useImageGenServicesQuery();
 
-  const generateMutation = useGenerateGptImagesMutation();
-
-  const editMutation = useEditGptImagesMutation();
-
   const maskEditorRef = useRef<ImageGenMaskEditorHandle | null>(null);
   const [maskStrokes, setMaskStrokes] = useVisualState<MaskStroke[]>("image-gen", "maskStrokes", []);
   const [showEditDraft, setShowEditDraft] = useVisualState("image-gen", "showEditDraft", true);
   const submitInFlight = useRef(false);
-  const [preparingMask, setPreparingMask] = useState(false);
+  const [tasks, setTasks] = useState<QueuedImageTask[]>([]);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const pendingSubmission = useRef<{ id: string; request: QueuedImageRequest; retryOf: string | null } | null>(null);
+  const historyReader = useMemo(
+    () =>
+      createImageQueueReader(
+        listImageGenTasks,
+        (next) => {
+          setTasks(next);
+          setQueueError(null);
+        },
+        (error) => setQueueError(String(error)),
+      ),
+    [],
+  );
+  const refreshTasks = useCallback(() => historyReader.refresh(), [historyReader]);
+  useEffect(() => {
+    historyReader.activate();
+    void historyReader.refresh();
+    return () => historyReader.dispose();
+  }, [historyReader]);
+  const queueActive = tasks.some((task) => task.state === "queued" || task.state === "running");
+  useEffect(() => {
+    if (!queueActive) return;
+    const timer = setInterval(() => void historyReader.refresh(false), 2000);
+    return () => clearInterval(timer);
+  }, [queueActive, historyReader]);
 
   const services = useMemo(() => servicesData?.services ?? [], [servicesData?.services]);
 
@@ -205,14 +235,15 @@ export default function ImageGenPage() {
   const setSidebarImagePaths = mode === "generate" ? setReferenceImagePaths : setEditImagePaths;
 
   useEffect(() => {
-    if (!serviceId && services.length > 0) {
+    if (servicesLoading || servicesError || !servicesData) return;
+    if (!services.some((service) => service.id === serviceId)) {
       const active = servicesData?.active?.trim();
 
-      const fallback = services.find((s) => s.id === active)?.id ?? services[0].id;
+      const fallback = services.find((s) => s.id === active)?.id ?? services[0]?.id ?? "";
 
       setServiceId(fallback);
     }
-  }, [serviceId, services, servicesData?.active, setServiceId]);
+  }, [serviceId, services, servicesData, servicesLoading, servicesError, setServiceId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,10 +303,10 @@ export default function ImageGenPage() {
     };
   }, [referenceImagePaths]);
 
-  const busy = generateMutation.isPending || editMutation.isPending || servicesLoading || preparingMask;
+  const busy = submitting || servicesLoading;
 
   const noServices = services.length === 0 && !servicesLoading && !servicesError;
-  const serviceUnavailable = services.length === 0;
+  const serviceUnavailable = !services.some((service) => service.id === serviceId);
 
   const sharedReq = useMemo(
     () => ({
@@ -309,126 +340,127 @@ export default function ImageGenPage() {
     }
   };
 
-  const handleSubmit = async () => {
-    if (busy || submitInFlight.current) return;
-    if (!serviceId) {
-      notifyOperationError(mode === "generate" ? "无法生成" : "无法修改", "请先配置并选择服务。");
-
-      return;
-    }
-
-    if (!prompt.trim()) {
-      notifyOperationError(mode === "generate" ? "无法生成" : "无法修改", "请输入 prompt。");
-
-      return;
-    }
-
-    if (mode === "generate") {
-      submitInFlight.current = true;
-      try {
-        const images = await generateMutation.mutateAsync({
-          ...sharedReq,
-
-          prompt: prompt.trim(),
-
-          reference_image_paths: referenceImagePaths.length > 0 ? referenceImagePaths : undefined,
-        });
-
-        setResultContext({
-          params: {
-            ...sharedReq,
-            mode: "generate",
-            prompt: prompt.trim(),
-            reference_image_paths: [...referenceImagePaths],
-          },
-          parents: referenceImagePaths.map(imageFileResource),
-        });
-        setResults(images);
-
-        setSelectedIndex(0);
-
-        notifyOperationSuccess("生成完成", `共 ${images.length} 张图片`);
-
-        if (background === "transparent" && images[0] && !imageHasAlphaChannel(base64ToUint8Array(images[0].b64))) {
-          toast.info(
-            "透明背景未生效",
-            "返回图片不含透明通道；预览棋盘格仅为样式，不会写入文件。请确认网关是否支持 background=transparent。",
-          );
-        }
-
-        void showSystemNotification("GPT-Image 生成完成", `共 ${images.length} 张图片已就绪`);
-      } catch (err) {
-        notifyOperationError("生成失败", err);
-      } finally {
-        submitInFlight.current = false;
-      }
-
-      return;
-    }
-
-    if (editImagePaths.length === 0) {
-      notifyOperationError("无法修改", "请在侧栏上传至少一张原图。");
-
-      return;
-    }
-
-    submitInFlight.current = true;
-    setPreparingMask(true);
+  const loadTaskResults = async (task: QueuedImageTask) => {
     try {
-      let maskBase64: string | null | undefined;
-      if (!maskPath && maskStrokes.length > 0) {
-        maskBase64 = await maskEditorRef.current?.exportMaskBase64();
-        if (!maskBase64) throw new Error("蒙版尚未就绪，请等待原图加载后重试。");
-      }
-      const images = await editMutation.mutateAsync({
-        ...sharedReq,
-
-        prompt: prompt.trim(),
-
-        image_paths: editImagePaths,
-
-        mask_path: maskPath,
-
-        mask_base64: maskBase64 ?? undefined,
-      });
-
-      setResultContext({
-        params: {
-          ...sharedReq,
-          mode: "edit",
-          prompt: prompt.trim(),
-          image_paths: [...editImagePaths],
-          mask_path: maskPath,
-          maskStrokes: structuredClone(maskStrokes),
-        },
-        parents: editImagePaths.map(imageFileResource),
-      });
+      const images = await readImageGenTaskResults(task.id);
       setResults(images);
-      setShowEditDraft(false);
-
       setSelectedIndex(0);
-
-      notifyOperationSuccess("修改完成", `共 ${images.length} 张图片`);
-
-      if (background === "transparent" && images[0] && !imageHasAlphaChannel(base64ToUint8Array(images[0].b64))) {
-        toast.info(
-          "透明背景未生效",
-          "返回图片不含透明通道；预览棋盘格仅为样式，不会写入文件。请确认网关是否支持 background=transparent。",
-        );
+      setMode(task.request.mode);
+      setShowEditDraft(false);
+      const paths =
+        task.request.mode === "edit"
+          ? task.request.request.image_paths
+          : (task.request.request.reference_image_paths ?? []);
+      setResultContext({ params: task.request, parents: paths.map(imageFileResource) });
+    } catch (error) {
+      notifyOperationError("读取历史图片失败", error);
+    }
+  };
+  const reuseTask = async (task: QueuedImageTask) => {
+    const req = task.request.request;
+    if (!services.some((service) => service.id === req.service_id)) {
+      notifyOperationError("无法复用", "原服务已移除，请先配置同一服务。");
+      return;
+    }
+    try {
+      let reusedMask: string | null = null;
+      if (task.request.mode === "edit") {
+        reusedMask = task.request.request.mask_base64
+          ? await stageVisualImage(task.request.request.mask_base64)
+          : (task.request.request.mask_path ?? null);
       }
-
-      void showSystemNotification("GPT-Image 修改完成", `共 ${images.length} 张图片已就绪`);
-    } catch (err) {
-      notifyOperationError("修改失败", err);
+      setMode(task.request.mode);
+      setServiceId(req.service_id);
+      setPrompt(req.prompt);
+      setQuality(req.quality);
+      setAspectRatio(req.aspect_ratio);
+      setCount(String(req.count));
+      setBackground(req.background ?? "auto");
+      setOutputFormat(req.output_format ?? "png");
+      if (task.request.mode === "edit") {
+        setEditImagePaths([...task.request.request.image_paths]);
+        setMaskPath(reusedMask);
+        setMaskStrokes([]);
+      } else setReferenceImagePaths([...(task.request.request.reference_image_paths ?? [])]);
+      setShowEditDraft(true);
+    } catch (error) {
+      notifyOperationError("复用参数失败", error);
+    }
+  };
+  const submitRequest = async (request: QueuedImageRequest, retryOf: string | null = null) => {
+    // Retain the invocation ID after an ambiguous IPC response; repeating it is idempotent.
+    const old = pendingSubmission.current;
+    const id =
+      old && old.retryOf === retryOf && JSON.stringify(old.request) === JSON.stringify(request)
+        ? old.id
+        : crypto.randomUUID();
+    pendingSubmission.current = { id, request, retryOf };
+    await enqueueImageGenTask(id, request, retryOf);
+    pendingSubmission.current = null;
+    await refreshTasks();
+    notifyOperationSuccess("已加入生图队列");
+  };
+  const retryTask = async (task: QueuedImageTask) => {
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
+    setSubmitting(true);
+    try {
+      await submitRequest(task.request, task.id);
+    } catch (error) {
+      notifyOperationError("重试提交失败", error);
     } finally {
       submitInFlight.current = false;
-      setPreparingMask(false);
+      setSubmitting(false);
+    }
+  };
+  const handleSubmit = async () => {
+    if (busy || submitInFlight.current) return;
+    if (!serviceId || serviceUnavailable || !prompt.trim()) {
+      notifyOperationError("无法提交", "请配置服务并输入提示词。");
+      return;
+    }
+    if (mode === "edit" && !editImagePaths.length) {
+      notifyOperationError("无法修改", "请上传至少一张原图。");
+      return;
+    }
+    submitInFlight.current = true;
+    setSubmitting(true);
+    try {
+      let request: QueuedImageRequest;
+      if (mode === "generate")
+        request = {
+          mode,
+          request: { ...sharedReq, prompt: prompt.trim(), reference_image_paths: [...referenceImagePaths] },
+        };
+      else {
+        let maskBase64: string | null | undefined;
+        if (!maskPath && maskStrokes.length > 0) {
+          maskBase64 = await maskEditorRef.current?.exportMaskBase64();
+          if (!maskBase64) throw new Error("蒙版尚未就绪，请等待原图加载后重试。");
+        }
+        request = {
+          mode,
+          request: {
+            ...sharedReq,
+            prompt: prompt.trim(),
+            image_paths: [...editImagePaths],
+            mask_path: maskPath,
+            mask_base64: maskBase64 ?? undefined,
+          },
+        };
+      }
+      await submitRequest(request);
+    } catch (error) {
+      notifyOperationError("加入队列失败", error);
+    } finally {
+      submitInFlight.current = false;
+      setSubmitting(false);
     }
   };
 
   const workspace = (
     <>
-      <div className="flex min-h-0 flex-1 gap-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 xl:flex-row">
         <ImageGenSidebar
           mode={mode}
           serviceId={serviceId}
@@ -497,15 +529,9 @@ export default function ImageGenPage() {
         </main>
       </div>
 
-      {busy && (
+      {servicesLoading && (
         <p role="status" className="text-muted-foreground text-sm">
-          {generateMutation.isPending
-            ? "正在生成图片…"
-            : editMutation.isPending
-              ? "正在修改图片…"
-              : preparingMask
-                ? "准备蒙版…"
-                : "加载生图服务…"}
+          加载生图服务…
         </p>
       )}
       <ImageGenPromptBar
@@ -524,6 +550,20 @@ export default function ImageGenPage() {
   return (
     <PageShell wide className="relative flex min-h-[calc(100dvh-6rem)] flex-col gap-3 p-4">
       <ToolPageHead kicker="AI" title="GPT-Image 生图" className="mb-4" />
+      <ImageGenHistory
+        tasks={tasks}
+        error={queueError}
+        busy={busy}
+        onRefresh={() => void refreshTasks()}
+        onCancel={(task) =>
+          void cancelImageGenTask(task.id)
+            .then(refreshTasks)
+            .catch((error) => notifyOperationError("取消失败", error))
+        }
+        onReuse={(task) => void reuseTask(task)}
+        onRetry={(task) => void retryTask(task)}
+        onResults={(task) => void loadTaskResults(task)}
+      />
       {servicesError && (
         <QueryErrorState title="加载生图服务失败" error={servicesError} onRetry={() => void refetchServices()} />
       )}

@@ -4,6 +4,7 @@ const PINNED_TOOLS_KEY = "lml-pinned-tools";
 const RECENT_TOOLS_KEY = "lml-recent-tools";
 const RECENT_ACTIONS_KEY = "lml-recent-actions";
 const ALWAYS_SHOW_TABLE_ACTIONS_KEY = "lml-always-show-table-actions";
+export const PINNED_TOOLS_CHANGED = "lml-pinned-tools-changed";
 
 function migrateToolId(id: string): string {
   return LEGACY_TOOL_ID_TO_HUB[id] ?? id;
@@ -54,6 +55,7 @@ export function togglePinnedTool(id: string): string[] {
   else set.add(id);
   const next = [...set];
   writeJson(PINNED_TOOLS_KEY, next);
+  window.dispatchEvent(new Event(PINNED_TOOLS_CHANGED));
   return next;
 }
 

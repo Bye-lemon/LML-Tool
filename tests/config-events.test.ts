@@ -40,13 +40,11 @@ describe("invalidateConfigFeature", () => {
     expect(client.invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.net.proxyConfig });
   });
 
-  it("skips config file invalidation for full", () => {
+  it("refreshes every feature after editing the unified full configuration", () => {
     const client = createMockClient();
     invalidateConfigFeature(client, "full");
-    const fileCalls = vi
-      .mocked(client.invalidateQueries)
-      .mock.calls.filter(([arg]) => JSON.stringify(arg).includes("config"));
-    expect(fileCalls.some(([arg]) => JSON.stringify(arg).includes("full.toml"))).toBe(false);
+    expect(client.invalidateQueries).toHaveBeenCalledWith();
+    expect(client.invalidateQueries).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,4 +1,4 @@
-/** Huashu-style motion tokens — physics-first easing, Geist palette unchanged */
+/** Huashu-style motion tokens — physics-first easing, Windows semantic colors */
 
 import type { CSSProperties } from "react";
 

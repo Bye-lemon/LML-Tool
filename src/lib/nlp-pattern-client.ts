@@ -1,9 +1,6 @@
-import type { PatternRequest, PatternResult } from "./nlp-pattern";
 import type { RegexStructure } from "./nlp-pattern-ast";
 
-export type PatternWorkerRequest =
-  | { kind: "match"; request: PatternRequest }
-  | { kind: "ast"; source: string; flags: string };
+export type PatternWorkerRequest = { kind: "ast"; source: string; flags: string };
 function runTask<T>(message: PatternWorkerRequest, signal?: AbortSignal, timeoutMs = 2000): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -37,7 +34,5 @@ function runTask<T>(message: PatternWorkerRequest, signal?: AbortSignal, timeout
     worker.postMessage(message);
   });
 }
-export const runPatternWorker = (request: PatternRequest, signal?: AbortSignal, timeoutMs?: number) =>
-  runTask<PatternResult>({ kind: "match", request }, signal, timeoutMs);
 export const runRegexStructureWorker = (source: string, flags: string, signal?: AbortSignal, timeoutMs?: number) =>
   runTask<RegexStructure>({ kind: "ast", source, flags }, signal, timeoutMs);

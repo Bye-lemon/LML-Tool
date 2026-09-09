@@ -22,7 +22,7 @@ import {
   reportFilename,
 } from "@/lib/code-stats";
 import { formatError } from "@/lib/feedback";
-import { scanCodeStats } from "@/lib/tauri-commands";
+import { cancelCodeStats, getCodeStatsProgress, scanCodeStats } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import type { CodeStatsReport } from "@/types/code-stats";
 
@@ -36,14 +36,47 @@ export default function CodeStatsPage() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<CodeStatsReport | null>(null);
   const [language, setLanguage] = useState("");
+  const [progress, setProgress] = useState<{
+    visitedFiles: number;
+    processedFiles: number;
+    currentFile: string;
+  } | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const activeJob = useRef<string | null>(null);
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (activeJob.current) void cancelCodeStats(activeJob.current).catch(() => {});
     };
   }, []);
+  useEffect(() => {
+    if (!busy) return;
+    let disposed = false;
+    let polling = false;
+    const poll = async () => {
+      if (polling || !activeJob.current) return;
+      const id = activeJob.current;
+      polling = true;
+      try {
+        const update = await getCodeStatsProgress(id);
+        if (!disposed && activeJob.current === id && update) setProgress(update);
+      } catch {
+        // The final scan promise remains authoritative if a progress read fails.
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = setInterval(() => void poll(), 400);
+    void poll();
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [busy]);
   const desktop = isTauriRuntime();
   const options = { path: path.trim(), excludes: parseCodeExcludes(excludes), includeHidden, respectIgnore };
   const changed = report && JSON.stringify(options) !== JSON.stringify(report.options);
@@ -67,17 +100,43 @@ export default function CodeStatsPage() {
     running.current = true;
     setBusy(true);
     setError(null);
+    setCancelled(false);
+    setCancelling(false);
+    setProgress({ visitedFiles: 0, processedFiles: 0, currentFile: "" });
+    const jobId = crypto.randomUUID();
+    activeJob.current = jobId;
     try {
-      const result = await scanCodeStats(options);
+      const result = await scanCodeStats(options, jobId);
       if (mounted.current) {
         setReport(result);
         setLanguage("");
       }
     } catch (cause) {
-      if (mounted.current) setError(formatError(cause));
+      if (mounted.current) {
+        const taskError = cause && typeof cause === "object" ? (cause as { code?: unknown; message?: unknown }) : null;
+        const message = typeof taskError?.message === "string" ? taskError.message : formatError(cause);
+        if (taskError?.code === "cancelled" || message.includes("统计已取消")) setCancelled(true);
+        else setError(message);
+      }
     } finally {
       running.current = false;
+      if (activeJob.current === jobId) activeJob.current = null;
       if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function cancelScan() {
+    const id = activeJob.current;
+    if (!id || cancelling) return;
+    setCancelling(true);
+    try {
+      const accepted = await cancelCodeStats(id);
+      if (mounted.current && activeJob.current === id && !accepted) setCancelling(false);
+    } catch (cause) {
+      if (mounted.current && activeJob.current === id) {
+        setCancelling(false);
+        setError(`无法请求取消：${formatError(cause)}`);
+      }
     }
   }
 
@@ -86,7 +145,6 @@ export default function CodeStatsPage() {
       <ToolPageHead
         kicker="TOOLS / CODE STATISTICS"
         title="代码量统计"
-        lead="选择一个项目目录，用表格与图表了解代码规模、语言分布和文件构成。"
         actions={
           <Badge variant="secondary" className="gap-1.5 font-mono">
             <Code2 className="size-3.5" />
@@ -123,6 +181,11 @@ export default function CodeStatsPage() {
                   <FolderOpen className="size-4" />
                   {picking ? "选择中…" : "选择目录"}
                 </Button>
+                {busy && (
+                  <Button type="button" variant="outline" disabled={cancelling} onClick={() => void cancelScan()}>
+                    {cancelling ? "正在停止…" : "取消统计"}
+                  </Button>
+                )}
                 <Button type="submit" disabled={busy || picking || !path.trim() || !desktop}>
                   {busy ? (
                     <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
@@ -186,7 +249,20 @@ export default function CodeStatsPage() {
             {busy && (
               <p role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
                 <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
-                正在扫描和解析文件，大型项目可能需要一些时间…
+                {cancelling
+                  ? "正在停止，当前文件解析完成后结束。"
+                  : `已检查 ${formatCount(progress?.visitedFiles ?? 0)} 个文件，已处理 ${formatCount(progress?.processedFiles ?? 0)} 个源文件。`}
+                {!cancelling && " 离开页面将请求取消统计。"}
+              </p>
+            )}
+            {busy && progress?.currentFile && (
+              <p className="text-muted-foreground truncate font-mono text-xs" title={progress.currentFile}>
+                {progress.currentFile}
+              </p>
+            )}
+            {cancelled && !busy && (
+              <p role="status" className="text-muted-foreground text-sm">
+                统计已取消；未发布不完整结果。{report ? "下方保留上次成功的统计结果。" : ""}
               </p>
             )}
             {error && (

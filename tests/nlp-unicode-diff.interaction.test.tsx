@@ -7,6 +7,16 @@ import { setNlpText, transferNlpText } from "@/lib/nlp-workspace";
 beforeEach(() => setNlpText("Ａe\u0301"));
 afterEach(cleanup);
 
+it("keeps oversized input without displaying fabricated Unicode results", () => {
+  render(<UnicodePage />);
+  fireEvent.change(screen.getByLabelText("输入文本"), { target: { value: "a".repeat(64001) } });
+  expect(screen.getByRole("alert")).toHaveTextContent("最多分析 64,000");
+  expect(screen.getByLabelText("输入文本")).toHaveValue("a".repeat(64001));
+  expect(screen.queryByLabelText("规范化结果")).not.toBeInTheDocument();
+  expect(screen.queryByText(/0 码点/)).not.toBeInTheDocument();
+  expect(screen.queryByText("没有符合条件的字符。")).not.toBeInTheDocument();
+});
+
 it("receives an explicit transfer in input B without overwriting input A", () => {
   transferNlpText("Aé", "Unicode 检查", "/nlp/diff", "secondary");
   render(<TextDiffPage />);

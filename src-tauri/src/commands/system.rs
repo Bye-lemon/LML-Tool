@@ -261,6 +261,13 @@ pub async fn write_diagnostic_bundle(
         .map_err(|e| e.to_string())?;
     zip.write_all(logs_json.as_bytes())
         .map_err(|e| e.to_string())?;
+    zip.start_file("task-diagnostics-status.json", opts)
+        .map_err(|e| e.to_string())?;
+    zip.write_all(
+        &serde_json::to_vec_pretty(&crate::task_manager::task_diagnostics_status())
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
 
     let mut root =
         unified_config::read_full_value().unwrap_or(toml::Value::Table(toml::map::Map::new()));
@@ -289,6 +296,23 @@ pub async fn write_diagnostic_bundle(
         }
     }
 
+    // Whitelist the bounded task metadata logs; never traverse arbitrary diagnostic attachments.
+    for name in ["tasks.jsonl", "tasks.1.jsonl", "tasks.2.jsonl"] {
+        let path = config_dir().join("diagnostics").join(name);
+        if !path.is_file() {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        File::open(path)
+            .and_then(|file| file.take(1024 * 1024 + 1).read_to_end(&mut bytes))
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > 1024 * 1024 {
+            return Err("任务诊断文件超过大小限制".into());
+        }
+        zip.start_file(format!("diagnostics/{name}"), opts)
+            .map_err(|e| e.to_string())?;
+        zip.write_all(&bytes).map_err(|e| e.to_string())?;
+    }
     zip.finish().map_err(|e| e.to_string())?;
     Ok(output_path.display().to_string())
 }

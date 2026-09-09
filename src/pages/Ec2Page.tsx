@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useEc2Tracking } from "@/hooks/useEc2Tracking";
 import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, ServerCrash, Info } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
@@ -10,6 +12,7 @@ import { Ec2InstanceTable } from "@/components/ec2/Ec2InstanceTable";
 import { StatusBadge } from "@/components/layout/StatusBadge";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -41,6 +44,8 @@ export default function Ec2Page() {
   const rebootMutation = useEc2RebootMutation();
   const { data: tenants, isLoading: tenantsLoading, error: tenantsError } = useEc2Tenants();
   const [selectedTenantId, setSelectedTenantId] = useState("");
+  const tracked = useEc2Tracking(selectedTenantId);
+  const [rebootAccepted, setRebootAccepted] = useState<{ tenantId: string; instanceId: string } | null>(null);
   const {
     data: instances = [],
     isLoading: instancesLoading,
@@ -52,8 +57,8 @@ export default function Ec2Page() {
   const alwaysShowActions = getAlwaysShowTableActions();
 
   useEffect(() => {
-    if (tenants?.length && !selectedTenantId) {
-      setSelectedTenantId(tenants[0].tenant_id);
+    if (tenants && !tenants.some((tenant) => tenant.tenant_id === selectedTenantId)) {
+      setSelectedTenantId(tenants[0]?.tenant_id ?? "");
     }
   }, [tenants, selectedTenantId]);
 
@@ -104,6 +109,7 @@ export default function Ec2Page() {
     await withAction(`${instanceId}:reboot`, async () => {
       try {
         await rebootMutation.mutateAsync({ tenantId, instanceId });
+        setRebootAccepted({ tenantId, instanceId });
       } catch (err) {
         notifyOperationError("重启失败", err);
       }
@@ -125,7 +131,7 @@ export default function Ec2Page() {
   if (configError) {
     return (
       <PageShell>
-        <ToolPageHead kicker="EC2" title="EC2 机器" lead="管理 config.toml 中 [tenants] 段的 AWS 租户与实例。" />
+        <ToolPageHead kicker="EC2" title="EC2 机器" />
         <EmptyState
           icon={ServerCrash}
           variant="error"
@@ -145,10 +151,14 @@ export default function Ec2Page() {
   if (!tenants?.length) {
     return (
       <PageShell>
-        <ToolPageHead kicker="EC2" title="EC2 机器" lead="管理 config.toml 中 [tenants] 段的 AWS 租户与实例。" />
+        <ToolPageHead kicker="EC2" title="EC2 机器" />
         <EmptyState
           title="未找到租户配置"
-          description="请在 ~/.lml-tool/config.toml 的 [tenants] 段中配置 AWS 租户。"
+          action={
+            <Button asChild>
+              <Link to="/settings/ec2">配置 EC2 租户</Link>
+            </Button>
+          }
         />
       </PageShell>
     );
@@ -166,7 +176,6 @@ export default function Ec2Page() {
       <ToolPageHead
         kicker="EC2"
         title="EC2 机器"
-        lead="切换租户查看实例列表，支持启停、重启与详情查看。"
         actions={
           <>
             <Select value={selectedTenantId} onValueChange={setSelectedTenantId}>
@@ -198,14 +207,45 @@ export default function Ec2Page() {
         }
       />
 
+      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+        <Badge variant="outline">租户：{selectedTenantId}</Badge>
+        <Badge variant="outline">
+          区域：{tenants.find((tenant) => tenant.tenant_id === selectedTenantId)?.aws?.region || "未配置"}
+        </Badge>
+      </div>
+      {tracked.map((op) => (
+        <p key={op.instanceId} role="status" className="mb-2 text-sm">
+          {op.instanceId}：
+          {op.phase === "complete"
+            ? `已确认${op.target === "running" ? "运行" : "停止"}`
+            : op.phase === "timeout"
+              ? "两分钟内未确认目标状态，已停止自动查询；请刷新核实，勿重复提交。"
+              : "操作请求已受理，正在查询实际状态…"}
+        </p>
+      ))}
+      {rebootAccepted?.tenantId === selectedTenantId && (
+        <p role="status" className="mb-2 text-sm">
+          {rebootAccepted.instanceId}：重启请求已受理；运行状态本身不能证明重启完成，请核实实例内服务。
+        </p>
+      )}
+
       {listError && (
-        <EmptyState variant="error" title={listError.title} description={listError.description} className="mb-4 py-8" />
+        <EmptyState
+          variant="error"
+          title={listError.title}
+          description={
+            instances.length > 0
+              ? `${listError.description} 当前显示上次成功结果，请刷新成功后再操作。`
+              : listError.description
+          }
+          className="mb-4 py-8"
+        />
       )}
 
       {tableLoading && instances.length === 0 ? (
         <TableRowsSkeleton rows={4} />
       ) : instances.length === 0 && !listError ? (
-        <EmptyState title="该租户下暂无实例" description="无法拉取实例或当前租户未配置任何机器。" />
+        <EmptyState title="该租户下暂无实例" description="当前租户未配置任何机器。" />
       ) : instances.length > 0 ? (
         <Card className="relative overflow-hidden">
           <LoadingOverlay show={instancesFetching && instances.length > 0} label="刷新列表…" />
@@ -231,7 +271,7 @@ export default function Ec2Page() {
                         type="button"
                         size="sm"
                         className="h-8 shrink-0 px-2.5"
-                        disabled={!!actionKey}
+                        disabled={!!actionKey || !!listError}
                         onClick={() => handleStart(selectedTenantId, row.id)}
                       >
                         {busy(row.id, "start") ? <Spinner size="xs" /> : <Power className="h-3.5 w-3.5" />}
@@ -245,7 +285,7 @@ export default function Ec2Page() {
                           variant="outline"
                           size="icon"
                           className="h-8 w-8 shrink-0"
-                          disabled={!!actionKey}
+                          disabled={!!actionKey || !!listError}
                           aria-label="更多操作"
                         >
                           {actionKey?.startsWith(`${row.id}:`) ? (

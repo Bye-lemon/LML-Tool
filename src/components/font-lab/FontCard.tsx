@@ -1,6 +1,5 @@
-import { useRef, type ReactNode } from "react";
-import { FileUp } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { type ReactNode } from "react";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isTauriRuntime } from "@/lib/tools";
 import { formatFileSize } from "@/lib/base64";
@@ -17,7 +16,6 @@ interface Props {
   systemPicker?: ReactNode;
 }
 export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace, systemPicker }: Props) {
-  const input = useRef<HTMLInputElement>(null);
   const label = slot === "cjk" ? "CJK 字体" : "西文字体";
   const units = (value: number | null) =>
     value === null ? "未提供" : `${value} · ${((value / info!.unitsPerEm) * size).toFixed(2)} px`;
@@ -30,33 +28,22 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
             {info?.family ?? label}
           </CardTitle>
           <p className="text-muted-foreground truncate text-xs" title={info?.fileName}>
-            {info ? `${info.subfamily} · ${info.fileName}` : "读取字体文件，查看真实度量"}
+            {info ? `${info.subfamily} · ${info.fileName}` : null}
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => (isTauriRuntime() ? onNativePick() : input.current?.click())}
-          aria-label={`选择${label}`}
-        >
-          <FileUp className="size-3.5" />
-          {info ? "替换" : "选择字体"}
-        </Button>
-        <input
-          ref={input}
-          aria-label={`导入${label}`}
-          type="file"
-          accept=".ttf,.otf,.ttc,.otc,.woff,.woff2"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = "";
-            if (file) onFile(file);
-          }}
-        />
       </CardHeader>
       <CardContent className="space-y-4">
+        <FileDropzone
+          label={info ? `替换${label}` : `选择${label}`}
+          inputLabel={`导入${label}`}
+          accept=".ttf,.otf,.ttc,.otc,.woff,.woff2"
+          hint="TTF / OTF / TTC / OTC / WOFF / WOFF2"
+          disabled={busy}
+          onNativePick={isTauriRuntime() ? onNativePick : undefined}
+          onFiles={(files) => {
+            if (files[0]) onFile(files[0]);
+          }}
+        />
         {systemPicker}
         {info ? (
           <>

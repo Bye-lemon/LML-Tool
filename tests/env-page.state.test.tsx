@@ -8,13 +8,14 @@ const mocks = vi.hoisted(() => ({
   apply: vi.fn(),
   states: { data: [] as unknown[], isLoading: false, isFetching: false, error: null as Error | null },
   refetch: vi.fn(),
+  emptyConfig: false,
 }));
 vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showAlert: vi.fn() }) }));
 vi.mock("@/hooks/useMutations", () => ({ useApplyEnvProfileMutation: () => ({ mutateAsync: mocks.apply }) }));
 vi.mock("@/hooks/useQueries", () => ({
   useEnvConfigQuery: () => ({
     data: {
-      managers: ["one", "two"].map((manager) => ({
+      managers: (mocks.emptyConfig ? [] : ["one", "two"]).map((manager) => ({
         manager,
         label: manager,
         vars: ["API_HOST"],
@@ -33,6 +34,7 @@ vi.mock("@/hooks/useQueries", () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.emptyConfig = false;
   mocks.states = { data: [], isLoading: false, isFetching: false, error: null };
 });
 afterEach(cleanup);
@@ -90,4 +92,79 @@ it("locks all profiles of the busy manager and preserves other pending managers"
   expect(first[1]).toBeDisabled();
   await act(async () => finishes[1]());
   expect(first[1]).toBeEnabled();
+});
+
+it("explains persisted versus inherited process values without applying a profile", () => {
+  mocks.states.data = [
+    {
+      manager: "one",
+      effective_source: "env",
+      active_profile_id: "a",
+      matched_profile_id: "a",
+      env_vars: [
+        {
+          name: "API_HOST",
+          value: "https://new.invalid",
+          persisted: true,
+          persisted_value: "https://new.invalid",
+          process_value: "https://old.invalid",
+          source: "user",
+          process_differs: true,
+        },
+      ],
+    },
+  ];
+  renderPage();
+  expect(screen.getByText("用户持久配置")).toBeInTheDocument();
+  expect(screen.getByText(/应用进程值：https:\/\/old.invalid/)).toBeInTheDocument();
+  expect(screen.getByText(/已打开的终端和其他应用需重新启动/)).toBeInTheDocument();
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+it("labels process-only environment values separately from user persistence", () => {
+  mocks.states.data = [
+    {
+      manager: "one",
+      effective_source: "env",
+      active_profile_id: "",
+      env_vars: [
+        {
+          name: "API_HOST",
+          value: "https://inherited.invalid",
+          persisted: false,
+          process_value: "https://inherited.invalid",
+          source: "process",
+          process_differs: false,
+        },
+      ],
+    },
+  ];
+  renderPage();
+  expect(screen.getByText("应用进程继承")).toBeInTheDocument();
+  expect(screen.queryByText("用户持久配置")).not.toBeInTheDocument();
+});
+
+it("does not present cached values or matching profiles as current when state refresh fails", () => {
+  mocks.states.data = [
+    {
+      manager: "one",
+      effective_source: "env",
+      active_profile_id: "a",
+      matched_profile_id: "a",
+      env_vars: [{ name: "API_HOST", value: "https://stale.invalid", persisted: true, source: "user" }],
+    },
+  ];
+  mocks.states.error = new Error("mock status denied");
+  renderPage();
+  expect(screen.getByText("读取环境状态失败")).toBeInTheDocument();
+  expect(screen.queryByText("https://stale.invalid")).not.toBeInTheDocument();
+  expect(screen.queryByText("当前")).not.toBeInTheDocument();
+  expect(screen.getAllByText("状态未知")).toHaveLength(2);
+});
+
+it("links an empty environment configuration to environment project settings", () => {
+  mocks.emptyConfig = true;
+  renderPage();
+  expect(screen.getByRole("link", { name: "配置环境变量项目" })).toHaveAttribute("href", "/settings/env-projects");
+  expect(mocks.apply).not.toHaveBeenCalled();
 });

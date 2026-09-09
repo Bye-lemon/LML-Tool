@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::detect::{first_line, run_command, where_exe};
 use super::dto::{NodeEcosystemDto, RegistryLayerDto, ToolVersionDto};
 use super::nvm::{detect_nvm_status, nvm_detection_warnings};
-use crate::env::read_effective_env;
+use crate::env::read_process_env;
 
 const MANAGED_NPMRC_MARKER: &str = "# lml-tool managed";
 
@@ -68,17 +68,21 @@ fn detect_tools() -> Vec<ToolVersionDto> {
                     .filter(|o| o.success)
                     .and_then(|o| first_line(&o.stdout))
             });
+            let available = version.is_some();
             ToolVersionDto {
                 name: name.to_string(),
                 path,
                 version,
-                available: !paths.is_empty(),
+                available,
             }
         })
         .collect()
 }
 
 fn user_npmrc_path() -> PathBuf {
+    if let Some(path) = read_process_env("NPM_CONFIG_USERCONFIG") {
+        return PathBuf::from(path);
+    }
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".npmrc")
@@ -86,28 +90,27 @@ fn user_npmrc_path() -> PathBuf {
 
 fn read_npmrc_registry(path: &Path) -> Option<String> {
     let content = std::fs::read_to_string(path).ok()?;
+    let mut result = None;
     for line in content.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with('#') {
+        if trimmed.starts_with(['#', ';']) {
             continue;
         }
-        let lower = trimmed.to_lowercase();
-        if lower.starts_with("registry=") {
-            let value = trimmed.split_once('=')?.1.trim().to_string();
-            if !value.is_empty() {
-                return Some(value);
+        if let Some((name, value)) = trimmed.split_once('=') {
+            if name.trim().eq_ignore_ascii_case("registry") && !value.trim().is_empty() {
+                result = Some(value.trim().to_string());
             }
         }
     }
-    None
+    result
 }
 
 pub(crate) fn collect_registry_layers(project_dir: Option<&Path>) -> Vec<RegistryLayerDto> {
     let mut layers = Vec::new();
 
-    if let Some(v) = read_effective_env("NPM_CONFIG_REGISTRY") {
+    if let Some(v) = read_process_env("NPM_CONFIG_REGISTRY") {
         layers.push(RegistryLayerDto {
-            source: "HKCU NPM_CONFIG_REGISTRY".into(),
+            source: "process NPM_CONFIG_REGISTRY".into(),
             path: None,
             value: Some(v),
             priority: 1,
@@ -120,7 +123,7 @@ pub(crate) fn collect_registry_layers(project_dir: Option<&Path>) -> Vec<Registr
             source: "user .npmrc".into(),
             path: Some(user_npmrc.display().to_string()),
             value: Some(v),
-            priority: 2,
+            priority: 3,
         });
     }
 
@@ -131,19 +134,26 @@ pub(crate) fn collect_registry_layers(project_dir: Option<&Path>) -> Vec<Registr
                 source: "project .npmrc".into(),
                 path: Some(project_npmrc.display().to_string()),
                 value: Some(v),
-                priority: 3,
+                priority: 2,
             });
         }
     }
 
-    if let Ok(out) = run_command("npm", &["config", "get", "registry"]) {
+    let mut command = std::process::Command::new("npm");
+    command.args(["config", "get", "registry"]).current_dir(
+        project_dir
+            .map(Path::to_path_buf)
+            .unwrap_or_else(super::workbench::inventory::base_dir),
+    );
+    if let Ok(output) = crate::process::run(&mut command, std::time::Duration::from_secs(10)) {
+        let out = super::detect::output_to_cmd(output);
         if out.success {
             let v = first_line(&out.stdout).filter(|s| s != "undefined" && !s.is_empty());
             layers.push(RegistryLayerDto {
-                source: "npm config get registry".into(),
+                source: "npm config get registry（指定目录实测）".into(),
                 path: None,
                 value: v,
-                priority: 4,
+                priority: 0,
             });
         }
     }

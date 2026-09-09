@@ -17,7 +17,6 @@ export const CONFIG_FEATURES: ConfigFeature[] = [
   { id: "proxy", label: "代理", file: "proxy.toml", defaultSampleId: "proxy-full" },
   { id: "env-projects", label: "环境变量项目", file: "env-projects.toml", defaultSampleId: "env-projects-sample" },
   { id: "env", label: "环境变量", file: "env.toml", defaultSampleId: "env-full" },
-  { id: "mirrors", label: "镜像", file: "mirrors.toml", defaultSampleId: "mirrors-full" },
   { id: "image-gen", label: "GPT-Image", file: "image-gen.toml", defaultSampleId: "image-gen-minimal" },
   { id: "full", label: "完整配置", file: "config.toml", defaultSampleId: "config-full" },
 ];

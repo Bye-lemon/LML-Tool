@@ -20,15 +20,15 @@ function overlayData(hists: ImageHistograms): OverlayPoint[] {
   }));
 }
 
-const axisTick = { fill: "hsl(var(--muted-foreground))", fontSize: 11 };
-const axisStroke = "hsl(var(--border))";
-const gridStroke = "hsl(var(--border))";
+const axisTick = { fill: "var(--muted-foreground)", fontSize: 11 };
+const axisStroke = "var(--border)";
+const gridStroke = "var(--border)";
 
 const CHANNEL_COLORS = {
-  r: "hsl(var(--destructive))",
-  g: "hsl(var(--success))",
-  b: "hsl(var(--primary))",
-  gray: "hsl(var(--muted-foreground))",
+  r: "var(--destructive)",
+  g: "var(--success)",
+  b: "var(--primary)",
+  gray: "var(--muted-foreground)",
 } as const;
 
 function HistTooltip({
@@ -82,7 +82,7 @@ function SingleChannelChart({
               value: "0–255",
               position: "insideBottomRight",
               offset: -2,
-              fill: "hsl(var(--muted-foreground))",
+              fill: "var(--muted-foreground)",
               fontSize: 10,
             }}
           />
@@ -96,7 +96,7 @@ function SingleChannelChart({
               value: "计数",
               angle: -90,
               position: "insideLeft",
-              fill: "hsl(var(--muted-foreground))",
+              fill: "var(--muted-foreground)",
               fontSize: 10,
             }}
           />
@@ -133,7 +133,7 @@ function OverlayRgbChart({ data }: { data: OverlayPoint[] }) {
             value: "0–255",
             position: "insideBottomRight",
             offset: -2,
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
@@ -147,13 +147,13 @@ function OverlayRgbChart({ data }: { data: OverlayPoint[] }) {
             value: "计数",
             angle: -90,
             position: "insideLeft",
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
         <Tooltip content={<HistTooltip />} />
         <Legend
-          wrapperStyle={{ fontSize: 11, color: "hsl(var(--muted-foreground))" }}
+          wrapperStyle={{ fontSize: 11, color: "var(--muted-foreground)" }}
           formatter={(value) => <span className="text-muted-foreground">{value}</span>}
         />
         <Area
@@ -171,6 +171,7 @@ function OverlayRgbChart({ data }: { data: OverlayPoint[] }) {
           dataKey="g"
           name="G"
           stroke={CHANNEL_COLORS.g}
+          strokeDasharray="6 3"
           fill={CHANNEL_COLORS.g}
           fillOpacity={0.2}
           strokeWidth={1.5}
@@ -181,6 +182,7 @@ function OverlayRgbChart({ data }: { data: OverlayPoint[] }) {
           dataKey="b"
           name="B"
           stroke={CHANNEL_COLORS.b}
+          strokeDasharray="2 3"
           fill={CHANNEL_COLORS.b}
           fillOpacity={0.2}
           strokeWidth={1.5}
@@ -244,7 +246,7 @@ export function ProfileLineChart({ samples }: { samples: number[] }) {
             value: "采样序号",
             position: "insideBottomRight",
             offset: -2,
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
@@ -259,7 +261,7 @@ export function ProfileLineChart({ samples }: { samples: number[] }) {
             value: "灰度",
             angle: -90,
             position: "insideLeft",
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
@@ -277,8 +279,8 @@ export function ProfileLineChart({ samples }: { samples: number[] }) {
         <Area
           type="monotone"
           dataKey="intensity"
-          stroke="hsl(var(--foreground))"
-          fill="hsl(var(--foreground))"
+          stroke="var(--foreground)"
+          fill="var(--foreground)"
           fillOpacity={0.12}
           strokeWidth={1.5}
           dot={false}

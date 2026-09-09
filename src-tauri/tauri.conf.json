@@ -1,6 +1,6 @@
 {
   "productName": "lml-tool",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
   "build": {
@@ -14,20 +14,27 @@
       {
         "label": "main",
         "title": "英平的工具箱",
-        "width": 1920,
-        "height": 1080,
-        "minWidth": 1024,
-        "minHeight": 600,
-        "decorations": false
+        "width": 1600,
+        "height": 1000,
+        "minWidth": 500,
+        "minHeight": 480,
+        "scrollBarStyle": "fluentOverlay",
+        "decorations": false,
+        "dragDropEnabled": false,
+        "transparent": true,
+        "backgroundColor": "#00000000"
       }
     ],
     "security": {
-      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https: http://ipc.localhost https://ipc.localhost http://asset.localhost https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost https://asset.localhost; worker-src 'self' blob:"
+      "csp": "default-src 'self' data: blob:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob: https: http://ipc.localhost https://ipc.localhost http://asset.localhost https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https: asset: http://asset.localhost https://asset.localhost; worker-src 'self' blob:"
     }
   },
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi"],
+    "fileAssociations": [
+      { "ext": ["pdf"], "name": "PDF 文档", "description": "使用英平的工具箱查看 PDF", "role": "Viewer" }
+    ],
     "icon": ["icons/icon.ico"],
     "windows": {
       "certificateThumbprint": null,
@@ -45,9 +52,10 @@
         "template": "./windows/wix/main.wxs",
         "fragmentPaths": [
           "./windows/wix-cli-fragment.wxs",
-          "./windows/wix-cli-ui.wxs"
+          "./windows/wix-cli-ui.wxs",
+          "./windows/wix-native-fragment.wxs"
         ],
-        "componentRefs": ["CliPathComponent"]
+        "componentRefs": ["CliPathComponent", "DesktopProtocolComponent"]
       }
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",
@@ -67,8 +75,10 @@
     "publisher": null
   },
   "plugins": {
-    "shell": {
-      "open": true
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/Bye-lemon/lml-tookits/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
     }
   }
 }

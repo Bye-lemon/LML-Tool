@@ -1,3 +1,6 @@
+import ProjectSessionPanel from "@/components/env/ProjectSessionPanel";
+import EnvironmentScenesPanel from "@/components/env/EnvironmentScenesPanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, RefreshCw } from "lucide-react";
@@ -25,6 +28,10 @@ interface EnvVarDto {
   name: string;
   value: string;
   persisted: boolean;
+  persisted_value?: string | null;
+  process_value?: string | null;
+  source?: string;
+  process_differs?: boolean;
 }
 
 interface ManagerEnvStateDto {
@@ -118,13 +125,20 @@ function EnvVarRows({
               <code className="text-foreground font-mono text-xs font-medium">{name}</code>
               {ev?.persisted && (
                 <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                  持久
+                  用户持久配置
                 </Badge>
               )}
+              {ev?.source === "process" && <Badge variant="outline">应用进程继承</Badge>}
             </div>
             <span className="text-muted-foreground truncate font-mono text-xs sm:text-right" title={value}>
               {value}
             </span>
+            {ev?.process_differs && (
+              <p className="text-muted-foreground col-span-2 text-xs break-all">
+                应用进程值：{ev.process_value ?? "未设置"}
+                。与用户持久配置不同；已打开的终端和其他应用需重新启动后继承新值。
+              </p>
+            )}
           </div>
         );
       })}
@@ -168,7 +182,7 @@ function ProfileCards({
             type="button"
             disabled={applyingKey !== null}
             className={cn(
-              "group bg-card interactive-card focus-geist flex flex-col rounded-md border border-l-[3px] p-4 text-left focus-visible:outline-none disabled:opacity-60",
+              "group bg-card interactive-card focus-windows flex flex-col rounded-md border border-l-[3px] p-4 text-left focus-visible:outline-none disabled:opacity-60",
               isActive && "border-foreground/40 bg-muted ring-foreground/10 ring-1",
               isLoading && "pointer-events-none opacity-75",
             )}
@@ -269,7 +283,7 @@ function EnvSection({
   );
 }
 
-export default function EnvPage() {
+function UserEnvironmentPanel() {
   const { showAlert } = useModals();
   const applyEnvProfile = useApplyEnvProfileMutation();
   const {
@@ -346,32 +360,7 @@ export default function EnvPage() {
       <ToolPageHead
         kicker="Environment"
         title="环境变量"
-        lead={
-          <>
-            按项目查看当前 env 并选择 profile 写入 Windows 用户环境变量；可在设置中创建自定义项目。配置位于{" "}
-            <code>~/.lml-tool/config.toml</code> 的 [env] 段。应用后请<strong>新开终端</strong>生效。详情见{" "}
-            <Link to={ROUTES.toolchainsDev} className="text-primary underline-offset-4 hover:underline">
-              开发环境
-            </Link>
-            、
-            <Link to={ROUTES.toolchainsPython} className="text-primary underline-offset-4 hover:underline">
-              Python
-            </Link>
-            、
-            <Link to={ROUTES.toolchainsBun} className="text-primary underline-offset-4 hover:underline">
-              Bun
-            </Link>
-            、
-            <Link to={ROUTES.toolchainsGit} className="text-primary underline-offset-4 hover:underline">
-              Git
-            </Link>{" "}
-            工具链与{" "}
-            <Link to={ROUTES.mirrors} className="text-primary underline-offset-4 hover:underline">
-              镜像中心
-            </Link>
-            。
-          </>
-        }
+        note="应用后请新开终端生效。"
         actions={
           <>
             <Button type="button" variant="outline" size="sm" asChild>
@@ -401,7 +390,14 @@ export default function EnvPage() {
         {error ? (
           <QueryErrorState title="加载失败" error={error} onRetry={() => void handleRefresh()} />
         ) : managerDisplays.length === 0 ? (
-          <EmptyState title="暂无环境变量项目" description="请在 设置 → 环境变量 中配置内置或自定义项目。" />
+          <EmptyState
+            title="暂无环境变量项目"
+            action={
+              <Button asChild>
+                <Link to="/settings/env-projects">配置环境变量项目</Link>
+              </Button>
+            }
+          />
         ) : (
           <StaggerList className="space-y-5">
             {managerDisplays.map((m, i) => (
@@ -410,7 +406,7 @@ export default function EnvPage() {
                 <EnvSection
                   managerMeta={m}
                   envConfig={envConfig}
-                  envStates={envStates}
+                  envStates={statesError ? [] : envStates}
                   applyingKey={applyingProfiles[m.id] ?? null}
                   stateLoading={statesLoading}
                   onApply={handleApply}
@@ -421,5 +417,33 @@ export default function EnvPage() {
         )}
       </div>
     </PageShell>
+  );
+}
+
+export default function EnvPage() {
+  return (
+    <Tabs defaultValue="user">
+      <PageShell className="pb-0">
+        <TabsList>
+          <TabsTrigger value="user">用户环境变量</TabsTrigger>
+          <TabsTrigger value="session">项目会话</TabsTrigger>
+          <TabsTrigger value="scenes">环境场景</TabsTrigger>
+        </TabsList>
+      </PageShell>
+      <TabsContent value="user">
+        <UserEnvironmentPanel />
+      </TabsContent>
+      <TabsContent value="session">
+        <PageShell>
+          <ToolPageHead title="项目会话环境" />
+          <ProjectSessionPanel />
+        </PageShell>
+      </TabsContent>
+      <TabsContent value="scenes">
+        <PageShell>
+          <EnvironmentScenesPanel />
+        </PageShell>
+      </TabsContent>
+    </Tabs>
   );
 }

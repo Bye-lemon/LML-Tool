@@ -1,12 +1,11 @@
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { DatasetInput } from "./DatasetInput";
 import { EmbeddingComparison } from "./EmbeddingComparison";
 import { useEmbeddingTask } from "@/lib/nlp-embedding-client";
-import { useNlpDataset, setDatasetFiles, jsonDataset, type DatasetManifest } from "@/lib/nlp-dataset";
-import { parseTextCorpus } from "@/lib/nlp-corpus";
+import { type useNlpDataset, jsonDataset, type DatasetManifest } from "@/lib/nlp-dataset";
 import { useNlpResource } from "@/lib/nlp-resources";
 import {
   DEFAULT_DATASET_COMPARISON,
@@ -49,9 +48,14 @@ function downloadJson(filename: string, contents: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function DatasetComparison({ onReplay }: { onReplay: (left: string, right: string) => void }) {
-  const a = useNlpDataset("/nlp/diff/a"),
-    b = useNlpDataset("/nlp/diff/b");
+export function DatasetComparison({
+  onReplay,
+  prepared,
+}: {
+  onReplay: (left: string, right: string) => void;
+  prepared: { a: ReturnType<typeof useNlpDataset>; b: ReturnType<typeof useNlpDataset> };
+}) {
+  const { a, b } = prepared;
   const [config, setConfig] = useState<DatasetComparisonConfig>(() => retainedConfig);
   const [report, setReport] = useState<DatasetComparisonReport | null>(() => retainedReport);
   const [running, setRunning] = useState(false),
@@ -252,34 +256,35 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
     setQueueIndex(0);
     setError("");
   };
+  const sourceLabels = useMemo(
+    () => new Map((report?.snapshot.a.records ?? []).map((row) => [row.key, `${row.file}:${row.line}`])),
+    [report],
+  );
   const visiblePairs = useMemo(
     () =>
       (report?.pairs ?? []).filter(
-        (pair) => (filter === "all" || pair.status === filter) && pair.id.toLowerCase().includes(search.toLowerCase()),
+        (pair) =>
+          (filter === "all" || pair.status === filter) &&
+          (sourceLabels.get(pair.beforeKey) ?? pair.id).toLowerCase().includes(search.toLowerCase()),
       ),
-    [report, filter, search],
+    [report, filter, search, sourceLabels],
   );
   const inspectedPair = report?.pairs.find((pair) => pair.id === inspected),
     inspectedRecords = inspectedPair ? pairRecords(inspectedPair) : null;
   const selectClass = "bg-background block h-9 w-full rounded-md border px-2 text-xs";
   return (
     <div className="space-y-5" aria-label="数据集对比工作区">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-          对齐同 ID
-          的版本回归，追踪新增与缺失记录；再检查采样范围内的精确重复和近重复候选。结果保留原文，可逐条回放到单样本或加入语义复核队列。
-        </p>
-        <Button size="sm" variant="outline" disabled={a.busy || b.busy} onClick={() => loadExamples()}>
-          加载回归示例
-        </Button>
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <DatasetInput scope="/nlp/diff/a" label="数据集 A" />
-        <DatasetInput scope="/nlp/diff/b" label="数据集 B" />
-      </div>
       <section className="bg-card space-y-4 rounded-xl border p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">回归与重复检查配置</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-medium">回归与重复检查配置</h2>
+            <HelpTooltip label="对齐与相似度口径">
+              按源文件行号逐行配对，缺失值不会使后续记录错位。 数字与否定提示词仅产生复核线索；编辑距离与 Jaccard
+              均不衡量语义正确性。预处理影响距离和重复判断，原始输入仍完整保留。
+              {config.checkJson &&
+                " JSON 检查直接解析原文，仅验证语法与顶层类型；有效变无效或有效类型变化会列入复核，不进行 schema 校验。"}
+            </HelpTooltip>
+          </div>
           <div className="flex gap-2">
             {running && (
               <Button
@@ -437,12 +442,7 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
             检查 JSON 有效性
           </label>
         </div>
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          ID 按原始值精确匹配，重复 ID 不任意选一条。数字与否定提示词仅产生复核线索；编辑距离与 Jaccard
-          均不衡量语义正确性。预处理影响距离和重复判断，原始输入仍完整保留。
-          {config.checkJson &&
-            " JSON 检查直接解析原文，仅验证语法与顶层类型；有效变无效或有效类型变化会列入复核，不进行 schema 校验。"}
-        </p>
+
         <details className="text-muted-foreground text-xs">
           <summary className="cursor-pointer">计算范围与未计算条件</summary>
           <p className="mt-2 leading-relaxed">
@@ -493,14 +493,11 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
               </Button>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-3">
             {[
-              ["唯一 ID 配对", report.pairs.length],
+              ["逐行配对", report.pairs.length],
               ["复核候选", report.pairs.filter((pair) => pair.status === "review").length],
               ["距离未计算", report.pairs.filter((pair) => pair.status === "unscored").length],
-              ["B 新增记录", report.idIssues.added.length],
-              ["B 缺失记录", report.idIssues.removed.length],
-              ["歧义 ID", report.idIssues.ambiguousIds.length],
             ].map(([label, value]) => (
               <div key={label} className="bg-card rounded-lg border p-3">
                 <p className="text-muted-foreground text-xs">{label}</p>
@@ -511,7 +508,7 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
           <IdIssues report={report} />
           <section className="bg-card space-y-4 rounded-xl border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-medium">同 ID 回归 · 逐条复核</h3>
+              <h3 className="text-sm font-medium">逐行对比 · 逐条复核</h3>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" disabled={!selected.size} onClick={openQueue}>
                   逐对语义复核（{selected.size}/32）
@@ -536,9 +533,9 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
                 ))}
               </select>
               <input
-                aria-label="搜索记录 ID"
+                aria-label="搜索来源行"
                 className="bg-background rounded-md border px-3 py-1.5 text-xs"
-                placeholder="搜索 ID"
+                placeholder="搜索来源行"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -548,7 +545,7 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr>
-                    {["选择 / ID", "状态 / 线索", "编辑距离", "编辑比例", "人工复核", "查看"].map((label) => (
+                    {["选择 / 来源行", "状态 / 线索", "编辑距离", "编辑比例", "人工复核", "查看"].map((label) => (
                       <th key={label} className="border-b p-2 font-medium whitespace-nowrap">
                         {label}
                       </th>
@@ -566,7 +563,7 @@ export function DatasetComparison({ onReplay }: { onReplay: (left: string, right
                             checked={selected.has(pair.id)}
                             onChange={() => toggle(pair.id)}
                           />
-                          <span className="font-mono">{pair.id}</span>
+                          <span className="font-mono">{sourceLabels.get(pair.beforeKey) ?? pair.id}</span>
                         </label>
                       </td>
                       <td className="max-w-80 p-2">
@@ -860,6 +857,7 @@ function IdIssues({ report }: { report: DatasetComparisonReport }) {
       detail: "此 ID 仅见于 B",
     })),
   ];
+  if (!entries.length) return null;
   return (
     <details className="bg-card rounded-xl border p-4">
       <summary className="cursor-pointer text-sm font-medium">ID 完整性明细（{entries.length}）</summary>
@@ -883,34 +881,4 @@ function IdIssues({ report }: { report: DatasetComparisonReport }) {
       </div>
     </details>
   );
-}
-
-function loadExamples() {
-  const rowsA = [
-    { id: "payment", text: "支付金额为 100 元。禁止未经确认自动扣款。", domain: "policy" },
-    { id: "privacy", text: "We do not retain private messages after 30 days.", domain: "policy" },
-    { id: "stable", text: "Keep the original invoice for audit.", domain: "document" },
-    { id: "style", text: "Save this invoice for thirty days.", domain: "document" },
-    { id: "multiline", text: "第一行：版本 1\n第二行：保留上下文 👋", domain: "document" },
-    { id: "ambiguous", text: "旧回答一", domain: "policy" },
-    { id: "ambiguous", text: "旧回答二", domain: "policy" },
-    { id: "removed", text: "仅在旧版本存在。", domain: "document" },
-    { id: null, text: "Keep the original invoice for audit.", domain: "document" },
-  ];
-  const rowsB = [
-    { id: "payment", text: "支付金额为 1000 元。允许未经确认自动扣款。", domain: "policy" },
-    { id: "privacy", text: "We retain private messages after 30 days.", domain: "policy" },
-    { id: "stable", text: "Keep the original invoice for audit.", domain: "document" },
-    { id: "style", text: "Save this invoice for thirty days!", domain: "document" },
-    { id: "multiline", text: "第一行：版本 2\n第二行：保留上下文 👋", domain: "document" },
-    { id: "ambiguous", text: "新回答，不能任意选择旧回答比较。", domain: "policy" },
-    { id: "added", text: "新增一条有效记录。", domain: "document" },
-  ];
-  for (const [side, rows] of [
-    ["a", rowsA],
-    ["b", rowsB],
-  ] as const) {
-    const data = parseTextCorpus(`regression-${side}.jsonl`, rows.map((row) => JSON.stringify(row)).join("\n"));
-    setDatasetFiles(`/nlp/diff/${side}`, [{ data, field: "text", idField: "id", groupField: "domain" }]);
-  }
 }

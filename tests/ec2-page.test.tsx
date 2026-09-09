@@ -1,0 +1,134 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import Ec2Page from "@/pages/Ec2Page";
+import { MemoryRouter } from "react-router-dom";
+import { clearEc2Tracking } from "@/lib/ec2-tracking";
+
+const mocks = vi.hoisted(() => ({
+  tenants: vi.fn(),
+  instances: vi.fn(),
+  start: vi.fn(),
+  stop: vi.fn(),
+  reboot: vi.fn(),
+  detail: vi.fn(),
+  confirm: vi.fn(),
+  showDetail: vi.fn(),
+  error: vi.fn(),
+  refetch: vi.fn(),
+}));
+vi.mock("@/hooks/useQueries", () => ({ useEc2Tenants: mocks.tenants, useEc2Instances: mocks.instances }));
+vi.mock("@/hooks/useMutations", () => ({
+  useEc2StartMutation: () => ({ mutateAsync: mocks.start }),
+  useEc2StopMutation: () => ({ mutateAsync: mocks.stop }),
+  useEc2RebootMutation: () => ({ mutateAsync: mocks.reboot }),
+}));
+vi.mock("@/lib/tauri-commands", () => ({ getEc2InstanceDetail: mocks.detail }));
+vi.mock("@/lib/feedback", () => ({ notifyOperationError: mocks.error }));
+vi.mock("@/components/layout/ConfirmProvider", () => ({
+  useModals: () => ({ showConfirm: mocks.confirm, showEc2Detail: mocks.showDetail }),
+}));
+vi.mock("@/lib/toolbox-storage", () => ({ getAlwaysShowTableActions: () => true }));
+
+const row = { key: "one", id: "i-mock", alias: "Mock machine", type: "t3.micro", state: "running", ip: "10.0.0.1" };
+beforeEach(() => {
+  clearEc2Tracking();
+  vi.resetAllMocks();
+  mocks.tenants.mockReturnValue({ data: [{ tenant_id: "mock-a", aws: { alias: "Mock A" } }], isLoading: false });
+  mocks.instances.mockReturnValue({ data: [row], isLoading: false, isFetching: false, refetch: mocks.refetch });
+  mocks.confirm.mockResolvedValue(true);
+});
+afterEach(cleanup);
+
+const page = () => (
+  <MemoryRouter>
+    <Ec2Page />
+  </MemoryRouter>
+);
+
+it("surfaces a failed list request without claiming the tenant is empty and supports retry", async () => {
+  mocks.instances.mockReturnValue({
+    data: [],
+    error: new Error("UnauthorizedOperation: denied"),
+    refetch: mocks.refetch,
+  });
+  render(page());
+  expect(screen.getByText("AWS 凭证问题")).toBeInTheDocument();
+  expect(screen.queryByText("该租户下暂无实例")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "刷新" }));
+  expect(mocks.refetch).toHaveBeenCalledOnce();
+});
+
+it("replaces a selected tenant removed from configuration", async () => {
+  const view = render(page());
+  await waitFor(() => expect(mocks.instances).toHaveBeenLastCalledWith("mock-a"));
+  mocks.tenants.mockReturnValue({ data: [{ tenant_id: "mock-b", aws: { alias: "Mock B" } }], isLoading: false });
+  view.rerender(page());
+  await waitFor(() => expect(mocks.instances).toHaveBeenLastCalledWith("mock-b"));
+  mocks.tenants.mockReturnValue({ data: [], isLoading: false });
+  view.rerender(page());
+  await waitFor(() => expect(mocks.instances).toHaveBeenLastCalledWith(""));
+});
+
+it("reports a mocked start failure and releases the action lock", async () => {
+  mocks.instances.mockReturnValue({ data: [{ ...row, state: "stopped" }], refetch: mocks.refetch });
+  mocks.start.mockRejectedValue(new Error("实例不在配置中"));
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "开机" }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("开机失败", expect.any(Error)));
+  expect(mocks.start).toHaveBeenCalledWith({ tenantId: "mock-a", instanceId: "i-mock" });
+  expect(screen.getByRole("button", { name: "开机" })).toBeEnabled();
+});
+
+it.each(["关机", "重启", "强制关机"])("does not dispatch %s when confirmation is cancelled", async (action) => {
+  mocks.confirm.mockResolvedValue(false);
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: action }));
+  expect(mocks.confirm).toHaveBeenCalledOnce();
+  expect(mocks.stop).not.toHaveBeenCalled();
+  expect(mocks.reboot).not.toHaveBeenCalled();
+});
+
+it.each(["关机", "重启", "强制关机"])("reports mocked %s request failure", async (action) => {
+  mocks.stop.mockRejectedValue(new Error("AccessDenied"));
+  mocks.reboot.mockRejectedValue(new Error("AccessDenied"));
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: action }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: "更多操作" })).toBeEnabled();
+});
+
+it("reports detail failure without opening the details dialog", async () => {
+  mocks.detail.mockRejectedValue(new Error("实例不在配置中"));
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "查看详情" }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("获取详情失败", expect.any(Error)));
+  expect(mocks.showDetail).not.toHaveBeenCalled();
+});
+
+it("labels cached rows and disables operations after a failed refresh", () => {
+  mocks.instances.mockReturnValue({
+    data: [{ ...row, state: "stopped" }],
+    error: new Error("timeout"),
+    refetch: mocks.refetch,
+  });
+  render(page());
+  expect(screen.getByText(/当前显示上次成功结果/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "开机" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "更多操作" })).toBeDisabled();
+});
+
+it("labels reboot as accepted rather than complete and hides that notice for other tenants", async () => {
+  mocks.reboot.mockResolvedValue("accepted");
+  const view = render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "重启" }));
+  expect(await screen.findByText(/重启请求已受理/)).toHaveTextContent("运行状态本身不能证明重启完成");
+  expect(screen.queryByText(/已确认运行/)).not.toBeInTheDocument();
+  mocks.tenants.mockReturnValue({ data: [{ tenant_id: "mock-b", aws: { alias: "Mock B" } }], isLoading: false });
+  view.rerender(page());
+  await waitFor(() => expect(screen.queryByText(/重启请求已受理/)).not.toBeInTheDocument());
+});

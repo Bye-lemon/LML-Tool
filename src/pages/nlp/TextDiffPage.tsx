@@ -1,19 +1,19 @@
+import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Download, Copy, FlaskConical, Play, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Copy, Play, Square } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
+import { WorkbenchSplit } from "@/components/ui/workbench-split";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmbeddingComparison } from "@/components/nlp/EmbeddingComparison";
-import { DatasetComparison } from "@/components/nlp/DatasetComparison";
-import { WorkbenchModeTabs } from "@/components/nlp/DatasetInput";
-import { useWorkbenchMode } from "@/lib/nlp-workbench-mode";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import { useNlpResource } from "@/lib/nlp-resources";
 import { compareText, compareTokens, type DiffPart, type DiffGranularity } from "@/lib/nlp-diff";
-import { createTextPatch, DIFF_EXAMPLES, diffChangeGroups, visibleDiffWhitespace } from "@/lib/nlp-diff-presentation";
+import { createTextPatch, diffChangeGroups, visibleDiffWhitespace } from "@/lib/nlp-diff-presentation";
 import { encodeTokens, listTokenizers } from "@/lib/tauri-commands";
 import type { TokenizerInfo } from "@/types/nlp";
 import {
@@ -23,15 +23,11 @@ import {
   type TextMetricReport,
 } from "@/lib/nlp-text-metrics";
 import { runTextMetrics } from "@/lib/nlp-text-metrics-client";
+import { SingleGenerationEvaluation } from "@/components/nlp/SingleGenerationEvaluation";
 
 export default function TextDiffPage() {
   const { text, setText, secondaryText: after, setSecondaryText: setAfter } = useNlpWorkspace("/nlp/diff");
-  const queryDataset = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("mode") === "dataset";
-  const [workbenchMode, setWorkbenchMode] = useWorkbenchMode("/nlp/diff", queryDataset ? "dataset" : "sample");
-  useEffect(() => {
-    if (queryDataset) setWorkbenchMode("dataset");
-  }, [queryDataset, setWorkbenchMode]);
-  const [tab, setTab] = useState<"alignment" | MetricMode | "embedding">("alignment");
+  const [tab, setTab] = useState<"alignment" | MetricMode | "embedding" | "generation">("alignment");
   const [granularity, setGranularity] = useState<DiffGranularity>("line");
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [ignoreCase, setIgnoreCase] = useState(false);
@@ -52,7 +48,7 @@ export default function TextDiffPage() {
   const [patchError, setPatchError] = useState("");
   const [changeIndex, setChangeIndex] = useState(-1);
   useEffect(() => {
-    if (workbenchMode !== "sample" || tab !== "alignment" || granularity !== "token") return;
+    if (tab !== "alignment" || granularity !== "token") return;
     let current = true;
     void listTokenizers()
       .then((items) => {
@@ -67,9 +63,9 @@ export default function TextDiffPage() {
     return () => {
       current = false;
     };
-  }, [granularity, tab, workbenchMode]);
+  }, [granularity, tab]);
   useEffect(() => {
-    if (workbenchMode !== "sample" || tab !== "alignment" || granularity !== "token") return;
+    if (tab !== "alignment" || granularity !== "token") return;
     let current = true;
     setTokenResult({ parts: [], error: "" });
     setBusy(Boolean(model));
@@ -100,22 +96,21 @@ export default function TextDiffPage() {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [text, after, granularity, model, special, tab, workbenchMode]);
+  }, [text, after, granularity, model, special, tab]);
   const textResult = useMemo(() => {
-    if (workbenchMode !== "sample" || tab !== "alignment" || granularity === "token") return { parts: [], error: "" };
+    if (tab !== "alignment" || granularity === "token") return { parts: [], error: "" };
     try {
       return { parts: compareText(text, after, { granularity, ignoreWhitespace, ignoreCase }), error: "" };
     } catch (error) {
       return { parts: [], error: error instanceof Error ? error.message : String(error) };
     }
-  }, [text, after, granularity, ignoreWhitespace, ignoreCase, tab, workbenchMode]);
+  }, [text, after, granularity, ignoreWhitespace, ignoreCase, tab]);
   const result = granularity === "token" ? tokenResult : textResult;
   const unit = { line: "行", word: "词片段", character: "字素簇", token: "Token" }[granularity];
   const count = (kind: string) =>
     result.parts.filter((part) => part.kind === kind).reduce((total, part) => total + part.count, 0);
   const changes = diffChangeGroups(result.parts);
   const alignmentReady =
-    workbenchMode === "sample" &&
     tab === "alignment" &&
     !result.error &&
     Boolean(text || after) &&
@@ -176,7 +171,7 @@ export default function TextDiffPage() {
     filename: "text-comparison.patch",
     description: "当前原始 A/B 的可应用补丁，独立于忽略空白、大小写等显示选项",
     getText: getPatch,
-    enabled: workbenchMode === "sample" && Boolean(text || after) && text.length <= 64000 && after.length <= 64000,
+    enabled: Boolean(text || after) && text.length <= 64000 && after.length <= 64000,
   });
   const display = (value: string) => (showWhitespace ? visibleDiffWhitespace(value) : value);
   const navigateChange = (direction: number) => {
@@ -217,15 +212,11 @@ export default function TextDiffPage() {
     const value = side === "before" ? (part.beforeText ?? part.text) : part.text;
     const title = `${part.kind === "insert" ? "新增" : part.kind === "delete" ? "删除" : "相同"}${part.tokenIds ? ` · Token IDs: ${part.tokenIds.join(", ")}` : ""}`;
     return part.kind === "insert" ? (
-      <ins
-        key={index}
-        className="bg-emerald-100 text-emerald-950 no-underline dark:bg-emerald-950 dark:text-emerald-100"
-        title={title}
-      >
+      <ins key={index} className="diff-added" title={title}>
         {display(value)}
       </ins>
     ) : part.kind === "delete" ? (
-      <del key={index} className="bg-rose-100 text-rose-950 dark:bg-rose-950 dark:text-rose-100" title={title}>
+      <del key={index} className="diff-removed" title={title}>
         {display(value)}
       </del>
     ) : (
@@ -235,92 +226,75 @@ export default function TextDiffPage() {
     );
   };
   return (
-    <PageShell>
-      <ToolPageHead
-        kicker="NLP 工具箱"
-        title="文本对比实验室"
-        lead="单样本检查对齐、距离与语义表征；数据集按 ID 追踪版本回归，验证重复候选，记录人工复核与可回放实验。"
-        actions={
-          workbenchMode === "sample" ? (
-            <>
-              <Button size="sm" variant="outline" onClick={() => void exportPatch(false)}>
-                <Copy className="size-4" />
-                复制 Patch
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => void exportPatch(true)}>
-                <Download className="size-4" />
-                导出 Patch
-              </Button>
-            </>
-          ) : undefined
-        }
-      />
-      <WorkbenchModeTabs value={workbenchMode} onChange={setWorkbenchMode} />
-      {workbenchMode === "dataset" ? (
-        <DatasetComparison
-          onReplay={(left, right) => {
-            setText(left);
-            setAfter(right);
-            setTab("alignment");
-            setWorkbenchMode("sample");
-          }}
-        />
-      ) : (
-        <>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground mr-1 flex items-center gap-1.5 text-xs">
-              <FlaskConical className="size-3.5" />
-              示例
-            </span>
-            {DIFF_EXAMPLES.map((example) => (
-              <Button
-                key={example.label}
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setText(example.before);
-                  setAfter(example.after);
-                  setGranularity(example.granularity);
-                  setIgnoreCase(false);
-                  setIgnoreWhitespace(false);
-                }}
-              >
-                {example.label}
-              </Button>
-            ))}
-          </div>
-          <StaggerList className="grid gap-5 md:grid-cols-2" itemClassName="min-w-0">
-            <section className="bg-card space-y-3 rounded-xl border p-5">
-              <label htmlFor="diff-before" className="font-medium">
-                文本 A
-              </label>
+    <PageShell wide>
+      <ToolPageHead kicker="NLP 工具箱" title="文本对比实验室" actions={<NlpShareButton />} />
+      <WorkbenchSplit storageKey="text-diff" label="调整输入与对比结果宽度" className="items-start">
+        <StaggerList className="grid gap-4 lg:sticky lg:top-0" itemClassName="min-w-0">
+          <section
+            data-focus-region="文本 A"
+            aria-label="文本 A 输入区"
+            tabIndex={-1}
+            className="bg-card space-y-3 rounded-xl border p-5"
+          >
+            <Field
+              id="diff-before"
+              label="文本 A"
+              description={`${Array.from(text).length.toLocaleString()} 字符 · ${text ? text.split(/\r\n|\r|\n/).length : 0} 行`}
+            >
               <Textarea
                 id="diff-before"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
-                className="min-h-60 font-mono"
+                className="h-[clamp(8rem,25dvh,26rem)] min-h-24 resize-y font-mono"
               />
-              <p className="text-muted-foreground text-xs">
-                {Array.from(text).length.toLocaleString()} 字符 · {text ? text.split(/\r\n|\r|\n/).length : 0} 行
-              </p>
-            </section>
-            <section className="bg-card space-y-3 rounded-xl border p-5">
-              <label htmlFor="diff-after" className="font-medium">
-                文本 B
-              </label>
+            </Field>
+          </section>
+          <section
+            data-focus-region="文本 B"
+            aria-label="文本 B 输入区"
+            tabIndex={-1}
+            className="bg-card space-y-3 rounded-xl border p-5"
+          >
+            <Field
+              id="diff-after"
+              label="文本 B"
+              description={`${Array.from(after).length.toLocaleString()} 字符 · ${after ? after.split(/\r\n|\r|\n/).length : 0} 行`}
+            >
               <Textarea
                 id="diff-after"
                 value={after}
                 onChange={(event) => setAfter(event.target.value)}
-                className="min-h-60 font-mono"
+                className="h-[clamp(8rem,25dvh,26rem)] min-h-24 resize-y font-mono"
               />
-              <p className="text-muted-foreground text-xs">
-                {Array.from(after).length.toLocaleString()} 字符 · {after ? after.split(/\r\n|\r|\n/).length : 0} 行
-              </p>
-            </section>
-          </StaggerList>
+            </Field>
+          </section>
+        </StaggerList>
+        <div
+          data-focus-region="对比操作"
+          tabIndex={-1}
+          className="min-w-0 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto lg:pr-1"
+          aria-label="对比操作与结果"
+        >
+          <div className="mb-4 flex flex-wrap justify-end gap-2 border-b pb-3">
+            <Button size="sm" variant="outline" onClick={() => void exportPatch(false)}>
+              <Copy className="size-4" />
+              复制 Patch
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              data-workbench-command="save"
+              aria-keyshortcuts="Control+S"
+              title="导出 Patch（Ctrl+S）"
+              onClick={() => void exportPatch(true)}
+            >
+              <Download className="size-4" />
+              导出 Patch
+            </Button>
+          </div>
+
           <div
-            className="bg-muted/30 mt-5 flex flex-wrap gap-1 rounded-xl border p-1.5"
+            className="bg-background sticky top-0 z-10 flex flex-wrap gap-1 rounded-xl border p-1.5"
             role="tablist"
             aria-label="对比方法"
           >
@@ -330,6 +304,7 @@ export default function TextDiffPage() {
                 { value: "distance", label: "距离度量" },
                 { value: "distribution", label: "分布表征" },
                 { value: "embedding", label: "语义表征" },
+                { value: "generation", label: "BLEU / ROUGE" },
               ] as const
             ).map((item) => (
               <Button
@@ -345,6 +320,14 @@ export default function TextDiffPage() {
                 {item.label}
               </Button>
             ))}
+          </div>
+          <div
+            hidden={tab !== "generation"}
+            id="comparison-generation"
+            role="tabpanel"
+            aria-labelledby="comparison-tab-generation"
+          >
+            <SingleGenerationEvaluation candidate={text} reference={after} />
           </div>
           {(tab === "distance" || tab === "distribution") && (
             <div id={`comparison-${tab}`} role="tabpanel" aria-labelledby={`comparison-tab-${tab}`}>
@@ -429,7 +412,7 @@ export default function TextDiffPage() {
                   </div>
                   <p className="text-muted-foreground text-xs">
                     按同一词表中的 ID 比较，结果显示词表片段，悬停查看
-                    ID；原始文本保留在上方。片段可能包含字节编码标记，不作为原文拼接。此模式禁用忽略空白/大小写，避免改变分词边界。特殊
+                    ID；原始文本保留在输入区。片段可能包含字节编码标记，不作为原文拼接。此模式禁用忽略空白/大小写，避免改变分词边界。特殊
                     Token 使用分词器后处理配置。
                   </p>
                   {modelError && (
@@ -462,14 +445,18 @@ export default function TextDiffPage() {
                 <Alert variant="destructive">
                   <AlertDescription>{result.error}</AlertDescription>
                 </Alert>
+              ) : granularity === "token" && !alignmentReady ? (
+                <p role="status" className="text-muted-foreground text-sm">
+                  {busy ? "正在比较 Token…" : "选择已缓存的 Tokenizer 后查看比较结果。"}
+                </p>
               ) : (
                 <>
                   <div className="bg-muted/35 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                     <div className="flex flex-wrap gap-4">
-                      <span className="text-emerald-700 dark:text-emerald-400">
+                      <span className="text-success">
                         新增 {count("insert")} {unit}
                       </span>
-                      <span className="text-rose-700 dark:text-rose-400">
+                      <span className="text-destructive">
                         删除 {count("delete")} {unit}
                       </span>
                       <span>
@@ -546,6 +533,8 @@ export default function TextDiffPage() {
                   )}
                   <div
                     aria-label="文本差异结果"
+                    data-focus-region="对比结果"
+                    tabIndex={-1}
                     className="bg-background max-h-[32rem] min-h-28 overflow-auto rounded-lg border font-mono text-sm leading-relaxed break-words whitespace-pre-wrap"
                   >
                     {view === "inline" ? (
@@ -609,7 +598,7 @@ export default function TextDiffPage() {
                       </>
                     )}
                     {!text && !after && <p className="text-muted-foreground px-4 pb-4">输入两份文本后查看差异。</p>}
-                    {Boolean(text || after) && !changes.length && !busy && (
+                    {alignmentReady && !changes.length && (
                       <p className="text-muted-foreground border-t px-4 py-3 font-sans text-xs">
                         当前比较设置下没有差异。
                       </p>
@@ -619,8 +608,8 @@ export default function TextDiffPage() {
               )}
             </section>
           )}
-        </>
-      )}
+        </div>
+      </WorkbenchSplit>
     </PageShell>
   );
 }
@@ -921,7 +910,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
               <tbody>
                 {(["before", "after"] as const).map((side) => (
                   <tr key={side} className="border-t">
-                    <th className="p-2 font-medium">{side === "before" ? "左侧" : "右侧"}</th>
+                    <th className="p-2 font-medium">{side === "before" ? "文本 A" : "文本 B"}</th>
                     <td className="p-2 font-mono">{report.input[side].sourceCodepoints}</td>
                     <td className="p-2 font-mono">{report.input[side].units.length}</td>
                     <td className="p-2 font-mono">{report.input[side].uniqueUnits}</td>
@@ -936,9 +925,11 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               {(["before", "after"] as const).map((side) => (
                 <div key={side} className="min-w-0">
-                  <p className="mb-2 text-xs">{side === "before" ? "左侧" : "右侧"} · 前 200 个单位 / 全部在报告中</p>
+                  <p className="mb-2 text-xs">
+                    {side === "before" ? "文本 A" : "文本 B"} · 前 200 个单位 / 全部在报告中
+                  </p>
                   <pre
-                    aria-label={`${side === "before" ? "左" : "右"}侧指标序列`}
+                    aria-label={`文本 ${side === "before" ? "A" : "B"} 指标序列`}
                     className="bg-muted/40 max-h-40 overflow-auto rounded p-2 text-xs break-all whitespace-pre-wrap"
                   >
                     {JSON.stringify(report.input[side].units.slice(0, 200))}
@@ -1045,7 +1036,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
                   共同特征：{distribution.shared} / 并集 {distribution.union}
                   <br />
                   <span className="text-muted-foreground">
-                    左侧被右侧覆盖 {metricPercent(distribution.beforeCoverage)} · 反向{" "}
+                    A 被 B 覆盖 {metricPercent(distribution.beforeCoverage)} · B 被 A 覆盖{" "}
                     {metricPercent(distribution.afterCoverage)}
                   </span>
                 </p>
@@ -1078,7 +1069,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
                 <table className="w-full text-left text-xs">
                   <thead className="bg-muted sticky top-0">
                     <tr>
-                      {["特征单位数组", "左频次", "右频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
+                      {["特征单位数组", "A 频次", "B 频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
                         <th key={label} className="p-3 font-medium whitespace-nowrap">
                           {label}
                         </th>

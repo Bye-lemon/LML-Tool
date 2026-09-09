@@ -15,9 +15,15 @@ pub fn run_apply_network_and_exit(
     profile_id: String,
     result_path: std::path::PathBuf,
     interface_override: Option<String>,
+    expected_preview: Option<String>,
 ) {
     let iface = interface_override.as_deref();
-    let res = network::apply_profile(&network_config_path(), &profile_id, iface);
+    let res = match expected_preview.as_deref().filter(|s| !s.is_empty()) {
+        Some(token) => {
+            network::apply_profile_checked(&network_config_path(), &profile_id, iface, Some(token))
+        }
+        None => Err("未修改网络：缺少变更预览，请重新预览并确认。".into()),
+    };
     let line = match &res {
         Ok(msg) => format!("OK:{}", msg),
         Err(e) => format!("ERR:{}", e),
@@ -32,17 +38,49 @@ pub fn list_network_interfaces() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+pub async fn get_network_interface_details() -> Result<Vec<network::NetworkInterfaceDetails>, String>
+{
+    tauri::async_runtime::spawn_blocking(network::network_interface_details)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn preview_network_profile(
+    profile_id: String,
+    interface_override: String,
+) -> Result<network::NetworkPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        network::preview_profile(&network_config_path(), &profile_id, &interface_override)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn apply_network_profile(
     profile_id: String,
     interface_override: Option<String>,
+    expected_preview: String,
 ) -> Result<String, String> {
+    if expected_preview.is_empty() {
+        return Err("未修改网络：请先预览并确认变更。".into());
+    }
     let profile_id_clone = profile_id.clone();
     let interface_override_clone = interface_override.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+            .try_lock()
+            .map_err(|_| "已有系统变更正在运行")?;
+        static APPLY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = APPLY_LOCK
+            .try_lock()
+            .map_err(|_| "已有网卡变更正在执行，请等待完成。".to_string())?;
         #[cfg(target_os = "windows")]
         return apply_network_profile_windows(
             &profile_id_clone,
             interface_override_clone.as_deref(),
+            &expected_preview,
         );
         #[cfg(not(target_os = "windows"))]
         return network::apply_profile(
@@ -82,34 +120,39 @@ pub async fn apply_network_profile(
 pub fn apply_network_profile_windows(
     profile_id: &str,
     interface_override: Option<&str>,
+    expected_preview: &str,
 ) -> Result<String, String> {
     use std::io::Read;
     use std::process::Command;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let result_path = std::env::temp_dir().join("lml-tool-apply-result.txt");
-    let _ = std::fs::remove_file(&result_path);
+    let operation_id: u128 = rand::random();
+    let result_path = std::env::temp_dir().join(format!("lml-tool-apply-{operation_id:x}.txt"));
     let exe_esc = exe.to_string_lossy().replace('\'', "''");
-    let result_esc = result_path.to_string_lossy().replace('\'', "''");
-    let pid_esc = profile_id.replace('\'', "''");
-    let iface_esc = interface_override
-        .map(|i| i.replace('\'', "''"))
-        .unwrap_or_default();
+    let mut args = vec![
+        format!("--apply-network-profile={profile_id}"),
+        format!("--result-file={}", result_path.display()),
+        format!("--expected-preview={expected_preview}"),
+    ];
+    if let Some(iface) = interface_override {
+        args.push(format!("--interface={iface}"));
+    }
+    let arguments = args
+        .iter()
+        .map(|s| quote_windows_argument(s))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('\'', "''");
     let script = format!(
-        r#"$exe = '{exe_esc}'
-$result = '{result_esc}'
-$profileId = '{pid_esc}'
-$iface = '{iface_esc}'
-$argList = @('--apply-network-profile='+$profileId,'--result-file='+$result)
-if ($iface -ne '') {{ $argList += '--interface='+$iface }}
-Start-Process -FilePath $exe -ArgumentList $argList -Verb RunAs -Wait
+        r#"$ErrorActionPreference = 'Stop'
+$exe = '{exe_esc}'
+Start-Process -FilePath $exe -ArgumentList '{arguments}' -Verb RunAs -WindowStyle Hidden -Wait
 "#,
         exe_esc = exe_esc,
-        result_esc = result_esc,
-        pid_esc = pid_esc,
-        iface_esc = iface_esc
+        arguments = arguments,
     );
-    let script_path = std::env::temp_dir().join("lml-tool-apply-elevate.ps1");
-    std::fs::write(&script_path, script).map_err(|e| e.to_string())?;
+    let script_path = std::env::temp_dir().join(format!("lml-tool-apply-{operation_id:x}.ps1"));
+    // A BOM lets Windows PowerShell 5.1 decode localized adapter names correctly.
+    std::fs::write(&script_path, format!("\u{feff}{script}")).map_err(|e| e.to_string())?;
     let out = Command::new("powershell")
         .args([
             "-NoProfile",
@@ -135,7 +178,7 @@ Start-Process -FilePath $exe -ArgumentList $argList -Verb RunAs -Wait
     match std::fs::File::open(&result_path) {
         Ok(mut f) => {
             let mut content = String::new();
-            let _ = f.read_to_string(&mut content);
+            f.read_to_string(&mut content).map_err(|e| format!("无法读取应用结果，网络状态未知。请先检查网卡实际状态，再决定是否重试：{e}"))?;
             let _ = std::fs::remove_file(&result_path);
             let content = content.trim();
             if let Some(msg) = content.strip_prefix("OK:") {
@@ -144,11 +187,51 @@ Start-Process -FilePath $exe -ArgumentList $argList -Verb RunAs -Wait
             if let Some(msg) = content.strip_prefix("ERR:") {
                 return Err(msg.to_string());
             }
-            Err("未知返回".to_string())
+            Err("应用结果无效，网络状态未知。请先检查网卡实际状态，再决定是否重试。".to_string())
         }
         Err(_) => Err(
-            "未获得管理员权限或已取消 UAC，应用未执行。请重试并点「是」以允许更改。".to_string(),
+            "未获得应用结果，网络状态未知（可能取消了授权，也可能执行后未能写回结果）。请先检查网卡实际状态，再决定是否重试。".to_string(),
         ),
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn quote_windows_argument(value: &str) -> String {
+    let mut result = String::from("\"");
+    let mut slashes = 0;
+    for ch in value.chars() {
+        if ch == '\\' {
+            slashes += 1;
+            continue;
+        }
+        if ch == '"' {
+            result.push_str(&"\\".repeat(slashes * 2 + 1));
+        } else {
+            result.push_str(&"\\".repeat(slashes));
+        }
+        result.push(ch);
+        slashes = 0;
+    }
+    result.push_str(&"\\".repeat(slashes * 2));
+    result.push('"');
+    result
+}
+
+#[cfg(test)]
+mod network_elevation_tests {
+    use super::quote_windows_argument;
+
+    #[test]
+    fn quotes_spaces_unicode_and_trailing_backslashes_without_execution() {
+        assert_eq!(
+            quote_windows_argument("--interface=公司 Ethernet"),
+            "\"--interface=公司 Ethernet\""
+        );
+        assert_eq!(
+            quote_windows_argument("C:\\Some Folder\\"),
+            "\"C:\\Some Folder\\\\\""
+        );
+        assert_eq!(quote_windows_argument("a\"b"), "\"a\\\"b\"");
     }
 }
 

@@ -13,7 +13,7 @@ export function getOpenCv(): Promise<OpenCvRuntime> {
     runtimePromise = new Promise<OpenCvRuntime>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("OpenCV 初始化超时，请重试")), INITIALIZATION_TIMEOUT_MS);
       void (async () => {
-        // Vite emits this dynamic import as a local chunk, including the embedded WASM.
+        // The small loader imports a separate local OpenCV asset with embedded WASM.
         const { initializeOpenCv } = await import("./opencv-loader");
         const cv = await initializeOpenCv();
         if (typeof cv.Mat !== "function" || typeof cv.cvtColor !== "function") {

@@ -1,0 +1,50 @@
+# Windows 安装与更新
+
+## 发布渠道
+
+沿用 `Bye-lemon/lml-tookits` 的 GitHub Releases。正式发布工作流执行质量检查，准备 Authenticode 签名与 Tauri 更新签名配置，构建 NSIS/MSI 和 `latest.json`，上传到草稿 Release。审核安装、升级和卸载结果后再发布草稿，发布前不会进入 `releases/latest` 更新通道。
+
+发布必须使用与应用版本一致的现有标签，例如当前版本的 `v0.3.0`。手动运行工作流也需选择该标签；分支触发、版本不匹配或缺少签名配置会在构建发布产物前明确失败。
+
+仓库 `tauri.conf.json` 的更新公钥留空，普通开发构建只提供发布页下载入口。签名构建通过临时配置注入公开验证密钥，私钥只进入 CI Secret；不要把私钥、证书或密码放入仓库。Windows 代码签名与 Tauri 更新签名是两套不同用途的凭据。
+
+| GitHub 配置                          | 类型                | 用途                                        |
+| ------------------------------------ | ------------------- | ------------------------------------------- |
+| `LML_UPDATER_PUBLIC_KEY`             | Repository variable | Tauri 更新验证公钥，写入安装包              |
+| `TAURI_SIGNING_PRIVATE_KEY`          | Secret              | 对更新安装包签名                            |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret，可选        | 更新私钥密码                                |
+| `WINDOWS_CERTIFICATE_BASE64`         | Secret              | 含私钥的 Authenticode PFX 证书，Base64 编码 |
+| `WINDOWS_CERTIFICATE_PASSWORD`       | Secret              | PFX 证书密码                                |
+
+证书若由云签名服务或硬件令牌管理，应把签名准备步骤替换为对应服务。`scripts/prepare-windows-release.ps1` 检查版本与标签一致性、必要凭据和证书有效期，不输出秘密。缺少配置会让发布明确失败，普通本地构建仍可使用。
+
+## 应用内更新
+
+通用设置提供检查版本、查看说明、下载并安装入口。用户确认安装前会看到退出重启及保存工作提示；运行时只接受先前检查到的确切版本。下载进度同步任务栏，官方 Tauri updater 负责签名验证，失败会保留当前版本并显示错误，允许重试。当前流程不会自动安装，也不会绕过签名校验。
+
+更新安装器采用 passive 模式，成功后重新启动应用。配置保存在用户目录 `.lml-tool` 中，更新和卸载不会主动删除该目录。发布前仍需用旧版安装包实际验证升级与失败恢复。
+
+## Explorer 和深链接
+
+- 安装包声明 PDF Viewer 关联，可从 Explorer 的“打开方式”进入；应用只读取传入的单个 PDF，并复用 PDF 路径授权与 64 MB 限制。
+- `lml-tool://open/pdf-viewer`、`lml-tool://open/settings/general` 等协议只接受已知工具下的内部路由。安装器使用固定 `--open-protocol` 入口，冷启动与单实例回调共用严格解析；协议模式只接受一个完整 URI，拒绝额外参数，并在任何辅助命令执行前完成分流。旧版直接传入单个 URI 的注册方式在升级期间继续兼容。URI 不承载命令、外部 URL 或文件读取参数。
+- 冷启动与单实例再次唤起均支持；第二次打开会还原最小化窗口。原生通知使用该协议定位工具。
+- NSIS 为当前用户注册协议；MSI 按其 perMachine 安装范围在 HKLM 注册，供其他用户使用。卸载清理各自注册的入口。NSIS 在通过关闭运行中应用的确认之后才执行集成清理，删除协议前核对命令仍指向当前安装目录；取消卸载不会提前移除协议、PATH 或 CLI 入口。
+- NSIS 修改用户 PATH 前检查原值类型、完整长度和读取结果；超过安装器容量或无法安全读取时保留原值，在安装详情中提示手动维护 CLI 路径。添加目录前也检查拼接后长度，避免覆盖或截断其他 PATH 条目。
+- PDF 通过本地路径打开后显示“在文件夹中显示”；HTML5 文件导入不会伪造磁盘路径。连续打开时以最后一次选择为准，较早的磁盘读取或解析完成后不能覆盖新文档；关闭或离开页面会使未完成的加载失效。
+
+## 最后统一验收
+
+2026-09-06 已按用户要求恢复统一验收。本轮先验证本地功能和发布流程；用户确认尚未配置签名凭据，因此正式签名、在线签名升级及 Release 发布不在本轮执行范围内。完整检查结果与仍需实机验证的项目见 [统一验收记录](./windows-native-acceptance.md)。
+
+本地可使用仓库中的空公钥配置验证完整编译与安装器链接。先在仓库根目录构建前端，再嵌入资源并生成未签名安装包：
+
+```powershell
+npm run build
+cargo build --offline --release --manifest-path src-tauri/Cargo.toml --bin lml-tool-desktop --features tauri/custom-protocol
+node node_modules/@tauri-apps/cli/tauri.js bundle --no-sign --ci --bundles nsis,msi --features tauri/custom-protocol
+```
+
+调试验收可将 Cargo 命令的 `--release` 去掉，并为 `bundle` 增加 `--debug`。链接和打包前应关闭相应工作区测试程序，以免 exe 被占用。产物分别位于 `src-tauri/target/release/bundle` 或 `src-tauri/target/debug/bundle`；二进制哈希及实际签名状态应随本次构建记录。
+
+上述命令只生成本地文件，不执行安装或发布。安装器能够生成不等于安装、卸载及升级生命周期通过；普通空公钥构建也不能用于验收签名更新。正式发布继续使用前述带凭据检查的 CI 流程。

@@ -78,6 +78,7 @@ pub fn export_backup_to_path(
         return Err("备份密码不能为空".to_string());
     }
     let sections = sections::normalize_section_ids(section_ids)?;
+    unified_config::migrate_application_settings()?;
     let config = unified_config::read_full_value()?;
     export_value(path, password, &config, &sections)
 }

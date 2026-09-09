@@ -58,9 +58,19 @@ const summaryHeaders = [
   "成功 / 空 / 失败",
 ];
 
-export function TokenizerCorpusBenchmark({ cached, special }: { cached: TokenizerInfo[]; special: boolean }) {
+export function TokenizerCorpusBenchmark({
+  cached,
+  special,
+  scope = "/nlp",
+  showInput = true,
+}: {
+  cached: TokenizerInfo[];
+  special: boolean;
+  scope?: string;
+  showInput?: boolean;
+}) {
   const task = useTokenizerBenchmark();
-  const dataset = useNlpDataset("/nlp");
+  const dataset = useNlpDataset(scope);
   const [chosen, setChosen] = useState<string[]>(preparedModels);
   const [budget, setBudget] = useState(preparedBudget);
   const [skipSpecial, setSkipSpecial] = useState(preparedSkipSpecial);
@@ -151,7 +161,7 @@ export function TokenizerCorpusBenchmark({ cached, special }: { cached: Tokenize
   }
   return (
     <section className="mt-5 space-y-5" aria-label="数据集 Tokenizer 评估">
-      <DatasetInput scope="/nlp" label="分词评估数据集" allowId allowGroup />
+      {showInput && <DatasetInput scope={scope} label="分词评估数据集" allowId allowGroup />}
       <div className="bg-card space-y-4 rounded-xl border p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">评估参数</h2>
@@ -254,13 +264,15 @@ export function TokenizerCorpusBenchmark({ cached, special }: { cached: Tokenize
         <div className="space-y-2 rounded-lg border p-3" role="status">
           <div className="flex flex-wrap justify-between gap-2 text-xs">
             <span>
-              {task.busy
-                ? "后台运行"
-                : task.progress.phase === "cancelled"
-                  ? "已取消，保留部分结果"
-                  : task.progress.phase === "failed"
-                    ? "评估失败"
-                    : "评估完成"}{" "}
+              {task.progress.phase === "queued"
+                ? "等待计算资源"
+                : task.busy
+                  ? "后台运行"
+                  : task.progress.phase === "cancelled"
+                    ? "已取消，保留部分结果"
+                    : task.progress.phase === "failed"
+                      ? "评估失败"
+                      : "评估完成"}{" "}
               · {task.progress.current_model}
             </span>
             <span>

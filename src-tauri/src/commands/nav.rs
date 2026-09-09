@@ -75,13 +75,22 @@ pub async fn cache_webstack_logo(url: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let url = crate::external_links::normalize_external_url(&url)?;
+    let origin = reqwest::Url::parse(&url)
+        .map_err(|_| "链接格式无效")?
+        .origin()
+        .ascii_serialization();
     let res = app
         .opener()
         .open_url(&url, None::<&str>)
         .map_err(|e| e.to_string());
     match &res {
-        Ok(()) => audit_command_ok("open_url", json!({ "url": url })),
-        Err(err) => audit_command_err("open_url", json!({ "url": url }), err),
+        Ok(()) => audit_command_ok("open_url", json!({ "origin": origin })),
+        Err(_) => audit_command_err(
+            "open_url",
+            json!({ "origin": origin }),
+            "系统浏览器无法打开链接",
+        ),
     }
     res
 }
@@ -106,19 +115,45 @@ pub fn sync_pdf_read_allowlist(
     if ext != "pdf" {
         return Err("仅支持 .pdf 文件".to_string());
     }
-    let mut g = allow
+    let g = allow
         .canonical_path
         .lock()
         .map_err(|_| "内部锁错误".to_string())?;
-    *g = Some(c);
+    if g.as_ref() != Some(&c) {
+        return Err("请通过原生文件选择器或系统文件关联打开此 PDF".into());
+    }
+    Ok(())
+}
+
+/// Called only for trusted OS launch arguments, never exposed as an IPC command.
+pub fn grant_startup_pdf(path: &str, allow: &PdfPickAllowlist) -> Result<(), String> {
+    let canonical = PathBuf::from(path)
+        .canonicalize()
+        .map_err(|_| "PDF 路径不可访问")?;
+    if !canonical.is_file()
+        || !canonical
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    {
+        return Err("仅支持 PDF 文件".into());
+    }
+    *allow.canonical_path.lock().map_err(|_| "内部锁错误")? = Some(canonical);
     Ok(())
 }
 
 #[tauri::command]
-pub fn read_file_as_base64(
+pub async fn read_file_as_base64(
     path: String,
     allow: tauri::State<'_, PdfPickAllowlist>,
 ) -> Result<String, String> {
+    let allow = allow.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || read_allowed_pdf_base64(&path, &allow))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn read_allowed_pdf_base64(path: &str, allow: &PdfPickAllowlist) -> Result<String, String> {
     const MAX_BYTES: u64 = 64 * 1024 * 1024;
     let requested = PathBuf::from(path.trim());
     let requested_canon = requested
@@ -143,7 +178,16 @@ pub fn read_file_as_base64(
     if len > MAX_BYTES {
         return Err(format!("文件过大（超过 {} MB）", MAX_BYTES / 1024 / 1024));
     }
-    let bytes = std::fs::read(&requested_canon).map_err(|e| e.to_string())?;
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(&requested_canon)
+        .map_err(|e| e.to_string())?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("文件在读取时超过 64 MB 限制".into());
+    }
     use base64::Engine;
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
@@ -170,4 +214,33 @@ pub async fn pick_pdf_file(
             let _ = tx.send(path);
         });
     rx.await.map_err(|_| "对话框返回失败".to_string())
+}
+
+#[cfg(test)]
+mod pdf_authorization_tests {
+    use super::*;
+    #[test]
+    fn requires_native_grant_and_rejects_oversized_pdf() {
+        let path =
+            std::env::temp_dir().join(format!("lml-pdf-{:032x}.pdf", rand::random::<u128>()));
+        std::fs::write(&path, b"%PDF-1.7").unwrap();
+        let allow = PdfPickAllowlist::default();
+        let path_string = path.to_string_lossy();
+        assert!(read_allowed_pdf_base64(&path_string, &allow).is_err());
+        grant_startup_pdf(&path_string, &allow).unwrap();
+        assert_eq!(
+            read_allowed_pdf_base64(&path_string, &allow).unwrap(),
+            "JVBERi0xLjc="
+        );
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(64 * 1024 * 1024 + 1)
+            .unwrap();
+        assert!(read_allowed_pdf_base64(&path_string, &allow)
+            .unwrap_err()
+            .contains("文件过大"));
+        std::fs::remove_file(path).unwrap();
+    }
 }

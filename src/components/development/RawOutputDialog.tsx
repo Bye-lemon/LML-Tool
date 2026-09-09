@@ -1,0 +1,45 @@
+import { FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+
+export function RawOutputDialog({
+  title,
+  output,
+  label = "原始输出",
+}: {
+  title: string;
+  output: string;
+  label?: string;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground h-7 shrink-0 gap-1 px-2 text-xs"
+          aria-label={`查看${title}`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          {label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">只读输出</DialogDescription>
+        </DialogHeader>
+        <pre className="bg-muted/30 max-h-[60vh] overflow-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
+          {output || "管理器未返回内容。"}
+        </pre>
+      </DialogContent>
+    </Dialog>
+  );
+}

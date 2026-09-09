@@ -32,12 +32,10 @@ function ProfileCardSkeleton() {
 
 export function RouteFallbackSkeleton() {
   return (
-    <PageShell className="flex min-h-[50vh] flex-col justify-center">
-      <ToolPageHeadSkeleton />
-      <div className="space-y-3">
-        <ProfileCardSkeleton />
-        <ProfileCardSkeleton />
-        <ProfileCardSkeleton />
+    <PageShell>
+      <div role="status" aria-live="polite" className="space-y-2 py-2">
+        <p className="text-sm font-medium">英平的工具箱</p>
+        <p className="text-muted-foreground text-sm">正在加载工具…</p>
       </div>
     </PageShell>
   );

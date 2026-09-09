@@ -42,13 +42,17 @@ npm run tauri build
 
 构建完成后，Windows 可安装包与可执行文件位于 **`src-tauri/target/release/bundle/`**：
 
-| 类型 | 路径 | 说明 |
-|------|------|------|
-| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.2.10_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
-| **MSI 安装程序** | `bundle/msi/lml-tool_0.2.10_x64_en-US.msi` | 企业/组策略部署用（需在 Windows 上构建） |
-| **免安装 exe** | `release/lml-tool.exe` | 单文件，可直接运行，不写入注册表 |
+| 类型              | 路径                                        | 说明                                           |
+| ----------------- | ------------------------------------------- | ---------------------------------------------- |
+| **NSIS 安装程序** | `bundle/nsis/lml-tool_0.3.0_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
+| **MSI 安装程序**  | `bundle/msi/lml-tool_0.3.0_x64_zh-CN.msi`  | 企业/组策略部署用（需在 Windows 上构建）       |
+| **免安装 exe**    | `release/lml-tool-desktop.exe`                      | 单文件，可直接运行，不写入注册表               |
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
+
+## 日常工作台
+
+首页为日常工作台，展示环境摘要、日期时间、最近操作，并提供工作模式和居家模式切换。模式可组合环境变量、镜像源、Windows 系统代理及 IP / DNS；首次确认后可记住配置用于一键切换。详见 [工作台与环境模式](docs/workbench-home.md)。
 
 ## 代码量统计
 
@@ -107,23 +111,23 @@ lml-tool config init
 
 写入 `lml-tool` CLI 使用指引（不含 MCP），帮助 AI 优先通过命令行执行任务：
 
-| 智能体 | 技能路径 |
-|--------|----------|
-| Cursor | `~/.cursor/skills/lml-cli/SKILL.md`（可用 `/lml-cli` 调用） |
-| Codex | `~/.codex/skills/lml-cli/SKILL.md` |
-| Hermes | `~/.hermes/skills/lml-cli/SKILL.md` |
+| 智能体      | 技能路径                                                    |
+| ----------- | ----------------------------------------------------------- |
+| Cursor      | `~/.cursor/skills/lml-cli/SKILL.md`（可用 `/lml-cli` 调用） |
+| Codex       | `~/.codex/skills/lml-cli/SKILL.md`                          |
+| Hermes      | `~/.hermes/skills/lml-cli/SKILL.md`                         |
 | Claude Code | `~/.claude/skills/lml-cli/SKILL.md`（可用 `/lml-cli` 调用） |
 
 ### MCP 一键集成
 
 将本机 MCP HTTP 服务写入各智能体配置文件（仅修改 `lml-tool` 条目）：
 
-| 智能体 | 配置文件 |
-|--------|----------|
-| Cursor | `~/.cursor/mcp.json` |
-| Codex | `~/.codex/config.toml` |
-| Hermes | `~/.hermes/config.yaml` |
-| Claude Code | `~/.claude.json` |
+| 智能体         | 配置文件                              |
+| -------------- | ------------------------------------- |
+| Cursor         | `~/.cursor/mcp.json`                  |
+| Codex          | `~/.codex/config.toml`                |
+| Hermes         | `~/.hermes/config.yaml`               |
+| Claude Code    | `~/.claude.json`                      |
 | Claude Desktop | 平台对应 `claude_desktop_config.json` |
 
 集成后请重启或重载对应客户端（Hermes 使用 `/reload-mcp`，Codex 使用 `/mcp` 验证）。
@@ -134,13 +138,13 @@ lml-tool config init
 
 ## 项目结构
 
-| 路径 | 说明 |
-|------|------|
+| 路径            | 说明                                 |
+| --------------- | ------------------------------------ |
 | **/**（根目录） | 项目主入口，桌面应用源码即位于根目录 |
-| **src/** | 前端（Vite）代码 |
-| **src-tauri/** | Tauri 后端（Rust）与配置 |
-| **docs/** | 项目规范与配置说明文档 |
-| **docs/配置/** | 各子功能配置规范（EC2、网络、导航） |
+| **src/**        | 前端（Vite）代码                     |
+| **src-tauri/**  | Tauri 后端（Rust）与配置             |
+| **docs/**       | 项目规范与配置说明文档               |
+| **docs/配置/**  | 各子功能配置规范（EC2、网络、导航）  |
 
 更多桌面端说明与扩展方式见 **[docs/desktop-development.md](docs/desktop-development.md)**。
 
@@ -148,28 +152,32 @@ lml-tool config init
 
 所有配置位于 **`~/.lml-tool/config.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\config.toml`），各功能对应文件内的一个段：
 
-| 功能 | config.toml 段 | 说明 |
-|------|----------------|------|
-| 通用 / MCP | `[general]` | 关闭行为、自启动、主题模式、MCP 服务等 |
-| 页面自动化 | `[llm]` | OpenAI 兼容 LLM |
-| EC2 | `[tenants.*]` | 租户与 AWS 凭证、机器列表 |
-| 网络 | `[network.*]` | 网络 profile（DHCP/固定 IP、DNS） |
-| 代理 | `[proxy.*]` | 本地代理 profile（仅 Windows） |
-| 导航 | `[[nav.groups]]` | 分组与链接 |
-| 环境变量 | `[env.*]` | npm/pip/uv/rustup/openai 等 profile |
+| 功能         | config.toml 段          | 说明                                   |
+| ------------ | ----------------------- | -------------------------------------- |
+| 通用 / MCP   | `[general]`             | 关闭行为、自启动、主题模式、MCP 服务等 |
+| 页面自动化   | `[llm]`                 | OpenAI 兼容 LLM                        |
+| EC2          | `[tenants.*]`           | 租户与 AWS 凭证、机器列表              |
+| 网络         | `[network.*]`           | 网络 profile（DHCP/固定 IP、DNS）      |
+| 代理         | `[proxy.*]`             | 本地代理 profile（仅 Windows）         |
+| 导航         | `[[nav.groups]]`        | 分组与链接                             |
+| 环境变量     | `[env.*]`               | npm/pip/uv/rustup/openai 等 profile    |
+| 自定义软件源 | `[development_sources]` | 命名镜像库                             |
+| 应用下载代理 | `[network_proxy]`       | 下载请求的代理设置                     |
+| NLP 缓存目录 | `[nlp_cache]`           | 缓存位置                               |
+| 项目会话预设 | `[[project_sessions]]`  | 项目目录、命令与环境变量               |
 
-总览见 **[统一配置说明](docs/配置/config.md)**。
+总览见 **[统一配置说明](docs/配置/config.md)**，旧 JSON 迁移规则见 **[应用配置统一存储](docs/配置/application-config.md)**。
 
 ### 敏感凭据存储
 
 以下密钥/Token 保存时写入 **Windows 凭据管理器**（服务名 `lml-tool`），`config.toml` 中对应字段为**空字符串**：
 
-| 类型 | 配置段 / 字段 | 说明 |
-|------|----------------|------|
-| AWS | `[tenants.*]` | `secret_access_key`、`session_token` |
-| LLM | `[llm]` | `api_key`（页面自动化） |
-| MCP | `[general]` | `mcp_auth_token`；一键集成时也会写入 Cursor/Claude 等客户端配置 |
-| 环境变量 | `[env.*]` | OpenAI `api_key`、自定义项目 `secret_vars` 中的变量 |
+| 类型     | 配置段 / 字段 | 说明                                                            |
+| -------- | ------------- | --------------------------------------------------------------- |
+| AWS      | `[tenants.*]` | `secret_access_key`、`session_token`                            |
+| LLM      | `[llm]`       | `api_key`（页面自动化）                                         |
+| MCP      | `[general]`   | `mcp_auth_token`；一键集成时也会写入 Cursor/Claude 等客户端配置 |
+| 环境变量 | `[env.*]`     | OpenAI `api_key`、自定义项目 `secret_vars` 中的变量             |
 
 `access_key_id` 等非密钥字段仍保存在 TOML 中。详见 [统一配置说明](docs/配置/config.md#敏感信息凭据管理器)。
 

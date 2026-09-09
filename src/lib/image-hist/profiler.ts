@@ -1,5 +1,6 @@
 import { rgbToHsvOpenCvInt } from "@/lib/hsv-threshold";
 import { luminance } from "@/lib/visual/image-io";
+import { canvasThemeColor } from "@/lib/canvas-theme";
 
 export interface ImagePoint {
   x: number;
@@ -162,18 +163,22 @@ export function computeGrayLineProfile(
 }
 
 /** Draw a simple grayscale profile polyline into a canvas. */
-export function drawGrayProfile(canvas: HTMLCanvasElement, samples: number[], color = "#a1a1aa") {
+export function drawGrayProfile(
+  canvas: HTMLCanvasElement,
+  samples: number[],
+  color = canvasThemeColor(canvas, "--foreground"),
+) {
   const w = canvas.width;
   const h = canvas.height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "hsl(var(--muted) / 0.35)";
+  ctx.fillStyle = canvasThemeColor(canvas, "--muted");
   ctx.fillRect(0, 0, w, h);
 
   if (samples.length === 0) {
-    ctx.fillStyle = "hsl(var(--muted-foreground))";
+    ctx.fillStyle = canvasThemeColor(canvas, "--muted-foreground");
     ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
     ctx.fillText("no profile", 8, 16);
     return;
@@ -185,7 +190,7 @@ export function drawGrayProfile(canvas: HTMLCanvasElement, samples: number[], co
   const plotH = h - padTop - padBottom;
   const plotW = w - padX * 2;
 
-  ctx.fillStyle = "hsl(var(--muted-foreground))";
+  ctx.fillStyle = canvasThemeColor(canvas, "--muted-foreground");
   ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
   ctx.fillText(`gray profile · ${samples.length} samples`, padX, 14);
 

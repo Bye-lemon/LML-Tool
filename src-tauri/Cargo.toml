@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "0.2.10"
+version = "0.3.0"
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
 default-run = "lml-tool-desktop"
@@ -9,24 +9,40 @@ default-run = "lml-tool-desktop"
 name = "lml_tool_desktop_lib"
 crate-type = ["lib", "cdylib"]
 
+# 避免 Windows 开发构建的 PDB 调试数据库超出链接器限制；test 继承此配置。
+[profile.dev]
+debug = 0
+strip = "debuginfo"
+
 [profile.release]
 codegen-units = 1
 lto = "thin"
 opt-level = "s"
 strip = true
-panic = "abort"
+# Task boundaries catch unwinding panics so one CPU job can fail without terminating the app.
+panic = "unwind"
+
+# Opt-in production diagnostics; keep the regular Windows dev PDB workaround.
+# Dependency symbols stay small while this application's symbols are retained.
+[profile.diagnostic]
+inherits = "release"
+debug = 1
+strip = "none"
+
+[profile.diagnostic.package."*"]
+debug = 0
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.11", default-features = false, features = ["rustls-tls", "system-proxy"] }
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -35,6 +51,7 @@ ignore = "0.4"
 rayon = "1"
 tokenizers = { version = "0.22", default-features = false, features = ["onig"] }
 toml = "0.8"
+toml_edit = "0.22.27"
 serde_yaml = "0.9"
 dirs = "5"
 base64 = "0.22"
@@ -49,6 +66,9 @@ aws-smithy-http-client = { version = "1", default-features = false, features = [
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "system-proxy", "socks"] }
 sha2 = "0.10"
+rusqlite = { version = "0.32", features = ["bundled"] }
+sqlite-vec = "=0.1.6"
+nalgebra = { version = "0.33", default-features = false, features = ["std"] }
 quick-xml = { version = "0.37", features = ["serialize"] }
 auto-launch = "0.5"
 argon2 = "0.5"
@@ -62,11 +82,24 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 keyring = { version = "3", features = ["windows-native"] }
 winreg = "0.55"
 windows = { version = "0.58", features = [
+  "Data_Xml_Dom",
+  "UI_Notifications",
+  "Foundation",
   "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Power",
+  "Win32_System_SystemServices",
+  "Win32_System_WinRT",
   "Win32_System_Com",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

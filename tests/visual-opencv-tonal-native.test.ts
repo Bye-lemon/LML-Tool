@@ -5,10 +5,10 @@ import { getOpenCv, OpenCvResources } from "../src/lib/visual/opencv-runtime";
 
 // Use the actual package/WASM through Node's CommonJS loader. This only avoids
 // Vitest SSR's unbound Promise interop; no OpenCV algorithms are mocked.
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
   const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
-  return { default: cv };
+  return { initializeOpenCv: async () => cv };
 });
 
 type TonalOp = Parameters<typeof runOpenCvTonal>[3];

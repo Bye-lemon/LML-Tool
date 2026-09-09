@@ -31,24 +31,3 @@ export function diffChangeGroups(parts: DiffPart[]) {
   }
   return groups;
 }
-
-export const DIFF_EXAMPLES = [
-  {
-    label: "Prompt 调整",
-    before: "你是一名客服助手。\n请简短回答用户问题。\n遇到未知问题时自行推断。",
-    after: "你是一名客服助手。\n请用中文，在 100 字内回答用户问题。\n遇到未知问题时说明不确定，并请求补充信息。",
-    granularity: "line" as const,
-  },
-  {
-    label: "代码与空白",
-    before: 'function greet(name) {\r\n  return "Hello, " + name;\r\n}\r\n',
-    after: 'function greet(name = "world") {\n\treturn `Hello, ${name}!`;\n}\n',
-    granularity: "word" as const,
-  },
-  {
-    label: "Unicode 清洗",
-    before: "ＡＢＣ　Cafe\u0301\n你好\u200b 👨‍👩‍👧‍👦",
-    after: "ABC Café\n你好 👨‍👩‍👧‍👦",
-    granularity: "character" as const,
-  },
-];

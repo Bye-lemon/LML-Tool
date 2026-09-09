@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TitleBar } from "@/components/layout/TitleBar";
+import { WorkbenchKeyboard } from "@/components/layout/WorkbenchKeyboard";
+import { WorkspaceRecovery } from "@/components/layout/WorkspaceRecovery";
+import { MicaBackdrop } from "@/components/layout/MicaBackdrop";
 import { FetchProgressBar } from "@/components/layout/FetchProgressBar";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { QueryDevtools } from "@/components/QueryDevtools";
@@ -12,34 +15,64 @@ import { RouteFallbackSkeleton } from "@/components/layout/PageSkeletons";
 import { SkipLink } from "@/components/layout/SkipLink";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useConfigChangeInvalidation } from "@/hooks/useConfigChangeListener";
+import { useDevelopmentOperationMonitor } from "@/hooks/useDevelopmentWorkbench";
 import { useAppShell } from "@/hooks/useAppShell";
 import { useStartupNavigation } from "@/hooks/useStartupNavigation";
+import { useDesktopDestinations } from "@/hooks/useDesktopDestinations";
+import { RouteAccessibility } from "@/components/layout/RouteAccessibility";
 import { isTauriRuntime } from "@/lib/tools";
-import { VisualResourceDialog } from "@/components/visual/VisualResourceDialog";
+import { visualToolAtPath } from "@/lib/visual/workbenches";
+
+const VisualResourceDialog = lazy(() =>
+  import("@/components/visual/VisualResourceDialog").then((m) => ({ default: m.VisualResourceDialog })),
+);
 
 const CommandPalette = lazy(() =>
   import("@/components/layout/CommandPalette").then((m) => ({ default: m.CommandPalette })),
 );
 
+function StartupReady() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname !== "/") document.dispatchEvent(new Event("lml-startup-ready"));
+  }, [pathname]);
+  return null;
+}
+
 function AppLayoutInner() {
+  useDevelopmentOperationMonitor();
   useConfigChangeInvalidation();
   useStartupNavigation();
+  useDesktopDestinations();
   const modals = useModals();
   const shell = useAppShell(modals);
+  const { pathname } = useLocation();
+  const resourceSharingAvailable = pathname === "/nlp" || pathname.startsWith("/nlp/") || !!visualToolAtPath(pathname);
   const [commandPaletteMounted, setCommandPaletteMounted] = useState(false);
 
   useEffect(() => {
     if (shell.commandOpen) setCommandPaletteMounted(true);
   }, [shell.commandOpen]);
 
+  useEffect(() => {
+    document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "导航已就绪，加载工具界面" }));
+  }, []);
+
   return (
-    <div className="bg-background flex h-dvh flex-col overflow-hidden">
+    <div className="app-shell bg-background flex h-dvh flex-col overflow-hidden">
+      <MicaBackdrop />
       <TitleBar />
+      <WorkbenchKeyboard />
+      <RouteAccessibility />
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <SkipLink />
         <FetchProgressBar />
         {shell.shortcutsHelp}
-        <VisualResourceDialog enabledToolIds={shell.enabledToolIds} />
+        {resourceSharingAvailable && (
+          <Suspense fallback={null}>
+            <VisualResourceDialog enabledToolIds={shell.enabledToolIds} />
+          </Suspense>
+        )}
         {commandPaletteMounted ? (
           <Suspense fallback={null}>
             <CommandPalette
@@ -50,7 +83,8 @@ function AppLayoutInner() {
           </Suspense>
         ) : null}
         <AppSidebar
-          expanded={shell.sidebarExpanded}
+          expanded={shell.sidebarExpanded && !shell.compactWindow}
+          compact={shell.compactWindow}
           enabledToolIds={shell.enabledToolIds}
           settingsActive={shell.settingsActive}
           pageAgentActive={shell.pageAgentActive}
@@ -63,8 +97,15 @@ function AppLayoutInner() {
         {import.meta.env.DEV && (
           <QueryDevtools open={shell.queryDevtoolsOpen} onOpenChange={shell.setQueryDevtoolsOpen} />
         )}
-        <main id="main-content" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-          <ErrorBoundary>
+        <main
+          id="main-content"
+          data-focus-region="页面"
+          aria-label="页面内容"
+          tabIndex={-1}
+          className="app-content min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+        >
+          <WorkspaceRecovery />
+          <ErrorBoundary onError={() => document.dispatchEvent(new Event("lml-startup-error"))}>
             <Suspense fallback={<RouteFallbackSkeleton />}>
               <PageTransition>
                 <Outlet
@@ -74,6 +115,7 @@ function AppLayoutInner() {
                     onOpenTool: shell.switchTool,
                   }}
                 />
+                <StartupReady />
               </PageTransition>
             </Suspense>
           </ErrorBoundary>

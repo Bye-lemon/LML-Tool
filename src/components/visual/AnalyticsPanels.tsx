@@ -9,9 +9,9 @@ import type {
   PaletteSwatch,
 } from "@/lib/image-analytics";
 
-const axisTick = { fill: "hsl(var(--muted-foreground))", fontSize: 11 };
-const axisStroke = "hsl(var(--border))";
-const gridStroke = "hsl(var(--border))";
+const axisTick = { fill: "var(--muted-foreground)", fontSize: 11 };
+const axisStroke = "var(--border)";
+const gridStroke = "var(--border)";
 
 function fmt(n: number, digits = 2): string {
   if (!Number.isFinite(n)) return "—";
@@ -114,7 +114,7 @@ function ChartBlock({
               value: "灰度",
               angle: -90,
               position: "insideLeft",
-              fill: "hsl(var(--muted-foreground))",
+              fill: "var(--muted-foreground)",
               fontSize: 10,
             }}
           />
@@ -131,8 +131,8 @@ function ChartBlock({
           <Area
             type="monotone"
             dataKey="value"
-            stroke="hsl(var(--foreground))"
-            fill="hsl(var(--foreground))"
+            stroke="var(--foreground)"
+            fill="var(--foreground)"
             fillOpacity={0.12}
             strokeWidth={1.25}
             isAnimationActive={false}
@@ -175,7 +175,7 @@ export function RoiHistChart({ bins }: { bins: Uint32Array | null }) {
             value: "计数",
             angle: -90,
             position: "insideLeft",
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
@@ -183,8 +183,8 @@ export function RoiHistChart({ bins }: { bins: Uint32Array | null }) {
         <Area
           type="monotone"
           dataKey="count"
-          stroke="hsl(var(--primary))"
-          fill="hsl(var(--primary))"
+          stroke="var(--primary)"
+          fill="var(--primary)"
           fillOpacity={0.25}
           strokeWidth={1.5}
           isAnimationActive={false}
@@ -219,7 +219,7 @@ export function HueHistChart({ hue }: { hue: HueHist | null }) {
             value: "H (OpenCV 0–179)",
             position: "insideBottomRight",
             offset: -2,
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
@@ -232,7 +232,7 @@ export function HueHistChart({ hue }: { hue: HueHist | null }) {
             value: "占比",
             angle: -90,
             position: "insideLeft",
-            fill: "hsl(var(--muted-foreground))",
+            fill: "var(--muted-foreground)",
             fontSize: 10,
           }}
         />
@@ -240,8 +240,8 @@ export function HueHistChart({ hue }: { hue: HueHist | null }) {
         <Area
           type="monotone"
           dataKey="weight"
-          stroke="hsl(var(--primary))"
-          fill="hsl(var(--primary))"
+          stroke="var(--primary)"
+          fill="var(--primary)"
           fillOpacity={0.3}
           strokeWidth={1.25}
           isAnimationActive={false}

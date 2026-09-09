@@ -36,29 +36,19 @@ fn validate(settings: &NetworkProxySettings) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_network_proxy() -> Result<NetworkProxySettings, String> {
-    let path = crate::paths::config_dir().join("network-proxy.json");
-    if !path.exists() {
-        return Ok(NetworkProxySettings::default());
-    }
-    let settings = serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("无法读取网络代理配置：{e}"))?;
-    validate(&settings)?;
-    Ok(settings)
+    Ok(
+        crate::unified_config::read_settings("network_proxy", "network-proxy.json", validate)?
+            .unwrap_or_default(),
+    )
 }
 
 #[tauri::command]
 pub fn set_network_proxy(mut settings: NetworkProxySettings) -> Result<(), String> {
     settings.address = settings.address.trim().to_owned();
     validate(&settings)?;
-    let dir = crate::paths::config_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let temp = dir.join("network-proxy.json.tmp");
-    std::fs::write(
-        &temp,
-        serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    std::fs::rename(temp, dir.join("network-proxy.json")).map_err(|e| e.to_string())
+    crate::unified_config::update_settings("network_proxy", "network-proxy.json", validate, |_| {
+        Ok((settings, ()))
+    })
 }
 
 #[cfg(test)]

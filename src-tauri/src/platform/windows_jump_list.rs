@@ -3,11 +3,13 @@
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use windows::core::{BSTR, PCWSTR};
+use windows::core::{Interface, BSTR, GUID, PCWSTR, PROPVARIANT};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+    COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PROPERTYKEY};
 use windows::Win32::UI::Shell::{
     DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, ShellLink,
 };
@@ -26,26 +28,52 @@ fn create_link(exe: &Path, title: &str, args: &str) -> windows::core::Result<ISh
         link.SetPath(PCWSTR(path_wide.as_ptr()))?;
         let args_wide = to_wide(args);
         link.SetArguments(PCWSTR(args_wide.as_ptr()))?;
+        link.SetIconLocation(PCWSTR(path_wide.as_ptr()), 0)?;
         link.SetDescription(&BSTR::from(title))?;
+        // Shell uses System.Title as the display name; Description is only the tooltip.
+        let properties: IPropertyStore = link.cast()?;
+        let title_key = PROPERTYKEY {
+            fmtid: GUID::from_u128(0xf29f85e0_4ff9_1068_ab91_08002b27b3d9),
+            pid: 2,
+        };
+        properties.SetValue(&title_key, &PROPVARIANT::from(title))?;
+        properties.Commit()?;
         Ok(link)
     }
 }
 
 /// 刷新固定任务项；导航链接可通过 `extra` 追加 `--open-url=` 项。
 pub fn refresh_jump_list(extra: &[(&str, &str)]) -> Result<(), String> {
+    static REFRESH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _refresh = REFRESH.lock().map_err(|e| e.to_string())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut entries: Vec<(&str, String)> = vec![
         ("打开工具箱", "--show".to_string()),
-        ("Home", "--deep-link=home".to_string()),
+        ("首页", "--deep-link=home".to_string()),
         ("设置", "--deep-link=settings/general".to_string()),
     ];
+    let recent = crate::desktop_integration::recent_destinations();
+    for entry in &recent {
+        entries.push((&entry.label, format!("--deep-link={}", entry.route)));
+    }
     for (title, url) in extra {
         entries.push((title, format!("--open-url={url}")));
     }
     entries.truncate(10);
 
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+            .ok()
+            .map_err(|e| format!("Jump List COM: {e}"))?;
+        struct ComApartment;
+        impl Drop for ComApartment {
+            fn drop(&mut self) {
+                unsafe {
+                    CoUninitialize();
+                }
+            }
+        }
+        let _apartment = ComApartment;
         let dest_list: ICustomDestinationList =
             CoCreateInstance(&DestinationList, None, CLSCTX_INPROC_SERVER)
                 .map_err(|e| format!("Jump List: {e}"))?;

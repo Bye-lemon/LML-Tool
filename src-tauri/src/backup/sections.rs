@@ -61,6 +61,31 @@ pub const SECTIONS: &[BackupSectionDef] = &[
         root_keys: &["toolchain"],
     },
     BackupSectionDef {
+        id: "development_sources",
+        label: "自定义软件源",
+        root_keys: &["development_sources"],
+    },
+    BackupSectionDef {
+        id: "network_proxy",
+        label: "应用下载代理",
+        root_keys: &["network_proxy"],
+    },
+    BackupSectionDef {
+        id: "nlp_cache",
+        label: "NLP 缓存目录",
+        root_keys: &["nlp_cache"],
+    },
+    BackupSectionDef {
+        id: "project_sessions",
+        label: "项目会话预设",
+        root_keys: &["project_sessions"],
+    },
+    BackupSectionDef {
+        id: "environment_scenes",
+        label: "环境场景与工作模式",
+        root_keys: &["environment_scenes"],
+    },
+    BackupSectionDef {
         id: "other",
         label: "其他扩展配置",
         root_keys: &[],

@@ -1,34 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanText } from "@/lib/nlp-cleaning";
 import { extractRegex } from "@/lib/nlp-regex";
 import { runRegexWorker } from "@/lib/nlp-regex-client";
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-describe("cleaning pipeline", () => {
-  it("preserves disabled steps, tracks replacements and applies order", () => {
-    const result = cleanText(" Ａ  B ， \n\n\n", [
-      { kind: "nfkc", enabled: true },
-      { kind: "spaces", enabled: true },
-      { kind: "trim", enabled: true },
-      { kind: "blankLines", enabled: true },
-    ]);
-    expect(result.text).toBe("A B ,\n\n");
-    expect(result.reports).toHaveLength(4);
-    expect(result.reports[1].changes).toBe(1);
-    expect(cleanText("Ａ", [{ kind: "nfkc", enabled: false }]).text).toBe("Ａ");
-  });
-  it("extracts inert HTML with entities and removes executable/style content", () => {
-    const result = cleanText(
-      '<p>A &amp; B<br>C</p><script>bad()</script><style>bad</style><img src=x onerror="bad()">',
-      [{ kind: "html", enabled: true }],
-    );
-    expect(result.text).toBe("A & B\nC\n");
-    expect(result.reports[0].changes).toBe(1);
-  });
-  it("rejects oversized input", () => expect(() => cleanText("a".repeat(65537), [])).toThrow("65,536"));
 });
 describe("regex extraction", () => {
   it("uses exact indices for repeated and named capture groups", () => {

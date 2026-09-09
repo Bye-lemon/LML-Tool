@@ -15,6 +15,23 @@ beforeEach(() => {
   window.location.hash = "";
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
 });
+
+it("rebinds a persistent producer when its route scope changes", () => {
+  const view = render(
+    <NlpResourceScope path="/nlp">
+      <TextTransfer source="当前输入" text="first" />
+    </NlpResourceScope>,
+  );
+  expect(getNlpResourceSnapshot().resources[0].getText()).toBe("first");
+  view.rerender(
+    <NlpResourceScope path="/nlp/unicode">
+      <TextTransfer source="当前输入" text="second" />
+    </NlpResourceScope>,
+  );
+  expect(getNlpResourceSnapshot().resources).toHaveLength(1);
+  expect(getNlpResourceSnapshot().resources[0].ownerPath).toBe("/nlp/unicode");
+  expect(getNlpResourceSnapshot().resources[0].getText()).toBe("second");
+});
 afterEach(() => {
   cleanup();
   clearNlpSelection();

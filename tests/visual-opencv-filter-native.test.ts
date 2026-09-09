@@ -5,10 +5,10 @@ import { runOpenCvFilter } from "../src/lib/visual/opencv-filters";
 import { getOpenCv, OpenCvResources, withOpenCv } from "../src/lib/visual/opencv-runtime";
 
 // Load the actual CommonJS WASM promise without Vitest SSR's unbound-then wrapper.
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
   const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
-  return { default: cv };
+  return { initializeOpenCv: async () => cv };
 });
 
 const filter: FilterOp = {

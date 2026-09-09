@@ -1,13 +1,17 @@
 mod app_state;
+mod app_updates;
 mod audit;
 mod backup;
 mod code_stats;
 mod commands;
 mod config;
+mod desktop_integration;
 mod dto;
 mod ec2;
 mod ec2_model;
 mod env;
+mod environment_scenes;
+mod external_links;
 mod general_settings;
 mod image_gen;
 mod llm;
@@ -16,11 +20,19 @@ mod paths;
 mod platform;
 mod ports;
 mod process;
+mod progress_channel;
+mod project_session;
 mod startup_nav;
+mod startup_protocol;
+mod task_manager;
 mod text;
 mod toolchain;
 mod unified_config;
 mod webstack_mirror;
+mod window_backdrop;
+mod window_chrome;
+mod window_state;
+mod windows_preferences;
 
 pub mod cli;
 mod mcp;
@@ -40,6 +52,7 @@ pub use general_settings::{
     effective_mcp_tool_ids, load_general_settings, save_general_settings, GeneralSettings,
 };
 pub use startup_nav::apply_runtime_args;
+pub use startup_protocol::parse_protocol_launch;
 
 pub use commands::{
     cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_mirror_preset,
@@ -57,11 +70,14 @@ pub use commands::{
 use tauri::{Emitter, Manager};
 
 pub fn run() {
+    // Explicit Explorer/URI/Jump List launches should open their destination,
+    // even when ordinary startup is configured to stay in the tray.
+    let foreground_requested = startup_nav::has_pending_navigation();
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -75,8 +91,27 @@ pub fn run() {
         .manage(PdfPickAllowlist::default())
         .manage(FilePickAllowlist::default())
         .manage(FileSaveAllowlist::default())
+        .manage(app_updates::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
+            task_manager::task_list,
+            task_manager::task_get,
+            task_manager::task_cancel,
+            task_manager::task_subscribe,
+            task_manager::task_unsubscribe,
+            task_manager::task_diagnostics_status,
+            window_backdrop::set_window_backdrop,
+            window_chrome::install_window_chrome,
+            window_chrome::show_window_system_menu,
+            windows_preferences::get_windows_preferences,
+            startup_nav::consume_startup_pdf,
+            desktop_integration::reveal_in_explorer,
+            desktop_integration::show_native_notification,
+            desktop_integration::sync_desktop_destinations,
+            app_updates::get_update_channel_status,
+            app_updates::check_app_update,
+            app_updates::install_app_update,
             commands::nlp_cache_settings,
+            commands::nlp_vector_page,
             commands::get_network_proxy,
             commands::set_network_proxy,
             commands::nlp_preview_cache_migration,
@@ -93,9 +128,39 @@ pub fn run() {
             commands::nlp_embedding_file,
             commands::nlp_embedding_cancel,
             commands::nlp_embedding_progress,
-            commands::nlp_chat_template,
+            commands::nlp_embedding_cache_list,
+            commands::nlp_embedding_cache_remove,
+            commands::nlp_embedding_import,
+            commands::nlp_embedding_validate,
+            commands::nlp_vector_list,
+            commands::nlp_vector_create,
+            commands::nlp_vector_read,
+            commands::nlp_vector_search,
+            commands::nlp_vector_remove,
+            commands::nlp_vector_analyze,
+            commands::nlp_vector_state_load,
+            commands::nlp_vector_state_save,
             commands::get_config_dir,
             commands::scan_code_stats,
+            commands::list_environment_scenes,
+            commands::save_environment_scene,
+            commands::delete_environment_scene,
+            commands::preview_environment_scene,
+            commands::apply_environment_scene,
+            commands::get_environment_scene_run,
+            commands::list_project_sessions,
+            commands::save_project_session,
+            commands::preview_project_session,
+            commands::start_project_session,
+            commands::read_network_diagnostics,
+            commands::run_network_probe,
+            commands::capture_port_monitor_snapshot,
+            commands::list_image_gen_tasks,
+            commands::enqueue_image_gen_task,
+            commands::cancel_image_gen_task,
+            commands::read_image_gen_task_results,
+            commands::get_code_stats_progress,
+            commands::cancel_code_stats,
             commands::list_system_fonts,
             commands::load_ec2_config,
             commands::load_nav_config,
@@ -104,7 +169,9 @@ pub fn run() {
             commands::cache_webstack_logo,
             commands::load_network_config,
             commands::list_network_interfaces,
+            commands::get_network_interface_details,
             commands::apply_network_profile,
+            commands::preview_network_profile,
             commands::is_process_elevated,
             commands::load_proxy_config,
             commands::apply_proxy,
@@ -174,6 +241,22 @@ pub fn run() {
             commands::consume_startup_navigation,
             commands::consume_startup_open_url,
             commands::detect_dev_environment_cmd,
+            commands::scan_development_workbench,
+            commands::preview_development_action,
+            commands::start_development_action,
+            commands::list_development_operations,
+            commands::cancel_development_operation,
+            commands::list_development_versions,
+            commands::check_development_installation,
+            commands::scan_development_sources,
+            commands::test_development_download,
+            commands::preview_development_source,
+            commands::apply_development_source,
+            commands::list_development_backups,
+            commands::preview_development_restore,
+            commands::list_development_custom_sources,
+            commands::save_development_custom_source,
+            commands::delete_development_custom_source,
             commands::detect_node_ecosystem,
             commands::detect_python_ecosystem,
             commands::detect_bun_ecosystem,
@@ -196,8 +279,10 @@ pub fn run() {
             commands::list_port_listeners_cmd,
             commands::lookup_port_cmd,
             commands::kill_port_process_cmd,
+            commands::preview_kill_port_process_cmd,
         ])
         .on_window_event(|window, event| {
+            window_state::observe(window, event);
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let settings = load_general_settings();
                 if settings.close_behavior == "to_tray" {
@@ -206,9 +291,15 @@ pub fn run() {
                 }
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
+            if let Err(error) = task_manager::init_diagnostics(&paths::config_dir()) {
+                eprintln!("Task diagnostics unavailable: {error}");
+            }
+            if let Some(main) = app.get_webview_window("main") {
+                window_state::restore(&main);
+            }
             let settings = load_general_settings();
-            if settings.start_minimized {
+            if settings.start_minimized && !foreground_requested {
                 if let Some(main) = app.get_webview_window("main") {
                     let _ = main.hide();
                 }
@@ -230,18 +321,28 @@ pub fn run() {
                     }
                 });
             }
-            if let Ok(extra) = commands::nav_links_for_jump_list_internal() {
-                let refs: Vec<(&str, &str)> = extra
-                    .iter()
-                    .map(|(t, u)| (t.as_str(), u.as_str()))
-                    .collect();
-                let _ = platform::refresh_jump_list(&refs);
-            } else {
-                let _ = platform::refresh_jump_list(&[]);
-            }
+            // Shell integration performs disk/COM work; keep it off the window startup path.
+            let _ = std::thread::Builder::new()
+                .name("jump-list-init".into())
+                .spawn(|| {
+                    let extra = commands::nav_links_for_jump_list_internal().unwrap_or_default();
+                    let refs: Vec<(&str, &str)> = extra
+                        .iter()
+                        .map(|(t, u)| (t.as_str(), u.as_str()))
+                        .collect();
+                    let _ = platform::refresh_jump_list(&refs);
+                });
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
+        .map(|app| {
+            app.run(|_, event| {
+                if matches!(event, tauri::RunEvent::Exit) {
+                    task_manager::shutdown();
+                    window_state::flush();
+                }
+            });
+        })
         .unwrap_or_else(|e| {
             eprintln!("error while running tauri application: {}", e);
         });

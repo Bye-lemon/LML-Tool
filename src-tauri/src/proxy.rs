@@ -435,6 +435,9 @@ pub fn apply_proxy(
     bypass_profile_ids: Vec<String>,
     bypass_local: bool,
 ) -> Result<String, String> {
+    let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+        .try_lock()
+        .map_err(|_| "已有系统变更正在运行")?;
     let parsed = load_parsed_config(config_path).map_err(|e| e.to_string())?;
     let server = parsed
         .server_profiles
@@ -469,6 +472,9 @@ pub fn apply_proxy(
 
 /// 兼容旧版单一 combined profile（[proxy.profiles.*] 内嵌 server + bypass）
 pub fn apply_proxy_profile(config_path: &Path, profile_id: &str) -> Result<String, String> {
+    let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+        .try_lock()
+        .map_err(|_| "已有系统变更正在运行")?;
     let parsed = load_parsed_config(config_path).map_err(|e| e.to_string())?;
     let legacy = parsed
         .legacy_profiles
@@ -511,6 +517,9 @@ pub fn apply_proxy_profile(config_path: &Path, profile_id: &str) -> Result<Strin
 }
 
 pub fn disable_proxy() -> Result<String, String> {
+    let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+        .try_lock()
+        .map_err(|_| "已有系统变更正在运行")?;
     set_proxy_registry(false, None, None)?;
     Ok("已关闭本地代理".to_string())
 }

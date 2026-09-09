@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import Base64TextPanel from "@/components/Base64TextPanel";
+import { normalizeBase64Payload, formatBase64Payload } from "@/lib/base64-codec";
+import { FileDropzone } from "@/components/ui/file-dropzone";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ClipboardPaste, Copy, FileCode2, FileUp, RotateCcw, Save } from "lucide-react";
+import { ClipboardPaste, Copy, RotateCcw, Save } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +26,20 @@ import {
 } from "@/lib/feedback";
 import { base64ToUint8Array, formatFileSize, resolvePath, splitBase64Input } from "@/lib/base64";
 
+function normalizeDecodeInput(text: string): string {
+  const parsed = splitBase64Input(text);
+  if (!parsed.valid) throw new Error(parsed.error || "Base64 内容为空");
+  const normalized = normalizeBase64Payload(parsed.payload);
+  return parsed.mime ? "data:" + parsed.mime + ";base64," + normalized : normalized;
+}
+
+export const MAX_BASE64_FILE_BYTES = 64 * 1024 * 1024;
+export const BASE64_PREVIEW_CHARS = 32_768;
+
+function validateFileSize(file: File) {
+  if (file.size > MAX_BASE64_FILE_BYTES) throw new Error("文件过大（超过 64 MB）");
+}
+
 const MIME_TO_EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -42,18 +59,17 @@ interface DecodePreview {
   error?: string;
 }
 
-function fileToBase64FromBlob(file: File, withMime: boolean): Promise<string> {
+function fileToBase64FromBlob(file: File, trackReader: (reader: FileReader) => void): Promise<string> {
+  validateFileSize(file);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    trackReader(reader);
     reader.onload = () => {
       const dataUrl = String(reader.result || "");
-      if (withMime) resolve(dataUrl);
-      else {
-        const idx = dataUrl.indexOf(",");
-        resolve(idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl);
-      }
+      resolve(dataUrl);
     };
     reader.onerror = () => reject(reader.error || new Error("读取文件失败"));
+    reader.onabort = () => reject(new Error("读取已取消"));
     reader.readAsDataURL(file);
   });
 }
@@ -78,12 +94,28 @@ function suggestBase64TextFilename(name: string): string {
 }
 
 export default function FileBase64Page() {
-  const decodeFileInputRef = useRef<HTMLInputElement>(null);
   const inspectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const activeTabRef = useRef<"encode" | "decode">("encode");
+  const encodeRevision = useRef(0);
+  const decodeRevision = useRef(0);
+  const filenameEditedRef = useRef(false);
+  const encodeReader = useRef<FileReader | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const tasks = { encode: encodeRevision, decode: decodeRevision, reader: encodeReader };
+    return () => {
+      mounted.current = false;
+      tasks.encode.current++;
+      tasks.reader.current?.abort();
+      tasks.decode.current++;
+      if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
+    };
+  }, []);
 
-  const [activeTab, setActiveTab] = useState<"encode" | "decode">("encode");
+  const [activeTab, setActiveTab] = useState<"encode" | "decode" | "text">("encode");
   const [withMime, setWithMime] = useState(false);
+  const [urlSafe, setUrlSafe] = useState(false);
+  const [padding, setPadding] = useState(true);
   const [encodeDropActive, setEncodeDropActive] = useState(false);
   const [decodeDropActive, setDecodeDropActive] = useState(false);
 
@@ -92,19 +124,22 @@ export default function FileBase64Page() {
   const [currentFileName, setCurrentFileName] = useState("");
   const [currentFileSize, setCurrentFileSize] = useState<number | null>(null);
   const [encoding, setEncoding] = useState(false);
-  const [encodeOutput, setEncodeOutput] = useState("");
+  const [encodedDataUrl, setEncodeOutput] = useState("");
+  const encodeOutput = useMemo(() => {
+    if (withMime) return encodedDataUrl;
+    const comma = encodedDataUrl.indexOf(",");
+    return formatBase64Payload(comma < 0 ? encodedDataUrl : encodedDataUrl.slice(comma + 1), urlSafe, padding);
+  }, [encodedDataUrl, withMime, urlSafe, padding]);
 
   const [decodeInput, setDecodeInput] = useState("");
   const [decodeFilename, setDecodeFilename] = useState("decoded.bin");
-  const [filenameEdited, setFilenameEdited] = useState(false);
   const [decodePreview, setDecodePreview] = useState<DecodePreview | null>(null);
   const [decodeStatus, setDecodeStatus] = useState("等待输入…");
 
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
-
   const resetEncode = useCallback(() => {
+    encodeRevision.current++;
+    encodeReader.current?.abort();
+    setEncoding(false);
     setCurrentPath("");
     setCurrentFile(null);
     setCurrentFileName("");
@@ -112,37 +147,41 @@ export default function FileBase64Page() {
     setEncodeOutput("");
   }, []);
 
-  const encodeFile = useCallback(async (path: string, file: File | null, withMimeFlag: boolean) => {
+  const encodeFile = useCallback(async (path: string, file: File | null) => {
+    const revision = ++encodeRevision.current;
+    encodeReader.current?.abort();
     setEncoding(true);
     setEncodeOutput("");
     try {
       let result = "";
       if (path && isTauriRuntime()) {
         await api.syncFileReadAllowlist(path);
-        result = await api.encodeFileAsBase64(path, withMimeFlag);
+        if (revision !== encodeRevision.current) return;
+        result = await api.encodeFileAsBase64(path, true);
       } else if (file) {
-        result = await fileToBase64FromBlob(file, withMimeFlag);
+        result = await fileToBase64FromBlob(file, (reader) => {
+          encodeReader.current = reader;
+        });
       } else {
         throw new Error("未选择文件");
       }
-      setEncodeOutput(result);
+      if (revision === encodeRevision.current) setEncodeOutput(result);
     } catch (e) {
+      if (revision !== encodeRevision.current) return;
       setEncodeOutput("");
       notifyOperationError("编码失败", e);
     } finally {
-      setEncoding(false);
+      if (revision === encodeRevision.current) setEncoding(false);
     }
   }, []);
 
-  const handleWithMimeChange = useCallback(
-    (checked: boolean) => {
-      setWithMime(checked);
-      if (currentPath || currentFile) {
-        void encodeFile(currentPath, currentFile, checked);
-      }
-    },
-    [currentPath, currentFile, encodeFile],
-  );
+  const handleWithMimeChange = (checked: boolean) => {
+    setWithMime(checked);
+    if (checked) {
+      setUrlSafe(false);
+      setPadding(true);
+    }
+  };
 
   const loadFromPath = useCallback(
     async (pathOrRef: string | { path?: string } | null | undefined) => {
@@ -156,20 +195,21 @@ export default function FileBase64Page() {
       setCurrentFile(null);
       setCurrentFileName(name);
       setCurrentFileSize(null);
-      await encodeFile(path, null, withMime);
+      await encodeFile(path, null);
     },
-    [encodeFile, withMime],
+    [encodeFile],
   );
 
   const loadFromFile = useCallback(
     async (file: File) => {
+      validateFileSize(file);
       setCurrentFile(file);
       setCurrentPath("");
       setCurrentFileName(file.name);
       setCurrentFileSize(file.size);
-      await encodeFile("", file, withMime);
+      await encodeFile("", file);
     },
-    [encodeFile, withMime],
+    [encodeFile],
   );
 
   const openEncodeFile = useCallback(async () => {
@@ -185,69 +225,81 @@ export default function FileBase64Page() {
       try {
         file = await openDialog({ multiple: false, directory: false });
       } catch {
-        file = null;
+        file = await api.pickFileForBase64();
       }
-      if (!file) file = await api.pickFileForBase64();
-      if (file) await loadFromPath(file);
+      if (file && mounted.current) await loadFromPath(file);
     } catch (e) {
       notifyOperationError("选择文件失败", e);
     }
   }, [loadFromPath]);
 
-  const inspectDecode = useCallback(
-    async (text: string) => {
-      if (!text.trim()) {
-        setDecodePreview(null);
-        setDecodeStatus("等待输入…");
-        return;
-      }
-      if (isTauriRuntime()) {
-        try {
-          const res = await api.inspectBase64Payload(text);
-          setDecodePreview({
-            valid: true,
-            mime: res?.mime,
-            size: res?.size_bytes,
-            suggestedFilename: res?.suggested_filename,
-          });
-          setDecodeStatus("可保存");
-          if (!filenameEdited && res?.suggested_filename) setDecodeFilename(res.suggested_filename);
-          return;
-        } catch (e) {
-          setDecodePreview({ valid: false, error: String(e) });
-          setDecodeStatus(String(e).replace(/^Error:\s*/, ""));
-          return;
-        }
-      }
-      const parsed = splitBase64Input(text);
-      if (!parsed.valid) {
-        setDecodePreview({ valid: false, error: parsed.error || "Base64 内容无效" });
-        setDecodeStatus(parsed.error || "内容无效");
-        return;
-      }
+  const inspectDecode = useCallback(async (text: string, revision: number) => {
+    if (revision !== decodeRevision.current) return;
+    if (!text.trim()) {
+      setDecodePreview(null);
+      setDecodeStatus("等待输入…");
+      return;
+    }
+    let normalized: string;
+    try {
+      normalized = normalizeDecodeInput(text);
+    } catch (error) {
+      setDecodePreview({ valid: false, error: String(error) });
+      setDecodeStatus(String(error).replace(/^Error:\s*/, ""));
+      return;
+    }
+    if (isTauriRuntime()) {
       try {
-        base64ToUint8Array(parsed.payload);
-        const ext = parsed.mime ? MIME_TO_EXT[parsed.mime] || "bin" : "bin";
+        const res = await api.inspectBase64Payload(normalized);
+        if (revision !== decodeRevision.current) return;
         setDecodePreview({
           valid: true,
-          mime: parsed.mime,
-          size: parsed.size,
-          suggestedFilename: `decoded.${ext}`,
+          mime: res?.mime,
+          size: res?.size_bytes,
+          suggestedFilename: res?.suggested_filename,
         });
         setDecodeStatus("可保存");
-        if (!filenameEdited) setDecodeFilename(`decoded.${ext}`);
-      } catch {
-        setDecodePreview({ valid: false, error: "Base64 解码失败" });
-        setDecodeStatus("Base64 解码失败");
+        if (!filenameEditedRef.current && res?.suggested_filename) setDecodeFilename(res.suggested_filename);
+        return;
+      } catch (e) {
+        if (revision !== decodeRevision.current) return;
+        setDecodePreview({ valid: false, error: String(e) });
+        setDecodeStatus(String(e).replace(/^Error:\s*/, ""));
+        return;
       }
-    },
-    [filenameEdited],
-  );
+    }
+    const parsed = splitBase64Input(normalized);
+    if (!parsed.valid) {
+      setDecodePreview({ valid: false, error: parsed.error || "Base64 内容无效" });
+      setDecodeStatus(parsed.error || "内容无效");
+      return;
+    }
+    try {
+      if (parsed.size > MAX_BASE64_FILE_BYTES) throw new Error("解码后文件过大（超过 64 MB）");
+      base64ToUint8Array(parsed.payload);
+      const ext = parsed.mime ? MIME_TO_EXT[parsed.mime] || "bin" : "bin";
+      setDecodePreview({
+        valid: true,
+        mime: parsed.mime,
+        size: parsed.size,
+        suggestedFilename: `decoded.${ext}`,
+      });
+      setDecodeStatus("可保存");
+      if (!filenameEditedRef.current) setDecodeFilename(`decoded.${ext}`);
+    } catch (error) {
+      const message = String(error).replace(/^Error:\s*/, "");
+      setDecodePreview({ valid: false, error: message });
+      setDecodeStatus(message);
+    }
+  }, []);
 
   const scheduleInspect = useCallback(
     (text: string) => {
+      const revision = ++decodeRevision.current;
+      setDecodePreview(null);
+      setDecodeStatus(text.trim() ? "检查中…" : "等待输入…");
       if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
-      inspectTimerRef.current = setTimeout(() => void inspectDecode(text), 280);
+      if (text.trim()) inspectTimerRef.current = setTimeout(() => void inspectDecode(text, revision), 280);
     },
     [inspectDecode],
   );
@@ -255,10 +307,40 @@ export default function FileBase64Page() {
   const loadDecodeText = useCallback(
     (text: string) => {
       setDecodeInput(text);
-      setFilenameEdited(false);
+      filenameEditedRef.current = false;
       scheduleInspect(text);
     },
     [scheduleInspect],
+  );
+
+  const beginDecodeImport = useCallback(() => {
+    const revision = ++decodeRevision.current;
+    if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
+    setDecodePreview(null);
+    setDecodeStatus("读取中…");
+    return revision;
+  }, []);
+
+  const loadDecodeFile = useCallback(
+    async (file: File) => {
+      validateFileSize(file);
+      const revision = beginDecodeImport();
+      try {
+        const path = (file as File & { path?: string }).path;
+        let text: string;
+        if (path && isTauriRuntime()) {
+          await api.syncFileReadAllowlist(path);
+          if (revision !== decodeRevision.current) return;
+          text = await api.readFileAsText(path);
+        } else text = await file.text();
+        if (revision === decodeRevision.current) loadDecodeText(text);
+      } catch (error) {
+        if (revision !== decodeRevision.current) return;
+        setDecodeStatus("读取失败");
+        notifyOperationError("读取文件失败", error);
+      }
+    },
+    [beginDecodeImport, loadDecodeText],
   );
 
   const openDecodeTextFile = useCallback(async () => {
@@ -272,21 +354,21 @@ export default function FileBase64Page() {
             filters: [{ name: "文本文档", extensions: ["txt", "base64", "text", "md", "json"] }],
           });
         } catch {
-          file = null;
+          file = await api.pickFileForBase64();
         }
-        if (!file) file = await api.pickFileForBase64();
-        if (!file) return;
+        if (!file || !mounted.current) return;
+        const revision = beginDecodeImport();
         const path = resolvePath(file);
         await api.syncFileReadAllowlist(path);
+        if (revision !== decodeRevision.current) return;
         const text = await api.readFileAsText(path);
-        loadDecodeText(text);
+        if (revision === decodeRevision.current) loadDecodeText(text);
         return;
       }
-      decodeFileInputRef.current?.click();
     } catch (e) {
       notifyOperationError("打开文件失败", e);
     }
-  }, [loadDecodeText]);
+  }, [loadDecodeText, beginDecodeImport]);
 
   const saveEncodedText = useCallback(async () => {
     const text = encodeOutput.trim();
@@ -304,9 +386,8 @@ export default function FileBase64Page() {
             filters: [{ name: "文本", extensions: ["txt", "base64"] }],
           });
         } catch {
-          savePath = null;
+          savePath = await api.pickSaveFileForDecode(filename);
         }
-        if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
         if (!savePath) return;
         await api.syncFileSaveAllowlist(savePath);
         await api.writeTextToFile(text, savePath);
@@ -327,6 +408,7 @@ export default function FileBase64Page() {
   }, [encodeOutput, currentFileName]);
 
   const saveDecodedFile = useCallback(async () => {
+    const revision = decodeRevision.current;
     const text = decodeInput.trim();
     if (!text || !decodePreview?.valid) return;
     const filename = decodeFilename.trim() || "decoded.bin";
@@ -336,17 +418,16 @@ export default function FileBase64Page() {
         try {
           savePath = (await saveDialog({ defaultPath: filename })) as string | null;
         } catch {
-          savePath = null;
+          savePath = await api.pickSaveFileForDecode(filename);
         }
-        if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
         if (!savePath) return;
         await api.syncFileSaveAllowlist(savePath);
-        const res = await api.writeBase64ToFile(text, savePath);
-        setDecodeStatus(`已保存 · ${formatFileSize(res?.size_bytes ?? 0)}`);
+        const res = await api.writeBase64ToFile(normalizeDecodeInput(text), savePath);
+        if (revision === decodeRevision.current) setDecodeStatus(`已保存 · ${formatFileSize(res?.size_bytes ?? 0)}`);
         notifyOperationSuccess("文件已保存");
         return;
       }
-      const parsed = splitBase64Input(text);
+      const parsed = splitBase64Input(normalizeDecodeInput(text));
       if (!parsed.valid) throw new Error("Base64 内容无效");
       downloadBytes(base64ToUint8Array(parsed.payload), parsed.mime, filename);
       setDecodeStatus("已触发下载");
@@ -356,59 +437,27 @@ export default function FileBase64Page() {
     }
   }, [decodeInput, decodePreview, decodeFilename]);
 
-  useEffect(() => {
-    if (!isTauriRuntime()) return;
-    let unlisten: (() => void) | undefined;
-    (async () => {
-      try {
-        const mod = await import("@tauri-apps/api/window");
-        const win = mod.getCurrentWindow?.();
-        const onPaths = async (paths: string[] | undefined) => {
-          if (!Array.isArray(paths) || !paths[0]) return;
-          const p = String(paths[0]);
-          if (activeTabRef.current === "encode") await loadFromPath(p);
-          else {
-            await api.syncFileReadAllowlist(p);
-            const text = await api.readFileAsText(p);
-            loadDecodeText(text);
-          }
-        };
-        if (win?.onDragDropEvent) {
-          unlisten = await win.onDragDropEvent(async (event) => {
-            const payload = (event as { payload?: Record<string, unknown> })?.payload || event;
-            const paths = (payload as { paths?: string[] })?.paths || (payload as { files?: string[] })?.files;
-            const type = (payload as { type?: string })?.type;
-            if (type === "drop") await onPaths(paths);
-          });
-        }
-      } catch {
-        /* ignore */
-      }
-    })();
-    return () => unlisten?.();
-  }, [loadFromPath, loadDecodeText]);
-
   const hasEncodeResult = !!encodeOutput && encodeOutput !== "编码中…";
   const hasSelectedFile = !!(currentPath || currentFile);
 
   return (
     <PageShell className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead
-        kicker="Codec"
-        title="Base64 编解码"
-        lead="文件与 Base64 文本互转。编码时可选择是否带 MIME 前缀；解码时自动识别 Data URI 并还原为文件。"
-      />
+      <ToolPageHead kicker="Codec" title="Base64 编解码" />
 
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as "encode" | "decode")}
+        onValueChange={(v) => setActiveTab(v as "encode" | "decode" | "text")}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <TabsList className="mb-4 grid w-full max-w-md grid-cols-2">
+        <TabsList className="mb-4 grid w-full max-w-2xl grid-cols-3">
           <TabsTrigger value="encode">文件 → Base64</TabsTrigger>
           <TabsTrigger value="decode">Base64 → 文件</TabsTrigger>
+          <TabsTrigger value="text">UTF-8 文本</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="text">
+          <Base64TextPanel />
+        </TabsContent>
         <TabsContent value="encode" className="mt-0 flex-1">
           <FadeIn>
             <div className="grid gap-4 lg:grid-cols-2">
@@ -419,45 +468,25 @@ export default function FileBase64Page() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {!hasSelectedFile ? (
-                    <button
-                      type="button"
-                      aria-label="选择要编码的文件"
-                      className={cn(
-                        "flex min-h-[180px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center transition-colors",
-                        encodeDropActive
-                          ? "border-primary bg-primary/5 ring-primary/20 ring-2"
-                          : "hover:border-primary/50 hover:bg-muted/30",
-                      )}
-                      onClick={() => void openEncodeFile()}
-                      onDragEnter={(e) => {
-                        e.preventDefault();
-                        setEncodeDropActive(true);
-                      }}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setEncodeDropActive(true);
-                      }}
-                      onDragLeave={(e) => {
-                        e.preventDefault();
-                        setEncodeDropActive(false);
-                      }}
-                      onDrop={async (e) => {
-                        e.preventDefault();
-                        setEncodeDropActive(false);
-                        const f = e.dataTransfer?.files?.[0];
+                    <FileDropzone
+                      label="选择要编码的文件"
+                      disabled={encoding}
+                      active={encodeDropActive}
+                      onDragState={setEncodeDropActive}
+                      onNativePick={isTauriRuntime() ? () => void openEncodeFile() : undefined}
+                      onFiles={async (files) => {
+                        const f = files[0];
                         if (!f) return;
                         try {
-                          const anyFile = f as File & { path?: string };
-                          if (anyFile.path && isTauriRuntime()) await loadFromPath(anyFile.path);
+                          validateFileSize(f);
+                          const path = (f as File & { path?: string }).path;
+                          if (path && isTauriRuntime()) await loadFromPath(path);
                           else await loadFromFile(f);
                         } catch (err) {
-                          notifyOperationError("拖拽加载失败", err);
+                          notifyOperationError("文件加载失败", err);
                         }
                       }}
-                    >
-                      <FileUp className="text-primary h-10 w-10" />
-                      <strong className="text-sm">拖拽或点击选择文件</strong>
-                    </button>
+                    />
                   ) : (
                     <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
                       <Badge variant="secondary">已选文件</Badge>
@@ -485,6 +514,16 @@ export default function FileBase64Page() {
                       包含 MIME 前缀 <code className="text-xs">data:…;base64,</code>
                     </Label>
                   </div>
+                  <div className="flex flex-wrap gap-4">
+                    <div className="flex items-center gap-2">
+                      <Switch id="file-url-safe" checked={urlSafe} disabled={withMime} onCheckedChange={setUrlSafe} />
+                      <Label htmlFor="file-url-safe">URL-safe 输出</Label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Switch id="file-padding" checked={padding} disabled={withMime} onCheckedChange={setPadding} />
+                      <Label htmlFor="file-padding">保留 = 填充</Label>
+                    </div>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -507,11 +546,17 @@ export default function FileBase64Page() {
                       保存为文本
                     </Button>
                   </div>
+                  {encodeOutput.length > BASE64_PREVIEW_CHARS && (
+                    <p role="status" className="text-muted-foreground text-xs">
+                      仅预览前 {BASE64_PREVIEW_CHARS.toLocaleString()} 个字符；复制和保存包含完整内容。
+                    </p>
+                  )}
                   <div className="relative min-h-[min(280px,38dvh)] flex-1">
                     <LoadingOverlay show={encoding} label="编码中…" className="rounded-md" />
                     <Textarea
                       readOnly
-                      value={encoding ? "" : encodeOutput}
+                      value={encoding ? "" : encodeOutput.slice(0, BASE64_PREVIEW_CHARS)}
+                      aria-label="Base64 输出预览"
                       placeholder={encoding ? "正在编码…" : "选择文件后将在此显示 Base64…"}
                       className={cn(
                         "h-full min-h-[min(280px,38dvh)] font-mono text-xs transition-opacity duration-300",
@@ -536,17 +581,14 @@ export default function FileBase64Page() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => void openDecodeTextFile()}>
-                      <FileCode2 className="h-4 w-4" />
-                      打开文本
-                    </Button>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={async () => {
+                        const revision = beginDecodeImport();
                         const text = await readTextFromClipboard({ successMessage: "已从剪贴板粘贴" });
-                        if (text != null) loadDecodeText(text);
+                        if (revision === decodeRevision.current) loadDecodeText(text ?? "");
                       }}
                     >
                       <ClipboardPaste className="h-4 w-4" />
@@ -557,9 +599,9 @@ export default function FileBase64Page() {
                       variant="ghost"
                       size="sm"
                       onClick={() => {
-                        setDecodeInput("");
+                        loadDecodeText("");
                         setDecodeFilename("decoded.bin");
-                        setFilenameEdited(false);
+                        filenameEditedRef.current = false;
                         setDecodePreview(null);
                         setDecodeStatus("等待输入…");
                       }}
@@ -567,20 +609,17 @@ export default function FileBase64Page() {
                       清空
                     </Button>
                   </div>
-                  <input
-                    ref={decodeFileInputRef}
-                    type="file"
-                    className="hidden"
+                  <FileDropzone
+                    label="导入 Base64 文本"
                     accept=".txt,.base64,.text,.md,.json,.csv,.log,text/plain"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
+                    onNativePick={isTauriRuntime() ? () => void openDecodeTextFile() : undefined}
+                    onFiles={async (files) => {
+                      const file = files[0];
                       if (!file) return;
                       try {
-                        loadDecodeText(await file.text());
+                        await loadDecodeFile(file);
                       } catch (err) {
                         notifyOperationError("读取文件失败", err);
-                      } finally {
-                        e.target.value = "";
                       }
                     }}
                   />
@@ -608,13 +647,7 @@ export default function FileBase64Page() {
                       const f = e.dataTransfer?.files?.[0];
                       if (!f) return;
                       try {
-                        const anyFile = f as File & { path?: string };
-                        if (anyFile.path && isTauriRuntime()) {
-                          await api.syncFileReadAllowlist(anyFile.path);
-                          loadDecodeText(await api.readFileAsText(anyFile.path));
-                        } else {
-                          loadDecodeText(await f.text());
-                        }
+                        await loadDecodeFile(f);
                       } catch (err) {
                         notifyOperationError("拖拽加载失败", String(err));
                       }
@@ -634,7 +667,7 @@ export default function FileBase64Page() {
                       <dd
                         className={cn(
                           "text-right",
-                          decodePreview?.valid && "text-emerald-600 dark:text-emerald-400",
+                          decodePreview?.valid && "text-success",
                           decodePreview?.valid === false && "text-destructive",
                         )}
                       >
@@ -661,7 +694,7 @@ export default function FileBase64Page() {
                       autoComplete="off"
                       onChange={(e) => {
                         setDecodeFilename(e.target.value);
-                        setFilenameEdited(true);
+                        filenameEditedRef.current = true;
                       }}
                     />
                   </div>

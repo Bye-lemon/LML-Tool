@@ -16,8 +16,23 @@ pub fn lookup_port_cmd(port: u16) -> Result<PortLookupDto, String> {
 }
 
 #[tauri::command]
-pub fn kill_port_process_cmd(pid: u32, force: bool) -> Result<KillProcessResultDto, String> {
-    let res = kill_process(pid, force);
+pub async fn preview_kill_port_process_cmd(
+    listener: PortListenerDto,
+) -> Result<crate::ports::KillProcessPreviewDto, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::ports::preview_kill_process(listener))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn kill_port_process_cmd(
+    pid: u32,
+    force: bool,
+    confirm_token: String,
+) -> Result<KillProcessResultDto, String> {
+    let res = tauri::async_runtime::spawn_blocking(move || kill_process(pid, force, confirm_token))
+        .await
+        .map_err(|e| e.to_string())?;
     match &res {
         Ok(dto) => audit_command_ok(
             "kill_port_process",

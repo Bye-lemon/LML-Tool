@@ -7,12 +7,5 @@ const TABS = [
 ] as const;
 
 export default function ColorLabHubLayout() {
-  return (
-    <VisualHubLayout
-      title="色彩实验室"
-      description="HSV 阈值分割与色彩/光照校正。"
-      tabs={TABS}
-      navLabel="色彩实验室子工具"
-    />
-  );
+  return <VisualHubLayout title="色彩实验室" tabs={TABS} navLabel="色彩实验室子工具" />;
 }

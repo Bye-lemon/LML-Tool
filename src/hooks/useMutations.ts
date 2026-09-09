@@ -6,6 +6,7 @@ import { recordRecentAction } from "@/lib/toolbox-storage";
 import { toast } from "@/lib/toast";
 import type { GeneralSettingsPayload } from "@/types/settings";
 import type { PortListenerDto, PortLookupDto } from "@/types/ports";
+import { trackEc2Operation } from "@/lib/ec2-tracking";
 
 type Ec2InstanceRow = { key: string; id: string; alias: string; type: string; state: string; ip: string };
 
@@ -39,7 +40,8 @@ export function useEc2StartMutation() {
       if (ctx?.previous) qc.setQueryData(queryKeys.ec2.instances(ctx.tenantId), ctx.previous);
       toast.error("开机失败", String(err));
     },
-    onSuccess: (_d, { instanceId }) => {
+    onSuccess: (_d, { tenantId, instanceId }) => {
+      trackEc2Operation(tenantId, instanceId, "running");
       recordRecentAction({ id: `ec2:start:${instanceId}`, label: `EC2 开机 ${instanceId}` });
     },
     onSettled: (_d, _e, { tenantId }) => {
@@ -53,17 +55,18 @@ export function useEc2StopMutation() {
   return useMutation({
     mutationFn: ({ tenantId, instanceId, force }: { tenantId: string; instanceId: string; force: boolean }) =>
       api.stopEc2Instance(tenantId, instanceId, force),
-    onMutate: async ({ tenantId, instanceId, force }) => {
+    onMutate: async ({ tenantId, instanceId }) => {
       await qc.cancelQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
       const previous = qc.getQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId));
-      patchEc2InstanceState(qc, tenantId, instanceId, force ? "stopping" : "stopping");
+      patchEc2InstanceState(qc, tenantId, instanceId, "stopping");
       return { previous, tenantId };
     },
     onError: (err, _vars, ctx) => {
       if (ctx?.previous) qc.setQueryData(queryKeys.ec2.instances(ctx.tenantId), ctx.previous);
       toast.error("关机失败", String(err));
     },
-    onSuccess: (_d, { instanceId, force }) => {
+    onSuccess: (_d, { tenantId, instanceId, force }) => {
+      trackEc2Operation(tenantId, instanceId, "stopped");
       recordRecentAction({
         id: `ec2:stop:${instanceId}`,
         label: force ? `EC2 强制关机 ${instanceId}` : `EC2 关机 ${instanceId}`,
@@ -80,14 +83,10 @@ export function useEc2RebootMutation() {
   return useMutation({
     mutationFn: ({ tenantId, instanceId }: { tenantId: string; instanceId: string }) =>
       api.rebootEc2Instance(tenantId, instanceId),
-    onMutate: async ({ tenantId, instanceId }) => {
+    onMutate: async ({ tenantId }) => {
       await qc.cancelQueries({ queryKey: queryKeys.ec2.instances(tenantId) });
-      const previous = qc.getQueryData<Ec2InstanceRow[]>(queryKeys.ec2.instances(tenantId));
-      patchEc2InstanceState(qc, tenantId, instanceId, "pending");
-      return { previous, tenantId };
     },
-    onError: (err, _vars, ctx) => {
-      if (ctx?.previous) qc.setQueryData(queryKeys.ec2.instances(ctx.tenantId), ctx.previous);
+    onError: (err) => {
       toast.error("重启失败", String(err));
     },
     onSuccess: (_d, { instanceId }) => {
@@ -115,117 +114,6 @@ export function useApplyEnvProfileMutation() {
         qc.invalidateQueries({ queryKey: queryKeys.env.config }),
         qc.invalidateQueries({ queryKey: queryKeys.env.states }),
       ]);
-    },
-  });
-}
-
-export function useInstallNodeToolMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ tool, confirmToken }: { tool: api.NodeInstallTool; confirmToken: string }) =>
-      api.installNodeTool(tool, confirmToken),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
-    },
-  });
-}
-
-export function useNvmUseMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ version, confirmToken }: { version: string; confirmToken: string }) =>
-      api.nvmUseCmd(version, confirmToken),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
-    },
-  });
-}
-
-export function useAppendUserPathMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ tool, confirmToken }: { tool: string; confirmToken: string }) =>
-      api.appendUserPath(tool, confirmToken),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.toolchain.dev });
-      void qc.invalidateQueries({ queryKey: ["toolchain"] });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
-    },
-  });
-}
-
-export function useCleanUserPathMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ mode, confirmToken }: { mode: "duplicates" | "missing" | "all"; confirmToken: string }) =>
-      api.cleanUserPath(mode, confirmToken),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.toolchain.dev });
-      void qc.invalidateQueries({ queryKey: ["toolchain"] });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
-    },
-  });
-}
-
-export function useApplyPreferredPythonMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ path, confirmToken }: { path: string; confirmToken: string }) =>
-      api.applyPreferredPython(path, confirmToken),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
-      void qc.invalidateQueries({ queryKey: queryKeys.toolchain.dev });
-    },
-  });
-}
-
-export function useInstallPythonToolMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ tool, confirmToken }: { tool: api.PythonInstallTool; confirmToken: string }) =>
-      api.installPythonTool(tool, confirmToken),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
-    },
-  });
-}
-
-export function useApplyMirrorPresetMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      ecosystem,
-      presetId,
-      scope,
-    }: {
-      ecosystem: string;
-      presetId: string;
-      scope: api.MirrorApplyScope;
-    }) => api.applyMirrorPreset(ecosystem, presetId, scope),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
-      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.configStatus });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.config });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
-      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
-      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
-      void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
-    },
-  });
-}
-
-export function useRestoreMirrorBackupMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (backupId: string) => api.restoreMirrorBackup(backupId),
-    onSuccess: (_msg, backupId) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
-      void qc.invalidateQueries({ queryKey: ["mirrors", "backups"] });
-      void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
-      void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
-      void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
-      void recordRecentAction({ id: `mirrors:restore:${backupId}`, label: "恢复镜像备份" });
     },
   });
 }
@@ -262,8 +150,15 @@ export function useDisableProxyMutation() {
 export function useApplyNetworkProfileMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ profileId, interfaceOverride }: { profileId: string; interfaceOverride: string }) =>
-      api.applyNetworkProfile(profileId, interfaceOverride),
+    mutationFn: ({
+      profileId,
+      interfaceOverride,
+      expectedPreview,
+    }: {
+      profileId: string;
+      interfaceOverride: string;
+      expectedPreview: string;
+    }) => api.applyNetworkProfile(profileId, interfaceOverride, expectedPreview),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.net.networkBundle });
       void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
@@ -390,7 +285,8 @@ export function useImportConfigBackupMutation() {
 export function useKillPortProcessMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ pid, force }: { pid: number; force: boolean }) => api.killPortProcess(pid, force),
+    mutationFn: ({ pid, force, confirmToken }: { pid: number; force: boolean; confirmToken: string }) =>
+      api.killPortProcess(pid, force, confirmToken),
     onSuccess: async (_result, { pid }) => {
       await Promise.all([
         qc.cancelQueries({ queryKey: queryKeys.ports.listeners }),

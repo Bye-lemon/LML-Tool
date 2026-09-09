@@ -1,8 +1,9 @@
+use crate::task_manager::{manager, task_cancel, task_get, TaskError, TaskKind, TaskState};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
 use tokenizers::Tokenizer;
@@ -14,7 +15,6 @@ const MAX_GROUPS: usize = 100;
 const FREQUENCY_LIMIT: usize = 200;
 const DECODE_PREVIEW_LIMIT: usize = 100;
 const PREVIEW_BYTES: usize = 2048;
-static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -152,6 +152,7 @@ pub struct BenchmarkReport {
 }
 struct Job {
     cancel: Arc<AtomicBool>,
+    request: BenchmarkRequest,
     progress: BenchmarkProgress,
     result: Option<BenchmarkReport>,
 }
@@ -535,96 +536,161 @@ fn evaluate(
 }
 
 #[tauri::command]
-pub fn nlp_benchmark_start(mut request: BenchmarkRequest) -> Result<u64, String> {
-    validate(&request)?;
+pub fn nlp_benchmark_start(mut request: BenchmarkRequest) -> Result<u64, TaskError> {
+    validate(&request).map_err(TaskError::invalid_input)?;
     request.models = request
         .models
         .iter()
         .map(|m| super::nlp::model_id(m))
-        .collect::<Result<_, _>>()?;
-    let id = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        .collect::<Result<_, _>>()
+        .map_err(TaskError::invalid_input)?;
     let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut job = JOB.lock().map_err(|e| e.to_string())?;
-        if job
-            .as_ref()
-            .is_some_and(|j| matches!(j.progress.phase.as_str(), "running" | "cancelling"))
-        {
-            return Err("已有语料评估在后台运行".into());
-        }
-        *job = Some(Job {
-            cancel: cancel.clone(),
-            result: None,
-            progress: BenchmarkProgress {
-                id,
-                phase: "running".into(),
-                completed: 0,
-                total: request.models.len() * request.samples.len(),
-                current_model: String::new(),
-                error: None,
-            },
-        });
+    let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(job) = job.as_mut() {
+        refresh_progress(job);
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            evaluate(request, id, &cancel, load, |completed, model| {
-                if let Ok(mut job) = JOB.lock() {
-                    if let Some(job) = job.as_mut().filter(|j| j.progress.id == id) {
-                        job.progress.completed = completed;
-                        job.progress.current_model = model.into();
-                    }
-                }
-            })
-        }));
-        if let Ok(mut job) = JOB.lock() {
-            if let Some(job) = job.as_mut().filter(|j| j.progress.id == id) {
-                match result {
-                    Ok(report) => {
-                        job.progress.phase = if report.cancelled {
-                            "cancelled"
-                        } else {
-                            "complete"
+    if job.as_ref().is_some_and(|j| {
+        matches!(
+            j.progress.phase.as_str(),
+            "queued" | "running" | "cancelling"
+        )
+    }) {
+        return Err(TaskError::busy("已有语料评估在后台运行"));
+    }
+    let request_snapshot = request.clone();
+    let total = request.models.len() * request.samples.len();
+    let task = manager()?.submit_with_cancellation(
+        TaskKind::TokenizerBenchmark,
+        cancel.clone(),
+        move |context| {
+            let id = context.id();
+            context.checkpoint()?;
+            // Each tokenizer load/encode call is opaque; evaluate checks this same
+            // token between models/batches and retains partial completed rows.
+            let mut report = evaluate(
+                request,
+                id,
+                context.cancellation_flag(),
+                load,
+                |completed, model| {
+                    {
+                        let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
+                        if let Some(job) = job.as_mut().filter(|j| j.progress.id == id) {
+                            job.progress.completed = completed;
+                            job.progress.current_model = model.into();
                         }
-                        .into();
-                        job.result = Some(report);
                     }
-                    Err(_) => {
-                        job.progress.phase = "failed".into();
-                        job.progress.error = Some("分词引擎异常退出，本次任务已停止".into());
-                    }
+                    context.progress(completed as f64 / total as f64);
+                },
+            );
+            report.cancelled |= context.cancellation_flag().load(Ordering::Acquire);
+            {
+                let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
+                if let Some(job) = job.as_mut().filter(|j| j.progress.id == id) {
+                    job.result = Some(report);
                 }
             }
-        }
+            context.checkpoint()
+        },
+    )?;
+    let id = task.id;
+    *job = Some(Job {
+        cancel,
+        request: request_snapshot,
+        result: None,
+        progress: BenchmarkProgress {
+            id,
+            phase: "queued".into(),
+            completed: 0,
+            total,
+            current_model: String::new(),
+            error: None,
+        },
     });
     Ok(id)
 }
+
+fn refresh_progress(job: &mut Job) {
+    apply_task_status(job, task_get(job.progress.id));
+}
+
+fn apply_task_status(job: &mut Job, status: Result<crate::task_manager::TaskSnapshot, TaskError>) {
+    if let Ok(snapshot) = status {
+        job.progress.phase = match snapshot.state {
+            TaskState::Queued => "queued",
+            TaskState::Running => "running",
+            TaskState::CancelRequested => "cancelling",
+            TaskState::Succeeded => "complete",
+            TaskState::Failed => "failed",
+            TaskState::Cancelled => "cancelled",
+        }
+        .into();
+        job.progress.error = snapshot
+            .error
+            .filter(|error| error.code != "cancelled")
+            .map(|error| error.message);
+    } else {
+        // The shared manager evicts terminal history only. Keep the legacy
+        // report usable and allow the next benchmark after that eviction.
+        job.progress.phase = if job.cancel.load(Ordering::Acquire) {
+            "cancelled"
+        } else if job.result.is_some() {
+            "complete"
+        } else {
+            job.progress.error = Some("任务已结束，状态历史已清理".into());
+            "failed"
+        }
+        .into();
+    }
+    if job.progress.phase == "cancelled" {
+        if let Some(report) = job.result.as_mut() {
+            report.cancelled = true;
+        } else {
+            job.result = Some(BenchmarkReport {
+                version: 2,
+                id: job.progress.id,
+                cancelled: true,
+                request: job.request.clone(),
+                models: Vec::new(),
+            });
+        }
+    }
+}
 #[tauri::command]
 pub fn nlp_benchmark_status() -> Result<Option<BenchmarkProgress>, String> {
-    Ok(JOB
-        .lock()
-        .map_err(|e| e.to_string())?
-        .as_ref()
-        .map(|j| j.progress.clone()))
+    let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(job) = job.as_mut() {
+        refresh_progress(job);
+    }
+    Ok(job.as_ref().map(|job| job.progress.clone()))
 }
 #[tauri::command]
 pub fn nlp_benchmark_result(id: u64) -> Result<BenchmarkReport, String> {
-    JOB.lock()
-        .map_err(|e| e.to_string())?
-        .as_ref()
+    let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(job) = job.as_mut() {
+        refresh_progress(job);
+    }
+    job.as_ref()
         .filter(|j| j.progress.id == id)
         .and_then(|j| j.result.clone())
         .ok_or_else(|| "结果尚未完成或已被新任务替换".into())
 }
 #[tauri::command]
 pub fn nlp_benchmark_cancel(id: u64) -> Result<(), String> {
-    let mut job = JOB.lock().map_err(|e| e.to_string())?;
-    let job = job
+    let mut registry = JOB.lock().unwrap_or_else(|error| error.into_inner());
+    let job = registry
         .as_mut()
         .filter(|j| j.progress.id == id)
         .ok_or("任务不存在")?;
-    if job.progress.phase == "running" {
-        job.cancel.store(true, Ordering::Relaxed);
+    refresh_progress(job);
+    if matches!(
+        job.progress.phase.as_str(),
+        "queued" | "running" | "cancelling"
+    ) {
+        job.cancel.store(true, Ordering::Release);
         job.progress.phase = "cancelling".into();
+        drop(registry);
+        task_cancel(id).map_err(|error| error.message)?;
     }
     Ok(())
 }
@@ -684,6 +750,37 @@ mod tests {
                 },
             ],
         }
+    }
+    #[test]
+    fn evicted_task_history_does_not_leave_legacy_benchmark_busy() {
+        let request = request();
+        let mut job = Job {
+            cancel: Arc::new(AtomicBool::new(true)),
+            request,
+            result: None,
+            progress: BenchmarkProgress {
+                id: 17,
+                phase: "queued".into(),
+                completed: 0,
+                total: 8,
+                current_model: String::new(),
+                error: None,
+            },
+        };
+        apply_task_status(&mut job, Err(TaskError::failed("history evicted")));
+        assert_eq!(job.progress.phase, "cancelled");
+        let report = job.result.as_ref().unwrap();
+        assert!(report.cancelled);
+        assert!(report.models.is_empty());
+        assert_eq!(report.id, 17);
+        job.cancel.store(false, Ordering::Release);
+        job.result.as_mut().unwrap().cancelled = false;
+        apply_task_status(&mut job, Err(TaskError::failed("history evicted")));
+        assert_eq!(job.progress.phase, "complete");
+        job.result = None;
+        apply_task_status(&mut job, Err(TaskError::failed("history evicted")));
+        assert_eq!(job.progress.phase, "failed");
+        assert!(job.progress.error.is_some());
     }
     #[test]
     fn real_tokenizer_metrics_and_model_error_isolation() {

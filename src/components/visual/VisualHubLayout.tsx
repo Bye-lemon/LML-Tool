@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { NavLink, Outlet } from "react-router-dom";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { cn } from "@/lib/utils";
+import { labTabClass } from "@/lib/lab-navigation";
 
 export interface VisualHubTab {
   to: string;
@@ -13,7 +13,6 @@ export interface VisualHubTab {
 
 export interface VisualHubLayoutProps {
   title: string;
-  description: string;
   tabs: readonly VisualHubTab[];
   /** Accessible name for the tab list. */
   navLabel: string;
@@ -48,28 +47,16 @@ export function VisualHubToolbar({ children }: { children: ReactNode }) {
  * Shared shell for visual toolbox “lab” hubs: PageShell + ToolPageHead + tab nav + Outlet.
  * Child routes must NOT wrap themselves in another PageShell; put actions in VisualHubToolbar.
  */
-export function VisualHubLayout({ title, description, tabs, navLabel }: VisualHubLayoutProps) {
+export function VisualHubLayout({ title, tabs, navLabel }: VisualHubLayoutProps) {
   const actionsSlotRef = useRef<HTMLDivElement | null>(null);
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead kicker="Visual" title={title} lead={description} className="mb-3" underline={false} />
+      <ToolPageHead kicker="Visual" title={title} className="mb-3" underline={false} />
       <div className="animate-fade-in-up mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-3 motion-reduce:animate-none">
         <nav aria-label={navLabel} className="flex min-w-0 flex-wrap gap-1.5">
           {tabs.map(({ to, label, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                cn(
-                  "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )
-              }
-            >
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => labTabClass(isActive)}>
               {label}
             </NavLink>
           ))}

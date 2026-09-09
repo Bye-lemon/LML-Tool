@@ -6,11 +6,7 @@ import { CLI_PARITY_ROWS } from "@/lib/cli-parity";
 export default function CliParitySettings() {
   return (
     <div>
-      <ToolPageHead
-        kicker="系统"
-        title="CLI 与 GUI 对照"
-        lead="同一套 Rust 后端同时服务 CLI 与桌面 GUI；下表标注能力是否对齐。"
-      />
+      <ToolPageHead kicker="系统" title="CLI 与 GUI 对照" />
 
       <SettingsSection title="命令对照表">
         <div className="overflow-x-auto rounded-lg border">

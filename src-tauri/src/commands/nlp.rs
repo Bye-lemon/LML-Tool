@@ -12,6 +12,18 @@ type Loaded = HashMap<String, Arc<Tokenizer>>;
 static LOADED: OnceLock<Mutex<Loaded>> = OnceLock::new();
 pub(super) static DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static PROGRESS: Mutex<Option<DownloadProgress>> = Mutex::new(None);
+static TOKENIZER_OPERATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static PROGRESS_CHANNEL: Mutex<Option<crate::progress_channel::ProgressChannel<DownloadProgress>>> =
+    Mutex::new(None);
+
+fn publish_progress(force: bool) {
+    let snapshot = PROGRESS.lock().ok().and_then(|state| state.clone());
+    if let (Some(snapshot), Ok(mut channel)) = (snapshot, PROGRESS_CHANNEL.lock()) {
+        if let Some(channel) = channel.as_mut() {
+            channel.send(&snapshot, force);
+        }
+    }
+}
 
 #[derive(Clone, Serialize)]
 pub struct DownloadProgress {
@@ -32,6 +44,7 @@ pub(super) fn detail(phase: &str, message: &str) {
             state.total = None;
         }
     }
+    publish_progress(true);
 }
 
 fn progress(phase: &str, downloaded: usize, total: Option<u64>) {
@@ -44,6 +57,7 @@ fn progress(phase: &str, downloaded: usize, total: Option<u64>) {
             state.total = total;
         }
     }
+    publish_progress(false);
 }
 
 #[tauri::command]
@@ -146,7 +160,15 @@ fn remember(id: String, tokenizer: Tokenizer) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn nlp_load_tokenizer(model: String, source: String) -> Result<TokenizerInfo, String> {
+pub async fn nlp_load_tokenizer(
+    model: String,
+    source: String,
+    webview: tauri::Webview,
+    on_progress: Option<tauri::ipc::JavaScriptChannelId>,
+) -> Result<TokenizerInfo, String> {
+    let _operation = TOKENIZER_OPERATION
+        .try_lock()
+        .map_err(|_| "已有 Tokenizer 正在后台加载，请等待完成")?;
     let id = model_id(&model)?;
     let origin = source_origin(&source)?;
     {
@@ -166,11 +188,19 @@ pub async fn nlp_load_tokenizer(model: String, source: String) -> Result<Tokeniz
             detail: String::new(),
         });
     }
+    *PROGRESS_CHANNEL.lock().map_err(|e| e.to_string())? = Some(
+        crate::progress_channel::ProgressChannel::new(on_progress.map(|id| id.channel_on(webview))),
+    );
+    publish_progress(true);
     let result = load_tokenizer_file(id, origin).await;
     if let Ok(mut state) = PROGRESS.lock() {
         if let Some(state) = state.as_mut() {
             state.phase = if result.is_ok() { "complete" } else { "failed" }.into();
         }
+    }
+    publish_progress(true);
+    if let Ok(mut channel) = PROGRESS_CHANNEL.lock() {
+        *channel = None;
     }
     result
 }

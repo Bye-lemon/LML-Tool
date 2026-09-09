@@ -7,6 +7,11 @@ export interface ShortcutDef {
 }
 
 export const KEYBOARD_SHORTCUTS: ShortcutDef[] = [
+  { id: "region-next", keys: ["F6"], description: "切换到下一个工作区；Shift+F6 反向切换" },
+  { id: "open-file", keys: ["Ctrl", "O"], description: "打开当前工作区的文件选择器" },
+  { id: "save-result", keys: ["Ctrl", "S"], description: "保存或导出当前页面支持的结果" },
+  { id: "window-menu", keys: ["Alt", "Space"], description: "打开窗口系统菜单" },
+  { id: "window-context-menu", keys: ["Shift", "F10"], description: "标题栏聚焦时打开系统菜单" },
   { id: "command", keys: ["Ctrl", "K"], description: "打开命令面板" },
   { id: "resource-share", keys: ["Ctrl", "Shift", "Space"], description: "共享当前页面资源（视觉 / NLP 工作台）" },
   { id: "help", keys: ["?"], description: "显示快捷键帮助" },

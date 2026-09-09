@@ -82,6 +82,19 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
       )
     : [];
   useEffect(() => {
+    const openNlpShare = () => {
+      if (!isNlp) return;
+      previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setTab("current");
+      setSelectedId("");
+      setSearch("");
+      setError(null);
+      setOpen(true);
+    };
+    document.addEventListener("lml-open-nlp-share", openNlpShare);
+    return () => document.removeEventListener("lml-open-nlp-share", openNlpShare);
+  }, [isNlp]);
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((!toolId && !isNlp) || !isVisualShareShortcut(event)) return;
       if (!open && document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
@@ -168,7 +181,7 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
           </div>
         ) : (
           <>
-            <div className="grid min-h-0 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+            <div className="grid min-h-0 grid-cols-1 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
               <div className="max-h-[60vh] overflow-y-auto border-r px-4 pb-5">
                 <div className="mb-3 flex gap-1" aria-label="资源来源">
                   <Button
@@ -205,7 +218,7 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
                         setError(null);
                       }}
                       className={cn(
-                        "focus-geist min-w-0 rounded-lg border p-2 text-left transition-colors",
+                        "focus-windows min-w-0 rounded-lg border p-2 text-left transition-colors",
                         selected?.id === item.id ? "border-foreground bg-muted" : "hover:bg-muted/50",
                       )}
                     >

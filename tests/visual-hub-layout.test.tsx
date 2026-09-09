@@ -24,7 +24,6 @@ describe("VisualHubLayout", () => {
             element={
               <VisualHubLayout
                 title="测试实验室"
-                description="用于单元测试的 hub 布局"
                 navLabel="测试子工具"
                 tabs={[
                   { to: "/lab/a", label: "A" },

@@ -1,3 +1,4 @@
+import { MANAGED_TOOL_ROUTES } from "./managed-tool-routes";
 import type { ToolId } from "@/lib/tools-constants";
 
 export interface NavItemDef {
@@ -19,40 +20,36 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     key: "cloud",
     title: "云服务管理",
     keepGroup: true,
-    items: [{ id: "ec2", toolId: "ec2", label: "EC2 机器", path: "/ec2" }],
+    items: [MANAGED_TOOL_ROUTES.ec2],
   },
   {
     key: "system",
     title: "系统",
     items: [
-      { id: "net-proxy", toolId: "net", label: "本地代理", path: "/net/proxy" },
-      { id: "net-interface", toolId: "net", label: "网卡配置", path: "/net/interface" },
-      { id: "env", toolId: "env", label: "环境变量", path: "/env" },
-      { id: "ports", toolId: "ports", label: "端口管理", path: "/ports" },
+      MANAGED_TOOL_ROUTES.netProxy,
+      MANAGED_TOOL_ROUTES.netInterface,
+      MANAGED_TOOL_ROUTES.env,
+      MANAGED_TOOL_ROUTES.ports,
     ],
   },
   {
     key: "dev",
     title: "开发",
     items: [
-      { id: "toolchains-dev", toolId: "toolchains", label: "开发环境", path: "/toolchains/dev" },
-      { id: "toolchains-install", toolId: "toolchains", label: "工具安装", path: "/toolchains/install" },
-      { id: "toolchains-node", toolId: "toolchains", label: "Node 生态", path: "/toolchains/node" },
-      { id: "toolchains-python", toolId: "toolchains", label: "Python 生态", path: "/toolchains/python" },
-      { id: "toolchains-bun", toolId: "toolchains", label: "Bun 生态", path: "/toolchains/bun" },
-      { id: "toolchains-git", toolId: "toolchains", label: "Git 工具链", path: "/toolchains/git" },
-      { id: "mirrors", toolId: "mirrors", label: "镜像加速", path: "/mirrors" },
+      { id: "toolchains-dev", toolId: "toolchains", label: "环境诊断", path: "/toolchains/dev" },
+      { id: "toolchains-install", toolId: "toolchains", label: "工具管理", path: "/toolchains/install" },
+      { id: "mirrors", toolId: "mirrors", label: "软件源与下载", path: "/mirrors" },
     ],
   },
   {
     key: "tools",
     title: "工具",
     items: [
-      { id: "nav", toolId: "nav", label: "网页导航", path: "/nav" },
-      { id: "pdf-viewer", toolId: "pdf-viewer", label: "PDF 注释查看器", path: "/pdf-viewer" },
-      { id: "file-base64", toolId: "file-base64", label: "Base64 编解码", path: "/file-base64" },
-      { id: "code-stats", toolId: "code-stats", label: "代码量统计", path: "/code-stats" },
-      { id: "image-gen", toolId: "image-gen", label: "GPT-Image 生图", path: "/image-gen" },
+      MANAGED_TOOL_ROUTES.nav,
+      MANAGED_TOOL_ROUTES.pdfViewer,
+      MANAGED_TOOL_ROUTES.fileBase64,
+      MANAGED_TOOL_ROUTES.codeStats,
+      MANAGED_TOOL_ROUTES.imageGen,
     ],
   },
   {
@@ -60,9 +57,11 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     title: "NLP 工具箱",
     keepGroup: true,
     items: [
+      { id: "nlp-datasets", toolId: "nlp", label: "数据集实验室", path: "/nlp/datasets" },
       { id: "nlp", toolId: "nlp", label: "分词实验室", path: "/nlp" },
       { id: "nlp-diff", toolId: "nlp", label: "文本对比实验室", path: "/nlp/diff" },
-      { id: "nlp-regex", toolId: "nlp", label: "模式匹配实验室", path: "/nlp/regex" },
+      { id: "nlp-embedding", toolId: "nlp", label: "Embedding 实验室", path: "/nlp/embedding" },
+      { id: "nlp-regex", toolId: "nlp", label: "正则实验室", path: "/nlp/regex" },
       { id: "nlp-unicode", toolId: "nlp", label: "Unicode 检查", path: "/nlp/unicode" },
     ],
   },

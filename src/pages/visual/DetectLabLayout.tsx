@@ -7,12 +7,5 @@ const TABS = [
 ] as const;
 
 export default function DetectLabLayout() {
-  return (
-    <VisualHubLayout
-      title="检测测量"
-      description="连通域过滤与像素比例测量标注。"
-      tabs={TABS}
-      navLabel="检测测量子工具"
-    />
-  );
+  return <VisualHubLayout title="检测测量" tabs={TABS} navLabel="检测测量子工具" />;
 }

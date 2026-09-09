@@ -152,3 +152,7 @@ pub async fn edit_gpt_images(
     }
     res
 }
+
+#[path = "image_gen_queue.rs"]
+mod queue;
+pub use queue::*;

@@ -12,9 +12,6 @@ import {
 } from "@/components/ui/command";
 import { buildCommandItems, type CommandItemDef } from "@/lib/command-items";
 import { useNetworkBundleQuery } from "@/hooks/useQueries";
-import { applyNetworkProfile } from "@/lib/tauri-commands";
-import { toast } from "@/lib/toast";
-import { recordRecentAction } from "@/lib/toolbox-storage";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -49,20 +46,14 @@ export function CommandPalette({ open, onOpenChange, enabledToolIds }: CommandPa
   }, [items]);
 
   const runAction = useCallback(
-    async (actionId: string) => {
+    (actionId: string) => {
       if (actionId.startsWith("network:apply:")) {
         const profileId = actionId.slice("network:apply:".length);
-        try {
-          const iface = networkConfig?.default_interface ?? "";
-          const msg = await applyNetworkProfile(profileId, iface);
-          recordRecentAction({ id: actionId, label: `应用网络 ${profileId}` });
-          toast.success(msg || "网络 profile 已应用");
-        } catch (e) {
-          toast.error(String(e));
-        }
+        // All network entry points must pass through target selection and preview.
+        navigate(`/net/interface?profile=${encodeURIComponent(profileId)}`);
       }
     },
-    [networkConfig?.default_interface],
+    [navigate],
   );
 
   const run = useCallback(

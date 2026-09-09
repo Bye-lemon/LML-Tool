@@ -45,7 +45,7 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
     setCopied(false);
     setError("");
   }, [resource?.id, value.text, counters]);
-  const slot = target === "/nlp/diff" ? targetSlot : "primary";
+  const slot = target === "/nlp/diff" || target === "/nlp/embedding" ? targetSlot : "primary";
   const targetLabel = NLP_TOOLS.find((tool) => tool.path === target)?.label ?? target;
   function share() {
     if (!resource || value.error) return;
@@ -181,8 +181,11 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
             onChange={(event) => setTargetSlot(event.target.value as "primary" | "secondary")}
             disabled={target !== "/nlp/diff"}
           >
-            <option value="primary">{target === "/nlp/diff" ? "输入 A" : "主输入"}</option>
+            <option value="primary">
+              {target === "/nlp/diff" ? "输入 A" : target === "/nlp/embedding" ? "逐行语料" : "主输入"}
+            </option>
             {target === "/nlp/diff" && <option value="secondary">输入 B</option>}
+            {target === "/nlp/embedding" && <option value="secondary">Query</option>}
           </select>
         </div>
       </div>

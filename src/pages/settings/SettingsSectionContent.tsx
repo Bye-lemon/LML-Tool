@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Navigate } from "react-router-dom";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import {
   CONFIG_FEATURES,
@@ -40,6 +41,7 @@ export function SettingsSectionContent({
 }: SettingsSectionContentProps) {
   return (
     <Suspense fallback={<SettingsFormSkeleton />}>
+      {activeSection === "mirrors" && <Navigate to="/mirrors" replace />}
       {activeSection === "nlp-cache" && <LazyNlpCacheSettings />}
       {activeSection === "network-proxy" && <LazyNetworkProxySettings />}
       {activeSection === GENERAL_SECTION_ID && <LazyGeneralSettings />}

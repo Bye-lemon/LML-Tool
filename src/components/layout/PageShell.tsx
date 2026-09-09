@@ -12,7 +12,15 @@ interface PageShellProps {
 
 export function PageShell({ children, className, wide, noEnter }: PageShellProps) {
   const inner = (
-    <div className={cn("mx-auto w-full max-w-[75rem] p-6", wide ? "max-w-7xl" : undefined, className)}>{children}</div>
+    <div
+      className={cn(
+        "page-shell mx-auto w-full max-w-[75rem] min-w-0 p-3 sm:p-4 lg:p-6",
+        wide ? "max-w-7xl" : undefined,
+        className,
+      )}
+    >
+      {children}
+    </div>
   );
 
   if (noEnter) return inner;

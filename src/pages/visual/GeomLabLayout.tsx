@@ -9,12 +9,5 @@ const TABS = [
 ] as const;
 
 export default function GeomLabLayout() {
-  return (
-    <VisualHubLayout
-      title="几何变换"
-      description="缩放、画布重排、仿射与透视矫正，集中调参。"
-      tabs={TABS}
-      navLabel="几何变换子工具"
-    />
-  );
+  return <VisualHubLayout title="几何变换" tabs={TABS} navLabel="几何变换子工具" />;
 }

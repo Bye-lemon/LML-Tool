@@ -1,4 +1,4 @@
-import type { CorpusFile, CorpusReport, CorpusDuplicateMode } from "./nlp-corpus";
+import type { CorpusFile } from "./nlp-corpus";
 
 function runWorker<T>(message: unknown, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -37,9 +37,3 @@ function runWorker<T>(message: unknown, signal?: AbortSignal): Promise<T> {
 }
 export const readCorpusInWorker = (file: File, signal?: AbortSignal) =>
   runWorker<CorpusFile>({ kind: "read", file }, signal);
-export const inspectCorpusInWorker = (
-  files: { data: CorpusFile; field: string }[],
-  maxLength: number,
-  signal?: AbortSignal,
-  duplicateMode: CorpusDuplicateMode = "exact",
-) => runWorker<CorpusReport>({ kind: "inspect", files, maxLength, duplicateMode }, signal);

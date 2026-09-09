@@ -1,23 +1,27 @@
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { useMemo, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EMBEDDING_MODELS, nearestAlignment, vectorMetrics, type EmbeddingConfig } from "@/lib/nlp-embedding";
 import { cancelEmbedding, startEmbedding, useEmbeddingTask } from "@/lib/nlp-embedding-client";
 import { useNlpResource } from "@/lib/nlp-resources";
+import { useEmbeddingModels, useEmbeddingOwner, getEmbeddingModelOptions } from "@/lib/nlp-embedding-models";
 
 export function EmbeddingComparison({ left, right }: { left: string; right: string }) {
   const task = useEmbeddingTask();
-  const [config, setConfig] = useState<EmbeddingConfig>(
-    () =>
-      task.input?.config ?? {
-        model: EMBEDDING_MODELS[0].id,
-        source: "hf-mirror",
-        mode: "symmetric",
-        units: "document",
-        allowTruncation: false,
-        offline: false,
-      },
+  const cache = useEmbeddingModels();
+  const owner = useEmbeddingOwner();
+  const [config, setConfig] = useState<EmbeddingConfig>(() =>
+    task.input?.config
+      ? { ...task.input.config, offline: true }
+      : {
+          model: EMBEDDING_MODELS[0].id,
+          source: "hf-mirror",
+          mode: "symmetric",
+          units: "document",
+          allowTruncation: false,
+          offline: true,
+        },
   );
   const [threshold, setThreshold] = useState(0.8);
   const [pair, setPair] = useState<[number, number]>([0, 0]);
@@ -42,15 +46,29 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
     b = result?.right[pair[1]] ?? result?.right[0];
   const metrics = a && b ? vectorMetrics(a.vector, b.vector) : null;
   const running = task.status === "running";
+  const cachedModels = getEmbeddingModelOptions(cache.models).filter((m) =>
+    cache.models.some((c) => c.model === m.id && c.ready),
+  );
+  const selectedModel = cachedModels.find((m) => m.id === config.model);
+  const modelReady = cachedModels.some((m) => m.id === config.model);
   const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
   return (
     <section className="min-w-0 space-y-4" aria-label="本地语义表征实验">
       <div className="bg-card space-y-4 rounded-xl border p-4">
         <div>
-          <h2 className="font-medium">本地 embedding · 语义表征</h2>
-          <p className="text-muted-foreground mt-1 text-sm">
-            比较向量方向与逐行语义对应关系。结果取决于模型及任务前缀，分数不是判断同义、事实一致或蕴含关系的概率。
-          </p>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="font-medium">本地 embedding · 语义表征</h2>
+              <HelpTooltip label="模型输入与截断范围">
+                {selectedModel
+                  ? `${selectedModel.maxTokens} Tokens / 条，${selectedModel.pooling} Pooling。对称模式使用 Query 前缀；检索模式 A 使用 Query 前缀、B 使用语料前缀。`
+                  : "请先选择已缓存模型。"}
+              </HelpTooltip>
+            </div>
+            <HelpTooltip label="语义分数的含义">
+              比较向量方向与逐行语义对应关系。结果取决于模型及任务前缀，分数不是判断同义、事实一致或蕴含关系的概率。
+            </HelpTooltip>
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="space-y-1 text-xs">
@@ -62,24 +80,12 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               disabled={running}
               onChange={(e) => setConfig({ ...config, model: e.target.value })}
             >
-              {EMBEDDING_MODELS.map((model) => (
+              {!modelReady && <option value={config.model}>请选择已缓存模型</option>}
+              {cachedModels.map((model) => (
                 <option key={model.id} value={model.id}>
                   {model.label}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs">
-            文件下载源
-            <select
-              className={selectClass}
-              aria-label="Embedding 下载源"
-              value={config.source}
-              disabled={running}
-              onChange={(e) => setConfig({ ...config, source: e.target.value as EmbeddingConfig["source"] })}
-            >
-              <option value="hf-mirror">hf-mirror.com</option>
-              <option value="huggingface">huggingface.co</option>
             </select>
           </label>
           <label className="space-y-1 text-xs">
@@ -109,13 +115,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
             </select>
           </label>
         </div>
-        <p className="text-muted-foreground text-xs">
-          {config.model.includes("e5")
-            ? "E5：对称模式两侧添加 query:；检索模式 A 添加 query:，B 添加 passage:。512 Tokens / 条。"
-            : "MiniLM：英语模型，不添加前缀，256 Tokens / 条；多语言结果不作为可靠结论。"}{" "}
-          q8 权重 · attention-mask mean pooling · L2 归一化 · 384 维 · CPU 本地逐条推理，避免批次与 padding
-          改变量化结果。
-        </p>
+
         <div className="flex flex-wrap gap-4 text-xs">
           <label className="flex items-center gap-2">
             <input
@@ -126,19 +126,10 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
             />
             允许超长输入截断并记录
           </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={config.offline}
-              disabled={running}
-              onChange={(e) => setConfig({ ...config, offline: e.target.checked })}
-            />
-            仅使用缓存（不联网）
-          </label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button
-            disabled={running || !left.trim() || !right.trim()}
+            disabled={running || !!owner || !modelReady || !left.trim() || !right.trim()}
             onClick={() => {
               setPair([0, 0]);
               void startEmbedding(left, right, config);
@@ -148,7 +139,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           </Button>
           {running && (
             <Button variant="outline" onClick={cancelEmbedding}>
-              取消推理与下载
+              取消推理
             </Button>
           )}
           <span role="status" className="text-muted-foreground text-xs">
@@ -159,12 +150,15 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           <progress aria-label="Embedding 进度" value={task.progress} max={1} className="h-2 w-full" />
         )}
         <p className="text-muted-foreground text-xs">
-          首次加载下载 ONNX 权重（MiniLM 约 23 MB，E5 约 118 MB），之后可离线复用。
-          {isTauri()
-            ? "文件保存在设置中的 NLP 缓存目录，使用应用网络代理。"
-            : "浏览器预览使用本地 Cache Storage；桌面端使用可配置的 NLP 文件缓存。"}{" "}
-          页面切换后任务继续，文本不会上传。
+          仅使用 Embedding 实验室中的完整缓存，文本在本机推理。
+          {!modelReady && "请先在侧栏的 Embedding 实验室中下载模型，再从此处选择。"}
+          {owner && !running && `当前任务：${owner}。`}
         </p>
+        {cache.error && (
+          <p role="alert" className="text-destructive text-xs">
+            {cache.error}
+          </p>
+        )}
       </div>
       {task.error && (
         <Alert variant="destructive">

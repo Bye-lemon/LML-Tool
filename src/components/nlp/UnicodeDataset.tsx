@@ -8,8 +8,16 @@ import { useUnicodeDatasetReport, startUnicodeDataset, cancelUnicodeDataset } fr
 import { NORMALIZATIONS } from "@/lib/nlp-unicode-dataset";
 import { visibleCharacter } from "@/lib/nlp-unicode";
 
-export function UnicodeDataset({ onInspect }: { onInspect: (text: string) => void }) {
-  const dataset = useNlpDataset("/nlp/unicode");
+export function UnicodeDataset({
+  onInspect,
+  scope = "/nlp/unicode",
+  showInput = true,
+}: {
+  onInspect: (text: string) => void;
+  scope?: string;
+  showInput?: boolean;
+}) {
+  const dataset = useNlpDataset(scope);
   const { report, busy, error } = useUnicodeDatasetReport();
   const [filter, setFilter] = useState("all");
   const [limit, setLimit] = useState(50);
@@ -38,7 +46,7 @@ export function UnicodeDataset({ onInspect }: { onInspect: (text: string) => voi
   const flags = [...new Set(report?.rows.flatMap((row) => Object.keys(row.flags)) ?? [])];
   return (
     <div className="space-y-5">
-      <DatasetInput scope="/nlp/unicode" label="Unicode 检查数据集" />
+      {showInput && <DatasetInput scope={scope} label="Unicode 检查数据集" />}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           disabled={busy || dataset.busy || !dataset.records.length}

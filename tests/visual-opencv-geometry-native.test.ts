@@ -5,9 +5,10 @@ import { getOpenCv, OpenCvResources, withOpenCv } from "@/lib/visual/opencv-runt
 import type { AffineWarpBenchOp, ReshapeOp, ResizeOp } from "@/lib/cv-bench/ops";
 
 // The real WASM engine is loaded through Node to avoid Vitest's CJS Promise interop.
-vi.mock("@techstark/opencv-js", async () => {
+vi.mock("@/lib/visual/opencv-loader", async () => {
   const { createRequire } = await import("node:module");
-  return { default: await createRequire(import.meta.url)("@techstark/opencv-js") };
+  const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
+  return { initializeOpenCv: async () => cv };
 });
 
 function fixture(width: number, height: number, alpha = true): ImageData {
