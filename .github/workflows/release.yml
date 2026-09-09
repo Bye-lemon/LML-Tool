@@ -83,11 +83,11 @@ jobs:
           releaseBody: |
             ## lml-tool ${{ github.ref_name }}
 
-            Windows 安装包（文件名含软件名 `lml-tool`）：
+            Windows 安装包（文件名含软件名 `英平的工具箱`）：
 
-            - NSIS: `lml-tool_*_x64-setup.exe`
-            - MSI: `lml-tool_*_x64_*.msi`
+            - NSIS: `英平的工具箱_*_x64-setup.exe`
+            - MSI: `英平的工具箱_*_x64_*.msi`
 
-            窗口标题仍为「英平的工具箱」。详见下方 Assets。
+            安装后的应用名称、快捷方式及窗口标题统一为「英平的工具箱」。详见下方 Assets。
           releaseDraft: true
           prerelease: false

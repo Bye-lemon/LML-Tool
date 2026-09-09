@@ -1,5 +1,5 @@
 {
-  "productName": "lml-tool",
+  "productName": "英平的工具箱",
   "version": "0.3.0",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
@@ -44,6 +44,7 @@
         "installerHooks": "./windows/nsis-hooks.nsh"
       },
       "wix": {
+        "upgradeCode": "1227e2f7-6d4d-501e-86d4-bcb79ba85991",
         "language": {
           "zh-CN": {
             "localePath": "./windows/wix/locales/zh-CN.wxl"
