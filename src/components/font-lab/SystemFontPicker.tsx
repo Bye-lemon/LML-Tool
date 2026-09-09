@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { SystemFontInfo } from "@/lib/tauri-commands";
@@ -43,7 +44,7 @@ export function SystemFontPicker({
         disabled={!desktop || disabled}
         className="h-8 text-xs"
       />
-      <select
+      <NativeSelect
         id={`system-font-${slot}`}
         aria-label={label}
         value={selected}
@@ -55,18 +56,20 @@ export function SystemFontPicker({
         className="bg-background w-full min-w-0 rounded-md border p-2 text-xs"
         title={current?.path}
       >
-        <option value="">
+        <NativeSelectOption value="">
           {desktop ? `选择已安装字体（${matches.length} 项）` : "系统字体选择仅在 Windows 桌面应用可用"}
-        </option>
-        {current && !matches.includes(current) && <option value={current.path}>{current.name}（已选）</option>}
+        </NativeSelectOption>
+        {current && !matches.includes(current) && (
+          <NativeSelectOption value={current.path}>{current.name}（已选）</NativeSelectOption>
+        )}
         {matches.map((font) => (
-          <option key={font.path} value={font.path}>
+          <NativeSelectOption key={font.path} value={font.path}>
             {font.name}
             {font.scope === "user" ? " · 用户安装" : ""}
             {/\.[ot]tc$/i.test(font.path) ? " · 集合" : ""}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
       {desktop && query && matches.length === 0 && (
         <p className="text-muted-foreground text-xs">没有匹配的字体，试试英文家族名或文件名。</p>
       )}

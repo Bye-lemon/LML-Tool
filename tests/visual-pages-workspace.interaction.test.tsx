@@ -152,12 +152,13 @@ describe("visual page workspace integration", () => {
     expect(screen.getByText("160")).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "彩色叠加" }));
-    fireEvent.change(screen.getByRole("slider", { name: "minArea" }), { target: { value: "120" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "minArea数值" }), { target: { value: "120" } });
+    fireEvent.blur(screen.getByRole("spinbutton", { name: "minArea数值" }));
     blob.unmount();
 
     mount(<BlobLabPage />);
     expect(screen.getByRole("button", { name: "仅掩码" })).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: "minArea" })).toHaveValue("120");
+    expect(screen.getByRole("slider", { name: "minArea" })).toHaveAttribute("aria-valuenow", "120");
     expect(getVisualWorkbench("blob-lab")!.resources[0].image).toBe(cleaned.image);
     expect(screen.getByText("160")).toBeInTheDocument();
   });

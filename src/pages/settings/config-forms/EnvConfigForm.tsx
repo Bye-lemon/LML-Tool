@@ -96,7 +96,7 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
           变量：{vars.join("、") || "—"}
         </div>
         <div className="mt-1">凭据管理器：{vars.filter((v) => isVarSecret(v, secretVars)).join("、") || "无"}</div>
-        <div className="mt-1 text-xs">项目定义请在「环境变量项目」页编辑。</div>
+        <div className="mt-1 text-xs">项目定义请在「项目管理」页编辑。</div>
       </div>
 
       <div className="bg-muted/20 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
@@ -228,7 +228,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   if (fields.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        尚无环境变量项目。请先在「环境变量项目」中创建项目（或使用默认模板初始化配置）。
+        尚无环境变量项目。请先在「项目管理」中创建项目（或使用默认模板初始化配置）。
       </p>
     );
   }
@@ -239,7 +239,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
     <Form {...form}>
       <div className="space-y-4">
         <p className="text-muted-foreground text-sm">
-          维护各项目 Profile 的环境变量取值；项目列表与变量定义均来自配置文件，可在「环境变量项目」页增删改。
+          维护各项目 Profile 的环境变量取值；变量定义在「项目管理」中维护。
         </p>
 
         <Tabs value={tabValue} onValueChange={setActiveTab}>

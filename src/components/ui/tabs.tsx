@@ -11,7 +11,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "bg-muted text-muted-foreground inline-flex h-10 items-center justify-center rounded-md p-1",
+      "bg-muted text-muted-foreground inline-flex h-auto min-h-10 max-w-full shrink-0 flex-wrap items-center justify-start rounded-md p-1",
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "data-[state=active]:animate-fade-in focus-windows mt-4 focus-visible:outline-none motion-reduce:data-[state=active]:animate-none",
+      "data-[state=active]:animate-fade-in focus-windows mt-4 min-w-0 focus-visible:outline-none motion-reduce:data-[state=active]:animate-none",
       className,
     )}
     {...props}

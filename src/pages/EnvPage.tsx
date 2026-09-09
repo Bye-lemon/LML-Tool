@@ -1,6 +1,8 @@
 import ProjectSessionPanel from "@/components/env/ProjectSessionPanel";
 import EnvironmentScenesPanel from "@/components/env/EnvironmentScenesPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToolTab } from "@/hooks/useToolTab";
+import { ToolConfigContent } from "./ToolConfigPage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, RefreshCw } from "lucide-react";
@@ -163,7 +165,7 @@ function ProfileCards({
   if (profiles.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        尚未配置 profile · 请在<strong className="text-foreground"> 设置 → 环境变量 </strong>中添加
+        尚未配置 profile · 请在<strong className="text-foreground"> 环境变量 → Profile 管理 </strong>中添加
       </p>
     );
   }
@@ -177,7 +179,9 @@ function ProfileCards({
         const isLoading = applyingKey === p.profile_id;
 
         return (
-          <button
+          <Button
+            variant="ghost"
+            size="bare"
             key={p.profile_id}
             type="button"
             disabled={applyingKey !== null}
@@ -214,7 +218,7 @@ function ProfileCards({
                 "点击应用 →"
               )}
             </span>
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -349,39 +353,32 @@ function UserEnvironmentPanel() {
 
   if (loading) {
     return (
-      <PageShell noEnter>
+      <div>
         <CardsPageSkeleton count={3} />
-      </PageShell>
+      </div>
     );
   }
 
   return (
-    <PageShell>
-      <ToolPageHead
-        kicker="Environment"
-        title="环境变量"
-        note="应用后请新开终端生效。"
-        actions={
-          <>
-            <Button type="button" variant="outline" size="sm" asChild>
-              <Link to={ROUTES.toolchainsNode}>Node</Link>
-            </Button>
-            <Button type="button" variant="outline" size="sm" asChild>
-              <Link to={ROUTES.toolchainsBun}>Bun</Link>
-            </Button>
-            <Button type="button" variant="outline" size="sm" asChild>
-              <Link to={ROUTES.toolchainsGit}>Git</Link>
-            </Button>
-            <Button type="button" variant="outline" size="sm" asChild>
-              <Link to={ROUTES.mirrors}>镜像中心</Link>
-            </Button>
-            <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={handleRefresh}>
-              {refreshing ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
-              刷新
-            </Button>
-          </>
-        }
-      />
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" asChild>
+          <Link to={ROUTES.toolchainsNode}>Node</Link>
+        </Button>
+        <Button type="button" variant="outline" size="sm" asChild>
+          <Link to={ROUTES.toolchainsBun}>Bun</Link>
+        </Button>
+        <Button type="button" variant="outline" size="sm" asChild>
+          <Link to={ROUTES.toolchainsGit}>Git</Link>
+        </Button>
+        <Button type="button" variant="outline" size="sm" asChild>
+          <Link to={ROUTES.mirrors}>镜像中心</Link>
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={handleRefresh}>
+          {refreshing ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
+          刷新
+        </Button>
+      </div>
 
       <div className="relative space-y-5" aria-live="polite">
         {statesError && (
@@ -394,7 +391,7 @@ function UserEnvironmentPanel() {
             title="暂无环境变量项目"
             action={
               <Button asChild>
-                <Link to="/settings/env-projects">配置环境变量项目</Link>
+                <Link to="/env/projects">配置环境变量项目</Link>
               </Button>
             }
           />
@@ -416,34 +413,47 @@ function UserEnvironmentPanel() {
           </StaggerList>
         )}
       </div>
-    </PageShell>
+    </>
   );
 }
 
 export default function EnvPage() {
+  const [activeTab, setActiveTab] = useToolTab(
+    "/env",
+    "user",
+    {
+      projects: "/env/projects",
+      profiles: "/env/profiles",
+    },
+    ["session", "scenes"],
+  );
   return (
-    <Tabs defaultValue="user">
-      <PageShell className="pb-0">
-        <TabsList>
+    <PageShell>
+      <ToolPageHead kicker="Environment" title="环境变量" help="应用用户环境变量后，请新开终端生效。" />
+      <Tabs activationMode="manual" value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start" aria-label="环境变量">
           <TabsTrigger value="user">用户环境变量</TabsTrigger>
           <TabsTrigger value="session">项目会话</TabsTrigger>
           <TabsTrigger value="scenes">环境场景</TabsTrigger>
+          <TabsTrigger value="projects">项目管理</TabsTrigger>
+          <TabsTrigger value="profiles">Profile 管理</TabsTrigger>
         </TabsList>
-      </PageShell>
-      <TabsContent value="user">
-        <UserEnvironmentPanel />
-      </TabsContent>
-      <TabsContent value="session">
-        <PageShell>
-          <ToolPageHead title="项目会话环境" />
+        <TabsContent value="user">
+          <UserEnvironmentPanel />
+        </TabsContent>
+        <TabsContent value="session">
           <ProjectSessionPanel />
-        </PageShell>
-      </TabsContent>
-      <TabsContent value="scenes">
-        <PageShell>
+        </TabsContent>
+        <TabsContent value="scenes">
           <EnvironmentScenesPanel />
-        </PageShell>
-      </TabsContent>
-    </Tabs>
+        </TabsContent>
+        <TabsContent value="projects">
+          <ToolConfigContent featureId="env-projects" />
+        </TabsContent>
+        <TabsContent value="profiles">
+          <ToolConfigContent featureId="env" />
+        </TabsContent>
+      </Tabs>
+    </PageShell>
   );
 }

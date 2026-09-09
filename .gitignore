@@ -96,3 +96,10 @@ $RECYCLE.BIN/
 /output/
 /coverage/
 /.playwright-cli/
+
+# Local code navigation indexes and dependency caches
+/.codegraph*/
+/.cache/
+
+# Local npm cache used for dependency installation
+.npm-cache/

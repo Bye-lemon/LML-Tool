@@ -1,3 +1,7 @@
+import { TableCell, Table, TableCaption, TableHeader, TableRow, TableHead, TableBody } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,22 +34,22 @@ const percent = (value: number | null | undefined) => (value == null ? "不可�
 function SummaryCells({ stats }: { stats: BenchmarkSummary }) {
   return (
     <>
-      <td className="p-2 font-mono">{number(stats.total_tokens)}</td>
-      <td className="p-2 font-mono">
+      <TableCell className="p-2 font-mono">{number(stats.total_tokens)}</TableCell>
+      <TableCell className="p-2 font-mono">
         {number(stats.characters_per_token, 2)} / {number(stats.bytes_per_token, 2)}
-      </td>
-      <td className="p-2 font-mono whitespace-nowrap">
+      </TableCell>
+      <TableCell className="p-2 font-mono whitespace-nowrap">
         {number(stats.mean, 2)} / {number(stats.p50)} / {number(stats.p95)} / {number(stats.p99)} / {number(stats.max)}
-      </td>
-      <td className="p-2 font-mono whitespace-nowrap">
+      </TableCell>
+      <TableCell className="p-2 font-mono whitespace-nowrap">
         {stats.over_budget} · {percent(stats.over_budget_ratio)}
-      </td>
-      <td className="p-2 font-mono whitespace-nowrap">
+      </TableCell>
+      <TableCell className="p-2 font-mono whitespace-nowrap">
         {stats.roundtrip_losses} / {stats.roundtrip_tested} · {percent(stats.roundtrip_loss_ratio)}
-      </td>
-      <td className="p-2 font-mono whitespace-nowrap">
+      </TableCell>
+      <TableCell className="p-2 font-mono whitespace-nowrap">
         {stats.success} / {stats.empty} / {stats.failed}
-      </td>
+      </TableCell>
     </>
   );
 }
@@ -183,15 +187,12 @@ export function TokenizerCorpusBenchmark({
             <div className="max-h-48 space-y-2 overflow-auto">
               {cached.map((item) => (
                 <label key={item.model} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={models.includes(item.model)}
                     disabled={task.busy || (!models.includes(item.model) && models.length >= 4)}
-                    onChange={(e) => {
-                      if (!e.target.checked && models.length === 1) return;
-                      setChosen(
-                        e.target.checked ? [...models, item.model] : models.filter((model) => model !== item.model),
-                      );
+                    onCheckedChange={(e) => {
+                      if (!(e === true) && models.length === 1) return;
+                      setChosen(e === true ? [...models, item.model] : models.filter((model) => model !== item.model));
                     }}
                   />
                   <span className="break-all">{item.model}</span>
@@ -217,11 +218,10 @@ export function TokenizerCorpusBenchmark({
               />
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={skipSpecial}
                 disabled={task.busy}
-                onChange={(e) => setSkipSpecial(e.target.checked)}
+                onCheckedChange={(e) => setSkipSpecial(e === true)}
               />
               解码时跳过特殊 Token
             </label>
@@ -279,7 +279,7 @@ export function TokenizerCorpusBenchmark({
               {task.progress.completed} / {task.progress.total} 模型 × 样本
             </span>
           </div>
-          <progress
+          <Progress
             aria-label="语料评估进度"
             max={task.progress.total || 1}
             value={task.progress.completed}
@@ -318,29 +318,29 @@ export function TokenizerCorpusBenchmark({
             </div>
           </div>
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-left text-xs">
-              <caption className="sr-only">语料分词评估统计</caption>
-              <thead className="bg-muted/40">
-                <tr>
+            <Table unwrapped className="w-full text-left text-xs">
+              <TableCaption className="sr-only">语料分词评估统计</TableCaption>
+              <TableHeader className="bg-muted/40">
+                <TableRow>
                   {["模型 / 算法", ...summaryHeaders].map((h) => (
-                    <th key={h} className="p-2 whitespace-nowrap">
+                    <TableHead key={h} className="p-2 whitespace-nowrap">
                       {h}
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {report.models.map((model) => (
-                  <tr key={model.model} className="border-t">
-                    <th className="p-2 font-medium">
+                  <TableRow key={model.model} className="border-t">
+                    <TableHead className="p-2 font-medium">
                       <span className="block">{model.model}</span>
                       <span className="text-muted-foreground font-normal">{model.algorithm}</span>
-                    </th>
+                    </TableHead>
                     <SummaryCells stats={model.summary} />
-                  </tr>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           <p className="text-muted-foreground text-xs">
             超预算：实际 Token 数 &gt; {report.request.context_budget}；比例分母为成功非空样本。分位数采用
@@ -351,9 +351,9 @@ export function TokenizerCorpusBenchmark({
             <details className="rounded-lg border p-4" open>
               <summary className="cursor-pointer text-sm font-medium">模型差异 · 仅比较共同编码成功样本</summary>
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr>
+                <Table unwrapped className="w-full text-left text-xs">
+                  <TableHeader>
+                    <TableRow>
                       {[
                         "A → B",
                         "共同样本",
@@ -363,34 +363,34 @@ export function TokenizerCorpusBenchmark({
                         "B 更长 / 更短 / 相同",
                         "超预算 A / B",
                       ].map((h) => (
-                        <th key={h} className="p-2 whitespace-nowrap">
+                        <TableHead key={h} className="p-2 whitespace-nowrap">
                           {h}
-                        </th>
+                        </TableHead>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {comparisons.map((pair) => (
-                      <tr key={`${pair.left}:${pair.right}`} className="border-t">
-                        <th className="p-2 font-normal">
+                      <TableRow key={`${pair.left}:${pair.right}`} className="border-t">
+                        <TableHead className="p-2 font-normal">
                           {pair.left} → {pair.right}
-                        </th>
-                        <td className="p-2">{pair.common}</td>
-                        <td className="p-2">
+                        </TableHead>
+                        <TableCell className="p-2">{pair.common}</TableCell>
+                        <TableCell className="p-2">
                           {pair.leftTokens} / {pair.rightTokens}
-                        </td>
-                        <td className="p-2">{number(pair.ratio, 3)}×</td>
-                        <td className="p-2">{number(pair.meanDelta, 2)}</td>
-                        <td className="p-2">
+                        </TableCell>
+                        <TableCell className="p-2">{number(pair.ratio, 3)}×</TableCell>
+                        <TableCell className="p-2">{number(pair.meanDelta, 2)}</TableCell>
+                        <TableCell className="p-2">
                           {pair.longer} / {pair.shorter} / {pair.equal}
-                        </td>
-                        <td className="p-2">
+                        </TableCell>
+                        <TableCell className="p-2">
                           {pair.leftOver} / {pair.rightOver}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
               <p className="text-muted-foreground mt-2 text-xs">
                 失败模型或失败行不会填成 0；不同模型的编码效率不能作为模型质量排名。
@@ -400,7 +400,7 @@ export function TokenizerCorpusBenchmark({
           <section className="bg-card space-y-4 rounded-xl border p-5" aria-label="模型详细指标">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-medium">模型详情与样本检查</h3>
-              <select
+              <NativeSelect
                 aria-label="查看异常样本模型"
                 className="bg-background max-w-full rounded border p-2 text-sm"
                 value={activeModel?.model ?? ""}
@@ -411,9 +411,9 @@ export function TokenizerCorpusBenchmark({
                 }}
               >
                 {report.models.map((model) => (
-                  <option key={model.model}>{model.model}</option>
+                  <NativeSelectOption key={model.model}>{model.model}</NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {activeModel?.error && (
               <Alert variant="destructive">
@@ -455,25 +455,25 @@ export function TokenizerCorpusBenchmark({
                 <details className="rounded-lg border p-3">
                   <summary className="cursor-pointer text-sm">显式分组统计 · {activeModel.groups.length} 组</summary>
                   <div className="mt-3 max-h-72 overflow-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr>
+                    <Table unwrapped className="w-full text-left text-xs">
+                      <TableHeader>
+                        <TableRow>
                           {["分组", ...summaryHeaders].map((h) => (
-                            <th key={h} className="p-2 whitespace-nowrap">
+                            <TableHead key={h} className="p-2 whitespace-nowrap">
                               {h}
-                            </th>
+                            </TableHead>
                           ))}
-                        </tr>
-                      </thead>
-                      <tbody>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {activeModel.groups.map((item) => (
-                          <tr key={JSON.stringify(item.group)} className="border-t">
-                            <th className="p-2 font-normal">{item.group ?? "（未设置 / 缺失分组）"}</th>
+                          <TableRow key={JSON.stringify(item.group)} className="border-t">
+                            <TableHead className="p-2 font-normal">{item.group ?? "（未设置 / 缺失分组）"}</TableHead>
                             <SummaryCells stats={item.summary} />
-                          </tr>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 </details>
                 <details className="rounded-lg border p-3">
@@ -486,40 +486,40 @@ export function TokenizerCorpusBenchmark({
                     字节。
                   </p>
                   <div className="mt-2 max-h-72 overflow-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr>
+                    <Table unwrapped className="w-full text-left text-xs">
+                      <TableHeader>
+                        <TableRow>
                           {["ID", "词表片段", "出现次数", "非特殊 Token 占比"].map((h) => (
-                            <th key={h} className="p-2">
+                            <TableHead key={h} className="p-2">
                               {h}
-                            </th>
+                            </TableHead>
                           ))}
-                        </tr>
-                      </thead>
-                      <tbody>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {activeModel.token_frequencies.map((token) => (
-                          <tr key={token.id} className="border-t">
-                            <td className="p-2 font-mono">{token.id}</td>
-                            <td className="p-2 font-mono whitespace-pre-wrap">
+                          <TableRow key={token.id} className="border-t">
+                            <TableCell className="p-2 font-mono">{token.id}</TableCell>
+                            <TableCell className="p-2 font-mono whitespace-pre-wrap">
                               {token.token}
                               {token.token_truncated ? "…（截断）" : ""}
-                            </td>
-                            <td className="p-2">{token.count}</td>
-                            <td className="p-2">
+                            </TableCell>
+                            <TableCell className="p-2">{token.count}</TableCell>
+                            <TableCell className="p-2">
                               {percent(
                                 activeModel.summary.content_tokens
                                   ? token.count / activeModel.summary.content_tokens
                                   : null,
                               )}
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 </details>
                 <div className="flex flex-wrap items-center gap-3">
-                  <select
+                  <NativeSelect
                     aria-label="评估样本视图"
                     className="bg-background rounded border p-2 text-sm"
                     value={sampleView}
@@ -528,12 +528,12 @@ export function TokenizerCorpusBenchmark({
                       setSelectedSample(null);
                     }}
                   >
-                    <option value="tail">Token 长度尾部</option>
-                    <option value="budget">超出上下文预算</option>
-                    <option value="roundtrip">往返变化 / 解码失败</option>
-                    <option value="issues">膨胀 / UNK / 编码失败</option>
-                  </select>
-                  <select
+                    <NativeSelectOption value="tail">Token 长度尾部</NativeSelectOption>
+                    <NativeSelectOption value="budget">超出上下文预算</NativeSelectOption>
+                    <NativeSelectOption value="roundtrip">往返变化 / 解码失败</NativeSelectOption>
+                    <NativeSelectOption value="issues">膨胀 / UNK / 编码失败</NativeSelectOption>
+                  </NativeSelect>
+                  <NativeSelect
                     aria-label="评估样本分组"
                     className="bg-background max-w-full rounded border p-2 text-sm"
                     value={group}
@@ -542,20 +542,22 @@ export function TokenizerCorpusBenchmark({
                       setSelectedSample(null);
                     }}
                   >
-                    <option value="all">所有分组</option>
+                    <NativeSelectOption value="all">所有分组</NativeSelectOption>
                     {activeModel.groups.map((item) => (
-                      <option key={JSON.stringify(item.group)} value={JSON.stringify(item.group)}>
+                      <NativeSelectOption key={JSON.stringify(item.group)} value={JSON.stringify(item.group)}>
                         {item.group ?? "（未设置 / 缺失分组）"}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <span className="text-muted-foreground text-xs">匹配 {sampleRows.length} 条，展示前 50 条</span>
                 </div>
                 <div className="max-h-80 space-y-2 overflow-auto">
                   {sampleRows.slice(0, 50).map((row) => {
                     const input = report.request.samples[row.sample];
                     return (
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="bare"
                         type="button"
                         key={row.sample}
                         aria-pressed={selectedSample === row.sample}
@@ -573,7 +575,7 @@ export function TokenizerCorpusBenchmark({
                         <span className="text-muted-foreground mt-1 block truncate">
                           {input.text ?? input.error ?? "非文本记录"}
                         </span>
-                      </button>
+                      </Button>
                     );
                   })}
                   {!sampleRows.length && <p className="text-muted-foreground p-3 text-sm">当前筛选没有记录。</p>}

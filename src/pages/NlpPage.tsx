@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import TokenizerManagerPage from "@/pages/nlp/TokenizerManagerPage";
@@ -133,21 +135,21 @@ export default function NlpPage() {
           {!compare && (
             <label className="flex flex-wrap items-center gap-3 text-sm">
               分词器
-              <select
+              <NativeSelect
                 aria-label="实验分词器"
                 className="bg-background h-9 max-w-full rounded-md border px-3"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
               >
-                <option value="" disabled>
+                <NativeSelectOption value="" disabled>
                   请选择已缓存分词器
-                </option>
+                </NativeSelectOption>
                 {cached.map((item) => (
-                  <option key={item.model} value={item.model}>
+                  <NativeSelectOption key={item.model} value={item.model}>
                     {item.model} · {item.algorithm}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
           {!cached.length && !pageError && (
@@ -181,7 +183,7 @@ export default function NlpPage() {
                   {new TextEncoder().encode(text).length.toLocaleString()} 字节 / 64 KiB
                 </span>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={special} onChange={(e) => setSpecial(e.target.checked)} />
+                  <Checkbox checked={special} onCheckedChange={(e) => setSpecial(e === true)} />
                   添加特殊 Token
                 </label>
               </div>
@@ -278,7 +280,9 @@ export default function NlpPage() {
                       return (
                         <Fragment key={index}>
                           {view === "text" && gaps.before[index]}
-                          <button
+                          <Button
+                            variant="ghost"
+                            size="bare"
                             key={index}
                             type="button"
                             aria-label={`Token ${index}: ${piece.id}`}
@@ -288,7 +292,7 @@ export default function NlpPage() {
                             className={`${COLORS[index % COLORS.length]} mx-px cursor-pointer rounded px-1 py-1 ${selected === index ? "ring-foreground ring-2" : ""}`}
                           >
                             {label}
-                          </button>
+                          </Button>
                         </Fragment>
                       );
                     })

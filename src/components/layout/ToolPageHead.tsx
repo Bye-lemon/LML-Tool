@@ -6,6 +6,7 @@ import { HelpTooltip } from "@/components/ui/tooltip";
 
 interface ToolPageHeadProps {
   kicker?: string;
+  headingLevel?: 1 | 2;
   title: string;
   lead?: ReactNode;
   help?: string;
@@ -18,6 +19,7 @@ interface ToolPageHeadProps {
 
 export function ToolPageHead({
   kicker,
+  headingLevel = 1,
   title,
   lead,
   help,
@@ -27,13 +29,18 @@ export function ToolPageHead({
   underline = true,
 }: ToolPageHeadProps) {
   const reduceMotion = useReducedMotion();
+  const Heading = headingLevel === 2 ? "h2" : "h1";
   const rowClass = cn("flex flex-wrap items-start justify-between gap-4", underline ? "border-b pb-4" : "pb-1");
 
   const titleBlock = (
     <>
       <div className="space-y-2">
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
+          <Heading
+            className={cn("font-semibold tracking-tight", headingLevel === 2 ? "text-lg" : "text-2xl md:text-3xl")}
+          >
+            {title}
+          </Heading>
           {help && <HelpTooltip label={`${title}说明`}>{help}</HelpTooltip>}
         </div>
         {lead && (
@@ -49,7 +56,7 @@ export function ToolPageHead({
 
   const header = (
     <header className={cn("mb-5 space-y-3", className)}>
-      {kicker && (
+      {kicker && headingLevel === 1 && (
         <p className="text-muted-foreground font-mono text-xs font-medium tracking-wide uppercase">{kicker}</p>
       )}
       <div className={rowClass}>{titleBlock}</div>
@@ -67,7 +74,7 @@ export function ToolPageHead({
         visible: { transition: { staggerChildren: 0.05 } },
       }}
     >
-      {kicker && (
+      {kicker && headingLevel === 1 && (
         <motion.p
           className="text-muted-foreground font-mono text-xs font-medium tracking-wide uppercase"
           variants={{

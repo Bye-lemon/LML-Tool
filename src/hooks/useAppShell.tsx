@@ -30,7 +30,7 @@ export function useAppShell(modals: ModalsApi) {
   const [queryDevtoolsOpen, setQueryDevtoolsOpen] = useState(false);
   const [enabledToolIds, setEnabledToolIds] = useState<Set<string>>(() => {
     const loaded = loadEnabledTools();
-    if (loaded && loaded.size > 0) return loaded;
+    if (loaded !== null) return loaded;
     return new Set(TOOLS.filter((t) => t.id !== "home").map((t) => t.id));
   });
 
@@ -40,9 +40,9 @@ export function useAppShell(modals: ModalsApi) {
   }, [sidebarExpanded]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setupTray().catch(() => {}), 100);
+    const timer = setTimeout(() => setupTray((path) => void navigate(path)).catch(() => {}), 100);
     return () => clearTimeout(timer);
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     if (activeTool === "nav" && !location.pathname.startsWith("/nav")) {

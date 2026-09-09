@@ -1,3 +1,4 @@
+import { Slider } from "@/components/ui/slider";
 import { useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -92,18 +93,17 @@ export function RegexStateGraph({
         <Button size="sm" variant="ghost" onClick={() => setZoom(1)}>
           100%
         </Button>
-        <label className="flex items-center gap-2 text-xs">
+        <div className="flex min-w-40 items-center gap-2 text-xs">
           缩放
-          <input
+          <Slider
             aria-label="状态图缩放"
-            type="range"
-            min="0.15"
-            max="1.5"
-            step="0.05"
-            value={zoom}
-            onChange={(e) => setZoom(Number(e.target.value))}
+            min={0.15}
+            max={1.5}
+            step={0.05}
+            value={[zoom]}
+            onValueChange={(e) => setZoom(Number(e[0]))}
           />
-        </label>
+        </div>
       </div>
       <div ref={container} className="bg-muted/10 max-h-[50dvh] overflow-auto rounded-lg border p-2">
         <svg

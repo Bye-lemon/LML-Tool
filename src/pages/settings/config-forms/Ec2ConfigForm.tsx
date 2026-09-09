@@ -212,7 +212,7 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
                 control={form.control}
                 name={`tenants.${ti}.secretAccessKey`}
                 render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
+                  <FormItem className="min-w-0">
                     <FormLabel>Secret Access Key</FormLabel>
                     <FormControl>
                       <SecretInput value={field.value} onChange={field.onChange} />
@@ -225,7 +225,7 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
                 control={form.control}
                 name={`tenants.${ti}.sessionToken`}
                 render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
+                  <FormItem className="min-w-0">
                     <FormLabel>Session Token（可选）</FormLabel>
                     <FormControl>
                       <SecretInput value={field.value} onChange={field.onChange} />

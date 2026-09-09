@@ -144,7 +144,7 @@ export default function AgentIntegrationSettings() {
 
   return (
     <>
-      <ToolPageHead kicker="Integration" title="AI 集成" />
+      <ToolPageHead headingLevel={2} kicker="Integration" title="外部客户端接入" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>

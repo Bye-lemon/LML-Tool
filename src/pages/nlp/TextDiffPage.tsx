@@ -1,3 +1,6 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Download, Copy, Play, Square } from "lucide-react";
@@ -5,6 +8,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -269,7 +273,9 @@ export default function TextDiffPage() {
             </Field>
           </section>
         </StaggerList>
-        <div
+        <Tabs
+          value={tab}
+          onValueChange={(next) => setTab(next as typeof tab)}
           data-focus-region="对比操作"
           tabIndex={-1}
           className="min-w-0 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto lg:pr-1"
@@ -293,9 +299,8 @@ export default function TextDiffPage() {
             </Button>
           </div>
 
-          <div
+          <TabsList
             className="bg-background sticky top-0 z-10 flex flex-wrap gap-1 rounded-xl border p-1.5"
-            role="tablist"
             aria-label="对比方法"
           >
             {(
@@ -307,72 +312,51 @@ export default function TextDiffPage() {
                 { value: "generation", label: "BLEU / ROUGE" },
               ] as const
             ).map((item) => (
-              <Button
-                key={item.value}
-                role="tab"
-                aria-selected={tab === item.value}
-                aria-controls={`comparison-${item.value}`}
-                id={`comparison-tab-${item.value}`}
-                variant={tab === item.value ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setTab(item.value)}
-              >
+              <TabsTrigger key={item.value} value={item.value}>
                 {item.label}
-              </Button>
+              </TabsTrigger>
             ))}
-          </div>
-          <div
-            hidden={tab !== "generation"}
-            id="comparison-generation"
-            role="tabpanel"
-            aria-labelledby="comparison-tab-generation"
-          >
+          </TabsList>
+          <TabsContent value="generation" forceMount hidden={tab !== "generation"}>
             <SingleGenerationEvaluation candidate={text} reference={after} />
-          </div>
+          </TabsContent>
           {(tab === "distance" || tab === "distribution") && (
-            <div id={`comparison-${tab}`} role="tabpanel" aria-labelledby={`comparison-tab-${tab}`}>
+            <TabsContent value={tab}>
               <TextMetricsPanel before={text} after={after} mode={tab} />
-            </div>
+            </TabsContent>
           )}
           {tab === "embedding" && (
-            <div id="comparison-embedding" role="tabpanel" aria-labelledby="comparison-tab-embedding" className="mt-5">
+            <TabsContent value="embedding" className="mt-5">
               <EmbeddingComparison left={text} right={after} />
-            </div>
+            </TabsContent>
           )}
           {tab === "alignment" && (
-            <section
-              id="comparison-alignment"
-              role="tabpanel"
-              aria-labelledby="comparison-tab-alignment"
-              className="bg-card mt-5 space-y-4 rounded-xl border p-5"
-            >
+            <TabsContent value="alignment" className="bg-card mt-5 space-y-4 rounded-xl border p-5">
               <div className="flex flex-wrap items-center gap-4">
-                <select
+                <NativeSelect
                   aria-label="比较粒度"
                   value={granularity}
                   onChange={(event) => setGranularity(event.target.value as DiffGranularity)}
                   className="bg-background rounded-md border px-3 py-2 text-sm"
                 >
-                  <option value="line">按行</option>
-                  <option value="word">按词</option>
-                  <option value="character">按字符</option>
-                  <option value="token">按 Token</option>
-                </select>
+                  <NativeSelectOption value="line">按行</NativeSelectOption>
+                  <NativeSelectOption value="word">按词</NativeSelectOption>
+                  <NativeSelectOption value="character">按字符</NativeSelectOption>
+                  <NativeSelectOption value="token">按 Token</NativeSelectOption>
+                </NativeSelect>
                 <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     disabled={granularity === "token"}
                     checked={ignoreWhitespace}
-                    onChange={(event) => setIgnoreWhitespace(event.target.checked)}
+                    onCheckedChange={(event) => setIgnoreWhitespace(event === true)}
                   />
                   忽略空白
                 </label>
                 <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     disabled={granularity === "token"}
                     checked={ignoreCase}
-                    onChange={(event) => setIgnoreCase(event.target.checked)}
+                    onCheckedChange={(event) => setIgnoreCase(event === true)}
                   />
                   忽略大小写
                 </label>
@@ -392,21 +376,21 @@ export default function TextDiffPage() {
               {granularity === "token" && (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-4">
-                    <select
+                    <NativeSelect
                       aria-label="差异 Tokenizer"
                       className="bg-background rounded-md border px-3 py-2 text-sm"
                       value={model}
                       onChange={(event) => setModel(event.target.value)}
                     >
-                      {!models.length && <option value="">请先在分词实验室缓存模型</option>}
+                      {!models.length && <NativeSelectOption value="">请先在分词实验室缓存模型</NativeSelectOption>}
                       {models.map((item) => (
-                        <option key={item.model} value={item.model}>
+                        <NativeSelectOption key={item.model} value={item.model}>
                           {item.model}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={special} onChange={(event) => setSpecial(event.target.checked)} />
+                      <Checkbox checked={special} onCheckedChange={(event) => setSpecial(event === true)} />
                       添加特殊 Token
                     </label>
                   </div>
@@ -486,18 +470,13 @@ export default function TextDiffPage() {
                         </Button>
                       </div>
                       <label className="flex items-center gap-2 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={onlyChanges}
-                          onChange={(event) => setOnlyChanges(event.target.checked)}
-                        />
+                        <Checkbox checked={onlyChanges} onCheckedChange={(event) => setOnlyChanges(event === true)} />
                         仅看变化
                       </label>
                       <label className="flex items-center gap-2 text-xs">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={showWhitespace}
-                          onChange={(event) => setShowWhitespace(event.target.checked)}
+                          onCheckedChange={(event) => setShowWhitespace(event === true)}
                         />
                         显示空白符
                       </label>
@@ -606,9 +585,9 @@ export default function TextDiffPage() {
                   </div>
                 </>
               )}
-            </section>
+            </TabsContent>
           )}
-        </div>
+        </Tabs>
       </WorkbenchSplit>
     </PageShell>
   );
@@ -753,62 +732,62 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="space-y-1.5 text-xs">
           序列单位
-          <select
+          <NativeSelect
             className={controlClass}
             aria-label="指标序列单位"
             value={options.unit}
             onChange={(event) => setOption("unit", event.target.value as TextMetricOptions["unit"])}
           >
-            <option value="codepoint">字符 · Unicode 码点</option>
-            <option value="grapheme">字符 · 字素簇</option>
-            <option value="word">词</option>
-          </select>
+            <NativeSelectOption value="codepoint">字符 · Unicode 码点</NativeSelectOption>
+            <NativeSelectOption value="grapheme">字符 · 字素簇</NativeSelectOption>
+            <NativeSelectOption value="word">词</NativeSelectOption>
+          </NativeSelect>
         </label>
         <label className="space-y-1.5 text-xs">
           Unicode 规范化
-          <select
+          <NativeSelect
             className={controlClass}
             aria-label="指标 Unicode 规范化"
             value={options.normalization}
             onChange={(event) => setOption("normalization", event.target.value as TextMetricOptions["normalization"])}
           >
             {["none", "NFC", "NFD", "NFKC", "NFKD"].map((form) => (
-              <option key={form} value={form}>
+              <NativeSelectOption key={form} value={form}>
                 {form === "none" ? "保持原样" : form}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="space-y-1.5 text-xs">
           空白处理
-          <select
+          <NativeSelect
             className={controlClass}
             aria-label="指标空白处理"
             value={options.whitespace}
             onChange={(event) => setOption("whitespace", event.target.value as TextMetricOptions["whitespace"])}
           >
-            <option value="preserve">保留空白</option>
-            <option value="collapse">去首尾并折叠为一个空格</option>
-            <option value="remove">移除所有空白</option>
-          </select>
+            <NativeSelectOption value="preserve">保留空白</NativeSelectOption>
+            <NativeSelectOption value="collapse">去首尾并折叠为一个空格</NativeSelectOption>
+            <NativeSelectOption value="remove">移除所有空白</NativeSelectOption>
+          </NativeSelect>
         </label>
         <label className="space-y-1.5 text-xs">
           大小写
-          <select
+          <NativeSelect
             className={controlClass}
             aria-label="指标大小写处理"
             value={String(options.lowercase)}
             onChange={(event) => setOption("lowercase", event.target.value === "true")}
           >
-            <option value="false">区分大小写</option>
-            <option value="true">转小写（非完整 case folding）</option>
-          </select>
+            <NativeSelectOption value="false">区分大小写</NativeSelectOption>
+            <NativeSelectOption value="true">转小写（非完整 case folding）</NativeSelectOption>
+          </NativeSelect>
         </label>
         {options.unit === "word" && (
           <>
             <label className="space-y-1.5 text-xs">
               词切分方法
-              <select
+              <NativeSelect
                 className={controlClass}
                 aria-label="指标词切分方法"
                 value={options.wordTokenizer}
@@ -816,22 +795,22 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
                   setOption("wordTokenizer", event.target.value as TextMetricOptions["wordTokenizer"])
                 }
               >
-                <option value="intl">Intl.Segmenter · 仅词项</option>
-                <option value="whitespace">按空白分词 · 保留附着标点</option>
-              </select>
+                <NativeSelectOption value="intl">Intl.Segmenter · 仅词项</NativeSelectOption>
+                <NativeSelectOption value="whitespace">按空白分词 · 保留附着标点</NativeSelectOption>
+              </NativeSelect>
             </label>
             {options.wordTokenizer === "intl" && (
               <label className="space-y-1.5 text-xs">
                 分词语言
-                <select
+                <NativeSelect
                   className={controlClass}
                   aria-label="指标分词语言"
                   value={options.locale}
                   onChange={(event) => setOption("locale", event.target.value as TextMetricOptions["locale"])}
                 >
-                  <option value="zh">中文 zh</option>
-                  <option value="en">英文 en</option>
-                </select>
+                  <NativeSelectOption value="zh">中文 zh</NativeSelectOption>
+                  <NativeSelectOption value="en">英文 en</NativeSelectOption>
+                </NativeSelect>
               </label>
             )}
           </>
@@ -839,18 +818,18 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
         {mode === "distribution" && (
           <label className="space-y-1.5 text-xs">
             连续 n-gram
-            <select
+            <NativeSelect
               className={controlClass}
               aria-label="分布 n-gram"
               value={options.ngram}
               onChange={(event) => setOption("ngram", Number(event.target.value))}
             >
               {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
+                <NativeSelectOption key={n} value={n}>
                   {n}-gram
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
       </div>
@@ -897,28 +876,28 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
             <span className="text-muted-foreground font-mono text-xs">{report.elapsedMs.toFixed(1)} ms</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th className="p-2 font-medium">输入</th>
-                  <th className="p-2 font-medium">原文码点</th>
-                  <th className="p-2 font-medium">序列长度</th>
-                  <th className="p-2 font-medium">不同单位数</th>
-                  <th className="p-2 font-medium">Type / Token</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table unwrapped className="w-full text-left text-xs">
+              <TableHeader className="text-muted-foreground">
+                <TableRow>
+                  <TableHead className="p-2 font-medium">输入</TableHead>
+                  <TableHead className="p-2 font-medium">原文码点</TableHead>
+                  <TableHead className="p-2 font-medium">序列长度</TableHead>
+                  <TableHead className="p-2 font-medium">不同单位数</TableHead>
+                  <TableHead className="p-2 font-medium">Type / Token</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {(["before", "after"] as const).map((side) => (
-                  <tr key={side} className="border-t">
-                    <th className="p-2 font-medium">{side === "before" ? "文本 A" : "文本 B"}</th>
-                    <td className="p-2 font-mono">{report.input[side].sourceCodepoints}</td>
-                    <td className="p-2 font-mono">{report.input[side].units.length}</td>
-                    <td className="p-2 font-mono">{report.input[side].uniqueUnits}</td>
-                    <td className="p-2 font-mono">{metricPercent(report.input[side].typeTokenRatio)}</td>
-                  </tr>
+                  <TableRow key={side} className="border-t">
+                    <TableHead className="p-2 font-medium">{side === "before" ? "文本 A" : "文本 B"}</TableHead>
+                    <TableCell className="p-2 font-mono">{report.input[side].sourceCodepoints}</TableCell>
+                    <TableCell className="p-2 font-mono">{report.input[side].units.length}</TableCell>
+                    <TableCell className="p-2 font-mono">{report.input[side].uniqueUnits}</TableCell>
+                    <TableCell className="p-2 font-mono">{metricPercent(report.input[side].typeTokenRatio)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           <details className="rounded-lg border p-3">
             <summary className="cursor-pointer text-xs font-medium">检查实际预处理序列</summary>
@@ -1051,7 +1030,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-medium">差异特征 · {report.parameters.ngram}-gram</h3>
-                <select
+                <NativeSelect
                   aria-label="分布特征排序"
                   className="bg-background rounded-md border px-2 py-1.5 text-xs"
                   value={featureSort}
@@ -1060,41 +1039,41 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
                     setVisible(50);
                   }}
                 >
-                  <option value="delta">绝对概率差 |Δp|</option>
-                  <option value="contribution">JS 散度贡献</option>
-                  <option value="frequency">两侧总频次</option>
-                </select>
+                  <NativeSelectOption value="delta">绝对概率差 |Δp|</NativeSelectOption>
+                  <NativeSelectOption value="contribution">JS 散度贡献</NativeSelectOption>
+                  <NativeSelectOption value="frequency">两侧总频次</NativeSelectOption>
+                </NativeSelect>
               </div>
               <div className="max-h-[32rem] overflow-auto rounded-lg border">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-muted sticky top-0">
-                    <tr>
+                <Table unwrapped className="w-full text-left text-xs">
+                  <TableHeader className="bg-muted sticky top-0">
+                    <TableRow>
                       {["特征单位数组", "A 频次", "B 频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
-                        <th key={label} className="p-3 font-medium whitespace-nowrap">
+                        <TableHead key={label} className="p-3 font-medium whitespace-nowrap">
                           {label}
-                        </th>
+                        </TableHead>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {features.slice(0, visible).map((feature) => (
-                      <tr key={JSON.stringify(feature.feature)} className="border-t">
-                        <td className="max-w-72 p-3 font-mono break-all whitespace-pre-wrap">
+                      <TableRow key={JSON.stringify(feature.feature)} className="border-t">
+                        <TableCell className="max-w-72 p-3 font-mono break-all whitespace-pre-wrap">
                           {JSON.stringify(feature.feature)}
-                        </td>
-                        <td className="p-3 font-mono">{feature.beforeCount}</td>
-                        <td className="p-3 font-mono">{feature.afterCount}</td>
-                        <td className="p-3 font-mono">{metricNumber(feature.beforeProbability)}</td>
-                        <td className="p-3 font-mono">{metricNumber(feature.afterProbability)}</td>
-                        <td className="p-3 font-mono">
+                        </TableCell>
+                        <TableCell className="p-3 font-mono">{feature.beforeCount}</TableCell>
+                        <TableCell className="p-3 font-mono">{feature.afterCount}</TableCell>
+                        <TableCell className="p-3 font-mono">{metricNumber(feature.beforeProbability)}</TableCell>
+                        <TableCell className="p-3 font-mono">{metricNumber(feature.afterProbability)}</TableCell>
+                        <TableCell className="p-3 font-mono">
                           {feature.delta > 0 ? "+" : ""}
                           {metricNumber(feature.delta)}
-                        </td>
-                        <td className="p-3 font-mono">{metricNumber(feature.jsContribution)}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="p-3 font-mono">{metricNumber(feature.jsContribution)}</TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
                 {!features.length && (
                   <p className="text-muted-foreground p-4 text-xs">当前单位数小于 n，无法构造特征。</p>
                 )}

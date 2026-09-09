@@ -124,7 +124,9 @@ export function CustomSourceLibrary({
       <StaggerList className="max-h-[clamp(6rem,calc(100dvh-40rem),15rem)] space-y-2 overflow-y-auto">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2 rounded-md border p-2">
-            <button
+            <Button
+              variant="ghost"
+              size="bare"
               type="button"
               disabled={disabled}
               aria-label={`选择镜像 ${item.name}`}
@@ -135,7 +137,7 @@ export function CustomSourceLibrary({
               <span className="block text-sm font-medium">{item.name}</span>
               <span className="text-muted-foreground block truncate font-mono text-xs">{item.value}</span>
               {item.note && <span className="text-muted-foreground block truncate text-xs">{item.note}</span>}
-            </button>
+            </Button>
             <Button
               size="sm"
               variant="ghost"

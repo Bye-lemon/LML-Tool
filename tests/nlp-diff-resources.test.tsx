@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { applyPatch } from "diff";
@@ -58,7 +59,7 @@ it("keeps the actual metric report as a marked historical snapshot when drafts o
   setNlpText("CA");
   mount();
   fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "ABC" } });
-  fireEvent.click(screen.getByRole("tab", { name: "距离度量" }));
+  await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   expect(resource("距离度量实验结果")).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   await waitFor(() => expect(resource("距离度量实验结果")).toBeDefined());

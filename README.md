@@ -197,3 +197,5 @@ lml-tool config init
 
 - 开发流程、目录约定、Tauri 命令与前端调用方式见 **[docs/desktop-development.md](docs/desktop-development.md)**。
 - 项目协作与配置约定见 **[docs/项目规范.md](docs/项目规范.md)**。
+
+存储占用分析、缓存优化和数据目录迁移见 [存储管理](docs/storage-management.md)。

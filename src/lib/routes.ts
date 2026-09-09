@@ -162,24 +162,18 @@ const ROUTE_TITLES: Record<string, string> = {
   "webcam-capture": "摄像头实况",
   settings: "设置",
   "settings/general": "设置 · 通用",
-  "settings/mcp": "设置 · MCP",
-  "settings/agent-integration": "设置 · AI 集成",
-  "settings/config-backup": "设置 · 配置备份",
-  "settings/activity-log": "设置 · 操作日志",
-  "settings/health-check": "设置 · 健康检查",
-  "settings/cli-parity": "设置 · CLI 对照",
-  "settings/feature-toggle": "设置 · 功能开关",
-  "settings/proxy": "设置 · 代理",
-  "settings/network": "设置 · 网络",
-  "settings/nav": "设置 · 网页导航",
-  "settings/ec2": "设置 · EC2",
-  "settings/env": "设置 · 环境变量",
-  "settings/env-projects": "设置 · 环境变量项目",
-  "settings/mirrors": "设置 · 镜像",
-  "settings/image-gen": "设置 · GPT-Image",
-  "settings/nlp-cache": "设置 · NLP 缓存",
-  "settings/network-proxy": "设置 · 网络代理",
-  "settings/full": "设置 · 完整配置",
+  "settings/ai": "设置 · AI 与集成",
+  "settings/data": "设置 · 数据与存储",
+  "settings/backup": "设置 · 备份与恢复",
+  "settings/diagnostics": "设置 · 诊断与日志",
+  "settings/about": "设置 · 关于与更新",
+  "ec2/manage": "EC2 · 租户与实例管理",
+  "nav/manage": "网页导航 · 链接与分组",
+  "nav/sync": "网页导航 · 在线同步",
+  "env/projects": "环境变量 · 项目管理",
+  "env/profiles": "环境变量 · Profile 管理",
+  "net/interface/manage": "网卡配置 · 网络方案管理",
+  "net/proxy/manage": "本地代理 · 代理与排除规则",
 };
 
 export function toolIdFromPath(pathname: string): ToolId | "settings" {
@@ -229,6 +223,8 @@ export function pathFromToolId(id: string): string {
 export function getRouteTitle(pathname: string): string {
   const parts = pathname.replace(/^\/+/, "").split("/").filter(Boolean);
   if (parts.length === 0) return ROUTE_TITLES.home;
+  const exactTitle = ROUTE_TITLES[parts.join("/")];
+  if (exactTitle) return exactTitle;
   if (parts[0] === "settings" && parts[1]) {
     return ROUTE_TITLES[`settings/${parts[1]}`] ?? `设置 · ${parts[1]}`;
   }

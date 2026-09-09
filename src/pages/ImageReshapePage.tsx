@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline } from "@/lib/visual/processing";
@@ -334,16 +335,16 @@ export default function ImageReshapePage() {
                 <Label htmlFor="reshape-mode" className="text-xs">
                   模式
                 </Label>
-                <select
+                <NativeSelect
                   id="reshape-mode"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                   value={params.mode}
                   onChange={(e) => patch({ mode: e.target.value as ImageReshapeParams["mode"] })}
                 >
-                  <option value="pad">填充 pad</option>
-                  <option value="crop">中心裁剪 crop</option>
-                  <option value="reinterpret">重排 reinterpret</option>
-                </select>
+                  <NativeSelectOption value="pad">填充 pad</NativeSelectOption>
+                  <NativeSelectOption value="crop">中心裁剪 crop</NativeSelectOption>
+                  <NativeSelectOption value="reinterpret">重排 reinterpret</NativeSelectOption>
+                </NativeSelect>
               </div>
               <VisualParamRow
                 label="宽"

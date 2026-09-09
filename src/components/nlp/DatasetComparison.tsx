@@ -1,3 +1,7 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Square } from "lucide-react";
@@ -314,7 +318,7 @@ export function DatasetComparison({
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="space-y-1.5 text-xs">
             Unicode 规范化
-            <select
+            <NativeSelect
               aria-label="数据集规范化"
               className={selectClass}
               value={config.normalization}
@@ -322,14 +326,14 @@ export function DatasetComparison({
                 setOption("normalization", event.target.value as DatasetComparisonConfig["normalization"])
               }
             >
-              <option value="none">保持原文</option>
-              <option>NFC</option>
-              <option>NFKC</option>
-            </select>
+              <NativeSelectOption value="none">保持原文</NativeSelectOption>
+              <NativeSelectOption>NFC</NativeSelectOption>
+              <NativeSelectOption>NFKC</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="space-y-1.5 text-xs">
             编辑比例复核阈值
-            <input
+            <Input
               aria-label="编辑比例复核阈值"
               className={selectClass}
               type="number"
@@ -342,7 +346,7 @@ export function DatasetComparison({
           </label>
           <label className="space-y-1.5 text-xs">
             重复检查范围
-            <select
+            <NativeSelect
               aria-label="重复检查范围"
               className={selectClass}
               value={config.duplicateScope}
@@ -350,14 +354,14 @@ export function DatasetComparison({
                 setOption("duplicateScope", event.target.value as DatasetComparisonConfig["duplicateScope"])
               }
             >
-              <option value="cross">跨集合 A × B</option>
-              <option value="within-a">同集合 A 内部</option>
-              <option value="within-b">同集合 B 内部</option>
-            </select>
+              <NativeSelectOption value="cross">跨集合 A × B</NativeSelectOption>
+              <NativeSelectOption value="within-a">同集合 A 内部</NativeSelectOption>
+              <NativeSelectOption value="within-b">同集合 B 内部</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="space-y-1.5 text-xs">
             近重复特征单位
-            <select
+            <NativeSelect
               aria-label="近重复特征单位"
               className={selectClass}
               value={config.featureUnit}
@@ -365,13 +369,13 @@ export function DatasetComparison({
                 setOption("featureUnit", event.target.value as DatasetComparisonConfig["featureUnit"])
               }
             >
-              <option value="codepoint">Unicode 码点</option>
-              <option value="whitespace-word">按空白切词</option>
-            </select>
+              <NativeSelectOption value="codepoint">Unicode 码点</NativeSelectOption>
+              <NativeSelectOption value="whitespace-word">按空白切词</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="space-y-1.5 text-xs">
             n-gram
-            <input
+            <Input
               aria-label="近重复 n-gram"
               className={selectClass}
               type="number"
@@ -383,7 +387,7 @@ export function DatasetComparison({
           </label>
           <label className="space-y-1.5 text-xs">
             Jaccard 候选阈值
-            <input
+            <Input
               aria-label="Jaccard 候选阈值"
               className={selectClass}
               type="number"
@@ -396,7 +400,7 @@ export function DatasetComparison({
           </label>
           <label className="space-y-1.5 text-xs">
             最多扫描记录对
-            <input
+            <Input
               aria-label="最多扫描记录对"
               className={selectClass}
               type="number"
@@ -410,35 +414,22 @@ export function DatasetComparison({
         </div>
         <div className="flex flex-wrap gap-4 text-xs">
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={config.lowercase}
-              onChange={(event) => setOption("lowercase", event.target.checked)}
-            />
+            <Checkbox checked={config.lowercase} onCheckedChange={(event) => setOption("lowercase", event === true)} />
             比较前转小写
           </label>
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={config.collapseWhitespace}
-              onChange={(event) => setOption("collapseWhitespace", event.target.checked)}
+              onCheckedChange={(event) => setOption("collapseWhitespace", event === true)}
             />
             去首尾并折叠空白
           </label>
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={config.sameGroup}
-              onChange={(event) => setOption("sameGroup", event.target.checked)}
-            />
+            <Checkbox checked={config.sameGroup} onCheckedChange={(event) => setOption("sameGroup", event === true)} />
             近重复限定同分组（空分组排除）
           </label>
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={config.checkJson}
-              onChange={(event) => setOption("checkJson", event.target.checked)}
-            />
+            <Checkbox checked={config.checkJson} onCheckedChange={(event) => setOption("checkJson", event === true)} />
             检查 JSON 有效性
           </label>
         </div>
@@ -519,20 +510,20 @@ export function DatasetComparison({
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <select
+              <NativeSelect
                 aria-label="回归状态筛选"
                 className="bg-background rounded-md border px-2 py-1.5 text-xs"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               >
-                <option value="all">全部配对</option>
+                <NativeSelectOption value="all">全部配对</NativeSelectOption>
                 {Object.entries(statuses).map(([key, label]) => (
-                  <option key={key} value={key}>
+                  <NativeSelectOption key={key} value={key}>
                     {label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
-              <input
+              </NativeSelect>
+              <Input
                 aria-label="搜索来源行"
                 className="bg-background rounded-md border px-3 py-1.5 text-xs"
                 placeholder="搜索来源行"
@@ -542,31 +533,30 @@ export function DatasetComparison({
               <span className="text-muted-foreground self-center text-xs">{visiblePairs.length} 对 · 每页 50 条</span>
             </div>
             <div className="overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr>
+              <Table unwrapped className="w-full text-left text-xs">
+                <TableHeader>
+                  <TableRow>
                     {["选择 / 来源行", "状态 / 线索", "编辑距离", "编辑比例", "人工复核", "查看"].map((label) => (
-                      <th key={label} className="border-b p-2 font-medium whitespace-nowrap">
+                      <TableHead key={label} className="border-b p-2 font-medium whitespace-nowrap">
                         {label}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {visiblePairs.slice(page * 50, page * 50 + 50).map((pair) => (
-                    <tr key={pair.id} className="border-b last:border-b-0">
-                      <td className="max-w-48 p-2 break-all">
+                    <TableRow key={pair.id} className="border-b last:border-b-0">
+                      <TableCell className="max-w-48 p-2 break-all">
                         <label className="flex items-center gap-2">
-                          <input
+                          <Checkbox
                             aria-label={`选择配对 ${pair.id}`}
-                            type="checkbox"
                             checked={selected.has(pair.id)}
-                            onChange={() => toggle(pair.id)}
+                            onCheckedChange={() => toggle(pair.id)}
                           />
                           <span className="font-mono">{sourceLabels.get(pair.beforeKey) ?? pair.id}</span>
                         </label>
-                      </td>
-                      <td className="max-w-80 p-2">
+                      </TableCell>
+                      <TableCell className="max-w-80 p-2">
                         <span>{statuses[pair.status]}</span>
                         <p className="text-muted-foreground mt-1">
                           {pair.reasons.join(" · ") ||
@@ -578,11 +568,11 @@ export function DatasetComparison({
                             {pair.json.after.valid ? `有效 ${pair.json.after.topLevelType}` : "无效"}
                           </p>
                         )}
-                      </td>
-                      <td className="p-2 font-mono">{pair.distance ?? "未算"}</td>
-                      <td className="p-2 font-mono">{ratio(pair.distanceRatio)}</td>
-                      <td className="p-2">
-                        <select
+                      </TableCell>
+                      <TableCell className="p-2 font-mono">{pair.distance ?? "未算"}</TableCell>
+                      <TableCell className="p-2 font-mono">{ratio(pair.distanceRatio)}</TableCell>
+                      <TableCell className="p-2">
+                        <NativeSelect
                           aria-label={`复核结论 ${pair.id}`}
                           className="bg-background rounded border p-1.5"
                           value={reviews[pair.id] ?? "unreviewed"}
@@ -590,13 +580,13 @@ export function DatasetComparison({
                             setReviews((previous) => ({ ...previous, [pair.id]: event.target.value as Review }))
                           }
                         >
-                          <option value="unreviewed">未复核</option>
-                          <option value="accepted">可接受</option>
-                          <option value="followup">需跟进</option>
-                          <option value="issue">确认问题</option>
-                        </select>
-                      </td>
-                      <td className="p-2">
+                          <NativeSelectOption value="unreviewed">未复核</NativeSelectOption>
+                          <NativeSelectOption value="accepted">可接受</NativeSelectOption>
+                          <NativeSelectOption value="followup">需跟进</NativeSelectOption>
+                          <NativeSelectOption value="issue">确认问题</NativeSelectOption>
+                        </NativeSelect>
+                      </TableCell>
+                      <TableCell className="p-2">
                         <Button
                           size="sm"
                           variant="ghost"
@@ -605,11 +595,11 @@ export function DatasetComparison({
                         >
                           检查
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
             {!report.pairs.length && (
               <p className="text-muted-foreground text-sm">
@@ -672,19 +662,19 @@ export function DatasetComparison({
                 <h3 className="text-sm font-medium">
                   语义复核队列 · {queueIndex + 1} / {queue.length}
                 </h3>
-                <select
+                <NativeSelect
                   aria-label="语义复核当前配对"
                   className="bg-background max-w-72 rounded border px-2 py-1.5 text-xs"
                   value={queueIndex}
                   onChange={(event) => setQueueIndex(Number(event.target.value))}
                 >
                   {queue.map((pair, index) => (
-                    <option key={pair.id} value={index}>
+                    <NativeSelectOption key={pair.id} value={index}>
                       {pair.id}
                       {semanticRuns[pair.id] ? " · 已计算" : ""}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <p className="text-muted-foreground text-xs leading-relaxed">
                 每次手动计算一对完整记录，保留记录内换行，不拼接或截取文本。模型、query/passage
@@ -772,34 +762,34 @@ export function DatasetComparison({
               </div>
             </details>
             <div className="overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr>
+              <Table unwrapped className="w-full text-left text-xs">
+                <TableHeader>
+                  <TableRow>
                     {["候选记录", "Jaccard", "共同 n-gram 证据", "回放"].map((label) => (
-                      <th key={label} className="border-b p-2 font-medium">
+                      <TableHead key={label} className="border-b p-2 font-medium">
                         {label}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {report.nearDuplicates.slice(0, duplicateLimit).map((candidate, index) => (
-                    <tr key={index} className="border-b">
-                      <td className="p-2 break-all">
+                    <TableRow key={index} className="border-b">
+                      <TableCell className="p-2 break-all">
                         {candidate.left.side.toUpperCase()}:{candidate.left.file}:{candidate.left.line}
                         <br />
                         {candidate.right.side.toUpperCase()}:{candidate.right.file}:{candidate.right.line}
-                      </td>
-                      <td className="p-2 font-mono">
+                      </TableCell>
+                      <TableCell className="p-2 font-mono">
                         {ratio(candidate.jaccard)}
                         <p className="text-muted-foreground">
                           {candidate.intersection}/{candidate.union}
                         </p>
-                      </td>
-                      <td className="max-w-96 p-2 font-mono break-all">
+                      </TableCell>
+                      <TableCell className="max-w-96 p-2 font-mono break-all">
                         {candidate.sharedGrams.map((gram) => JSON.stringify(gram)).join(" · ")}
-                      </td>
-                      <td className="p-2">
+                      </TableCell>
+                      <TableCell className="p-2">
                         <Button
                           size="sm"
                           variant="ghost"
@@ -807,11 +797,11 @@ export function DatasetComparison({
                         >
                           回放候选
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
             {!report.nearDuplicates.length && (
               <p className="text-muted-foreground text-xs">
@@ -866,18 +856,18 @@ function IdIssues({ report }: { report: DatasetComparisonReport }) {
         项，完整记录保留在报告。
       </p>
       <div className="max-h-72 overflow-auto">
-        <table className="w-full text-left text-xs">
-          <tbody>
+        <Table unwrapped className="w-full text-left text-xs">
+          <TableBody>
             {entries.slice(0, 100).map((entry, index) => (
-              <tr key={index} className="border-t">
-                <td className="p-2">{entry.kind}</td>
-                <td className="p-2 break-all">{entry.location}</td>
-                <td className="p-2 font-mono break-all">{entry.value}</td>
-                <td className="p-2">{entry.detail}</td>
-              </tr>
+              <TableRow key={index} className="border-t">
+                <TableCell className="p-2">{entry.kind}</TableCell>
+                <TableCell className="p-2 break-all">{entry.location}</TableCell>
+                <TableCell className="p-2 font-mono break-all">{entry.value}</TableCell>
+                <TableCell className="p-2">{entry.detail}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </details>
   );

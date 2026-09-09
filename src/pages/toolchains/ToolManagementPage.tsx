@@ -615,7 +615,9 @@ export default function ToolManagementPage() {
               itemClassName="min-w-0"
             >
               {tools.map((tool) => (
-                <button
+                <Button
+                  variant="ghost"
+                  size="bare"
                   key={tool.id}
                   type="button"
                   onClick={() => setParams({ ...(ecosystem !== "all" ? { ecosystem } : {}), tool: tool.id })}
@@ -630,7 +632,7 @@ export default function ToolManagementPage() {
                     {tool.instances.find((i) => i.active)?.version ??
                       (tool.instances.length ? `${tool.instances.length} 个安装位置` : "可按需安装")}
                   </p>
-                </button>
+                </Button>
               ))}
             </StaggerList>
             <div className="min-w-0 space-y-3">

@@ -692,6 +692,27 @@ a:not([role="button"]):not([class]):any-link {
     border: 1px solid CanvasText;
   }
 
+  .windows-slider-track {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid ButtonText;
+  }
+
+  .windows-slider-range {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .windows-slider-thumb {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: Highlight;
+  }
+
+  .windows-slider-thumb[data-disabled] {
+    border-color: GrayText;
+  }
+
   :is(button, input, textarea, select, [role="button"], [role="checkbox"], [role="radio"], [role="switch"]):is(
     :disabled,
     [aria-disabled="true"],

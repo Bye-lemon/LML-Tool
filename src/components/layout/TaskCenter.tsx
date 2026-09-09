@@ -1,3 +1,4 @@
+import { Progress } from "@/components/ui/progress";
 import { useEffect, useState } from "react";
 import { Channel } from "@tauri-apps/api/core";
 import { ListTodo } from "lucide-react";
@@ -74,7 +75,9 @@ export function TaskCenter() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button
+        <Button
+          variant="ghost"
+          size="bare"
           type="button"
           className="focus-windows text-muted-foreground hover:bg-muted flex shrink-0 items-center gap-1 px-2 text-xs"
           aria-label={`后台计算任务${count ? `，${count} 项进行中` : ""}`}
@@ -82,7 +85,7 @@ export function TaskCenter() {
         >
           <ListTodo className="size-4" />
           {count > 0 && <span>{count}</span>}
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-w-xl">
         <DialogHeader>
@@ -117,7 +120,7 @@ export function TaskCenter() {
                 {states[task.state]}
               </p>
               {task.progress !== null && active(task) && (
-                <progress className="h-2 w-full" value={task.progress} max={1} aria-label={`${names[task.kind]}进度`} />
+                <Progress className="h-2 w-full" value={task.progress} max={1} aria-label={`${names[task.kind]}进度`} />
               )}
               {task.error && task.state === "failed" && (
                 <p className="text-destructive text-sm">{task.error.message}</p>

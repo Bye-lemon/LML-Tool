@@ -208,7 +208,9 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
                 </div>
                 <div className="grid grid-cols-2 gap-2" role="group" aria-label="可共享资源">
                   {items.map((item) => (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="bare"
                       type="button"
                       key={item.id}
                       disabled={busy}
@@ -243,7 +245,7 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
                           })}
                         </span>
                       )}
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 {!items.length && (

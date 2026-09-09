@@ -207,7 +207,7 @@ it("links empty proxy profiles to proxy settings without writing system state", 
       <ProxyPage />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("link", { name: "配置代理 Profile" })).toHaveAttribute("href", "/settings/proxy");
+  expect(screen.getByRole("link", { name: "配置代理 Profile" })).toHaveAttribute("href", "/net/proxy/manage");
   expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.disable).not.toHaveBeenCalled();

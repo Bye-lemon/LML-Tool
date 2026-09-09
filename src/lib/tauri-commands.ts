@@ -1,3 +1,4 @@
+export * from "./storage-api";
 import { Channel } from "@tauri-apps/api/core";
 export * from "./development-workbench-api";
 import { invokeCommand as invoke } from "@/lib/command-error";

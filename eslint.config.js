@@ -20,7 +20,13 @@ export default tseslint.config(
       "jsx-a11y/heading-has-content": "off",
       "jsx-a11y/click-events-have-key-events": "error",
       "jsx-a11y/no-noninteractive-element-interactions": "warn",
-      "jsx-a11y/label-has-associated-control": "warn",
+      "jsx-a11y/label-has-associated-control": [
+        "warn",
+        {
+          controlComponents: ["Input", "Textarea", "NativeSelect", "Checkbox", "RadioGroupItem"],
+          depth: 3,
+        },
+      ],
       "jsx-a11y/no-autofocus": "warn",
       "react-refresh/only-export-components": "off",
       "@typescript-eslint/no-explicit-any": "off",

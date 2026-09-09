@@ -74,7 +74,9 @@ export function ToolCarousel({ tools, icons, fallbackIcon: FallbackIcon, onOpen,
           {tools.slice(0, 8).map((t) => {
             const Icon = icons[t.id] ?? FallbackIcon;
             return (
-              <button
+              <Button
+                variant="ghost"
+                size="bare"
                 key={t.id}
                 type="button"
                 className="min-w-0 flex-[0_0_85%] text-left sm:flex-[0_0_45%] lg:flex-[0_0_32%]"
@@ -100,7 +102,7 @@ export function ToolCarousel({ tools, icons, fallbackIcon: FallbackIcon, onOpen,
                     </CardContent>
                   )}
                 </Card>
-              </button>
+              </Button>
             );
           })}
         </div>

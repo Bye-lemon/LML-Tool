@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accentTokens } from "@/lib/windows-appearance";
+import { accentTokens, loadAccentMode } from "@/lib/windows-appearance";
 import { summarizeDesktopTasks } from "@/lib/desktop-tasks";
 
 function luminance(hex: string) {
@@ -11,6 +11,20 @@ function luminance(hex: string) {
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
 }
 describe("Windows personalized accent", () => {
+  it("uses the theme palette by default while preserving an explicit system accent preference", () => {
+    const previous = localStorage.getItem("lml-windows-accent");
+    try {
+      localStorage.removeItem("lml-windows-accent");
+      expect(loadAccentMode()).toBe("theme");
+      localStorage.setItem("lml-windows-accent", "blue");
+      expect(loadAccentMode()).toBe("theme");
+      localStorage.setItem("lml-windows-accent", "system");
+      expect(loadAccentMode()).toBe("system");
+    } finally {
+      if (previous === null) localStorage.removeItem("lml-windows-accent");
+      else localStorage.setItem("lml-windows-accent", previous);
+    }
+  });
   it("keeps labels readable for extreme and saturated user colors in both themes", () => {
     for (const accent of ["#000000", "#ffffff", "#ffff00", "#0000ff", "#ff00ff", "#00ff00", "#888888"]) {
       for (const dark of [false, true]) {

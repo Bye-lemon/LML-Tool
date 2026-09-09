@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
 import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -80,7 +82,7 @@ export default function TokenizerManagerPage() {
             <label htmlFor="nlp-source" className="block text-sm font-medium">
               下载源
             </label>
-            <select
+            <NativeSelect
               id="nlp-source"
               className="bg-background h-9 rounded-md border px-3 text-sm"
               value={source}
@@ -95,9 +97,9 @@ export default function TokenizerManagerPage() {
                 }
               }}
             >
-              <option value="huggingface">huggingface.co</option>
-              <option value="hf-mirror">hf-mirror.com</option>
-            </select>
+              <NativeSelectOption value="huggingface">huggingface.co</NativeSelectOption>
+              <NativeSelectOption value="hf-mirror">hf-mirror.com</NativeSelectOption>
+            </NativeSelect>
           </div>
           <Button type="submit" disabled={loading || !model.trim()}>
             {loading ? "正在加载…" : "加载 Tokenizer"}
@@ -130,7 +132,7 @@ export default function TokenizerManagerPage() {
               · {task.model}
             </p>
             {task.progress.detail && <p className="text-muted-foreground text-xs break-all">{task.progress.detail}</p>}
-            <progress
+            <Progress
               className="h-2 w-full"
               aria-label="Tokenizer 下载进度"
               max={task.progress.total || undefined}
@@ -155,7 +157,7 @@ export default function TokenizerManagerPage() {
           <label htmlFor="nlp-cache" className="text-sm">
             本地缓存（{cached.length}）
           </label>
-          <select
+          <NativeSelect
             id="nlp-cache"
             className="bg-background h-9 max-w-full rounded-md border px-3 text-sm"
             disabled={loading || !cached.length}
@@ -164,20 +166,20 @@ export default function TokenizerManagerPage() {
               setBrowse(e.target.value);
             }}
           >
-            <option value="">选择已缓存的 Tokenizer</option>
+            <NativeSelectOption value="">选择已缓存的 Tokenizer</NativeSelectOption>
             {cached.map((item) => (
-              <option key={item.model} value={item.model}>
+              <NativeSelectOption key={item.model} value={item.model}>
                 {item.model} · {item.algorithm} · {(item.bytes / 1048576).toFixed(1)} MiB
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           <span className="text-muted-foreground text-xs break-all">
             {cacheDirectory || "缓存目录在桌面应用中读取"} · 两个下载源共用缓存
           </span>
-          <a href="#/settings/nlp-cache" className="text-sm underline underline-offset-4">
+          <a href="#/settings/data?tab=nlp-cache" className="text-sm underline underline-offset-4">
             缓存设置
           </a>
-          <a href="#/settings/network-proxy" className="text-sm underline underline-offset-4">
+          <a href="#/settings/data?tab=downloads" className="text-sm underline underline-offset-4">
             网络代理设置
           </a>
         </div>
@@ -203,7 +205,9 @@ export default function TokenizerManagerPage() {
           {cached
             .filter((item) => (item.model + item.algorithm).toLowerCase().includes(search.toLowerCase()))
             .map((item) => (
-              <button
+              <Button
+                variant="ghost"
+                size="bare"
                 key={item.model}
                 className="interactive-card rounded-lg border p-4 text-left"
                 onClick={() => setBrowse(item.model)}
@@ -213,7 +217,7 @@ export default function TokenizerManagerPage() {
                 <p className="text-muted-foreground mt-2 text-xs">
                   {item.algorithm} · 词表 {item.vocab_size.toLocaleString()} · {(item.bytes / 1048576).toFixed(1)} MiB
                 </p>
-              </button>
+              </Button>
             ))}
         </div>
         {!cached.length && <p className="text-muted-foreground text-sm">尚无已缓存分词器。</p>}

@@ -65,10 +65,15 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("font-lab")).toBe(false);
   });
 
-  it("saveEnabledTools roundtrips and applies upgrade defaults on load", () => {
+  it("preserves explicitly selected tools without re-enabling upgrade defaults", () => {
     saveEnabledTools(new Set(["ec2", "env"]));
 
-    expect(loadEnabledTools()).toEqual(new Set(["ec2", "env", ...UPGRADE_TOOL_IDS]));
+    expect(loadEnabledTools()).toEqual(new Set(["ec2", "env"]));
+  });
+
+  it("preserves an explicitly empty selection across restart", () => {
+    saveEnabledTools([]);
+    expect(loadEnabledTools()).toEqual(new Set());
   });
 
   it("loadSidebarExpanded reads flag", () => {

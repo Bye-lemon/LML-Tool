@@ -1,12 +1,16 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useEffect, useState } from "react";
 import { isTauriRuntime as isTauri } from "@/lib/tools-constants";
 import { getNetworkProxy, setNetworkProxy, type NetworkProxyConfig as Settings } from "@/lib/tauri-commands";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 export default function NetworkProxySettings() {
   const [settings, setSettings] = useState<Settings>({ mode: "system", address: "" });
+  const [initial, setInitial] = useState<Settings | null>(null);
+  useUnsavedChanges(initial !== null && JSON.stringify(initial) !== JSON.stringify(settings));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -18,6 +22,7 @@ export default function NetworkProxySettings() {
       .then((value) => {
         if (alive) {
           setSettings(value);
+          setInitial(value);
           setReady(true);
         }
       })
@@ -34,6 +39,7 @@ export default function NetworkProxySettings() {
     setSaved(false);
     try {
       await setNetworkProxy(settings);
+      setInitial(settings);
       setSaved(true);
     } catch (e) {
       setError(String(e));
@@ -44,9 +50,9 @@ export default function NetworkProxySettings() {
   return (
     <section className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold">网络代理</h2>
+        <h2 className="text-lg font-semibold">NLP 下载代理</h2>
         <p className="text-muted-foreground mt-2 text-sm">
-          设置 Tokenizer 下载使用的网络代理。保存后对新下载生效，进行中的下载继续使用原连接。
+          设置 Tokenizer 与 Embedding 模型下载使用的网络代理。保存后对新下载生效，进行中的下载继续使用原连接。
         </p>
       </div>
       {!isTauri() && (
@@ -56,37 +62,43 @@ export default function NetworkProxySettings() {
       )}
       <fieldset disabled={!ready || busy} className="space-y-4">
         <legend className="mb-3 text-sm font-medium">连接方式</legend>
-        {(
-          [
-            ["system", "使用系统代理", "自动读取系统代理设置及代理环境变量；不支持 PAC 自动配置脚本。"],
-            ["custom", "使用指定代理", "通过下方填写的代理服务器连接。"],
-            ["direct", "不使用代理（直连）", "忽略系统代理和代理环境变量，直接连接下载源。"],
-          ] as const
-        ).map(([mode, label, description]) => (
-          <label
-            key={mode}
-            htmlFor={`proxy-${mode}`}
-            aria-label={label}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border p-4"
-          >
-            <input
-              id={`proxy-${mode}`}
-              type="radio"
-              name="network-proxy"
-              value={mode}
-              checked={settings.mode === mode}
-              onChange={() => {
-                setSettings({ ...settings, mode });
-                setSaved(false);
-              }}
-              className="mt-1"
-            />
-            <span>
-              <span className="text-sm font-medium">{label}</span>
-              <span className="text-muted-foreground mt-1 block text-sm">{description}</span>
-            </span>
-          </label>
-        ))}
+        <RadioGroup
+          aria-label="连接方式"
+          value={settings.mode}
+          disabled={!ready || busy}
+          onValueChange={(mode) => {
+            setSettings({ ...settings, mode: mode as Settings["mode"] });
+            setSaved(false);
+          }}
+        >
+          {(
+            [
+              ["system", "使用系统代理", "自动读取系统代理设置及代理环境变量；不支持 PAC 自动配置脚本。"],
+              ["custom", "使用指定代理", "通过下方填写的代理服务器连接。"],
+              ["direct", "不使用代理（直连）", "忽略系统代理和代理环境变量，直接连接下载源。"],
+            ] as const
+          ).map(([mode, label, description]) => (
+            <label
+              key={mode}
+              htmlFor={`proxy-${mode}`}
+              aria-label={label}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border p-4"
+            >
+              <RadioGroupItem
+                id={`proxy-${mode}`}
+                value={mode}
+                aria-describedby={`proxy-${mode}-description`}
+                className="mt-1"
+              />
+              <span>
+                <span className="text-sm font-medium">{label}</span>
+                <span id={`proxy-${mode}-description`} className="text-muted-foreground mt-1 block text-sm">
+                  {description}
+                </span>
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
         {settings.mode === "custom" && (
           <div className="space-y-2">
             <label htmlFor="network-proxy-address" className="text-sm font-medium">
@@ -117,7 +129,7 @@ export default function NetworkProxySettings() {
       )}
       {saved && (
         <Alert>
-          <AlertDescription>代理设置已保存，下次 Tokenizer 下载将使用此设置。</AlertDescription>
+          <AlertDescription>代理设置已保存，下次 Tokenizer 与 Embedding 模型下载将使用此设置。</AlertDescription>
         </Alert>
       )}
     </section>

@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { type ReactNode } from "react";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,7 +64,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
             {info.faces.length > 1 && (
               <label className="flex items-center gap-3 text-xs">
                 集合字面
-                <select
+                <NativeSelect
                   aria-label={`${label}集合字面`}
                   className="bg-background min-w-0 flex-1 rounded-md border p-2"
                   value={info.faceIndex}
@@ -70,11 +72,11 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
                   onChange={(e) => onFace(Number(e.target.value))}
                 >
                   {info.faces.map((face, index) => (
-                    <option key={index} value={index}>
+                    <NativeSelectOption key={index} value={index}>
                       {index}: {face}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             )}
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -87,31 +89,33 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs tabular-nums">
-                <caption className="text-muted-foreground mb-2 text-left">字体单位 · 换算像素（降部保留符号）</caption>
-                <thead>
-                  <tr className="text-muted-foreground border-b">
-                    <th className="pb-2 font-normal">度量来源</th>
-                    <th className="pb-2 font-normal">升部</th>
-                    <th className="pb-2 font-normal">降部</th>
-                    <th className="pb-2 font-normal">行间隙</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table unwrapped className="w-full text-left text-xs tabular-nums">
+                <TableCaption className="text-muted-foreground mb-2 text-left">
+                  字体单位 · 换算像素（降部保留符号）
+                </TableCaption>
+                <TableHeader>
+                  <TableRow className="text-muted-foreground border-b">
+                    <TableHead className="pb-2 font-normal">度量来源</TableHead>
+                    <TableHead className="pb-2 font-normal">升部</TableHead>
+                    <TableHead className="pb-2 font-normal">降部</TableHead>
+                    <TableHead className="pb-2 font-normal">行间隙</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {(["hhea", "typo", "win"] as const).map((source) => (
-                    <tr key={source} className="border-b last:border-0">
-                      <th className="py-2 font-medium">
+                    <TableRow key={source} className="border-b last:border-0">
+                      <TableHead className="py-2 font-medium">
                         {source === "hhea" ? "hhea" : source === "typo" ? "OS/2 Typo" : "OS/2 Win"}
-                      </th>
+                      </TableHead>
                       {(["ascent", "descent", "lineGap"] as const).map((field) => (
-                        <td className="py-2 font-mono text-[11px]" key={field}>
+                        <TableCell className="py-2 font-mono text-[11px]" key={field}>
                           {info.metrics[source] ? units(info.metrics[source]![field]) : "未提供"}
-                        </td>
+                        </TableCell>
                       ))}
-                    </tr>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
             <details className="text-xs">
               <summary className="text-muted-foreground cursor-pointer">更多信息：覆盖范围、字面高度与可变轴</summary>

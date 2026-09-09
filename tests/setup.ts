@@ -4,6 +4,37 @@ import { resetVisualWorkspace } from "@/lib/visual/workspace";
 
 beforeEach(() => resetVisualWorkspace());
 
+// Radix measures slider thumbs and checkbox form controls with ResizeObserver.
+// jsdom has no layout engine; use measured test rectangles and notify on resize.
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class ResizeObserver {
+    private targets = new Set<Element>();
+    constructor(private callback: ResizeObserverCallback) {}
+    private notify = () => {
+      this.callback(
+        Array.from(this.targets, (target) => {
+          const contentRect = target.getBoundingClientRect();
+          const size = [{ inlineSize: contentRect.width, blockSize: contentRect.height }];
+          return { target, contentRect, borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size };
+        }),
+        this,
+      );
+    };
+    observe(target: Element) {
+      this.targets.add(target);
+      window.addEventListener("resize", this.notify);
+    }
+    unobserve(target: Element) {
+      this.targets.delete(target);
+      if (!this.targets.size) window.removeEventListener("resize", this.notify);
+    }
+    disconnect() {
+      this.targets.clear();
+      window.removeEventListener("resize", this.notify);
+    }
+  };
+}
+
 // jsdom does not always provide ImageData; canvas-based tools need it in unit tests.
 if (typeof globalThis.ImageData === "undefined") {
   class ImageDataPolyfill {

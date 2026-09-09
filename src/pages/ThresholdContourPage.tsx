@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -397,18 +399,18 @@ export default function ThresholdContourPage() {
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">阈值模式</span>
-              <select
+              <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 disabled={sourceKind === "binary-mask"}
                 value={params.mode}
                 onChange={(e) => patch({ mode: e.target.value as ThresholdMode })}
               >
                 {MODE_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>
+                  <NativeSelectOption key={o.id} value={o.id}>
                     {o.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
 
             {sourceKind !== "binary-mask" && params.mode === "global" ? (
@@ -460,17 +462,17 @@ export default function ThresholdContourPage() {
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">形态学（可选）</span>
-              <select
+              <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={params.morph}
                 onChange={(e) => patch({ morph: e.target.value as MorphMode })}
               >
                 {MORPH_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>
+                  <NativeSelectOption key={o.id} value={o.id}>
                     {o.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
 
             {params.morph !== "none" ? (
@@ -557,30 +559,30 @@ export default function ThresholdContourPage() {
               {topContours.length === 0 ? (
                 <p className="text-muted-foreground text-sm">无符合面积条件的轮廓</p>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="text-muted-foreground border-b">
-                      <th className="py-1.5 pr-2 font-medium">#</th>
-                      <th className="py-1.5 pr-2 font-medium">面积</th>
-                      <th className="py-1.5 pr-2 font-medium">质心</th>
-                      <th className="py-1.5 font-medium">外接框</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table unwrapped className="w-full text-left text-xs">
+                  <TableHeader>
+                    <TableRow className="text-muted-foreground border-b">
+                      <TableHead className="py-1.5 pr-2 font-medium">#</TableHead>
+                      <TableHead className="py-1.5 pr-2 font-medium">面积</TableHead>
+                      <TableHead className="py-1.5 pr-2 font-medium">质心</TableHead>
+                      <TableHead className="py-1.5 font-medium">外接框</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {topContours.map((c) => (
-                      <tr key={c.id} className="border-border/40 border-b last:border-0">
-                        <td className="py-1.5 pr-2 tabular-nums">{c.id}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">{c.area}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">
+                      <TableRow key={c.id} className="border-border/40 border-b last:border-0">
+                        <TableCell className="py-1.5 pr-2 tabular-nums">{c.id}</TableCell>
+                        <TableCell className="py-1.5 pr-2 tabular-nums">{c.area}</TableCell>
+                        <TableCell className="py-1.5 pr-2 tabular-nums">
                           {c.centroid.x.toFixed(1)}, {c.centroid.y.toFixed(1)}
-                        </td>
-                        <td className="py-1.5 tabular-nums">
+                        </TableCell>
+                        <TableCell className="py-1.5 tabular-nums">
                           {c.bbox.x},{c.bbox.y} {c.bbox.width}×{c.bbox.height}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>

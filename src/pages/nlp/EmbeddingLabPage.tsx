@@ -1,3 +1,7 @@
+import { Progress } from "@/components/ui/progress";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { invokeCommand as invoke } from "@/lib/command-error";
@@ -489,7 +493,7 @@ export default function EmbeddingLabPage() {
             )}
           </div>
           {progress !== undefined && (
-            <progress className="h-2 w-full" value={progress} max={1} aria-label="实验任务进度" />
+            <Progress className="h-2 w-full" value={progress} max={1} aria-label="实验任务进度" />
           )}
           {busy && (
             <p className="text-muted-foreground text-xs">切换页面后任务继续运行；关闭应用会中断未完成的计算。</p>
@@ -501,16 +505,16 @@ export default function EmbeddingLabPage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <label className="min-w-56 space-y-1 text-xs">
               模型下载源
-              <select
+              <NativeSelect
                 className={selectClass}
                 aria-label="模型下载源"
                 value={source}
                 disabled={locked}
                 onChange={(e) => setSource(e.target.value as EmbeddingConfig["source"])}
               >
-                <option value="hf-mirror">hf-mirror.com</option>
-                <option value="huggingface">huggingface.co</option>
-              </select>
+                <NativeSelectOption value="hf-mirror">hf-mirror.com</NativeSelectOption>
+                <NativeSelectOption value="huggingface">huggingface.co</NativeSelectOption>
+              </NativeSelect>
             </label>
             <Button
               variant="outline"
@@ -709,16 +713,16 @@ export default function EmbeddingLabPage() {
             />
             <label className="block space-y-1 text-xs">
               语料格式
-              <select
+              <NativeSelect
                 aria-label="语料格式"
                 className={selectClass}
                 value={format}
                 disabled={locked}
                 onChange={(e) => setFormat(e.target.value as "lines" | "jsonl")}
               >
-                <option value="lines">纯文本 · 每行一条</option>
-                <option value="jsonl">JSONL · text + 可选分组</option>
-              </select>
+                <NativeSelectOption value="lines">纯文本 · 每行一条</NativeSelectOption>
+                <NativeSelectOption value="jsonl">JSONL · text + 可选分组</NativeSelectOption>
+              </NativeSelect>
             </label>
             <Textarea
               aria-label="逐行语料"
@@ -758,29 +762,28 @@ export default function EmbeddingLabPage() {
             </label>
             <label className="block space-y-1 text-xs">
               已缓存的 Embedding 模型
-              <select
+              <NativeSelect
                 aria-label="建库模型"
                 className={selectClass}
                 value={effectiveModel}
                 disabled={locked}
                 onChange={(e) => setModel(e.target.value)}
               >
-                {!cachedModels.length && <option value="">暂无完整缓存</option>}
+                {!cachedModels.length && <NativeSelectOption value="">暂无完整缓存</NativeSelectOption>}
                 {cachedModels.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <NativeSelectOption key={m.id} value={m.id}>
                     {m.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             {!cachedModels.length && <p className="text-muted-foreground text-xs">请先在模型管理中下载模型。</p>}
             <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
+              <Checkbox
                 className="mt-1"
                 checked={truncation}
                 disabled={locked}
-                onChange={(e) => setTruncation(e.target.checked)}
+                onCheckedChange={(e) => setTruncation(e === true)}
               />
               允许超长语料截断并记录
             </label>
@@ -820,20 +823,20 @@ export default function EmbeddingLabPage() {
             <div className="flex flex-wrap items-end gap-3">
               <label className="min-w-60 flex-1 space-y-1 text-xs">
                 本地向量库
-                <select
+                <NativeSelect
                   aria-label="本地向量库"
                   className={selectClass}
                   value={collectionId}
                   disabled={busy}
                   onChange={(e) => setCollectionId(e.target.value)}
                 >
-                  {!collections.length && <option value="">暂无向量库</option>}
+                  {!collections.length && <NativeSelectOption value="">暂无向量库</NativeSelectOption>}
                   {collections.map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <NativeSelectOption key={c.id} value={c.id}>
                       {c.name} · {c.count} 条 · {new Date(c.createdAt).toLocaleString()}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <Button
                 variant="outline"
@@ -918,7 +921,7 @@ export default function EmbeddingLabPage() {
                 </label>
                 <label className="space-y-1 text-xs">
                   分组字段
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     aria-label="分析分组字段"
                     value={groupField}
@@ -928,29 +931,28 @@ export default function EmbeddingLabPage() {
                     }}
                   >
                     {vectorMetadataFields(currentDataset?.rows ?? []).map((field) => (
-                      <option key={field} value={field}>
+                      <NativeSelectOption key={field} value={field}>
                         {field}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1 text-xs">
                   近邻候选范围
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     aria-label="分析近邻范围"
                     value={journal.data.draft.analysisNeighborScope}
                     onChange={(e) => setLabDraft("analysisNeighborScope", e.target.value as "full" | "sample")}
                   >
-                    <option value="full">全库寻找近邻</option>
-                    <option value="sample">仅在分析样本中寻找</option>
-                  </select>
+                    <NativeSelectOption value="full">全库寻找近邻</NativeSelectOption>
+                    <NativeSelectOption value="sample">仅在分析样本中寻找</NativeSelectOption>
+                  </NativeSelect>
                 </label>
                 <label className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={journal.data.draft.analysisStratified}
-                    onChange={(e) => setLabDraft("analysisStratified", e.target.checked)}
+                    onCheckedChange={(e) => setLabDraft("analysisStratified", e === true)}
                   />
                   按分组分层抽样
                 </label>
@@ -1018,26 +1020,26 @@ export default function EmbeddingLabPage() {
                     <details className="bg-card rounded-xl border p-4 text-xs">
                       <summary className="cursor-pointer font-medium">各分组抽样覆盖</summary>
                       <div className="mt-3 max-h-64 overflow-auto">
-                        <table className="w-full text-left">
-                          <thead>
-                            <tr>
-                              <th className="p-2">分组</th>
-                              <th className="p-2">全库</th>
-                              <th className="p-2">抽中</th>
-                              <th className="p-2">覆盖率</th>
-                            </tr>
-                          </thead>
-                          <tbody>
+                        <Table unwrapped className="w-full text-left">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="p-2">分组</TableHead>
+                              <TableHead className="p-2">全库</TableHead>
+                              <TableHead className="p-2">抽中</TableHead>
+                              <TableHead className="p-2">覆盖率</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
                             {report.groupCoverage.map((group) => (
-                              <tr key={group.group}>
-                                <td className="p-2">{group.group}</td>
-                                <td className="p-2">{group.total}</td>
-                                <td className="p-2">{group.sampled}</td>
-                                <td className="p-2">{(group.coverage * 100).toFixed(1)}%</td>
-                              </tr>
+                              <TableRow key={group.group}>
+                                <TableCell className="p-2">{group.group}</TableCell>
+                                <TableCell className="p-2">{group.total}</TableCell>
+                                <TableCell className="p-2">{group.sampled}</TableCell>
+                                <TableCell className="p-2">{(group.coverage * 100).toFixed(1)}%</TableCell>
+                              </TableRow>
                             ))}
-                          </tbody>
-                        </table>
+                          </TableBody>
+                        </Table>
                       </div>
                     </details>
                   )}
@@ -1058,7 +1060,9 @@ export default function EmbeddingLabPage() {
                           </summary>
                           <div className="mt-2 max-h-64 space-y-2 overflow-auto">
                             {group.rows.map((pair) => (
-                              <button
+                              <Button
+                                variant="ghost"
+                                size="bare"
                                 key={`${pair.lineA}-${pair.lineB}`}
                                 className="interactive-card block w-full rounded-md border p-3 text-left text-xs"
                                 onClick={() => {
@@ -1068,7 +1072,7 @@ export default function EmbeddingLabPage() {
                               >
                                 源行 {pair.lineA} ↔ {pair.lineB} · {pair.score.toFixed(5)} · {pair.groupA ?? "无标签"} /{" "}
                                 {pair.groupB ?? "无标签"}
-                              </button>
+                              </Button>
                             ))}
                           </div>
                         </details>
@@ -1130,7 +1134,7 @@ export default function EmbeddingLabPage() {
                 </div>
                 <label className="block space-y-1 text-xs">
                   筛选字段
-                  <select
+                  <NativeSelect
                     aria-label="检索筛选字段"
                     className={selectClass}
                     value={groupField}
@@ -1141,22 +1145,22 @@ export default function EmbeddingLabPage() {
                     }}
                   >
                     {vectorMetadataFields(currentDataset?.rows ?? []).map((field) => (
-                      <option key={field} value={field}>
+                      <NativeSelectOption key={field} value={field}>
                         {field}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="block space-y-1 text-xs">
                   分组筛选
-                  <select
+                  <NativeSelect
                     aria-label="检索分组"
                     className={selectClass}
                     value={label}
                     disabled={busy || loadingLibrary}
                     onChange={(e) => setLabel(e.target.value)}
                   >
-                    <option value="">全部语料</option>
+                    <NativeSelectOption value="">全部语料</NativeSelectOption>
                     {[
                       ...new Set(
                         currentDataset?.rows
@@ -1170,21 +1174,20 @@ export default function EmbeddingLabPage() {
                     ]
                       .sort()
                       .map((l) => (
-                        <option key={l} value={l}>
+                        <NativeSelectOption key={l} value={l}>
                           {String(decodeFilterValue(l))}
                           {groupField.startsWith("metadata.")
                             ? ` · ${decodeFilterValue(l) === null ? "空值" : typeof decodeFilterValue(l) === "number" ? "数值" : typeof decodeFilterValue(l) === "boolean" ? "布尔" : "文本"}`
                             : ""}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={queryTruncation}
                     disabled={busy}
-                    onChange={(e) => setQueryTruncation(e.target.checked)}
+                    onCheckedChange={(e) => setQueryTruncation(e === true)}
                   />
                   允许 Query 超长截断并记录
                 </label>
@@ -1213,7 +1216,7 @@ export default function EmbeddingLabPage() {
                 {!!searchHistory.length && (
                   <label className="block space-y-1 text-xs">
                     检索历史
-                    <select
+                    <NativeSelect
                       aria-label="检索历史"
                       className={selectClass}
                       value={visibleSearch?.id ?? ""}
@@ -1232,12 +1235,12 @@ export default function EmbeddingLabPage() {
                       }}
                     >
                       {searchHistory.map((saved, index) => (
-                        <option key={saved.id ?? index} value={saved.id}>
+                        <NativeSelectOption key={saved.id ?? index} value={saved.id}>
                           {saved.createdAt ? new Date(saved.createdAt).toLocaleString() : "历史记录"} ·{" "}
                           {saved.query.slice(0, 48)}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <span className="text-muted-foreground">跨库保留最近 30 次检索。</span>
                   </label>
                 )}
@@ -1287,7 +1290,9 @@ export default function EmbeddingLabPage() {
                         <div className="max-h-[520px] overflow-auto rounded-xl border">
                           <StaggerList>
                             {visibleSearch.result.hits.map((hit) => (
-                              <button
+                              <Button
+                                variant="ghost"
+                                size="bare"
                                 key={hit.line}
                                 className={`interactive-card bg-card w-full space-y-2 border-b p-4 text-left ${selected === hit.line ? "ring-primary ring-2 ring-inset" : ""}`}
                                 onClick={() => setSelected(hit.line)}
@@ -1301,7 +1306,7 @@ export default function EmbeddingLabPage() {
                                 <span className="block text-sm leading-relaxed break-words whitespace-pre-wrap">
                                   {hit.text}
                                 </span>
-                              </button>
+                              </Button>
                             ))}
                           </StaggerList>
                         </div>
@@ -1372,7 +1377,9 @@ export default function EmbeddingLabPage() {
                   .filter((row) => selectionLines.includes(row.line))
                   .slice(0, 200)
                   .map((row) => (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="bare"
                       key={row.line}
                       className="interactive-card block w-full rounded-md border p-3 text-left text-sm"
                       onClick={() => setSelected(row.line)}
@@ -1381,7 +1388,7 @@ export default function EmbeddingLabPage() {
                         源行 {row.line} · {row.label ?? "无标签"} · {row.documentId ?? "无文档 ID"}
                       </span>
                       {row.text}
-                    </button>
+                    </Button>
                   ))}
               </div>
             </section>

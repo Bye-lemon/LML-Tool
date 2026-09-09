@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -323,30 +324,30 @@ export default function ImageDiffPage() {
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">尺寸策略</span>
-              <select
+              <NativeSelect
                 aria-label="尺寸策略"
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={sizePolicy}
                 onChange={(event) => patch({ sizePolicy: event.target.value as ImageDiffSizePolicy })}
               >
-                <option value="strict">严格同尺寸</option>
-                <option value="resize-b">缩放 B 到 A（最近邻）</option>
-              </select>
+                <NativeSelectOption value="strict">严格同尺寸</NativeSelectOption>
+                <NativeSelectOption value="resize-b">缩放 B 到 A（最近邻）</NativeSelectOption>
+              </NativeSelect>
             </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">显示模式</span>
-              <select
+              <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={params.mode}
                 onChange={(e) => patch({ mode: e.target.value as ImageDiffMode })}
               >
                 {MODE_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>
+                  <NativeSelectOption key={o.id} value={o.id}>
                     {o.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
 
             {params.mode === "threshold" ? (

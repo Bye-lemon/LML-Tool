@@ -394,7 +394,9 @@ export default function SourceDownloadsPage() {
           <div className="grid items-start gap-5 md:grid-cols-[200px_minmax(0,1fr)]">
             <StaggerList className="grid gap-2 sm:grid-cols-2 md:grid-cols-1">
               {sources.map((source) => (
-                <button
+                <Button
+                  variant="ghost"
+                  size="bare"
                   key={source.id}
                   type="button"
                   aria-pressed={selected?.id === source.id}
@@ -415,7 +417,7 @@ export default function SourceDownloadsPage() {
                   <span className="text-muted-foreground block truncate font-mono text-xs">
                     {source.value ?? "地址待确认"}
                   </span>
-                </button>
+                </Button>
               ))}
             </StaggerList>
             <div className="min-w-0">

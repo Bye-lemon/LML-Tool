@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Info } from "lucide-react";
@@ -19,6 +20,7 @@ export default function NlpCacheSettings() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const lock = useRef(false);
+  useUnsavedChanges(!!current && directory !== current);
   useEffect(() => {
     let alive = true;
     void getNlpCacheSettings()
@@ -56,7 +58,7 @@ export default function NlpCacheSettings() {
       <div>
         <h2 className="text-xl font-semibold">NLP 缓存</h2>
         <p className="text-muted-foreground mt-2 text-sm">
-          设置 Tokenizer 缓存位置。更换目录时迁移已有文件，完成校验后启用新目录。
+          设置 NLP 模型缓存位置。更换目录时迁移已有文件，完成校验后启用新目录。
         </p>
       </div>
       <Alert>
@@ -76,7 +78,9 @@ export default function NlpCacheSettings() {
       {success && (
         <Alert variant="success">
           <AlertTitle>缓存目录已切换</AlertTitle>
-          <AlertDescription>缓存已复制并校验，后续下载和分词使用新目录。原目录中的副本仍保留。</AlertDescription>
+          <AlertDescription>
+            缓存已复制并校验，后续模型下载与 NLP 实验使用新目录。原目录中的副本仍保留。
+          </AlertDescription>
         </Alert>
       )}
       <div className="space-y-2">
@@ -103,7 +107,7 @@ export default function NlpCacheSettings() {
             disabled={busy || !current}
             onClick={() =>
               void run(async () => {
-                const value = await open({ directory: true, multiple: false, title: "选择 Tokenizer 缓存目录" });
+                const value = await open({ directory: true, multiple: false, title: "选择 NLP 缓存目录" });
                 if (typeof value === "string") {
                   setDirectory(value);
                   setPlan(null);

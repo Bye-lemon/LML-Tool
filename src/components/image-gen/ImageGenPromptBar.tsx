@@ -103,7 +103,7 @@ export function ImageGenPromptBar({
       </div>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-2xl gap-4">
+        <DialogContent className="flex max-h-[85dvh] max-w-2xl flex-col gap-4 overflow-hidden">
           <DialogHeader>
             <DialogTitle>{modalTitle}</DialogTitle>
           </DialogHeader>
@@ -115,7 +115,7 @@ export function ImageGenPromptBar({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={disabled || busy}
-            className="min-h-[min(40vh,320px)] resize-y"
+            className="h-[min(40dvh,320px)] min-h-0 shrink resize-none overflow-y-auto [overflow-wrap:anywhere]"
           />
 
           <DialogFooter className="gap-2 sm:gap-2">

@@ -1,3 +1,8 @@
+import { Slider } from "@/components/ui/slider";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCode2, FlaskConical, RotateCcw } from "lucide-react";
 import cjkDemoUrl from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff2?url";
@@ -73,15 +78,14 @@ function NumberControl({
           <span className="text-muted-foreground w-5">{unit}</span>
         </span>
       </span>
-      <input
+      <Slider
         aria-label={`${label}滑块`}
         className="w-full accent-current"
-        type="range"
         min={min}
         max={max}
         step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={[value]}
+        onValueChange={(e) => onChange(Number(e[0]))}
       />
     </label>
   );
@@ -263,14 +267,14 @@ export default function FontLabPage() {
       />
       <div className="space-y-6">
         {systemError && (
-          <p role="alert" className="text-destructive rounded-md border p-3 text-sm">
-            系统字体列表读取失败：{systemError}。可重试刷新，或选择字体文件。
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>系统字体列表读取失败：{systemError}。可重试刷新，或选择字体文件。</AlertDescription>
+          </Alert>
         )}
         {error && (
-          <p role="alert" className="text-destructive rounded-md border p-3 text-sm">
-            {error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
         <StaggerList className="grid gap-4 lg:grid-cols-2" itemClassName="min-w-0">
           {(["cjk", "latin"] as const).map((slot) => (
@@ -376,10 +380,9 @@ export default function FontLabPage() {
                   ["基线对照", compare, setCompare],
                 ].map(([label, checked, setter]) => (
                   <label className="flex items-center gap-1.5" key={label as string}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={checked as boolean}
-                      onChange={(e) => (setter as (value: boolean) => void)(e.target.checked)}
+                      onCheckedChange={(e) => (setter as (value: boolean) => void)(e === true)}
                     />
                     {label as string}
                   </label>
@@ -462,37 +465,37 @@ export default function FontLabPage() {
                   分段度量 · {result.adjusted.runs.length} 段
                 </summary>
                 <div className="mt-3 max-h-72 overflow-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-muted-foreground">
-                      <tr>
+                  <Table unwrapped className="w-full text-left text-xs">
+                    <TableHeader className="text-muted-foreground">
+                      <TableRow>
                         {["文本／字形数", "字体", "推进宽 px", "基线 y", "字面高度 px"].map((title) => (
-                          <th className="pb-2 font-normal" key={title}>
+                          <TableHead className="pb-2 font-normal" key={title}>
                             {title}
-                          </th>
+                          </TableHead>
                         ))}
-                      </tr>
-                    </thead>
-                    <tbody>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {result.adjusted.runs.map((r, i) => (
-                        <tr className="border-t" key={i}>
-                          <td className="max-w-40 truncate py-2" title={r.text}>
+                        <TableRow className="border-t" key={i}>
+                          <TableCell className="max-w-40 truncate py-2" title={r.text}>
                             {r.text || "空白"}
                             <span className="text-muted-foreground ml-2">{r.glyphs.length}</span>
-                          </td>
-                          <td>
+                          </TableCell>
+                          <TableCell>
                             {r.slot}
                             {r.fallback ? " · 回退" : ""}
                             {r.missing.length ? " · 缺字" : ""}
-                          </td>
-                          <td className="font-mono">{(r.advance * r.scale).toFixed(2)}</td>
-                          <td className="font-mono">{r.baseline.toFixed(2)}</td>
-                          <td className="font-mono">
+                          </TableCell>
+                          <TableCell className="font-mono">{(r.advance * r.scale).toFixed(2)}</TableCell>
+                          <TableCell className="font-mono">{r.baseline.toFixed(2)}</TableCell>
+                          <TableCell className="font-mono">
                             {r.bounds ? ((r.bounds.maxY - r.bounds.minY) * r.scale).toFixed(2) : "0.00"}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </details>
             )}
@@ -508,34 +511,34 @@ export default function FontLabPage() {
             </div>
             <label className="block space-y-2 text-xs">
               <span>对齐策略</span>
-              <select
+              <NativeSelect
                 aria-label="对齐策略"
                 className="bg-background w-full rounded-md border p-2"
                 value={params.alignment}
                 onChange={(e) => update("alignment", e.target.value as LabParams["alignment"])}
               >
                 {ALIGNMENTS.map((a) => (
-                  <option key={a.id} value={a.id}>
+                  <NativeSelectOption key={a.id} value={a.id}>
                     {a.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
               <span className="text-muted-foreground block leading-relaxed">
                 {ALIGNMENTS.find((a) => a.id === params.alignment)?.description}
               </span>
             </label>
             <label className="block space-y-2 text-xs">
               <span>升降部度量来源</span>
-              <select
+              <NativeSelect
                 aria-label="升降部度量来源"
                 className="bg-background w-full rounded-md border p-2"
                 value={params.metricSource}
                 onChange={(e) => update("metricSource", e.target.value as LabParams["metricSource"])}
               >
-                <option value="hhea">hhea</option>
-                <option value="typo">OS/2 Typo</option>
-                <option value="win">OS/2 Win（裁剪范围）</option>
-              </select>
+                <NativeSelectOption value="hhea">hhea</NativeSelectOption>
+                <NativeSelectOption value="typo">OS/2 Typo</NativeSelectOption>
+                <NativeSelectOption value="win">OS/2 Win（裁剪范围）</NativeSelectOption>
+              </NativeSelect>
             </label>
             <NumberControl
               label="CJK 字号"
@@ -620,15 +623,15 @@ export default function FontLabPage() {
             </p>
             <label className="block space-y-2 text-xs">
               <span>半角标点字体</span>
-              <select
+              <NativeSelect
                 aria-label="半角标点字体"
                 className="bg-background w-full rounded-md border p-2"
                 value={params.punctuation}
                 onChange={(e) => update("punctuation", e.target.value as FontSlot)}
               >
-                <option value="cjk">CJK 字体</option>
-                <option value="latin">西文字体</option>
-              </select>
+                <NativeSelectOption value="cjk">CJK 字体</NativeSelectOption>
+                <NativeSelectOption value="latin">西文字体</NativeSelectOption>
+              </NativeSelect>
               <span className="text-muted-foreground block">全角字符及 CJK 标点固定使用 CJK 字体。</span>
             </label>
             <div className="space-y-3 border-t pt-4">
@@ -638,10 +641,9 @@ export default function FontLabPage() {
                 ["fallback", "缺字时尝试另一字体"],
               ].map(([field, label]) => (
                 <label key={field} className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={params[field as "kerning" | "ligatures" | "fallback"]}
-                    onChange={(e) => update(field as "kerning" | "ligatures" | "fallback", e.target.checked)}
+                    onCheckedChange={(e) => update(field as "kerning" | "ligatures" | "fallback", e === true)}
                   />
                   {label}
                 </label>

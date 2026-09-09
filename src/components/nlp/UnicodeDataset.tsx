@@ -1,3 +1,6 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -149,7 +152,7 @@ export function UnicodeDataset({
           <section className="bg-card space-y-4 rounded-xl border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-medium">逐条诊断 · {rows.length} 条</h2>
-              <select
+              <NativeSelect
                 className="bg-background rounded-md border p-2 text-xs"
                 aria-label="Unicode 数据集诊断筛选"
                 value={filter}
@@ -158,39 +161,39 @@ export function UnicodeDataset({
                   setLimit(50);
                 }}
               >
-                <option value="all">全部记录</option>
-                <option value="failed">未成功扫描</option>
-                <option value="empty">空白记录</option>
-                <option value="normalization">规范化有变化</option>
+                <NativeSelectOption value="all">全部记录</NativeSelectOption>
+                <NativeSelectOption value="failed">未成功扫描</NativeSelectOption>
+                <NativeSelectOption value="empty">空白记录</NativeSelectOption>
+                <NativeSelectOption value="normalization">规范化有变化</NativeSelectOption>
                 {flags.map((flag) => (
-                  <option key={flag}>{flag}</option>
+                  <NativeSelectOption key={flag}>{flag}</NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div className="max-h-[32rem] overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr>
+              <Table unwrapped className="w-full text-left text-xs">
+                <TableHeader>
+                  <TableRow>
                     {["来源 / ID", "码点 / 字节", "特征与位置（UTF-16）", "规范化变化", "复核"].map((title) => (
-                      <th key={title} className="border-b p-2 font-medium">
+                      <TableHead key={title} className="border-b p-2 font-medium">
                         {title}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {rows.slice(0, limit).map((row) => (
-                    <tr key={row.record.key}>
-                      <td className="max-w-48 border-b p-2 break-all">
+                    <TableRow key={row.record.key}>
+                      <TableCell className="max-w-48 border-b p-2 break-all">
                         {row.record.file}:{row.record.line}
                         <p className="text-muted-foreground">
                           {row.record.id ?? "无 ID"} · {row.record.group ?? "未分组"}
                         </p>
-                      </td>
-                      <td className="border-b p-2 font-mono">
+                      </TableCell>
+                      <TableCell className="border-b p-2 font-mono">
                         {row.status === "ok" ? `${row.characters} / ${row.bytes}` : "—"}
-                      </td>
-                      <td className="max-w-80 border-b p-2 break-all">
+                      </TableCell>
+                      <TableCell className="max-w-80 border-b p-2 break-all">
                         {row.status !== "ok" ? (
                           row.status === "invalid" ? (
                             row.record.error
@@ -211,9 +214,9 @@ export function UnicodeDataset({
                             </p>
                           </>
                         )}
-                      </td>
-                      <td className="border-b p-2">{row.changed.join(" / ") || "—"}</td>
-                      <td className="border-b p-2">
+                      </TableCell>
+                      <TableCell className="border-b p-2">{row.changed.join(" / ") || "—"}</TableCell>
+                      <TableCell className="border-b p-2">
                         <Button
                           size="sm"
                           variant="outline"
@@ -222,11 +225,11 @@ export function UnicodeDataset({
                         >
                           检查原文
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
             {rows.length > limit && (
               <Button variant="outline" size="sm" onClick={() => setLimit(limit + 50)}>
@@ -238,41 +241,37 @@ export function UnicodeDataset({
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-medium">字符分布 · 按出现次数前 500 个码点</h2>
               <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={onlyFeatures}
-                  onChange={(event) => setOnlyFeatures(event.target.checked)}
-                />
+                <Checkbox checked={onlyFeatures} onCheckedChange={(event) => setOnlyFeatures(event === true)} />
                 仅显示特征字符
               </label>
             </div>
             <div className="max-h-72 overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr>
+              <Table unwrapped className="w-full text-left text-xs">
+                <TableHeader>
+                  <TableRow>
                     {["字符", "码点", "出现次数", "涉及记录", "特征"].map((title) => (
-                      <th key={title} className="border-b p-2 font-medium">
+                      <TableHead key={title} className="border-b p-2 font-medium">
                         {title}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {report.distribution
                     .filter((entry) => !onlyFeatures || entry.flags.length)
                     .map((entry) => (
-                      <tr key={entry.character}>
-                        <td className="border-b p-2 font-mono">{visibleCharacter(entry.character)}</td>
-                        <td className="border-b p-2 font-mono">
+                      <TableRow key={entry.character}>
+                        <TableCell className="border-b p-2 font-mono">{visibleCharacter(entry.character)}</TableCell>
+                        <TableCell className="border-b p-2 font-mono">
                           U+{entry.character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}
-                        </td>
-                        <td className="border-b p-2">{entry.count}</td>
-                        <td className="border-b p-2">{entry.documents}</td>
-                        <td className="border-b p-2">{entry.flags.join(" · ") || "—"}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="border-b p-2">{entry.count}</TableCell>
+                        <TableCell className="border-b p-2">{entry.documents}</TableCell>
+                        <TableCell className="border-b p-2">{entry.flags.join(" · ") || "—"}</TableCell>
+                      </TableRow>
                     ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </section>
         </>

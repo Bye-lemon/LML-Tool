@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PageShell } from "@/components/layout/PageShell";
@@ -210,16 +211,18 @@ export default function DatasetLabPage() {
                 ].map((item) => (
                   <label key={item.label} className="space-y-1 text-xs">
                     {item.label}
-                    <select
+                    <NativeSelect
                       className="bg-background block h-9 w-full rounded-md border px-2"
                       value={item.value}
                       onChange={(e) => item.set(e.target.value)}
                     >
-                      {!fields.includes(item.value) && <option value={item.value}>请选择列</option>}
+                      {!fields.includes(item.value) && (
+                        <NativeSelectOption value={item.value}>请选择列</NativeSelectOption>
+                      )}
                       {fields.map((field) => (
-                        <option key={field}>{field}</option>
+                        <NativeSelectOption key={field}>{field}</NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 ))}
               </div>

@@ -1,3 +1,6 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ChevronLeft, ChevronRight, Download, FileCode, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -370,31 +373,31 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         <div className="flex flex-col gap-1.5">
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">运算</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.morph}
               onChange={(e) => onChange({ ...op, morph: e.target.value as typeof op.morph })}
             >
-              <option value="erode">腐蚀</option>
-              <option value="dilate">膨胀</option>
-              <option value="open">开</option>
-              <option value="close">闭</option>
-              <option value="gradient">梯度</option>
-              <option value="tophat">顶帽</option>
-              <option value="blackhat">黑帽</option>
-            </select>
+              <NativeSelectOption value="erode">腐蚀</NativeSelectOption>
+              <NativeSelectOption value="dilate">膨胀</NativeSelectOption>
+              <NativeSelectOption value="open">开</NativeSelectOption>
+              <NativeSelectOption value="close">闭</NativeSelectOption>
+              <NativeSelectOption value="gradient">梯度</NativeSelectOption>
+              <NativeSelectOption value="tophat">顶帽</NativeSelectOption>
+              <NativeSelectOption value="blackhat">黑帽</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">核形</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.shape}
               onChange={(e) => onChange({ ...op, shape: e.target.value as typeof op.shape })}
             >
-              <option value="rect">矩形</option>
-              <option value="ellipse">椭圆</option>
-              <option value="cross">十字</option>
-            </select>
+              <NativeSelectOption value="rect">矩形</NativeSelectOption>
+              <NativeSelectOption value="ellipse">椭圆</NativeSelectOption>
+              <NativeSelectOption value="cross">十字</NativeSelectOption>
+            </NativeSelect>
           </label>
           <VisualParamRow
             label="核"
@@ -414,11 +417,7 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
             onChange={(iterations) => onChange({ ...op, iterations })}
           />
           <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={op.binary}
-              onChange={(e) => onChange({ ...op, binary: e.target.checked })}
-            />
+            <Checkbox checked={op.binary} onCheckedChange={(e) => onChange({ ...op, binary: e === true })} />
             二值化输入
           </label>
           {op.binary ? (
@@ -437,17 +436,17 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         <div className="flex flex-col gap-1.5">
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">类型</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.kind}
               onChange={(e) => onChange({ ...op, kind: e.target.value as typeof op.kind })}
             >
-              <option value="box">盒式</option>
-              <option value="gaussian">高斯</option>
-              <option value="median">中值</option>
-              <option value="bilateral">双边</option>
-              <option value="unsharp">锐化</option>
-            </select>
+              <NativeSelectOption value="box">盒式</NativeSelectOption>
+              <NativeSelectOption value="gaussian">高斯</NativeSelectOption>
+              <NativeSelectOption value="median">中值</NativeSelectOption>
+              <NativeSelectOption value="bilateral">双边</NativeSelectOption>
+              <NativeSelectOption value="unsharp">锐化</NativeSelectOption>
+            </NativeSelect>
           </label>
           <VisualParamRow
             label="半径"
@@ -553,11 +552,11 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
             onChange={(shearX) => onChange({ ...op, shearX })}
           />
           <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={op.flipH} onChange={(e) => onChange({ ...op, flipH: e.target.checked })} />
+            <Checkbox checked={op.flipH} onCheckedChange={(e) => onChange({ ...op, flipH: e === true })} />
             水平翻转
           </label>
           <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={op.flipV} onChange={(e) => onChange({ ...op, flipV: e.target.checked })} />
+            <Checkbox checked={op.flipV} onCheckedChange={(e) => onChange({ ...op, flipV: e === true })} />
             垂直翻转
           </label>
         </div>
@@ -566,14 +565,14 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         <div className="flex flex-col gap-1.5">
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">模式</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.mode}
               onChange={(e) => onChange({ ...op, mode: e.target.value as typeof op.mode })}
             >
-              <option value="absolute">绝对尺寸</option>
-              <option value="scale">比例</option>
-            </select>
+              <NativeSelectOption value="absolute">绝对尺寸</NativeSelectOption>
+              <NativeSelectOption value="scale">比例</NativeSelectOption>
+            </NativeSelect>
           </label>
           {op.mode === "absolute" ? (
             <>
@@ -594,10 +593,9 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
                 onChange={(height) => onChange({ ...op, height })}
               />
               <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={op.keepAspect}
-                  onChange={(e) => onChange({ ...op, keepAspect: e.target.checked })}
+                  onCheckedChange={(e) => onChange({ ...op, keepAspect: e === true })}
                 />
                 保持比例（letterbox）
               </label>
@@ -615,14 +613,14 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
           )}
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">插值</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.interp}
               onChange={(e) => onChange({ ...op, interp: e.target.value as typeof op.interp })}
             >
-              <option value="nearest">最近邻</option>
-              <option value="bilinear">双线性</option>
-            </select>
+              <NativeSelectOption value="nearest">最近邻</NativeSelectOption>
+              <NativeSelectOption value="bilinear">双线性</NativeSelectOption>
+            </NativeSelect>
           </label>
         </div>
       ) : null}
@@ -630,15 +628,15 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         <div className="flex flex-col gap-1.5">
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">模式</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.mode}
               onChange={(e) => onChange({ ...op, mode: e.target.value as typeof op.mode })}
             >
-              <option value="pad">填充 pad</option>
-              <option value="crop">裁剪 crop</option>
-              <option value="reinterpret">重排 reinterpret</option>
-            </select>
+              <NativeSelectOption value="pad">填充 pad</NativeSelectOption>
+              <NativeSelectOption value="crop">裁剪 crop</NativeSelectOption>
+              <NativeSelectOption value="reinterpret">重排 reinterpret</NativeSelectOption>
+            </NativeSelect>
           </label>
           <VisualParamRow
             label="宽"
@@ -757,7 +755,7 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
         <div className="flex flex-col gap-1.5">
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">模式</span>
-            <select
+            <NativeSelect
               className="border-input bg-background h-7 rounded-md border px-2 text-xs"
               value={op.mode}
               onChange={(e) =>
@@ -767,11 +765,11 @@ function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) =
                 })
               }
             >
-              <option value="global">全局</option>
-              <option value="otsu">Otsu</option>
-              <option value="adaptive-mean">自适应均值</option>
-              <option value="adaptive-gaussian">自适应高斯</option>
-            </select>
+              <NativeSelectOption value="global">全局</NativeSelectOption>
+              <NativeSelectOption value="otsu">Otsu</NativeSelectOption>
+              <NativeSelectOption value="adaptive-mean">自适应均值</NativeSelectOption>
+              <NativeSelectOption value="adaptive-gaussian">自适应高斯</NativeSelectOption>
+            </NativeSelect>
           </label>
           <VisualParamRow
             label="thresh"
@@ -1187,14 +1185,13 @@ export default function CvBenchPage() {
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <input
-                    type="range"
+                  <Slider
                     aria-label="当前图片"
                     disabled={busy}
                     min={0}
                     max={images.length - 1}
-                    value={index}
-                    onChange={(e) => setIndex(Number(e.target.value))}
+                    value={[index]}
+                    onValueChange={(e) => setIndex(Number(e[0]))}
                     className="accent-primary h-1.5 flex-1"
                   />
                   <Button
@@ -1247,17 +1244,17 @@ export default function CvBenchPage() {
                 </Button>
               </div>
               <div className="flex items-center gap-2">
-                <select
+                <NativeSelect
                   className="border-input bg-background h-8 flex-1 rounded-md border px-2 text-sm"
                   value={addType}
                   onChange={(e) => setAddType(e.target.value as CvOpType)}
                 >
                   {(Object.keys(OP_LABELS) as CvOpType[]).map((t) => (
-                    <option key={t} value={t}>
+                    <NativeSelectOption key={t} value={t}>
                       {OP_LABELS[t]}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
                 <Button
                   type="button"
                   size="sm"

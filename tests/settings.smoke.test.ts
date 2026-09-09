@@ -7,13 +7,14 @@ import { SETTINGS_LAZY_SECTION_IDS } from "../src/pages/settings/settingsLazySec
 import { CONFIG_FEATURES } from "../src/pages/settings/settingsConstants";
 
 describe("settings smoke", () => {
-  it("nav groups cover all lazy sections and config features", () => {
+  it("navigation contains the six global categories, excluding tool-owned editors", () => {
     const navIds = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id));
+    expect(navIds).toEqual(["general", "ai", "data", "backup", "diagnostics", "about"]);
     for (const id of SETTINGS_LAZY_SECTION_IDS) {
       expect(navIds).toContain(id);
     }
     for (const feature of CONFIG_FEATURES) {
-      expect(navIds).toContain(feature.id);
+      expect(navIds).not.toContain(feature.id);
     }
   });
 

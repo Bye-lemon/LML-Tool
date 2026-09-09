@@ -175,7 +175,7 @@ export default function ConfigBackupSettings() {
   if (isLoading) {
     return (
       <>
-        <ToolPageHead title="配置备份" lead="加密导出与导入 lml-tool 配置（含密钥）。" />
+        <ToolPageHead title="备份与恢复" lead="加密导出与导入 lml-tool 配置（含密钥）。" />
         <SettingsFormSkeleton />
       </>
     );
@@ -184,7 +184,7 @@ export default function ConfigBackupSettings() {
   return (
     <>
       <ToolPageHead
-        title="配置备份"
+        title="备份与恢复"
         lead="将配置（含凭据管理器中的密钥）导出为加密 .lml-backup 文件，或从备份合并/覆盖导入。"
       />
 

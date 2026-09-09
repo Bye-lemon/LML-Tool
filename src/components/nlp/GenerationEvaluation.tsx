@@ -1,3 +1,6 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { projectDatasetColumn } from "@/lib/nlp-dataset-columns";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -91,52 +94,51 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
         ].map((item) => (
           <label key={item.label} className="space-y-1 text-xs">
             {item.label}
-            <select
+            <NativeSelect
               className="bg-background block h-9 w-full rounded-md border px-2"
               value={item.value}
               onChange={(e) => item.set(e.target.value)}
             >
-              {!fields.includes(item.value) && <option value="">请选择</option>}
+              {!fields.includes(item.value) && <NativeSelectOption value="">请选择</NativeSelectOption>}
               {fields.map((field) => (
-                <option key={field}>{field}</option>
+                <NativeSelectOption key={field}>{field}</NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         ))}
         <label className="space-y-1 text-xs">
           分词方式
-          <select
+          <NativeSelect
             className="bg-background block h-9 w-full rounded-md border px-2"
             value={settings.tokenization}
             onChange={(e) =>
               setSettings({ ...settings, tokenization: e.target.value as GenerationSettings["tokenization"] })
             }
           >
-            <option value="character">逐字 / Unicode 码点（忽略空白）</option>
-            <option value="whitespace">空白分词（已分词文本）</option>
-          </select>
+            <NativeSelectOption value="character">逐字 / Unicode 码点（忽略空白）</NativeSelectOption>
+            <NativeSelectOption value="whitespace">空白分词（已分词文本）</NativeSelectOption>
+          </NativeSelect>
         </label>
         <label className="space-y-1 text-xs">
           BLEU 最高阶数
-          <select
+          <NativeSelect
             className="bg-background block h-9 w-full rounded-md border px-2"
             value={settings.order}
             onChange={(e) => setSettings({ ...settings, order: Number(e.target.value) as GenerationSettings["order"] })}
           >
             {[1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
+              <NativeSelectOption key={n} value={n}>
                 BLEU-{n}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={settings.lowercase}
-            onChange={(e) => setSettings({ ...settings, lowercase: e.target.checked })}
+            onCheckedChange={(e) => setSettings({ ...settings, lowercase: e === true })}
           />
           转为小写
         </label>
@@ -223,28 +225,28 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
             ))}
           </div>
           <div className="max-h-80 overflow-auto rounded-lg border">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-card sticky top-0">
-                <tr>
+            <Table unwrapped className="w-full text-left text-xs">
+              <TableHeader className="bg-card sticky top-0">
+                <TableRow>
                   {["来源", "ROUGE-1 F1", "ROUGE-2 F1", "ROUGE-L F1", "状态"].map((label) => (
-                    <th key={label} className="p-3">
+                    <TableHead key={label} className="p-3">
                       {label}
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {report.result.rows.slice(0, 100).map((row, i) => (
-                  <tr key={i} className="border-t">
-                    <td className="p-3 break-all">{row.id}</td>
-                    <td className="p-3">{score(row.rouge1?.f1)}</td>
-                    <td className="p-3">{score(row.rouge2?.f1)}</td>
-                    <td className="p-3">{score(row.rougeL?.f1)}</td>
-                    <td className="p-3">{row.error ?? "已计分"}</td>
-                  </tr>
+                  <TableRow key={i} className="border-t">
+                    <TableCell className="p-3 break-all">{row.id}</TableCell>
+                    <TableCell className="p-3">{score(row.rouge1?.f1)}</TableCell>
+                    <TableCell className="p-3">{score(row.rouge2?.f1)}</TableCell>
+                    <TableCell className="p-3">{score(row.rougeL?.f1)}</TableCell>
+                    <TableCell className="p-3">{row.error ?? "已计分"}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           {report.result.rows.length > 100 && (
             <p className="text-muted-foreground text-xs">显示前 100 条，完整评分与失败原因见导出文件。</p>

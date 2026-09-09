@@ -1,3 +1,6 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { useMemo, useRef, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -108,11 +111,10 @@ export default function UnicodePage() {
                   </HelpTooltip>
                 </div>
                 <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={flagged}
-                    onChange={(event) => {
-                      setFlagged(event.target.checked);
+                    onCheckedChange={(event) => {
+                      setFlagged(event === true);
                       setLimit(200);
                     }}
                   />
@@ -133,24 +135,26 @@ export default function UnicodePage() {
                 {analysis.entries.filter((entry) => entry.flags.length).length} 个带特征标记的字符
               </p>
               <div className="max-h-[28rem] overflow-auto rounded-md border">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-card text-muted-foreground sticky top-0">
-                    <tr>
+                <Table unwrapped className="w-full text-left text-sm">
+                  <TableHeader className="bg-card text-muted-foreground sticky top-0">
+                    <TableRow>
                       {["位置 / 字素簇", "字符", "码点", "UTF-16", "UTF-8", "特征"].map((label) => (
-                        <th key={label} className="border-b px-3 py-2 font-medium">
+                        <TableHead key={label} className="border-b px-3 py-2 font-medium">
                           {label}
-                        </th>
+                        </TableHead>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {entries.slice(0, limit).map((entry) => (
-                      <tr key={entry.offset} className="border-b last:border-0">
-                        <td className="px-3 py-2">
+                      <TableRow key={entry.offset} className="border-b last:border-0">
+                        <TableCell className="px-3 py-2">
                           {entry.offset} / {entry.grapheme}
-                        </td>
-                        <td className="max-w-48 px-3 py-2 font-mono break-all">
-                          <button
+                        </TableCell>
+                        <TableCell className="max-w-48 px-3 py-2 font-mono break-all">
+                          <Button
+                            variant="ghost"
+                            size="bare"
                             type="button"
                             className="underline decoration-dotted underline-offset-4"
                             aria-label={`定位 ${entry.codepoint}，位置 ${entry.offset}`}
@@ -163,16 +167,16 @@ export default function UnicodePage() {
                             }}
                           >
                             <bdi>{visibleCharacter(entry.character)}</bdi>
-                          </button>
-                        </td>
-                        <td className="px-3 py-2 font-mono">{entry.codepoint}</td>
-                        <td className="px-3 py-2 font-mono">{entry.utf16}</td>
-                        <td className="px-3 py-2 font-mono">{entry.utf8}</td>
-                        <td className="px-3 py-2">{entry.flags.join("、") || "—"}</td>
-                      </tr>
+                          </Button>
+                        </TableCell>
+                        <TableCell className="px-3 py-2 font-mono">{entry.codepoint}</TableCell>
+                        <TableCell className="px-3 py-2 font-mono">{entry.utf16}</TableCell>
+                        <TableCell className="px-3 py-2 font-mono">{entry.utf8}</TableCell>
+                        <TableCell className="px-3 py-2">{entry.flags.join("、") || "—"}</TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
               {entries.length === 0 && (
                 <p className="text-muted-foreground text-sm">
@@ -188,16 +192,16 @@ export default function UnicodePage() {
             <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="font-medium">规范化预览</h2>
-                <select
+                <NativeSelect
                   aria-label="规范化形式"
                   value={form}
                   onChange={(event) => setForm(event.target.value as NormalizationForm)}
                   className="bg-background rounded-md border px-3 py-2 text-sm"
                 >
                   {["NFC", "NFD", "NFKC", "NFKD"].map((value) => (
-                    <option key={value}>{value}</option>
+                    <NativeSelectOption key={value}>{value}</NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
                 <Dialog>
                   <DialogTrigger asChild>
                     <Button variant="outline" size="sm" disabled={tooLong} className="ml-auto">
@@ -250,17 +254,17 @@ export default function UnicodePage() {
               <div className="space-y-3 border-t pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-medium">编码表示</h2>
-                  <select
+                  <NativeSelect
                     aria-label="编码表示格式"
                     className="bg-background rounded-md border p-2 text-xs"
                     value={representation}
                     onChange={(event) => setRepresentation(event.target.value as UnicodeRepresentation)}
                   >
-                    <option value="codepoints">Unicode 码点</option>
-                    <option value="js">JavaScript 转义</option>
-                    <option value="utf8">UTF-8 字节</option>
-                    <option value="utf16">UTF-16 单元</option>
-                  </select>
+                    <NativeSelectOption value="codepoints">Unicode 码点</NativeSelectOption>
+                    <NativeSelectOption value="js">JavaScript 转义</NativeSelectOption>
+                    <NativeSelectOption value="utf8">UTF-8 字节</NativeSelectOption>
+                    <NativeSelectOption value="utf16">UTF-16 单元</NativeSelectOption>
+                  </NativeSelect>
                 </div>
                 <Textarea aria-label="编码表示结果" value={encoded} readOnly className="min-h-28 font-mono text-xs" />
                 {!tooLong && <TextTransfer text={encoded} source="Unicode 编码表示" />}

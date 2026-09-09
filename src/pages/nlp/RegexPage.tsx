@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
@@ -137,7 +138,7 @@ function RegexWorkbench() {
             个捕获组、2 Mi 个 UTF-16 单元。超过 2 秒自动终止。位置均为 UTF-16 偏移。
           </HelpTooltip>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={batch} onChange={(event) => setBatch(event.target.checked)} />
+            <Checkbox checked={batch} onCheckedChange={(event) => setBatch(event === true)} />
             逐行批量验证
           </label>
           <Button onClick={() => void run()} disabled={busy}>
@@ -220,11 +221,10 @@ function RegexWorkbench() {
                 { flag: "u", label: "Unicode" },
               ].map((item) => (
                 <label key={item.flag} className="flex items-center gap-1.5 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={flags.includes(item.flag)}
-                    onChange={(event) =>
-                      setFlags(event.target.checked ? flags + item.flag : flags.replaceAll(item.flag, ""))
+                    onCheckedChange={(event) =>
+                      setFlags(event === true ? flags + item.flag : flags.replaceAll(item.flag, ""))
                     }
                   />
                   <code>{item.flag}</code> {item.label}

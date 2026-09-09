@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {
   Bar,
   BarChart,
@@ -100,7 +101,9 @@ export function CodeStatsCharts({
                 {distribution.map((row) => {
                   const selectable = report.languages.some((item) => item.language === row.name);
                   return (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="bare"
                       key={row.name}
                       type="button"
                       disabled={!selectable}
@@ -113,7 +116,7 @@ export function CodeStatsCharts({
                       <span className="text-muted-foreground ml-auto font-mono tabular-nums">
                         {percentage(row.value, report.totals.code).toFixed(1)}%
                       </span>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

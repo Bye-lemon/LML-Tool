@@ -42,7 +42,7 @@ afterEach(cleanup);
 async function openRaw() {
   render(<ConfigEditorPanel feature={feature} />);
   await waitFor(() => expect(screen.getByLabelText("表单名称")).toHaveValue("original"));
-  await userEvent.click(screen.getByRole("tab", { name: "Raw" }));
+  await userEvent.click(screen.getByRole("tab", { name: "TOML" }));
 }
 
 describe("configuration draft integrity", () => {
@@ -75,7 +75,7 @@ describe("configuration draft integrity", () => {
       />,
     );
     await waitFor(() => expect(screen.getByLabelText("表单名称")).toHaveValue("original"));
-    await userEvent.click(screen.getByRole("tab", { name: "Raw" }));
+    await userEvent.click(screen.getByRole("tab", { name: "TOML" }));
     const raw = screen.getByLabelText("Raw 内容");
     fireEvent.change(raw, {
       target: { value: '[projects.new]\nvars = ["HOST"]\nsecret_vars = []\n__source_id = "old"' },
@@ -94,7 +94,7 @@ describe("configuration draft integrity", () => {
     render(
       <ConfigEditorPanel feature={{ id: "env", label: "环境变量", file: "env.toml", defaultSampleId: "sample" }} />,
     );
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Raw" })).toHaveAttribute("data-state", "active"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "TOML" })).toHaveAttribute("data-state", "active"));
     expect(screen.getByText(/大小写冲突/)).toBeInTheDocument();
     expect((screen.getByLabelText("Raw 内容") as HTMLTextAreaElement).value).toContain('host = "b"');
   });
@@ -112,7 +112,6 @@ describe("configuration draft integrity", () => {
     fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "new draft"' } });
     await act(async () => finish());
     expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "new draft"');
-    await userEvent.click(screen.getByRole("button", { name: "展开操作" }));
     await userEvent.click(screen.getByRole("button", { name: "重置" }));
     expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "submitted"');
   });
@@ -120,12 +119,12 @@ describe("configuration draft integrity", () => {
   it("rejects invalid TOML without losing Raw and allows switching after correction", async () => {
     await openRaw();
     fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "unfinished' } });
-    await userEvent.click(screen.getByRole("tab", { name: "Editor" }));
-    expect(screen.getByRole("tab", { name: "Raw" })).toHaveAttribute("data-state", "active");
+    await userEvent.click(screen.getByRole("tab", { name: "表单" }));
+    expect(screen.getByRole("tab", { name: "TOML" })).toHaveAttribute("data-state", "active");
     expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "unfinished');
     expect(screen.getByText(/TOML 语法错误/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "fixed"' } });
-    await userEvent.click(screen.getByRole("tab", { name: "Editor" }));
+    await userEvent.click(screen.getByRole("tab", { name: "表单" }));
     expect(screen.getByLabelText("表单名称")).toHaveValue("fixed");
   });
 
@@ -134,10 +133,9 @@ describe("configuration draft integrity", () => {
     render(<ConfigEditorPanel feature={feature} />);
     await waitFor(() => expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "unfinished'));
     fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "fixed"' } });
-    await userEvent.click(screen.getByRole("tab", { name: "Editor" }));
-    await userEvent.click(screen.getByRole("button", { name: "展开操作" }));
+    await userEvent.click(screen.getByRole("tab", { name: "表单" }));
     await userEvent.click(screen.getByRole("button", { name: "重置" }));
-    expect(screen.getByRole("tab", { name: "Raw" })).toHaveAttribute("data-state", "active");
+    expect(screen.getByRole("tab", { name: "TOML" })).toHaveAttribute("data-state", "active");
     expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "unfinished');
     expect(screen.getByText(/TOML 语法错误/)).toBeInTheDocument();
   });
@@ -151,7 +149,6 @@ describe("configuration draft integrity", () => {
         }),
     );
     await openRaw();
-    await userEvent.click(screen.getByRole("button", { name: "展开操作" }));
     await userEvent.click(screen.getByRole("button", { name: "用默认模板创建" }));
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /用默认模板创建/ })).toBeDisabled();

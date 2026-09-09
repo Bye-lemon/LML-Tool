@@ -66,31 +66,25 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
     emitChange(new Set());
   };
 
-  const restoreDefault = () => {
-    emitChange(new Set(defaultEnabled));
-  };
-
   return (
     <>
       <ToolPageHead
+        headingLevel={2}
         kicker="Features"
-        title="功能开关"
+        title="工具可见性"
         lead="控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。"
         note={
           <span>
-            已启用 <strong className="text-foreground">{enabledCount}</strong> / {totalCount}
+            已显示 <strong className="text-foreground">{enabledCount}</strong> / {totalCount}
           </span>
         }
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={enableAll}>
-              全开
+              全部显示
             </Button>
             <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={disableAll}>
-              全关
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={restoreDefault}>
-              恢复默认
+              全部隐藏
             </Button>
           </div>
         }

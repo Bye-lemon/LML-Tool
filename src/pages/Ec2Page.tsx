@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useEc2Tracking } from "@/hooks/useEc2Tracking";
 import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, ServerCrash, Info } from "lucide-react";
@@ -37,7 +37,8 @@ function safeState(s: string | null | undefined): string {
   return t || "unknown";
 }
 
-export default function Ec2Page() {
+export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
+  const Container = embedded ? Fragment : PageShell;
   const { showConfirm, showEc2Detail } = useModals();
   const startMutation = useEc2StartMutation();
   const stopMutation = useEc2StopMutation();
@@ -122,16 +123,16 @@ export default function Ec2Page() {
 
   if (tenantsLoading) {
     return (
-      <PageShell noEnter>
+      <Container>
         <TablePageSkeleton />
-      </PageShell>
+      </Container>
     );
   }
 
   if (configError) {
     return (
-      <PageShell>
-        <ToolPageHead kicker="EC2" title="EC2 机器" />
+      <Container>
+        {!embedded && <ToolPageHead kicker="EC2" title="EC2 机器" />}
         <EmptyState
           icon={ServerCrash}
           variant="error"
@@ -144,23 +145,23 @@ export default function Ec2Page() {
             </>
           }
         />
-      </PageShell>
+      </Container>
     );
   }
 
   if (!tenants?.length) {
     return (
-      <PageShell>
-        <ToolPageHead kicker="EC2" title="EC2 机器" />
+      <Container>
+        {!embedded && <ToolPageHead kicker="EC2" title="EC2 机器" />}
         <EmptyState
           title="未找到租户配置"
           action={
             <Button asChild>
-              <Link to="/settings/ec2">配置 EC2 租户</Link>
+              <Link to="/ec2/manage">配置 EC2 租户</Link>
             </Button>
           }
         />
-      </PageShell>
+      </Container>
     );
   }
 
@@ -171,41 +172,43 @@ export default function Ec2Page() {
 
   const busy = (id: string, suffix: string) => actionKey === `${id}:${suffix}`;
 
-  return (
-    <PageShell>
-      <ToolPageHead
-        kicker="EC2"
-        title="EC2 机器"
-        actions={
+  const actions = (
+    <>
+      <Select value={selectedTenantId} onValueChange={setSelectedTenantId}>
+        <SelectTrigger className="w-[220px]" aria-label="选择租户">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {tenantOptions.map((o) => (
+            <SelectItem key={o.id} value={o.id}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button type="button" variant="outline" onClick={() => void refetchInstances()} disabled={tableLoading}>
+        {tableLoading ? (
           <>
-            <Select value={selectedTenantId} onValueChange={setSelectedTenantId}>
-              <SelectTrigger className="w-[220px]" aria-label="选择租户">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {tenantOptions.map((o) => (
-                  <SelectItem key={o.id} value={o.id}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button type="button" variant="outline" onClick={() => void refetchInstances()} disabled={tableLoading}>
-              {tableLoading ? (
-                <>
-                  <Spinner size="sm" />
-                  刷新中…
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="h-4 w-4" />
-                  刷新
-                </>
-              )}
-            </Button>
+            <Spinner size="sm" />
+            刷新中…
           </>
-        }
-      />
+        ) : (
+          <>
+            <RefreshCw className="h-4 w-4" />
+            刷新
+          </>
+        )}
+      </Button>
+    </>
+  );
+
+  return (
+    <Container>
+      {embedded ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2">{actions}</div>
+      ) : (
+        <ToolPageHead kicker="EC2" title="EC2 机器" actions={actions} />
+      )}
 
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
         <Badge variant="outline">租户：{selectedTenantId}</Badge>
@@ -340,6 +343,6 @@ export default function Ec2Page() {
           </CardContent>
         </Card>
       ) : null}
-    </PageShell>
+    </Container>
   );
 }

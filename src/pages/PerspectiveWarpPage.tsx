@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
@@ -516,16 +517,16 @@ export default function PerspectiveWarpPage() {
               <Label htmlFor="perspective-interp" className="text-xs">
                 插值
               </Label>
-              <select
+              <NativeSelect
                 id="perspective-interp"
                 className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                 value={effectiveParams.interp ?? "bilinear"}
                 disabled={binaryMask}
                 onChange={(e) => setSampling((p) => ({ ...p, interp: e.target.value as GeometrySampling["interp"] }))}
               >
-                <option value="nearest">最近邻</option>
-                <option value="bilinear">双线性</option>
-              </select>
+                <NativeSelectOption value="nearest">最近邻</NativeSelectOption>
+                <NativeSelectOption value="bilinear">双线性</NativeSelectOption>
+              </NativeSelect>
               {binaryMask && (
                 <p className="text-muted-foreground mt-1 text-xs">
                   二值掩膜固定使用最近邻插值，边界填充不透明黑色，保留 0/255 像素值。

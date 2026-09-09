@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -526,7 +527,7 @@ export default function MeasureAnnotatePage() {
               <Label className="text-muted-foreground text-xs">标定（可选）</Label>
               <label className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
                 <span className="text-muted-foreground text-xs">px / 单位</span>
-                <input
+                <Input
                   type="number"
                   min={0}
                   step="any"
@@ -539,7 +540,7 @@ export default function MeasureAnnotatePage() {
               </label>
               <label className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
                 <span className="text-muted-foreground text-xs">单位标签</span>
-                <input
+                <Input
                   type="text"
                   value={calibration.unitLabel}
                   onChange={(e) => patchCalibration({ unitLabel: e.target.value || "px" })}

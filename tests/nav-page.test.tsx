@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NavPage from "@/pages/NavPage";
+import { MemoryRouter } from "react-router-dom";
 
 const mocks = vi.hoisted(() => ({
   loadLocal: vi.fn(),
@@ -66,7 +67,9 @@ function mount() {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <NavPage />
+        <MemoryRouter initialEntries={["/nav"]}>
+          <NavPage />
+        </MemoryRouter>
       </TooltipProvider>
     </QueryClientProvider>,
   );

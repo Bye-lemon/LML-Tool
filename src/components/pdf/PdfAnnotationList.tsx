@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +46,9 @@ export function PdfAnnotationList({
               className={cn("w-full pr-2 pb-1.5", virtualize && "absolute top-0 left-0")}
               style={virtualize ? { transform: `translateY(${row.start}px)` } : undefined}
             >
-              <button
+              <Button
+                variant="ghost"
+                size="bare"
                 type="button"
                 className={cn(
                   "bg-card hover:border-primary/50 flex w-full flex-col items-start rounded-lg border p-2.5 text-left text-sm",
@@ -64,7 +67,7 @@ export function PdfAnnotationList({
                     .join("")}
                   {Array.from(annotation.contents).length > 48 ? "…" : ""}
                 </span>
-              </button>
+              </Button>
             </div>
           );
         })}

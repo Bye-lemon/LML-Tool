@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -28,17 +29,17 @@ export function PortMonitorPanel() {
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <Label htmlFor="port-monitor-interval">采样间隔</Label>
-              <select
+              <NativeSelect
                 id="port-monitor-interval"
                 value={interval}
                 disabled={state.running}
                 onChange={(event) => setIntervalValue(event.target.value)}
                 className="bg-background block h-9 rounded-md border px-2 text-sm"
               >
-                <option value="5000">5 秒</option>
-                <option value="15000">15 秒</option>
-                <option value="30000">30 秒</option>
-              </select>
+                <NativeSelectOption value="5000">5 秒</NativeSelectOption>
+                <NativeSelectOption value="15000">15 秒</NativeSelectOption>
+                <NativeSelectOption value="30000">30 秒</NativeSelectOption>
+              </NativeSelect>
             </div>
             <Button onClick={() => (state.running ? monitor.pause() : monitor.start(Number(interval)))}>
               {state.running ? "暂停监测" : "开始监测"}

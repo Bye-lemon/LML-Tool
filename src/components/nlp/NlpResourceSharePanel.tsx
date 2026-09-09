@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Download, ArrowRight, History } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -63,21 +64,21 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
         <label htmlFor="nlp-share-resource" className="text-sm font-medium">
           当前页面资源
         </label>
-        <select
+        <NativeSelect
           id="nlp-share-resource"
           className="bg-background w-full rounded-md border p-2.5 text-sm"
           value={resource?.id ?? ""}
           disabled={!resources.length}
           onChange={(event) => setResourceId(event.target.value)}
         >
-          {!resources.length && <option value="">当前页面没有可分享的 NLP 资源</option>}
+          {!resources.length && <NativeSelectOption value="">当前页面没有可分享的 NLP 资源</NativeSelectOption>}
           {resources.map((item) => (
-            <option key={item.id} value={item.id}>
+            <NativeSelectOption key={item.id} value={item.id}>
               {item.source}
               {item.kind === "json" ? " · JSON" : ""}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
         <p className="text-muted-foreground text-xs">
           {resource?.description || "选择当前页输入、分析结果或打开窗口前选中的可见文本。"}
         </p>
@@ -157,36 +158,36 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
           <label htmlFor="nlp-share-target" className="text-sm font-medium">
             目标工具
           </label>
-          <select
+          <NativeSelect
             id="nlp-share-target"
             className="bg-background w-full rounded-md border p-2.5 text-sm"
             value={target}
             onChange={(event) => setTarget(event.target.value)}
           >
             {NLP_TOOLS.map((tool) => (
-              <option key={tool.path} value={tool.path}>
+              <NativeSelectOption key={tool.path} value={tool.path}>
                 {tool.label}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="space-y-2">
           <label htmlFor="nlp-share-slot" className="text-sm font-medium">
             输入位置
           </label>
-          <select
+          <NativeSelect
             id="nlp-share-slot"
             className="bg-background w-full rounded-md border p-2.5 text-sm"
             value={slot}
             onChange={(event) => setTargetSlot(event.target.value as "primary" | "secondary")}
             disabled={target !== "/nlp/diff"}
           >
-            <option value="primary">
+            <NativeSelectOption value="primary">
               {target === "/nlp/diff" ? "输入 A" : target === "/nlp/embedding" ? "逐行语料" : "主输入"}
-            </option>
-            {target === "/nlp/diff" && <option value="secondary">输入 B</option>}
-            {target === "/nlp/embedding" && <option value="secondary">Query</option>}
-          </select>
+            </NativeSelectOption>
+            {target === "/nlp/diff" && <NativeSelectOption value="secondary">输入 B</NativeSelectOption>}
+            {target === "/nlp/embedding" && <NativeSelectOption value="secondary">Query</NativeSelectOption>}
+          </NativeSelect>
         </div>
       </div>
       {(error || value.error) && (

@@ -25,8 +25,8 @@ describe("useDocumentTitle", () => {
   });
 
   it("sets title from settings section", () => {
-    renderAt("/settings/network");
-    expect(document.title).toBe("设置 · 网络 · lml-tool");
+    renderAt("/settings/data");
+    expect(document.title).toBe("设置 · 数据与存储 · lml-tool");
   });
 
   it("falls back to app name for root path", () => {

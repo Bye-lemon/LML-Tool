@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RegexStateGraph } from "./RegexStateGraph";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -101,7 +102,7 @@ export function RegexStructureGraph({
               边表示语法父子关系，不表示引擎执行轨迹或等价自动机。
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <select
+              <NativeSelect
                 aria-label="选择语法节点"
                 value={selected?.id ?? ""}
                 className="bg-background max-w-full rounded-md border p-2 text-xs"
@@ -110,13 +111,13 @@ export function RegexStructureGraph({
                   if (event.target.value !== "" && node) select(node);
                 }}
               >
-                <option value="">通过列表定位语法节点…</option>
+                <NativeSelectOption value="">通过列表定位语法节点…</NativeSelectOption>
                 {structure.nodes.map((node) => (
-                  <option value={node.id} key={node.id}>
+                  <NativeSelectOption value={node.id} key={node.id}>
                     {node.label} · [{node.start}, {node.end})
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
               <Button
                 size="sm"
                 variant="ghost"

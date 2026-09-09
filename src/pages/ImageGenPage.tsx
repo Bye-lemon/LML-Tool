@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
 
-import { Sparkles, Wand2 } from "lucide-react";
+import { History, Sparkles, Wand2 } from "lucide-react";
 
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 
@@ -19,6 +19,8 @@ import {
   type MaskStroke,
 } from "@/components/image-gen/ImageGenMaskEditor";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
@@ -36,8 +38,13 @@ import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import { base64ToUint8Array } from "@/lib/base64";
 
 import { createImageQueueReader } from "@/lib/image-gen-queue-reader";
+import { ImageGenGallery } from "@/components/image-gen/ImageGenGallery";
+import { ImageGenDeleteDialog } from "@/components/image-gen/ImageGenDeleteDialog";
 import { ImageGenHistory } from "@/components/image-gen/ImageGenHistory";
 import {
+  deleteImageGenHistory,
+  planImageGenDeletion,
+  type ImageDeletePlan,
   cancelImageGenTask,
   enqueueImageGenTask,
   listImageGenTasks,
@@ -53,22 +60,7 @@ import { useImageGenServicesQuery } from "@/hooks/useQueries";
 import type { GeneratedImageDto } from "@/lib/tauri-commands";
 import { decodeImageBytes } from "@/lib/visual/image-io";
 import { stageVisualAsset } from "@/lib/visual/image-gen-bridge";
-import type { VisualResource } from "@/lib/visual/workspace";
-
-function imageFileResource(path: string, index: number): VisualResource {
-  return {
-    id: index === 0 ? "source" : `input-${index}`,
-    label: `生成输入 ${index + 1}`,
-    kind: "image",
-    prepare: async (signal) => {
-      signal.throwIfAborted();
-      await syncFileReadAllowlist(path);
-      const bytes = base64ToUint8Array(await encodeFileAsBase64(path, false));
-      signal.throwIfAborted();
-      return (await decodeImageBytes(bytes)).imageData;
-    },
-  };
-}
+import { getVisualValue, type VisualResource } from "@/lib/visual/workspace";
 
 export default function ImageGenPage() {
   const {
@@ -78,6 +70,13 @@ export default function ImageGenPage() {
     refetch: refetchServices,
   } = useImageGenServicesQuery();
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const maskEditorRef = useRef<ImageGenMaskEditorHandle | null>(null);
   const [maskStrokes, setMaskStrokes] = useVisualState<MaskStroke[]>("image-gen", "maskStrokes", []);
   const [showEditDraft, setShowEditDraft] = useVisualState("image-gen", "showEditDraft", true);
@@ -85,6 +84,16 @@ export default function ImageGenPage() {
   const [tasks, setTasks] = useState<QueuedImageTask[]>([]);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const historyOperation = useRef(false);
+  const [deletePlan, setDeletePlan] = useState<ImageDeletePlan | null>(null);
+  const [preview, setPreview] = useState<{
+    task: QueuedImageTask;
+    images: GeneratedImageDto[];
+    index: number;
+  } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [view, setView] = useVisualState<"workspace" | "gallery">("image-gen", "view", "workspace");
   const pendingSubmission = useRef<{ id: string; request: QueuedImageRequest; retryOf: string | null } | null>(null);
   const historyReader = useMemo(
     () =>
@@ -144,6 +153,11 @@ export default function ImageGenPage() {
   const [referencePreviewSrc, setReferencePreviewSrc] = useState<string | null>(null);
 
   const [results, setResults] = useVisualState<GeneratedImageDto[]>("image-gen", "results", []);
+  const [resultTask, setResultTask] = useVisualState<{ id: string; paths: string[] } | null>(
+    "image-gen",
+    "resultTask",
+    null,
+  );
 
   const [selectedIndex, setSelectedIndex] = useVisualState("image-gen", "selectedIndex", 0);
   const [resultContext, setResultContext] = useVisualState<{ params: unknown; parents: VisualResource[] } | null>(
@@ -303,7 +317,7 @@ export default function ImageGenPage() {
     };
   }, [referenceImagePaths]);
 
-  const busy = submitting || servicesLoading;
+  const busy = submitting || servicesLoading || historyBusy;
 
   const noServices = services.length === 0 && !servicesLoading && !servicesError;
   const serviceUnavailable = !services.some((service) => service.id === serviceId);
@@ -334,26 +348,146 @@ export default function ImageGenPage() {
       setMode(value);
 
       setResults([]);
+      setResultTask(null);
 
       setSelectedIndex(0);
       setShowEditDraft(true);
     }
   };
 
-  const loadTaskResults = async (task: QueuedImageTask) => {
+  const loadTaskResults = async (task: QueuedImageTask, index = 0) => {
+    if (historyOperation.current) return;
+    historyOperation.current = true;
+    setHistoryBusy(true);
     try {
       const images = await readImageGenTaskResults(task.id);
-      setResults(images);
-      setSelectedIndex(0);
-      setMode(task.request.mode);
-      setShowEditDraft(false);
-      const paths =
-        task.request.mode === "edit"
-          ? task.request.request.image_paths
-          : (task.request.request.reference_image_paths ?? []);
-      setResultContext({ params: task.request, parents: paths.map(imageFileResource) });
+      if (!mounted.current) return;
+      if (!images.length || images.length !== task.results.length) throw new Error("历史图片已变化，请刷新后重试。");
+      setPreview({ task, images, index: Math.max(0, Math.min(index, images.length - 1)) });
     } catch (error) {
       notifyOperationError("读取历史图片失败", error);
+    } finally {
+      historyOperation.current = false;
+      setHistoryBusy(false);
+    }
+  };
+  const editPreviewImage = async (inputPath?: string) => {
+    if (busy || historyOperation.current) return false;
+    const path = inputPath ?? preview?.task.results[preview.index]?.path;
+    if (!path) return false;
+    historyOperation.current = true;
+    setHistoryBusy(true);
+    try {
+      await syncFileReadAllowlist(path);
+      const source = await encodeFileAsBase64(path, true);
+      if (!mounted.current) return false;
+      setEditImagePaths([path]);
+      setSourceImageSrc(source);
+      setMaskPath(null);
+      setMaskStrokes([]);
+      setResults([]);
+      setResultTask(null);
+      setResultContext(null);
+      setSelectedIndex(0);
+      setMode("edit");
+      setShowEditDraft(true);
+      setView("workspace");
+      setHistoryOpen(false);
+      setPreview(null);
+      return true;
+    } catch (error) {
+      notifyOperationError("无法进入修改模式", error);
+      return false;
+    } finally {
+      historyOperation.current = false;
+      setHistoryBusy(false);
+    }
+  };
+  const prepareDeletion = async (taskId: string, resultPath: string | null = null) => {
+    if (historyOperation.current) return;
+    historyOperation.current = true;
+    setHistoryBusy(true);
+    try {
+      setDeletePlan(await planImageGenDeletion(taskId, resultPath));
+    } catch (error) {
+      notifyOperationError("无法删除", error);
+    } finally {
+      historyOperation.current = false;
+      setHistoryBusy(false);
+    }
+  };
+  const confirmDeletion = async () => {
+    if (!deletePlan || historyOperation.current) return;
+    historyOperation.current = true;
+    setHistoryBusy(true);
+    const plan = deletePlan;
+    try {
+      const outcome = await deleteImageGenHistory(plan);
+      setTasks((previous) =>
+        previous.flatMap((task) => (task.id === plan.id ? (outcome.task ? [outcome.task] : []) : [task])),
+      );
+      setPreview((current) => {
+        if (!current || current.task.id !== plan.id) return current;
+        if (!outcome.task?.results.length) return null;
+        const kept = new Set(outcome.task.results.map((result) => result.path));
+        const remaining = current.task.results.filter((result) => kept.has(result.path));
+        const selectedPath = current.task.results[current.index]?.path;
+        const preservedIndex = remaining.findIndex((result) => result.path === selectedPath);
+        return {
+          task: outcome.task,
+          images: current.images.filter((_, index) => kept.has(current.task.results[index].path)),
+          index: preservedIndex >= 0 ? preservedIndex : Math.min(current.index, remaining.length - 1),
+        };
+      });
+      const currentResultTask = getVisualValue<typeof resultTask>("image-gen", "resultTask", null);
+      const currentResults = getVisualValue<GeneratedImageDto[]>("image-gen", "results", []);
+      const currentSelectedIndex = getVisualValue("image-gen", "selectedIndex", 0);
+      if (currentResultTask?.id === plan.id) {
+        const kept = outcome.task ? new Set(outcome.task.results.map((result) => result.path)) : new Set<string>();
+        const remaining = currentResults.filter((_, index) => kept.has(currentResultTask.paths[index]));
+        setResults(remaining);
+        setResultTask(
+          remaining.length ? { id: plan.id, paths: currentResultTask.paths.filter((path) => kept.has(path)) } : null,
+        );
+        // Keep the same image when deleting another result; otherwise move to its nearest neighbour.
+        const selectedPath = currentResultTask.paths[currentSelectedIndex];
+        const remainingPaths = currentResultTask.paths.filter((path) => kept.has(path));
+        const preservedIndex = remainingPaths.indexOf(selectedPath);
+        setSelectedIndex(
+          preservedIndex >= 0 ? preservedIndex : Math.max(0, Math.min(currentSelectedIndex, remaining.length - 1)),
+        );
+        if (!remaining.length) {
+          setResultContext(null);
+          setShowEditDraft(true);
+        }
+      }
+      // Reused inputs point to owned snapshots. Remove only references to files
+      // in the confirmed plan so a deleted history cannot leave a broken draft.
+      const normalizePath = (path: string) =>
+        path
+          .replace(/^\\\\\?\\/, "")
+          .replaceAll("/", "\\")
+          .toLowerCase();
+      const removed = new Set(plan.files.map((file) => normalizePath(file.path)));
+      const survives = (path: string) => !removed.has(normalizePath(path));
+      setReferenceImagePaths((paths) => paths.filter(survives));
+      const currentSource = getVisualValue<string[]>("image-gen", "editImagePaths", [])[0];
+      const currentMask = getVisualValue<string | null>("image-gen", "maskPath", null);
+      setEditImagePaths((paths) => paths.filter(survives));
+      if (currentSource && !survives(currentSource)) {
+        setMaskStrokes([]);
+        setSourceImageSrc(null);
+        setMaskPath(null);
+      } else if (currentMask && !survives(currentMask)) setMaskPath(null);
+      if (outcome.warning) notifyOperationError("文件清理未完成", outcome.warning);
+      else notifyOperationSuccess(plan.remove_history ? "历史已删除" : "图片已删除");
+    } catch (error) {
+      notifyOperationError("删除失败", error);
+    } finally {
+      setDeletePlan(null);
+      await refreshTasks();
+      historyOperation.current = false;
+      setHistoryBusy(false);
     }
   };
   const reuseTask = async (task: QueuedImageTask) => {
@@ -460,7 +594,7 @@ export default function ImageGenPage() {
 
   const workspace = (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 xl:flex-row">
+      <div className="flex min-h-0 flex-1 gap-3">
         <ImageGenSidebar
           mode={mode}
           serviceId={serviceId}
@@ -485,6 +619,7 @@ export default function ImageGenPage() {
               setMaskStrokes([]);
               setSourceImageSrc(null);
               setResults([]);
+              setResultTask(null);
               setShowEditDraft(true);
             }
           }}
@@ -493,7 +628,7 @@ export default function ImageGenPage() {
           disabled={serviceUnavailable || busy}
         />
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col px-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col px-1">
           {mode === "edit" && results.length > 0 && (
             <Button
               variant="outline"
@@ -524,9 +659,15 @@ export default function ImageGenPage() {
               sourceImageSrc={sourceImageSrc}
               referencePreviewSrc={referencePreviewSrc}
               requestedTransparent={background === "transparent"}
+              deleteDisabled={busy}
+              onDelete={
+                resultTask && resultTask.paths[selectedIndex]
+                  ? () => void prepareDeletion(resultTask.id, resultTask.paths[selectedIndex])
+                  : undefined
+              }
             />
           )}
-        </main>
+        </div>
       </div>
 
       {servicesLoading && (
@@ -547,62 +688,171 @@ export default function ImageGenPage() {
     </>
   );
 
+  const history = (
+    <ImageGenHistory
+      tasks={tasks}
+      error={queueError}
+      busy={busy}
+      onRefresh={() => void refreshTasks()}
+      onCancel={(task) =>
+        void cancelImageGenTask(task.id)
+          .then(refreshTasks)
+          .catch((error) => notifyOperationError("取消失败", error))
+      }
+      onReuse={(task) => void reuseTask(task)}
+      onRetry={(task) => void retryTask(task)}
+      onEditInput={editPreviewImage}
+      onResults={(task) => void loadTaskResults(task)}
+      onDelete={(task) => void prepareDeletion(task.id)}
+      selectedTaskId={preview?.task.id ?? null}
+    />
+  );
+
   return (
-    <PageShell wide className="relative flex min-h-[calc(100dvh-6rem)] flex-col gap-3 p-4">
-      <ToolPageHead kicker="AI" title="GPT-Image 生图" className="mb-4" />
-      <ImageGenHistory
-        tasks={tasks}
-        error={queueError}
-        busy={busy}
-        onRefresh={() => void refreshTasks()}
-        onCancel={(task) =>
-          void cancelImageGenTask(task.id)
-            .then(refreshTasks)
-            .catch((error) => notifyOperationError("取消失败", error))
-        }
-        onReuse={(task) => void reuseTask(task)}
-        onRetry={(task) => void retryTask(task)}
-        onResults={(task) => void loadTaskResults(task)}
+    <PageShell
+      wide
+      className="relative flex h-[calc(100dvh-var(--shell-titlebar-h))] max-w-none flex-col gap-3 overflow-hidden p-4"
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <ToolPageHead kicker="AI" title="GPT-Image 生图" className="mb-0" />
+        <div className="ml-auto flex items-center gap-1" role="group" aria-label="生图视图">
+          <Button
+            variant={view === "workspace" ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={view === "workspace"}
+            onClick={() => setView("workspace")}
+          >
+            工作台
+          </Button>
+          <Button
+            variant={view === "gallery" ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={view === "gallery"}
+            onClick={() => setView("gallery")}
+          >
+            Gallery
+          </Button>
+        </div>
+        <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+          <SheetTrigger asChild>
+            <Button variant="outline" size="sm" className="2xl:hidden">
+              <History className="mr-2 h-4 w-4" />
+              队列与历史{tasks.length > 0 ? `（${tasks.length}）` : ""}
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            side="right"
+            className="flex w-[min(24rem,100vw)] flex-col gap-3 p-4"
+            aria-describedby={undefined}
+          >
+            <SheetTitle className="shrink-0 pr-8">生图历史</SheetTitle>
+            {history}
+          </SheetContent>
+        </Sheet>
+      </div>
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          {view === "gallery" ? (
+            <ImageGenGallery
+              tasks={tasks}
+              busy={busy}
+              onEditInput={editPreviewImage}
+              onView={(task, index) => void loadTaskResults(task, index)}
+              onDelete={(task, path) => void prepareDeletion(task.id, path)}
+            />
+          ) : (
+            <>
+              {servicesError && (
+                <QueryErrorState
+                  title="加载生图服务失败"
+                  error={servicesError}
+                  onRetry={() => void refetchServices()}
+                />
+              )}
+
+              {noServices ? (
+                <Alert>
+                  <Sparkles className="h-4 w-4" />
+
+                  <AlertTitle>尚未配置服务</AlertTitle>
+
+                  <AlertDescription>
+                    <Link
+                      to={ROUTES.settingsSection("ai") + "?tab=image"}
+                      className="text-primary underline-offset-4 hover:underline"
+                    >
+                      配置图像生成服务
+                    </Link>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              <Tabs value={mode} onValueChange={handleModeChange} className="flex min-h-0 flex-1 flex-col gap-3">
+                <TabsList className="mb-4 grid w-full max-w-md grid-cols-2">
+                  <TabsTrigger value="generate" className="gap-2" disabled={busy}>
+                    <Sparkles className="h-4 w-4" />
+                    生成
+                  </TabsTrigger>
+
+                  <TabsTrigger value="edit" className="gap-2" disabled={busy}>
+                    <Wand2 className="h-4 w-4" />
+                    修改
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="generate" className="mt-0 flex min-h-0 flex-1 flex-col gap-3">
+                  {workspace}
+                </TabsContent>
+
+                <TabsContent value="edit" className="mt-0 flex min-h-0 flex-1 flex-col gap-3">
+                  {workspace}
+                </TabsContent>
+              </Tabs>
+            </>
+          )}
+        </div>
+        <aside className="hidden min-h-0 w-80 shrink-0 flex-col 2xl:flex" aria-label="生图历史侧栏">
+          {history}
+        </aside>
+      </div>
+      <Dialog
+        open={!!preview}
+        busy={historyBusy}
+        onOpenChange={(open) => {
+          if (!open) setPreview(null);
+        }}
+      >
+        <DialogContent
+          className="z-50 flex h-[min(88dvh,60rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col"
+          aria-describedby={undefined}
+        >
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 pr-8">
+            <DialogTitle>图片预览</DialogTitle>
+            <Button disabled={busy || !preview} onClick={() => void editPreviewImage()}>
+              <Wand2 className="mr-2 h-4 w-4" />
+              进入修改模式
+            </Button>
+          </div>
+          {preview && (
+            <ImageGenPreview
+              mode={preview.task.request.mode}
+              results={preview.images}
+              selectedIndex={preview.index}
+              onSelectedIndexChange={(index) => setPreview((current) => (current ? { ...current, index } : null))}
+              sourceImageSrc={null}
+              requestedTransparent={preview.task.request.request.background === "transparent"}
+              deleteDisabled={busy}
+              onDelete={() => void prepareDeletion(preview.task.id, preview.task.results[preview.index].path)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <ImageGenDeleteDialog
+        plan={deletePlan}
+        busy={historyBusy}
+        onCancel={() => setDeletePlan(null)}
+        onConfirm={() => void confirmDeletion()}
       />
-      {servicesError && (
-        <QueryErrorState title="加载生图服务失败" error={servicesError} onRetry={() => void refetchServices()} />
-      )}
-
-      {noServices ? (
-        <Alert>
-          <Sparkles className="h-4 w-4" />
-
-          <AlertTitle>尚未配置服务</AlertTitle>
-
-          <AlertDescription>
-            <Link to={ROUTES.settingsSection("image-gen")} className="text-primary underline-offset-4 hover:underline">
-              设置 → GPT-Image
-            </Link>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      <Tabs value={mode} onValueChange={handleModeChange} className="flex min-h-0 flex-1 flex-col gap-3">
-        <TabsList className="mb-4 grid w-full max-w-md grid-cols-2">
-          <TabsTrigger value="generate" className="gap-2" disabled={busy}>
-            <Sparkles className="h-4 w-4" />
-            生成
-          </TabsTrigger>
-
-          <TabsTrigger value="edit" className="gap-2" disabled={busy}>
-            <Wand2 className="h-4 w-4" />
-            修改
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="generate" className="mt-0 flex min-h-0 flex-1 flex-col gap-3">
-          {workspace}
-        </TabsContent>
-
-        <TabsContent value="edit" className="mt-0 flex min-h-0 flex-1 flex-col gap-3">
-          {workspace}
-        </TabsContent>
-      </Tabs>
     </PageShell>
   );
 }

@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -247,16 +248,16 @@ export function NetworkDiagnosticsPanel() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1">
                 <Label htmlFor="diagnostic-kind">探测类型</Label>
-                <select
+                <NativeSelect
                   id="diagnostic-kind"
                   className="bg-background h-9 w-full rounded-md border px-2 text-sm"
                   value={kind}
                   disabled={probing}
                   onChange={(event) => setKind(event.target.value as "dns" | "tcp")}
                 >
-                  <option value="dns">DNS 解析</option>
-                  <option value="tcp">TCP 连接</option>
-                </select>
+                  <NativeSelectOption value="dns">DNS 解析</NativeSelectOption>
+                  <NativeSelectOption value="tcp">TCP 连接</NativeSelectOption>
+                </NativeSelect>
               </div>
               <div className="space-y-1">
                 <Label htmlFor="diagnostic-host">目标 IP 或域名</Label>

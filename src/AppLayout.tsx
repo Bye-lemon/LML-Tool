@@ -1,3 +1,4 @@
+import { UnsavedChangesProvider } from "@/components/settings/UnsavedChangesProvider";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
@@ -142,7 +143,9 @@ export default function AppLayout() {
   return (
     <TooltipProvider delayDuration={300}>
       <ConfirmProvider>
-        <AppLayoutInner />
+        <UnsavedChangesProvider>
+          <AppLayoutInner />
+        </UnsavedChangesProvider>
       </ConfirmProvider>
     </TooltipProvider>
   );

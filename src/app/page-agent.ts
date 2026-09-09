@@ -91,13 +91,13 @@ function getPageAgentReadyFromLlmCfg(cfg: unknown): PageAgentReady {
   const baseURL = normalizeOpenAiBaseUrlForPageAgent(c.base_url ?? "");
   const model = String(c.model || "").trim();
   if (!baseURL) {
-    return { ok: false, message: "请先在设置 → 通用 中填写页面自动化 LLM 的接口地址（Base URL）。" };
+    return { ok: false, message: "请先在设置 → AI 与集成 → 页面自动化 中填写页面自动化 LLM 的接口地址（Base URL）。" };
   }
   if (!model) {
-    return { ok: false, message: "请先在设置 → 通用 中填写页面自动化 LLM 的模型名称。" };
+    return { ok: false, message: "请先在设置 → AI 与集成 → 页面自动化 中填写页面自动化 LLM 的模型名称。" };
   }
   if (!String(c.api_key || "").trim()) {
-    return { ok: false, message: "请先在设置 → 通用 中填写页面自动化 LLM 的 API Key。" };
+    return { ok: false, message: "请先在设置 → AI 与集成 → 页面自动化 中填写页面自动化 LLM 的 API Key。" };
   }
   return { ok: true, baseURL, model, apiKey: c.api_key!, endpointInput: c.base_url! };
 }

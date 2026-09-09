@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Download, ImageIcon } from "lucide-react";
+import { ImageGenPromptButton } from "./ImageGenPromptDialog";
+import { ChevronLeft, ChevronRight, Download, ImageIcon, Trash2 } from "lucide-react";
 import { downloadGeneratedImage } from "@/components/image-gen/downloadImage";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,8 @@ interface ImageGenPreviewProps {
   sourceImageSrc: string | null;
   referencePreviewSrc?: string | null;
   requestedTransparent?: boolean;
+  onDelete?: () => void;
+  deleteDisabled?: boolean;
 }
 
 export function ImageGenPreview({
@@ -31,6 +34,8 @@ export function ImageGenPreview({
   sourceImageSrc,
   referencePreviewSrc,
   requestedTransparent,
+  onDelete,
+  deleteDisabled,
 }: ImageGenPreviewProps) {
   const current = results[selectedIndex];
   const total = results.length;
@@ -75,20 +80,37 @@ export function ImageGenPreview({
         >
           <img src={imageDataUrl(current)} alt={`结果 ${selectedIndex + 1}`} className="h-full w-full object-contain" />
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon"
-          className="absolute top-2 right-2 h-8 w-8 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-          onClick={() =>
-            void downloadGeneratedImage(current, selectedIndex, prefix, {
-              requestedTransparent,
-            })
-          }
-          title="下载"
-        >
-          <Download className="h-4 w-4" />
-        </Button>
+        <div className="absolute top-2 right-2 flex gap-1">
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() =>
+              void downloadGeneratedImage(current, selectedIndex, prefix, {
+                requestedTransparent,
+              })
+            }
+            title="下载"
+            aria-label="下载当前图片"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
+          {onDelete && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              className="hover:text-destructive h-8 w-8"
+              disabled={deleteDisabled}
+              onClick={onDelete}
+              title="删除当前图片"
+              aria-label="删除当前图片"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {total > 1 ? (
@@ -98,6 +120,7 @@ export function ImageGenPreview({
             variant="ghost"
             size="icon"
             className="h-8 w-8"
+            aria-label="上一张图片"
             onClick={goPrev}
             disabled={selectedIndex <= 0}
           >
@@ -111,6 +134,7 @@ export function ImageGenPreview({
             variant="ghost"
             size="icon"
             className="h-8 w-8"
+            aria-label="下一张图片"
             onClick={goNext}
             disabled={selectedIndex >= total - 1}
           >
@@ -119,11 +143,7 @@ export function ImageGenPreview({
         </div>
       ) : null}
 
-      {current.revised_prompt ? (
-        <p className={cn("text-muted-foreground shrink-0 px-2 text-center text-xs leading-relaxed")}>
-          {current.revised_prompt}
-        </p>
-      ) : null}
+      {current.revised_prompt ? <ImageGenPromptButton prompt={current.revised_prompt} title="调整后提示词" /> : null}
     </div>
   );
 }

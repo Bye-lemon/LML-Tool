@@ -97,8 +97,8 @@ it("provides four tabs, blank inputs and only cached model selection for buildin
   mocks.ready = false;
   render(<EmbeddingLabPage />);
   for (const title of ["模型管理", "语料建库", "向量库分析", "模拟检索"])
-    expect(screen.getByRole("button", { name: title })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "语料建库" }));
+    expect(screen.getByRole("radio", { name: title })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
   expect(screen.getByLabelText("逐行语料")).toHaveValue("");
   expect(screen.getByRole("button", { name: "向量化并保存" })).toBeDisabled();
   expect(screen.getByLabelText("建库模型")).toHaveTextContent("暂无完整缓存");
@@ -106,7 +106,7 @@ it("provides four tabs, blank inputs and only cached model selection for buildin
 });
 it("builds passages once with source-line metadata and persists only completed vectors", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("button", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "第一行\n\n第三行" } });
   fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "新的库" } });
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
@@ -140,7 +140,7 @@ it("builds passages once with source-line metadata and persists only completed v
 it("does not persist partial data when model encoding fails", async () => {
   mocks.encode.mockRejectedValue(new Error("语料源行 1 超过预算"));
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("button", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "语料" } });
   fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "库" } });
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
@@ -149,7 +149,7 @@ it("does not persist partial data when model encoding fails", async () => {
 });
 it("uses the collection model for query and marks modified input as a historical snapshot", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("button", { name: "模拟检索" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模拟检索" }));
   const input = await screen.findByLabelText("检索 Query");
   fireEvent.change(input, { target: { value: "查询甲" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "检索" })).toBeEnabled());
@@ -175,7 +175,7 @@ it("uses the collection model for query and marks modified input as a historical
 });
 it("requires a concrete impact confirmation before deleting a collection", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("button", { name: "向量库分析" }));
+  fireEvent.click(screen.getByRole("radio", { name: "向量库分析" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "删除向量库" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "删除向量库" }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("2 条文本、标签和向量");
@@ -192,7 +192,7 @@ it("shows explicit desktop requirement while preserving browser input validation
   mocks.desktop = false;
   render(<EmbeddingLabPage />);
   expect(screen.getByRole("alert")).toHaveTextContent("Windows 桌面应用");
-  fireEvent.click(screen.getByRole("button", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "x\n".repeat(5001) } });
   expect(await screen.findByText(/每次最多 5000 条/)).toBeInTheDocument();
   expect(mocks.invoke).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ it("keeps successful retrieval usable when independent projection analysis fails
     command === "nlp_vector_analyze" ? Promise.reject(new Error("分析资源不足")) : original(command, args),
   );
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("button", { name: "模拟检索" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模拟检索" }));
   fireEvent.change(await screen.findByLabelText("检索 Query"), { target: { value: "查询" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "检索" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "检索" }));
@@ -220,7 +220,7 @@ it("continues a captured build after leaving the page and preserves the saved co
       }),
   );
   const view = render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("button", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "后台语料" } });
   fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "后台库" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "向量化并保存" })).toBeEnabled());

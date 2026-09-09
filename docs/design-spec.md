@@ -1,11 +1,12 @@
 # 前端设计规范（Design Spec）
 
-本项目使用 Windows / WinUI 的语义配色，支持浅色、深色及 Windows 系统高对比度。颜色按表面、文字、控件状态和信息状态分别定义；界面使用 Windows 字体栈，保留 Huashu 动效 token 并尊重系统减少动效设置。
+本项目使用 Mica 外层面板与 Dracula 深色内容区，浅色及 Windows 系统高对比度保留 Windows / WinUI 语义配色。颜色按表面、文字、控件状态和信息状态分别定义；界面使用 Windows 字体栈，保留 Huashu 动效 token 并尊重系统减少动效设置。
 
 ---
 
 ## 1. 设计方向
 
+- **动态内容布局**：默认工作区以单屏容纳输入、核心操作与预览为目标。历史、队列、日志等持续增长的内容优先置于右侧栏并独立滚动；宽度不足时使用右侧抽屉，不插入主工作区上方或下方撑高页面。生成结果中的长文本、附件和明细也应在有界区域内滚动或展开，新增内容不得把核心操作推出首屏。
 - **调性**：清晰、克制的 Windows 桌面工具界面。
 - **原则**：留白充足、层次靠灰阶与边框、主操作使用主题强调色实心按钮；少用装饰性渐变与大阴影。
 - **差异化**：等宽键名、端口/数值的 mono 输入；左线强调块用于设置分组。
@@ -28,23 +29,23 @@
 
 ## 3. 色彩
 
-颜色定义在 `src/styles/windows-theme.css`。参考 [WinUI 主题资源](https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/CommonStyles/Common_themeresources_any.xaml) 的颜色语义，将透明控件适配为可读的 Web 表面；这不是原生 XAML 资源的逐项复制。桌面端默认跟随系统强调色，可在通用设置切换固定 Windows 蓝色。下表强调色为固定蓝色及不可用时的回退值；系统色由 `windows-appearance.ts` 派生可读前景、悬停、按下及选区颜色，高对比度使用系统调色板。
+颜色定义在 `src/styles/windows-theme.css`。标题栏、侧栏使用原生 Mica，关闭透明效果时回退到中性窗口底色；深色内容区按 [Dracula 官方色板](https://draculatheme.com/contribute) 定义背景、紫色强调和语义状态，次文字适当提高亮度以保证可读性。浅色保留 WinUI 配色。默认使用主题强调色，可主动开启 Windows 系统强调色；已保存的系统色选择继续生效。高对比度使用系统调色板。
 
 | 语义                | 浅色              | 深色              | 高对比度                  |
 | ------------------- | ----------------- | ----------------- | ------------------------- |
 | 窗口实色回退        | #F3F3F3           | #202020           | Canvas                    |
-| 内容表面            | #F9F9F9           | #272727           | Canvas                    |
+| 内容表面            | #F9F9F9           | #282A36           | Canvas                    |
 | 卡片                | #FFFFFF           | #2D2D2D           | Canvas                    |
-| 主文字              | #1A1A1A           | #FFFFFF           | CanvasText                |
-| 次文字              | #606060           | #CECECE           | CanvasText                |
-| 强调操作底色 / 文字 | #005FB8 / #FFFFFF | #60CDFF / #000000 | Highlight / HighlightText |
-| 链接                | #003E92           | #99EBFF           | LinkText                  |
-| 成功                | #0F7B0F           | #6CCB5F           | CanvasText + 文字或图标   |
-| 警告                | #9D5D00           | #FCE100           | CanvasText + 文字或图标   |
-| 错误                | #C42B1C           | #FF99A4           | CanvasText + 文字或图标   |
-| 控件轮廓            | #8A8A8A           | #9D9D9D           | ButtonText                |
-| 禁用文字            | #9B9B9B           | #858585           | GrayText                  |
-| 键盘焦点            | #1A1A1A           | #FFFFFF           | CanvasText                |
+| 主文字              | #1A1A1A           | #F8F8F2           | CanvasText                |
+| 次文字              | #606060           | #B6B7C8           | CanvasText                |
+| 强调操作底色 / 文字 | #005FB8 / #FFFFFF | #BD93F9 / #282A36 | Highlight / HighlightText |
+| 链接                | #003E92           | #8BE9FD           | LinkText                  |
+| 成功                | #0F7B0F           | #50FA7B           | CanvasText + 文字或图标   |
+| 警告                | #9D5D00           | #F1FA8C           | CanvasText + 文字或图标   |
+| 错误                | #C42B1C           | #FF6E6E           | CanvasText + 文字或图标   |
+| 控件轮廓            | #8A8A8A           | #7E89AD           | ButtonText                |
+| 禁用文字            | #9B9B9B           | #737B96           | GrayText                  |
+| 键盘焦点            | #1A1A1A           | #BD93F9           | CanvasText                |
 
 - token 是完整 CSS 颜色：使用 `var(--foreground)`，不能再包在 `hsl()` 内。透明度使用 Tailwind 的 `/opacity` 或 `color-mix()`。
 - 新用户默认跟随系统；保留已保存的浅色、深色和跟随系统选择。启动页在 React 加载前应用相同模式。
@@ -113,6 +114,9 @@
 ### 6.4 Tab
 
 - 底边线或 muted 底栏；激活态使用 primary，保留选中指示线。
+- 页面级 Tab 放在 `ToolPageHead` 下方、当前内容上方；配置管理并入功能页原有 Tab，不另加一层页顶导航。嵌入内容不重复套 `PageShell`。
+- Tab 栏限制在内容宽度内，空间不足时换行；内容区允许收缩，避免新增 Tab 造成横向溢出。按默认 1600×1000 和最小 500×480 窗口检查，长表单保留可见的保存入口。
+- 路由 Tab 使用手动激活，方向键只移动焦点，Enter/Space 或点击切换；保留配置直达链接、前进后退及未保存提醒。
 
 ### 6.5 提示类文本（标题 + ?）
 
@@ -123,7 +127,7 @@
 ## 7. 避免（Don'ts）
 
 - 不用 Inter、Roboto、Outfit 等字体替换 Windows 主字体栈。
-- 不用紫色/粉色渐变或 Dracula 主题色。
+- 不使用装饰性紫色/粉色渐变；Dracula 紫、粉等仅用于明确的交互、状态或语法语义。
 - 不用无目的的装饰性动效（纯 fade、全页同时入场）；可点击元素的物理反馈见 §4.1。
 - 不硬编码页面黑白底或 Tailwind 固定状态色；复用语义 token。
 - 状态不只靠颜色 — 配合图标或文字。

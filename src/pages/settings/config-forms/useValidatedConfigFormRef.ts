@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useImperativeHandle } from "react";
 import type { Ref } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
@@ -10,7 +11,10 @@ export function useValidatedConfigFormRef<T extends FieldValues>(
   schema: z.ZodType<T>,
   serialize: (data: T) => Record<string, unknown>,
 ) {
+  useUnsavedChanges(form.formState.isDirty);
   useImperativeHandle(ref, () => ({
+    isDirty: () => form.formState.isDirty,
+    markSaved: () => form.reset(form.getValues()),
     getValue: () => {
       const parsed = schema.safeParse(form.getValues());
       if (!parsed.success) {

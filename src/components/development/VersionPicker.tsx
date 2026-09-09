@@ -1,3 +1,4 @@
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,19 +31,19 @@ export function VersionPicker({
         {output !== null && <RawOutputDialog title="版本查询原始输出" output={output} />}
       </div>
       <div className="max-h-56 overflow-auto rounded-md border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted sticky top-0">
-            <tr>
-              <th className="p-2 text-left">版本</th>
-              <th className="p-2 text-left">状态</th>
-              <th className="p-2 text-right">选择</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table unwrapped className="w-full text-sm">
+          <TableHeader className="bg-muted sticky top-0">
+            <TableRow>
+              <TableHead className="p-2 text-left">版本</TableHead>
+              <TableHead className="p-2 text-left">状态</TableHead>
+              <TableHead className="p-2 text-right">选择</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {filtered.map((row) => (
-              <tr key={row.version} className={value === row.version ? "bg-accent border-t" : "border-t"}>
-                <td className="p-2 font-mono">{row.version}</td>
-                <td className="p-2">
+              <TableRow key={row.version} className={value === row.version ? "bg-accent border-t" : "border-t"}>
+                <TableCell className="p-2 font-mono">{row.version}</TableCell>
+                <TableCell className="p-2">
                   {row.statusLabel ??
                     (row.installed ? "已安装" : row.detected ? "检测到 · 安装归属待核验" : "可用 · 安装状态待核验")}
                   {row.default && (
@@ -55,8 +56,8 @@ export function VersionPicker({
                       当前使用
                     </Badge>
                   )}
-                </td>
-                <td className="p-2 text-right">
+                </TableCell>
+                <TableCell className="p-2 text-right">
                   <Button
                     size="sm"
                     variant={value === row.version ? "secondary" : "outline"}
@@ -66,22 +67,22 @@ export function VersionPicker({
                   >
                     选择
                   </Button>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
             {!filtered.length && (
-              <tr>
-                <td colSpan={3} className="text-muted-foreground p-3">
+              <TableRow>
+                <TableCell colSpan={3} className="text-muted-foreground p-3">
                   {rows.length
                     ? "没有匹配的版本。"
                     : output === null
                       ? "暂无版本列表，请查询可用版本。"
                       : "未识别到版本，请检查原始输出或手动指定。"}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             )}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </div>
   );

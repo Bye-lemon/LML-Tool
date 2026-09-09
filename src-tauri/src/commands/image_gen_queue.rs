@@ -1,6 +1,12 @@
 //! Durable, single-worker image queue. No request is automatically retried after restart.
+#[path = "image_gen_queue_delete.rs"]
+mod deletion;
+#[path = "image_gen_gallery.rs"]
+mod gallery;
 use crate::image_gen::{self, GeneratedImage, ImageEditRequest, ImageGenRequest};
 use base64::Engine;
+pub use deletion::*;
+pub use gallery::*;
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -96,6 +102,7 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
 impl Queue {
     fn load(directory: PathBuf) -> Result<Self, String> {
         std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+        deletion::recover(&directory)?;
         let mut tasks = Vec::new();
         let mut payload_bytes = 0usize;
         for entry in std::fs::read_dir(&directory).map_err(|e| e.to_string())? {
@@ -507,40 +514,46 @@ fn start_worker() {
                     Request::Edit(r) => image_gen::edit_images(r).await,
                 }
             };
-            let completed = tauri::async_runtime::spawn_blocking(move || with_queue(|q| {
-                let mut finished = task.clone();
-                finished.finished_at = Some(now());
-                match result {
-                    Ok(images) => match save_results(&q.directory, &task, images) {
-                        Ok(files) => {
-                            finished.state = "succeeded".into();
-                            finished.results = files;
-                        }
+            let completed = tauri::async_runtime::spawn_blocking(move || {
+                with_queue(|q| {
+                    let mut finished = task.clone();
+                    finished.finished_at = Some(now());
+                    match result {
+                        Ok(images) => match save_results(&q.directory, &task, images) {
+                            Ok(files) => {
+                                finished.state = "succeeded".into();
+                                finished.results = files;
+                            }
+                            Err(error) => {
+                                finished.state = "failed".into();
+                                finished.error = Some(format!(
+                                    "服务已返回，保存结果失败：{error}；重试会再次提交请求。"
+                                ));
+                            }
+                        },
+                        // Keep safe status/category hints without persisting provider response bodies.
                         Err(error) => {
                             finished.state = "failed".into();
-                            finished.error = Some(format!(
-                                "服务已返回，保存结果失败：{error}；重试会再次提交请求。"
-                            ));
+                            finished.error = Some(
+                                preflight_error
+                                    .unwrap_or_else(|| image_gen::safe_task_error(&error)),
+                            );
                         }
-                    },
-                    // Provider responses may contain credentials or reflected request data. Persist only a neutral outcome.
-                    Err(_) => {
-                        finished.state = "failed".into();
-                        finished.error = Some(preflight_error.unwrap_or_else(|| "请求未成功完成，服务端可能已处理或计费。请核实后显式重试；不会自动重发。".into()));
                     }
-                }
-                if let Err(error) = q.update(finished.clone()) {
-                    finished.state = "interrupted".into();
-                    finished.error = Some(format!(
+                    if let Err(error) = q.update(finished.clone()) {
+                        finished.state = "interrupted".into();
+                        finished.error = Some(format!(
                         "请求已执行，但历史保存失败：{error}。队列已停止，请核实服务结果后再重试。"
                     ));
-                    if let Some(task) = q.tasks.iter_mut().find(|t| t.id == finished.id) {
-                        *task = finished;
+                        if let Some(task) = q.tasks.iter_mut().find(|t| t.id == finished.id) {
+                            *task = finished;
+                        }
+                        return Err(error);
                     }
-                    return Err(error);
-                }
-                Ok(())
-            })).await;
+                    Ok(())
+                })
+            })
+            .await;
             if !matches!(completed, Ok(Ok(()))) {
                 let _ = with_queue(|q| {
                     q.worker = false;

@@ -1,3 +1,4 @@
+import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
@@ -18,7 +19,7 @@ import { ProxyStatusCard } from "./shared";
 import { Link } from "react-router-dom";
 import { proxyOverridePreview } from "@/lib/proxy-preview";
 
-export default function ProxyPage() {
+export default function ProxyPage({ embedded = false }: { embedded?: boolean }) {
   const [selectedServerProfile, setSelectedServerProfile] = useState("");
   const [selectedBypassProfiles, setSelectedBypassProfiles] = useState<string[]>([]);
   const [bypassLocal, setBypassLocal] = useState(false);
@@ -148,7 +149,7 @@ export default function ProxyPage() {
   if (proxyCfgError) {
     return (
       <>
-        <ToolPageHead kicker="Proxy" title="本地代理" />
+        {!embedded && <ToolPageHead kicker="Proxy" title="本地代理" />}
         <QueryErrorState title="初始化失败" error={proxyCfgError} onRetry={() => void refetchProxyCfg()} />
       </>
     );
@@ -156,11 +157,13 @@ export default function ProxyPage() {
 
   return (
     <>
-      <ToolPageHead
-        kicker="Proxy"
-        title="本地代理"
-        help="修改当前 Windows 用户的系统代理。仅遵循系统代理的应用受影响；本工具自身的请求代理由设置中的网络代理控制。"
-      />
+      {!embedded && (
+        <ToolPageHead
+          kicker="Proxy"
+          title="本地代理"
+          help="修改当前 Windows 用户的系统代理。仅遵循系统代理的应用受影响；NLP 模型下载代理请在设置 → 数据与存储中配置。"
+        />
+      )}
 
       <div className="space-y-4">
         {proxyStateError && (
@@ -178,36 +181,38 @@ export default function ProxyPage() {
         </FadeIn>
 
         <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full table-fixed text-left text-sm">
-            <caption className="text-muted-foreground p-3 text-left">
+          <Table unwrapped className="w-full table-fixed text-left text-sm">
+            <TableCaption className="text-muted-foreground p-3 text-left">
               实际状态与点击「应用」后的目标值；修改选择不会立即写入系统。
-            </caption>
-            <thead>
-              <tr className="border-b">
-                <th className="p-3">项目</th>
-                <th className="p-3">当前实际值</th>
-                <th className="p-3">待应用值</th>
-              </tr>
-            </thead>
-            <tbody>
+            </TableCaption>
+            <TableHeader>
+              <TableRow className="border-b">
+                <TableHead className="p-3">项目</TableHead>
+                <TableHead className="p-3">当前实际值</TableHead>
+                <TableHead className="p-3">待应用值</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {[
                 ["状态", proxyState?.enabled ? "启用" : "关闭", "启用"],
                 ["代理服务器", proxyState?.server || "未设置", selectedServer?.server || "未选择"],
                 ["排除规则", proxyState?.proxy_override || "无", desiredOverride || "无"],
               ].map(([label, actual, desired]) => (
-                <tr key={label} className="border-b last:border-0">
-                  <th className="p-3 font-medium">{label}</th>
-                  <td className="p-3 break-all">{proxyStateError || !proxyState ? "状态未知" : actual}</td>
-                  <td className="p-3 break-all">
+                <TableRow key={label} className="border-b last:border-0">
+                  <TableHead className="p-3 font-medium">{label}</TableHead>
+                  <TableCell className="p-3 break-all">
+                    {proxyStateError || !proxyState ? "状态未知" : actual}
+                  </TableCell>
+                  <TableCell className="p-3 break-all">
                     {desired}
                     {!proxyStateError && proxyState && actual !== desired && (
                       <span className="text-muted-foreground ml-2 text-xs">有变更</span>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
 
         <FadeIn delay={40}>
@@ -302,7 +307,7 @@ export default function ProxyPage() {
             title="未配置代理 Profile"
             action={
               <Button asChild>
-                <Link to="/settings/proxy">配置代理 Profile</Link>
+                <Link to="/net/proxy/manage">配置代理 Profile</Link>
               </Button>
             }
           />

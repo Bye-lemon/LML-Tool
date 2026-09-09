@@ -239,7 +239,7 @@ it("keeps the running task when the panel unmounts and exposes explicit cancella
   };
   const view = render(<EmbeddingComparison left="left" right="right" />);
   expect(screen.getByLabelText("Embedding 模型")).toBeDisabled();
-  expect(screen.getByLabelText("Embedding 进度")).toHaveAttribute("value", "0.5");
+  expect(screen.getByLabelText("Embedding 进度")).toHaveAttribute("aria-valuenow", "0.5");
   view.unmount();
   expect(mocks.cancel).not.toHaveBeenCalled();
   render(<EmbeddingComparison left="left" right="right" />);

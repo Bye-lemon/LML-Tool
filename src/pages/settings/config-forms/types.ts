@@ -1,4 +1,6 @@
 export interface ConfigFormHandle {
+  isDirty?: () => boolean;
+  markSaved?: () => void;
   getValue: () => Record<string, unknown>;
 }
 

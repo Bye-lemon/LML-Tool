@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline } from "@/lib/visual/processing";
@@ -317,15 +319,15 @@ export default function ImageResizePage() {
                 <Label htmlFor="resize-mode" className="text-xs">
                   模式
                 </Label>
-                <select
+                <NativeSelect
                   id="resize-mode"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                   value={params.mode}
                   onChange={(e) => patch({ mode: e.target.value as ImageResizeParams["mode"] })}
                 >
-                  <option value="absolute">绝对尺寸</option>
-                  <option value="scale">比例缩放</option>
-                </select>
+                  <NativeSelectOption value="absolute">绝对尺寸</NativeSelectOption>
+                  <NativeSelectOption value="scale">比例缩放</NativeSelectOption>
+                </NativeSelect>
               </div>
               {params.mode === "absolute" ? (
                 <>
@@ -346,11 +348,7 @@ export default function ImageResizePage() {
                     onChange={(height) => patch({ height })}
                   />
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={params.keepAspect}
-                      onChange={(e) => patch({ keepAspect: e.target.checked })}
-                    />
+                    <Checkbox checked={params.keepAspect} onCheckedChange={(e) => patch({ keepAspect: e === true })} />
                     保持比例（letterbox）
                   </label>
                 </>
@@ -369,16 +367,16 @@ export default function ImageResizePage() {
                 <Label htmlFor="resize-interp" className="text-xs">
                   插值
                 </Label>
-                <select
+                <NativeSelect
                   id="resize-interp"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
                   value={effectiveParams.interp}
                   disabled={binaryMask}
                   onChange={(e) => patch({ interp: e.target.value as ImageResizeParams["interp"] })}
                 >
-                  <option value="nearest">最近邻</option>
-                  <option value="bilinear">双线性</option>
-                </select>
+                  <NativeSelectOption value="nearest">最近邻</NativeSelectOption>
+                  <NativeSelectOption value="bilinear">双线性</NativeSelectOption>
+                </NativeSelect>
                 {binaryMask && (
                   <p className="text-muted-foreground mt-1 text-xs">
                     二值掩膜固定使用最近邻插值，补边为黑色，保留 0/255 像素值。

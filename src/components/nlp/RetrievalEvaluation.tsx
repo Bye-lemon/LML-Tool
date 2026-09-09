@@ -1,3 +1,6 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useEffect, useMemo, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
@@ -357,16 +360,16 @@ export function RetrievalEvaluation({
                 .catch((e) => setError(String(e)));
             }}
           />
-          <select
+          <NativeSelect
             aria-label="Query 文件格式"
             className={selectClass}
             value={format}
             disabled={locked}
             onChange={(e) => setFormat(e.target.value as "lines" | "jsonl")}
           >
-            <option value="lines">每行一条 Query</option>
-            <option value="jsonl">JSONL · Query 与相关性标注</option>
-          </select>
+            <NativeSelectOption value="lines">每行一条 Query</NativeSelectOption>
+            <NativeSelectOption value="jsonl">JSONL · Query 与相关性标注</NativeSelectOption>
+          </NativeSelect>
           <Textarea
             aria-label="批量 Query"
             value={input}
@@ -422,13 +425,12 @@ export function RetrievalEvaluation({
           <div className="max-h-52 space-y-2 overflow-auto">
             {collections.map((collection) => (
               <label key={collection.id} className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   disabled={locked || !cache.models.some((model) => model.model === collection.model && model.ready)}
                   checked={selectedIds.includes(collection.id)}
-                  onChange={(e) =>
+                  onCheckedChange={(e) =>
                     setSelectedIds((ids) =>
-                      e.target.checked ? [...ids, collection.id].slice(0, 4) : ids.filter((id) => id !== collection.id),
+                      e === true ? [...ids, collection.id].slice(0, 4) : ids.filter((id) => id !== collection.id),
                     )
                   }
                 />
@@ -474,11 +476,10 @@ export function RetrievalEvaluation({
             </label>
           </div>
           <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
+            <Checkbox
               disabled={locked}
               checked={allowTruncation}
-              onChange={(e) => setAllowTruncation(e.target.checked)}
+              onCheckedChange={(e) => setAllowTruncation(e === true)}
             />
             允许 Query 截断并记录
           </label>
@@ -503,52 +504,51 @@ export function RetrievalEvaluation({
             不计入均值；未标注文档在指标计算中按未命中相关文档处理，标注不完整时分数仅供当前标注集对照。
           </p>
           <div className="overflow-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b">
-                  <th className="p-2">对照</th>
-                  <th className="p-2">运行 / 模型库</th>
-                  <th className="p-2">已评分</th>
-                  <th className="p-2">Recall@K</th>
-                  <th className="p-2">MRR@K</th>
-                  <th className="p-2">nDCG@K</th>
-                  <th className="p-2">总耗时</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table unwrapped className="w-full text-left text-xs">
+              <TableHeader>
+                <TableRow className="border-b">
+                  <TableHead className="p-2">对照</TableHead>
+                  <TableHead className="p-2">运行 / 模型库</TableHead>
+                  <TableHead className="p-2">已评分</TableHead>
+                  <TableHead className="p-2">Recall@K</TableHead>
+                  <TableHead className="p-2">MRR@K</TableHead>
+                  <TableHead className="p-2">nDCG@K</TableHead>
+                  <TableHead className="p-2">总耗时</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {suite.runs.map((run) => (
-                  <tr key={run.id} className="border-b">
-                    <td className="p-2">
-                      <input
-                        type="checkbox"
+                  <TableRow key={run.id} className="border-b">
+                    <TableCell className="p-2">
+                      <Checkbox
                         aria-label={`对照 ${run.collectionName} ${run.createdAt}`}
                         checked={shownRuns.some((r) => r.id === run.id)}
-                        onChange={(e) =>
+                        onCheckedChange={(e) =>
                           setRunIds(
-                            e.target.checked
+                            e === true
                               ? [...shownRuns.map((r) => r.id), run.id].slice(-4)
                               : shownRuns.filter((r) => r.id !== run.id).map((r) => r.id),
                           )
                         }
                       />
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell className="p-2">
                       {run.collectionName}
                       <span className="text-muted-foreground block">
                         {new Date(run.createdAt).toLocaleString()} · K={run.topK}
                       </span>
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell className="p-2">
                       {run.evaluated}/{run.queries.length}
-                    </td>
-                    <td className="p-2 font-mono">{score(run.metrics?.recall)}</td>
-                    <td className="p-2 font-mono">{score(run.metrics?.mrr)}</td>
-                    <td className="p-2 font-mono">{score(run.metrics?.ndcg)}</td>
-                    <td className="p-2">{(run.totalMs / 1000).toFixed(2)} s</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="p-2 font-mono">{score(run.metrics?.recall)}</TableCell>
+                    <TableCell className="p-2 font-mono">{score(run.metrics?.mrr)}</TableCell>
+                    <TableCell className="p-2 font-mono">{score(run.metrics?.ndcg)}</TableCell>
+                    <TableCell className="p-2">{(run.totalMs / 1000).toFixed(2)} s</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           {!comparable && (
             <Alert>
@@ -578,56 +578,58 @@ export function RetrievalEvaluation({
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-medium">Query 与相关性标注</h2>
             <label className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={onlyFailures} onChange={(e) => setOnlyFailures(e.target.checked)} />
+              <Checkbox checked={onlyFailures} onCheckedChange={(e) => setOnlyFailures(e === true)} />
               仅显示漏检 Query
             </label>
           </div>
-          <select
+          <NativeSelect
             aria-label="评测 Query"
             className={selectClass}
             value={selectedQuery?.id ?? ""}
             onChange={(e) => setActiveQuery(e.target.value)}
           >
             {filteredQueries.map((query) => (
-              <option key={query.id} value={query.id}>
+              <NativeSelectOption key={query.id} value={query.id}>
                 {query.id} · {query.text.slice(0, 100)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           {selectedQuery && <p className="text-sm whitespace-pre-wrap">{selectedQuery.text}</p>}
           {selectedQuery && shownRuns.length > 0 && (
             <div className="overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr>
-                    <th className="p-2">模型库</th>
-                    <th className="p-2">Recall@K</th>
-                    <th className="p-2">MRR@K</th>
-                    <th className="p-2">nDCG@K</th>
-                    <th className="p-2">相对首列命中变化</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table unwrapped className="w-full text-left text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="p-2">模型库</TableHead>
+                    <TableHead className="p-2">Recall@K</TableHead>
+                    <TableHead className="p-2">MRR@K</TableHead>
+                    <TableHead className="p-2">nDCG@K</TableHead>
+                    <TableHead className="p-2">相对首列命中变化</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {shownRuns.map((run) => {
                     const result = run.queries.find((query) => query.id === selectedQuery.id);
                     const base = shownRuns[0].queries.find((query) => query.id === selectedQuery.id)?.hits ?? [];
                     const added = result?.hits.filter((hit) => !base.some((other) => other.id === hit.id)).length ?? 0;
                     const removed = base.filter((hit) => !result?.hits.some((other) => other.id === hit.id)).length;
                     return (
-                      <tr key={run.id} className="border-t">
-                        <td className="p-2">
+                      <TableRow key={run.id} className="border-t">
+                        <TableCell className="p-2">
                           {run.collectionName}
                           {result?.truncated && " · Query 已截断"}
-                        </td>
-                        <td className="p-2">{score(result?.metrics?.recall)}</td>
-                        <td className="p-2">{score(result?.metrics?.mrr)}</td>
-                        <td className="p-2">{score(result?.metrics?.ndcg)}</td>
-                        <td className="p-2">{comparable ? `新增 ${added} · 减少 ${removed}` : "条件不同"}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="p-2">{score(result?.metrics?.recall)}</TableCell>
+                        <TableCell className="p-2">{score(result?.metrics?.mrr)}</TableCell>
+                        <TableCell className="p-2">{score(result?.metrics?.ndcg)}</TableCell>
+                        <TableCell className="p-2">
+                          {comparable ? `新增 ${added} · 减少 ${removed}` : "条件不同"}
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           )}
           <Input
@@ -654,20 +656,20 @@ export function RetrievalEvaluation({
                       <span className="font-mono text-xs">
                         {id} · 源行 {row.line}
                       </span>
-                      <select
+                      <NativeSelect
                         aria-label={`相关性 ${id}`}
                         className="bg-background h-8 rounded-md border px-2 text-xs"
                         disabled={locked}
                         value={Object.hasOwn(selectedQuery.relevance, id) ? selectedQuery.relevance[id] : ""}
                         onChange={(e) => judge(selectedQuery, id, e.target.value)}
                       >
-                        <option value="">未标注</option>
+                        <NativeSelectOption value="">未标注</NativeSelectOption>
                         {[0, 1, 2, 3].map((grade) => (
-                          <option key={grade} value={grade}>
+                          <NativeSelectOption key={grade} value={grade}>
                             {grade}
-                          </option>
+                          </NativeSelectOption>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </div>
                     <p className="text-sm break-words whitespace-pre-wrap">{row.text}</p>
                     <div className="flex flex-wrap gap-3">

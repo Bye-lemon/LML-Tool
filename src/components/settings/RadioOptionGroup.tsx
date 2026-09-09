@@ -16,6 +16,7 @@ export interface RadioOption<T extends string = string> {
 
 interface RadioOptionGroupProps<T extends string> {
   name: string;
+  className?: string;
 
   value: T;
 
@@ -27,6 +28,8 @@ interface RadioOptionGroupProps<T extends string> {
 }
 
 export function RadioOptionGroup<T extends string>({
+  name,
+  className,
   value,
 
   options,
@@ -36,21 +39,26 @@ export function RadioOptionGroup<T extends string>({
   "aria-label": ariaLabel,
 }: RadioOptionGroupProps<T>) {
   return (
-    <RadioGroup value={value} onValueChange={(v) => onChange(v as T)} aria-label={ariaLabel} className="space-y-2">
+    <RadioGroup
+      value={value}
+      onValueChange={(v) => onChange(v as T)}
+      aria-label={ariaLabel}
+      className={cn("gap-2", className)}
+    >
       {options.map((opt) => {
         const selected = value === opt.value;
 
         return (
           <Label
             key={opt.value}
-            htmlFor={`radio-${opt.value}`}
+            htmlFor={`${name}-${opt.value}`}
             className={cn(
               "border-border bg-muted/25 text-foreground hover:bg-muted/45 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
 
               selected && "border-primary bg-primary/10 ring-primary/20 ring-1",
             )}
           >
-            <RadioGroupItem value={opt.value} id={`radio-${opt.value}`} className="mt-0.5" />
+            <RadioGroupItem value={opt.value} id={`${name}-${opt.value}`} className="mt-0.5" />
 
             {opt.preview ? <span className="shrink-0">{opt.preview}</span> : null}
 

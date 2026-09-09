@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -72,37 +74,36 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs">
           分词方式
-          <select
+          <NativeSelect
             className="bg-background block h-9 w-full rounded-md border px-2"
             value={settings.tokenization}
             onChange={(e) =>
               setSettings({ ...settings, tokenization: e.target.value as GenerationSettings["tokenization"] })
             }
           >
-            <option value="character">逐字 / Unicode 码点（忽略空白）</option>
-            <option value="whitespace">空白分词（已分词文本）</option>
-          </select>
+            <NativeSelectOption value="character">逐字 / Unicode 码点（忽略空白）</NativeSelectOption>
+            <NativeSelectOption value="whitespace">空白分词（已分词文本）</NativeSelectOption>
+          </NativeSelect>
         </label>
         <label className="space-y-1 text-xs">
           BLEU 最高阶数
-          <select
+          <NativeSelect
             className="bg-background block h-9 w-full rounded-md border px-2"
             value={settings.order}
             onChange={(e) => setSettings({ ...settings, order: Number(e.target.value) as GenerationSettings["order"] })}
           >
             {[1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
+              <NativeSelectOption key={n} value={n}>
                 BLEU-{n}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <label className="flex items-center gap-2 text-xs">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={settings.lowercase}
-          onChange={(e) => setSettings({ ...settings, lowercase: e.target.checked })}
+          onCheckedChange={(e) => setSettings({ ...settings, lowercase: e === true })}
         />
         转为小写
       </label>

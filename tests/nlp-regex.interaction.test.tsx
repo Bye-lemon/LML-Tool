@@ -42,7 +42,7 @@ it("previews named substitutions before applying, supports undo, and clears stal
   fireEvent.change(screen.getByLabelText("正则表达式（不含 / 分隔符）"), {
     target: { value: "(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "替换预览" }));
+  fireEvent.click(screen.getByRole("radio", { name: "替换预览" }));
   fireEvent.change(screen.getByLabelText("替换模板"), { target: { value: "$<year>/$<month>/$<day>" } });
   fireEvent.click(screen.getByRole("button", { name: "运行替换预览" }));
   await waitFor(() => expect(screen.getByLabelText("替换结果")).toHaveValue("date: 2026/09/05"));

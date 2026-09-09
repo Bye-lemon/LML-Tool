@@ -6,7 +6,7 @@
 
 - **Windows Only** 桌面端（Tauri 2 + React 19 + Vite 6）
 - 配置目录：`%USERPROFILE%\.lml-tool\`
-- 设计：Windows / WinUI 语义配色（浅色、深色、系统高对比度）+ Huashu 动效 token，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9
+- 设计：Mica 外层面板 + Dracula 深色内容区，浅色与系统高对比度保留 Windows 语义+ Huashu 动效 token，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9
 
 ## 常用命令
 
@@ -20,6 +20,14 @@ npm run format:check
 npm test
 cd src-tauri; cargo test --lib
 ```
+
+## CodeGraph 辅助定位
+
+- 工作区已接入 CodeGraph。符号、调用者、被调用者及影响范围可通过 `npm.cmd run codegraph -- <command>` 查询；精确字符串、配置项及最终代码确认仍使用 `rg` 和源码。
+- 首次使用执行 `npm run codegraph:init`；未连接 MCP 或切换分支后执行 `npm run codegraph:sync`，用 `npm run codegraph:status` 检查索引。
+- 常用定位：`npm.cmd run codegraph -- query HomePage`、`npm.cmd run codegraph -- node HomePage`、`npm.cmd run codegraph -- callers apply_environment_scene`。
+- 索引保存在本地 `.codegraph-workspace/`，不提交。图谱未覆盖或无法解析的动态调用不能当作“没有依赖”；Tauri IPC 需核对 `src/lib/tauri-commands.ts`、Rust 命令及注册入口。
+- 配置与使用说明见 [docs/codegraph.md](docs/codegraph.md)。
 
 ## 架构要点
 
@@ -41,7 +49,7 @@ cd src-tauri; cargo test --lib
 - 新页面用 `PageShell` + `ToolPageHead`；列表入场用 `StaggerList`
 - 可点击卡片加 `interactive-card`；按钮已有 `press-feedback`
 - 仅 Windows：自定义标题栏、Credential Manager、PATH 治理
-- 不要恢复 Dracula 色或泛用 AI slop 渐变
+- 深色内容区使用 Dracula 语义色；标题栏和侧栏保留原生 Mica，避免泛用 AI slop 渐变
 - 未明确要求不要 `git commit`
 
 ## 界面文案与文件导入

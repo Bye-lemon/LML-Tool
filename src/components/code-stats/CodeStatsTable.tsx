@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,9 @@ export function CodeStatsTable({
         className={numeric ? "text-right" : ""}
         aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
       >
-        <button
+        <Button
+          variant="ghost"
+          size="bare"
           type="button"
           className={`hover:text-foreground inline-flex items-center gap-1 py-2 whitespace-nowrap ${numeric ? "justify-end" : ""}`}
           onClick={() => {
@@ -61,7 +64,7 @@ export function CodeStatsTable({
         >
           {label}
           <Icon className="size-3" aria-hidden />
-        </button>
+        </Button>
       </TableHead>
     );
   };
@@ -113,7 +116,7 @@ export function CodeStatsTable({
                 className="pl-9"
               />
             </div>
-            <select
+            <NativeSelect
               aria-label="筛选语言"
               className="bg-background h-9 max-w-56 rounded-md border px-3 text-sm"
               value={language}
@@ -122,13 +125,13 @@ export function CodeStatsTable({
                 setPage(0);
               }}
             >
-              <option value="">全部语言</option>
+              <NativeSelectOption value="">全部语言</NativeSelectOption>
               {report.languages.map((row) => (
-                <option key={row.language} value={row.language}>
+                <NativeSelectOption key={row.language} value={row.language}>
                   {row.language}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
             {(query || language) && (
               <Button
                 variant="ghost"
@@ -171,7 +174,9 @@ export function CodeStatsTable({
                           {row.path}
                         </span>
                       ) : (
-                        <button
+                        <Button
+                          variant="ghost"
+                          size="bare"
                           type="button"
                           className="hover:text-primary inline-flex items-center gap-2 font-medium"
                           onClick={() => {
@@ -183,7 +188,7 @@ export function CodeStatsTable({
                         >
                           <span className="size-2 rounded-full" style={{ background: languageColor(row.language) }} />
                           {row.language}
-                        </button>
+                        </Button>
                       )}
                     </TableCell>
                     <TableCell

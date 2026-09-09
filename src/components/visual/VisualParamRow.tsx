@@ -1,6 +1,7 @@
+import { Slider } from "@/components/ui/slider";
+import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
-import { HelpCircle } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export interface VisualParamRowProps {
@@ -78,34 +79,19 @@ export function VisualParamRow({
     <div className={cn("grid grid-cols-[minmax(5.5rem,7.5rem)_1fr_3.75rem] items-center gap-2", className)}>
       <span className={cn("text-muted-foreground inline-flex items-center gap-1 text-xs", labelClassName)}>
         <span className="truncate">{label}</span>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              disabled={disabled}
-              className="text-muted-foreground hover:text-foreground inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-              aria-label={`${label}说明`}
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs leading-relaxed whitespace-pre-wrap">
-            {hint}
-          </TooltipContent>
-        </Tooltip>
+        <HelpTooltip label={`${label}说明`}>{hint}</HelpTooltip>
       </span>
-      <input
-        type="range"
+      <Slider
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={[value]}
         disabled={disabled}
-        onChange={(e) => onChange(snapToStep(Number(e.target.value), min, max, step))}
+        onValueChange={(e) => onChange(snapToStep(Number(e[0]), min, max, step))}
         className="accent-primary h-1.5 w-full"
         aria-label={label}
       />
-      <input
+      <Input
         type="number"
         min={min}
         max={max}

@@ -15,7 +15,7 @@ export function SettingsSaveBar({ saving, onSave, saveLabel = "保存", classNam
   return (
     <div
       className={cn(
-        "bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky bottom-0 z-10 -mx-6 mt-8 flex flex-wrap items-center gap-3 border-t px-6 py-4 backdrop-blur md:-mx-8 md:px-8",
+        "bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 backdrop-blur",
         className,
       )}
     >

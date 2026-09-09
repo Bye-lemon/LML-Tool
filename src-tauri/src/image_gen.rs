@@ -8,7 +8,6 @@ use std::time::Duration;
 use base64::Engine;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::multipart::{Form, Part};
-use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -17,18 +16,20 @@ use crate::unified_config;
 const ERR_BODY_MAX: usize = 800;
 const MAX_EDIT_IMAGES: usize = 16;
 
+fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        // Some compatible gateways reject requests without a User-Agent before authentication.
+        .user_agent(concat!("lml-tool/", env!("CARGO_PKG_VERSION")))
+        .use_rustls_tls()
+        .timeout(Duration::from_secs(300))
+        .connect_timeout(Duration::from_secs(30))
+}
+
 /// Image generation may involve long prompts and large base64 response bodies.
 /// Use a dedicated client with extended timeout and body size limit.
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .use_rustls_tls()
-            .timeout(Duration::from_secs(300))
-            .connect_timeout(Duration::from_secs(30))
-            .build()
-            .expect("image gen reqwest client")
-    })
+    CLIENT.get_or_init(|| client_builder().build().expect("image gen reqwest client"))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -271,6 +272,45 @@ fn truncate_body(s: &str) -> String {
     crate::text::truncate(s.trim(), ERR_BODY_MAX)
 }
 
+/// Persist only locally generated classifications, never provider text or URLs.
+pub fn safe_task_error(error: &str) -> String {
+    let status = ["生图失败 (HTTP ", "编辑失败 (HTTP "]
+        .iter()
+        .find_map(|prefix| error.strip_prefix(prefix))
+        .and_then(|rest| rest.split_once("): "))
+        .and_then(|(code, _)| code.parse::<u16>().ok())
+        .filter(|code| (400..600).contains(code));
+    let reason = match status {
+        Some(401) => "身份验证未通过；请检查当前服务的凭据与认证方式。",
+        Some(403) => "访问被拒绝；请检查网关访问策略、IP 限制和模型权限，不能仅据此判定 Key 错误。",
+        Some(404) => "接口或模型不存在；请检查服务地址与模型名称。",
+        Some(400 | 422) => "请求参数被拒绝；请检查模型支持的尺寸、画质和输出参数。",
+        Some(429) => "请求受限；请检查服务配额、余额与速率限制。",
+        Some(500..=599) => "网关或上游服务异常。",
+        Some(_) => "服务拒绝了请求。",
+        None if error == "API Key 未配置" => {
+            return "API Key 未配置，任务未提交；请检查当前服务的凭据。".into()
+        }
+        None if error.starts_with("请求失败:") => {
+            "网络请求失败；请检查连接、代理、TLS 与超时。"
+        }
+        None if error.starts_with("读取响应失败") => {
+            "读取服务响应失败；可能发生超时或连接中断。"
+        }
+        None if error.starts_with("JSON 解析失败")
+            || error.starts_with("响应缺少")
+            || error == "API 未返回图片" =>
+        {
+            "服务响应格式不兼容或未返回图片。"
+        }
+        None => "请求未成功完成。",
+    };
+    let prefix = status
+        .map(|code| format!("HTTP {code}："))
+        .unwrap_or_default();
+    format!("{prefix}{reason}服务端可能已处理或计费，请核实后显式重试；不会自动重发。")
+}
+
 fn validate_quality(quality: &str) -> Result<&str, String> {
     match quality.trim() {
         "low" | "medium" | "high" | "auto" => Ok(quality.trim()),
@@ -473,7 +513,6 @@ pub async fn generate_images(req: &ImageGenRequest) -> Result<Vec<GeneratedImage
         "prompt": prompt,
         "n": count,
         "quality": quality,
-        "response_format": "b64_json",
     });
     if let Some(size) = aspect_ratio_to_size(&req.aspect_ratio) {
         if let Some(obj) = body.as_object_mut() {
@@ -604,9 +643,6 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
 
     let (text, status) = read_response_text(resp).await?;
 
-    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
-        return Err(format!("鉴权失败: {}", truncate_body(&text)));
-    }
     if !status.is_success() {
         return Err(format!(
             "编辑失败 (HTTP {}): {}",
@@ -625,6 +661,61 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn image_client_sends_user_agent() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(stream.read_u8().await.unwrap());
+                assert!(request.len() < 16384);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            String::from_utf8(request).unwrap().to_lowercase()
+        });
+        client_builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap()
+            .post(format!("http://{address}/v1/images/generations"))
+            .send()
+            .await
+            .unwrap();
+        let request = tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(request.contains(concat!("user-agent: lml-tool/", env!("CARGO_PKG_VERSION"))));
+    }
+
+    #[test]
+    fn task_errors_keep_status_without_provider_secrets() {
+        for operation in ["生图", "编辑"] {
+            for code in [400, 401, 403, 404, 422, 429, 500, 502] {
+                let error = safe_task_error(&format!(
+                    "{operation}失败 (HTTP {code}): secret-key reflected prompt"
+                ));
+                assert!(error.contains(&format!("HTTP {code}")));
+                assert!(!error.contains("secret-key"));
+                assert!(!error.contains("reflected prompt"));
+            }
+        }
+        assert!(safe_task_error("生图失败 (HTTP 403): <html>secret</html>")
+            .contains("不能仅据此判定 Key 错误"));
+        assert!(
+            !safe_task_error("请求失败: https://secret.example/?key=secret").contains("secret")
+        );
+        assert!(!safe_task_error("unrecognized secret").contains("secret"));
+        assert!(safe_task_error("API Key 未配置").contains("任务未提交"));
+    }
 
     #[test]
     fn normalize_strips_hash_comment() {

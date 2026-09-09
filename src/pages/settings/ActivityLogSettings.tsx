@@ -26,6 +26,7 @@ export default function ActivityLogSettings() {
   return (
     <div>
       <ToolPageHead
+        headingLevel={2}
         kicker="系统"
         title="操作日志"
         help="操作日志写入 ~/.lml-tool/logs/operations.log。"
@@ -41,17 +42,17 @@ export default function ActivityLogSettings() {
         {logs.length === 0 ? (
           <p className="text-muted-foreground text-sm">暂无操作记录。</p>
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ul className="min-w-0 divide-y rounded-lg border">
             {logs.map((entry, i) => (
               <li
                 key={`${entry.ts}-${entry.kind}-${i}`}
-                className="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-start"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <p className="text-sm font-medium">{entry.summary}</p>
                   <p className="text-muted-foreground font-mono text-xs">{entry.kind}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                   {entry.status && <Badge variant={statusVariant(entry.status)}>{entry.status}</Badge>}
                   <time className="text-muted-foreground text-xs tabular-nums">
                     {new Date(entry.ts * 1000).toLocaleString()}

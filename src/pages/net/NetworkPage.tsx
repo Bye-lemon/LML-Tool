@@ -5,6 +5,8 @@ import { FadeIn, StaggerList } from "@/components/layout/motion";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToolTab } from "@/hooks/useToolTab";
+import { ToolConfigContent } from "../ToolConfigPage";
 import { NetworkDiagnosticsPanel } from "@/components/network/NetworkDiagnosticsPanel";
 import { ProfileCardsSkeleton } from "@/components/layout/PageSkeletons";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -205,7 +207,7 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
             title="未配置网络 profile"
             action={
               <Button asChild>
-                <Link to="/settings/network">配置网络 profile</Link>
+                <Link to="/net/interface/manage">配置网络 profile</Link>
               </Button>
             }
           />
@@ -276,6 +278,9 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
 
 export default function NetworkPage() {
   const [profileBusy, setProfileBusy] = useState(false);
+  const [activeTab, setActiveTab] = useToolTab("/net/interface", "profiles", { manage: "/net/interface/manage" }, [
+    "diagnostics",
+  ]);
   return (
     <PageShell wide>
       <ToolPageHead
@@ -283,11 +288,14 @@ export default function NetworkPage() {
         title="网卡配置"
         help="DHCP 自动获取地址；静态 IP 使用所选 profile 的地址、网关和 DNS。诊断中的目标探测需要单独发起。"
       />
-      <Tabs defaultValue="profiles" className="space-y-4">
-        <TabsList>
+      <Tabs activationMode="manual" value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="h-auto max-w-full flex-wrap justify-start" aria-label="网卡配置">
           <TabsTrigger value="profiles">网络配置</TabsTrigger>
           <TabsTrigger value="diagnostics" disabled={profileBusy}>
             网络诊断
+          </TabsTrigger>
+          <TabsTrigger value="manage" disabled={profileBusy}>
+            网络方案管理
           </TabsTrigger>
         </TabsList>
         <TabsContent value="profiles">
@@ -295,6 +303,9 @@ export default function NetworkPage() {
         </TabsContent>
         <TabsContent value="diagnostics">
           <NetworkDiagnosticsPanel />
+        </TabsContent>
+        <TabsContent value="manage">
+          <ToolConfigContent featureId="network" />
         </TabsContent>
       </Tabs>
     </PageShell>

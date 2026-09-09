@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline } from "@/lib/visual/processing";
@@ -333,32 +334,32 @@ export default function MorphologyPage() {
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">运算</span>
-              <select
+              <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={params.op}
                 onChange={(e) => patch({ op: e.target.value as MorphOp })}
               >
                 {MORPH_OPS.map((o) => (
-                  <option key={o.id} value={o.id}>
+                  <NativeSelectOption key={o.id} value={o.id}>
                     {o.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">核形状</span>
-              <select
+              <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={params.shape}
                 onChange={(e) => patch({ shape: e.target.value as MorphShape })}
               >
                 {MORPH_SHAPES.map((s) => (
-                  <option key={s.id} value={s.id}>
+                  <NativeSelectOption key={s.id} value={s.id}>
                     {s.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
 
             <div className="flex flex-col gap-2">

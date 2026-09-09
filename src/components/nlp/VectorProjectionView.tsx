@@ -1,3 +1,6 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -434,42 +437,42 @@ function ProjectionView({
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs">
             方法
-            <select
+            <NativeSelect
               aria-label="投影方法"
               className="bg-background rounded-md border p-1.5"
               value={method}
               onChange={(event) => changeMethod(event.target.value as "PCA" | "UMAP")}
             >
-              <option>PCA</option>
-              <option>UMAP</option>
-            </select>
+              <NativeSelectOption>PCA</NativeSelectOption>
+              <NativeSelectOption>UMAP</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="flex items-center gap-2 text-xs">
             维度
-            <select
+            <NativeSelect
               aria-label="投影维度"
               className="bg-background rounded-md border p-1.5"
               value={dimensions}
               onChange={(event) => changeDimensions(Number(event.target.value) as 2 | 3)}
             >
-              <option value="2">二维</option>
-              <option value="3" disabled={method === "PCA" && report.projection.components.length < 3}>
+              <NativeSelectOption value="2">二维</NativeSelectOption>
+              <NativeSelectOption value="3" disabled={method === "PCA" && report.projection.components.length < 3}>
                 三维
-              </option>
-            </select>
+              </NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="flex items-center gap-2 text-xs">
             着色
-            <select
+            <NativeSelect
               aria-label="投影着色"
               className="bg-background rounded-md border p-1.5"
               value={colorBy}
               onChange={(event) => setColorBy(event.target.value as typeof colorBy)}
             >
-              <option value="label">分组标签</option>
-              <option value="density">邻域密度</option>
-              <option value="hub">Hubness</option>
-            </select>
+              <NativeSelectOption value="label">分组标签</NativeSelectOption>
+              <NativeSelectOption value="density">邻域密度</NativeSelectOption>
+              <NativeSelectOption value="hub">Hubness</NativeSelectOption>
+            </NativeSelect>
           </label>
         </div>
       </div>
@@ -570,7 +573,7 @@ function ProjectionView({
           {umap.phase === "fitting" && (
             <div role="status" className="space-y-1 text-xs">
               <p>{umap.epoch === 0 ? "构建邻域图…" : `优化投影：${umap.epoch} / ${umap.total} 轮`}</p>
-              <progress className="w-full" max={umap.total} value={umap.epoch} aria-label="UMAP 拟合进度" />
+              <Progress className="w-full" max={umap.total} value={umap.epoch} aria-label="UMAP 拟合进度" />
             </div>
           )}
           {umap.phase === "cancelled" && (
@@ -635,7 +638,7 @@ function ProjectionView({
       <div className="flex flex-wrap items-center gap-2">
         {method === "PCA" && (
           <label className="mr-2 flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
+            <Checkbox checked={showAll} onCheckedChange={(event) => setShowAll(event === true)} />
             显示全库投影
           </label>
         )}
@@ -863,7 +866,7 @@ function ProjectionView({
                 .filter((label) => label.toLocaleLowerCase().includes(labelSearch.toLocaleLowerCase()))
                 .map((label) => (
                   <label key={label} className="flex max-w-full items-center gap-1.5 text-xs">
-                    <input type="checkbox" checked={!hiddenLabels.has(label)} onChange={() => toggleLabel(label)} />
+                    <Checkbox checked={!hiddenLabels.has(label)} onCheckedChange={() => toggleLabel(label)} />
                     <span
                       aria-hidden="true"
                       style={{ color: LABEL_COLORS[labels.indexOf(label) % LABEL_COLORS.length] }}
@@ -922,7 +925,9 @@ function ProjectionView({
           <div className="max-h-72 space-y-1 overflow-auto" role="list" aria-label="投影选中语料">
             {selectedRows.slice(0, 100).map(({ line, row, point }) => (
               <div key={line} role="listitem">
-                <button
+                <Button
+                  variant="ghost"
+                  size="bare"
                   type="button"
                   onClick={() => onSelect(line)}
                   className="hover:bg-muted w-full rounded p-2 text-left text-xs"
@@ -933,7 +938,7 @@ function ProjectionView({
                   <span className="mt-1 block break-words whitespace-pre-wrap">
                     {row?.text ?? point?.text ?? "此行未包含在当前投影数据中，可从库明细定位。"}
                   </span>
-                </button>
+                </Button>
               </div>
             ))}
           </div>

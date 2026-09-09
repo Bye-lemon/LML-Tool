@@ -34,17 +34,17 @@ it("keeps one laboratory with three tabs and selects cached models without downl
   mocks.list.mockResolvedValue([info, { ...info, model: "org/second" }]);
   render(<NlpPage />);
   expect(screen.getByRole("heading", { name: "分词实验室" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Tokenizer 管理" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Tokenizer 管理" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "加载 Tokenizer" })).not.toBeInTheDocument();
   await screen.findByRole("option", { name: /org\/second/ });
   fireEvent.change(screen.getByLabelText("实验分词器"), { target: { value: "org/second" } });
   await waitFor(() => expect(mocks.encode).toHaveBeenLastCalledWith("org/second", "", false));
   expect(mocks.load).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("输入文本"), { target: { value: "shared input" } });
-  fireEvent.click(screen.getByRole("button", { name: "分词器对比" }));
+  fireEvent.click(screen.getByRole("radio", { name: "分词器对比" }));
   expect(screen.getByLabelText("输入文本")).toHaveValue("shared input");
   expect(screen.getByRole("region", { name: "多 Tokenizer 对比" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "分词可视化" }));
+  fireEvent.click(screen.getByRole("radio", { name: "分词可视化" }));
   expect(screen.getByLabelText("输入文本")).toHaveValue("shared input");
 });
 
@@ -65,11 +65,11 @@ it("continues a download across tabs and restores its completion on return", asy
       }),
   );
   const view = render(<NlpPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Tokenizer 管理" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Tokenizer 管理" }));
   fireEvent.change(screen.getByLabelText("Hugging Face 模型"), { target: { value: "org/model" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
-  await waitFor(() => expect(screen.getByLabelText("Tokenizer 下载进度")).toHaveAttribute("value", "50"));
-  fireEvent.click(screen.getByRole("button", { name: "分词器对比" }));
+  await waitFor(() => expect(screen.getByLabelText("Tokenizer 下载进度")).toHaveAttribute("aria-valuenow", "50"));
+  fireEvent.click(screen.getByRole("radio", { name: "分词器对比" }));
   expect(screen.queryByRole("button", { name: "正在加载…" })).not.toBeInTheDocument();
   view.unmount();
   mocks.list.mockResolvedValue([info]);
@@ -82,7 +82,7 @@ it("continues a download across tabs and restores its completion on return", asy
 it("retries failed downloads through the selected mirror", async () => {
   mocks.load.mockRejectedValueOnce("网络错误");
   render(<NlpPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Tokenizer 管理" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Tokenizer 管理" }));
   fireEvent.change(screen.getByLabelText("Hugging Face 模型"), { target: { value: "org/model" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
   await screen.findByText("网络错误");

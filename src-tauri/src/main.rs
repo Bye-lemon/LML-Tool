@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    let Some(_storage_session) = lml_tool_desktop_lib::storage_startup() else {
+        std::process::exit(1);
+    };
     let args: Vec<String> = std::env::args().collect();
     // URI handlers can receive split command-line arguments. Decide their mode
     // before any helper command can perform a side effect.

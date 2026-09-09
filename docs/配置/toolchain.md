@@ -117,4 +117,4 @@ lml-tool toolchain git detect [--json]
 ## 相关文档
 
 - [镜像加速](./mirrors.md)
-- [环境变量](../settings/env)（设置内配置 `[env.*]` 段）
+- [环境变量](./env.md)（工具内管理项目与 Profile）

@@ -8,7 +8,7 @@ import { ROUTES } from "@/lib/routes";
 
 let trayIconRef: TrayIcon | null = null;
 
-async function buildTrayMenu() {
+async function buildTrayMenu(navigate: (path: string) => void) {
   let mcpEnabled = false;
   try {
     mcpEnabled = await getMcpEnabled();
@@ -33,7 +33,7 @@ async function buildTrayMenu() {
       async action() {
         try {
           await showMainWindow();
-          window.location.hash = `#${ROUTES.home}`;
+          navigate(ROUTES.home);
         } catch {
           // ignore
         }
@@ -45,7 +45,7 @@ async function buildTrayMenu() {
       async action() {
         try {
           await showMainWindow();
-          window.location.hash = `#${ROUTES.settingsSection("general")}`;
+          navigate(ROUTES.settingsSection("general"));
         } catch {
           // ignore
         }
@@ -57,7 +57,7 @@ async function buildTrayMenu() {
       async action() {
         try {
           await showMainWindow();
-          window.location.hash = `#${ROUTES.settingsSection("health-check")}`;
+          navigate(ROUTES.settingsSection("diagnostics"));
         } catch {
           // ignore
         }
@@ -75,7 +75,7 @@ async function buildTrayMenu() {
         try {
           await toggleMcpServer();
           if (trayIconRef) {
-            const newMenu = await buildTrayMenu();
+            const newMenu = await buildTrayMenu(navigate);
             await trayIconRef.setMenu(newMenu);
           }
         } catch {
@@ -98,10 +98,10 @@ async function buildTrayMenu() {
   return Menu.new({ items });
 }
 
-export async function setupTray(): Promise<void> {
+export async function setupTray(navigate: (path: string) => void): Promise<void> {
   if (!isTauriRuntime()) return;
   try {
-    const menu = await buildTrayMenu();
+    const menu = await buildTrayMenu(navigate);
     const makeTrayIconBytes = async (): Promise<Uint8Array | null> => {
       const size = 32;
       const canvas = document.createElement("canvas");

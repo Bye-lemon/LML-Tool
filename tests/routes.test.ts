@@ -35,8 +35,14 @@ describe("getRouteTitle", () => {
     expect(getRouteTitle("/font-lab")).toBe("字体排版实验室");
   });
 
+  it("resolves tool management subpage titles", () => {
+    expect(getRouteTitle("/net/proxy/manage")).toBe("本地代理 · 代理与排除规则");
+    expect(getRouteTitle("/env/projects")).toBe("环境变量 · 项目管理");
+    expect(getRouteTitle("/nav/sync")).toBe("网页导航 · 在线同步");
+  });
+
   it("returns settings section titles", () => {
-    expect(getRouteTitle("/settings/network")).toBe("设置 · 网络");
+    expect(getRouteTitle("/settings/data")).toBe("设置 · 数据与存储");
     expect(getRouteTitle("/settings/custom-section")).toBe("设置 · custom-section");
   });
 });

@@ -1,0 +1,5 @@
+[mcp_servers.codegraph]
+command = "cmd.exe"
+args = ["/d", "/s", "/c", "npm run --silent codegraph:serve"]
+startup_timeout_sec = 120
+tool_timeout_sec = 120

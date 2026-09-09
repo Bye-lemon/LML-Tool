@@ -1,3 +1,5 @@
+import { getGeneralSettings } from "@/lib/tauri-commands";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -56,7 +58,7 @@ export default function McpSettings() {
   const authEnabled = form.watch("authEnabled");
 
   useEffect(() => {
-    if (!generalData || typeof generalData !== "object") return;
+    if (!generalData || typeof generalData !== "object" || form.formState.isDirty) return;
     const cfg = generalData as GeneralSettingsPayload;
     const enabledSet = cfg.mcp_tool_ids?.length ? cfg.mcp_tool_ids : getDefaultMcpToolIdsFromLegacy(cfg);
     form.reset({
@@ -98,6 +100,8 @@ export default function McpSettings() {
     [categories, form],
   );
 
+  useUnsavedChanges(form.formState.isDirty);
+
   const handleGenerateToken = async () => {
     try {
       const token = await generateToken.mutateAsync();
@@ -113,15 +117,11 @@ export default function McpSettings() {
     await copyTextToClipboard(currentMcpAuthToken);
   };
 
-  const handleSave = async () => {
-    const valid = await form.trigger();
-    if (!valid) return;
-
-    const values = form.getValues();
+  const handleSave = form.handleSubmit(async (values) => {
     const loadingId = toast.loading("正在保存 MCP 设置…");
 
     try {
-      const current = generalData && typeof generalData === "object" ? { ...generalData } : {};
+      const current = await getGeneralSettings();
       const cfg: GeneralSettingsPayload = {
         ...current,
         mcp_enabled: values.mcpEnabled,
@@ -131,12 +131,13 @@ export default function McpSettings() {
       };
       await saveMcp.mutateAsync(cfg);
       toast.dismiss(loadingId);
+      form.reset(values);
       toast.success("MCP 设置已保存并应用");
     } catch (e) {
       toast.dismiss(loadingId);
       toast.error("保存失败", String(e));
     }
-  };
+  });
 
   if (generalLoading || categoriesLoading) {
     return <SettingsFormSkeleton />;
@@ -158,6 +159,7 @@ export default function McpSettings() {
   return (
     <>
       <ToolPageHead
+        headingLevel={2}
         kicker="MCP"
         title="MCP 服务"
         help="MCP（Model Context Protocol）允许 Cursor、Claude 等客户端调用本机工具。"
@@ -170,153 +172,155 @@ export default function McpSettings() {
       />
 
       <Form {...form}>
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="h-auto flex-wrap">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.id} value={t.id}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+        <fieldset disabled={form.formState.isSubmitting || saveMcp.isPending} className="min-w-0">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+            <TabsList className="h-auto flex-wrap">
+              {tabs.map((t) => (
+                <TabsTrigger key={t.id} value={t.id}>
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
 
-          <TabsContent value="base" role="tabpanel">
-            <Card>
-              <CardContent className="space-y-4 p-4">
-                <FormField
-                  control={form.control}
-                  name="mcpEnabled"
-                  render={({ field }) => (
-                    <FormItem className="flex items-center gap-3">
-                      <FormControl>
-                        <Switch id="mcp-enabled" checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                      <FormLabel htmlFor="mcp-enabled">启用 MCP 服务</FormLabel>
-                    </FormItem>
-                  )}
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                  <FormLabel htmlFor="mcp-port">端口</FormLabel>
+            <TabsContent value="base" role="tabpanel">
+              <Card>
+                <CardContent className="space-y-4 p-4">
                   <FormField
                     control={form.control}
-                    name="mcpPort"
+                    name="mcpEnabled"
                     render={({ field }) => (
-                      <FormItem>
+                      <FormItem className="flex items-center gap-3">
                         <FormControl>
-                          <Input
-                            type="number"
-                            id="mcp-port"
-                            min={1}
-                            max={65535}
-                            className="w-28"
-                            value={field.value}
-                            onChange={(e) => field.onChange(parseInt(e.target.value, 10) || 12806)}
-                            onBlur={field.onBlur}
-                          />
+                          <Switch id="mcp-enabled" checked={field.value} onCheckedChange={field.onChange} />
                         </FormControl>
+                        <FormLabel htmlFor="mcp-enabled">启用 MCP 服务</FormLabel>
                       </FormItem>
                     )}
                   />
-                  <span className="text-muted-foreground text-xs">1–65535</span>
-                </div>
-                <FormField
-                  control={form.control}
-                  name="authEnabled"
-                  render={({ field }) => (
-                    <FormItem className="flex items-center gap-3">
-                      <FormControl>
-                        <Switch id="mcp-auth-enabled" checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                      <FormLabel htmlFor="mcp-auth-enabled">MCP 鉴权（Token）</FormLabel>
-                    </FormItem>
-                  )}
-                />
-                {authEnabled && (
-                  <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium">Token</span>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="h-auto px-2 py-1 font-mono text-xs"
-                        title={currentMcpAuthToken ? "点击复制" : ""}
-                        onClick={handleCopyToken}
-                      >
-                        {currentMcpAuthToken ? `••••••••${currentMcpAuthToken.slice(-4)}` : "未设置"}
-                      </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => void handleGenerateToken()}>
-                        生成新 Token
-                      </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={handleCopyToken}>
-                        复制
-                      </Button>
-                    </div>
-                    <p className="text-muted-foreground text-xs">
-                      启用后，客户端需在请求头 <code>Authorization: Bearer &lt;token&gt;</code> 或{" "}
-                      <code>X-MCP-Auth</code> 中携带 Token。URL 参数 <code>?token=</code> 已弃用。
-                    </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <FormLabel htmlFor="mcp-port">端口</FormLabel>
+                    <FormField
+                      control={form.control}
+                      name="mcpPort"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              id="mcp-port"
+                              min={1}
+                              max={65535}
+                              className="w-28"
+                              value={field.value}
+                              onChange={(e) => field.onChange(parseInt(e.target.value, 10) || 12806)}
+                              onBlur={field.onBlur}
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                    <span className="text-muted-foreground text-xs">1–65535</span>
                   </div>
-                )}
-              </CardContent>
-            </Card>
-            <p className="text-muted-foreground mt-3 text-sm">
-              保存后立即生效。鉴权开启时，请在一键集成中重新「集成」以写入 Token。
-            </p>
-          </TabsContent>
-
-          {categories.map((cat) => (
-            <TabsContent key={cat.id} value={cat.id} role="tabpanel">
-              <div className="mb-3 flex gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2"
-                  onClick={() => setCategoryTools(cat.id, "all")}
-                >
-                  全选
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 px-2"
-                  onClick={() => setCategoryTools(cat.id, "none")}
-                >
-                  取消
-                </Button>
-              </div>
-              <ul className="space-y-2" aria-label={`${cat.label} 工具`}>
-                {cat.tools.map((t) => (
-                  <li key={t.id}>
-                    <label
-                      className="hover:bg-muted/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3"
-                      htmlFor={`mcp-tool-${t.id}`}
-                    >
-                      <Checkbox
-                        id={`mcp-tool-${t.id}`}
-                        className="mt-0.5"
-                        checked={enabledToolIds.has(t.id)}
-                        onCheckedChange={(checked) => toggleTool(t.id, checked === true)}
-                        aria-label={t.name}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <code className="text-primary text-xs">{t.id}</code>
-                          <span className="font-medium">{t.name}</span>
-                        </span>
-                        <span className="text-muted-foreground mt-1 block text-sm">{t.description}</span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
+                  <FormField
+                    control={form.control}
+                    name="authEnabled"
+                    render={({ field }) => (
+                      <FormItem className="flex items-center gap-3">
+                        <FormControl>
+                          <Switch id="mcp-auth-enabled" checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                        <FormLabel htmlFor="mcp-auth-enabled">MCP 鉴权（Token）</FormLabel>
+                      </FormItem>
+                    )}
+                  />
+                  {authEnabled && (
+                    <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium">Token</span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="h-auto px-2 py-1 font-mono text-xs"
+                          title={currentMcpAuthToken ? "点击复制" : ""}
+                          onClick={handleCopyToken}
+                        >
+                          {currentMcpAuthToken ? `••••••••${currentMcpAuthToken.slice(-4)}` : "未设置"}
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={() => void handleGenerateToken()}>
+                          生成新 Token
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={handleCopyToken}>
+                          复制
+                        </Button>
+                      </div>
+                      <p className="text-muted-foreground text-xs">
+                        启用后，客户端需在请求头 <code>Authorization: Bearer &lt;token&gt;</code> 或{" "}
+                        <code>X-MCP-Auth</code> 中携带 Token。URL 参数 <code>?token=</code> 已弃用。
+                      </p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+              <p className="text-muted-foreground mt-3 text-sm">
+                保存后立即生效。鉴权开启时，请在一键集成中重新「集成」以写入 Token。
+              </p>
             </TabsContent>
-          ))}
-        </Tabs>
+
+            {categories.map((cat) => (
+              <TabsContent key={cat.id} value={cat.id} role="tabpanel">
+                <div className="mb-3 flex gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2"
+                    onClick={() => setCategoryTools(cat.id, "all")}
+                  >
+                    全选
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2"
+                    onClick={() => setCategoryTools(cat.id, "none")}
+                  >
+                    取消
+                  </Button>
+                </div>
+                <ul className="space-y-2" aria-label={`${cat.label} 工具`}>
+                  {cat.tools.map((t) => (
+                    <li key={t.id}>
+                      <label
+                        className="hover:bg-muted/40 flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                        htmlFor={`mcp-tool-${t.id}`}
+                      >
+                        <Checkbox
+                          id={`mcp-tool-${t.id}`}
+                          className="mt-0.5"
+                          checked={enabledToolIds.has(t.id)}
+                          onCheckedChange={(checked) => toggleTool(t.id, checked === true)}
+                          aria-label={t.name}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <code className="text-primary text-xs">{t.id}</code>
+                            <span className="font-medium">{t.name}</span>
+                          </span>
+                          <span className="text-muted-foreground mt-1 block text-sm">{t.description}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </TabsContent>
+            ))}
+          </Tabs>
+        </fieldset>
       </Form>
 
-      <SettingsSaveBar saving={saveMcp.isPending} onSave={() => void handleSave()} />
+      <SettingsSaveBar saving={form.formState.isSubmitting || saveMcp.isPending} onSave={() => void handleSave()} />
     </>
   );
 }

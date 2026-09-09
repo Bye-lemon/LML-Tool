@@ -1,3 +1,8 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -73,56 +78,55 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="space-y-1 text-xs">
             Embedding 模型
-            <select
+            <NativeSelect
               className={selectClass}
               aria-label="Embedding 模型"
               value={config.model}
               disabled={running}
               onChange={(e) => setConfig({ ...config, model: e.target.value })}
             >
-              {!modelReady && <option value={config.model}>请选择已缓存模型</option>}
+              {!modelReady && <NativeSelectOption value={config.model}>请选择已缓存模型</NativeSelectOption>}
               {cachedModels.map((model) => (
-                <option key={model.id} value={model.id}>
+                <NativeSelectOption key={model.id} value={model.id}>
                   {model.label}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label className="space-y-1 text-xs">
             实验任务
-            <select
+            <NativeSelect
               className={selectClass}
               aria-label="Embedding 任务"
               value={config.mode}
               disabled={running}
               onChange={(e) => setConfig({ ...config, mode: e.target.value as EmbeddingConfig["mode"] })}
             >
-              <option value="symmetric">对称文本相似度</option>
-              <option value="retrieval">检索：A 查询 / B 文档</option>
-            </select>
+              <NativeSelectOption value="symmetric">对称文本相似度</NativeSelectOption>
+              <NativeSelectOption value="retrieval">检索：A 查询 / B 文档</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label className="space-y-1 text-xs">
             比较单位
-            <select
+            <NativeSelect
               className={selectClass}
               aria-label="Embedding 比较单位"
               value={config.units}
               disabled={running}
               onChange={(e) => setConfig({ ...config, units: e.target.value as EmbeddingConfig["units"] })}
             >
-              <option value="document">每侧完整文本</option>
-              <option value="lines">每个非空行 · 最大 32 × 32</option>
-            </select>
+              <NativeSelectOption value="document">每侧完整文本</NativeSelectOption>
+              <NativeSelectOption value="lines">每个非空行 · 最大 32 × 32</NativeSelectOption>
+            </NativeSelect>
           </label>
         </div>
 
         <div className="flex flex-wrap gap-4 text-xs">
           <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={config.allowTruncation}
               disabled={running}
-              onChange={(e) => setConfig({ ...config, allowTruncation: e.target.checked })}
+              onCheckedChange={(e) => setConfig({ ...config, allowTruncation: e === true })}
             />
             允许超长输入截断并记录
           </label>
@@ -147,7 +151,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           </span>
         </div>
         {running && task.progress !== undefined && (
-          <progress aria-label="Embedding 进度" value={task.progress} max={1} className="h-2 w-full" />
+          <Progress aria-label="Embedding 进度" value={task.progress} max={1} className="h-2 w-full" />
         )}
         <p className="text-muted-foreground text-xs">
           仅使用 Embedding 实验室中的完整缓存，文本在本机推理。
@@ -204,38 +208,40 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
             </Button>
           </div>
           <div className="max-w-full overflow-x-auto rounded-lg border">
-            <table className="w-full text-xs">
-              <caption className="sr-only">逐行余弦相似度，点击单元格检查对应文本</caption>
-              <thead>
-                <tr>
-                  <th className="p-2">A / B</th>
+            <Table unwrapped className="w-full text-xs">
+              <TableCaption className="sr-only">逐行余弦相似度，点击单元格检查对应文本</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="p-2">A / B</TableHead>
                   {result.right.map((row, j) => (
-                    <th key={j} className="p-2">
+                    <TableHead key={j} className="p-2">
                       B{row.index + 1}
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {result.matrix.map((row, i) => (
-                  <tr key={i}>
-                    <th className="p-2">A{result.left[i].index + 1}</th>
+                  <TableRow key={i}>
+                    <TableHead className="p-2">A{result.left[i].index + 1}</TableHead>
                     {row.map((score, j) => (
-                      <td key={j} className="p-1">
-                        <button
+                      <TableCell key={j} className="p-1">
+                        <Button
+                          variant="ghost"
+                          size="bare"
                           aria-label={`比较 A${result.left[i].index + 1} 与 B${result.right[j].index + 1}，余弦 ${score.toFixed(4)}`}
                           onClick={() => setPair([i, j])}
                           className={`w-full rounded border px-2 py-2 font-mono ${i === pair[0] && j === pair[1] ? "ring-2 ring-current" : ""}`}
                           style={{ background: `rgba(128,128,128,${0.05 + (score + 1) * 0.2})` }}
                         >
                           {score.toFixed(3)}
-                        </button>
-                      </td>
+                        </Button>
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             {[
@@ -280,7 +286,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           <div className="bg-card space-y-3 rounded-lg border p-4">
             <label className="flex flex-wrap items-center gap-2 text-sm">
               最近邻覆盖阈值
-              <input
+              <Input
                 aria-label="语义覆盖阈值"
                 type="number"
                 step="0.01"

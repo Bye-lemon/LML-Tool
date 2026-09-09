@@ -1,7 +1,4 @@
 export const GENERAL_SECTION_ID = "general";
-export const MCP_SECTION_ID = "mcp";
-export const AGENT_INTEGRATION_SECTION_ID = "agent-integration";
-export const FEATURE_TOGGLE_SECTION_ID = "feature-toggle";
 
 export interface ConfigFeature {
   id: string;
@@ -11,40 +8,27 @@ export interface ConfigFeature {
 }
 
 export const CONFIG_FEATURES: ConfigFeature[] = [
-  { id: "ec2", label: "EC2", file: "ec2.toml", defaultSampleId: "ec2-minimal" },
-  { id: "nav", label: "网页导航", file: "nav.toml", defaultSampleId: "nav-links" },
-  { id: "network", label: "网络", file: "network.toml", defaultSampleId: "network-full" },
-  { id: "proxy", label: "代理", file: "proxy.toml", defaultSampleId: "proxy-full" },
-  { id: "env-projects", label: "环境变量项目", file: "env-projects.toml", defaultSampleId: "env-projects-sample" },
-  { id: "env", label: "环境变量", file: "env.toml", defaultSampleId: "env-full" },
-  { id: "image-gen", label: "GPT-Image", file: "image-gen.toml", defaultSampleId: "image-gen-minimal" },
+  { id: "ec2", label: "租户与实例管理", file: "ec2.toml", defaultSampleId: "ec2-minimal" },
+  { id: "nav", label: "链接与分组", file: "nav.toml", defaultSampleId: "nav-links" },
+  { id: "network", label: "网络方案管理", file: "network.toml", defaultSampleId: "network-full" },
+  { id: "proxy", label: "代理与排除规则", file: "proxy.toml", defaultSampleId: "proxy-full" },
+  { id: "env-projects", label: "项目管理", file: "env-projects.toml", defaultSampleId: "env-projects-sample" },
+  { id: "env", label: "Profile 管理", file: "env.toml", defaultSampleId: "env-full" },
+  { id: "image-gen", label: "图像生成服务", file: "image-gen.toml", defaultSampleId: "image-gen-minimal" },
   { id: "full", label: "完整配置", file: "config.toml", defaultSampleId: "config-full" },
 ];
 
-export const CONFIG_BACKUP_SECTION_ID = "config-backup";
-export const ACTIVITY_LOG_SECTION_ID = "activity-log";
-export const HEALTH_CHECK_SECTION_ID = "health-check";
-export const CLI_PARITY_SECTION_ID = "cli-parity";
-
-export type SettingsSectionId =
-  | typeof GENERAL_SECTION_ID
-  | typeof MCP_SECTION_ID
-  | typeof AGENT_INTEGRATION_SECTION_ID
-  | typeof FEATURE_TOGGLE_SECTION_ID
-  | typeof CONFIG_BACKUP_SECTION_ID
-  | typeof ACTIVITY_LOG_SECTION_ID
-  | typeof HEALTH_CHECK_SECTION_ID
-  | typeof CLI_PARITY_SECTION_ID
-  | "nlp-cache"
-  | "network-proxy"
-  | "ec2"
-  | "nav"
-  | "network"
-  | "proxy"
-  | "env-projects"
-  | "env"
-  | "mirrors"
-  | "image-gen"
-  | "full";
-
-export const CONFIG_SAVE_BAR_COLLAPSED_KEY = "lml_config_save_bar_collapsed";
+export const SETTINGS_SECTIONS = [
+  { id: "general", label: "通用" },
+  { id: "ai", label: "AI 与集成" },
+  { id: "data", label: "数据与存储" },
+  { id: "backup", label: "备份与恢复" },
+  { id: "diagnostics", label: "诊断与日志" },
+  { id: "about", label: "关于与更新" },
+] as const;
+export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
+export function configFeature(id: string): ConfigFeature {
+  const feature = CONFIG_FEATURES.find((item) => item.id === id);
+  if (!feature) throw new Error(`未知配置模块：${id}`);
+  return feature;
+}

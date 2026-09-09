@@ -165,6 +165,6 @@ it("does not present cached values or matching profiles as current when state re
 it("links an empty environment configuration to environment project settings", () => {
   mocks.emptyConfig = true;
   renderPage();
-  expect(screen.getByRole("link", { name: "配置环境变量项目" })).toHaveAttribute("href", "/settings/env-projects");
+  expect(screen.getByRole("link", { name: "配置环境变量项目" })).toHaveAttribute("href", "/env/projects");
   expect(mocks.apply).not.toHaveBeenCalled();
 });

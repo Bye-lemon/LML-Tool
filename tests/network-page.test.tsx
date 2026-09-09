@@ -177,7 +177,7 @@ it("links an empty network configuration to its specific settings page", () => {
     refetch: vi.fn(),
   });
   renderPage();
-  expect(screen.getByRole("link", { name: "配置网络 profile" })).toHaveAttribute("href", "/settings/network");
+  expect(screen.getByRole("link", { name: "配置网络 profile" })).toHaveAttribute("href", "/net/interface/manage");
   expect(mocks.preview).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });

@@ -201,7 +201,7 @@ function EnvProjectPanel({
 }) {
   return (
     <div className="space-y-4">
-      <ConfigFormSection title="项目信息" hint="保存后合并进 config.toml；各 Profile 的值请在「环境变量」页维护。">
+      <ConfigFormSection title="项目信息" hint="各 Profile 的值请在「Profile 管理」中维护。">
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField
             control={form.control}
@@ -280,7 +280,7 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
     <Form {...form}>
       <div className="space-y-4">
         <p className="text-muted-foreground text-sm">
-          在此定义自定义环境变量项目：包含哪些变量、哪些存入凭据管理器。Profile 具体取值请前往「环境变量」配置页。
+          在此定义自定义环境变量项目：包含哪些变量、哪些存入凭据管理器。Profile 具体取值请前往「Profile 管理」。
         </p>
 
         {fields.length === 0 ? (

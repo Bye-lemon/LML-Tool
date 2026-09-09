@@ -1,12 +1,12 @@
-export type AccentMode = "system" | "blue";
+export type AccentMode = "system" | "theme";
 export const APPEARANCE_CHANGED = "lml-windows-appearance-changed";
 const ACCENT_KEY = "lml-windows-accent";
 
 export function loadAccentMode(): AccentMode {
   try {
-    return localStorage.getItem(ACCENT_KEY) === "blue" ? "blue" : "system";
+    return localStorage.getItem(ACCENT_KEY) === "system" ? "system" : "theme";
   } catch {
-    return "system";
+    return "theme";
   }
 }
 

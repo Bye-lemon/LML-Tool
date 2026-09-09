@@ -1,3 +1,4 @@
+import { Slider } from "@/components/ui/slider";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -171,20 +172,19 @@ export function VisualComparePreview({
           ))}
         </div>
         {mode === "wipe" ? (
-          <label className="text-muted-foreground ml-auto flex max-w-xs min-w-[10rem] flex-1 items-center gap-2 text-xs">
+          <div className="text-muted-foreground ml-auto flex max-w-xs min-w-[10rem] flex-1 items-center gap-2 text-xs">
             <span className="shrink-0">分界</span>
-            <input
-              type="range"
+            <Slider
               min={0}
               max={1}
               step={0.01}
-              value={wipeRatio}
-              onChange={(e) => setWipeRatio(Number(e.target.value))}
+              value={[wipeRatio]}
+              onValueChange={(e) => setWipeRatio(Number(e[0]))}
               className="accent-primary h-1.5 w-full"
               aria-label="擦除对比分界"
             />
             <span className="w-8 text-right tabular-nums">{Math.round(wipeRatio * 100)}</span>
-          </label>
+          </div>
         ) : null}
       </div>
 

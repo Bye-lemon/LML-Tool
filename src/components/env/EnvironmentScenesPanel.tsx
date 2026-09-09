@@ -292,7 +292,7 @@ export default function EnvironmentScenesPanel({
               </div>
               {!env.managers.length && (
                 <Button variant="link" asChild>
-                  <Link to="/settings/env">配置环境变量 Profile</Link>
+                  <Link to="/env/profiles">配置环境变量 Profile</Link>
                 </Button>
               )}
             </ModeGroup>

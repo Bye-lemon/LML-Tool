@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { useId, useRef, useState } from "react";
@@ -40,7 +42,7 @@ export function DatasetInput({
   ) => (
     <label className="flex min-w-32 flex-1 items-center gap-2 text-xs">
       {name}
-      <select
+      <NativeSelect
         className="bg-background min-w-0 flex-1 rounded-md border p-2"
         aria-label={`${label} ${index + 1} ${name}`}
         disabled={dataset.busy}
@@ -51,11 +53,11 @@ export function DatasetInput({
           )
         }
       >
-        {optional && <option value="">未指定</option>}
+        {optional && <NativeSelectOption value="">未指定</NativeSelectOption>}
         {file.data.fields.map((field) => (
-          <option key={field}>{field}</option>
+          <NativeSelectOption key={field}>{field}</NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
   useNlpResource({
@@ -138,16 +140,16 @@ export function DatasetInput({
         <details ref={pasteDetails} className="text-sm">
           <summary className="cursor-pointer">粘贴数据</summary>
           <div className="mt-3 space-y-2">
-            <select
+            <NativeSelect
               aria-label={`${label} 粘贴格式`}
               className="bg-background rounded-md border p-2 text-xs"
               value={format}
               onChange={(event) => setFormat(event.target.value)}
             >
-              <option value="txt">TXT · 每行一条</option>
-              <option value="jsonl">JSONL · 每行一个对象</option>
-              <option value="csv">CSV · 首行为列名</option>
-            </select>
+              <NativeSelectOption value="txt">TXT · 每行一条</NativeSelectOption>
+              <NativeSelectOption value="jsonl">JSONL · 每行一个对象</NativeSelectOption>
+              <NativeSelectOption value="csv">CSV · 首行为列名</NativeSelectOption>
+            </NativeSelect>
             <Textarea
               aria-label={`${label} 粘贴内容`}
               className="min-h-28 font-mono text-xs"
@@ -195,16 +197,16 @@ export function DatasetInput({
 
           <label className="space-y-1 text-xs">
             <span>采样方式</span>
-            <select
+            <NativeSelect
               className="bg-background block rounded-md border p-2"
               aria-label={`${label} 采样方式`}
               value={dataset.config.strategy}
               onChange={(event) => dataset.setConfig({ strategy: event.target.value as DatasetConfig["strategy"] })}
             >
-              <option value="first">顺序取前 N 条</option>
-              <option value="random">固定种子随机抽样</option>
-              <option value="stratified">按分组均衡抽样</option>
-            </select>
+              <NativeSelectOption value="first">顺序取前 N 条</NativeSelectOption>
+              <NativeSelectOption value="random">固定种子随机抽样</NativeSelectOption>
+              <NativeSelectOption value="stratified">按分组均衡抽样</NativeSelectOption>
+            </NativeSelect>
           </label>
           <label htmlFor={`${id}-limit`} className="space-y-1 text-xs">
             <span>最多记录数</span>
@@ -245,31 +247,31 @@ export function DatasetInput({
           </Button>
           {preview && (
             <div className={previewInitially ? "mt-2 max-h-[60dvh] overflow-auto" : "mt-2 max-h-64 overflow-auto"}>
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr>
+              <Table unwrapped className="w-full text-left text-xs">
+                <TableHeader>
+                  <TableRow>
                     {["来源行", "ID / 分组", "文本 / 异常", "原始记录"].map((text) => (
-                      <th key={text} className="border-b p-2 font-medium">
+                      <TableHead key={text} className="border-b p-2 font-medium">
                         {text}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {dataset.records.slice(0, previewRows).map((record) => (
-                    <tr key={record.key}>
-                      <td className="border-b p-2">
+                    <TableRow key={record.key}>
+                      <TableCell className="border-b p-2">
                         {record.file}:{record.line}
-                      </td>
-                      <td className="border-b p-2">
+                      </TableCell>
+                      <TableCell className="border-b p-2">
                         {record.id ?? "—"} / {record.group ?? "—"}
-                      </td>
-                      <td className="max-w-96 border-b p-2 break-all whitespace-pre-wrap">
+                      </TableCell>
+                      <TableCell className="max-w-96 border-b p-2 break-all whitespace-pre-wrap">
                         <span className={previewInitially ? "line-clamp-2" : undefined}>
                           {record.error || record.text?.slice(0, 200) || "（空白）"}
                         </span>
-                      </td>
-                      <td className="max-w-96 border-b p-2 align-top">
+                      </TableCell>
+                      <TableCell className="max-w-96 border-b p-2 align-top">
                         <details>
                           <summary className="cursor-pointer whitespace-nowrap">查看字段</summary>
                           <pre className="mt-2 max-h-40 overflow-auto font-mono break-all whitespace-pre-wrap">
@@ -279,11 +281,11 @@ export function DatasetInput({
                             原始字段预览最多 4,000 单元，完整记录在输入快照中。
                           </p>
                         </details>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
               <p className="text-muted-foreground mt-2">
                 预览前 {previewRows} 条，每条前 200 个 UTF-16 单元；分析使用完整入选文本。
               </p>

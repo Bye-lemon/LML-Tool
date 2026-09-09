@@ -159,7 +159,7 @@ Unicode 支持码点/特征搜索、不可见与方向字符定位，以及码�
 
 ## 网络与缓存
 
-- 「设置 → 系统 → 网络代理」支持系统代理、指定代理和直连，保存于 `%USERPROFILE%\.lml-tool\config.toml` 的 `[network_proxy]` 段，不修改 Windows 全局代理。系统模式读取代理环境变量，未设置时读取 Windows 静态代理，不执行 PAC；指定模式支持 HTTP、HTTPS、SOCKS5、SOCKS5H，不支持 URL 内嵌凭据；直连忽略代理配置。新请求使用最新设置。
+- 「设置 → 数据与存储 → NLP 下载代理」支持系统代理、指定代理和直连，保存于 `%USERPROFILE%\.lml-tool\config.toml` 的 `[network_proxy]` 段，不修改 Windows 全局代理。系统模式读取代理环境变量，未设置时读取 Windows 静态代理，不执行 PAC；指定模式支持 HTTP、HTTPS、SOCKS5、SOCKS5H，不支持 URL 内嵌凭据；直连忽略代理配置。新请求使用最新设置。
 - Tokenizer 和桌面 embedding 共用可配置 NLP 缓存根目录，默认 `%USERPROFILE%\.lml-tool\tokenizers\`；目录设置保存在 `%USERPROFILE%\.lml-tool\config.toml` 的 `[nlp_cache]` 段。Tokenizer 按模型 ID 哈希存放；embedding 存放于 `embeddings/<模型 ID 与版本的 SHA-256>/`，包含配置、Tokenizer、q8 ONNX 及对应 `.sha256`。本地模型另有 `embeddings/registry/` 登记，其身份覆盖文件、Manifest 和编码协议。
 - 更换缓存目录先预览来源、目标、文件清单和大小；确认后复制并校验，全部成功才切换配置。原目录保留副本，失败时原缓存仍可用。不覆盖同名不同内容文件，不接受嵌套目录、符号链接或 Windows 目录联接；源文件变化需重新预览。模型写入与迁移串行，迁移包含 embedding 文件及校验和。
 - 官方站和镜像共用模型缓存。完整下载后使用临时文件重命名落盘，不把半下载文件当成有效模型。Embedding 初次检查、文件大小 / 修改时间变化及显式完整性校验时计算 SHA-256，未变化文件的普通刷新可复用进程内验证结果。Tokenizer 原始单文件最多 64 MiB、合计 128 MiB；embedding 配置文件各最多 24 MiB，内置下载模型的 ONNX 最多 160 MiB，本地导入自包含 ONNX 最多 512 MiB，导入 Manifest 最多 32 KiB。

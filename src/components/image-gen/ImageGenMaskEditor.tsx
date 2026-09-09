@@ -1,3 +1,4 @@
+import { Slider } from "@/components/ui/slider";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Eraser, Eye, EyeOff, Paintbrush, RotateCcw } from "lucide-react";
 import { Image as KonvaImage, Layer, Line, Stage } from "react-konva";
@@ -197,12 +198,11 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
           </div>
           <div className="flex min-w-[120px] flex-1 items-center gap-2">
             <Label className="text-muted-foreground shrink-0 text-xs">粗细</Label>
-            <input
-              type="range"
+            <Slider
               min={4}
               max={80}
-              value={brushSize}
-              onChange={(e) => setBrushSize(Number(e.target.value))}
+              value={[brushSize]}
+              onValueChange={(e) => setBrushSize(Number(e[0]))}
               className="accent-primary h-1.5 flex-1"
               aria-label="画笔粗细"
             />

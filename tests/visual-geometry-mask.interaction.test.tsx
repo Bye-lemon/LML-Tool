@@ -91,6 +91,7 @@ describe("geometry page mask transfer", () => {
       "ResizeObserver",
       class {
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     );
@@ -167,8 +168,8 @@ describe("geometry page mask transfer", () => {
     });
     mount(<ImageReshapePage />);
     for (const channel of ["R", "G", "B"]) {
-      expect(screen.getByRole("slider", { name: `填 ${channel}` })).toBeDisabled();
-      expect(screen.getByRole("slider", { name: `填 ${channel}` })).toHaveValue("0");
+      expect(screen.getByRole("slider", { name: `填 ${channel}` })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByRole("slider", { name: `填 ${channel}` })).toHaveAttribute("aria-valuenow", "0");
     }
     const asset = await expectBinaryResult(tool);
     fireEvent.click(screen.getByRole("button", { name: "导出 JSON" }));
@@ -178,7 +179,7 @@ describe("geometry page mask transfer", () => {
     act(() => {
       getVisualWorkbench(tool)!.inputs[0].receive({ ...asset, kind: "image" });
     });
-    expect(screen.getByRole("slider", { name: "填 R" })).toBeEnabled();
+    expect(screen.getByRole("slider", { name: "填 R" })).not.toHaveAttribute("aria-disabled", "true");
     expect(getVisualWorkbench(tool)!.params).toMatchObject({ fillR: 40, fillG: 80, fillB: 120 });
   });
 });

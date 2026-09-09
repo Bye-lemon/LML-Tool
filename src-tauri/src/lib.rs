@@ -17,6 +17,8 @@ mod image_gen;
 mod llm;
 mod mirrors;
 mod paths;
+mod storage;
+pub use storage::startup_or_report as storage_startup;
 mod platform;
 mod ports;
 mod process;
@@ -93,6 +95,14 @@ pub fn run() {
         .manage(FileSaveAllowlist::default())
         .manage(app_updates::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
+            commands::storage_report,
+            commands::preview_storage_migration,
+            commands::schedule_storage_migration,
+            commands::cancel_storage_migration,
+            commands::preview_storage_backup_cleanup,
+            commands::cleanup_storage_backup,
+            commands::preview_image_gen_storage_optimization,
+            commands::optimize_image_gen_storage,
             task_manager::task_list,
             task_manager::task_get,
             task_manager::task_cancel,
@@ -159,6 +169,11 @@ pub fn run() {
             commands::enqueue_image_gen_task,
             commands::cancel_image_gen_task,
             commands::read_image_gen_task_results,
+            commands::plan_image_gen_deletion,
+            commands::delete_image_gen_history,
+            commands::list_image_gen_favorites,
+            commands::set_image_gen_favorite,
+            commands::read_image_gen_thumbnail,
             commands::get_code_stats_progress,
             commands::cancel_code_stats,
             commands::list_system_fonts,

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark, ExternalLink, Globe2, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useToolTab } from "@/hooks/useToolTab";
+import { ToolConfigContent } from "./ToolConfigPage";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { TabsPageSkeleton, NavMirrorSkeleton } from "@/components/layout/PageSkeletons";
@@ -25,8 +27,6 @@ import {
 import { useSyncWebstackMutation } from "@/hooks/useMutations";
 import { useGeneralSettingsQuery, useNavLinksQuery, useWebstackCacheQuery } from "@/hooks/useQueries";
 import type { NavGroupDto, WebstackMirrorPayloadDto, WebstackMirrorSectionDto } from "@/types/nav";
-
-type NavTab = "local" | "online";
 
 interface MirrorTocEntry {
   id: string;
@@ -82,7 +82,7 @@ function LocalNavPanel({
         title="暂无本地导航"
         action={
           <Button asChild>
-            <Link to="/settings/nav">配置导航链接</Link>
+            <Link to="/nav/manage">配置导航链接</Link>
           </Button>
         }
       />
@@ -155,7 +155,9 @@ function MirrorToc({
           <div className="space-y-3 pr-2">
             {groups.map((group) => (
               <div key={group.heading}>
-                <button
+                <Button
+                  variant="ghost"
+                  size="bare"
                   type="button"
                   className={cn(
                     "hover:bg-muted w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
@@ -164,13 +166,15 @@ function MirrorToc({
                   onClick={() => group.entries[0] && onSelect(group.entries[0].id)}
                 >
                   {group.heading}
-                </button>
+                </Button>
                 {group.showL2 && (
                   <div className="mt-1 ml-2 space-y-0.5 border-l pl-2">
                     {group.entries.map((entry, j) => {
                       const label = entry.sub || (group.entries.length > 1 ? `条目 ${j + 1}` : group.heading);
                       return (
-                        <button
+                        <Button
+                          variant="ghost"
+                          size="bare"
                           key={entry.id}
                           type="button"
                           className={cn(
@@ -180,7 +184,7 @@ function MirrorToc({
                           onClick={() => onSelect(entry.id)}
                         >
                           {label}
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -244,7 +248,9 @@ function MirrorBody({
             </div>
             <StaggerList className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" itemClassName="min-w-0">
               {(sec.items ?? []).map((item) => (
-                <button
+                <Button
+                  variant="ghost"
+                  size="bare"
                   key={`${item.url}-${item.title}`}
                   type="button"
                   className="nav-mirror-card group bg-card interactive-card focus-windows flex w-full min-w-0 items-start gap-3 rounded-md border p-4 text-left"
@@ -274,7 +280,7 @@ function MirrorBody({
                     ) : null}
                   </span>
                   <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
-                </button>
+                </Button>
               ))}
             </StaggerList>
           </section>
@@ -285,13 +291,15 @@ function MirrorBody({
 }
 
 export default function NavPage() {
-  const [activeTab, setActiveTab] = useState<NavTab>("local");
+  const [activeTab, setActiveTab] = useToolTab("/nav", "local", { manage: "/nav/manage", sync: "/nav/sync" }, [
+    "online",
+  ]);
   const [activeTocTarget, setActiveTocTarget] = useState<string | null>(null);
 
   const mirrorMainRef = useRef<HTMLDivElement>(null);
   const mirrorListRef = useRef<VirtualScrollListHandle>(null);
   const mirrorBodyRef = useRef<HTMLDivElement>(null);
-  const activeTabRef = useRef<NavTab>(activeTab);
+  const activeTabRef = useRef(activeTab);
 
   const {
     data: groups = [],
@@ -397,20 +405,17 @@ export default function NavPage() {
 
   const mirrorBusy = mirrorLoading || mirrorFetching || syncWebstack.isPending;
 
-  if (navLoading) {
-    return (
-      <PageShell noEnter>
-        <TabsPageSkeleton />
-      </PageShell>
-    );
-  }
-
   return (
     <PageShell className="flex min-h-0 flex-col">
       <ToolPageHead kicker="Navigation" title="网页导航" help="链接在系统默认浏览器中打开。" />
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as NavTab)} className="flex min-h-0 flex-1 flex-col">
-        <TabsList className="mb-4 grid w-full max-w-md grid-cols-2">
+      <Tabs
+        activationMode="manual"
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <TabsList className="mb-4 h-auto max-w-full flex-wrap justify-start self-start" aria-label="网页导航">
           <TabsTrigger value="local" className="gap-2">
             <Bookmark className="h-4 w-4" />
             本地导航
@@ -419,15 +424,21 @@ export default function NavPage() {
             <Globe2 className="h-4 w-4" />
             在线镜像
           </TabsTrigger>
+          <TabsTrigger value="manage">链接与分组</TabsTrigger>
+          <TabsTrigger value="sync">在线同步</TabsTrigger>
         </TabsList>
 
         <TabsContent value="local" className="mt-0 flex-1">
-          <LocalNavPanel
-            groups={groups}
-            groupsError={navIsError ? navError : null}
-            onRetry={() => void refetchNav()}
-            onOpenUrl={handleOpenUrl}
-          />
+          {navLoading ? (
+            <TabsPageSkeleton />
+          ) : (
+            <LocalNavPanel
+              groups={groups}
+              groupsError={navIsError ? navError : null}
+              onRetry={() => void refetchNav()}
+              onOpenUrl={handleOpenUrl}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="online" className="mt-0 min-h-0 flex-1">
@@ -471,6 +482,12 @@ export default function NavPage() {
               )}
             </div>
           </div>
+        </TabsContent>
+        <TabsContent value="manage">
+          <ToolConfigContent featureId="nav" />
+        </TabsContent>
+        <TabsContent value="sync">
+          <ToolConfigContent featureId="nav-sync" />
         </TabsContent>
       </Tabs>
     </PageShell>

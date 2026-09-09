@@ -1,3 +1,4 @@
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import {
@@ -389,35 +390,40 @@ export function VectorNeighborhoodTable({
         </div>
       </div>
       <div className="max-h-80 overflow-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b">
-              <th className="p-2">源行</th>
-              <th>分组</th>
-              <th>密度</th>
-              <th>Hub</th>
-              <th>语料</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table unwrapped className="w-full text-left text-xs">
+          <TableHeader>
+            <TableRow className="border-b">
+              <TableHead className="p-2">源行</TableHead>
+              <TableHead>分组</TableHead>
+              <TableHead>密度</TableHead>
+              <TableHead>Hub</TableHead>
+              <TableHead>语料</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((p) => (
-              <tr key={p.line} className="border-b">
-                <td className="p-2">
-                  <button className="text-primary underline" onClick={() => onSelect(p.line)}>
+              <TableRow key={p.line} className="border-b">
+                <TableCell className="p-2">
+                  <Button
+                    variant="ghost"
+                    size="bare"
+                    className="text-primary underline"
+                    onClick={() => onSelect(p.line)}
+                  >
                     {p.line}
-                  </button>
-                </td>
-                <td className="max-w-28 break-all">{p.label ?? "—"}</td>
-                <td className="p-2 tabular-nums">
+                  </Button>
+                </TableCell>
+                <TableCell className="max-w-28 break-all">{p.label ?? "—"}</TableCell>
+                <TableCell className="p-2 tabular-nums">
                   {p.density?.toFixed(4) ?? "—"}
                   {p.outlier && " · P1"}
-                </td>
-                <td className="p-2">{p.hub}</td>
-                <td className="max-w-xl p-2 break-words">{p.text}</td>
-              </tr>
+                </TableCell>
+                <TableCell className="p-2">{p.hub}</TableCell>
+                <TableCell className="max-w-xl p-2 break-words">{p.text}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </section>
   );

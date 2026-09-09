@@ -1,3 +1,6 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import { encodeTokens } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenResult } from "@/types/nlp";
@@ -92,13 +95,12 @@ export function TokenizerComparison({
             key={item.model}
             className={`flex max-w-full items-center gap-2 rounded-md border px-3 py-2 text-sm ${models.includes(item.model) ? "bg-muted/50 border-foreground/40" : ""}`}
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={models.includes(item.model)}
               disabled={!models.includes(item.model) && models.length >= 4}
-              onChange={(e) => {
-                if (!e.target.checked && models.length === 1) return;
-                setChosen(e.target.checked ? [...models, item.model] : models.filter((id) => id !== item.model));
+              onCheckedChange={(e) => {
+                if (!(e === true) && models.length === 1) return;
+                setChosen(e === true ? [...models, item.model] : models.filter((id) => id !== item.model));
               }}
             />
             <span className="break-all">{item.model}</span>
@@ -117,24 +119,26 @@ export function TokenizerComparison({
       )}
       {!!rows.length && (
         <div className="overflow-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">分词统计对比</caption>
-            <thead>
-              <tr className="border-b">
-                <th className="p-2">模型</th>
-                <th>Tokens</th>
-                <th>字符 / Token</th>
-                <th>相对最少 Token 数</th>
-                <th>特殊 Token（位置 / ID / 词片段）</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table unwrapped className="w-full text-left text-sm">
+            <TableCaption className="sr-only">分词统计对比</TableCaption>
+            <TableHeader>
+              <TableRow className="border-b">
+                <TableHead className="p-2">模型</TableHead>
+                <TableHead>Tokens</TableHead>
+                <TableHead>字符 / Token</TableHead>
+                <TableHead>相对最少 Token 数</TableHead>
+                <TableHead>特殊 Token（位置 / ID / 词片段）</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((row) => (
-                <tr key={row.model} className="border-b">
-                  <th className="p-2 font-medium">{row.model}</th>
-                  <td>{row.result?.tokens.length ?? "失败"}</td>
-                  <td>{row.result?.tokens.length ? (chars / row.result.tokens.length).toFixed(2) : "—"}</td>
-                  <td>
+                <TableRow key={row.model} className="border-b">
+                  <TableHead className="p-2 font-medium">{row.model}</TableHead>
+                  <TableCell>{row.result?.tokens.length ?? "失败"}</TableCell>
+                  <TableCell>
+                    {row.result?.tokens.length ? (chars / row.result.tokens.length).toFixed(2) : "—"}
+                  </TableCell>
+                  <TableCell>
                     <div className="flex items-center gap-2">
                       <span className="font-mono">
                         {row.result && minCount > 0 ? `${(row.result.tokens.length / minCount).toFixed(2)}×` : "—"}
@@ -148,8 +152,8 @@ export function TokenizerComparison({
                         </span>
                       )}
                     </div>
-                  </td>
-                  <td className="max-w-80 p-2 text-xs break-all">
+                  </TableCell>
+                  <TableCell className="max-w-80 p-2 text-xs break-all">
                     {row.result
                       ? row.result.tokens
                           .flatMap((token, index) =>
@@ -157,18 +161,18 @@ export function TokenizerComparison({
                           )
                           .join("；") || "无"
                       : "—"}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
       {!!rows.length && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="flex flex-wrap items-center gap-2 text-sm">
             预览前 N 个 Token 覆盖的原文
-            <input
+            <Input
               aria-label="Token 预算"
               type="number"
               min={1}
@@ -223,7 +227,9 @@ export function TokenizerComparison({
                   {row.result.tokens.slice(0, limit).map((token, index) => {
                     const selected = range && token.end > range.start && token.start < range.end;
                     return (
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="bare"
                         type="button"
                         key={index}
                         title={`#${index} · ID ${token.id} · [${token.start}, ${token.end})${token.special ? " · 特殊 Token" : ""}`}
@@ -236,7 +242,7 @@ export function TokenizerComparison({
                           : view === "pieces" || token.special
                             ? token.token
                             : text.slice(token.start, token.end) || token.token}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>

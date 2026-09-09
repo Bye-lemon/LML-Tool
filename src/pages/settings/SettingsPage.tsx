@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useCallback, useMemo, useState } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { PageEnter } from "@/components/layout/motion";
-import { SettingsNav, SETTINGS_NAV_GROUPS, settingsSectionLabel } from "@/components/settings/SettingsNav";
+import { SettingsNav, settingsSectionLabel } from "@/components/settings/SettingsNav";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -18,28 +18,10 @@ import { GENERAL_SECTION_ID, type SettingsSectionId } from "./settingsConstants"
 import type { AppOutletContext } from "@/AppLayout";
 import { ROUTES } from "@/lib/routes";
 
-const DEFAULT_SECTION = GENERAL_SECTION_ID;
-
-function resolveSection(section?: string): SettingsSectionId {
-  const allIds = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id));
-  if (section && allIds.includes(section as SettingsSectionId)) {
-    return section as SettingsSectionId;
-  }
-  return DEFAULT_SECTION;
-}
-
-export default function SettingsPage() {
-  const { section: sectionParam } = useParams<{ section: string }>();
+export default function SettingsPage({ activeSection }: { activeSection: SettingsSectionId }) {
   const navigate = useNavigate();
   const { enabledToolIds, onChangeEnabledTools } = useOutletContext<AppOutletContext>();
-  const activeSection = resolveSection(sectionParam);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-
-  useEffect(() => {
-    if (sectionParam && sectionParam !== activeSection) {
-      navigate(ROUTES.settingsSection(activeSection), { replace: true });
-    }
-  }, [sectionParam, activeSection, navigate]);
 
   const setActiveSection = useCallback(
     (id: SettingsSectionId) => {

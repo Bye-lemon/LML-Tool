@@ -1,6 +1,6 @@
-/* Windows / WinUI semantic colors, adapted to opaque web surfaces.
-   Reference: microsoft/microsoft-ui-xaml Common_themeresources_any.xaml.
-   These Windows-blue defaults can be overridden by the user's system accent. */
+/* Windows light + Dracula dark content surfaces over a native Mica shell.
+   Dracula palette: https://draculatheme.com/contribute
+   Semantic states and forced colors retain Windows accessibility behavior. */
 :root {
   color-scheme: light;
   --background: #f9f9f9;
@@ -63,49 +63,49 @@
 
 .dark {
   color-scheme: dark;
-  --background: #272727;
+  --background: #282a36;
   --shell: #202020;
-  --foreground: #ffffff;
-  --card: #2d2d2d;
-  --popover: #2c2c2c;
-  --primary: #60cdff;
-  --primary-foreground: #000000;
-  --primary-hover: #58bce8;
-  --primary-pressed: #51acd1;
-  --link: #99ebff;
-  --secondary: #323232;
-  --muted: #303030;
-  --muted-foreground: #cecece;
-  --accent: #3a3a3a;
-  --selected: #383838;
-  --destructive: #ff99a4;
-  --destructive-foreground: #000000;
-  --destructive-surface: #442726;
-  --success: #6ccb5f;
-  --success-foreground: #000000;
-  --success-surface: #393d1b;
-  --warning: #fce100;
-  --warning-foreground: #000000;
-  --warning-surface: #433519;
-  --border: #3d3d3d;
-  --input: #9d9d9d;
-  --control: #363636;
-  --control-hover: #3e3e3e;
-  --control-pressed: #303030;
-  --control-disabled: #303030;
-  --text-disabled: #858585;
-  --ring: #ffffff;
-  --focus-inner: #000000;
-  --selection: #60cdff;
-  --selection-text: #000000;
-  --chart-1: #60cdff;
-  --chart-2: #6ccb5f;
-  --chart-3: #fce100;
-  --chart-4: #ff99a4;
-  --chart-5: #c5a0ef;
-  --chart-6: #7de2df;
-  --chart-7: #efb58a;
-  --chart-8: #b8c5d1;
+  --foreground: #f8f8f2;
+  --card: #303341;
+  --popover: #303341;
+  --primary: #bd93f9;
+  --primary-foreground: #282a36;
+  --primary-hover: #cba9fa;
+  --primary-pressed: #ad80eb;
+  --link: #8be9fd;
+  --secondary: #343746;
+  --muted: #303341;
+  --muted-foreground: #b6b7c8;
+  --accent: #44475a;
+  --selected: #44475a;
+  --destructive: #ff6e6e;
+  --destructive-foreground: #282a36;
+  --destructive-surface: #3b2c36;
+  --success: #50fa7b;
+  --success-foreground: #282a36;
+  --success-surface: #2b403b;
+  --warning: #f1fa8c;
+  --warning-foreground: #282a36;
+  --warning-surface: #414033;
+  --border: #44475a;
+  --input: #7e89ad;
+  --control: #343746;
+  --control-hover: #3d4053;
+  --control-pressed: #282a36;
+  --control-disabled: #303341;
+  --text-disabled: #737b96;
+  --ring: #bd93f9;
+  --focus-inner: #282a36;
+  --selection: #44475a;
+  --selection-text: #f8f8f2;
+  --chart-1: #bd93f9;
+  --chart-2: #50fa7b;
+  --chart-3: #8be9fd;
+  --chart-4: #ff79c6;
+  --chart-5: #f1fa8c;
+  --chart-6: #ffb86c;
+  --chart-7: #ff5555;
+  --chart-8: #b6b7c8;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 16%);
   --shadow-popover: 0 8px 16px rgb(0 0 0 / 28%);
   --shadow-modal: 0 16px 40px rgb(0 0 0 / 40%);

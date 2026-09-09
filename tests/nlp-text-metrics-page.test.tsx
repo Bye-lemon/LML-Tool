@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TextDiffPage from "@/pages/nlp/TextDiffPage";
@@ -17,7 +18,7 @@ afterEach(cleanup);
 it("computes true edit distances with explicit units and exposes the actual sequence", async () => {
   render(<TextDiffPage />);
   fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "ABC" } });
-  fireEvent.click(screen.getByRole("tab", { name: "距离度量" }));
+  await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   await screen.findByText("Damerau–Levenshtein");
   expect(mocks.run.mock.calls[0][0]).toMatchObject({
@@ -36,7 +37,7 @@ it("uses ngram counts for lexical distribution and invalidates reports after par
   setNlpText("a a b");
   render(<TextDiffPage />);
   fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "a b b" } });
-  fireEvent.click(screen.getByRole("tab", { name: "分布表征" }));
+  await userEvent.click(screen.getByRole("tab", { name: "分布表征" }));
   fireEvent.change(screen.getByLabelText("指标序列单位"), { target: { value: "word" } });
   fireEvent.change(screen.getByLabelText("指标词切分方法"), { target: { value: "whitespace" } });
   fireEvent.change(screen.getByLabelText("分布 n-gram"), { target: { value: "2" } });
@@ -57,7 +58,7 @@ it("aborts changed input and ignores a late worker report", async () => {
       new Promise<TextMetricReport>((resolve) => pending.push({ resolve, request, signal })),
   );
   render(<TextDiffPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "距离度量" }));
+  await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   await waitFor(() => expect(pending).toHaveLength(1));
   fireEvent.change(screen.getByLabelText("文本 A"), { target: { value: "new" } });
@@ -74,7 +75,7 @@ it("aborts changed input and ignores a late worker report", async () => {
 it("surfaces capacity failures as callouts without a stale export", async () => {
   mocks.run.mockRejectedValue(new Error("距离计算超过容量"));
   render(<TextDiffPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "距离度量" }));
+  await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("距离计算超过容量");
   expect(screen.getByRole("button", { name: "导出指标 JSON" })).toBeDisabled();

@@ -1,3 +1,5 @@
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -311,18 +313,18 @@ export default function BlobLabPage() {
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">阈值模式</span>
-              <select
+              <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 disabled={sourceKind === "binary-mask"}
                 value={params.mode}
                 onChange={(e) => patch({ mode: e.target.value as BlobThresholdMode })}
               >
                 {MODE_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>
+                  <NativeSelectOption key={o.id} value={o.id}>
                     {o.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
 
             {sourceKind !== "binary-mask" && params.mode === "global" ? (
@@ -425,40 +427,40 @@ export default function BlobLabPage() {
                   {!source ? "加载图片后显示 Blob 列表" : "无符合面积/圆度条件的 Blob"}
                 </p>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="text-muted-foreground border-b">
-                      <th className="py-1.5 pr-2 font-medium">#</th>
-                      <th className="py-1.5 pr-2 font-medium">色</th>
-                      <th className="py-1.5 pr-2 font-medium">面积</th>
-                      <th className="py-1.5 pr-2 font-medium">圆度</th>
-                      <th className="py-1.5 pr-2 font-medium">质心</th>
-                      <th className="py-1.5 font-medium">外接框</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table unwrapped className="w-full text-left text-xs">
+                  <TableHeader>
+                    <TableRow className="text-muted-foreground border-b">
+                      <TableHead className="py-1.5 pr-2 font-medium">#</TableHead>
+                      <TableHead className="py-1.5 pr-2 font-medium">色</TableHead>
+                      <TableHead className="py-1.5 pr-2 font-medium">面积</TableHead>
+                      <TableHead className="py-1.5 pr-2 font-medium">圆度</TableHead>
+                      <TableHead className="py-1.5 pr-2 font-medium">质心</TableHead>
+                      <TableHead className="py-1.5 font-medium">外接框</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {topBlobs.map((b) => (
-                      <tr key={b.id} className="border-border/40 border-b last:border-0">
-                        <td className="py-1.5 pr-2 tabular-nums">{b.id}</td>
-                        <td className="py-1.5 pr-2">
+                      <TableRow key={b.id} className="border-border/40 border-b last:border-0">
+                        <TableCell className="py-1.5 pr-2 tabular-nums">{b.id}</TableCell>
+                        <TableCell className="py-1.5 pr-2">
                           <span
                             className="inline-block h-3 w-3 rounded-sm"
                             style={{ backgroundColor: `rgb(${b.color[0]},${b.color[1]},${b.color[2]})` }}
                             title={`rgb(${b.color.join(",")})`}
                           />
-                        </td>
-                        <td className="py-1.5 pr-2 tabular-nums">{b.area}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">{b.circularity.toFixed(3)}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">
+                        </TableCell>
+                        <TableCell className="py-1.5 pr-2 tabular-nums">{b.area}</TableCell>
+                        <TableCell className="py-1.5 pr-2 tabular-nums">{b.circularity.toFixed(3)}</TableCell>
+                        <TableCell className="py-1.5 pr-2 tabular-nums">
                           {b.centroid.x.toFixed(1)}, {b.centroid.y.toFixed(1)}
-                        </td>
-                        <td className="py-1.5 tabular-nums">
+                        </TableCell>
+                        <TableCell className="py-1.5 tabular-nums">
                           {b.bbox.x},{b.bbox.y} {b.bbox.width}×{b.bbox.height}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>
