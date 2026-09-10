@@ -52,7 +52,7 @@ export default function SettingsPage({ activeSection }: { activeSection: Setting
         <span className="truncate text-sm font-medium">{sectionTitle}</span>
       </div>
 
-      <aside className="bg-card sticky top-0 hidden h-dvh w-56 shrink-0 flex-col self-start overflow-y-auto border-r lg:flex xl:w-64">
+      <aside className="bg-card sticky top-0 hidden max-h-[calc(100dvh-var(--shell-titlebar-h))] w-56 shrink-0 flex-col self-start overflow-y-auto border-r lg:flex xl:w-64">
         <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
       </aside>
 

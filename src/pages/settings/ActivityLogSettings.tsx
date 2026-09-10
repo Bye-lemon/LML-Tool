@@ -27,7 +27,6 @@ export default function ActivityLogSettings() {
     <div>
       <ToolPageHead
         headingLevel={2}
-        kicker="系统"
         title="操作日志"
         help="操作日志写入 ~/.lml-tool/logs/operations.log。"
         actions={

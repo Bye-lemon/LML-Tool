@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -85,7 +86,7 @@ export default function ColorLabPage() {
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("color-adjust", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("color-adjust", "compareMode", "wipe");
-  const [status, setStatus] = useVisualState("color-adjust", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("color-adjust", "status", "");
 
   const enhanced = useMemo(() => {
     if (!source || params.viewMode !== "enhance") return null;
@@ -136,7 +137,7 @@ export default function ColorLabPage() {
   useEffect(() => {
     const err = validateColorLabParams(params);
     if (err) setStatus(err);
-    else if (!source) setStatus("选择图片开始");
+    else if (!source) setStatus("");
     else if (params.viewMode === "space") {
       const spaceLabel = SPACE_OPTIONS.find((s) => s.id === params.colorSpace)?.label ?? params.colorSpace;
       setStatus(`通道预览 · ${spaceLabel}`);
@@ -239,17 +240,9 @@ export default function ColorLabPage() {
     return parseColorLabParamsJson(payload);
   }, []);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const parsed = parseImportedColorLabJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "参数格式或范围不正确");
@@ -257,31 +250,12 @@ export default function ColorLabPage() {
         }
         setParams(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseImportedColorLabJson(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "参数格式或范围不正确");
-            return;
-          }
-          setParams(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [parseImportedColorLabJson, setParams]);
+    },
+    [parseImportedColorLabJson, setParams],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -290,9 +264,7 @@ export default function ColorLabPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -451,7 +423,7 @@ export default function ColorLabPage() {
               </div>
             )}
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

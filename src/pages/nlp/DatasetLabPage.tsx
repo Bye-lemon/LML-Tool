@@ -92,7 +92,7 @@ export default function DatasetLabPage() {
   const selected = ANALYSES.find((item) => item.id === analysis)!;
   return (
     <PageShell wide>
-      <ToolPageHead kicker="NLP 工具箱" title="数据集实验室" />
+      <ToolPageHead title="数据集实验室" />
       <nav aria-label="数据集分析步骤" className="mb-5 grid grid-cols-3 gap-2 border-b pb-4">
         {["准备数据", "选择分析", "计算与结果"].map((label, i) => (
           <Button

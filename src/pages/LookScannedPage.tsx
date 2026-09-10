@@ -445,7 +445,6 @@ export default function LookScannedPage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="扫描件效果"
         actions={
           <div className="flex flex-wrap gap-2">

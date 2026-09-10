@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -87,61 +88,71 @@ export function TaskCenter() {
           {count > 0 && <span>{count}</span>}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-xl">
+      <DialogContent size="wide">
         <DialogHeader>
           <DialogTitle>后台计算任务</DialogTitle>
           <DialogDescription>
             显示本次启动的代码统计、向量分析和分词器评估。取消会等待当前不可中断的步骤结束。
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <div role="alert" className="text-destructive text-sm">
-            {error}
-            <Button variant="outline" size="sm" onClick={() => setRetry((value) => value + 1)}>
-              重新连接
-            </Button>
-          </div>
-        )}
-        {!ordered.length && <p className="text-muted-foreground text-sm">暂无计算任务。</p>}
-        {diagnostics && (!diagnostics.available || diagnostics.droppedEvents > 0 || diagnostics.writeFailures > 0) && (
-          <p role="status" className="text-destructive text-sm">
-            {diagnostics.error?.message ?? "任务诊断记录不完整。"}{" "}
-            {diagnostics.droppedEvents > 0 && `有 ${diagnostics.droppedEvents} 条诊断事件未写入。`}
-          </p>
-        )}
-        <ul className="max-h-[60dvh] space-y-3 overflow-y-auto">
-          {ordered.map((task) => (
-            <li key={task.id} className="space-y-2 rounded-lg border p-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-medium">{names[task.kind]}</span>
-                <span className="text-muted-foreground text-xs">{new Date(task.createdAtMs).toLocaleTimeString()}</span>
-              </div>
-              <p className="text-sm" role={active(task) ? "status" : undefined}>
-                {states[task.state]}
+        <DialogBody>
+          {error && (
+            <div role="alert" className="text-destructive text-sm">
+              {error}
+              <Button variant="outline" size="sm" onClick={() => setRetry((value) => value + 1)}>
+                重新连接
+              </Button>
+            </div>
+          )}
+          {!ordered.length && <p className="text-muted-foreground text-sm">暂无计算任务。</p>}
+          {diagnostics &&
+            (!diagnostics.available || diagnostics.droppedEvents > 0 || diagnostics.writeFailures > 0) && (
+              <p role="status" className="text-destructive text-sm">
+                {diagnostics.error?.message ?? "任务诊断记录不完整。"}{" "}
+                {diagnostics.droppedEvents > 0 && `有 ${diagnostics.droppedEvents} 条诊断事件未写入。`}
               </p>
-              {task.progress !== null && active(task) && (
-                <Progress className="h-2 w-full" value={task.progress} max={1} aria-label={`${names[task.kind]}进度`} />
-              )}
-              {task.error && task.state === "failed" && (
-                <p className="text-destructive text-sm">{task.error.message}</p>
-              )}
-              {active(task) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={task.state === "cancel_requested"}
-                  onClick={() => {
-                    void invokeCommand<TaskSnapshot>("task_cancel", { id: task.id }).catch((cause: Error) =>
-                      setError(cause.message),
-                    );
-                  }}
-                >
-                  取消任务
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+            )}
+          <ul className="space-y-3">
+            {ordered.map((task) => (
+              <li key={task.id} className="space-y-2 rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-medium">{names[task.kind]}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {new Date(task.createdAtMs).toLocaleTimeString()}
+                  </span>
+                </div>
+                <p className="text-sm" role={active(task) ? "status" : undefined}>
+                  {states[task.state]}
+                </p>
+                {task.progress !== null && active(task) && (
+                  <Progress
+                    className="h-2 w-full"
+                    value={task.progress}
+                    max={1}
+                    aria-label={`${names[task.kind]}进度`}
+                  />
+                )}
+                {task.error && task.state === "failed" && (
+                  <p className="text-destructive text-sm">{task.error.message}</p>
+                )}
+                {active(task) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={task.state === "cancel_requested"}
+                    onClick={() => {
+                      void invokeCommand<TaskSnapshot>("task_cancel", { id: task.id }).catch((cause: Error) =>
+                        setError(cause.message),
+                      );
+                    }}
+                  >
+                    取消任务
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

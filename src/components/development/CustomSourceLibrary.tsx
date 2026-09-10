@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -169,37 +170,39 @@ export function CustomSourceLibrary({
           if (!open) setEditing(undefined);
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "编辑镜像" : "新增镜像"}</DialogTitle>
             <DialogDescription>
               仅保存镜像预设；应用到工具配置仍需预览并确认。地址不能包含凭据或查询参数。
             </DialogDescription>
           </DialogHeader>
-          {(
-            [
-              ["name", "镜像名称"],
-              ["value", "镜像地址"],
-              ["testUrl", "测试地址（可选）"],
-              ["note", "备注（可选）"],
-            ] as const
-          ).map(([key, label]) => (
-            <div key={key} className="space-y-1.5">
-              <Label htmlFor={`custom-source-${key}`}>{label}</Label>
-              <Input
-                id={`custom-source-${key}`}
-                value={form[key]}
-                maxLength={key === "name" ? 60 : key === "note" ? 300 : 8192}
-                disabled={busy}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-              />
-            </div>
-          ))}
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
+          <DialogBody>
+            {(
+              [
+                ["name", "镜像名称"],
+                ["value", "镜像地址"],
+                ["testUrl", "测试地址（可选）"],
+                ["note", "备注（可选）"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="space-y-1.5">
+                <Label htmlFor={`custom-source-${key}`}>{label}</Label>
+                <Input
+                  id={`custom-source-${key}`}
+                  value={form[key]}
+                  maxLength={key === "name" ? 60 : key === "note" ? 300 : 8192}
+                  disabled={busy}
+                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                />
+              </div>
+            ))}
+            {error && (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
+          </DialogBody>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setEditing(undefined)}>
               取消
@@ -217,18 +220,20 @@ export function CustomSourceLibrary({
           if (!open) setDeleting(null);
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>删除镜像预设</DialogTitle>
             <DialogDescription>只删除以下本机镜像记录，不修改工具当前配置或配置备份。</DialogDescription>
           </DialogHeader>
-          <p>{deleting?.name}</p>
-          <p className="font-mono text-xs break-all">{deleting?.value}</p>
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
+          <DialogBody>
+            <p>{deleting?.name}</p>
+            <p className="font-mono text-xs break-all">{deleting?.value}</p>
+            {error && (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
+          </DialogBody>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setDeleting(null)}>
               取消

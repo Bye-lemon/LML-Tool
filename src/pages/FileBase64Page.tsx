@@ -442,14 +442,14 @@ export default function FileBase64Page() {
 
   return (
     <PageShell className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead kicker="Codec" title="Base64 编解码" />
+      <ToolPageHead title="Base64 编解码" />
 
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "encode" | "decode" | "text")}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <TabsList className="mb-4 grid w-full max-w-2xl grid-cols-3">
+        <TabsList>
           <TabsTrigger value="encode">文件 → Base64</TabsTrigger>
           <TabsTrigger value="decode">Base64 → 文件</TabsTrigger>
           <TabsTrigger value="text">UTF-8 文本</TabsTrigger>
@@ -458,7 +458,7 @@ export default function FileBase64Page() {
         <TabsContent value="text">
           <Base64TextPanel />
         </TabsContent>
-        <TabsContent value="encode" className="mt-0 flex-1">
+        <TabsContent value="encode" className="flex-1">
           <FadeIn>
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>
@@ -571,7 +571,7 @@ export default function FileBase64Page() {
           </FadeIn>
         </TabsContent>
 
-        <TabsContent value="decode" className="mt-0 flex-1">
+        <TabsContent value="decode" className="flex-1">
           <FadeIn>
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>

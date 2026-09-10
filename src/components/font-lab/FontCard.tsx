@@ -25,7 +25,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
     <Card className="h-full shadow-none">
       <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
         <div className="min-w-0 space-y-1">
-          <p className="text-muted-foreground text-xs">{slot === "cjk" ? "01 / CJK · 中日韩" : "02 / LATIN · 西文"}</p>
+          {info && <p className="text-muted-foreground text-xs">{label}</p>}
           <CardTitle className="truncate text-base" title={info?.family}>
             {info?.family ?? label}
           </CardTitle>
@@ -39,7 +39,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
           label={info ? `替换${label}` : `选择${label}`}
           inputLabel={`导入${label}`}
           accept=".ttf,.otf,.ttc,.otc,.woff,.woff2"
-          hint="TTF / OTF / TTC / OTC / WOFF / WOFF2"
+          hint="TTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB，本机解析"
           disabled={busy}
           onNativePick={isTauriRuntime() ? onNativePick : undefined}
           onFiles={(files) => {
@@ -88,37 +88,37 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
                 预览字号 <b className="font-mono">{size.toFixed(1)} px</b>
               </span>
             </div>
-            <div className="overflow-x-auto">
-              <Table unwrapped className="w-full text-left text-xs tabular-nums">
-                <TableCaption className="text-muted-foreground mb-2 text-left">
-                  字体单位 · 换算像素（降部保留符号）
-                </TableCaption>
-                <TableHeader>
-                  <TableRow className="text-muted-foreground border-b">
-                    <TableHead className="pb-2 font-normal">度量来源</TableHead>
-                    <TableHead className="pb-2 font-normal">升部</TableHead>
-                    <TableHead className="pb-2 font-normal">降部</TableHead>
-                    <TableHead className="pb-2 font-normal">行间隙</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(["hhea", "typo", "win"] as const).map((source) => (
-                    <TableRow key={source} className="border-b last:border-0">
-                      <TableHead className="py-2 font-medium">
-                        {source === "hhea" ? "hhea" : source === "typo" ? "OS/2 Typo" : "OS/2 Win"}
-                      </TableHead>
-                      {(["ascent", "descent", "lineGap"] as const).map((field) => (
-                        <TableCell className="py-2 font-mono text-[11px]" key={field}>
-                          {info.metrics[source] ? units(info.metrics[source]![field]) : "未提供"}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
             <details className="text-xs">
-              <summary className="text-muted-foreground cursor-pointer">更多信息：覆盖范围、字面高度与可变轴</summary>
+              <summary className="text-muted-foreground cursor-pointer">字体度量、覆盖范围与可变轴</summary>
+              <div className="overflow-x-auto">
+                <Table unwrapped className="w-full text-left text-xs tabular-nums">
+                  <TableCaption className="text-muted-foreground mb-2 text-left">
+                    字体单位 · 换算像素（降部保留符号）
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow className="text-muted-foreground border-b">
+                      <TableHead className="pb-2 font-normal">度量来源</TableHead>
+                      <TableHead className="pb-2 font-normal">升部</TableHead>
+                      <TableHead className="pb-2 font-normal">降部</TableHead>
+                      <TableHead className="pb-2 font-normal">行间隙</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(["hhea", "typo", "win"] as const).map((source) => (
+                      <TableRow key={source} className="border-b last:border-0">
+                        <TableHead className="py-2 font-medium">
+                          {source === "hhea" ? "hhea" : source === "typo" ? "OS/2 Typo" : "OS/2 Win"}
+                        </TableHead>
+                        {(["ascent", "descent", "lineGap"] as const).map((field) => (
+                          <TableCell className="py-2 font-mono text-[11px]" key={field}>
+                            {info.metrics[source] ? units(info.metrics[source]![field]) : "未提供"}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                 <dt>大写高度</dt>
                 <dd className="font-mono">{units(info.capHeight)}</dd>
@@ -153,12 +153,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
               </p>
             </details>
           </>
-        ) : (
-          <div className="text-muted-foreground flex min-h-40 flex-col justify-center rounded-md border border-dashed p-5 text-sm leading-relaxed">
-            <p>TTF / OTF / TTC / WOFF / WOFF2</p>
-            <p className="mt-1 text-xs">最大 64 MiB，文件在本机解析。Windows 字体通常位于 C:\Windows\Fonts。</p>
-          </div>
-        )}
+        ) : null}
       </CardContent>
     </Card>
   );

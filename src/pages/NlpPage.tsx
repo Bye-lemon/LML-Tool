@@ -109,7 +109,7 @@ export default function NlpPage() {
 
   return (
     <PageShell wide>
-      <ToolPageHead kicker="NLP 工具箱" title="分词实验室" actions={<NlpShareButton />} />
+      <ToolPageHead title="分词实验室" actions={<NlpShareButton />} />
       <div className="mb-4 border-b pb-3">
         <LabModeTabs
           label="实验模式"

@@ -24,6 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -144,47 +145,49 @@ function KillProcessDialog({
             即将结束占用端口 {listener.port} 的进程。未保存的数据可能丢失，此操作不可撤销。
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 py-2 text-sm">
-          <div className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-1">
-            <span className="text-muted-foreground">进程名</span>
-            <span className="font-mono">{listener.process_name}</span>
-            <span className="text-muted-foreground">PID</span>
-            <span className="font-mono">{listener.pid}</span>
-            <span className="text-muted-foreground">地址</span>
-            <span className="font-mono">
-              {listener.local_address}:{listener.port}
-            </span>
-            <span className="text-muted-foreground">协议</span>
-            <span className="font-mono">{listener.protocol}</span>
-            <span className="text-muted-foreground">程序路径</span>
-            <span className="font-mono break-all">{preview?.executable_path}</span>
+        <DialogBody>
+          <div className="space-y-3 py-2 text-sm">
+            <div className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-1">
+              <span className="text-muted-foreground">进程名</span>
+              <span className="font-mono">{listener.process_name}</span>
+              <span className="text-muted-foreground">PID</span>
+              <span className="font-mono">{listener.pid}</span>
+              <span className="text-muted-foreground">地址</span>
+              <span className="font-mono">
+                {listener.local_address}:{listener.port}
+              </span>
+              <span className="text-muted-foreground">协议</span>
+              <span className="font-mono">{listener.protocol}</span>
+              <span className="text-muted-foreground">程序路径</span>
+              <span className="font-mono break-all">{preview?.executable_path}</span>
+            </div>
+            <div className="space-y-1">
+              <p>此进程当前占用的全部监听端口：</p>
+              <ul className="max-h-32 overflow-auto font-mono text-xs">
+                {preview?.listeners.map((row) => (
+                  <li key={`${row.protocol}:${row.local_address}:${row.port}`}>
+                    {row.protocol} {row.local_address}:{row.port}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-muted-foreground text-xs">
+                确认在 60
+                秒内有效；端口或进程身份变化后需要重新预览。普通退出仅请求关闭程序窗口，无窗口的服务请先在所属终端停止。
+              </p>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="kill-force"
+                checked={force}
+                disabled={killing}
+                onCheckedChange={(v) => setForce(v === true)}
+              />
+              <Label htmlFor="kill-force" className="cursor-pointer font-normal">
+                强制结束（无法优雅退出时使用）
+              </Label>
+            </div>
           </div>
-          <div className="space-y-1">
-            <p>此进程当前占用的全部监听端口：</p>
-            <ul className="max-h-32 overflow-auto font-mono text-xs">
-              {preview?.listeners.map((row) => (
-                <li key={`${row.protocol}:${row.local_address}:${row.port}`}>
-                  {row.protocol} {row.local_address}:{row.port}
-                </li>
-              ))}
-            </ul>
-            <p className="text-muted-foreground text-xs">
-              确认在 60
-              秒内有效；端口或进程身份变化后需要重新预览。普通退出仅请求关闭程序窗口，无窗口的服务请先在所属终端停止。
-            </p>
-          </div>
-          <div className="flex items-center gap-2 pt-1">
-            <Checkbox
-              id="kill-force"
-              checked={force}
-              disabled={killing}
-              onCheckedChange={(v) => setForce(v === true)}
-            />
-            <Label htmlFor="kill-force" className="cursor-pointer font-normal">
-              强制结束（无法优雅退出时使用）
-            </Label>
-          </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={killing}>
             取消

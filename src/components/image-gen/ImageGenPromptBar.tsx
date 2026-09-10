@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Maximize2 } from "lucide-react";
+import { ImagePlus, Pencil, Maximize2 } from "lucide-react";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 
 interface ImageGenPromptBarProps {
   mode: ImageGenMode;
@@ -41,7 +40,7 @@ export function ImageGenPromptBar({
   const [modalOpen, setModalOpen] = useState(false);
   const modalTextareaRef = useRef<HTMLTextAreaElement>(null);
   const placeholder = mode === "generate" ? "描述你想生成的画面…" : "描述要如何修改图片…";
-  const modalTitle = "Prompt";
+  const modalTitle = "图片提示词";
 
   const canSubmit = !disabled && !busy && value.trim().length > 0 && !(requireSourceImage && !hasSourceImage);
 
@@ -81,59 +80,54 @@ export function ImageGenPromptBar({
               className={actionBtnClass}
               disabled={disabled || busy}
               onClick={() => setModalOpen(true)}
+              aria-label="展开编辑提示词"
               title="展开编辑"
             >
               <Maximize2 className="h-4 w-4" />
             </Button>
             <Button
               type="button"
-              size="icon"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={cn(
-                actionBtnClass,
-                "bg-success text-success-foreground hover:bg-success/90 active:bg-success/80",
-              )}
               title={mode === "generate" ? "生成" : "修改"}
             >
-              <ArrowUp className="h-5 w-5" />
+              {mode === "generate" ? <ImagePlus className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+              {mode === "generate" ? "生成图片" : "修改图片"}
             </Button>
           </div>
         </div>
       </div>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="flex max-h-[85dvh] max-w-2xl flex-col gap-4 overflow-hidden">
+        <DialogContent size="wide">
           <DialogHeader>
             <DialogTitle>{modalTitle}</DialogTitle>
           </DialogHeader>
 
-          <Textarea
-            ref={modalTextareaRef}
-            placeholder={placeholder}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={disabled || busy}
-            className="h-[min(40dvh,320px)] min-h-0 shrink resize-none overflow-y-auto [overflow-wrap:anywhere]"
-          />
+          <DialogBody>
+            <Textarea
+              ref={modalTextareaRef}
+              placeholder={placeholder}
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={handleKeyDown}
+              disabled={disabled || busy}
+              className="h-[min(40dvh,320px)] min-h-0 shrink resize-none overflow-y-auto [overflow-wrap:anywhere]"
+            />
+          </DialogBody>
 
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
               取消
             </Button>
             <Button
               type="button"
-              size="icon"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className={cn(
-                actionBtnClass,
-                "bg-success text-success-foreground hover:bg-success/90 active:bg-success/80",
-              )}
               title={mode === "generate" ? "生成" : "修改"}
             >
-              <ArrowUp className="h-5 w-5" />
+              {mode === "generate" ? <ImagePlus className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
+              {mode === "generate" ? "生成图片" : "修改图片"}
             </Button>
           </DialogFooter>
         </DialogContent>

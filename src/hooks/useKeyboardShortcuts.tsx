@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogBody,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useHotkeys } from "react-hotkeys-hook";
 import { KEYBOARD_SHORTCUTS, formatShortcutKeys } from "@/lib/shortcuts";
 
@@ -11,24 +18,26 @@ interface KeyboardShortcutsHelpProps {
 export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsHelpProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent size="compact">
         <DialogHeader>
           <DialogTitle>键盘快捷键</DialogTitle>
           <DialogDescription>在应用内任意页面可用（输入框聚焦时部分快捷键不触发）。</DialogDescription>
         </DialogHeader>
-        <ul className="max-h-[min(60vh,420px)] space-y-2 overflow-y-auto pr-1">
-          {KEYBOARD_SHORTCUTS.filter((s) => s.id !== "escape").map((shortcut) => (
-            <li
-              key={shortcut.id}
-              className="flex items-center justify-between gap-4 rounded-md border px-3 py-2 text-sm"
-            >
-              <span className="text-muted-foreground">{shortcut.description}</span>
-              <kbd className="bg-muted shrink-0 rounded border px-2 py-0.5 font-mono text-xs">
-                {formatShortcutKeys(shortcut.keys)}
-              </kbd>
-            </li>
-          ))}
-        </ul>
+        <DialogBody>
+          <ul className="max-h-[min(60vh,420px)] space-y-2 overflow-y-auto pr-1">
+            {KEYBOARD_SHORTCUTS.filter((s) => s.id !== "escape").map((shortcut) => (
+              <li
+                key={shortcut.id}
+                className="flex items-center justify-between gap-4 rounded-md border px-3 py-2 text-sm"
+              >
+                <span className="text-muted-foreground">{shortcut.description}</span>
+                <kbd className="bg-muted shrink-0 rounded border px-2 py-0.5 font-mono text-xs">
+                  {formatShortcutKeys(shortcut.keys)}
+                </kbd>
+              </li>
+            ))}
+          </ul>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

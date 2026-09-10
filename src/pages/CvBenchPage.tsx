@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
@@ -1055,37 +1056,18 @@ export default function CvBenchPage() {
     }
   }, [pipeline]);
 
-  const importPipeline = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const parsed = validatePipeline(JSON.parse(await api.readFileAsText(path)));
+  const importPipeline = useCallback(
+    async (text: string) => {
+      try {
+        const parsed = validatePipeline(JSON.parse(text));
         setPipeline(parsed);
         notifyOperationSuccess("已载入管线");
-        return;
+      } catch (error) {
+        notifyOperationError("导入失败", error);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = validatePipeline(JSON.parse(await file.text()));
-          setPipeline(parsed);
-          notifyOperationSuccess("已载入管线");
-        } catch (error) {
-          notifyOperationError("导入失败", error);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [setPipeline]);
+    },
+    [setPipeline],
+  );
 
   const exportScript = useCallback(async () => {
     try {
@@ -1098,7 +1080,6 @@ export default function CvBenchPage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="图像调试台"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -1115,9 +1096,7 @@ export default function CvBenchPage() {
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除图片
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void importPipeline()}>
-              导入管线
-            </Button>
+            <VisualJsonImport onImport={importPipeline} label="导入管线" />
             <Button type="button" variant="outline" size="sm" onClick={() => void exportPipeline()}>
               导出管线
             </Button>
@@ -1207,9 +1186,11 @@ export default function CvBenchPage() {
                   </Button>
                 </div>
               ) : null}
-              <p className="text-muted-foreground text-xs" role="status">
-                {status}
-              </p>
+              {status && (
+                <p className="text-muted-foreground text-xs" role="status">
+                  {status}
+                </p>
+              )}
               {batchStatus ? (
                 <p className="text-muted-foreground text-xs" role="status">
                   {batchStatus}

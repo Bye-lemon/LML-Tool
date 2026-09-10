@@ -75,10 +75,6 @@ const router = createHashRouter(
         <Route path="unicode" element={<UnicodePage />} />
         <Route path="diff" element={<TextDiffPage />} />
         <Route path="embedding" element={<EmbeddingLabPage />} />
-        <Route path="chunks" element={<Navigate to="/nlp" replace />} />
-        <Route path="corpus" element={<Navigate to="/nlp/datasets" replace />} />
-        <Route path="chat-template" element={<Navigate to="/nlp" replace />} />
-        <Route path="cleaning" element={<Navigate to="/nlp/unicode" replace />} />
         <Route path="regex" element={<RegexPage />} />
       </Route>
       <Route path="home" element={<HomePage />} errorElement={routeErrorElement()} />
@@ -104,12 +100,6 @@ const router = createHashRouter(
         <Route index element={<Navigate to="dev" replace />} />
         <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
         <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
-        <Route path="node" element={<Navigate to="/toolchains/install?tool=node" replace />} />
-        <Route path="python" element={<Navigate to="/toolchains/install?tool=python" replace />} />
-        <Route path="bun" element={<Navigate to="/toolchains/install?tool=bun" replace />} />
-        <Route path="git" element={<Navigate to="/toolchains/install?tool=git" replace />} />
-        <Route path="rust" element={<Navigate to="/toolchains/install?tool=rustc" replace />} />
-        <Route path="go" element={<Navigate to="/toolchains/install?tool=go" replace />} />
       </Route>
       <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
       <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
@@ -155,19 +145,6 @@ const router = createHashRouter(
       <Route path="filter-lab" element={<FilterLabPage />} errorElement={routeErrorElement()} />
       <Route path="webcam-capture" element={<WebcamCapturePage />} errorElement={routeErrorElement()} />
       <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
-
-      {/* Legacy flat paths → hub tabs */}
-      <Route path="hsv-threshold" element={<Navigate to="/color-lab/hsv" replace />} />
-      <Route path="image-hist" element={<Navigate to="/analytics" replace />} />
-      <Route path="threshold-contour" element={<Navigate to="/segment/threshold" replace />} />
-      <Route path="edge-canny" element={<Navigate to="/segment/canny" replace />} />
-      <Route path="hough-detect" element={<Navigate to="/segment/hough" replace />} />
-      <Route path="perspective-warp" element={<Navigate to="/geom/perspective" replace />} />
-      <Route path="affine-warp" element={<Navigate to="/geom/affine" replace />} />
-      <Route path="resize" element={<Navigate to="/geom/resize" replace />} />
-      <Route path="reshape" element={<Navigate to="/geom/reshape" replace />} />
-      <Route path="blob-lab" element={<Navigate to="/detect/blob" replace />} />
-      <Route path="measure-annotate" element={<Navigate to="/detect/measure" replace />} />
 
       <Route path="settings" errorElement={routeErrorElement()}>
         <Route index element={<Navigate to="general" replace />} />

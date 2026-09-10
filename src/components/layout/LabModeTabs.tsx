@@ -20,11 +20,14 @@ export function LabModeTabs<T extends string>({
         if (next) onChange(next as T);
       }}
       aria-label={label}
-      className="min-w-0 gap-1.5"
+      className="bg-muted inline-flex min-h-10 max-w-full min-w-0 flex-wrap justify-start gap-0 rounded-md p-1"
     >
       {options.map((option) => (
         <div key={option.value} className="flex items-center gap-0.5">
-          <ToggleGroupItem value={option.value} className="h-auto rounded-md px-3 py-1.5 text-sm">
+          <ToggleGroupItem
+            value={option.value}
+            className="data-[state=on]:bg-background data-[state=on]:text-foreground h-auto rounded-md px-3 py-1.5 text-sm"
+          >
             {option.label}
           </ToggleGroupItem>
           {option.help && <HelpTooltip label={option.helpLabel ?? `${option.label}说明`}>{option.help}</HelpTooltip>}

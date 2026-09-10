@@ -14,6 +14,7 @@ import {
   Dialog,
   DialogTrigger,
   DialogContent,
+  DialogBody,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -53,54 +54,55 @@ export default function UnicodePage() {
   const encoded = useMemo(() => representUnicode(tooLong ? "" : text, representation), [text, representation, tooLong]);
   return (
     <PageShell>
-      <ToolPageHead kicker="NLP 工具箱" title="Unicode 检查" help="文本仅在本地处理。" actions={<NlpShareButton />} />
-      <>
-        <section className="bg-card space-y-4 rounded-xl border p-5">
-          <label htmlFor="unicode-input" className="text-sm font-medium">
-            输入文本
-          </label>
-          <Textarea
-            ref={inputRef}
-            id="unicode-input"
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              setLimit(200);
-            }}
-            className="min-h-36 font-mono"
-          />
-          {active && (
-            <div className="space-y-2 text-sm" aria-label="原文定位">
-              <p>
-                已定位 UTF-16 [{active.start}, {active.end}) · {visibleCharacter(text.slice(active.start, active.end))}
-              </p>
-              <pre className="bg-muted max-h-36 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap">
-                {text.slice(Math.max(0, active.start - 120), active.start)}
-                <mark>{visibleCharacter(text.slice(active.start, active.end))}</mark>
-                {text.slice(active.end, active.end + 120)}
-              </pre>
+      <ToolPageHead title="Unicode 检查" help="文本仅在本地处理。" actions={<NlpShareButton />} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
+        <div className="min-w-0 space-y-5">
+          <section className="bg-card space-y-4 rounded-xl border p-5">
+            <label htmlFor="unicode-input" className="text-sm font-medium">
+              输入文本
+            </label>
+            <Textarea
+              ref={inputRef}
+              id="unicode-input"
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                setLimit(200);
+              }}
+              className="min-h-36 font-mono"
+            />
+            {active && (
+              <div className="space-y-2 text-sm" aria-label="原文定位">
+                <p>
+                  已定位 UTF-16 [{active.start}, {active.end}) ·{" "}
+                  {visibleCharacter(text.slice(active.start, active.end))}
+                </p>
+                <pre className="bg-muted max-h-36 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap">
+                  {text.slice(Math.max(0, active.start - 120), active.start)}
+                  <mark>{visibleCharacter(text.slice(active.start, active.end))}</mark>
+                  {text.slice(active.end, active.end + 120)}
+                </pre>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span>
+                {text.length.toLocaleString()} UTF-16 单元
+                {!tooLong && (
+                  <>
+                    {" "}
+                    · {analysis.entries.length.toLocaleString()} 码点 · {analysis.graphemes.toLocaleString()} 字素簇 ·{" "}
+                    {analysis.bytes.toLocaleString()} UTF-8 字节
+                  </>
+                )}
+              </span>
             </div>
-          )}
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span>
-              {text.length.toLocaleString()} UTF-16 单元
-              {!tooLong && (
-                <>
-                  {" "}
-                  · {analysis.entries.length.toLocaleString()} 码点 · {analysis.graphemes.toLocaleString()} 字素簇 ·{" "}
-                  {analysis.bytes.toLocaleString()} UTF-8 字节
-                </>
-              )}
-            </span>
-          </div>
-          {tooLong && (
-            <Alert variant="destructive">
-              <AlertDescription>最多分析 64,000 个 UTF-16 单元，请缩小文本后重试。</AlertDescription>
-            </Alert>
-          )}
-        </section>
-        {!tooLong && (
-          <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
+            {tooLong && (
+              <Alert variant="destructive">
+                <AlertDescription>最多分析 64,000 个 UTF-16 单元，请缩小文本后重试。</AlertDescription>
+              </Alert>
+            )}
+          </section>
+          {!tooLong && (
             <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1">
@@ -189,90 +191,92 @@ export default function UnicodePage() {
                 </Button>
               )}
             </section>
-            <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="font-medium">规范化预览</h2>
+          )}
+        </div>
+        {!tooLong && (
+          <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-medium">规范化预览</h2>
+              <NativeSelect
+                aria-label="规范化形式"
+                value={form}
+                onChange={(event) => setForm(event.target.value as NormalizationForm)}
+                className="bg-background rounded-md border px-3 py-2 text-sm"
+              >
+                {["NFC", "NFD", "NFKC", "NFKD"].map((value) => (
+                  <NativeSelectOption key={value}>{value}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={tooLong} className="ml-auto">
+                    对比
+                  </Button>
+                </DialogTrigger>
+                <DialogContent size="workspace">
+                  <DialogHeader>
+                    <DialogTitle>四种规范化对照</DialogTitle>
+                    <DialogDescription>基于当前输入生成 NFC、NFD、NFKC、NFKD，对照不会修改原文。</DialogDescription>
+                  </DialogHeader>
+                  <DialogBody className="grid gap-4 space-y-0 sm:grid-cols-2">
+                    {!tooLong &&
+                      (["NFC", "NFD", "NFKC", "NFKD"] as const).map((kind) => {
+                        const value = text.normalize(kind);
+                        return (
+                          <section
+                            key={kind}
+                            className="min-w-0 space-y-2 rounded-lg border p-3"
+                            aria-label={`${kind} 规范化对照`}
+                          >
+                            <h3 className="text-sm font-medium">{kind}</h3>
+                            <p className="text-muted-foreground text-xs">
+                              {Array.from(value).length} 码点 · {value === text ? "无变化" : "有变化"}
+                            </p>
+                            <pre className="bg-muted/40 max-h-48 min-h-24 overflow-auto rounded p-3 font-mono text-sm break-all whitespace-pre-wrap">
+                              {value || "暂无输入"}
+                            </pre>
+                          </section>
+                        );
+                      })}
+                  </DialogBody>
+                </DialogContent>
+              </Dialog>
+              <span className="text-muted-foreground basis-full text-xs">
+                {normalized === text ? "内容无变化" : "预览有变化，尚未修改输入"}
+              </span>
+            </div>
+            <Alert>
+              <AlertDescription>
+                NFC / NFD 处理规范等价字符；NFKC / NFKD
+                还会转换全角、连字等兼容形式，可能改变文本表达。规范化不会自动删除零宽或控制字符。
+              </AlertDescription>
+            </Alert>
+            <Textarea aria-label="规范化结果" value={normalized} readOnly className="min-h-28 font-mono" />
+            <Button disabled={tooLong || normalized === text} onClick={() => setText(normalized)}>
+              应用到当前输入
+            </Button>
+            {!tooLong && <TextTransfer text={normalized} source="Unicode 检查" />}
+            <div className="space-y-3 border-t pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-medium">编码表示</h2>
                 <NativeSelect
-                  aria-label="规范化形式"
-                  value={form}
-                  onChange={(event) => setForm(event.target.value as NormalizationForm)}
-                  className="bg-background rounded-md border px-3 py-2 text-sm"
+                  aria-label="编码表示格式"
+                  className="bg-background rounded-md border p-2 text-xs"
+                  value={representation}
+                  onChange={(event) => setRepresentation(event.target.value as UnicodeRepresentation)}
                 >
-                  {["NFC", "NFD", "NFKC", "NFKD"].map((value) => (
-                    <NativeSelectOption key={value}>{value}</NativeSelectOption>
-                  ))}
+                  <NativeSelectOption value="codepoints">Unicode 码点</NativeSelectOption>
+                  <NativeSelectOption value="js">JavaScript 转义</NativeSelectOption>
+                  <NativeSelectOption value="utf8">UTF-8 字节</NativeSelectOption>
+                  <NativeSelectOption value="utf16">UTF-16 单元</NativeSelectOption>
                 </NativeSelect>
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <Button variant="outline" size="sm" disabled={tooLong} className="ml-auto">
-                      对比
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden">
-                    <DialogHeader className="shrink-0 pr-6">
-                      <DialogTitle>四种规范化对照</DialogTitle>
-                      <DialogDescription>基于当前输入生成 NFC、NFD、NFKC、NFKD，对照不会修改原文。</DialogDescription>
-                    </DialogHeader>
-                    <div className="grid min-h-0 gap-4 overflow-y-auto sm:grid-cols-2">
-                      {!tooLong &&
-                        (["NFC", "NFD", "NFKC", "NFKD"] as const).map((kind) => {
-                          const value = text.normalize(kind);
-                          return (
-                            <section
-                              key={kind}
-                              className="min-w-0 space-y-2 rounded-lg border p-3"
-                              aria-label={`${kind} 规范化对照`}
-                            >
-                              <h3 className="text-sm font-medium">{kind}</h3>
-                              <p className="text-muted-foreground text-xs">
-                                {Array.from(value).length} 码点 · {value === text ? "无变化" : "有变化"}
-                              </p>
-                              <pre className="bg-muted/40 max-h-48 min-h-24 overflow-auto rounded p-3 font-mono text-sm break-all whitespace-pre-wrap">
-                                {value || "暂无输入"}
-                              </pre>
-                            </section>
-                          );
-                        })}
-                    </div>
-                  </DialogContent>
-                </Dialog>
-                <span className="text-muted-foreground basis-full text-xs">
-                  {normalized === text ? "内容无变化" : "预览有变化，尚未修改输入"}
-                </span>
               </div>
-              <Alert>
-                <AlertDescription>
-                  NFC / NFD 处理规范等价字符；NFKC / NFKD
-                  还会转换全角、连字等兼容形式，可能改变文本表达。规范化不会自动删除零宽或控制字符。
-                </AlertDescription>
-              </Alert>
-              <Textarea aria-label="规范化结果" value={normalized} readOnly className="min-h-28 font-mono" />
-              <Button disabled={tooLong || normalized === text} onClick={() => setText(normalized)}>
-                应用到当前输入
-              </Button>
-              {!tooLong && <TextTransfer text={normalized} source="Unicode 检查" />}
-              <div className="space-y-3 border-t pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-medium">编码表示</h2>
-                  <NativeSelect
-                    aria-label="编码表示格式"
-                    className="bg-background rounded-md border p-2 text-xs"
-                    value={representation}
-                    onChange={(event) => setRepresentation(event.target.value as UnicodeRepresentation)}
-                  >
-                    <NativeSelectOption value="codepoints">Unicode 码点</NativeSelectOption>
-                    <NativeSelectOption value="js">JavaScript 转义</NativeSelectOption>
-                    <NativeSelectOption value="utf8">UTF-8 字节</NativeSelectOption>
-                    <NativeSelectOption value="utf16">UTF-16 单元</NativeSelectOption>
-                  </NativeSelect>
-                </div>
-                <Textarea aria-label="编码表示结果" value={encoded} readOnly className="min-h-28 font-mono text-xs" />
-                {!tooLong && <TextTransfer text={encoded} source="Unicode 编码表示" />}
-              </div>
-            </section>
-          </div>
+              <Textarea aria-label="编码表示结果" value={encoded} readOnly className="min-h-28 font-mono text-xs" />
+              {!tooLong && <TextTransfer text={encoded} source="Unicode 编码表示" />}
+            </div>
+          </section>
         )}
-      </>
+      </div>
     </PageShell>
   );
 }

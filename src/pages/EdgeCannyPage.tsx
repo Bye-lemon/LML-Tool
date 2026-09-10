@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline } from "@/lib/visual/processing";
@@ -56,7 +57,7 @@ export default function EdgeCannyPage() {
   const [dropActive, setDropActive] = useState(false);
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("edge-canny", "compareMode", "wipe");
   const [showSobel, setShowSobel] = useVisualState("edge-canny", "showSobel", false);
-  const [status, setStatus] = useVisualState("edge-canny", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("edge-canny", "status", "");
 
   const pipeline = useMemo<CvPipeline>(
     () => ({ version: 1, ops: [{ id: "canny", type: "canny", enabled: true, ...params }] }),
@@ -109,7 +110,7 @@ export default function EdgeCannyPage() {
     const err = validateCannyParams(params);
     if (processingError) setStatus(processingError);
     else if (err) setStatus(err);
-    else if (!source) setStatus("选择图片开始");
+    else if (!source) setStatus("");
     else if (showSobel) setStatus("Sobel 梯度幅值对比");
     else {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
@@ -207,17 +208,9 @@ export default function EdgeCannyPage() {
     return parseCannyParamsJson(payload);
   }, []);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const parsed = parseImportedCannyJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 blurRadius、t1、t2");
@@ -225,31 +218,12 @@ export default function EdgeCannyPage() {
         }
         setParams(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseImportedCannyJson(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "需要 blurRadius、t1、t2");
-            return;
-          }
-          setParams(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [parseImportedCannyJson, setParams]);
+    },
+    [parseImportedCannyJson, setParams],
+  );
 
   const L = CANNY_PARAM_LIMITS;
 
@@ -260,9 +234,7 @@ export default function EdgeCannyPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -347,7 +319,7 @@ export default function EdgeCannyPage() {
                 {showSobel ? "Sobel 开" : "Sobel 关"}
               </Button>
             </div>
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

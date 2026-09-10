@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
@@ -61,7 +62,7 @@ export default function BlobLabPage() {
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("blob-lab", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
   const [showOverlay, setShowOverlay] = useVisualState("blob-lab", "showOverlay", true);
-  const [status, setStatus] = useVisualState("blob-lab", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("blob-lab", "status", "");
 
   const mask = useMemo(() => {
     if (!source) return null;
@@ -200,17 +201,9 @@ export default function BlobLabPage() {
     }
   }, [blobs, fileLabel, params]);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const raw = JSON.parse(text) as unknown;
         const fromRoot =
           raw && typeof raw === "object" && "params" in (raw as object)
@@ -222,35 +215,12 @@ export default function BlobLabPage() {
         }
         setParams(fromRoot);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const raw = JSON.parse(await file.text()) as unknown;
-          const fromRoot =
-            raw && typeof raw === "object" && "params" in (raw as object)
-              ? parseBlobLabParamsJson((raw as { params: unknown }).params)
-              : parseBlobLabParamsJson(raw);
-          if (!fromRoot) {
-            notifyOperationError("JSON 无效", "需要 Blob 参数对象");
-            return;
-          }
-          setParams(fromRoot);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [setParams]);
+    },
+    [setParams],
+  );
 
   const topBlobs = blobs.slice(0, 50);
 
@@ -261,9 +231,7 @@ export default function BlobLabPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button
           type="button"
           variant="outline"

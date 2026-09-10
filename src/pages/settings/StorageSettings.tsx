@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogContent,
+  AlertDialogBody,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogDescription,
@@ -351,7 +352,6 @@ export default function StorageSettings() {
         }}
       >
         <AlertDialogContent
-          className="max-h-[85dvh] overflow-y-auto"
           onEscapeKeyDown={(event) => {
             if (busy) event.preventDefault();
           }}
@@ -372,52 +372,54 @@ export default function StorageSettings() {
                   : "删除可重建的缩略图并压缩数据库。收藏、历史记录、结果图片、原图和蒙版保留；后续预览会重新生成缩略图。"}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {confirmation?.kind === "migration" && (
-            <div className="space-y-3 text-sm">
-              <p className="break-all">来源：{confirmation.plan.source}</p>
-              <p className="break-all">目标：{confirmation.plan.destination}</p>
-              <p>
-                {confirmation.plan.file_count} 个文件 · {bytes(confirmation.plan.bytes)}
-              </p>
-              <p>目标可用：{bytes(confirmation.plan.available_bytes)}</p>
-              <details>
-                <summary className="cursor-pointer">
-                  文件清单
-                  {confirmation.plan.file_count > confirmation.plan.files.length
-                    ? `（前 ${confirmation.plan.files.length} 项）`
-                    : ""}
-                </summary>
-                <ul className="mt-2 max-h-40 overflow-y-auto">
-                  {confirmation.plan.files.map((file) => (
-                    <li key={file} className="break-all">
-                      {file}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            </div>
-          )}
-          {confirmation?.kind === "cleanup" && (
-            <div className="space-y-2 text-sm">
-              {confirmation.plan.paths.map((path) => (
-                <p key={path} className="break-all">
-                  {path}
+          <AlertDialogBody>
+            {confirmation?.kind === "migration" && (
+              <div className="space-y-3 text-sm">
+                <p className="break-all">来源：{confirmation.plan.source}</p>
+                <p className="break-all">目标：{confirmation.plan.destination}</p>
+                <p>
+                  {confirmation.plan.file_count} 个文件 · {bytes(confirmation.plan.bytes)}
                 </p>
-              ))}
-              <p>
-                {confirmation.plan.files} 个文件 · {bytes(confirmation.plan.bytes)}
-              </p>
-            </div>
-          )}
-          {confirmation?.kind === "optimize" && (
-            <div className="space-y-2 text-sm">
-              <p className="break-all">{confirmation.plan.path}</p>
-              <p>
-                清理 {confirmation.plan.thumbnail_count} 张缩略图 · {bytes(confirmation.plan.thumbnail_bytes)}
-              </p>
-              <p>数据库空闲页 {bytes(confirmation.plan.unused_page_bytes)}，实际释放以完成结果为准。</p>
-            </div>
-          )}
+                <p>目标可用：{bytes(confirmation.plan.available_bytes)}</p>
+                <details>
+                  <summary className="cursor-pointer">
+                    文件清单
+                    {confirmation.plan.file_count > confirmation.plan.files.length
+                      ? `（前 ${confirmation.plan.files.length} 项）`
+                      : ""}
+                  </summary>
+                  <ul className="mt-2 max-h-40 overflow-y-auto">
+                    {confirmation.plan.files.map((file) => (
+                      <li key={file} className="break-all">
+                        {file}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </div>
+            )}
+            {confirmation?.kind === "cleanup" && (
+              <div className="space-y-2 text-sm">
+                {confirmation.plan.paths.map((path) => (
+                  <p key={path} className="break-all">
+                    {path}
+                  </p>
+                ))}
+                <p>
+                  {confirmation.plan.files} 个文件 · {bytes(confirmation.plan.bytes)}
+                </p>
+              </div>
+            )}
+            {confirmation?.kind === "optimize" && (
+              <div className="space-y-2 text-sm">
+                <p className="break-all">{confirmation.plan.path}</p>
+                <p>
+                  清理 {confirmation.plan.thumbnail_count} 张缩略图 · {bytes(confirmation.plan.thumbnail_bytes)}
+                </p>
+                <p>数据库空闲页 {bytes(confirmation.plan.unused_page_bytes)}，实际释放以完成结果为准。</p>
+              </div>
+            )}
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
             <Button disabled={busy} onClick={() => void confirm()}>

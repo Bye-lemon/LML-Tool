@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
@@ -224,7 +225,7 @@ export default function PerspectiveWarpPage() {
   const [fileLabel, setFileLabel] = useVisualState<string | null>("perspective-warp", "fileLabel", null);
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("perspective-warp", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("perspective-warp", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("perspective-warp", "status", "");
 
   const [sampling, setSampling] = useVisualState<GeometrySampling>("perspective-warp", "sampling", {});
   const binaryMask = sourceKind === "binary-mask";
@@ -279,7 +280,7 @@ export default function PerspectiveWarpPage() {
 
   useEffect(() => {
     if (!source) {
-      setStatus("选择图片开始");
+      setStatus("");
       return;
     }
     const quadErr = validateQuadPoints(points, source.width, source.height);
@@ -392,17 +393,9 @@ export default function PerspectiveWarpPage() {
     return parsePerspectiveWarpJson(payload);
   }, []);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const parsed = parseImportedPerspectiveJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 points[4]、outW、outH");
@@ -413,34 +406,12 @@ export default function PerspectiveWarpPage() {
         setOutH(parsed.outH);
         setSampling({ interp: parsed.interp, opaqueBackground: parsed.opaqueBackground });
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseImportedPerspectiveJson(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "需要 points[4]、outW、outH");
-            return;
-          }
-          setPoints(parsed.points);
-          setOutW(parsed.outW);
-          setOutH(parsed.outH);
-          setSampling({ interp: parsed.interp, opaqueBackground: parsed.opaqueBackground });
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [parseImportedPerspectiveJson, setOutH, setOutW, setPoints, setSampling]);
+    },
+    [parseImportedPerspectiveJson, setOutH, setOutW, setPoints, setSampling],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -452,9 +423,7 @@ export default function PerspectiveWarpPage() {
         <Button type="button" variant="outline" size="sm" disabled={!source} onClick={resetQuad}>
           重置角点
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -533,7 +502,7 @@ export default function PerspectiveWarpPage() {
                 </p>
               )}
             </div>
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

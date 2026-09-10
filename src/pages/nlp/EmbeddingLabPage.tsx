@@ -29,6 +29,7 @@ import { HelpTooltip } from "@/components/ui/tooltip";
 import {
   AlertDialog,
   AlertDialogContent,
+  AlertDialogBody,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogDescription,
@@ -449,7 +450,6 @@ export default function EmbeddingLabPage() {
   return (
     <PageShell wide>
       <ToolPageHead
-        kicker="NLP 工具箱"
         title="Embedding 实验室"
         help="语料和 Query 在本机执行推理。向量库保存文本、源行、分组和模型版本；支持余弦精确检索。"
         actions={<NlpShareButton />}
@@ -1427,15 +1427,17 @@ export default function EmbeddingLabPage() {
                   : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {deletePlan && "model" in deletePlan && (
-            <ul className="max-h-48 space-y-1 overflow-auto text-xs">
-              {deletePlan.model.files.map((file) => (
-                <li key={file} className="break-all">
-                  {file}
-                </li>
-              ))}
-            </ul>
-          )}
+          <AlertDialogBody>
+            {deletePlan && "model" in deletePlan && (
+              <ul className="max-h-48 space-y-1 overflow-auto text-xs">
+                {deletePlan.model.files.map((file) => (
+                  <li key={file} className="break-all">
+                    {file}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction disabled={locked} onClick={confirmDelete}>

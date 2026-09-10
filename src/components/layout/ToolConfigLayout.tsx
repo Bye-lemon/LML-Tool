@@ -19,7 +19,6 @@ export default function ToolConfigLayout({ tool }: { tool: keyof typeof TOOL_CON
   return (
     <PageShell>
       <ToolPageHead
-        kicker={tool === "ec2" ? "EC2" : "Proxy"}
         title={tool === "ec2" ? "EC2 机器" : "本地代理"}
         help={
           tool === "proxy"

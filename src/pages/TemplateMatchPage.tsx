@@ -68,7 +68,7 @@ export default function TemplateMatchPage() {
   const [needleLabel, setNeedleLabel] = useVisualState<string | null>("template-match", "needleLabel", null);
   const [hayDropActive, setHayDropActive] = useState(false);
   const [needleDropActive, setNeedleDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("template-match", "status", "加载主图与模板开始");
+  const [status, setStatus] = useVisualState("template-match", "status", "");
 
   const scales = useMemo(() => defaultTemplateMatchScales(), []);
 
@@ -108,7 +108,7 @@ export default function TemplateMatchPage() {
 
   useEffect(() => {
     if (!haystack || !needle) {
-      setStatus("加载主图与模板开始");
+      setStatus("");
       return;
     }
     if (needle.width > haystack.width || needle.height > haystack.height) {
@@ -272,7 +272,6 @@ export default function TemplateMatchPage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="模板匹配"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -314,7 +313,6 @@ export default function TemplateMatchPage() {
                 active={hayDropActive}
                 hasImage={!!haystack}
                 label={hayLabel}
-                hint="拖拽或点击选择主图"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("hay")}
                 onDragState={setHayDropActive}
@@ -327,7 +325,6 @@ export default function TemplateMatchPage() {
                 active={needleDropActive}
                 hasImage={!!needle}
                 label={needleLabel}
-                hint="拖拽或点击选择模板"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("needle")}
                 onDragState={setNeedleDropActive}
@@ -392,7 +389,7 @@ export default function TemplateMatchPage() {
               </div>
             ) : null}
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

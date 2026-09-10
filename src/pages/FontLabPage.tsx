@@ -1,3 +1,4 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -249,7 +250,6 @@ export default function FontLabPage() {
   return (
     <PageShell wide>
       <ToolPageHead
-        kicker="TYPOGRAPHY / 字体与图像"
         title="字体排版实验室"
         actions={
           <>
@@ -265,437 +265,446 @@ export default function FontLabPage() {
           </>
         }
       />
-      <div className="space-y-6">
-        {systemError && (
-          <Alert variant="destructive">
-            <AlertDescription>系统字体列表读取失败：{systemError}。可重试刷新，或选择字体文件。</AlertDescription>
-          </Alert>
-        )}
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <StaggerList className="grid gap-4 lg:grid-cols-2" itemClassName="min-w-0">
-          {(["cjk", "latin"] as const).map((slot) => (
-            <FontCard
-              key={slot}
-              slot={slot}
-              info={fonts[slot]}
-              size={params.fontSize * (slot === "latin" ? params.latinScale : 1)}
-              busy={busy}
-              systemPicker={
-                <SystemFontPicker
-                  slot={slot}
-                  fonts={systemFonts}
-                  selected={selectedSystem[slot]}
-                  desktop={desktop}
-                  disabled={busy || systemLoading}
-                  onSelect={(font) =>
-                    void changeFont(async () => {
-                      if (font.fileSize > 64 * 1024 * 1024) throw new Error("该系统字体超过 64 MiB，无法载入");
-                      await load(slot, await readFontPath(font.path));
-                      if (active.current) {
-                        setSelectedSystem((current) => ({ ...current, [slot]: font.path }));
-                        setDemo(false);
-                      }
-                    })
-                  }
-                />
-              }
-              onFile={(file) => importFile(slot, file)}
-              onNativePick={() =>
-                void changeFont(async () => {
-                  const file = await pickFontFile();
-                  if (file) {
-                    await load(slot, file);
-                    setSelectedSystem((current) => ({ ...current, [slot]: "" }));
-                    setDemo(false);
-                  }
-                })
-              }
-              onFace={(index) =>
-                void changeFont(async () => {
-                  const info = await getClient().request<FontInfo>({ type: "select", slot, index });
-                  if (active.current) {
-                    setFonts((f) => ({ ...f, [slot]: info }));
-                    setFontRevision((revision) => revision + 1);
-                  }
-                })
-              }
-            />
-          ))}
-        </StaggerList>
-        {demo && (
-          <p className="text-muted-foreground text-xs">
-            示例：Noto Sans SC 简体子集 + Geist Sans
-            拉丁子集（OFL）。统计仅对应这两个内置文件，不代表完整字族；可替换为自己的字体。
-          </p>
-        )}
-
-        <section className="space-y-3" aria-label="混排文本">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="font-lab-text" className="text-sm font-medium">
-              混排试样
-            </label>
-            <div className="flex gap-2">
-              <Button variant="ghost" size="sm" onClick={() => update("text", DEFAULT_PARAMS.text)}>
-                中英与数字
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  update(
-                    "text",
-                    "价格 Price ¥128.00，折扣 20%\n字体 Font：AV fi fl x-height\n标注 Label（测试）Agjp 0123",
-                  )
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <Tabs defaultValue="inputs">
+        <TabsList aria-label="字体实验步骤">
+          <TabsTrigger value="inputs">字体与文本</TabsTrigger>
+          <TabsTrigger value="layout">排版与导出</TabsTrigger>
+        </TabsList>
+        <TabsContent value="inputs" className="space-y-4">
+          {systemError && (
+            <Alert variant="destructive">
+              <AlertDescription>系统字体列表读取失败：{systemError}。可重试刷新，或选择字体文件。</AlertDescription>
+            </Alert>
+          )}
+          <StaggerList className="grid gap-4 lg:grid-cols-2" itemClassName="min-w-0">
+            {(["cjk", "latin"] as const).map((slot) => (
+              <FontCard
+                key={slot}
+                slot={slot}
+                info={fonts[slot]}
+                size={params.fontSize * (slot === "latin" ? params.latinScale : 1)}
+                busy={busy}
+                systemPicker={
+                  <SystemFontPicker
+                    slot={slot}
+                    fonts={systemFonts}
+                    selected={selectedSystem[slot]}
+                    desktop={desktop}
+                    disabled={busy || systemLoading}
+                    onSelect={(font) =>
+                      void changeFont(async () => {
+                        if (font.fileSize > 64 * 1024 * 1024) throw new Error("该系统字体超过 64 MiB，无法载入");
+                        await load(slot, await readFontPath(font.path));
+                        if (active.current) {
+                          setSelectedSystem((current) => ({ ...current, [slot]: font.path }));
+                          setDemo(false);
+                        }
+                      })
+                    }
+                  />
                 }
-              >
-                标注与标点
-              </Button>
-            </div>
-          </div>
-          <Textarea
-            id="font-lab-text"
-            rows={3}
-            value={params.text}
-            maxLength={2000}
-            onChange={(e) => update("text", e.target.value)}
-            className="resize-y font-mono"
-          />
-          <p className="text-muted-foreground text-xs">
-            最多 1000 个 Unicode 码点、12 行；按显式换行排版，长行可横向滚动。Tab 按 4 个空格展开。
-          </p>
-        </section>
+                onFile={(file) => importFile(slot, file)}
+                onNativePick={() =>
+                  void changeFont(async () => {
+                    const file = await pickFontFile();
+                    if (file) {
+                      await load(slot, file);
+                      setSelectedSystem((current) => ({ ...current, [slot]: "" }));
+                      setDemo(false);
+                    }
+                  })
+                }
+                onFace={(index) =>
+                  void changeFont(async () => {
+                    const info = await getClient().request<FontInfo>({ type: "select", slot, index });
+                    if (active.current) {
+                      setFonts((f) => ({ ...f, [slot]: info }));
+                      setFontRevision((revision) => revision + 1);
+                    }
+                  })
+                }
+              />
+            ))}
+          </StaggerList>
+          {demo && (
+            <p className="text-muted-foreground text-xs">
+              示例：Noto Sans SC 简体子集 + Geist Sans
+              拉丁子集（OFL）。统计仅对应这两个内置文件，不代表完整字族；可替换为自己的字体。
+            </p>
+          )}
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px]">
-          <section className="min-w-0 space-y-4" aria-label="排版对照">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold">排版对照</h2>
-              <div className="flex flex-wrap gap-4 text-xs">
-                {[
-                  ["度量线", guides, setGuides],
-                  ["字形边界", boxes, setBoxes],
-                  ["基线对照", compare, setCompare],
-                ].map(([label, checked, setter]) => (
-                  <label className="flex items-center gap-1.5" key={label as string}>
-                    <Checkbox
-                      checked={checked as boolean}
-                      onCheckedChange={(e) => (setter as (value: boolean) => void)(e === true)}
+          <section className="space-y-3" aria-label="混排文本">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="font-lab-text" className="text-sm font-medium">
+                混排试样
+              </label>
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => update("text", DEFAULT_PARAMS.text)}>
+                  中英与数字
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    update(
+                      "text",
+                      "价格 Price ¥128.00，折扣 20%\n字体 Font：AV fi fl x-height\n标注 Label（测试）Agjp 0123",
+                    )
+                  }
+                >
+                  标注与标点
+                </Button>
+              </div>
+            </div>
+            <Textarea
+              id="font-lab-text"
+              rows={3}
+              value={params.text}
+              maxLength={2000}
+              onChange={(e) => update("text", e.target.value)}
+              className="resize-y font-mono"
+            />
+            <p className="text-muted-foreground text-xs">
+              最多 1000 个 Unicode 码点、12 行；按显式换行排版，长行可横向滚动。Tab 按 4 个空格展开。
+            </p>
+          </section>
+        </TabsContent>
+        <TabsContent value="layout">
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <section className="min-w-0 space-y-4" aria-label="排版对照">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">排版对照</h2>
+                <div className="flex flex-wrap gap-4 text-xs">
+                  {[
+                    ["度量线", guides, setGuides],
+                    ["字形边界", boxes, setBoxes],
+                    ["基线对照", compare, setCompare],
+                  ].map(([label, checked, setter]) => (
+                    <label className="flex items-center gap-1.5" key={label as string}>
+                      <Checkbox
+                        checked={checked as boolean}
+                        onCheckedChange={(e) => (setter as (value: boolean) => void)(e === true)}
+                      />
+                      {label as string}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                <span className="text-foreground">黑色 CJK</span> ·{" "}
+                <span className="text-blue-600 dark:text-blue-400">蓝色西文</span> · 橙色虚线 CJK 基线 · 细虚线升／降部
+                · 正偏移向下
+              </p>
+              {!ready ? (
+                <p className="text-muted-foreground rounded-md border border-dashed p-6 text-sm">
+                  请在「字体与文本」中选择 CJK 和西文字体。
+                </p>
+              ) : !result ? (
+                <div role="status" className="text-muted-foreground rounded-md border p-8 text-sm">
+                  {calculation?.key === key && calculation.error ? (
+                    <span className="text-destructive">{calculation.error}</span>
+                  ) : (
+                    "正在测量字形与计算对齐…"
+                  )}
+                </div>
+              ) : (
+                <>
+                  {compare && (
+                    <FontPreview
+                      row={result.baseline}
+                      guides={guides}
+                      boxes={boxes}
+                      label="对照 · 共用基线（保留当前字号与间距）"
                     />
-                    {label as string}
+                  )}
+                  <FontPreview
+                    row={result.adjusted}
+                    guides={guides}
+                    boxes={boxes}
+                    label={`当前 · ${ALIGNMENTS.find((a) => a.id === params.alignment)?.label}`}
+                  />
+                  {result.warnings.length > 0 && (
+                    <ul
+                      aria-label="排版提示"
+                      className="bg-muted/30 text-muted-foreground space-y-1.5 rounded-md border p-4 text-xs leading-relaxed"
+                    >
+                      {result.warnings.map((warning) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {(["svg", "png", "json", "py"] as const).map((kind) => (
+                  <Button
+                    key={kind}
+                    size="sm"
+                    variant={kind === "py" ? "default" : "outline"}
+                    disabled={!result || busy || exporting}
+                    onClick={() => void exportArtifact(kind)}
+                  >
+                    {kind === "py" ? <FileCode2 className="size-3.5" /> : <Download className="size-3.5" />}
+                    {kind === "py" ? "Pillow / OpenCV 脚本" : kind === "json" ? "参数与度量 JSON" : kind.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-muted-foreground text-xs leading-relaxed">
+                SVG / PNG 包含当前辅助线开关，SVG 内容为字形路径。预览不做像素 hinting；Python
+                按实际字号取整后重新测量，最终栅格可能略有差异。字体文件不包含在导出中。
+              </p>
+              {result && (
+                <details className="rounded-md border p-4">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    分段度量 · {result.adjusted.runs.length} 段
+                  </summary>
+                  <div className="mt-3 max-h-72 overflow-auto">
+                    <Table unwrapped className="w-full text-left text-xs">
+                      <TableHeader className="text-muted-foreground">
+                        <TableRow>
+                          {["文本／字形数", "字体", "推进宽 px", "基线 y", "字面高度 px"].map((title) => (
+                            <TableHead className="pb-2 font-normal" key={title}>
+                              {title}
+                            </TableHead>
+                          ))}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {result.adjusted.runs.map((r, i) => (
+                          <TableRow className="border-t" key={i}>
+                            <TableCell className="max-w-40 truncate py-2" title={r.text}>
+                              {r.text || "空白"}
+                              <span className="text-muted-foreground ml-2">{r.glyphs.length}</span>
+                            </TableCell>
+                            <TableCell>
+                              {r.slot}
+                              {r.fallback ? " · 回退" : ""}
+                              {r.missing.length ? " · 缺字" : ""}
+                            </TableCell>
+                            <TableCell className="font-mono">{(r.advance * r.scale).toFixed(2)}</TableCell>
+                            <TableCell className="font-mono">{r.baseline.toFixed(2)}</TableCell>
+                            <TableCell className="font-mono">
+                              {r.bounds ? ((r.bounds.maxY - r.bounds.minY) * r.scale).toFixed(2) : "0.00"}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </details>
+              )}
+            </section>
+
+            <aside
+              className="space-y-5 rounded-md border p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto"
+              aria-label="对齐参数"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">对齐参数</h2>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setParams((p) => ({ ...DEFAULT_PARAMS, text: p.text }))}
+                >
+                  <RotateCcw className="size-3.5" />
+                  重置
+                </Button>
+              </div>
+              <label className="block space-y-2 text-xs">
+                <span>对齐策略</span>
+                <NativeSelect
+                  aria-label="对齐策略"
+                  className="bg-background w-full rounded-md border p-2"
+                  value={params.alignment}
+                  onChange={(e) => update("alignment", e.target.value as LabParams["alignment"])}
+                >
+                  {ALIGNMENTS.map((a) => (
+                    <NativeSelectOption key={a.id} value={a.id}>
+                      {a.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <span className="text-muted-foreground block leading-relaxed">
+                  {ALIGNMENTS.find((a) => a.id === params.alignment)?.description}
+                </span>
+              </label>
+              <label className="block space-y-2 text-xs">
+                <span>升降部度量来源</span>
+                <NativeSelect
+                  aria-label="升降部度量来源"
+                  className="bg-background w-full rounded-md border p-2"
+                  value={params.metricSource}
+                  onChange={(e) => update("metricSource", e.target.value as LabParams["metricSource"])}
+                >
+                  <NativeSelectOption value="hhea">hhea</NativeSelectOption>
+                  <NativeSelectOption value="typo">OS/2 Typo</NativeSelectOption>
+                  <NativeSelectOption value="win">OS/2 Win（裁剪范围）</NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <NumberControl
+                label="CJK 字号"
+                unit="px"
+                value={params.fontSize}
+                min={8}
+                max={160}
+                step={1}
+                onChange={(v) => update("fontSize", v)}
+              />
+              <NumberControl
+                label="西文比例"
+                unit="×"
+                value={params.latinScale}
+                min={0.5}
+                max={2}
+                step={0.01}
+                onChange={(v) => update("latinScale", v)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full"
+                disabled={!result?.suggestedScale || result.suggestedScale < 0.5 || result.suggestedScale > 2}
+                onClick={() => {
+                  if (result?.suggestedScale) update("latinScale", Math.round(result.suggestedScale * 100) / 100);
+                }}
+              >
+                匹配参考字面高度{result?.suggestedScale ? ` · ${result.suggestedScale.toFixed(2)}×` : ""}
+              </Button>
+              <NumberControl
+                label="西文垂直偏移"
+                unit="px"
+                value={params.latinOffset}
+                min={-100}
+                max={100}
+                step={0.5}
+                onChange={(v) => update("latinOffset", v)}
+              />
+              <NumberControl
+                label="行距 / CJK 字号"
+                unit="×"
+                value={params.lineHeight}
+                min={0.5}
+                max={3}
+                step={0.05}
+                onChange={(v) => update("lineHeight", v)}
+              />
+              <NumberControl
+                label="字体切换间距"
+                unit="px"
+                value={params.scriptGap}
+                min={0}
+                max={40}
+                step={0.5}
+                onChange={(v) => update("scriptGap", v)}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <label htmlFor="cjk-reference" className="space-y-2 text-xs">
+                  CJK 参考字
+                  <Input
+                    id="cjk-reference"
+                    aria-label="CJK 参考字"
+                    value={params.cjkReference}
+                    maxLength={48}
+                    onChange={(e) => update("cjkReference", e.target.value)}
+                  />
+                </label>
+                <label htmlFor="latin-reference" className="space-y-2 text-xs">
+                  西文参考字
+                  <Input
+                    id="latin-reference"
+                    aria-label="西文参考字"
+                    value={params.latinReference}
+                    maxLength={48}
+                    onChange={(e) => update("latinReference", e.target.value)}
+                  />
+                </label>
+              </div>
+              <p className="text-muted-foreground text-xs leading-relaxed">
+                例如「永国」配「Hx」；改用「H」观察大写字高，改用「x」观察小写字高。字号相同不等于字面同高。
+              </p>
+              <label className="block space-y-2 text-xs">
+                <span>半角标点字体</span>
+                <NativeSelect
+                  aria-label="半角标点字体"
+                  className="bg-background w-full rounded-md border p-2"
+                  value={params.punctuation}
+                  onChange={(e) => update("punctuation", e.target.value as FontSlot)}
+                >
+                  <NativeSelectOption value="cjk">CJK 字体</NativeSelectOption>
+                  <NativeSelectOption value="latin">西文字体</NativeSelectOption>
+                </NativeSelect>
+                <span className="text-muted-foreground block">全角字符及 CJK 标点固定使用 CJK 字体。</span>
+              </label>
+              <div className="space-y-3 border-t pt-4">
+                {[
+                  ["kerning", "字偶距 Kerning"],
+                  ["ligatures", "标准连字 fi / fl"],
+                  ["fallback", "缺字时尝试另一字体"],
+                ].map(([field, label]) => (
+                  <label key={field} className="flex items-center gap-2 text-xs">
+                    <Checkbox
+                      checked={params[field as "kerning" | "ligatures" | "fallback"]}
+                      onCheckedChange={(e) => update(field as "kerning" | "ligatures" | "fallback", e === true)}
+                    />
+                    {label}
                   </label>
                 ))}
               </div>
-            </div>
-            <p className="text-muted-foreground text-xs">
-              <span className="text-foreground">黑色 CJK</span> ·{" "}
-              <span className="text-blue-600 dark:text-blue-400">蓝色西文</span> · 橙色虚线 CJK 基线 · 细虚线升／降部 ·
-              正偏移向下
-            </p>
-            {!ready ? (
-              <div className="text-muted-foreground flex min-h-60 flex-col items-center justify-center gap-3 rounded-md border border-dashed p-8 text-center">
-                <FlaskConical className="size-8" />
-                <p className="text-foreground font-medium">从一对字体开始</p>
-                <p className="max-w-md text-sm leading-relaxed">
-                  分别选择 CJK 和西文字体，或载入示例。先观察共用基线，再通过字号比例和字面策略校准视觉重心。
-                </p>
-                <Button variant="outline" onClick={loadDemo} disabled={busy}>
-                  体验示例混排
-                </Button>
-              </div>
-            ) : !result ? (
-              <div role="status" className="text-muted-foreground rounded-md border p-8 text-sm">
-                {calculation?.key === key && calculation.error ? (
-                  <span className="text-destructive">{calculation.error}</span>
-                ) : (
-                  "正在测量字形与计算对齐…"
-                )}
-              </div>
-            ) : (
-              <>
-                {compare && (
-                  <FontPreview
-                    row={result.baseline}
-                    guides={guides}
-                    boxes={boxes}
-                    label="对照 · 共用基线（保留当前字号与间距）"
-                  />
-                )}
-                <FontPreview
-                  row={result.adjusted}
-                  guides={guides}
-                  boxes={boxes}
-                  label={`当前 · ${ALIGNMENTS.find((a) => a.id === params.alignment)?.label}`}
-                />
-                {result.warnings.length > 0 && (
-                  <ul
-                    aria-label="排版提示"
-                    className="bg-muted/30 text-muted-foreground space-y-1.5 rounded-md border p-4 text-xs leading-relaxed"
-                  >
-                    {result.warnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {(["svg", "png", "json", "py"] as const).map((kind) => (
-                <Button
-                  key={kind}
-                  size="sm"
-                  variant={kind === "py" ? "default" : "outline"}
-                  disabled={!result || busy || exporting}
-                  onClick={() => void exportArtifact(kind)}
-                >
-                  {kind === "py" ? <FileCode2 className="size-3.5" /> : <Download className="size-3.5" />}
-                  {kind === "py" ? "Pillow / OpenCV 脚本" : kind === "json" ? "参数与度量 JSON" : kind.toUpperCase()}
-                </Button>
-              ))}
-            </div>
-            <p className="text-muted-foreground text-xs leading-relaxed">
-              SVG / PNG 包含当前辅助线开关，SVG 内容为字形路径。预览不做像素 hinting；Python
-              按实际字号取整后重新测量，最终栅格可能略有差异。字体文件不包含在导出中。
-            </p>
-            {result && (
-              <details className="rounded-md border p-4">
-                <summary className="cursor-pointer text-sm font-medium">
-                  分段度量 · {result.adjusted.runs.length} 段
-                </summary>
-                <div className="mt-3 max-h-72 overflow-auto">
-                  <Table unwrapped className="w-full text-left text-xs">
-                    <TableHeader className="text-muted-foreground">
-                      <TableRow>
-                        {["文本／字形数", "字体", "推进宽 px", "基线 y", "字面高度 px"].map((title) => (
-                          <TableHead className="pb-2 font-normal" key={title}>
-                            {title}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {result.adjusted.runs.map((r, i) => (
-                        <TableRow className="border-t" key={i}>
-                          <TableCell className="max-w-40 truncate py-2" title={r.text}>
-                            {r.text || "空白"}
-                            <span className="text-muted-foreground ml-2">{r.glyphs.length}</span>
-                          </TableCell>
-                          <TableCell>
-                            {r.slot}
-                            {r.fallback ? " · 回退" : ""}
-                            {r.missing.length ? " · 缺字" : ""}
-                          </TableCell>
-                          <TableCell className="font-mono">{(r.advance * r.scale).toFixed(2)}</TableCell>
-                          <TableCell className="font-mono">{r.baseline.toFixed(2)}</TableCell>
-                          <TableCell className="font-mono">
-                            {r.bounds ? ((r.bounds.maxY - r.bounds.minY) * r.scale).toFixed(2) : "0.00"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </details>
-            )}
-          </section>
-
-          <aside className="space-y-5 rounded-md border p-4" aria-label="对齐参数">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">对齐参数</h2>
-              <Button size="sm" variant="ghost" onClick={() => setParams((p) => ({ ...DEFAULT_PARAMS, text: p.text }))}>
-                <RotateCcw className="size-3.5" />
-                重置
-              </Button>
-            </div>
-            <label className="block space-y-2 text-xs">
-              <span>对齐策略</span>
-              <NativeSelect
-                aria-label="对齐策略"
-                className="bg-background w-full rounded-md border p-2"
-                value={params.alignment}
-                onChange={(e) => update("alignment", e.target.value as LabParams["alignment"])}
-              >
-                {ALIGNMENTS.map((a) => (
-                  <NativeSelectOption key={a.id} value={a.id}>
-                    {a.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <span className="text-muted-foreground block leading-relaxed">
-                {ALIGNMENTS.find((a) => a.id === params.alignment)?.description}
-              </span>
-            </label>
-            <label className="block space-y-2 text-xs">
-              <span>升降部度量来源</span>
-              <NativeSelect
-                aria-label="升降部度量来源"
-                className="bg-background w-full rounded-md border p-2"
-                value={params.metricSource}
-                onChange={(e) => update("metricSource", e.target.value as LabParams["metricSource"])}
-              >
-                <NativeSelectOption value="hhea">hhea</NativeSelectOption>
-                <NativeSelectOption value="typo">OS/2 Typo</NativeSelectOption>
-                <NativeSelectOption value="win">OS/2 Win（裁剪范围）</NativeSelectOption>
-              </NativeSelect>
-            </label>
-            <NumberControl
-              label="CJK 字号"
-              unit="px"
-              value={params.fontSize}
-              min={8}
-              max={160}
-              step={1}
-              onChange={(v) => update("fontSize", v)}
-            />
-            <NumberControl
-              label="西文比例"
-              unit="×"
-              value={params.latinScale}
-              min={0.5}
-              max={2}
-              step={0.01}
-              onChange={(v) => update("latinScale", v)}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full"
-              disabled={!result?.suggestedScale || result.suggestedScale < 0.5 || result.suggestedScale > 2}
-              onClick={() => {
-                if (result?.suggestedScale) update("latinScale", Math.round(result.suggestedScale * 100) / 100);
-              }}
-            >
-              匹配参考字面高度{result?.suggestedScale ? ` · ${result.suggestedScale.toFixed(2)}×` : ""}
-            </Button>
-            <NumberControl
-              label="西文垂直偏移"
-              unit="px"
-              value={params.latinOffset}
-              min={-100}
-              max={100}
-              step={0.5}
-              onChange={(v) => update("latinOffset", v)}
-            />
-            <NumberControl
-              label="行距 / CJK 字号"
-              unit="×"
-              value={params.lineHeight}
-              min={0.5}
-              max={3}
-              step={0.05}
-              onChange={(v) => update("lineHeight", v)}
-            />
-            <NumberControl
-              label="字体切换间距"
-              unit="px"
-              value={params.scriptGap}
-              min={0}
-              max={40}
-              step={0.5}
-              onChange={(v) => update("scriptGap", v)}
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <label htmlFor="cjk-reference" className="space-y-2 text-xs">
-                CJK 参考字
-                <Input
-                  id="cjk-reference"
-                  aria-label="CJK 参考字"
-                  value={params.cjkReference}
-                  maxLength={48}
-                  onChange={(e) => update("cjkReference", e.target.value)}
-                />
-              </label>
-              <label htmlFor="latin-reference" className="space-y-2 text-xs">
-                西文参考字
-                <Input
-                  id="latin-reference"
-                  aria-label="西文参考字"
-                  value={params.latinReference}
-                  maxLength={48}
-                  onChange={(e) => update("latinReference", e.target.value)}
-                />
-              </label>
-            </div>
-            <p className="text-muted-foreground text-xs leading-relaxed">
-              例如「永国」配「Hx」；改用「H」观察大写字高，改用「x」观察小写字高。字号相同不等于字面同高。
-            </p>
-            <label className="block space-y-2 text-xs">
-              <span>半角标点字体</span>
-              <NativeSelect
-                aria-label="半角标点字体"
-                className="bg-background w-full rounded-md border p-2"
-                value={params.punctuation}
-                onChange={(e) => update("punctuation", e.target.value as FontSlot)}
-              >
-                <NativeSelectOption value="cjk">CJK 字体</NativeSelectOption>
-                <NativeSelectOption value="latin">西文字体</NativeSelectOption>
-              </NativeSelect>
-              <span className="text-muted-foreground block">全角字符及 CJK 标点固定使用 CJK 字体。</span>
-            </label>
-            <div className="space-y-3 border-t pt-4">
-              {[
-                ["kerning", "字偶距 Kerning"],
-                ["ligatures", "标准连字 fi / fl"],
-                ["fallback", "缺字时尝试另一字体"],
-              ].map(([field, label]) => (
-                <label key={field} className="flex items-center gap-2 text-xs">
-                  <Checkbox
-                    checked={params[field as "kerning" | "ligatures" | "fallback"]}
-                    onCheckedChange={(e) => update(field as "kerning" | "ligatures" | "fallback", e === true)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </aside>
-        </div>
-        <details className="rounded-md border p-4 text-sm">
-          <summary className="cursor-pointer font-medium">为什么 PIL / OpenCV 混排容易错位？</summary>
-          <div className="text-muted-foreground mt-3 space-y-3 text-xs leading-relaxed">
-            <p>
-              Pillow 横排默认 anchor="la" 按升部定位。不同字体的升部数值不同，相同 y 不代表基线相同；可先改用
-              anchor="ls"，再按参考字面计算偏移。横向推进使用 textlength()，轮廓范围使用 textbbox()，两者不能互换。
-            </p>
-            <p>
-              OpenCV 常规 putText 使用 Hershey 字体，不能直接加载任意 CJK 字体。可用 Pillow 绘字再转为 BGR
-              图像，或使用编译了 FreeType / HarfBuzz 的 OpenCV
-              contrib。这里的自动分段以中西文横排为范围，复杂双向文本、竖排和完整彩色 Emoji 需专门排版引擎。
-            </p>
-            <p>度量框对齐是几何规则；字重、字宽和视觉重心仍需观察。本实验室不修改或合并字体文件，也不自动安装字体。</p>
-            <p className="flex flex-wrap gap-4">
-              <a
-                className="underline"
-                href="https://pillow.readthedocs.io/en/stable/handbook/text-anchors.html"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Pillow anchors
-              </a>
-              <a
-                className="underline"
-                href="https://freetype.org/freetype2/docs/glyphs/glyphs-3.html"
-                target="_blank"
-                rel="noreferrer"
-              >
-                FreeType 度量
-              </a>
-              <a
-                className="underline"
-                href="https://learn.microsoft.com/en-us/typography/opentype/spec/os2"
-                target="_blank"
-                rel="noreferrer"
-              >
-                OpenType OS/2
-              </a>
-              <a className="underline" href="https://github.com/foliojs/fontkit" target="_blank" rel="noreferrer">
-                fontkit
-              </a>
-            </p>
+            </aside>
           </div>
-        </details>
-      </div>
+          <details className="rounded-md border p-4 text-sm">
+            <summary className="cursor-pointer font-medium">为什么 PIL / OpenCV 混排容易错位？</summary>
+            <div className="text-muted-foreground mt-3 space-y-3 text-xs leading-relaxed">
+              <p>
+                Pillow 横排默认 anchor="la" 按升部定位。不同字体的升部数值不同，相同 y 不代表基线相同；可先改用
+                anchor="ls"，再按参考字面计算偏移。横向推进使用 textlength()，轮廓范围使用 textbbox()，两者不能互换。
+              </p>
+              <p>
+                OpenCV 常规 putText 使用 Hershey 字体，不能直接加载任意 CJK 字体。可用 Pillow 绘字再转为 BGR
+                图像，或使用编译了 FreeType / HarfBuzz 的 OpenCV
+                contrib。这里的自动分段以中西文横排为范围，复杂双向文本、竖排和完整彩色 Emoji 需专门排版引擎。
+              </p>
+              <p>
+                度量框对齐是几何规则；字重、字宽和视觉重心仍需观察。本实验室不修改或合并字体文件，也不自动安装字体。
+              </p>
+              <p className="flex flex-wrap gap-4">
+                <a
+                  className="underline"
+                  href="https://pillow.readthedocs.io/en/stable/handbook/text-anchors.html"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Pillow anchors
+                </a>
+                <a
+                  className="underline"
+                  href="https://freetype.org/freetype2/docs/glyphs/glyphs-3.html"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  FreeType 度量
+                </a>
+                <a
+                  className="underline"
+                  href="https://learn.microsoft.com/en-us/typography/opentype/spec/os2"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  OpenType OS/2
+                </a>
+                <a className="underline" href="https://github.com/foliojs/fontkit" target="_blank" rel="noreferrer">
+                  fontkit
+                </a>
+              </p>
+            </div>
+          </details>
+        </TabsContent>
+      </Tabs>
     </PageShell>
   );
 }

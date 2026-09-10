@@ -25,6 +25,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogBody,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -251,21 +252,23 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
               失败时会尝试恢复原配置；恢复失败时将显示手动恢复信息。
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {preview && (
-            <div className="space-y-3 text-sm">
-              <div>
-                <p className="font-medium">当前配置</p>
-                <p className="break-words">
-                  {networkProfileSummary({ ...preview.data.current, profile_id: "", name: "" })}
-                </p>
+          <AlertDialogBody>
+            {preview && (
+              <div className="space-y-3 text-sm">
+                <div>
+                  <p className="font-medium">当前配置</p>
+                  <p className="break-words">
+                    {networkProfileSummary({ ...preview.data.current, profile_id: "", name: "" })}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-medium">应用后：{preview.data.target.name}</p>
+                  <p className="break-words">{networkProfileSummary(preview.data.target as NetworkProfile)}</p>
+                </div>
+                <p className="text-muted-foreground">确认前若网卡状态或配置内容变化，操作将终止并要求重新预览。</p>
               </div>
-              <div>
-                <p className="font-medium">应用后：{preview.data.target.name}</p>
-                <p className="break-words">{networkProfileSummary(preview.data.target as NetworkProfile)}</p>
-              </div>
-              <p className="text-muted-foreground">确认前若网卡状态或配置内容变化，操作将终止并要求重新预览。</p>
-            </div>
-          )}
+            )}
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => void confirmApplyNetwork()}>确认应用</AlertDialogAction>
@@ -284,7 +287,6 @@ export default function NetworkPage() {
   return (
     <PageShell wide>
       <ToolPageHead
-        kicker="Network"
         title="网卡配置"
         help="DHCP 自动获取地址；静态 IP 使用所选 profile 的地址、网关和 DNS。诊断中的目标探测需要单独发起。"
       />

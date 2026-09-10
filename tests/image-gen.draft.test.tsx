@@ -425,7 +425,7 @@ it("whole-history deletion clears the active preview and survives remount", asyn
   const view = setupDeletion();
   await userEvent.click(await screen.findByRole("button", { name: "查看结果" }));
   await screen.findByText("结果预览：2 张");
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(screen.getByRole("button", { name: "关闭" }));
   await userEvent.click(screen.getByRole("button", { name: "删除历史" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("2 张结果图片");
   await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
@@ -552,7 +552,7 @@ it("history preview preserves the draft until editing and clears the old mask", 
   await screen.findByRole("dialog", { name: "图片预览" });
   expect(getVisualValue("image-gen", "editImagePaths", [])).toEqual(["original.png"]);
   expect(getVisualValue("image-gen", "maskStrokes", [])).toHaveLength(1);
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(screen.getByText("笔画数：1")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "查看结果" }));
   await userEvent.click(await screen.findByRole("button", { name: "下一张图片" }));
@@ -573,7 +573,7 @@ it("opens a preview above the history drawer and returns to the drawer on close"
   const drawer = screen.getByRole("dialog", { name: "生图历史" });
   await userEvent.click(within(drawer).getByRole("button", { name: "查看结果" }));
   const preview = await screen.findByRole("dialog", { name: "图片预览" });
-  await userEvent.click(within(preview).getByRole("button", { name: "Close" }));
+  await userEvent.click(within(preview).getByRole("button", { name: "关闭" }));
   expect(screen.getByRole("dialog", { name: "生图历史" })).toBeVisible();
 });
 
@@ -653,7 +653,7 @@ it("opens an edit task's saved mask directly and lets users switch to its origin
   await userEvent.click(screen.getByRole("button", { name: "原图 1" }));
   expect(await screen.findByRole("img", { name: "原图 1" })).toBeVisible();
   expect(encodeFileAsBase64).toHaveBeenLastCalledWith("snapshot-original.png", true);
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(getVisualValue("image-gen", "editImagePaths", [])).toEqual([]);
 });
 

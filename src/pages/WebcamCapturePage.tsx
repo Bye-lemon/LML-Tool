@@ -108,7 +108,6 @@ export default function WebcamCapturePage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="摄像头实况"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -143,7 +142,7 @@ export default function WebcamCapturePage() {
         </Alert>
       ) : null}
 
-      <p className="text-muted-foreground mb-3 text-sm">{status}</p>
+      {status && <p className="text-muted-foreground mb-3 text-sm">{status}</p>}
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
         <Card className="flex min-h-0 flex-col">

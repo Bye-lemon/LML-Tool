@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StaggerList } from "@/components/layout/motion";
-import { TitleWithHint } from "@/pages/settings/TitleWithHint";
+import { TitleWithHint } from "./TitleWithHint";
 
 interface SettingsSectionProps {
   id?: string;

@@ -16,8 +16,8 @@ it("blocks close, Escape and outside dismissal while busy, then permits closing"
     </Dialog>
   );
   const { rerender } = render(view(true));
-  expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.getByRole("button", { name: "关闭" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "关闭" }));
   await userEvent.keyboard("{Escape}");
   fireEvent.pointerDown(document.body);
   expect(change).not.toHaveBeenCalled();

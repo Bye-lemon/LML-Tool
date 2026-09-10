@@ -2,6 +2,7 @@ import { UnsavedChangesProvider } from "@/components/settings/UnsavedChangesProv
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
+import { useTheme } from "next-themes";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TitleBar } from "@/components/layout/TitleBar";
 import { WorkbenchKeyboard } from "@/components/layout/WorkbenchKeyboard";
@@ -46,6 +47,7 @@ function AppLayoutInner() {
   useStartupNavigation();
   useDesktopDestinations();
   const modals = useModals();
+  const { resolvedTheme } = useTheme();
   const shell = useAppShell(modals);
   const { pathname } = useLocation();
   const resourceSharingAvailable = pathname === "/nlp" || pathname.startsWith("/nlp/") || !!visualToolAtPath(pathname);
@@ -124,8 +126,9 @@ function AppLayoutInner() {
       </div>
       <Toaster
         richColors
+        theme={resolvedTheme === "dark" ? "dark" : "light"}
         position="top-center"
-        offset={isTauriRuntime() ? 40 : 0}
+        offset={isTauriRuntime() ? 40 : 16}
         closeButton
         toastOptions={{
           classNames: {

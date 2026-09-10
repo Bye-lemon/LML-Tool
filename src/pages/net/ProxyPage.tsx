@@ -149,7 +149,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
   if (proxyCfgError) {
     return (
       <>
-        {!embedded && <ToolPageHead kicker="Proxy" title="本地代理" />}
+        {!embedded && <ToolPageHead title="本地代理" />}
         <QueryErrorState title="初始化失败" error={proxyCfgError} onRetry={() => void refetchProxyCfg()} />
       </>
     );
@@ -159,7 +159,6 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
     <>
       {!embedded && (
         <ToolPageHead
-          kicker="Proxy"
           title="本地代理"
           help="修改当前 Windows 用户的系统代理。仅遵循系统代理的应用受影响；NLP 模型下载代理请在设置 → 数据与存储中配置。"
         />

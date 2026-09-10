@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
@@ -78,7 +79,7 @@ export default function ThresholdContourPage() {
   const [dropActive, setDropActive] = useState(false);
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("threshold-contour", "compareMode", "wipe");
   const [afterKind, setAfterKind] = useVisualState<"contours" | "mask">("threshold-contour", "afterKind", "contours");
-  const [status, setStatus] = useVisualState("threshold-contour", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("threshold-contour", "status", "");
 
   const maskOps: CvOp[] = [];
   if (sourceKind !== "binary-mask")
@@ -290,17 +291,9 @@ export default function ThresholdContourPage() {
     return parseThresholdContourParamsJson(raw);
   }, []);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const fromRoot = parseImportedThresholdJson(JSON.parse(text));
         if (!fromRoot) {
           notifyOperationError("JSON 无效", "需要阈值参数对象");
@@ -308,31 +301,12 @@ export default function ThresholdContourPage() {
         }
         setParams(fromRoot);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const fromRoot = parseImportedThresholdJson(JSON.parse(await file.text()));
-          if (!fromRoot) {
-            notifyOperationError("JSON 无效", "需要阈值参数对象");
-            return;
-          }
-          setParams(fromRoot);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [parseImportedThresholdJson, setParams]);
+    },
+    [parseImportedThresholdJson, setParams],
+  );
 
   const topContours = contours.slice(0, 20);
   const adaptive = params.mode === "adaptive-mean" || params.mode === "adaptive-gaussian";
@@ -344,9 +318,7 @@ export default function ThresholdContourPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>

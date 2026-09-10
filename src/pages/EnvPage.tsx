@@ -363,13 +363,13 @@ function UserEnvironmentPanel() {
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" asChild>
-          <Link to={ROUTES.toolchainsNode}>Node</Link>
+          <Link to={`${ROUTES.toolchainsInstall}?tool=node`}>Node</Link>
         </Button>
         <Button type="button" variant="outline" size="sm" asChild>
-          <Link to={ROUTES.toolchainsBun}>Bun</Link>
+          <Link to={`${ROUTES.toolchainsInstall}?tool=bun`}>Bun</Link>
         </Button>
         <Button type="button" variant="outline" size="sm" asChild>
-          <Link to={ROUTES.toolchainsGit}>Git</Link>
+          <Link to={`${ROUTES.toolchainsInstall}?tool=git`}>Git</Link>
         </Button>
         <Button type="button" variant="outline" size="sm" asChild>
           <Link to={ROUTES.mirrors}>镜像中心</Link>
@@ -429,7 +429,7 @@ export default function EnvPage() {
   );
   return (
     <PageShell>
-      <ToolPageHead kicker="Environment" title="环境变量" help="应用用户环境变量后，请新开终端生效。" />
+      <ToolPageHead title="环境变量" help="应用用户环境变量后，请新开终端生效。" />
       <Tabs activationMode="manual" value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="h-auto max-w-full flex-wrap justify-start" aria-label="环境变量">
           <TabsTrigger value="user">用户环境变量</TabsTrigger>

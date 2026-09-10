@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -31,14 +32,16 @@ export function RawOutputDialog({
           {label}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent size="wide">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">只读输出</DialogDescription>
         </DialogHeader>
-        <pre className="bg-muted/30 max-h-[60vh] overflow-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
-          {output || "管理器未返回内容。"}
-        </pre>
+        <DialogBody>
+          <pre className="bg-muted/30 rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
+            {output || "管理器未返回内容。"}
+          </pre>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

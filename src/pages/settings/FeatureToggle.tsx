@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search, X, Wrench } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { StaggerList } from "@/components/layout/motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TOOLS } from "@/lib/tools";
-import { NAV_ICONS } from "@/lib/icons";
+import { TOOL_ICONS } from "@/lib/tool-icons";
 import { cn } from "@/lib/utils";
 
 interface FeatureToggleProps {
@@ -70,7 +70,6 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
     <>
       <ToolPageHead
         headingLevel={2}
-        kicker="Features"
         title="工具可见性"
         lead="控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。"
         note={
@@ -127,7 +126,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
           {filteredTools.map((t) => {
             const checked = enabledSet.has(t.id);
             const tags = (t.tags || []).slice(0, 3);
-            const iconHtml = NAV_ICONS[t.id as keyof typeof NAV_ICONS] || "";
+            const Icon = TOOL_ICONS[t.id] ?? Wrench;
             return (
               <Card
                 key={t.id}
@@ -142,8 +141,9 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
                   <div
                     className="bg-muted text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-[background-color,transform] duration-200 group-hover:scale-105 motion-reduce:transition-none"
                     aria-hidden="true"
-                    dangerouslySetInnerHTML={{ __html: iconHtml }}
-                  />
+                  >
+                    <Icon className="h-5 w-5" />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <CardTitle className="text-base">{t.label}</CardTitle>
                     {t.desc ? <CardDescription className="mt-1 line-clamp-2">{t.desc}</CardDescription> : null}

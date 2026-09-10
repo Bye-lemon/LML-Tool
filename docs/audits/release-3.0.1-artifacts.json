@@ -1,0 +1,14 @@
+[
+  {
+    "file": "英平的工具箱_3.0.1_x64-setup.exe",
+    "bytes": 21916383,
+    "sha256": "5296E2291ACC5FADE5EF51946D18268BFFC260FEBF87DA4B25729473FDF3A4F4",
+    "path": "D:\\PlayGround\\lml-tool\\src-tauri\\target\\release\\bundle\\nsis\\英平的工具箱_3.0.1_x64-setup.exe"
+  },
+  {
+    "file": "英平的工具箱_3.0.1_x64_zh-CN.msi",
+    "bytes": 25763840,
+    "sha256": "1BCDD20F39C95DE02E54D697172AA284AC67807CF8218226748E3AFD3204AD96",
+    "path": "D:\\PlayGround\\lml-tool\\src-tauri\\target\\release\\bundle\\msi\\英平的工具箱_3.0.1_x64_zh-CN.msi"
+  }
+]

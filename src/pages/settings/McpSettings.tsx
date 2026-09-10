@@ -160,7 +160,6 @@ export default function McpSettings() {
     <>
       <ToolPageHead
         headingLevel={2}
-        kicker="MCP"
         title="MCP 服务"
         help="MCP（Model Context Protocol）允许 Cursor、Claude 等客户端调用本机工具。"
         note={

@@ -4,6 +4,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogBody,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -74,10 +76,12 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           <AlertDialogContent className="max-w-md">
             <AlertDialogHeader>
               <AlertDialogTitle>{current.title}</AlertDialogTitle>
+            </AlertDialogHeader>
+            <AlertDialogBody>
               <AlertDialogDescription asChild>
                 <ModalMessageBody message={current.message} />
               </AlertDialogDescription>
-            </AlertDialogHeader>
+            </AlertDialogBody>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => pop(false)}>{current.options?.cancelText ?? "取消"}</AlertDialogCancel>
               <AlertDialogAction
@@ -95,10 +99,12 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           <AlertDialogContent className="max-w-md">
             <AlertDialogHeader>
               <AlertDialogTitle>{current.title}</AlertDialogTitle>
+            </AlertDialogHeader>
+            <AlertDialogBody>
               <AlertDialogDescription asChild>
                 <ModalMessageBody message={current.message} />
               </AlertDialogDescription>
-            </AlertDialogHeader>
+            </AlertDialogBody>
             <AlertDialogFooter>
               <AlertDialogAction onClick={() => pop()}>{current.options?.okText ?? "确定"}</AlertDialogAction>
             </AlertDialogFooter>
@@ -107,22 +113,24 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       )}
       {current?.kind === "prompt" && (
         <Dialog open onOpenChange={(o) => !o && pop(null)}>
-          <DialogContent className="max-w-md">
+          <DialogContent size="compact">
             <DialogHeader>
               <DialogTitle>{current.title}</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
               <DialogDescription asChild>
                 <ModalMessageBody message={current.message} />
               </DialogDescription>
-            </DialogHeader>
-            <Input
-              // Prompt dialogs: focus input on open for keyboard-first entry
-              // eslint-disable-next-line jsx-a11y/no-autofocus
-              autoFocus
-              value={promptValue}
-              placeholder={current.options?.placeholder}
-              onChange={(e) => setPromptValue(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && pop(promptValue)}
-            />
+              <Input
+                // Prompt dialogs: focus input on open for keyboard-first entry
+                // eslint-disable-next-line jsx-a11y/no-autofocus
+                autoFocus
+                value={promptValue}
+                placeholder={current.options?.placeholder}
+                onChange={(e) => setPromptValue(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && pop(promptValue)}
+              />
+            </DialogBody>
             <DialogFooter>
               <Button variant="outline" onClick={() => pop(null)}>
                 {current.options?.cancelText ?? "取消"}
@@ -134,36 +142,38 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       )}
       {current?.kind === "ec2-detail" && (
         <Dialog open onOpenChange={() => pop()}>
-          <DialogContent className="max-w-lg">
+          <DialogContent>
             <DialogHeader>
               <DialogTitle>
                 {current.detail.alias} — {current.detail.id}
               </DialogTitle>
             </DialogHeader>
-            <dl className="grid gap-2 text-sm">
-              {[
-                ["状态", current.detail.state],
-                ["内部 IP", current.detail.private_ip],
-                ["公网 IP", current.detail.public_ip],
-                ["实例类型", current.detail.type],
-                ["可用区", current.detail.availability_zone],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="tabular-nums">{v}</dd>
+            <DialogBody>
+              <dl className="grid gap-2 text-sm">
+                {[
+                  ["状态", current.detail.state],
+                  ["内部 IP", current.detail.private_ip],
+                  ["公网 IP", current.detail.public_ip],
+                  ["实例类型", current.detail.type],
+                  ["可用区", current.detail.availability_zone],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="tabular-nums">{v}</dd>
+                  </div>
+                ))}
+                <div>
+                  <dt className="text-muted-foreground mb-1">安全组</dt>
+                  <dd className="flex flex-wrap gap-1">
+                    {(current.detail.security_groups?.length ? current.detail.security_groups : ["-"]).map((sg) => (
+                      <Badge key={sg} variant="secondary">
+                        {sg}
+                      </Badge>
+                    ))}
+                  </dd>
                 </div>
-              ))}
-              <div>
-                <dt className="text-muted-foreground mb-1">安全组</dt>
-                <dd className="flex flex-wrap gap-1">
-                  {(current.detail.security_groups?.length ? current.detail.security_groups : ["-"]).map((sg) => (
-                    <Badge key={sg} variant="secondary">
-                      {sg}
-                    </Badge>
-                  ))}
-                </dd>
-              </div>
-            </dl>
+              </dl>
+            </DialogBody>
             <DialogFooter>
               <Button onClick={() => pop()}>关闭</Button>
             </DialogFooter>

@@ -407,7 +407,7 @@ export default function NavPage() {
 
   return (
     <PageShell className="flex min-h-0 flex-col">
-      <ToolPageHead kicker="Navigation" title="网页导航" help="链接在系统默认浏览器中打开。" />
+      <ToolPageHead title="网页导航" help="链接在系统默认浏览器中打开。" />
 
       <Tabs
         activationMode="manual"

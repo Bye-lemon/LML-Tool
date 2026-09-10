@@ -368,7 +368,7 @@ export default function PdfViewerPage() {
 
   return (
     <PageShell className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead kicker="PDF" title="PDF 注释查看器" />
+      <ToolPageHead title="PDF 注释查看器" />
 
       {!pdfDoc && (
         <FileDropzone

@@ -3,7 +3,7 @@ import { Menu } from "@tauri-apps/api/menu";
 import trayIconIcoUrl from "../../src-tauri/icons/icon.ico?url";
 import { getMcpEnabled, quitApp, showMainWindow, toggleMcpServer } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { NAV_ICONS } from "@/lib/icons";
+import { TRAY_HOME_ICON } from "@/lib/icons";
 import { ROUTES } from "@/lib/routes";
 
 let trayIconRef: TrayIcon | null = null;
@@ -127,7 +127,7 @@ export async function setupTray(navigate: (path: string) => void): Promise<void>
         ctx.drawImage(img, pad, pad, size - pad * 2, size - pad * 2);
         URL.revokeObjectURL(url);
       } catch {
-        const svg = (NAV_ICONS.home || "").replaceAll("currentColor", "#ffffff");
+        const svg = TRAY_HOME_ICON.replaceAll("currentColor", "#ffffff");
         const encoded = encodeURIComponent(svg);
         const img = new Image();
         img.src = `data:image/svg+xml;charset=utf-8,${encoded}`;

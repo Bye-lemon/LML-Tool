@@ -118,9 +118,6 @@ function ImageMetaPanel({
 const MAG_RADIUS = 6;
 const MAG_SCALE = 8;
 
-const ANALYTICS_TAB_TRIGGER =
-  "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-md px-3 py-1.5 data-[state=active]:shadow-none";
-
 const ANALYTICS_TABS = [
   { value: "histogram", label: "直方图" },
   { value: "stats", label: "统计摘要" },
@@ -453,7 +450,7 @@ export default function AnalyticsLabPage() {
   const [meta, setMeta] = useVisualState<ImageExifMeta | null>("analytics", "meta", null);
   const [fileLabel, setFileLabel] = useVisualState<string | null>("analytics", "fileLabel", null);
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("analytics", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("analytics", "status", "");
   const [probe, setProbe] = useVisualState<PixelProbe | null>("analytics", "probe", null);
   const [profileMode, setProfileMode] = useVisualState("analytics", "profileMode", false);
   const [lineFrom, setLineFrom] = useVisualState<ImagePoint | null>("analytics", "lineFrom", null);
@@ -654,7 +651,7 @@ export default function AnalyticsLabPage() {
     setRoi(null);
     setRoiDragPreview(null);
     setProfileMode(false);
-    setStatus("选择图片开始");
+    setStatus("");
   }, [
     setFileLabel,
     setHists,
@@ -728,7 +725,6 @@ export default function AnalyticsLabPage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="分析学实验室"
         className="mb-4"
         underline={false}
@@ -823,12 +819,9 @@ export default function AnalyticsLabPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={handleTabChange} className="flex min-h-0 flex-col">
-          <TabsList
-            aria-label="分析视图"
-            className="text-muted-foreground flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-none border-b bg-transparent p-0 pb-3"
-          >
+          <TabsList aria-label="分析视图">
             {ANALYTICS_TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value} className={ANALYTICS_TAB_TRIGGER}>
+              <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
               </TabsTrigger>
             ))}

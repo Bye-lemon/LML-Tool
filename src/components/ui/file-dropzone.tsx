@@ -13,6 +13,7 @@ interface FileDropzoneProps {
   hint?: ReactNode;
   icon?: ReactNode;
   className?: string;
+  variant?: "area" | "button";
   active?: boolean;
   onDragState?: (active: boolean) => void;
   onNativePick?: () => void;
@@ -29,6 +30,7 @@ export function FileDropzone({
   hint,
   icon,
   className,
+  variant = "area",
   active,
   onDragState,
   onNativePick,
@@ -121,16 +123,18 @@ export function FileDropzone({
         }}
       />
       <Button
-        data-workbench-command="open"
-        aria-keyshortcuts="Control+O"
-        title={`${label}（Ctrl+O）`}
+        data-workbench-command={variant === "area" ? "open" : undefined}
+        aria-keyshortcuts={variant === "area" ? "Control+O" : undefined}
+        title={variant === "area" ? `${label}（Ctrl+O）` : label}
         type="button"
         variant="outline"
+        size={variant === "button" ? "sm" : "default"}
         disabled={disabled}
         aria-label={label}
         aria-describedby={hint || error ? id : undefined}
         className={cn(
-          "bg-muted/20 hover:bg-muted/40 grid h-auto w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border-dashed px-4 py-3 text-left whitespace-normal shadow-none",
+          variant === "area" &&
+            "bg-muted/20 hover:bg-muted/40 grid h-auto w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border-dashed px-4 py-3 text-left whitespace-normal shadow-none",
           !disabled && (active ?? dragging) && "border-foreground/40 bg-muted/40",
         )}
         onClick={() => {
@@ -141,11 +145,13 @@ export function FileDropzone({
           }
         }}
       >
-        <span className="text-muted-foreground row-span-2">
+        <span className={variant === "area" ? "text-muted-foreground row-span-2" : undefined}>
           {icon ?? <Upload className="size-5" aria-hidden="true" />}
         </span>
-        <span className="max-w-full text-sm font-medium break-all">{label}</span>
-        <span className="text-muted-foreground text-xs font-normal">拖拽文件到此处，或点击选择</span>
+        <span className={variant === "area" ? "max-w-full text-sm font-medium break-all" : undefined}>{label}</span>
+        {variant === "area" && (
+          <span className="text-muted-foreground text-xs font-normal">拖拽文件到此处，或点击选择</span>
+        )}
       </Button>
       {(hint || error) && (
         <div id={id} className="text-muted-foreground text-xs leading-relaxed">

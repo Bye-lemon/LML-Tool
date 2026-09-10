@@ -1,7 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, History, Image as ImageIcon, Layers, Loader2 } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogBody,
+  DialogFooter,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -157,13 +165,13 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
             searchInput.current.focus();
           }
         }}
-        className="max-h-[min(84vh,760px)] max-w-[min(860px,calc(100vw-32px))] overflow-hidden p-0"
+        size="large"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (previousFocus.current?.isConnected) previousFocus.current.focus();
         }}
       >
-        <DialogHeader className="border-b px-6 pt-6 pb-4">
+        <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Layers className="h-5 w-5" />
             {isNlp ? "共享文本资源" : "共享视觉资源"}
@@ -173,141 +181,145 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
             <kbd className="ml-2 font-mono text-xs">Ctrl + Shift + Space</kbd>
           </DialogDescription>
         </DialogHeader>
-        {isNlp ? (
-          <div className="max-h-[65vh] overflow-y-auto px-6 pb-6">
-            <Suspense fallback={<p className="text-muted-foreground py-8 text-sm">正在读取当前页面资源…</p>}>
-              <NlpResourceSharePanel onShared={() => setOpen(false)} />
-            </Suspense>
-          </div>
-        ) : (
-          <>
-            <div className="grid min-h-0 grid-cols-1 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-              <div className="max-h-[60vh] overflow-y-auto border-r px-4 pb-5">
-                <div className="mb-3 flex gap-1" aria-label="资源来源">
-                  <Button
-                    size="sm"
-                    variant={tab === "current" ? "secondary" : "ghost"}
-                    onClick={() => {
-                      setTab("current");
-                      setSelectedId("");
-                    }}
-                  >
-                    当前页面
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={tab === "history" ? "secondary" : "ghost"}
-                    onClick={() => {
-                      setTab("history");
-                      setSelectedId("");
-                    }}
-                  >
-                    <History className="mr-1 h-3.5 w-3.5" />
-                    最近共享
-                  </Button>
-                </div>
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="可共享资源">
-                  {items.map((item) => (
+        <DialogBody>
+          {isNlp ? (
+            <div className="min-w-0">
+              <Suspense fallback={<p className="text-muted-foreground py-8 text-sm">正在读取当前页面资源…</p>}>
+                <NlpResourceSharePanel onShared={() => setOpen(false)} />
+              </Suspense>
+            </div>
+          ) : (
+            <>
+              <div className="grid min-h-0 grid-cols-1 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className="min-w-0 md:max-h-[52dvh] md:overflow-y-auto md:border-r md:pr-4">
+                  <div className="mb-3 flex gap-1" aria-label="资源来源">
                     <Button
-                      variant="ghost"
-                      size="bare"
-                      type="button"
-                      key={item.id}
-                      disabled={busy}
-                      aria-pressed={selected?.id === item.id}
+                      size="sm"
+                      variant={tab === "current" ? "secondary" : "ghost"}
                       onClick={() => {
-                        setSelectedId(item.id);
-                        setError(null);
+                        setTab("current");
+                        setSelectedId("");
                       }}
-                      className={cn(
-                        "focus-windows min-w-0 rounded-lg border p-2 text-left transition-colors",
-                        selected?.id === item.id ? "border-foreground bg-muted" : "hover:bg-muted/50",
-                      )}
                     >
-                      <Thumbnail
-                        image={"preview" in item ? (item.preview ?? item.image) : item.image}
-                        url={"thumbnailUrl" in item ? item.thumbnailUrl : undefined}
-                      />
-                      <span className="mt-2 block truncate text-xs font-medium" title={item.label}>
-                        {item.label}
-                      </span>
-                      <span className="text-muted-foreground block text-[11px]">
-                        {KIND_LABELS[item.kind]}
-                        {item.image ? ` · ${item.image.width}×${item.image.height}` : " · 原尺寸结果"}
-                      </span>
-                      {"createdAt" in item && (
-                        <span className="text-muted-foreground block truncate text-[11px]">
-                          {visualToolLabel(item.sourceTool)} ·{" "}
-                          {new Date(item.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                          })}
-                        </span>
-                      )}
+                      当前页面
                     </Button>
-                  ))}
-                </div>
-                {!items.length && (
-                  <p className="text-muted-foreground px-2 py-10 text-center text-sm">
-                    {tab === "current"
-                      ? "当前页面没有图像。先导入图片或切换到最近共享。"
-                      : "共享过的图像会保留在这里。"}
-                  </p>
-                )}
-              </div>
-              <Command shouldFilter={false} className="rounded-none bg-transparent">
-                <CommandInput
-                  ref={searchInput}
-                  value={search}
-                  onValueChange={setSearch}
-                  placeholder="搜索目标工作台…"
-                  aria-label="搜索目标工作台"
-                  disabled={busy}
-                />
-                <CommandList className="max-h-[52vh] px-2 pb-3">
-                  <CommandEmpty>{selected ? "没有兼容的工作台" : "选择左侧资源后显示兼容工作台"}</CommandEmpty>
-                  {targets.map((target) => (
-                    <CommandItem
-                      key={`${target.toolId}:${target.slot}`}
-                      value={`${target.toolId}:${target.slot}`}
-                      disabled={busy}
-                      onSelect={() => void share(target)}
-                      className="my-1 justify-between px-3 py-2.5"
+                    <Button
+                      size="sm"
+                      variant={tab === "history" ? "secondary" : "ghost"}
+                      onClick={() => {
+                        setTab("history");
+                        setSelectedId("");
+                      }}
                     >
-                      <span>
-                        <span className="block text-sm">{target.label}</span>
-                        <span className="text-muted-foreground text-xs">{target.slotLabel}</span>
-                      </span>
-                      <ArrowRight className="text-muted-foreground h-4 w-4" />
-                    </CommandItem>
-                  ))}
-                </CommandList>
-              </Command>
-            </div>
-            <div
-              className="text-muted-foreground flex min-h-11 items-center justify-between gap-3 border-t px-5 py-3 text-xs"
-              aria-live="polite"
-            >
-              {error ? (
-                <span role="alert" className="text-destructive">
-                  {error}
-                </span>
-              ) : busy ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  正在准备原尺寸资源…
-                </span>
-              ) : (
-                <span>↑ ↓ 选择工作台 · Enter 共享 · Esc 返回画布</span>
-              )}
-              {busy && (
-                <Button size="sm" variant="ghost" onClick={cancelPreparation}>
-                  取消
-                </Button>
-              )}
-            </div>
-          </>
+                      <History className="mr-1 h-3.5 w-3.5" />
+                      最近共享
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="可共享资源">
+                    {items.map((item) => (
+                      <Button
+                        variant="ghost"
+                        size="bare"
+                        type="button"
+                        key={item.id}
+                        disabled={busy}
+                        aria-pressed={selected?.id === item.id}
+                        onClick={() => {
+                          setSelectedId(item.id);
+                          setError(null);
+                        }}
+                        className={cn(
+                          "focus-windows min-w-0 rounded-lg border p-2 text-left transition-colors",
+                          selected?.id === item.id ? "border-foreground bg-muted" : "hover:bg-muted/50",
+                        )}
+                      >
+                        <Thumbnail
+                          image={"preview" in item ? (item.preview ?? item.image) : item.image}
+                          url={"thumbnailUrl" in item ? item.thumbnailUrl : undefined}
+                        />
+                        <span className="mt-2 block truncate text-xs font-medium" title={item.label}>
+                          {item.label}
+                        </span>
+                        <span className="text-muted-foreground block text-[11px]">
+                          {KIND_LABELS[item.kind]}
+                          {item.image ? ` · ${item.image.width}×${item.image.height}` : " · 原尺寸结果"}
+                        </span>
+                        {"createdAt" in item && (
+                          <span className="text-muted-foreground block truncate text-[11px]">
+                            {visualToolLabel(item.sourceTool)} ·{" "}
+                            {new Date(item.createdAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              second: "2-digit",
+                            })}
+                          </span>
+                        )}
+                      </Button>
+                    ))}
+                  </div>
+                  {!items.length && (
+                    <p className="text-muted-foreground px-2 py-10 text-center text-sm">
+                      {tab === "current"
+                        ? "当前页面没有图像。先导入图片或切换到最近共享。"
+                        : "共享过的图像会保留在这里。"}
+                    </p>
+                  )}
+                </div>
+                <Command shouldFilter={false} className="rounded-none bg-transparent">
+                  <CommandInput
+                    ref={searchInput}
+                    value={search}
+                    onValueChange={setSearch}
+                    placeholder="搜索目标工作台…"
+                    aria-label="搜索目标工作台"
+                    disabled={busy}
+                  />
+                  <CommandList className="max-h-none px-2 pb-3 md:max-h-[44dvh]">
+                    <CommandEmpty>{selected ? "没有兼容的工作台" : "选择左侧资源后显示兼容工作台"}</CommandEmpty>
+                    {targets.map((target) => (
+                      <CommandItem
+                        key={`${target.toolId}:${target.slot}`}
+                        value={`${target.toolId}:${target.slot}`}
+                        disabled={busy}
+                        onSelect={() => void share(target)}
+                        className="my-1 justify-between px-3 py-2.5"
+                      >
+                        <span>
+                          <span className="block text-sm">{target.label}</span>
+                          <span className="text-muted-foreground text-xs">{target.slotLabel}</span>
+                        </span>
+                        <ArrowRight className="text-muted-foreground h-4 w-4" />
+                      </CommandItem>
+                    ))}
+                  </CommandList>
+                </Command>
+              </div>
+            </>
+          )}
+        </DialogBody>
+        {!isNlp && (
+          <DialogFooter
+            className="text-muted-foreground items-center justify-between text-xs sm:justify-between"
+            aria-live="polite"
+          >
+            {error ? (
+              <span role="alert" className="text-destructive">
+                {error}
+              </span>
+            ) : busy ? (
+              <span className="flex items-center gap-2">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                正在准备原尺寸资源…
+              </span>
+            ) : (
+              <span>↑ ↓ 选择工作台 · Enter 共享 · Esc 返回画布</span>
+            )}
+            {busy && (
+              <Button size="sm" variant="ghost" onClick={cancelPreparation}>
+                取消
+              </Button>
+            )}
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

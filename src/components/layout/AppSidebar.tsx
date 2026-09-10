@@ -2,41 +2,20 @@ import { useCallback, useEffect, useMemo, useState, type RefObject } from "react
 import { NavLink, useLocation, useMatch } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Server,
-  Globe,
-  Terminal,
-  Link2,
-  FileText,
-  FileCode2,
-  Mic,
   Database,
   ChevronsLeft,
   ChevronsRight,
   Wrench,
-  Layers,
   Cloud,
   Monitor,
   Code2,
   ChevronDown,
   Braces,
-  FlaskConical,
-  GitBranch,
   Folder,
-  Wifi,
-  Scan,
   Eye,
-  ChartColumn,
-  Images,
-  Shapes,
-  Palette,
-  BoxSelect,
-  Diff,
-  Aperture,
-  Blend,
-  Move,
-  ChartScatter,
-  Camera,
+  MousePointer2,
 } from "lucide-react";
+import { TOOL_ICONS } from "@/lib/tool-icons";
 import { cn } from "@/lib/utils";
 import { WindowsHomeIcon as Home, WindowsSettingsIcon as Settings } from "@/components/ui/windows-glyph";
 import { Button } from "@/components/ui/button";
@@ -45,38 +24,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { getVisibleNavGroups, isNavPathActive, type NavGroupDef, type NavItemDef } from "@/lib/nav-groups";
 import { ROUTES } from "@/lib/routes";
 import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tools";
-
-const ITEM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  ec2: Server,
-  "net-proxy": Globe,
-  "net-interface": Wifi,
-  env: Terminal,
-  "toolchains-node": Braces,
-  "toolchains-python": FlaskConical,
-  "toolchains-bun": Braces,
-  "toolchains-git": GitBranch,
-  mirrors: Layers,
-  nav: Link2,
-  "pdf-viewer": FileText,
-  nlp: FileCode2,
-  "nlp-unicode": Braces,
-  "nlp-diff": Diff,
-  "nlp-regex": Braces,
-  "file-base64": FileCode2,
-  "code-stats": ChartColumn,
-  "look-scanned": Scan,
-  "color-lab": Palette,
-  "analytics-lab": ChartColumn,
-  "segment-lab": Shapes,
-  "geom-lab": Move,
-  morphology: Aperture,
-  "filter-lab": Blend,
-  "detect-lab": ChartScatter,
-  "template-match": BoxSelect,
-  "image-diff": Diff,
-  "webcam-capture": Camera,
-  "cv-bench": Images,
-};
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   cloud: Cloud,
@@ -175,7 +122,7 @@ function SidebarNavChild({
   settingsActive: boolean;
 }) {
   const location = useLocation();
-  const Icon = ITEM_ICON_MAP[item.id] ?? Folder;
+  const Icon = TOOL_ICONS[item.id] ?? Folder;
   const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
   return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} indent />;
 }
@@ -201,7 +148,7 @@ function CollapsedGroupFlyout({ group, settingsActive }: { group: NavGroupDef; s
         <p className="text-muted-foreground px-2 py-1.5 text-xs font-semibold tracking-wide uppercase">{group.title}</p>
         <div className="flex flex-col gap-0.5">
           {group.items.map((item) => {
-            const Icon = ITEM_ICON_MAP[item.id] ?? Folder;
+            const Icon = TOOL_ICONS[item.id] ?? Folder;
             const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
             return (
               <Button
@@ -245,7 +192,7 @@ function SidebarNavGroup({
   if (!expanded) {
     if (group.items.length === 1 && !group.keepGroup) {
       const item = group.items[0];
-      const Icon = ITEM_ICON_MAP[item.id] ?? GroupIcon;
+      const Icon = TOOL_ICONS[item.id] ?? GroupIcon;
       const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
       return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} />;
     }
@@ -254,7 +201,7 @@ function SidebarNavGroup({
 
   if (group.items.length === 1 && !group.keepGroup) {
     const item = group.items[0];
-    const Icon = ITEM_ICON_MAP[item.id] ?? GroupIcon;
+    const Icon = TOOL_ICONS[item.id] ?? GroupIcon;
     const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
     return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} />;
   }
@@ -359,7 +306,7 @@ export function AppSidebar({
           aria-pressed={pageAgentActive}
           onClick={onTogglePageAgent}
         >
-          <Mic className="h-5 w-5 shrink-0" />
+          <MousePointer2 className="h-5 w-5 shrink-0" />
           {expanded && <span>页面自动化</span>}
         </Button>
         <SidebarNavLink

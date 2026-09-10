@@ -21,7 +21,7 @@ import { useNlpResource } from "@/lib/nlp-resources";
 export default function RegexPage() {
   return (
     <PageShell>
-      <ToolPageHead kicker="NLP 工具箱" title="正则实验室" actions={<NlpShareButton />} />
+      <ToolPageHead title="正则实验室" actions={<NlpShareButton />} />
       <RegexWorkbench />
     </PageShell>
   );
@@ -30,7 +30,6 @@ function RegexWorkbench() {
   const { text, setText } = useNlpWorkspace("/nlp/regex");
   const [pattern, setPattern] = useState<string>("");
   const [flags, setFlags] = useState<string>("u");
-  const [batch, setBatch] = useState(false);
 
   const [replacement, setReplacement] = useState<string>("");
   const [mode, setMode] = useState<"extract" | "replace">("extract");
@@ -70,7 +69,7 @@ function RegexWorkbench() {
     setRange(null);
     setError("");
     return () => controller.current?.abort();
-  }, [text, pattern, flags, batch, replacement, mode]);
+  }, [text, pattern, flags, replacement, mode]);
   async function run() {
     controller.current?.abort();
     const current = new AbortController();
@@ -81,7 +80,7 @@ function RegexWorkbench() {
     setRange(null);
     setVisible(50);
     try {
-      const request = { text, pattern, flags, batch, ...(mode === "replace" ? { replacement } : {}) };
+      const request = { text, pattern, flags, batch: false, ...(mode === "replace" ? { replacement } : {}) };
       const next = await runRegexWorker(request, current.signal);
       if (!current.signal.aborted) {
         setResult(next);
@@ -98,17 +97,7 @@ function RegexWorkbench() {
     input.current?.focus();
     input.current?.setSelectionRange(start, end);
   }
-  const jsonl = result
-    ? (batch
-        ? result.records.map((record) => ({
-            ...record,
-            matches: result.matches.filter((match) => match.line === record.line),
-          }))
-        : result.matches
-      )
-        .map((record) => JSON.stringify(record))
-        .join("\n")
-    : "";
+  const jsonl = result ? result.matches.map((record) => JSON.stringify(record)).join("\n") : "";
 
   function download() {
     const url = URL.createObjectURL(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }));
@@ -137,10 +126,6 @@ function RegexWorkbench() {
             自动全局匹配；支持 g i m s u y。输入最多 65,536 个 UTF-16 单元、5,000 行；输出最多 2,000 个匹配、 10,000
             个捕获组、2 Mi 个 UTF-16 单元。超过 2 秒自动终止。位置均为 UTF-16 偏移。
           </HelpTooltip>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={batch} onCheckedChange={(event) => setBatch(event === true)} />
-            逐行批量验证
-          </label>
           <Button onClick={() => void run()} disabled={busy}>
             <Play className="size-3.5" />
             {mode === "replace" ? "运行替换预览" : "运行提取"}
@@ -168,11 +153,7 @@ function RegexWorkbench() {
             </Button>
           )}
           <span role="status" className="text-muted-foreground text-sm">
-            {busy
-              ? "提取中…"
-              : result
-                ? `${result.matches.length} 个匹配 · ${result.records.filter((record) => record.matched).length}/${result.records.length} 条记录命中`
-                : ""}
+            {busy ? (mode === "replace" ? "替换预览中…" : "提取中…") : result ? `${result.matches.length} 个匹配` : ""}
           </span>
         </div>
         <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -403,16 +384,6 @@ function RegexWorkbench() {
             <Button variant="outline" onClick={() => setVisible(visible + 50)}>
               再显示 50 个匹配
             </Button>
-          )}
-          {batch && (
-            <details>
-              <summary className="cursor-pointer text-sm">逐行验证记录（含未命中）</summary>
-              <pre className="mt-3 max-h-64 overflow-auto text-xs whitespace-pre-wrap">
-                {result.records
-                  .map((record) => `行 ${record.line}: ${record.count} 个匹配 ${JSON.stringify(record.text)}`)
-                  .join("\n")}
-              </pre>
-            </details>
           )}
         </section>
       )}

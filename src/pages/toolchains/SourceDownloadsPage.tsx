@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -93,25 +94,27 @@ function SourceDetail({
             if (!open) setPanel(null);
           }}
         >
-          <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogContent>
             <DialogHeader>
               <DialogTitle>配置来源与覆盖线索</DialogTitle>
               <DialogDescription>{source.origin}</DialogDescription>
             </DialogHeader>
-            <div className="mt-3 space-y-3">
-              {source.layers.length ? (
-                source.layers.map((layer, index) => (
-                  <div key={`${layer.label}-${index}`} className="border-l-2 pl-3">
-                    <p className="text-muted-foreground text-xs break-all">{layer.label}</p>
-                    <pre className="mt-1 max-h-40 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
-                      {layer.value}
-                    </pre>
-                  </div>
-                ))
-              ) : (
-                <p className="text-muted-foreground text-sm">未读取到显式配置，使用工具默认地址作为参考。</p>
-              )}
-            </div>
+            <DialogBody>
+              <div className="mt-3 space-y-3">
+                {source.layers.length ? (
+                  source.layers.map((layer, index) => (
+                    <div key={`${layer.label}-${index}`} className="border-l-2 pl-3">
+                      <p className="text-muted-foreground text-xs break-all">{layer.label}</p>
+                      <pre className="mt-1 max-h-40 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
+                        {layer.value}
+                      </pre>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-muted-foreground text-sm">未读取到显式配置，使用工具默认地址作为参考。</p>
+                )}
+              </div>
+            </DialogBody>
           </DialogContent>
         </Dialog>
       </div>
@@ -210,51 +213,53 @@ function SourceDetail({
           if (!open) setPanel(null);
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>下载地址测试</DialogTitle>
             <DialogDescription>测试由应用客户端发起，结果不能替代包管理器自身的下载验证。</DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="development-test-url">待测地址</Label>
-            <Input
-              id="development-test-url"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              disabled={!!busy}
-              className="font-mono text-xs"
-            />
-            <p className="text-muted-foreground text-xs">
-              点击后向此地址发送 GET 请求，读取响应头和首段数据；不发送包管理器凭据，不自动跟随重定向。
-            </p>
-          </div>
-          <Button variant="outline" disabled={!!busy || !url.trim()} onClick={() => void test()}>
-            {busy === "test" ? <Spinner size="sm" /> : <Globe className="h-4 w-4" />}测试此地址
-          </Button>
-          {result && (
-            <div className="bg-muted/20 space-y-2 rounded-md border p-3" role="status">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={result.status === "reachable" ? "success" : "warning"}>
-                  {DOWNLOAD_STATUS[result.status] ?? result.status}
-                </Badge>
-                <span className="text-muted-foreground text-xs">
-                  {result.elapsedMs} ms{result.httpStatus !== null ? ` · HTTP ${result.httpStatus}` : ""}
-                </span>
-              </div>
-              <p className="text-muted-foreground font-mono text-xs break-all">
-                上次测试：{result.url} · {new Date(result.checkedAtMs).toLocaleString()}
+          <DialogBody>
+            <div className="space-y-1.5">
+              <Label htmlFor="development-test-url">待测地址</Label>
+              <Input
+                id="development-test-url"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                disabled={!!busy}
+                className="font-mono text-xs"
+              />
+              <p className="text-muted-foreground text-xs">
+                点击后向此地址发送 GET 请求，读取响应头和首段数据；不发送包管理器凭据，不自动跟随重定向。
               </p>
-              <p className="text-sm">{result.detail}</p>
-              {url.trim() !== result.url && (
-                <p className="text-warning text-xs">当前输入已变化，此结果属于上方记录的历史测试地址。</p>
-              )}
             </div>
-          )}
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
+            <Button variant="outline" disabled={!!busy || !url.trim()} onClick={() => void test()}>
+              {busy === "test" ? <Spinner size="sm" /> : <Globe className="h-4 w-4" />}测试此地址
+            </Button>
+            {result && (
+              <div className="bg-muted/20 space-y-2 rounded-md border p-3" role="status">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={result.status === "reachable" ? "success" : "warning"}>
+                    {DOWNLOAD_STATUS[result.status] ?? result.status}
+                  </Badge>
+                  <span className="text-muted-foreground text-xs">
+                    {result.elapsedMs} ms{result.httpStatus !== null ? ` · HTTP ${result.httpStatus}` : ""}
+                  </span>
+                </div>
+                <p className="text-muted-foreground font-mono text-xs break-all">
+                  上次测试：{result.url} · {new Date(result.checkedAtMs).toLocaleString()}
+                </p>
+                <p className="text-sm">{result.detail}</p>
+                {url.trim() !== result.url && (
+                  <p className="text-warning text-xs">当前输入已变化，此结果属于上方记录的历史测试地址。</p>
+                )}
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
+          </DialogBody>
         </DialogContent>
       </Dialog>
       {error && (
@@ -430,41 +435,43 @@ export default function SourceDownloadsPage() {
           </div>
         )}
         <Dialog open={backupsOpen} onOpenChange={setBackupsOpen}>
-          <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogContent size="wide">
             <DialogHeader>
               <DialogTitle>配置备份与恢复</DialogTitle>
               <DialogDescription>恢复前生成变更预览，确认后执行。</DialogDescription>
             </DialogHeader>
-            <div className="mt-4 space-y-3">
-              <p className="text-muted-foreground text-xs">
-                显示最近 50 条工作台备份。恢复前检查配置是否有后续改动；备份不会自动删除。
-              </p>
-              {backups.error && (
-                <QueryErrorState title="备份读取失败" error={backups.error} onRetry={() => void backups.refetch()} />
-              )}
-              {backups.data?.length === 0 && <p className="text-muted-foreground text-sm">尚无工作台配置备份。</p>}
-              {backups.data?.map((backup) => (
-                <div
-                  key={backup.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm">
-                      {backup.source} · {new Date(backup.createdAtMs).toLocaleString()}
-                    </p>
-                    <p className="text-muted-foreground mt-1 font-mono text-xs break-all">{backup.target}</p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy || backup.restored}
-                    onClick={() => void restore(backup.id)}
+            <DialogBody>
+              <div className="mt-4 space-y-3">
+                <p className="text-muted-foreground text-xs">
+                  显示最近 50 条工作台备份。恢复前检查配置是否有后续改动；备份不会自动删除。
+                </p>
+                {backups.error && (
+                  <QueryErrorState title="备份读取失败" error={backups.error} onRetry={() => void backups.refetch()} />
+                )}
+                {backups.data?.length === 0 && <p className="text-muted-foreground text-sm">尚无工作台配置备份。</p>}
+                {backups.data?.map((backup) => (
+                  <div
+                    key={backup.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
                   >
-                    {backup.restored ? "已恢复" : "预览恢复"}
-                  </Button>
-                </div>
-              ))}
-            </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm">
+                        {backup.source} · {new Date(backup.createdAtMs).toLocaleString()}
+                      </p>
+                      <p className="text-muted-foreground mt-1 font-mono text-xs break-all">{backup.target}</p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || backup.restored}
+                      onClick={() => void restore(backup.id)}
+                    >
+                      {backup.restored ? "已恢复" : "预览恢复"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </DialogBody>
           </DialogContent>
         </Dialog>
       </div>
@@ -475,38 +482,42 @@ export default function SourceDownloadsPage() {
           if (!open) setPlan(null);
         }}
       >
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent size="wide">
           <DialogHeader>
             <DialogTitle>配置变更预览</DialogTitle>
             <DialogDescription>只执行本次预览中的变更。原值在确认前变化时，操作会拒绝执行。</DialogDescription>
           </DialogHeader>
+          <DialogBody>
+            {plan && (
+              <>
+                <p className="font-mono text-xs break-all">{plan.target}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-md border p-3">
+                    <p className="text-muted-foreground mb-2 text-xs">修改前</p>
+                    <pre className="font-mono text-xs break-all whitespace-pre-wrap">{plan.before}</pre>
+                  </div>
+                  <div className="rounded-md border p-3">
+                    <p className="text-muted-foreground mb-2 text-xs">修改后</p>
+                    <pre className="font-mono text-xs break-all whitespace-pre-wrap">{plan.after}</pre>
+                  </div>
+                </div>
+                <ul className="list-disc space-y-2 pl-5 text-sm">
+                  {plan.impact.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </DialogBody>
           {plan && (
-            <>
-              <p className="font-mono text-xs break-all">{plan.target}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-md border p-3">
-                  <p className="text-muted-foreground mb-2 text-xs">修改前</p>
-                  <pre className="font-mono text-xs break-all whitespace-pre-wrap">{plan.before}</pre>
-                </div>
-                <div className="rounded-md border p-3">
-                  <p className="text-muted-foreground mb-2 text-xs">修改后</p>
-                  <pre className="font-mono text-xs break-all whitespace-pre-wrap">{plan.after}</pre>
-                </div>
-              </div>
-              <ul className="list-disc space-y-2 pl-5 text-sm">
-                {plan.impact.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <DialogFooter>
-                <Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>
-                  取消
-                </Button>
-                <Button disabled={busy} onClick={() => void apply()}>
-                  {busy && <Spinner size="sm" />}确认应用
-                </Button>
-              </DialogFooter>
-            </>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>
+                取消
+              </Button>
+              <Button disabled={busy} onClick={() => void apply()}>
+                {busy && <Spinner size="sm" />}确认应用
+              </Button>
+            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>

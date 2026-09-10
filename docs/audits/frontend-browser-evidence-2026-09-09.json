@@ -1,0 +1,1052 @@
+[
+  {
+    "route": "/nlp",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "分词实验室\n文本共享\nTokenizer 管理\n分词可视化\n分词器对比\nError: 请在桌面应用中使用 Tokenizer 下载、缓存和分词功能。\n分词器\n请选择已缓存分词器\n输入文本\n清空文本\n0 字符 · 0 字节 / 64 KiB\n添加特殊 Token\n\n文本只在本机处理。特殊 Token 遵循文件内的后处理配置；此处不应用聊天模板。\n\n分词可视化\n文本\n词片段\nToken IDs\n选择已缓存分词器后查看结果。",
+    "title": "分词实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/nlp/datasets",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "数据集实验室\n1\n准备数据\n2\n选择分析\n3\n计算与结果\n数据与样本\n下一步：选择分析\n分析数据集\n导入数据集\n拖拽文件到此处，或点击选择\nTXT / JSONL / CSV / Parquet · 单文件 ≤32 MiB，最多 10 个文件\n粘贴数据\n采样方式\n顺序取前 N 条\n固定种子随机抽样\n按分组均衡抽样\n最多记录数\n0 条入选 / 0 条已解析 · 异常 0 · 空白 0",
+    "title": "数据集实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/nlp/diff",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "文本对比实验室\n文本共享\n文本 A\n\n0 字符 · 0 行\n\n文本 B\n\n0 字符 · 0 行\n\n复制 Patch\n导出 Patch\n对齐差异\n距离度量\n分布表征\n语义表征\nBLEU / ROUGE\n按行\n按词\n按字符\n按 Token\n忽略空白\n忽略大小写\n交换两侧\n复制文本 A 到 B\n\n忽略空白只影响比较键，保留当前粒度边界；分栏保留两侧各自原文。Patch 始终按原始文本生成，包含被忽略的空白和大小写差异。\n\n新增 0 行\n删除 0 行\n相同 0 行\n0 处变更\n内联\n分栏\n仅看变化\n显示空白符\n— / 0\n\n输入两份文本后查看差异。",
+    "title": "文本对比实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/nlp/embedding",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "Embedding 实验室\n文本共享\n模型管理\n语料建库\n向量库分析\n模拟检索\n批量评测与对比\n请在 Windows 桌面应用中管理模型、保存向量库和运行实验。当前浏览器页面可编辑和检查语料格式。\n模型下载源\nhf-mirror.com\nhuggingface.co\n校验并刷新缓存\n\n内存模型：未加载\n\n释放内存模型\n导入本地模型包\n本地模型包格式与适用条件\nMultilingual E5 Small · 中英文\n\nXenova/multilingual-e5-small\n\n未下载\n向量维度\n384\n单条 Token 上限\n512\n磁盘占用\n0.0 MiB\n\n中英文检索；Query 自动添加 query:，语料添加 passage:。\n\n下载到本地\n删除缓存\n版本与缓存文件\nMiniLM L6 v2 · 英语对照\n\nXenova/all-MiniLM-L6-v2\n\n未下载\n向量维度\n384\n单条 Token 上限\n256\n磁盘占用\n0.0 MiB\n\n适用于英语语料，不添加任务前缀。\n\n下载到本地\n删除缓存\n版本与缓存文件\n\n首次下载权重：E5 约 118 MB，MiniLM 约 23 MB。文本对比和此实验室共用设置中的 NLP 缓存目录。模型下载使用应用网络代理。",
+    "title": "Embedding 实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/color-lab/hsv",
+    "main": [
+      1275,
+      1275,
+      768,
+      843
+    ],
+    "text": "色彩实验室\nHSV 阈值\n色彩与光照\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出掩码\n输入与阈值\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n黑色\n灰色\n白色\n红(低)\n红(高)\n橙\n黄\n绿\n青\n蓝\n紫\n取色\n取色\nH 容差\nS 容差\nV 容差\nH min\nH max\nS min\nS max\nV min\nV max\n\n选择图片开始\n\n对比预览\n并排\n滑杆\n叠加\n分界\n50\n\n加载图片后显示 HSV 掩码对比",
+    "title": "色彩实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/segment/threshold",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "分割与边缘\n阈值轮廓\nCanny\nHough\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出轮廓 JSON\n导出掩码\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n阈值模式\n全局阈值\nOtsu 自动\n自适应均值\n自适应高斯\n反色\n正常\n形态学（可选）\n无\n开运算\n闭运算\nminArea\nmaxArea\n结果层\n轮廓叠加\n\n选择图片开始\n\n对比预览\n并排\n滑杆\n叠加\n分界\n50\n\n加载图片后显示阈值轮廓对比\n\n轮廓列表（前 0 个）\n\n无符合面积条件的轮廓",
+    "title": "分割与边缘",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/geom/resize",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "几何变换\n缩放\n画布重排\n仿射\n透视\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出 PNG\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n模式\n绝对尺寸\n比例缩放\n宽\n高\n保持比例（letterbox）\n插值\n最近邻\n双线性\n\n选择图片开始\n\n对比预览\n并排\n滑杆\n叠加\n\n加载图片后显示缩放对比",
+    "title": "几何变换",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/detect/blob",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "检测测量\n连通域 Blob\n测量标注\n清除\n导入 JSON\n导出 Blob JSON\n导出 OpenCV 脚本\n导出掩码\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n阈值模式\n全局阈值\nOtsu 自动\n反色\n正常\nminArea\nmaxArea\nmin圆度\nmax圆度\n预览\n彩色叠加\n\n选择图片开始\n\n预览\n\n预览将在加载图片后显示\n\nBlob 列表（前 0 个）\n\n加载图片后显示 Blob 列表",
+    "title": "检测测量",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/analytics",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "分析学实验室\n清除\n导出 OpenCV 脚本\n输入\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n像素检查\n线剖面\n\n选择图片开始\n\n加载图片后显示原图预览\n\n悬停预览读取 RGB / HSV；线剖面页拖拽或点两点采样灰度。\n\n直方图\n统计摘要\n线剖面\n投影/ROI\n色彩\n频域\n质量\n元数据\n通道分布\n\n加载图片后显示通道分布",
+    "title": "分析学实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/template-match",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "模板匹配\n清除\n导出 JSON\n导出 OpenCV 脚本\n导出热力图\n输入与参数\n主图（搜索范围）\n选择图片\n拖拽文件到此处，或点击选择\n拖拽或点击选择主图\n模板\n选择图片\n拖拽文件到此处，或点击选择\n拖拽或点击选择模板\n匹配方法\nCCOEFF 归一化\n多尺度（0.5–1.5，步长 0.1）\n关闭\n预览模式\n主图 + 框\n\n加载主图与模板开始\n\n预览\n\n加载主图与模板后显示预览",
+    "title": "模板匹配",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/image-diff",
+    "main": [
+      1275,
+      1275,
+      768,
+      775
+    ],
+    "text": "图像差分\n清除\n导出 JSON\n导出 OpenCV 脚本\n导出 PNG\n输入与参数\n图 A\n选择图片\n拖拽文件到此处，或点击选择\n基准尺寸\n图 B\n选择图片\n拖拽文件到此处，或点击选择\n与图 A 保持同尺寸\n尺寸策略\n严格同尺寸\n缩放 B 到 A（最近邻）\n显示模式\n绝对差分\n阈值掩码\nSSIM 图\n\n加载图 A 与图 B 开始对比\n\n图 A\n\n未加载\n\n图 B\n\n未加载\n\n绝对差分\n\n加载两张图后显示对比结果",
+    "title": "图像差分",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/morphology",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "形态学实验室\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出结果\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n运算\n腐蚀 erode\n膨胀 dilate\n开运算 open\n闭运算 close\n梯度 gradient\n顶帽 tophat\n黑帽 blackhat\n核形状\n矩形\n椭圆\n十字\n核大小\n迭代\n阈值\n二值化输入\n二值开\n\n选择图片开始\n\n预览\n\n预览将在加载图片后显示",
+    "title": "形态学实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/filter-lab",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "滤波实验室\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出 PNG\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n滤波类型\n方框模糊\n高斯模糊\n中值滤波\n双边滤波\n反锐化\nradius\n对比预览\n并排\n滑杆\n叠加\n分界\n50\n\n加载图片后显示滤波对比",
+    "title": "滤波实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/font-lab",
+    "main": [
+      1275,
+      1275,
+      768,
+      2003
+    ],
+    "text": "字体排版实验室\n载入示例字体\n\n01 / CJK · 中日韩\n\nCJK 字体\n\n选择CJK 字体\n拖拽文件到此处，或点击选择\nTTF / OTF / TTC / OTC / WOFF / WOFF2\n直接使用系统字体\n系统字体选择仅在 Windows 桌面应用可用\n\nTTF / OTF / TTC / WOFF / WOFF2\n\n最大 64 MiB，文件在本机解析。Windows 字体通常位于 C:\\Windows\\Fonts。\n\n02 / LATIN · 西文\n\n西文字体\n\n选择西文字体\n拖拽文件到此处，或点击选择\nTTF / OTF / TTC / OTC / WOFF / WOFF2\n直接使用系统字体\n系统字体选择仅在 Windows 桌面应用可用\n\nTTF / OTF / TTC / WOFF / WOFF2\n\n最大 64 MiB，文件在本机解析。Windows 字体通常位于 C:\\Windows\\Fonts。\n\n混排试样\n中英与数字\n标注与标点\n\n最多 1000 个 Unicode 码点、12 行；按显式换行排版，长行可横向滚动。Tab 按 4 个空格展开。\n\n排版对照\n度量线\n字形边界\n基线对照\n\n黑色 CJK · 蓝色西文 · 橙色虚线 CJK 基线 · 细虚线升／降部 · 正偏移向下\n\n从一对字体开始\n\n分别选择 CJK 和西文字体，或载入示例。先观察共用基线，再通过字号比例和字面策略校准视觉重心。\n\n体验示例混排\nSVG\nPNG\n参数与度量 JSON\nPillow / OpenCV 脚本\n\nSVG / PNG 包含当前辅助线开关，SVG 内容为字形路径。预览不做像素 hinting；Python 按实际字号取整后重新测量，最终栅格可能略有差异。字体文件不包含在导出中。\n\n对齐参数\n重置\n对齐策略\n共用基线\n升部对齐\n度量框居中\n参考字面顶部\n参考字面居中\n对齐两组参考字轮廓的垂直中点，适合标题与图像标注。\n升降部度量来源\nhhea\nOS/2 Typo\nOS/2 Win（裁剪范围）\nCJK 字号\npx\n西文比例\n×\n匹配参考字面高度\n西文垂直偏移\npx\n行距 / CJK 字号\n×\n字体切换间距\npx\nCJK 参考字\n西文参考字\n\n例如「永国」配「Hx」；改用「H」观察大写字高，改用「x」观察小写字高。字号相同不等于字面同高。\n\n半角标点字体\nCJK 字体\n西文字体\n全角字符及 CJK 标点固定使用 CJK 字体。\n字偶距 Kerning\n标准连字 fi / fl\n缺字时尝试另一字体\n为什么 PIL / OpenCV 混排容易错位？",
+    "title": "字体排版实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/look-scanned",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "扫描件效果\n清除\n导出 OpenCV 脚本\n保存当前页\n生成扫描 PDF\n输入与参数\n选择 PDF 或图片\n拖拽文件到此处，或点击选择\n支持单个 PDF 或多张 PNG / JPG / WebP 图片；不能混选 PDF 与图片。\n默认\n轻度\n中度\n重度\nDPI\n倾斜 (°)\n纸色\n噪点\n模糊 (σ)\n边缘阴影\nJPEG 质量\n灰度\nSeed（可空，默认由内容哈希）\n预览\n\n选择 PDF 或图片开始\n\n预览将在加载文件后显示",
+    "title": "扫描件效果",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/cv-bench",
+    "main": [
+      1275,
+      1275,
+      768,
+      804
+    ],
+    "text": "图像调试台\n清除图片\n导入管线\n导出管线\n导出 OpenCV 脚本\n导出结果\n导出全部结果\n图片\n选择图片\n拖拽文件到此处，或点击选择\n可多选；支持 png / jpg / webp / bmp\n\n加载一张或多张图片\n\n算子管线\nHSV 预设\n距离变换预设\n裁剪 ROI\n灰度\n直方图均衡\n均值模糊\nHSV inRange\n形态学开（兼容）\n形态学闭（兼容）\n形态学（全套）\n滤波实验室\n仿射变换\nResize 缩放\nReshape 画布\n距离变换\nCLAHE\nGamma\nCanny 边缘\n自适应/Otsu 阈值\n透视矫正\n添加\nHSV inRange\nH min\nH max\nS min\nS max\nV min\nV max\n对比预览\n并排\n滑杆\n叠加\n分界\n50\n\n配置管线后显示输入/输出对比",
+    "title": "图像调试台",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/webcam-capture",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "摄像头实况\n启动摄像头\n冻结帧\n下载 PNG\n\n点击「启动摄像头」开始预览\n\n实时预览\n\n启动摄像头后显示实况画面\n\n冻结帧\n\n冻结后在此显示静态帧，可下载为 PNG",
+    "title": "摄像头实况",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/file-base64",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "Base64 编解码\n文件 → Base64\nBase64 → 文件\nUTF-8 文本\n选择文件\n支持任意类型，单文件上限 64 MB\n选择要编码的文件\n拖拽文件到此处，或点击选择\nBase64 输出\n包含 MIME 前缀 data:…;base64,\nURL-safe 输出\n保留 = 填充\n复制\n保存为文本",
+    "title": "Base64 编解码",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/geom/affine",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "几何变换\n缩放\n画布重排\n仿射\n透视\n清除\n重置参数\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出矩阵\n导出 PNG\n输入与变换\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n旋转 °\n缩放\n平移 X\n平移 Y\nShear X\n水平翻转\n垂直翻转\n输出尺寸\n适应 (fit)\n固定\n插值\n最近邻\n双线性\n原图\n\n加载图片后显示原图\n\n变换预览\n\n调整参数后显示变换结果",
+    "title": "几何变换",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/segment/canny",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "分割与边缘\n阈值轮廓\nCanny\nHough\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出边缘\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n模糊\nt1\nt2\nL2 梯度\nL1\nSobel 预览\nSobel 关\n对比预览\n并排\n滑杆\n叠加\n分界\n50\n\n加载图片后显示边缘对比",
+    "title": "分割与边缘",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/geom/reshape",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "几何变换\n缩放\n画布重排\n仿射\n透视\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出 PNG\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n模式\n填充 pad\n中心裁剪 crop\n重排 reinterpret\n宽\n高\n填 R\n填 G\n填 B\n对比预览\n并排\n滑杆\n叠加\n\n加载图片后显示 reshape 对比",
+    "title": "几何变换",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/segment/hough",
+    "main": [
+      1275,
+      1275,
+      768,
+      809
+    ],
+    "text": "分割与边缘\n阈值轮廓\nCanny\nHough\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出叠加图\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n模式\n直线\n圆\n\nCanny\n\n模糊\nt1\nt2\n\n直线 Hough\n\nrho\ntheta°\n阈值\n最多\nmaxSide\n叠加检测结果\n叠加中\n预览\n\n预览将在加载图片后显示",
+    "title": "分割与边缘",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/geom/perspective",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "几何变换\n缩放\n画布重排\n仿射\n透视\n清除\n重置角点\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出 PNG\n输入与输出\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n输出尺寸\n宽度\n高度\n插值\n最近邻\n双线性\n源图与角点\n\n加载图片后在此调整四角\n\n矫正预览\n\n调整角点后显示矫正结果",
+    "title": "几何变换",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/color-lab/adjust",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "色彩实验室\nHSV 阈值\n色彩与光照\n清除\n导入 JSON\n导出 JSON\n导出 OpenCV 脚本\n导出预览\n输入与参数\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n视图模式\n通道拆分\n光照增强\n色彩空间\nRGB\nHSV\nLab\nYCrCb\n预览\n\n通道网格将在加载图片后显示",
+    "title": "色彩实验室",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/detect/measure",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "检测测量\n连通域 Blob\n测量标注\n清除\n清空标注\n撤销点\n导出标注 JSON\n输入与测量\n选择图片\n拖拽文件到此处，或点击选择\n支持 png / jpg / webp / bmp\n点击模式\n测距\n角度\n矩形 ROI\n标定（可选）\npx / 单位\n单位标签\n计算结果\n\n尚无标注\n\n预览与标注\n\n加载图片后点击画布进行测量",
+    "title": "检测测量",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/home",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "工作台\n19:23:46\n\n9月9日星期三\n\nCannot read properties of undefined (reading 'invoke')\n环境摘要\n尚未切换模式\n\n网卡 / IPv4\n\n网卡检测失败：Cannot read properties of undefined (reading 'invoke')\n\nWindows 系统代理\n\n代理检测失败：Cannot read properties of undefined (reading 'invoke')\n\n环境变量 Profile\n\n环境检测失败：Cannot read properties of undefined (reading 'invoke')\n\n最近操作\n\n暂无操作记录\n\n工作模式\n待配置\n选择要切换的配置；未选择的项目保持原样。\n配置工作模式\n居家模式\n待配置\n选择要切换的配置；未选择的项目保持原样。\n配置居家模式",
+    "title": "工作台",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/ec2",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "EC2 机器\n实例\n租户与实例管理",
+    "title": "EC2 机器",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/net/proxy",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "本地代理\n本地代理\n代理与排除规则",
+    "title": "本地代理",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/net/interface",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "网卡配置\n网络配置\n网络诊断\n网络方案管理\n目标网卡\n加载中…\n权限检测中…\n刷新状态\n\n更改 IP 或 DNS 可能中断当前网络、远程桌面及下载。先预览变更，确认后请求管理员权限。",
+    "title": "网卡配置",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/env",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "环境变量\n用户环境变量\n项目会话\n环境场景\n项目管理\nProfile 管理",
+    "title": "环境变量",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/ports",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "端口管理\n监听列表\n变化监测\n\n加载失败\n\nCannot read properties of undefined (reading 'invoke')\n\n重试",
+    "title": "端口管理",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/nav",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "网页导航\n本地导航\n在线镜像\n链接与分组\n在线同步",
+    "title": "网页导航",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/pdf-viewer",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "PDF 注释查看器\n选择 PDF\n拖拽文件到此处，或点击选择",
+    "title": "PDF 注释查看器",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/code-stats",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "代码量统计\ntokei 14\n项目目录\n选择目录\n开始统计\n遵循忽略文件\n包含隐藏文件\n排除规则 · 7 条\n\n遵循 .gitignore、.ignore、.tokeignore 等忽略规则。仅在本机读取目录，跳过符号链接与无法识别的文件类型。\n\n请在桌面应用中使用此工具，以读取本地项目目录。\n\n从一个代码目录开始\n\n统计后查看代码、注释、空白行和文件数量，对比语言分布，并搜索或导出文件明细。",
+    "title": "代码量统计",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/image-gen",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "GPT-Image 生图\n工作台\nGallery\n队列与历史\n生成\n修改\n服务\n选择服务\n模型\n图像尺寸\n自动\n画质\n自动\n数量\n1\n背景\n自动\n输出格式\nPNG\n参考图\n选择图片\n\n加载生图服务…\n\n生成图片",
+    "title": "GPT-Image 生图",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/toolchains/dev",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "环境诊断\n导出诊断\n重新检测\n全部\n\n环境检测失败\n\n请在 Windows 桌面应用中读取或管理本机开发环境。\n\n重试",
+    "title": "环境诊断",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/toolchains/install",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "工具管理\n操作记录 0\n刷新安装状态\n全部\n\n工具检测失败\n\n请在 Windows 桌面应用中读取或管理本机开发环境。\n\n重试",
+    "title": "工具管理",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "route": "/mirrors",
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "text": "软件源与下载\n诊断目录\n备份与恢复\n重新扫描\n全部生态\n在用户目录读取配置；修改只写用户层。\n\n软件源扫描失败\n\n请在 Windows 桌面应用中读取或管理本机开发环境。\n\n重试",
+    "title": "软件源与下载",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/font-lab",
+    "stage": "final",
+    "text": "字体排版实验室\n载入示例字体\n字体与文本\n排版与导出\nCJK 字体\n\n选择CJK 字体\n拖拽文件到此处，或点击选择\nTTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB，本机解析\n直接使用系统字体\n系统字体选择仅在 Windows 桌面应用可用\n西文字体\n\n选择西文字体\n拖拽文件到此处，或点击选择\nTTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB，本机解析\n直接使用系统字体\n系统字体选择仅在 Windows 桌面应用可用\n混排试样\n中英与数字\n标注与标点\n\n最多 1000 个 Unicode 码点、12 行；按显式换行排版，长行可横向滚动。Tab 按 4 个空格展开。",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nlp/unicode",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nlp/regex",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/ec2/manage",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/net/proxy/manage",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/env/projects",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/env/profiles",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nav/manage",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nav/sync",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/net/interface/manage",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/settings/general",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/settings/ai",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/settings/data",
+    "stage": "final",
+    "text": "英平的工具箱\n\n正在加载工具…",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/settings/backup",
+    "stage": "final",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n备份与恢复",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      834
+    ],
+    "route": "#/settings/diagnostics",
+    "stage": "final",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n诊断与日志\n诊断与日志\n健康检查\n操作日志\n高级",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/settings/about",
+    "stage": "final",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n关于与更新\n关于与更新\n版本与更新\nCLI 使用帮助\n应用更新\n检查更新\n发布记录",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      834
+    ],
+    "route": "#/settings/general",
+    "stage": "settled",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n通用\n通用\n外观与操作\n启动与关闭\n工具可见性",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      834
+    ],
+    "route": "#/settings/ai",
+    "stage": "settled",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\nAI 与集成\nAI 与集成\n页面自动化\n图像生成服务\nMCP 服务\n外部客户端接入",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      815
+    ],
+    "route": "#/settings/data",
+    "stage": "settled",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n数据与存储\n数据与存储\n空间与位置\nNLP 缓存位置\nNLP 下载代理\n草稿恢复\n存储\n重新分析\n存储操作未完成\nError: 请在 Windows 桌面应用中分析和管理本机存储。\n存储优化\n\n清理缩略图并压缩 Gallery 数据库，保留收藏、历史、原图和蒙版。共享图片暂存可能仍被草稿引用，需在对应功能中处理。\n\n预览生图缓存优化\n存储位置\n\n迁移应用数据目录中的配置、历史、模型及备份；独立 NLP 缓存、系统缓存和 WebView 数据保持原位置。原来的 .lml-tool 路径通过 Windows 目录联接指向新位置，CLI 与旧文件路径继续可用。\n\n新数据目录（必须尚不存在）\n选择父目录\n预览迁移范围",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      817
+    ],
+    "route": "#/settings/backup",
+    "stage": "settled",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n备份与恢复\n备份与恢复\n\n加密导出与导入 lml-tool 配置（含密钥）。",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      834
+    ],
+    "route": "#/settings/diagnostics",
+    "stage": "settled",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n诊断与日志\n诊断与日志\n健康检查\n操作日志\n高级",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/settings/about",
+    "stage": "settled",
+    "text": "设置\n通用\nAI 与集成\n数据与存储\n备份与恢复\n诊断与日志\n关于与更新\n设置\n关于与更新\n关于与更新\n版本与更新\nCLI 使用帮助\n应用更新\n检查更新\n发布记录",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nlp/unicode",
+    "stage": "settled",
+    "text": "Unicode 检查\n文本共享\n输入文本\n0 UTF-16 单元 · 0 码点 · 0 字素簇 · 0 UTF-8 字节\n字符明细\n仅显示空白、控制、组合与全半角字符\n\n显示 0 / 0 个码点 · 0 个带特征标记的字符\n\n位置 / 字素簇\t字符\t码点\tUTF-16\tUTF-8\t特征\n\n输入文本后查看字符明细。\n\n规范化预览\nNFC\nNFD\nNFKC\nNFKD\n对比\n内容无变化\nNFC / NFD 处理规范等价字符；NFKC / NFKD 还会转换全角、连字等兼容形式，可能改变文本表达。规范化不会自动删除零宽或控制字符。\n应用到当前输入\n编码表示\nUnicode 码点\nJavaScript 转义\nUTF-8 字节\nUTF-16 单元",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nlp/regex",
+    "stage": "settled",
+    "text": "正则实验室\n文本共享\n提取与检查\n替换预览\n运行提取\n撤销文本修改\n输入文本\n正则表达式（不含 / 分隔符）\n标志\ni\n忽略大小写\nm\n多行锚点\ns\n点匹配换行\nu\nUnicode\n正则语法结构\n解析结构（不执行匹配）\n\n尚未解析",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/ec2/manage",
+    "stage": "settled",
+    "text": "EC2 机器\n实例\n租户与实例管理\n租户与实例管理\n\nAWS 敏感值由 Windows 凭据管理器保存；编辑器会读取敏感值，请勿分享编辑内容。\n\nTOML\n表单\n加载配置失败，请重试加载后再编辑或保存。\n重试加载\n用默认模板创建\n重置\n保存",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/net/proxy/manage",
+    "stage": "settled",
+    "text": "本地代理\n本地代理\n代理与排除规则\n代理与排除规则\nTOML\n表单\n加载配置失败，请重试加载后再编辑或保存。\n重试加载\n用默认模板创建\n重置\n保存",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/env/projects",
+    "stage": "settled",
+    "text": "环境变量\n用户环境变量\n项目会话\n环境场景\n项目管理\nProfile 管理\n项目管理\nTOML\n表单\n加载配置失败，请重试加载后再编辑或保存。\n重试加载\n用默认模板创建\n重置\n保存",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/env/profiles",
+    "stage": "settled",
+    "text": "环境变量\n用户环境变量\n项目会话\n环境场景\n项目管理\nProfile 管理\nProfile 管理\nTOML\n表单\n加载配置失败，请重试加载后再编辑或保存。\n重试加载\n用默认模板创建\n重置\n保存",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/nav/manage",
+    "stage": "settled",
+    "text": "网页导航\n本地导航\n在线镜像\n链接与分组\n在线同步\n链接与分组\nTOML\n表单\n加载配置失败，请重试加载后再编辑或保存。\n重试加载\n用默认模板创建\n重置\n保存",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1275,
+      1275,
+      768,
+      798
+    ],
+    "route": "#/nav/sync",
+    "stage": "settled",
+    "text": "网页导航\n本地导航\n在线镜像\n链接与分组\n在线同步",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/net/interface/manage",
+    "stage": "settled",
+    "text": "网卡配置\n网络配置\n网络诊断\n网络方案管理\n网络方案管理\nTOML\n表单\n加载配置失败，请重试加载后再编辑或保存。\n重试加载\n用默认模板创建\n重置\n保存",
+    "viewport": [
+      1366,
+      768
+    ]
+  },
+  {
+    "main": [
+      1290,
+      1290,
+      768,
+      768
+    ],
+    "route": "#/font-lab",
+    "stage": "settled",
+    "text": "字体排版实验室\n载入示例字体\n字体与文本\n排版与导出\nCJK 字体\n\n选择CJK 字体\n拖拽文件到此处，或点击选择\nTTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB，本机解析\n直接使用系统字体\n系统字体选择仅在 Windows 桌面应用可用\n西文字体\n\n选择西文字体\n拖拽文件到此处，或点击选择\nTTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB，本机解析\n直接使用系统字体\n系统字体选择仅在 Windows 桌面应用可用\n混排试样\n中英与数字\n标注与标点\n\n最多 1000 个 Unicode 码点、12 行；按显式换行排版，长行可横向滚动。Tab 按 4 个空格展开。",
+    "viewport": [
+      1366,
+      768
+    ]
+  }
+]

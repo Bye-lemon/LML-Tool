@@ -132,7 +132,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   if (configError) {
     return (
       <Container>
-        {!embedded && <ToolPageHead kicker="EC2" title="EC2 机器" />}
+        {!embedded && <ToolPageHead title="EC2 机器" />}
         <EmptyState
           icon={ServerCrash}
           variant="error"
@@ -152,7 +152,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   if (!tenants?.length) {
     return (
       <Container>
-        {!embedded && <ToolPageHead kicker="EC2" title="EC2 机器" />}
+        {!embedded && <ToolPageHead title="EC2 机器" />}
         <EmptyState
           title="未找到租户配置"
           action={
@@ -207,7 +207,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       {embedded ? (
         <div className="mb-4 flex flex-wrap items-center gap-2">{actions}</div>
       ) : (
-        <ToolPageHead kicker="EC2" title="EC2 机器" actions={actions} />
+        <ToolPageHead title="EC2 机器" actions={actions} />
       )}
 
       <div className="mb-3 flex flex-wrap gap-2 text-sm">

@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
@@ -53,7 +54,7 @@ export default function AffineWarpPage() {
   const [fileLabel, setFileLabel] = useVisualState<string | null>("affine-warp", "fileLabel", null);
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("affine-warp", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("affine-warp", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("affine-warp", "status", "");
 
   const binaryMask = sourceKind === "binary-mask";
   const effectiveParams = useMemo<AffineWarpParams>(
@@ -103,7 +104,7 @@ export default function AffineWarpPage() {
       return;
     }
     if (!source) {
-      setStatus("选择图片开始");
+      setStatus("");
       return;
     }
     if (result) {
@@ -228,17 +229,9 @@ export default function AffineWarpPage() {
     }
   }, [result]);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const parsed = parseAffineWarpJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 rotationDeg/scale/translate/flip 等字段");
@@ -246,31 +239,12 @@ export default function AffineWarpPage() {
         }
         setParams(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseAffineWarpJson(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "需要 rotationDeg/scale/translate/flip 等字段");
-            return;
-          }
-          setParams(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [setParams]);
+    },
+    [setParams],
+  );
 
   const L = AFFINE_PARAM_LIMITS;
   const mode: AffineOutputMode = params.outputMode ?? "fit";
@@ -285,9 +259,7 @@ export default function AffineWarpPage() {
         <Button type="button" variant="outline" size="sm" onClick={resetParams}>
           重置参数
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -468,7 +440,7 @@ export default function AffineWarpPage() {
                 </p>
               )}
             </div>
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

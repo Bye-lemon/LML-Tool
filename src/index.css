@@ -391,13 +391,6 @@ html[data-windows-reduced-motion="true"] *::after {
     height: auto;
     flex-wrap: wrap;
   }
-
-  [role="dialog"],
-  [role="alertdialog"] {
-    max-width: calc(100vw - 24px);
-    max-height: calc(100dvh - 48px);
-    overflow-y: auto;
-  }
 }
 
 .image-gen-checkerboard {

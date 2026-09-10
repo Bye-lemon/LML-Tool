@@ -133,6 +133,25 @@ describe("daily workbench and mode switching", () => {
     );
     expect(mocks.apply).not.toHaveBeenCalled();
   });
+  it("keeps the editor open while a mode save is pending", async () => {
+    let finish!: () => void;
+    mocks.save.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "配置居家模式" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存模式配置" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(within(dialog).getByRole("button", { name: "关闭" })).toBeDisabled();
+    finish();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
   it("does not report partial failure as successful mode activation", async () => {
     mocks.preview.mockResolvedValue({ token: "fresh", one_click_ready: true, items: [] });
     mocks.apply.mockResolvedValue({

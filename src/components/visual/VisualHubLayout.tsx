@@ -52,9 +52,12 @@ export function VisualHubLayout({ title, tabs, navLabel }: VisualHubLayoutProps)
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
-      <ToolPageHead kicker="Visual" title={title} className="mb-3" underline={false} />
+      <ToolPageHead title={title} className="mb-3" underline={false} />
       <div className="animate-fade-in-up mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b pb-3 motion-reduce:animate-none">
-        <nav aria-label={navLabel} className="flex min-w-0 flex-wrap gap-1.5">
+        <nav
+          aria-label={navLabel}
+          className="bg-muted inline-flex min-h-10 min-w-0 flex-wrap items-center rounded-md p-1"
+        >
           {tabs.map(({ to, label, end }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => labTabClass(isActive)}>
               {label}

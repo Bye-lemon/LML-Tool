@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-client";
+import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   AlertDialog,
   AlertDialogContent,
+  AlertDialogBody,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogDescription,
@@ -81,7 +83,8 @@ function ModeGroup({ mode, value, children }: { mode: boolean; value: string; ch
 export default function EnvironmentScenesPanel({
   mode,
   onSaved,
-}: { mode?: { id: string; name: string }; onSaved?: () => void } = {}) {
+  onBusyChange,
+}: { mode?: { id: string; name: string }; onSaved?: () => void; onBusyChange?: (busy: boolean) => void } = {}) {
   const modeId = mode?.id;
   const modeName = mode?.name;
   const queryClient = useQueryClient();
@@ -144,20 +147,24 @@ export default function EnvironmentScenesPanel({
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
+    onBusyChange?.(true);
     setError("");
     try {
       await operation();
     } catch (e) {
-      setError(formatError(e));
+      if (mounted.current) setError(formatError(e));
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
+      onBusyChange?.(false);
     }
   };
   const save = () =>
     run(async () => {
       await sceneApi.save(draft);
-      setScenes((await sceneApi.list()).scenes);
+      const saved = await sceneApi.list();
+      if (!mounted.current) return;
+      setScenes(saved.scenes);
       setNotice("场景已保存");
       void queryClient.invalidateQueries({ queryKey: ["environment-scenes"] });
       onSaved?.();
@@ -196,277 +203,294 @@ export default function EnvironmentScenesPanel({
     });
   };
   const keep = { value: "__keep", label: "不修改" };
+  const Body = mode ? DialogBody : "div";
   return (
-    <div className="space-y-4">
-      <p className="text-muted-foreground text-sm">
-        组合用户环境变量、镜像源、系统代理和网卡配置。更改 IP 或 DNS
-        可能中断连接；网卡最后执行，失败时尝试恢复此前步骤。
-      </p>
-      {error && (
-        <div role="alert" className="text-destructive flex items-center gap-2 text-sm">
-          <span>{error}</span>
-          {!ready && (
-            <Button variant="outline" onClick={() => setReload((n) => n + 1)}>
-              重新加载
-            </Button>
-          )}
-        </div>
-      )}
-      {notice && (
-        <p role="status" className="text-sm">
-          {notice}
+    <>
+      <Body className="space-y-4">
+        <p className="text-muted-foreground text-sm">
+          组合用户环境变量、镜像源、系统代理和网卡配置。更改 IP 或 DNS
+          可能中断连接；网卡最后执行，失败时尝试恢复此前步骤。
         </p>
-      )}
-      <div className={mode ? "" : "grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]"}>
-        {!mode && (
-          <div className="space-y-2">
-            <Button variant="outline" disabled={busy} onClick={() => edit(blank())}>
-              新建场景
-            </Button>
-            {!scenes.length && <p className="text-muted-foreground text-sm">尚未保存场景</p>}
-            {scenes.map((scene) => (
-              <Card key={scene.id}>
-                <CardContent className="flex items-center justify-between gap-2 p-3">
-                  <Button
-                    variant="ghost"
-                    className="min-w-0 flex-1 justify-start truncate"
-                    disabled={busy}
-                    onClick={() => edit(structuredClone(scene))}
-                  >
-                    {scene.name}
+        {error && (
+          <div role="alert" className="text-destructive flex items-center gap-2 text-sm">
+            <span>{error}</span>
+            {!ready && (
+              <Button variant="outline" onClick={() => setReload((n) => n + 1)}>
+                重新加载
+              </Button>
+            )}
+          </div>
+        )}
+        {notice && (
+          <p role="status" className="text-sm">
+            {notice}
+          </p>
+        )}
+        <div className={mode ? "" : "grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]"}>
+          {!mode && (
+            <div className="space-y-2">
+              <Button variant="outline" disabled={busy} onClick={() => edit(blank())}>
+                新建场景
+              </Button>
+              {!scenes.length && <p className="text-muted-foreground text-sm">尚未保存场景</p>}
+              {scenes.map((scene) => (
+                <Card key={scene.id}>
+                  <CardContent className="flex items-center justify-between gap-2 p-3">
+                    <Button
+                      variant="ghost"
+                      className="min-w-0 flex-1 justify-start truncate"
+                      disabled={busy}
+                      onClick={() => edit(structuredClone(scene))}
+                    >
+                      {scene.name}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`删除场景 ${scene.name}`}
+                      disabled={busy}
+                      onClick={() => setRemoveId(scene.id)}
+                    >
+                      删除
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+          <fieldset disabled={busy || !ready} className="space-y-4 disabled:opacity-60">
+            {!mode && (
+              <div className="space-y-1">
+                <Label htmlFor="scene-name">场景名称</Label>
+                <Input
+                  id="scene-name"
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => edit({ ...draft, name: e.target.value })}
+                />
+              </div>
+            )}
+            <Tabs defaultValue="environment">
+              {mode && (
+                <TabsList>
+                  <TabsTrigger value="environment">环境变量</TabsTrigger>
+                  <TabsTrigger value="mirrors">镜像源</TabsTrigger>
+                  <TabsTrigger value="proxy">代理</TabsTrigger>
+                  <TabsTrigger value="network">IP / DNS</TabsTrigger>
+                </TabsList>
+              )}
+              <ModeGroup mode={!!mode} value="environment">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {env.managers.map((manager) => (
+                    <Choice
+                      key={manager.manager}
+                      label={`环境 · ${manager.label || manager.manager}`}
+                      value={draft.environment.find((e) => e.manager === manager.manager)?.profile_id ?? "__keep"}
+                      options={[keep, ...manager.profiles.map((p) => ({ value: p.profile_id, label: p.name }))]}
+                      onChange={(value) =>
+                        edit({
+                          ...draft,
+                          environment: [
+                            ...draft.environment.filter((e) => e.manager !== manager.manager),
+                            ...(value === "__keep" ? [] : [{ manager: manager.manager, profile_id: value }]),
+                          ],
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+                {!env.managers.length && (
+                  <Button variant="link" asChild>
+                    <Link to="/env/profiles">配置环境变量 Profile</Link>
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`删除场景 ${scene.name}`}
-                    disabled={busy}
-                    onClick={() => setRemoveId(scene.id)}
-                  >
-                    删除
-                  </Button>
-                </CardContent>
-              </Card>
+                )}
+              </ModeGroup>
+              <ModeGroup mode={!!mode} value="mirrors">
+                <ModeMirrorFields value={draft.mirrors ?? []} onChange={(mirrors) => edit({ ...draft, mirrors })} />
+              </ModeGroup>
+              <ModeGroup mode={!!mode} value="proxy">
+                <Choice
+                  label="系统代理"
+                  value={draft.proxy === null ? "__keep" : draft.proxy.enabled ? "enable" : "disable"}
+                  options={[keep, { value: "disable", label: "关闭" }, { value: "enable", label: "启用指定配置" }]}
+                  onChange={(value) =>
+                    edit({
+                      ...draft,
+                      proxy:
+                        value === "__keep"
+                          ? null
+                          : {
+                              enabled: value === "enable",
+                              server_profile_id: "",
+                              bypass_profile_ids: [],
+                              bypass_local: false,
+                            },
+                    })
+                  }
+                />
+                {draft.proxy?.enabled && (
+                  <div className="space-y-3 rounded-lg border p-3">
+                    <Choice
+                      label="代理服务器"
+                      value={draft.proxy.server_profile_id || "__choose"}
+                      options={[
+                        { value: "__choose", label: "请选择" },
+                        ...(proxy?.server_profiles ?? []).map((p) => ({
+                          value: p.profile_id,
+                          label: `${p.name} · ${p.server}`,
+                        })),
+                      ]}
+                      onChange={(value) =>
+                        edit({
+                          ...draft,
+                          proxy: { ...draft.proxy!, server_profile_id: value === "__choose" ? "" : value },
+                        })
+                      }
+                    />
+                    {(proxy?.bypass_profiles ?? []).map((p) => (
+                      <label
+                        key={p.profile_id}
+                        htmlFor={`scene-bypass-${p.profile_id}`}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <Checkbox
+                          id={`scene-bypass-${p.profile_id}`}
+                          checked={draft.proxy!.bypass_profile_ids.includes(p.profile_id)}
+                          onCheckedChange={(checked) =>
+                            edit({
+                              ...draft,
+                              proxy: {
+                                ...draft.proxy!,
+                                bypass_profile_ids: checked
+                                  ? [...draft.proxy!.bypass_profile_ids, p.profile_id]
+                                  : draft.proxy!.bypass_profile_ids.filter((id) => id !== p.profile_id),
+                              },
+                            })
+                          }
+                        />
+                        {p.name}
+                      </label>
+                    ))}
+                    <label htmlFor="scene-bypass-local" className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        id="scene-bypass-local"
+                        checked={draft.proxy.bypass_local}
+                        onCheckedChange={(checked) =>
+                          edit({ ...draft, proxy: { ...draft.proxy!, bypass_local: checked === true } })
+                        }
+                      />
+                      本地地址不走代理
+                    </label>
+                  </div>
+                )}
+              </ModeGroup>
+              <ModeGroup mode={!!mode} value="network">
+                <Choice
+                  label="网卡配置"
+                  value={draft.network?.profile_id || "__keep"}
+                  options={[keep, ...(network?.profiles ?? []).map((p) => ({ value: p.profile_id, label: p.name }))]}
+                  onChange={(value) =>
+                    edit({
+                      ...draft,
+                      network:
+                        value === "__keep" ? null : { profile_id: value, interface: draft.network?.interface ?? "" },
+                    })
+                  }
+                />
+                {draft.network && (
+                  <Choice
+                    label="目标网卡"
+                    value={draft.network.interface || "__choose"}
+                    options={[
+                      { value: "__choose", label: "请选择" },
+                      ...interfaces.map((i) => ({ value: i, label: i })),
+                    ]}
+                    onChange={(value) =>
+                      edit({ ...draft, network: { ...draft.network!, interface: value === "__choose" ? "" : value } })
+                    }
+                  />
+                )}
+              </ModeGroup>
+            </Tabs>
+            {!mode && (
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => void save()}>
+                  保存场景
+                </Button>
+                <Button onClick={() => void requestPreview()}>预览变更</Button>
+              </div>
+            )}
+          </fieldset>
+        </div>
+        {result && (
+          <div role="status" className="space-y-2 rounded-lg border p-4">
+            <p className={result.success ? "font-medium" : "text-destructive font-medium"}>
+              {result.success ? "场景已应用" : "场景未完整应用，请核实各步骤结果"}
+            </p>
+            {result.warning && <p className="text-destructive text-sm">{result.warning}</p>}
+            {result.steps.map((step, i) => (
+              <p key={i} className="text-sm whitespace-pre-wrap">
+                {step.label}：{step.message}
+              </p>
             ))}
           </div>
         )}
-        <fieldset disabled={busy || !ready} className="space-y-4 disabled:opacity-60">
-          {!mode && (
-            <div className="space-y-1">
-              <Label htmlFor="scene-name">场景名称</Label>
-              <Input
-                id="scene-name"
-                value={draft.name}
-                maxLength={80}
-                onChange={(e) => edit({ ...draft, name: e.target.value })}
-              />
-            </div>
-          )}
-          <Tabs defaultValue="environment">
-            {mode && (
-              <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="environment">环境变量</TabsTrigger>
-                <TabsTrigger value="mirrors">镜像源</TabsTrigger>
-                <TabsTrigger value="proxy">代理</TabsTrigger>
-                <TabsTrigger value="network">IP / DNS</TabsTrigger>
-              </TabsList>
-            )}
-            <ModeGroup mode={!!mode} value="environment">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {env.managers.map((manager) => (
-                  <Choice
-                    key={manager.manager}
-                    label={`环境 · ${manager.label || manager.manager}`}
-                    value={draft.environment.find((e) => e.manager === manager.manager)?.profile_id ?? "__keep"}
-                    options={[keep, ...manager.profiles.map((p) => ({ value: p.profile_id, label: p.name }))]}
-                    onChange={(value) =>
-                      edit({
-                        ...draft,
-                        environment: [
-                          ...draft.environment.filter((e) => e.manager !== manager.manager),
-                          ...(value === "__keep" ? [] : [{ manager: manager.manager, profile_id: value }]),
-                        ],
-                      })
-                    }
-                  />
+        <AlertDialog
+          open={preview !== null}
+          onOpenChange={(open) => {
+            if (!open) setPreview(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>确认场景变更 · {preview?.name}</AlertDialogTitle>
+              <AlertDialogDescription>
+                此预览 {preview?.expires_in_seconds}{" "}
+                秒内有效。环境变量和代理先执行，网卡最后执行；网络变更可能中断远程连接，届时会请求管理员权限。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogBody>
+              <div className="space-y-3">
+                {preview?.items.map((item, i) => (
+                  <div key={i} className="rounded border p-3 text-sm">
+                    <p className="font-medium">{item.label}</p>
+                    <p className="break-all">当前：{item.before}</p>
+                    <p className="break-all">目标：{item.after}</p>
+                  </div>
                 ))}
               </div>
-              {!env.managers.length && (
-                <Button variant="link" asChild>
-                  <Link to="/env/profiles">配置环境变量 Profile</Link>
-                </Button>
-              )}
-            </ModeGroup>
-            <ModeGroup mode={!!mode} value="mirrors">
-              <ModeMirrorFields value={draft.mirrors ?? []} onChange={(mirrors) => edit({ ...draft, mirrors })} />
-            </ModeGroup>
-            <ModeGroup mode={!!mode} value="proxy">
-              <Choice
-                label="系统代理"
-                value={draft.proxy === null ? "__keep" : draft.proxy.enabled ? "enable" : "disable"}
-                options={[keep, { value: "disable", label: "关闭" }, { value: "enable", label: "启用指定配置" }]}
-                onChange={(value) =>
-                  edit({
-                    ...draft,
-                    proxy:
-                      value === "__keep"
-                        ? null
-                        : {
-                            enabled: value === "enable",
-                            server_profile_id: "",
-                            bypass_profile_ids: [],
-                            bypass_local: false,
-                          },
-                  })
-                }
-              />
-              {draft.proxy?.enabled && (
-                <div className="space-y-3 rounded-lg border p-3">
-                  <Choice
-                    label="代理服务器"
-                    value={draft.proxy.server_profile_id || "__choose"}
-                    options={[
-                      { value: "__choose", label: "请选择" },
-                      ...(proxy?.server_profiles ?? []).map((p) => ({
-                        value: p.profile_id,
-                        label: `${p.name} · ${p.server}`,
-                      })),
-                    ]}
-                    onChange={(value) =>
-                      edit({
-                        ...draft,
-                        proxy: { ...draft.proxy!, server_profile_id: value === "__choose" ? "" : value },
-                      })
-                    }
-                  />
-                  {(proxy?.bypass_profiles ?? []).map((p) => (
-                    <label
-                      key={p.profile_id}
-                      htmlFor={`scene-bypass-${p.profile_id}`}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Checkbox
-                        id={`scene-bypass-${p.profile_id}`}
-                        checked={draft.proxy!.bypass_profile_ids.includes(p.profile_id)}
-                        onCheckedChange={(checked) =>
-                          edit({
-                            ...draft,
-                            proxy: {
-                              ...draft.proxy!,
-                              bypass_profile_ids: checked
-                                ? [...draft.proxy!.bypass_profile_ids, p.profile_id]
-                                : draft.proxy!.bypass_profile_ids.filter((id) => id !== p.profile_id),
-                            },
-                          })
-                        }
-                      />
-                      {p.name}
-                    </label>
-                  ))}
-                  <label htmlFor="scene-bypass-local" className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      id="scene-bypass-local"
-                      checked={draft.proxy.bypass_local}
-                      onCheckedChange={(checked) =>
-                        edit({ ...draft, proxy: { ...draft.proxy!, bypass_local: checked === true } })
-                      }
-                    />
-                    本地地址不走代理
-                  </label>
-                </div>
-              )}
-            </ModeGroup>
-            <ModeGroup mode={!!mode} value="network">
-              <Choice
-                label="网卡配置"
-                value={draft.network?.profile_id || "__keep"}
-                options={[keep, ...(network?.profiles ?? []).map((p) => ({ value: p.profile_id, label: p.name }))]}
-                onChange={(value) =>
-                  edit({
-                    ...draft,
-                    network:
-                      value === "__keep" ? null : { profile_id: value, interface: draft.network?.interface ?? "" },
-                  })
-                }
-              />
-              {draft.network && (
-                <Choice
-                  label="目标网卡"
-                  value={draft.network.interface || "__choose"}
-                  options={[{ value: "__choose", label: "请选择" }, ...interfaces.map((i) => ({ value: i, label: i }))]}
-                  onChange={(value) =>
-                    edit({ ...draft, network: { ...draft.network!, interface: value === "__choose" ? "" : value } })
-                  }
-                />
-              )}
-            </ModeGroup>
-          </Tabs>
-          <div className="flex gap-2">
-            <Button variant={mode ? "default" : "outline"} onClick={() => void save()}>
-              {mode ? "保存模式配置" : "保存场景"}
-            </Button>
-            {!mode && <Button onClick={() => void requestPreview()}>预览变更</Button>}
-          </div>
-        </fieldset>
-      </div>
-      {result && (
-        <div role="status" className="space-y-2 rounded-lg border p-4">
-          <p className={result.success ? "font-medium" : "text-destructive font-medium"}>
-            {result.success ? "场景已应用" : "场景未完整应用，请核实各步骤结果"}
-          </p>
-          {result.warning && <p className="text-destructive text-sm">{result.warning}</p>}
-          {result.steps.map((step, i) => (
-            <p key={i} className="text-sm whitespace-pre-wrap">
-              {step.label}：{step.message}
-            </p>
-          ))}
-        </div>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction onClick={apply}>确认应用</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <AlertDialog
+          open={removeId !== null}
+          onOpenChange={(open) => {
+            if (!open) setRemoveId(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>删除场景配置？</AlertDialogTitle>
+              <AlertDialogDescription>仅删除所选场景定义，不改变当前环境变量、代理和网卡状态。</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmRemove}>确认删除</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </Body>
+      {mode && (
+        <DialogFooter>
+          <Button disabled={busy || !ready} onClick={() => void save()}>
+            保存模式配置
+          </Button>
+        </DialogFooter>
       )}
-      <AlertDialog
-        open={preview !== null}
-        onOpenChange={(open) => {
-          if (!open) setPreview(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认场景变更 · {preview?.name}</AlertDialogTitle>
-            <AlertDialogDescription>
-              此预览 {preview?.expires_in_seconds}{" "}
-              秒内有效。环境变量和代理先执行，网卡最后执行；网络变更可能中断远程连接，届时会请求管理员权限。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="max-h-[50dvh] space-y-3 overflow-auto">
-            {preview?.items.map((item, i) => (
-              <div key={i} className="rounded border p-3 text-sm">
-                <p className="font-medium">{item.label}</p>
-                <p className="break-all">当前：{item.before}</p>
-                <p className="break-all">目标：{item.after}</p>
-              </div>
-            ))}
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={apply}>确认应用</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog
-        open={removeId !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoveId(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除场景配置？</AlertDialogTitle>
-            <AlertDialogDescription>仅删除所选场景定义，不改变当前环境变量、代理和网卡状态。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmRemove}>确认删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    </>
   );
 }

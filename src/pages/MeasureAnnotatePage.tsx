@@ -262,7 +262,7 @@ export default function MeasureAnnotatePage() {
   const [dropActive, setDropActive] = useState(false);
   const [annotations, setAnnotations] = useVisualState<MeasureAnnotation[]>("measure-annotate", "annotations", []);
   const [draft, setDraft] = useVisualState<Point[]>("measure-annotate", "draft", []);
-  const [status, setStatus] = useVisualState("measure-annotate", "status", "选择图片开始测量");
+  const [status, setStatus] = useVisualState("measure-annotate", "status", "");
 
   const need = POINTS_NEEDED[mode];
 
@@ -314,7 +314,7 @@ export default function MeasureAnnotatePage() {
 
   useEffect(() => {
     if (!source) {
-      setStatus("选择图片开始测量");
+      setStatus("");
       return;
     }
     const remaining = need - draft.length;
@@ -586,7 +586,7 @@ export default function MeasureAnnotatePage() {
               )}
             </div>
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

@@ -25,16 +25,16 @@ export const ProxyConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(fun
   return (
     <Form {...form}>
       <Tabs defaultValue="server" className="space-y-4">
-        <TabsList className="grid w-full max-w-md grid-cols-2">
+        <TabsList>
           <TabsTrigger value="server">代理 Profile</TabsTrigger>
           <TabsTrigger value="bypass">排除 Profile</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="server" className="mt-0">
+        <TabsContent value="server">
           <ProxyServerListEditor control={form.control} />
         </TabsContent>
 
-        <TabsContent value="bypass" className="mt-0">
+        <TabsContent value="bypass">
           <BypassProfileListEditor control={form.control} />
         </TabsContent>
       </Tabs>

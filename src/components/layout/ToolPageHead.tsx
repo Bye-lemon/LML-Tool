@@ -5,7 +5,6 @@ import { DURATION, EASE, ENTER_Y } from "@/lib/motion-tokens";
 import { HelpTooltip } from "@/components/ui/tooltip";
 
 interface ToolPageHeadProps {
-  kicker?: string;
   headingLevel?: 1 | 2;
   title: string;
   lead?: ReactNode;
@@ -18,7 +17,6 @@ interface ToolPageHeadProps {
 }
 
 export function ToolPageHead({
-  kicker,
   headingLevel = 1,
   title,
   lead,
@@ -56,9 +54,6 @@ export function ToolPageHead({
 
   const header = (
     <header className={cn("mb-5 space-y-3", className)}>
-      {kicker && headingLevel === 1 && (
-        <p className="text-muted-foreground font-mono text-xs font-medium tracking-wide uppercase">{kicker}</p>
-      )}
       <div className={rowClass}>{titleBlock}</div>
     </header>
   );
@@ -74,17 +69,6 @@ export function ToolPageHead({
         visible: { transition: { staggerChildren: 0.05 } },
       }}
     >
-      {kicker && headingLevel === 1 && (
-        <motion.p
-          className="text-muted-foreground font-mono text-xs font-medium tracking-wide uppercase"
-          variants={{
-            hidden: { opacity: 0, y: ENTER_Y },
-            visible: { opacity: 1, y: 0, transition: { duration: DURATION.ui, ease: EASE.expoOut } },
-          }}
-        >
-          {kicker}
-        </motion.p>
-      )}
       <motion.div
         className={rowClass}
         variants={{

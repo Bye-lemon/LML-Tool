@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline } from "@/lib/visual/processing";
@@ -55,7 +56,7 @@ export default function FilterLabPage() {
   const [fileLabel, setFileLabel] = useVisualState<string | null>("filter-lab", "fileLabel", null);
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("filter-lab", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("filter-lab", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("filter-lab", "status", "");
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("filter-lab", "compareMode", "wipe");
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
@@ -103,7 +104,7 @@ export default function FilterLabPage() {
     const err = validateFilterLabParams(params);
     if (processingError) setStatus(processingError);
     else if (err) setStatus(err);
-    else if (!source) setStatus("选择图片开始");
+    else if (!source) setStatus("");
     else if (computing) setStatus(`${FILTER_KIND_LABELS[params.kind]} · 计算中…`);
     else setStatus(`${FILTER_KIND_LABELS[params.kind]} · ${compareMode} · 预览≤1024`);
   }, [params, source, compareMode, computing, processingError, setStatus]);
@@ -199,17 +200,9 @@ export default function FilterLabPage() {
     }
   }, [params]);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const parsed = parseFilterLabParamsJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "参数格式或范围不正确");
@@ -217,31 +210,12 @@ export default function FilterLabPage() {
         }
         setParams(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseFilterLabParamsJson(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "参数格式或范围不正确");
-            return;
-          }
-          setParams(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [setParams]);
+    },
+    [setParams],
+  );
 
   const L = FILTER_PARAM_LIMITS;
   const showRadius =
@@ -250,7 +224,6 @@ export default function FilterLabPage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="滤波实验室"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -258,9 +231,7 @@ export default function FilterLabPage() {
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-              导入 JSON
-            </Button>
+            <VisualJsonImport onImport={importJson} />
             <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
               导出 JSON
             </Button>
@@ -377,7 +348,7 @@ export default function FilterLabPage() {
               ) : null}
             </div>
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

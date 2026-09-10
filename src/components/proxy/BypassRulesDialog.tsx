@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { List } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogBody,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { BypassEntryDto } from "@/lib/tauri-commands";
 
 export function formatBypassPattern(pattern: string): string {
@@ -28,23 +35,25 @@ interface BypassRulesDialogProps {
 export function BypassRulesDialog({ open, onOpenChange, title, entries }: BypassRulesDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent size="compact">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>共 {entries.length} 条排除规则</DialogDescription>
         </DialogHeader>
-        {entries.length === 0 ? (
-          <p className="text-muted-foreground text-sm">暂无排除规则。</p>
-        ) : (
-          <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
-            {entries.map((entry, index) => (
-              <li key={`${entry.pattern}-${index}`} className="rounded-md border px-3 py-2 text-sm">
-                <code className="font-mono text-xs break-all">{formatBypassPattern(entry.pattern)}</code>
-                {entry.comment ? <p className="text-muted-foreground mt-1 text-xs">{entry.comment}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
+        <DialogBody>
+          {entries.length === 0 ? (
+            <p className="text-muted-foreground text-sm">暂无排除规则。</p>
+          ) : (
+            <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              {entries.map((entry, index) => (
+                <li key={`${entry.pattern}-${index}`} className="rounded-md border px-3 py-2 text-sm">
+                  <code className="font-mono text-xs break-all">{formatBypassPattern(entry.pattern)}</code>
+                  {entry.comment ? <p className="text-muted-foreground mt-1 text-xs">{entry.comment}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "0.3.0"
+version = "3.0.1"
 authors = ["Li Yingping"]
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
@@ -17,7 +17,8 @@ strip = "debuginfo"
 
 [profile.release]
 codegen-units = 1
-lto = "thin"
+# Rust 1.94 / Windows MSVC: ThinLTO fails to resolve core slice range in the CLI.
+lto = false
 opt-level = "s"
 strip = true
 # Task boundaries catch unwinding panics so one CPU job can fail without terminating the app.

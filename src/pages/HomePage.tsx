@@ -25,6 +25,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -89,6 +90,7 @@ export default function HomePage() {
     staleTime: 30_000,
     retry: false,
   });
+  const [editingBusy, setEditingBusy] = useState(false);
   const [editing, setEditing] = useState<(typeof WORKBENCH_MODES)[number] | null>(null);
   const [confirmation, setConfirmation] = useState<{ scene: EnvironmentScene; preview: ScenePreview } | null>(null);
   const [remember, setRemember] = useState(true);
@@ -390,16 +392,24 @@ export default function HomePage() {
       </StaggerList>
       <Dialog
         open={!!editing}
+        busy={editingBusy}
         onOpenChange={(open) => {
           if (!open) setEditing(null);
         }}
       >
-        <DialogContent className="max-h-[88vh] max-w-3xl overflow-y-auto">
+        <DialogContent size="large">
           <DialogHeader>
             <DialogTitle>配置{editing?.name}</DialogTitle>
             <DialogDescription>保存配置不会立即切换。首次切换核对影响后，可启用一键切换。</DialogDescription>
           </DialogHeader>
-          {editing && <EnvironmentScenesPanel key={editing.id} mode={editing} onSaved={() => setEditing(null)} />}
+          {editing && (
+            <EnvironmentScenesPanel
+              key={editing.id}
+              mode={editing}
+              onBusyChange={setEditingBusy}
+              onSaved={() => setEditing((current) => (current?.id === editing.id ? null : current))}
+            />
+          )}
         </DialogContent>
       </Dialog>
       <Dialog
@@ -409,7 +419,7 @@ export default function HomePage() {
           if (!open) setConfirmation(null);
         }}
       >
-        <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
+        <DialogContent size="wide">
           <DialogHeader>
             <DialogTitle>确认切换 · {confirmation?.scene.name}</DialogTitle>
             <DialogDescription>
@@ -421,26 +431,28 @@ export default function HomePage() {
               ) && "已打开的终端可能保留旧环境变量。"}
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[45vh] space-y-3 overflow-auto">
-            {confirmation?.preview.items.map((item, index) => (
-              <div key={index} className="space-y-1 rounded-md border p-3 text-sm">
-                <p className="font-medium">{item.label}</p>
-                <p className="text-muted-foreground break-all">当前：{item.before}</p>
-                <p className="break-all">目标：{item.after}</p>
-              </div>
-            ))}
-          </div>
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="remember-mode"
-              checked={remember}
-              disabled={!!busy}
-              onCheckedChange={(value) => setRemember(value === true)}
-            />
-            <Label htmlFor="remember-mode" className="text-sm leading-5">
-              以后直接切换此模式；目标配置变化后重新确认
-            </Label>
-          </div>
+          <DialogBody>
+            <div className="space-y-3">
+              {confirmation?.preview.items.map((item, index) => (
+                <div key={index} className="space-y-1 rounded-md border p-3 text-sm">
+                  <p className="font-medium">{item.label}</p>
+                  <p className="text-muted-foreground break-all">当前：{item.before}</p>
+                  <p className="break-all">目标：{item.after}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="remember-mode"
+                checked={remember}
+                disabled={!!busy}
+                onCheckedChange={(value) => setRemember(value === true)}
+              />
+              <Label htmlFor="remember-mode" className="text-sm leading-5">
+                以后直接切换此模式；目标配置变化后重新确认
+              </Label>
+            </div>
+          </DialogBody>
           <DialogFooter>
             <Button variant="outline" disabled={!!busy} onClick={() => setConfirmation(null)}>
               取消

@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Dialog,
   DialogContent,
+  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -403,7 +404,7 @@ function ManagementForm({
           if (!open) setPlan(null);
         }}
       >
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent size="wide">
           <DialogHeader>
             <DialogTitle>
               {plan ? OPERATION_LABELS[plan.request.operation] : "变更"} · {tool.label}
@@ -412,38 +413,47 @@ function ManagementForm({
               核对命令与影响范围后执行。预览有效期五分钟，执行时只接受此计划的令牌。
             </DialogDescription>
           </DialogHeader>
+          <DialogBody>
+            {plan && (
+              <>
+                <div className="space-y-2 text-sm">
+                  <p>目标：{plan.request.version || "所选作用域内的已安装包"}</p>
+                  <p>
+                    工作目录：<span className="font-mono text-xs break-all">{plan.directory}</span>
+                  </p>
+                  <pre className="bg-muted max-h-40 overflow-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
+                    {plan.program}
+                    {"\n"}
+                    {plan.args.join(" ")}
+                  </pre>
+                </div>
+                <ul className="list-disc space-y-2 pl-5 text-sm">
+                  {plan.impact.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+                <details className="rounded-md border p-3">
+                  <summary className="cursor-pointer text-sm">安装记录</summary>
+                  <pre className="mt-3 font-mono text-xs break-all whitespace-pre-wrap">
+                    {plan.evidence || "管理器未返回内容。"}
+                  </pre>
+                </details>
+              </>
+            )}
+          </DialogBody>
           {plan && (
-            <>
-              <div className="space-y-2 text-sm">
-                <p>目标：{plan.request.version || "所选作用域内的已安装包"}</p>
-                <p>
-                  工作目录：<span className="font-mono text-xs break-all">{plan.directory}</span>
-                </p>
-                <pre className="bg-muted max-h-40 overflow-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
-                  {plan.program}
-                  {"\n"}
-                  {plan.args.join(" ")}
-                </pre>
-              </div>
-              <ul className="list-disc space-y-2 pl-5 text-sm">
-                {plan.impact.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <RawOutputDialog title="管理器安装记录" label="安装记录" output={plan.evidence} />
-              <DialogFooter>
-                <Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>
-                  取消
-                </Button>
-                <Button
-                  variant={plan.request.operation === "uninstall" ? "destructive" : "default"}
-                  disabled={busy || running}
-                  onClick={() => void start()}
-                >
-                  {busy && <Spinner size="sm" />}确认执行
-                </Button>
-              </DialogFooter>
-            </>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>
+                取消
+              </Button>
+              <Button
+                variant={plan.request.operation === "uninstall" ? "destructive" : "default"}
+                disabled={busy || running}
+                onClick={() => void start()}
+              >
+                {busy && <Spinner size="sm" />}确认执行
+              </Button>
+            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>
@@ -682,7 +692,7 @@ export default function ToolManagementPage() {
             if (!open) setPanel(null);
           }}
         >
-          <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+          <DialogContent size="large">
             <DialogHeader>
               <DialogTitle>
                 {panel === "history" ? "管理操作记录" : `${selected?.label ?? "工具"} · 安装实例`}
@@ -691,7 +701,9 @@ export default function ToolManagementPage() {
                 {panel === "history" ? "离开页面不停止后台命令。" : "按实际路径检查版本和管理来源。"}
               </DialogDescription>
             </DialogHeader>
-            {panel === "history" ? <Operations /> : selected && <ToolInstances tool={selected} />}
+            <DialogBody>
+              {panel === "history" ? <Operations /> : selected && <ToolInstances tool={selected} />}
+            </DialogBody>
           </DialogContent>
         </Dialog>
       </div>

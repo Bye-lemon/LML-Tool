@@ -13,10 +13,6 @@ export const ROUTES = {
   env: MANAGED_TOOL_ROUTES.env.path,
   toolchains: "/toolchains",
   toolchainsDev: "/toolchains/dev",
-  toolchainsNode: "/toolchains/node",
-  toolchainsPython: "/toolchains/python",
-  toolchainsBun: "/toolchains/bun",
-  toolchainsGit: "/toolchains/git",
   toolchainsInstall: "/toolchains/install",
   mirrors: "/mirrors",
   ports: MANAGED_TOOL_ROUTES.ports.path,
@@ -27,36 +23,20 @@ export const ROUTES = {
   fontLab: "/font-lab",
   imageGen: MANAGED_TOOL_ROUTES.imageGen.path,
   lookScanned: "/look-scanned",
-  /** @deprecated use colorHsv */
-  hsvThreshold: "/color-lab/hsv",
-  /** @deprecated use analytics */
-  imageHist: "/analytics",
   analytics: "/analytics",
   cvBench: "/cv-bench",
-  /** @deprecated use segmentThreshold */
-  thresholdContour: "/segment/threshold",
-  /** @deprecated use segmentCanny */
-  edgeCanny: "/segment/canny",
-  /** @deprecated use geomPerspective */
-  perspectiveWarp: "/geom/perspective",
   colorLab: "/color-lab",
   colorHsv: "/color-lab/hsv",
   colorAdjust: "/color-lab/adjust",
   templateMatch: "/template-match",
   imageDiff: "/image-diff",
   morphology: "/morphology",
-  /** @deprecated use geomAffine */
-  affineWarp: "/geom/affine",
   filterLab: "/filter-lab",
   geom: "/geom",
   geomResize: "/geom/resize",
   geomReshape: "/geom/reshape",
   geomAffine: "/geom/affine",
   geomPerspective: "/geom/perspective",
-  /** @deprecated use geomResize */
-  resize: "/geom/resize",
-  /** @deprecated use geomReshape */
-  reshape: "/geom/reshape",
   segment: "/segment",
   segmentThreshold: "/segment/threshold",
   segmentCanny: "/segment/canny",
@@ -64,12 +44,6 @@ export const ROUTES = {
   detect: "/detect",
   detectBlob: "/detect/blob",
   detectMeasure: "/detect/measure",
-  /** @deprecated use detectBlob */
-  blobLab: "/detect/blob",
-  /** @deprecated use detectMeasure */
-  measureAnnotate: "/detect/measure",
-  /** @deprecated use segmentHough */
-  houghDetect: "/segment/hough",
   webcamCapture: "/webcam-capture",
   settings: "/settings",
   settingsSection: (section: string) => `/settings/${section}`,
@@ -102,18 +76,6 @@ export const TOOL_ROUTE: Record<string, string> = {
   morphology: ROUTES.morphology,
   "filter-lab": ROUTES.filterLab,
   "webcam-capture": ROUTES.webcamCapture,
-  // legacy tool ids → hub paths
-  "hsv-threshold": ROUTES.colorHsv,
-  "image-hist": ROUTES.analytics,
-  "threshold-contour": ROUTES.segmentThreshold,
-  "edge-canny": ROUTES.segmentCanny,
-  "perspective-warp": ROUTES.geomPerspective,
-  "affine-warp": ROUTES.geomAffine,
-  resize: ROUTES.geomResize,
-  reshape: ROUTES.geomReshape,
-  "blob-lab": ROUTES.detectBlob,
-  "measure-annotate": ROUTES.detectMeasure,
-  "hough-detect": ROUTES.segmentHough,
   settings: ROUTES.settings,
 };
 
@@ -123,10 +85,6 @@ const ROUTE_TITLES: Record<string, string> = {
   ec2: "EC2 机器",
   net: "网络",
   toolchains: "工具链",
-  "toolchains/node": "Node 生态",
-  "toolchains/python": "Python 生态",
-  "toolchains/bun": "Bun 生态",
-  "toolchains/git": "Git 工具链",
   "toolchains/dev": "环境诊断",
   "toolchains/install": "工具管理",
   mirrors: "软件源与下载",
@@ -200,18 +158,6 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
     morphology: "morphology",
     "filter-lab": "filter-lab",
     "webcam-capture": "webcam-capture",
-    // legacy flat paths (before redirect)
-    "hsv-threshold": "color-lab",
-    "image-hist": "analytics-lab",
-    "threshold-contour": "segment-lab",
-    "edge-canny": "segment-lab",
-    "perspective-warp": "geom-lab",
-    "affine-warp": "geom-lab",
-    resize: "geom-lab",
-    reshape: "geom-lab",
-    "blob-lab": "detect-lab",
-    "measure-annotate": "detect-lab",
-    "hough-detect": "segment-lab",
   };
   return map[segment] ?? "home";
 }

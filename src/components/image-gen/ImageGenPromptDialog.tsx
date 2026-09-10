@@ -5,7 +5,7 @@ import type { QueuedImageTask } from "@/lib/image-gen-queue";
 import { ImageGenInputsPanel } from "./ImageGenInputsDialog";
 import { BACKGROUND_OPTIONS, QUALITY_OPTIONS } from "./imageGenConstants";
 import { Copy, FileText } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { copyTextToClipboard } from "@/lib/feedback";
 
@@ -42,14 +42,15 @@ export function ImageGenPromptDialog({
       }}
     >
       <DialogContent
-        className={`flex h-[min(42rem,85dvh)] w-[calc(100vw-2rem)] ${inputs.length ? "max-w-6xl" : "max-w-3xl"} min-w-0 flex-col overflow-hidden`}
+        size={inputs.length ? "workspace" : "large"}
+        className="h-[min(42rem,85dvh)]"
         aria-describedby={undefined}
       >
-        <DialogHeader className="shrink-0 pr-8">
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div
-          className={`grid min-h-0 flex-1 gap-4 overflow-y-auto md:overflow-hidden ${inputs.length ? "grid-rows-2 md:grid-cols-2 md:grid-rows-1" : ""}`}
+        <DialogBody
+          className={`grid gap-4 space-y-0 md:overflow-hidden ${inputs.length ? "grid-rows-2 md:grid-cols-2 md:grid-rows-1" : ""}`}
         >
           <div className="flex min-h-56 flex-col gap-3 md:min-h-0">
             <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -129,7 +130,7 @@ export function ImageGenPromptDialog({
               }
             />
           )}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

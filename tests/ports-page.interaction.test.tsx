@@ -121,7 +121,7 @@ it("keeps the process dialog open through the command and list refresh", async (
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   await act(async () => finishKill({ message: "done" }));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" })).toBeDisabled();
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "关闭" })).toBeDisabled();
   await act(async () => finishRefresh([]));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });

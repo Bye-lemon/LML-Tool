@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
@@ -55,7 +56,7 @@ export default function ImageResizePage() {
   const [fileLabel, setFileLabel] = useVisualState<string | null>("image-resize", "fileLabel", null);
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("image-resize", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("image-resize", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("image-resize", "status", "");
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>(
     "image-resize",
     "compareMode",
@@ -114,7 +115,7 @@ export default function ImageResizePage() {
     const err = validateImageResizeParams(effectiveParams);
     if (processingError) setStatus(processingError);
     else if (err) setStatus(err);
-    else if (!source) setStatus("选择图片开始");
+    else if (!source) setStatus("");
     else {
       const size = resolveResizeOutputSize(source.width, source.height, params);
       setStatus(
@@ -220,52 +221,24 @@ export default function ImageResizePage() {
     }
   }, [effectiveParams]);
 
-  const importJson = useCallback(async () => {
-    try {
-      const parse = (raw: unknown) => {
-        const env = parseEnvelope(raw);
-        return parseImageResizeParamsJson(env?.toolId === TOOL_ID ? env.params : raw);
-      };
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const parsed = parse(JSON.parse(await api.readFileAsText(path)));
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
+        const raw = JSON.parse(text);
+        const envelope = parseEnvelope(raw);
+        const parsed = parseImageResizeParamsJson(envelope?.toolId === TOOL_ID ? envelope.params : raw);
         if (!parsed) {
           notifyOperationError("JSON 无效", "resize 参数不正确");
           return;
         }
         setParams(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parse(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "resize 参数不正确");
-            return;
-          }
-          setParams(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [setParams]);
+    },
+    [setParams],
+  );
 
   const L = RESIZE_PARAM_LIMITS;
 
@@ -276,9 +249,7 @@ export default function ImageResizePage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -384,7 +355,7 @@ export default function ImageResizePage() {
                 )}
               </div>
             </div>
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

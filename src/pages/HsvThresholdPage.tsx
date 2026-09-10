@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline } from "@/lib/visual/processing";
@@ -8,7 +9,6 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, Pipette, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
@@ -99,7 +99,7 @@ export default function HsvThresholdPage() {
     "sampled",
     null,
   );
-  const [status, setStatus] = useVisualState("hsv-threshold", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("hsv-threshold", "status", "");
   const previewWrapRef = useRef<HTMLDivElement>(null);
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
@@ -260,17 +260,9 @@ export default function HsvThresholdPage() {
     return parseHsvRangeJson(payload);
   }, []);
 
-  const importJson = useCallback(async () => {
-    try {
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const text = await api.readFileAsText(path);
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
         const parsed = parseImportedHsvJson(JSON.parse(text));
         if (!parsed) {
           notifyOperationError("JSON 无效", "需要 hmin/hmax/smin/smax/vmin/vmax");
@@ -279,32 +271,12 @@ export default function HsvThresholdPage() {
         setSampled(null);
         setRange(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseImportedHsvJson(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "需要 hmin/hmax/smin/smax/vmin/vmax");
-            return;
-          }
-          setSampled(null);
-          setRange(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [parseImportedHsvJson, setRange, setSampled]);
+    },
+    [parseImportedHsvJson, setRange, setSampled],
+  );
 
   const onPreviewClick = useCallback(
     (e: MouseEvent<HTMLCanvasElement>) => {
@@ -337,9 +309,7 @@ export default function HsvThresholdPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -392,7 +362,6 @@ export default function HsvThresholdPage() {
             </div>
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-muted-foreground text-xs">取色</Label>
                 <Button
                   type="button"
                   size="sm"
@@ -415,30 +384,34 @@ export default function HsvThresholdPage() {
                   已取色 HSV({sampled.h}, {sampled.s}, {sampled.v})
                 </p>
               ) : null}
-              <VisualParamRow
-                label="H 容差"
-                hint="围绕取样色相扩展 Hue 范围。调大→命中更多相近颜色；调小→只保留更接近取样色的色相。"
-                value={tolerance.h}
-                min={0}
-                max={90}
-                onChange={(h) => patchTol({ h })}
-              />
-              <VisualParamRow
-                label="S 容差"
-                hint="围绕取样饱和度扩展范围。调大→允许颜色鲜艳度差异更大；调小→饱和度匹配更严格。"
-                value={tolerance.s}
-                min={0}
-                max={255}
-                onChange={(s) => patchTol({ s })}
-              />
-              <VisualParamRow
-                label="V 容差"
-                hint="围绕取样明度扩展范围。调大→允许亮暗差异更大；调小→亮度匹配更严格。"
-                value={tolerance.v}
-                min={0}
-                max={255}
-                onChange={(v) => patchTol({ v })}
-              />
+              {(pickMode || sampled) && (
+                <>
+                  <VisualParamRow
+                    label="H 容差"
+                    hint="围绕取样色相扩展 Hue 范围。调大→命中更多相近颜色；调小→只保留更接近取样色的色相。"
+                    value={tolerance.h}
+                    min={0}
+                    max={90}
+                    onChange={(h) => patchTol({ h })}
+                  />
+                  <VisualParamRow
+                    label="S 容差"
+                    hint="围绕取样饱和度扩展范围。调大→允许颜色鲜艳度差异更大；调小→饱和度匹配更严格。"
+                    value={tolerance.s}
+                    min={0}
+                    max={255}
+                    onChange={(s) => patchTol({ s })}
+                  />
+                  <VisualParamRow
+                    label="V 容差"
+                    hint="围绕取样明度扩展范围。调大→允许亮暗差异更大；调小→亮度匹配更严格。"
+                    value={tolerance.v}
+                    min={0}
+                    max={255}
+                    onChange={(v) => patchTol({ v })}
+                  />
+                </>
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <VisualParamRow
@@ -490,7 +463,7 @@ export default function HsvThresholdPage() {
                 onChange={(vmax) => patch({ vmax })}
               />
             </div>
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

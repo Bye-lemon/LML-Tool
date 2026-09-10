@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
 
-import { History, Sparkles, Wand2 } from "lucide-react";
+import { History, ImagePlus, Pencil } from "lucide-react";
 
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 
@@ -714,7 +714,7 @@ export default function ImageGenPage() {
       className="relative flex h-[calc(100dvh-var(--shell-titlebar-h))] max-w-none flex-col gap-3 overflow-hidden p-4"
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <ToolPageHead kicker="AI" title="GPT-Image 生图" className="mb-0" />
+        <ToolPageHead title="GPT-Image 生图" className="mb-0" />
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="生图视图">
           <Button
             variant={view === "workspace" ? "secondary" : "ghost"}
@@ -772,7 +772,7 @@ export default function ImageGenPage() {
 
               {noServices ? (
                 <Alert>
-                  <Sparkles className="h-4 w-4" />
+                  <ImagePlus className="h-4 w-4" />
 
                   <AlertTitle>尚未配置服务</AlertTitle>
 
@@ -788,14 +788,14 @@ export default function ImageGenPage() {
               ) : null}
 
               <Tabs value={mode} onValueChange={handleModeChange} className="flex min-h-0 flex-1 flex-col gap-3">
-                <TabsList className="mb-4 grid w-full max-w-md grid-cols-2">
+                <TabsList>
                   <TabsTrigger value="generate" className="gap-2" disabled={busy}>
-                    <Sparkles className="h-4 w-4" />
+                    <ImagePlus className="h-4 w-4" />
                     生成
                   </TabsTrigger>
 
                   <TabsTrigger value="edit" className="gap-2" disabled={busy}>
-                    <Wand2 className="h-4 w-4" />
+                    <Pencil className="h-4 w-4" />
                     修改
                   </TabsTrigger>
                 </TabsList>
@@ -822,14 +822,11 @@ export default function ImageGenPage() {
           if (!open) setPreview(null);
         }}
       >
-        <DialogContent
-          className="z-50 flex h-[min(88dvh,60rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col"
-          aria-describedby={undefined}
-        >
+        <DialogContent size="workspace" className="h-[min(88dvh,60rem)]" aria-describedby={undefined}>
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 pr-8">
             <DialogTitle>图片预览</DialogTitle>
             <Button disabled={busy || !preview} onClick={() => void editPreviewImage()}>
-              <Wand2 className="mr-2 h-4 w-4" />
+              <Pencil className="mr-2 h-4 w-4" />
               进入修改模式
             </Button>
           </div>

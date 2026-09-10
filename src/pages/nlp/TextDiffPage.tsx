@@ -231,7 +231,7 @@ export default function TextDiffPage() {
   };
   return (
     <PageShell wide>
-      <ToolPageHead kicker="NLP 工具箱" title="文本对比实验室" actions={<NlpShareButton />} />
+      <ToolPageHead title="文本对比实验室" actions={<NlpShareButton />} />
       <WorkbenchSplit storageKey="text-diff" label="调整输入与对比结果宽度" className="items-start">
         <StaggerList className="grid gap-4 lg:sticky lg:top-0" itemClassName="min-w-0">
           <section

@@ -60,7 +60,6 @@ export default function HealthCheckSettings() {
     <div>
       <ToolPageHead
         headingLevel={2}
-        kicker="系统"
         title="健康检查"
         help="诊断包导出前会脱敏，包含配置、凭据、MCP 与网络连通检查结果。"
         actions={

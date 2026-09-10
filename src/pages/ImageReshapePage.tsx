@@ -1,3 +1,4 @@
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
@@ -52,7 +53,7 @@ export default function ImageReshapePage() {
   const [fileLabel, setFileLabel] = useVisualState<string | null>("image-reshape", "fileLabel", null);
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("image-reshape", "sourceKind", "image");
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("image-reshape", "status", "选择图片开始");
+  const [status, setStatus] = useVisualState("image-reshape", "status", "");
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>(
     "image-reshape",
     "compareMode",
@@ -113,7 +114,7 @@ export default function ImageReshapePage() {
     const err = validateImageReshapeParams(effectiveParams, pixels);
     if (processingError) setStatus(processingError);
     else if (err) setStatus(err);
-    else if (!source) setStatus("选择图片开始");
+    else if (!source) setStatus("");
     else {
       setStatus(
         computing
@@ -236,52 +237,24 @@ export default function ImageReshapePage() {
     }
   }, [effectiveParams]);
 
-  const importJson = useCallback(async () => {
-    try {
-      const parse = (raw: unknown) => {
-        const env = parseEnvelope(raw);
-        return parseImageReshapeParamsJson(env?.toolId === TOOL_ID ? env.params : raw);
-      };
-      if (isTauriRuntime()) {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "JSON", extensions: ["json"] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await api.syncFileReadAllowlist(path);
-        const parsed = parse(JSON.parse(await api.readFileAsText(path)));
+  const importJson = useCallback(
+    async (text: string) => {
+      try {
+        const raw = JSON.parse(text);
+        const envelope = parseEnvelope(raw);
+        const parsed = parseImageReshapeParamsJson(envelope?.toolId === TOOL_ID ? envelope.params : raw);
         if (!parsed) {
           notifyOperationError("JSON 无效", "reshape 参数不正确");
           return;
         }
         setParams(parsed);
         notifyOperationSuccess("已载入参数");
-        return;
+      } catch (e) {
+        notifyOperationError("读取失败", e);
       }
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "application/json,.json";
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parse(JSON.parse(await file.text()));
-          if (!parsed) {
-            notifyOperationError("JSON 无效", "reshape 参数不正确");
-            return;
-          }
-          setParams(parsed);
-          notifyOperationSuccess("已载入参数");
-        } catch (e) {
-          notifyOperationError("读取失败", e);
-        }
-      };
-      input.click();
-    } catch (e) {
-      notifyOperationError("导入失败", e);
-    }
-  }, [setParams]);
+    },
+    [setParams],
+  );
 
   const L = RESHAPE_PARAM_LIMITS;
 
@@ -292,9 +265,7 @@ export default function ImageReshapePage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void importJson()}>
-          导入 JSON
-        </Button>
+        <VisualJsonImport onImport={importJson} />
         <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
           导出 JSON
         </Button>
@@ -402,7 +373,7 @@ export default function ImageReshapePage() {
             {binaryMask && (
               <p className="text-muted-foreground text-xs">二值掩膜保留 0/255 像素值，新增画布固定填充黑色背景。</p>
             )}
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

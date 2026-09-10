@@ -143,7 +143,6 @@ export default function CodeStatsPage() {
   return (
     <PageShell wide>
       <ToolPageHead
-        kicker="TOOLS / CODE STATISTICS"
         title="代码量统计"
         actions={
           <Badge variant="secondary" className="gap-1.5 font-mono">

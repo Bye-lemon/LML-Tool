@@ -65,7 +65,7 @@ export default function ImageDiffPage() {
   const [labelB, setLabelB] = useVisualState<string | null>("image-diff", "labelB", null);
   const [dropA, setDropA] = useState(false);
   const [dropB, setDropB] = useState(false);
-  const [status, setStatus] = useVisualState("image-diff", "status", "加载图 A 与图 B 开始对比");
+  const [status, setStatus] = useVisualState("image-diff", "status", "");
 
   const patch = (partial: Partial<ImageDiffParams>) => setParams((p) => serializeImageDiffParams({ ...p, ...partial }));
 
@@ -101,7 +101,7 @@ export default function ImageDiffPage() {
 
   useEffect(() => {
     if (!imageA || !imageB) {
-      setStatus("加载图 A 与图 B 开始对比");
+      setStatus("");
       return;
     }
     if (comparison.error) {
@@ -210,7 +210,7 @@ export default function ImageDiffPage() {
     setImageB(null);
     setLabelA(null);
     setLabelB(null);
-    setStatus("加载图 A 与图 B 开始对比");
+    setStatus("");
   };
 
   const exportPng = useCallback(async () => {
@@ -259,7 +259,6 @@ export default function ImageDiffPage() {
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
-        kicker="Visual"
         title="图像差分"
         help="默认要求两张图同尺寸；选择缩放图 B 会改变比较输入。SSIM 衡量局部结构相似性。"
         actions={
@@ -368,7 +367,7 @@ export default function ImageDiffPage() {
               </div>
             ) : null}
 
-            <p className="text-muted-foreground text-xs">{status}</p>
+            {status && <p className="text-muted-foreground text-xs">{status}</p>}
           </CardContent>
         </Card>
 

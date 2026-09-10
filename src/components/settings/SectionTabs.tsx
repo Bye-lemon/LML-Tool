@@ -16,7 +16,7 @@ export function SectionTabs({ items }: { items: { id: string; label: string; con
         })
       }
     >
-      <TabsList className="mb-5 flex h-auto w-full flex-wrap justify-start gap-1">
+      <TabsList>
         {items.map((item) => (
           <TabsTrigger key={item.id} value={item.id}>
             {item.label}

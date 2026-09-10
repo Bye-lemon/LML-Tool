@@ -2,6 +2,7 @@ import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogBody,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -30,7 +31,6 @@ export function ImageGenDeleteDialog({
       }}
     >
       <AlertDialogContent
-        className="z-[52] max-h-[85dvh] overflow-y-auto"
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();
         }}
@@ -46,16 +46,18 @@ export function ImageGenDeleteDialog({
             此操作不可撤销，已另存的文件不受影响。
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <details className="rounded-lg border p-3 text-xs">
-          <summary className="cursor-pointer">影响范围 · {plan?.files.length ?? 0} 个本地文件</summary>
-          <ul className="mt-2 max-h-44 space-y-2 overflow-y-auto overscroll-contain">
-            {plan?.files.map((file) => (
-              <li key={file.path} className="break-all">
-                {file.path}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <AlertDialogBody>
+          <details className="rounded-lg border p-3 text-xs">
+            <summary className="cursor-pointer">影响范围 · {plan?.files.length ?? 0} 个本地文件</summary>
+            <ul className="mt-2 max-h-44 space-y-2 overflow-y-auto overscroll-contain">
+              {plan?.files.map((file) => (
+                <li key={file.path} className="break-all">
+                  {file.path}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </AlertDialogBody>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy} onClick={onCancel}>
             取消

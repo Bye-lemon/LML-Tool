@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FontInfo, WorkerRequest } from "../src/lib/font-lab/types";
@@ -93,6 +94,7 @@ describe("font lab system font workflow", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "西文系统字体" }), {
       target: { value: "C:\\Windows\\Fonts\\arial.ttf" },
     });
+    await userEvent.click(screen.getByRole("tab", { name: "排版与导出" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Pillow / OpenCV 脚本" })).toBeEnabled());
   });
   it("shows a recoverable registry error and allows refresh", async () => {
