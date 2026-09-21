@@ -53,6 +53,17 @@ pub fn session(db: &Connection, id: &str) -> Result<TraceSession, String> {
         .map_err(|_| "会话未登记，请重新扫描或选择文件".to_string())?;
     serde_json::from_str(&data).map_err(|e| e.to_string())
 }
+pub fn tool_at_line(db: &Connection, session_id: &str, line: u64) -> Result<TraceTool, String> {
+    session(db, session_id)?;
+    let data: String = db
+        .query_row(
+            "SELECT data FROM tools WHERE session=?1 AND line=?2",
+            params![session_id, line],
+            |row| row.get(0),
+        )
+        .map_err(|_| "调用已不存在，请刷新分析".to_string())?;
+    serde_json::from_str(&data).map_err(|e| e.to_string())
+}
 pub fn checkpoint(db: &Connection, id: &str) -> Result<ParserState, String> {
     let data: Option<String> = db
         .query_row("SELECT data FROM checkpoints WHERE session=?1", [id], |r| {

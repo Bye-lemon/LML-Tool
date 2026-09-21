@@ -114,10 +114,6 @@ export function getVisibleNavGroups(enabledToolIds: Set<string>): NavGroupDef[] 
   })).filter((group) => group.items.length > 0);
 }
 
-export function getVisibleNavItems(enabledToolIds: Set<string>): NavItemDef[] {
-  return getVisibleNavGroups(enabledToolIds).flatMap((g) => g.items);
-}
-
 export function isNavPathActive(pathname: string, path: string): boolean {
   if (path === "/nlp") return pathname === path;
   return pathname === path || pathname.startsWith(`${path}/`);

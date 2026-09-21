@@ -226,7 +226,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
           </div>
           <div className="max-h-80 overflow-auto rounded-lg border">
             <Table unwrapped className="w-full text-left text-xs">
-              <TableHeader className="bg-card sticky top-0">
+              <TableHeader className="fluent-toolbar sticky top-0">
                 <TableRow>
                   {["来源", "ROUGE-1 F1", "ROUGE-2 F1", "ROUGE-L F1", "状态"].map((label) => (
                     <TableHead key={label} className="p-3">

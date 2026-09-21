@@ -25,7 +25,7 @@ export function SettingsSection({ id, title, hint, note, footer, children }: Set
         <StaggerList className="space-y-4">{children}</StaggerList>
       </CardContent>
       {footer ? (
-        <div className="text-muted-foreground border-t px-6 py-3.5 text-xs leading-relaxed">{footer}</div>
+        <div className="text-muted-foreground bg-muted/30 border-t px-4 py-3 text-xs leading-relaxed">{footer}</div>
       ) : null}
     </Card>
   );

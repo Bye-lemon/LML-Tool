@@ -84,7 +84,7 @@ export function TaskCenter() {
           type="button"
           className="focus-windows text-muted-foreground hover:bg-muted flex shrink-0 items-center gap-1 px-2 text-xs"
           aria-label={`后台计算任务${count ? `，${count} 项进行中` : ""}`}
-          title="后台计算任务"
+          tooltip="后台计算任务"
         >
           <ListTodo className="size-4" />
           {count > 0 && <span>{count}</span>}

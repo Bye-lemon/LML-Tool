@@ -6,7 +6,7 @@
 
 - **Windows Only** 桌面端（Tauri 2 + React 19 + Vite 6）
 - 配置目录：`%USERPROFILE%\.lml-tool\`
-- 设计：Mica 外层面板 + Dracula 深色内容区，浅色与系统高对比度保留 Windows 语义+ Huashu 动效 token，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9
+- 设计：原生 Mica + 全套 Windows 11 Fluent 视觉与交互，深浅主题、系统强调色与高对比度使用 Windows 语义，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9
 
 ## 常用命令
 
@@ -49,7 +49,7 @@ cd src-tauri; cargo test --lib
 - 新页面用 `PageShell` + `ToolPageHead`；列表入场用 `StaggerList`
 - 可点击卡片加 `interactive-card`；按钮已有 `press-feedback`
 - 仅 Windows：自定义标题栏、Credential Manager、PATH 治理
-- 深色内容区使用 Dracula 语义色；标题栏和侧栏保留原生 Mica，避免泛用 AI slop 渐变
+- 深浅内容区使用 Fluent 中性色；窗口与内容留白共享原生 Mica，主面板卡片与普通控件用半透明填充，代码编辑器与对话框保持清晰实色；使用状态过渡，避免卡片上浮、按钮整体缩放与弹性回弹
 - 未明确要求不要 `git commit`
 
 ## 界面文案与文件导入

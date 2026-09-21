@@ -1,3 +1,4 @@
+import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
@@ -8,7 +9,7 @@ import { suggestSecretVars } from "@/lib/envProjects";
 import { DURATION, EASE } from "@/lib/motion-tokens";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { forwardRef, useRef, useState } from "react";
 import { useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
@@ -25,7 +26,7 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
   const { getValues, setValue } = form;
   const rowKeysRef = useRef<string[]>([]);
   const focusedVar = useRef<{ name: string; secret: boolean } | null>(null);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useWindowsReducedMotion();
 
   const vars = form.watch(`projects.${projectIndex}.vars`) ?? [];
   const secretVars = form.watch(`projects.${projectIndex}.secretVars`) ?? [];

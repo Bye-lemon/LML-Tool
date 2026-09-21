@@ -374,7 +374,7 @@ export function ChartWorkbench<T extends object>({
             <div className="space-y-2 rounded-lg border p-2">
               <div className="max-h-72 overflow-auto">
                 <table className="w-full text-left text-xs" aria-label={`${title}数据表`}>
-                  <thead className="bg-card sticky top-0">
+                  <thead className="fluent-toolbar sticky top-0">
                     <tr>
                       <th className="p-2">检查</th>
                       {columns.map((c) => (

@@ -1,6 +1,7 @@
+import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { DURATION, EASE, ENTER_Y } from "@/lib/motion-tokens";
 
 interface PageTransitionProps {
@@ -9,25 +10,17 @@ interface PageTransitionProps {
 
 export function PageTransition({ children }: PageTransitionProps) {
   const location = useLocation();
-  const reduceMotion = useReducedMotion();
-
-  if (reduceMotion) {
-    return (
-      <div key={location.pathname} className="h-full">
-        {children}
-      </div>
-    );
-  }
+  const reduceMotion = useWindowsReducedMotion();
 
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={location.pathname}
-        initial={{ opacity: 0, y: ENTER_Y }}
+        initial={reduceMotion ? false : { opacity: 0, y: ENTER_Y }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -6 }}
+        exit={reduceMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: -2 }}
         transition={{
-          duration: DURATION.ui,
+          duration: reduceMotion ? 0 : DURATION.ui,
           ease: EASE.expoOut,
         }}
         className="h-full min-h-0 min-w-0 flex-1"

@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,15 +85,15 @@ export function TraceReportDialog({
         <DialogBody>
           <label className="grid gap-2 text-sm">
             报告内容
-            <select
-              className="bg-background h-9 rounded border px-2"
+            <NativeSelect
+              className="h-9 rounded border px-2"
               value={mode}
               disabled={busy}
               onChange={(e) => setMode(e.target.value)}
             >
               <option value="trace">交互轨迹、分布与诊断链</option>
               <option value="summary">仅聚合指标</option>
-            </select>
+            </NativeSelect>
           </label>
           {mode === "trace" && (
             <div className="space-y-3">

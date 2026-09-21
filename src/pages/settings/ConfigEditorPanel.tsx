@@ -2,7 +2,7 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorView } from "@codemirror/view";
-import { draculaSyntaxHighlighting, lightSyntaxHighlighting, tomlLanguage } from "./codemirror-toml";
+import { fluentDarkSyntaxHighlighting, lightSyntaxHighlighting, tomlLanguage } from "./codemirror-toml";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn } from "@/components/layout/motion";
@@ -271,10 +271,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
             borderLeftColor: "var(--primary)",
           },
           "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, &.cm-focused .cm-content ::selection": {
-            backgroundColor:
-              editorTheme === "dark"
-                ? "var(--selection) !important"
-                : "color-mix(in srgb, var(--primary) 22%, transparent) !important",
+            backgroundColor: "color-mix(in srgb, var(--primary) 22%, transparent) !important",
           },
           ".cm-gutters": {
             backgroundColor: "var(--muted)",
@@ -290,7 +287,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
         },
         { dark: editorTheme === "dark" },
       ),
-      ...(editorTheme === "dark" ? [draculaSyntaxHighlighting] : [lightSyntaxHighlighting]),
+      ...(editorTheme === "dark" ? [fluentDarkSyntaxHighlighting] : [lightSyntaxHighlighting]),
     ],
     [editorTheme],
   );
@@ -393,7 +390,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
         ) : null}
       </div>
 
-      <Card className="sticky bottom-0 z-10 mt-6" id="config-save-bar">
+      <Card className="fluent-toolbar sticky bottom-0 z-10 mt-6" id="config-save-bar">
         <CardContent className="flex flex-wrap items-center gap-3 p-4">
           <Button
             type="button"

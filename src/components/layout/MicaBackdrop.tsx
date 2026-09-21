@@ -16,12 +16,13 @@ export function MicaBackdrop() {
 
     const root = document.documentElement;
     const contrast = window.matchMedia("(forced-colors: active)");
+    const reducedTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
     let disposed = false;
     let revision = 0;
 
     const sync = () => {
       const current = ++revision;
-      if (contrast.matches) {
+      if (contrast.matches || reducedTransparency.matches) {
         delete root.dataset.windowBackdrop;
         applyAccent(null, resolvedTheme === "dark");
       }
@@ -33,7 +34,11 @@ export function MicaBackdrop() {
           if (disposed || current !== revision) return;
           if (preferences) {
             const solid =
-              contrast.matches || preferences.highContrast || !preferences.transparency || preferences.batterySaver;
+              contrast.matches ||
+              reducedTransparency.matches ||
+              preferences.highContrast ||
+              !preferences.transparency ||
+              preferences.batterySaver;
             if (solid) delete root.dataset.windowBackdrop;
             root.dataset.windowsReducedMotion = String(!preferences.animations);
             root.dataset.windowsScrollbars = preferences.autoHideScrollbars ? "auto" : "always";
@@ -45,7 +50,10 @@ export function MicaBackdrop() {
               resolvedTheme === "dark",
             );
           }
-          const active = await setWindowBackdrop(resolvedTheme === "dark", !contrast.matches);
+          const active = await setWindowBackdrop(
+            resolvedTheme === "dark",
+            !contrast.matches && !reducedTransparency.matches,
+          );
           if (disposed || current !== revision) return;
           if (active) root.dataset.windowBackdrop = "mica";
           else delete root.dataset.windowBackdrop;
@@ -64,6 +72,7 @@ export function MicaBackdrop() {
     const unlisten = listen("windows-preferences-changed", sync).catch(() => () => {});
     window.addEventListener(APPEARANCE_CHANGED, sync);
     contrast.addEventListener("change", sync);
+    reducedTransparency.addEventListener("change", sync);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -71,6 +80,7 @@ export function MicaBackdrop() {
       void unlisten.then((off) => off());
       window.removeEventListener(APPEARANCE_CHANGED, sync);
       contrast.removeEventListener("change", sync);
+      reducedTransparency.removeEventListener("change", sync);
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", onVisible);
       delete root.dataset.windowBackdrop;

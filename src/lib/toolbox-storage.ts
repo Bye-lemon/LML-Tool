@@ -45,20 +45,6 @@ export function getPinnedToolIds(): string[] {
   return next;
 }
 
-export function isToolPinned(id: string): boolean {
-  return getPinnedToolIds().includes(id);
-}
-
-export function togglePinnedTool(id: string): string[] {
-  const set = new Set(getPinnedToolIds());
-  if (set.has(id)) set.delete(id);
-  else set.add(id);
-  const next = [...set];
-  writeJson(PINNED_TOOLS_KEY, next);
-  window.dispatchEvent(new Event(PINNED_TOOLS_CHANGED));
-  return next;
-}
-
 export function recordToolVisit(id: string) {
   if (id === "home" || id === "settings") return;
   const hubId = migrateToolId(id);
@@ -99,12 +85,4 @@ export function getAlwaysShowTableActions(): boolean {
 
 export function setAlwaysShowTableActions(value: boolean) {
   localStorage.setItem(ALWAYS_SHOW_TABLE_ACTIONS_KEY, value ? "1" : "0");
-}
-
-export function formatRelativeTime(ts: number): string {
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return "刚刚";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
-  return `${Math.floor(diff / 86_400_000)} 天前`;
 }

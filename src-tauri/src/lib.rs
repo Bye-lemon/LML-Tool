@@ -159,6 +159,9 @@ pub fn run() {
             commands::get_config_dir,
             commands::scan_code_stats,
             commands::codex_trace_scan,
+            commands::open_codex_workbench,
+            commands::codex_workbench_context,
+            commands::codex_trace_tool,
             commands::codex_trace_explorer,
             commands::codex_trace_insights,
             commands::codex_trace_family,
@@ -321,7 +324,7 @@ pub fn run() {
             window_state::observe(window, event);
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let settings = load_general_settings();
-                if settings.close_behavior == "to_tray" {
+                if window.label() == "main" && settings.close_behavior == "to_tray" {
                     api.prevent_close();
                     let _ = window.hide();
                 }

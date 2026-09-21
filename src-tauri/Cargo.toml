@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "3.0.2"
+version = "3.0.3"
 authors = ["Li Yingping"]
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"

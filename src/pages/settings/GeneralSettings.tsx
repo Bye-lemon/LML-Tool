@@ -169,7 +169,7 @@ export default function GeneralSettings() {
                 control={form.control}
                 name="autostartEnabled"
                 render={({ field }) => (
-                  <FormItem className="flex items-center gap-3 rounded-lg border p-3">
+                  <FormItem className="settings-row">
                     <FormControl>
                       <Switch
                         id="general-autostart"
@@ -192,7 +192,7 @@ export default function GeneralSettings() {
                 control={form.control}
                 name="startMinimized"
                 render={({ field }) => (
-                  <FormItem className="flex items-center gap-3 rounded-lg border p-3 pl-6">
+                  <FormItem className="settings-row">
                     <FormControl>
                       <Switch
                         id="general-start-minimized"

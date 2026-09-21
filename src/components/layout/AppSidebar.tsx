@@ -1,6 +1,7 @@
+import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { NavLink, useLocation, useMatch } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import {
   Database,
   ChevronsLeft,
@@ -66,27 +67,30 @@ function SidebarNavItem({
   icon: React.ComponentType<{ className?: string }>;
   indent?: boolean;
 }) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useWindowsReducedMotion();
 
   return (
     <Button
       asChild
-      variant={active && reduceMotion ? "secondary" : "ghost"}
+      tooltip={!expanded ? label : undefined}
+      variant="ghost"
       size={indent ? "sm" : "default"}
       className={cn(navBtnClass(expanded, active), indent && expanded && "h-8 pl-9", "relative overflow-hidden")}
     >
       <NavLink
         to={to}
-        title={label}
         aria-label={label}
         aria-current={active ? "page" : undefined}
         className={cn("inline-flex items-center gap-3", !expanded && "justify-center")}
       >
+        {active && reduceMotion && (
+          <span className="windows-nav-indicator absolute inset-0 rounded-md bg-[var(--selected)]" />
+        )}
         {active && !reduceMotion && (
           <motion.span
             layoutId="sidebar-nav-active"
             className="windows-nav-indicator absolute inset-0 rounded-md bg-[var(--selected)]"
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            transition={{ duration: 0.18, ease: [0.1, 0.9, 0.2, 1] }}
           />
         )}
         <Icon className={cn("relative shrink-0", indent ? "h-4 w-4" : "h-5 w-5")} />
@@ -138,7 +142,7 @@ function CollapsedGroupFlyout({ group, settingsActive }: { group: NavGroupDef; s
         <Button
           variant={hasActiveChild ? "secondary" : "ghost"}
           className="w-full justify-center px-0"
-          title={group.title}
+          tooltip={group.title}
           aria-label={group.title}
         >
           <GroupIcon className="h-5 w-5 shrink-0" />
@@ -263,7 +267,7 @@ export function AppSidebar({
       data-focus-region="导航"
       tabIndex={-1}
       className={cn(
-        "app-sidebar bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+        "app-sidebar bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-200 ease-[cubic-bezier(0.1,0.9,0.2,1)]",
         expanded ? "w-[220px]" : "w-[76px]",
       )}
       style={{ width: expanded ? "var(--shell-sidebar-expanded-w)" : "var(--shell-sidebar-w)" }}
@@ -290,7 +294,7 @@ export function AppSidebar({
           <Button
             variant={queryDevtoolsOpen ? "secondary" : "ghost"}
             className={cn("justify-start gap-3", !expanded && "justify-center px-0")}
-            title="Query 调试"
+            tooltip="Query 调试"
             aria-pressed={queryDevtoolsOpen}
             onClick={onToggleQueryDevtools}
           >
@@ -302,7 +306,7 @@ export function AppSidebar({
           ref={pageAgentBtnRef}
           variant={pageAgentActive ? "secondary" : "ghost"}
           className={cn("justify-start gap-3", !expanded && "justify-center px-0")}
-          title="页面自动化"
+          tooltip="页面自动化"
           aria-pressed={pageAgentActive}
           onClick={onTogglePageAgent}
         >
@@ -322,7 +326,7 @@ export function AppSidebar({
           onClick={onToggleExpand}
           disabled={compact}
           aria-pressed={expanded}
-          title={compact ? "窄窗口使用紧凑导航" : expanded ? "收起导航" : "展开导航"}
+          tooltip={compact ? "窄窗口使用紧凑导航" : expanded ? "收起导航" : "展开导航"}
         >
           {expanded ? <ChevronsLeft className="h-5 w-5" /> : <ChevronsRight className="h-5 w-5" />}
           {expanded && <span>{expanded ? "收起导航" : "展开导航"}</span>}

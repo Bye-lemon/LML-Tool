@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { traceApi } from "@/lib/agent-trace/api";
@@ -62,20 +63,20 @@ export function TraceDiagnostics({
         title="调用诊断证据"
         help="失败依据明确退出码或工具状态。普通文本出现 error 不会自动被判为失败。重试仅识别相同参数的再次调用，不推断策略改进或任务质量。"
         actions={
-          <select
+          <NativeSelect
             aria-label="诊断类别"
             value={filter}
             onChange={(e) => {
               setFilter(e.target.value);
               setOffset(0);
             }}
-            className="bg-background h-8 rounded border px-2 text-xs"
+            className="h-8 rounded border px-2 text-xs"
           >
             <option value="failed">明确失败</option>
             <option value="repeated">重复调用</option>
             <option value="retry">失败后重试</option>
             <option value="running">待结果</option>
-          </select>
+          </NativeSelect>
         }
       >
         {query.error && (

@@ -7,10 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { StaggerList } from "@/components/layout/motion";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { TOOLS } from "@/lib/tools";
 import { TOOL_ICONS } from "@/lib/tool-icons";
-import { cn } from "@/lib/utils";
+import { SettingsRow } from "@/components/settings/SettingsRow";
 
 interface FeatureToggleProps {
   enabledToolIds: Set<string>;
@@ -128,32 +128,20 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
             const tags = (t.tags || []).slice(0, 3);
             const Icon = TOOL_ICONS[t.id] ?? Wrench;
             return (
-              <Card
-                key={t.id}
-                className={cn("interactive-card group cursor-pointer", checked && "border-foreground/30 bg-muted")}
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (target.closest("[role=switch]")) return;
-                  toggleTool(t.id, !checked);
-                }}
-              >
-                <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-2">
-                  <div
-                    className="bg-muted text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-[background-color,transform] duration-200 group-hover:scale-105 motion-reduce:transition-none"
-                    aria-hidden="true"
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <CardTitle className="text-base">{t.label}</CardTitle>
-                    {t.desc ? <CardDescription className="mt-1 line-clamp-2">{t.desc}</CardDescription> : null}
-                  </div>
+              <Card key={t.id} className={checked ? "border-primary/30" : undefined}>
+                <SettingsRow
+                  title={t.label}
+                  description={t.desc}
+                  htmlFor={`tool-visible-${t.id}`}
+                  icon={<Icon className="size-5" />}
+                >
                   <Switch
+                    id={`tool-visible-${t.id}`}
                     checked={checked}
                     aria-label={`切换 ${t.label}`}
                     onCheckedChange={(v) => toggleTool(t.id, v)}
                   />
-                </CardHeader>
+                </SettingsRow>
                 {tags.length > 0 && (
                   <CardContent className="flex flex-wrap gap-1.5 pt-0">
                     {tags.map((tag) => (

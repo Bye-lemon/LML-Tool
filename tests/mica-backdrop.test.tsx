@@ -97,3 +97,25 @@ it("rechecks Windows transparency preferences after returning from Settings", as
   act(() => window.dispatchEvent(new Event("focus")));
   await waitFor(() => expect(active()).toBeUndefined());
 });
+
+it("disables native material when reduced transparency changes independently of contrast", async () => {
+  const reduced = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => (query.includes("reduced-transparency") ? reduced : contrast)),
+  );
+  state.apply.mockImplementation((_dark: boolean, enabled: boolean) => Promise.resolve(enabled));
+  render(<MicaBackdrop />);
+  await waitFor(() => expect(active()).toBe("mica"));
+  act(() => {
+    reduced.matches = true;
+    reduced.dispatchEvent(new Event("change"));
+  });
+  expect(active()).toBeUndefined();
+  await waitFor(() => expect(state.apply).toHaveBeenLastCalledWith(true, false));
+  act(() => {
+    reduced.matches = false;
+    reduced.dispatchEvent(new Event("change"));
+  });
+  await waitFor(() => expect(active()).toBe("mica"));
+});

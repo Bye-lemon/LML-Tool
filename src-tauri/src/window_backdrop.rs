@@ -6,8 +6,8 @@ pub fn set_window_backdrop(
     dark: bool,
     enabled: bool,
 ) -> Result<bool, String> {
-    if window.label() != "main" {
-        return Err("Window backdrop is only available for the main window".into());
+    if !matches!(window.label(), "main" | "codex-workbench") {
+        return Err("Window backdrop is unavailable for this window".into());
     }
 
     let theme = if dark {

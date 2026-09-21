@@ -7,15 +7,15 @@ export const tomlLanguage = StreamLanguage.define(toml);
 
 export const lightSyntaxHighlighting = syntaxHighlighting(defaultHighlightStyle, { fallback: true });
 
-export const draculaSyntaxHighlighting = syntaxHighlighting(
+export const fluentDarkSyntaxHighlighting = syntaxHighlighting(
   HighlightStyle.define([
-    { tag: tags.comment, color: "#a0abd0", fontStyle: "italic" },
-    { tag: [tags.keyword, tags.operator], color: "#ff79c6" },
-    { tag: [tags.string, tags.special(tags.string)], color: "#f1fa8c" },
-    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "#bd93f9" },
-    { tag: [tags.propertyName, tags.definition(tags.variableName)], color: "#8be9fd" },
-    { tag: [tags.typeName, tags.className], color: "#50fa7b" },
-    { tag: [tags.punctuation, tags.variableName], color: "#f8f8f2" },
-    { tag: tags.invalid, color: "#ff5555", textDecoration: "underline" },
+    { tag: tags.comment, color: "#9d9d9d", fontStyle: "italic" },
+    { tag: [tags.keyword, tags.operator], color: "#dba8f5" },
+    { tag: [tags.string, tags.special(tags.string)], color: "#fce100" },
+    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "#60cdff" },
+    { tag: [tags.propertyName, tags.definition(tags.variableName)], color: "#75d5ff" },
+    { tag: [tags.typeName, tags.className], color: "#6ccb5f" },
+    { tag: [tags.punctuation, tags.variableName], color: "#ffffff" },
+    { tag: tags.invalid, color: "#ff99a4", textDecoration: "underline" },
   ]),
 );

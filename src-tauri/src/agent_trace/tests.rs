@@ -6,6 +6,30 @@ use std::{
     path::PathBuf,
 };
 
+#[test]
+fn inspector_resolves_exact_call_line_in_its_session() {
+    let mut events = start();
+    events.extend(call("first", json!({"cmd":"cargo test"}), 2, 9, false));
+    let fixture = Fixture::new(events);
+    let mut db = fixture.db();
+    let id = fixture.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let request = TracePageRequest {
+        session_id: id.clone(),
+        turn_id: None,
+        offset: 0,
+        limit: 10,
+        kind: None,
+        query: None,
+    };
+    let (tools, _) = store::page::<TraceTool>(&db, &request, "tools").unwrap();
+    let tool = store::tool_at_line(&db, &id, tools[0].call_line).unwrap();
+    assert_eq!(tool.id, "first");
+    assert_eq!(tool.status, "failed");
+    assert!(store::tool_at_line(&db, "unregistered-session", tool.call_line).is_err());
+    assert!(store::tool_at_line(&db, &id, 99999).is_err());
+}
+
 struct Fixture {
     root: PathBuf,
     path: PathBuf,

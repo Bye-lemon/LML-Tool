@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
-import { DURATION, EASE, ENTER_Y } from "@/lib/motion-tokens";
 import { HelpTooltip } from "@/components/ui/tooltip";
 
 interface ToolPageHeadProps {
@@ -26,7 +24,6 @@ export function ToolPageHead({
   className,
   underline = true,
 }: ToolPageHeadProps) {
-  const reduceMotion = useReducedMotion();
   const Heading = headingLevel === 2 ? "h2" : "h1";
   const rowClass = cn("flex flex-wrap items-center justify-between gap-2", underline ? "border-b pb-2" : "pb-1");
 
@@ -56,26 +53,5 @@ export function ToolPageHead({
     </header>
   );
 
-  if (reduceMotion) return header;
-
-  return (
-    <motion.header
-      className={cn("mb-3 space-y-2", className)}
-      initial="hidden"
-      animate="visible"
-      variants={{
-        visible: { transition: { staggerChildren: 0.05 } },
-      }}
-    >
-      <motion.div
-        className={rowClass}
-        variants={{
-          hidden: { opacity: 0, y: ENTER_Y },
-          visible: { opacity: 1, y: 0, transition: { duration: DURATION.ui, ease: EASE.expoOut } },
-        }}
-      >
-        {titleBlock}
-      </motion.div>
-    </motion.header>
-  );
+  return header;
 }

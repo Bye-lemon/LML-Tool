@@ -69,7 +69,7 @@ export default function UnicodePage() {
                 setText(event.target.value);
                 setLimit(200);
               }}
-              className="h-[clamp(9rem,25dvh,30rem)] min-h-36 resize-y font-mono"
+              className="h-[clamp(9rem,25dvh,30rem)] min-h-36 resize-none font-mono"
             />
             {active && (
               <div className="space-y-2 text-sm" aria-label="原文定位">
@@ -138,7 +138,7 @@ export default function UnicodePage() {
               </p>
               <div className="max-h-[48dvh] overflow-auto rounded-md border">
                 <Table unwrapped className="w-full text-left text-sm">
-                  <TableHeader className="bg-card text-muted-foreground sticky top-0">
+                  <TableHeader className="fluent-toolbar text-muted-foreground sticky top-0">
                     <TableRow>
                       {["位置 / 字素簇", "字符", "码点", "UTF-16", "UTF-8", "特征"].map((label) => (
                         <TableHead key={label} className="border-b px-3 py-2 font-medium">

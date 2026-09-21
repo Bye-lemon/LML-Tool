@@ -1,12 +1,14 @@
-/* Windows light + Dracula dark content surfaces over a native Mica shell.
-   Dracula palette: https://draculatheme.com/contribute
-   Semantic states and forced colors retain Windows accessibility behavior. */
+/* Fluent semantic surfaces over the native Windows Mica backdrop. */
 :root {
   color-scheme: light;
   --background: #f9f9f9;
   --shell: #f3f3f3;
   --foreground: #1a1a1a;
   --card: #ffffff;
+  --surface-inset: rgb(0 0 0 / 2%);
+  --surface-toolbar: var(--background);
+  --solid-card: var(--card);
+  --solid-background: var(--background);
   --card-foreground: var(--foreground);
   --popover: #fcfcfc;
   --popover-foreground: var(--foreground);
@@ -51,6 +53,8 @@
   --chart-6: #006b75;
   --chart-7: #8e562e;
   --chart-8: #5a6570;
+  --content-layer: rgb(255 255 255 / 50%);
+  --surface-stroke: rgb(0 0 0 / 8%);
   --radius: 0.25rem;
   --shell-sidebar-w: 76px;
   --shell-sidebar-expanded-w: 220px;
@@ -63,58 +67,104 @@
 
 .dark {
   color-scheme: dark;
-  --background: #282a36;
+  --background: #272727;
   --shell: #202020;
-  --foreground: #f8f8f2;
-  --card: #303341;
-  --popover: #303341;
-  --primary: #bd93f9;
-  --primary-foreground: #282a36;
-  --primary-hover: #cba9fa;
-  --primary-pressed: #ad80eb;
-  --link: #8be9fd;
-  --secondary: #343746;
-  --muted: #303341;
-  --muted-foreground: #b6b7c8;
-  --accent: #44475a;
-  --selected: #44475a;
-  --destructive: #ff6e6e;
-  --destructive-foreground: #282a36;
-  --destructive-surface: #3b2c36;
-  --success: #50fa7b;
-  --success-foreground: #282a36;
-  --success-surface: #2b403b;
-  --warning: #f1fa8c;
-  --warning-foreground: #282a36;
-  --warning-surface: #414033;
-  --border: #44475a;
-  --input: #7e89ad;
-  --control: #343746;
-  --control-hover: #3d4053;
-  --control-pressed: #282a36;
-  --control-disabled: #303341;
-  --text-disabled: #737b96;
-  --ring: #bd93f9;
-  --focus-inner: #282a36;
-  --selection: #44475a;
-  --selection-text: #f8f8f2;
-  --chart-1: #bd93f9;
-  --chart-2: #50fa7b;
-  --chart-3: #8be9fd;
-  --chart-4: #ff79c6;
-  --chart-5: #f1fa8c;
-  --chart-6: #ffb86c;
-  --chart-7: #ff5555;
-  --chart-8: #b6b7c8;
+  --surface-inset: rgb(0 0 0 / 12%);
+  --content-layer: rgb(255 255 255 / 3%);
+  --surface-stroke: rgb(255 255 255 / 8%);
+  --foreground: #ffffff;
+  --card: #2d2d2d;
+  --popover: #2d2d2d;
+  --primary: #60cdff;
+  --primary-foreground: #000000;
+  --primary-hover: #58bce9;
+  --primary-pressed: #50acd5;
+  --link: #75d5ff;
+  --secondary: #323232;
+  --muted: #2d2d2d;
+  --muted-foreground: #c5c5c5;
+  --accent: #414141;
+  --selected: #414141;
+  --destructive: #ff99a4;
+  --destructive-foreground: #272727;
+  --destructive-surface: #442726;
+  --success: #6ccb5f;
+  --success-foreground: #272727;
+  --success-surface: #253b29;
+  --warning: #fce100;
+  --warning-foreground: #272727;
+  --warning-surface: #433519;
+  --border: #414141;
+  --input: #939393;
+  --control: #323232;
+  --control-hover: #3b3b3b;
+  --control-pressed: #272727;
+  --control-disabled: #2d2d2d;
+  --text-disabled: #9d9d9d;
+  --ring: #ffffff;
+  --focus-inner: #272727;
+  --selection: #60cdff;
+  --selection-text: #000000;
+  --chart-1: #60cdff;
+  --chart-2: #6ccb5f;
+  --chart-3: #75d5ff;
+  --chart-4: #dba8f5;
+  --chart-5: #fce100;
+  --chart-6: #ffba75;
+  --chart-7: #ff99a4;
+  --chart-8: #c5c5c5;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 16%);
   --shadow-popover: 0 8px 16px rgb(0 0 0 / 28%);
   --shadow-modal: 0 16px 40px rgb(0 0 0 / 40%);
+}
+
+/* Mica supplies the color beneath persistent content. Scope translucent fills
+   to the workspace so portalled dialogs and flyouts retain their own surfaces. */
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  html[data-window-backdrop="mica"] .app-content {
+    --background: rgb(255 255 255 / 18%);
+    --card: rgb(255 255 255 / 55%);
+    --muted: rgb(0 0 0 / 3%);
+    --secondary: rgb(255 255 255 / 40%);
+    --control: rgb(255 255 255 / 65%);
+    --control-hover: rgb(255 255 255 / 80%);
+    --control-pressed: rgb(255 255 255 / 35%);
+    --control-disabled: rgb(255 255 255 / 25%);
+    --selected: rgb(0 0 0 / 6%);
+    --accent: rgb(0 0 0 / 5%);
+    --border: rgb(0 0 0 / 7%);
+  }
+
+  html.dark[data-window-backdrop="mica"] .app-content {
+    --background: rgb(255 255 255 / 2%);
+    --card: rgb(255 255 255 / 5%);
+    --muted: rgb(255 255 255 / 3%);
+    --secondary: rgb(255 255 255 / 4%);
+    --control: rgb(255 255 255 / 6%);
+    --control-hover: rgb(255 255 255 / 9%);
+    --control-pressed: rgb(255 255 255 / 3%);
+    --control-disabled: rgb(255 255 255 / 3%);
+    --selected: rgb(255 255 255 / 10%);
+    --accent: rgb(255 255 255 / 8%);
+    --border: rgb(255 255 255 / 7%);
+  }
+
+  html[data-window-backdrop="mica"]
+    .app-content
+    :is(.cm-editor, .config-codemirror-wrap, [role="dialog"], [role="alertdialog"]) {
+    --card: var(--solid-card);
+    --background: var(--solid-background);
+  }
 }
 
 /* Windows contrast palettes are user-defined. Never substitute fixed RGB here. */
 @media (forced-colors: active) {
   :root,
   .dark {
+    --content-layer: Canvas;
+    --surface-stroke: CanvasText;
+    --surface-inset: Canvas;
+    --surface-toolbar: Canvas;
     --background: Canvas;
     --shell: Canvas;
     --foreground: CanvasText;

@@ -11,12 +11,12 @@ const Slider = React.forwardRef<
     value={value}
     defaultValue={defaultValue}
     className={cn(
-      "relative flex min-h-5 w-full touch-none items-center select-none data-[disabled]:opacity-50",
+      "relative flex min-h-5 w-full touch-none items-center select-none data-[disabled]:opacity-100",
       className,
     )}
     {...props}
   >
-    <SliderPrimitive.Track className="windows-slider-track bg-muted relative h-1.5 w-full grow overflow-hidden rounded-full">
+    <SliderPrimitive.Track className="windows-slider-track bg-input relative h-1 w-full grow overflow-hidden rounded-full">
       <SliderPrimitive.Range className="windows-slider-range bg-primary absolute h-full" />
     </SliderPrimitive.Track>
     {(value ?? defaultValue ?? [0]).map((_, index) => (
@@ -25,7 +25,7 @@ const Slider = React.forwardRef<
         aria-label={label}
         aria-labelledby={labelledBy}
         aria-disabled={props.disabled || undefined}
-        className="windows-slider-thumb border-primary bg-background focus-windows block size-4 rounded-full border-2 shadow-sm outline-none data-[disabled]:pointer-events-none"
+        className="windows-slider-thumb border-border bg-card focus-windows after:bg-primary data-[disabled]:after:bg-text-disabled relative block size-5 rounded-full border shadow-sm outline-none after:absolute after:inset-1 after:rounded-full after:transition-colors hover:after:bg-[var(--primary-hover)] data-[disabled]:pointer-events-none"
       />
     ))}
   </SliderPrimitive.Root>

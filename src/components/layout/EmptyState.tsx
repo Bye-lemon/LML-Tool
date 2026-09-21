@@ -1,6 +1,7 @@
+import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE, ENTER_Y } from "@/lib/motion-tokens";
 
@@ -21,7 +22,7 @@ export function EmptyState({
   className,
   variant = "default",
 }: EmptyStateProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useWindowsReducedMotion();
 
   const content = (
     <>
@@ -66,8 +67,8 @@ export function EmptyState({
         variant === "error" ? "border-destructive/30 bg-destructive/5" : "border-border bg-muted/20",
         className,
       )}
-      initial={{ opacity: 0, y: ENTER_Y, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      initial={{ opacity: 0, y: ENTER_Y }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: DURATION.ui, ease: EASE.expoOut }}
     >
       {content}

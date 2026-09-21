@@ -31,6 +31,5 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"s
 NativeSelect.displayName = "NativeSelect";
 
 const NativeSelectOption = (props: React.ComponentProps<"option">) => <option {...props} />;
-const NativeSelectOptGroup = (props: React.ComponentProps<"optgroup">) => <optgroup {...props} />;
 
-export { NativeSelect, NativeSelectOption, NativeSelectOptGroup };
+export { NativeSelect, NativeSelectOption };

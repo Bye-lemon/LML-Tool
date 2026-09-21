@@ -2,7 +2,6 @@ import { validatePipeline, type CvOp, type CvPipeline } from "./schema";
 export type { CvOp, CvPipeline } from "./schema";
 
 export type CvOpType = CvOp["type"];
-export type CvOpBase = Pick<CvOp, "id" | "type" | "enabled">;
 type Operation<T extends CvOpType> = Extract<CvOp, { type: T }>;
 
 export type CropOp = Operation<"crop">;

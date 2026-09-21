@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Settings2 } from "lucide-react";
+import { WindowsSettingsIcon as Settings2 } from "@/components/ui/windows-glyph";
 import { cn } from "@/lib/utils";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "@/pages/settings/settingsConstants";
 
@@ -30,7 +30,7 @@ export function SettingsNav({ activeSection, onSelect, className, headerClassNam
             aria-current={activeSection === item.id ? "page" : undefined}
             className={cn(
               "hover:bg-muted focus-visible:ring-ring w-full rounded-md px-3 py-2.5 text-left text-sm focus-visible:ring-2",
-              activeSection === item.id && "bg-muted font-medium",
+              activeSection === item.id && "windows-nav-indicator relative bg-[var(--selected)] font-medium",
             )}
             onClick={() => onSelect(item.id)}
           >

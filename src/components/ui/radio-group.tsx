@@ -19,13 +19,13 @@ const RadioGroupItem = React.forwardRef<
     <RadioGroupPrimitive.Item
       ref={ref}
       className={cn(
-        "windows-radio border-input bg-control text-primary data-[state=checked]:border-primary focus-windows disabled:border-text-disabled disabled:text-text-disabled aspect-square h-4 w-4 rounded-full border shadow focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-100",
+        "windows-radio border-input bg-control text-primary-foreground data-[state=checked]:bg-primary data-[state=checked]:border-primary focus-windows disabled:border-text-disabled disabled:text-text-disabled aspect-square h-4 w-4 rounded-full border focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-100",
         className,
       )}
       {...props}
     >
       <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-        <Circle className="h-2.5 w-2.5 fill-current text-current" />
+        <Circle className="h-2 w-2 fill-current text-current" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   );

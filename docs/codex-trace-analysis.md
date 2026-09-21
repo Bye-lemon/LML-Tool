@@ -2,6 +2,8 @@
 
 入口：**Agent Trace 分析 → Codex 分析**，路由 `/agent-trace/codex`。
 
+默认打开执行轨迹工作台。会话库可折叠并记住状态；宽屏显示右侧调用详情，窄屏按可用空间收起会话库或下移详情。点击“独立工作台”可携带当前会话、Turn 和视图打开无全局侧栏的独立 Windows 窗口。设计、响应式规则与窗口边界见 [Codex 工作台设计](codex-workbench-design.md)。
+
 ## 使用范围
 
 Windows Tauri 原生读取和解析 Codex rollout。自动发现 `CODEX_HOME`（未设置时为 `%USERPROFILE%\.codex`）下的 `sessions`、`archived_sessions`。可选自定义目录或导入 `.jsonl` / `.zstd` / `.zst` 文件。浏览器仅能预览界面，不能直接读取本机会话。

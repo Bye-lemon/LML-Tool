@@ -1,4 +1,4 @@
-import type { VectorDataset, VectorHit, VectorRow } from "./nlp-vector-lab";
+import type { VectorDataset, VectorRow } from "./nlp-vector-lab";
 
 export type EvaluationQuery = { id: string; text: string; relevance: Record<string, number>; category?: string };
 export type RankedDocument = { id: string; line: number; rank: number; score: number };
@@ -133,14 +133,6 @@ export function averageRetrievalMetrics(queries: EvaluatedQuery[]): RetrievalMet
       measured.reduce((sum, row) => sum + row[key], 0) / measured.length,
     ]),
   ) as RetrievalMetrics;
-}
-export function compactHits(hits: VectorHit[], dataset: VectorDataset): RankedDocument[] {
-  const rows = new Map(dataset.rows.map((row) => [row.line, row]));
-  return hits.map((hit) => {
-    const row = rows.get(hit.line);
-    if (!row) throw new Error("检索命中与向量库源行不一致。");
-    return { id: documentKey(row), line: hit.line, rank: hit.rank, score: hit.score };
-  });
 }
 export function validateJudgments(queries: EvaluationQuery[], dataset: VectorDataset) {
   const ids = new Set(dataset.rows.map(documentKey));

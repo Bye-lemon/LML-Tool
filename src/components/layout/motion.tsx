@@ -1,5 +1,6 @@
+import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { Children, type CSSProperties, type ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { DURATION, EASE, ENTER_Y, STAGGER_MS } from "@/lib/motion-tokens";
@@ -10,18 +11,14 @@ interface PageEnterProps {
 }
 
 export function PageEnter({ children, className }: PageEnterProps) {
-  const reduceMotion = useReducedMotion();
-
-  if (reduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
+  const reduceMotion = useWindowsReducedMotion();
 
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0, y: ENTER_Y }}
+      initial={reduceMotion ? false : { opacity: 0, y: ENTER_Y }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: DURATION.ui, ease: EASE.expoOut }}
+      transition={{ duration: reduceMotion ? 0 : DURATION.ui, ease: EASE.expoOut }}
     >
       {children}
     </motion.div>
@@ -35,18 +32,18 @@ interface FadeInProps {
 }
 
 export function FadeIn({ children, className, delay = 0 }: FadeInProps) {
-  const reduceMotion = useReducedMotion();
-
-  if (reduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
+  const reduceMotion = useWindowsReducedMotion();
 
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0 }}
+      initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: DURATION.micro * 1.5, ease: EASE.expoOut, delay: delay / 1000 }}
+      transition={{
+        duration: reduceMotion ? 0 : DURATION.ui,
+        ease: EASE.expoOut,
+        delay: reduceMotion ? 0 : delay / 1000,
+      }}
     >
       {children}
     </motion.div>
@@ -61,20 +58,16 @@ interface StaggerListProps {
 }
 
 export function StaggerList({ children, className, itemClassName, staggerMs = STAGGER_MS }: StaggerListProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useWindowsReducedMotion();
   const items = Children.toArray(children);
-
-  if (reduceMotion) {
-    return <div className={className}>{items}</div>;
-  }
 
   return (
     <motion.div
       className={className}
-      initial="hidden"
+      initial={reduceMotion ? false : "hidden"}
       animate="visible"
       variants={{
-        visible: { transition: { staggerChildren: staggerMs / 1000 } },
+        visible: {},
       }}
     >
       {items.map((child, index) => (
@@ -86,7 +79,11 @@ export function StaggerList({ children, className, itemClassName, staggerMs = ST
             visible: {
               opacity: 1,
               y: 0,
-              transition: { duration: DURATION.ui, ease: EASE.expoOut },
+              transition: {
+                duration: reduceMotion ? 0 : DURATION.ui,
+                ease: EASE.expoOut,
+                delay: reduceMotion ? 0 : Math.min(index * staggerMs, 120) / 1000,
+              },
             },
           }}
         >
@@ -105,7 +102,9 @@ export function StaggerListCss({ children, className, itemClassName, staggerMs =
         <div
           key={index}
           className={cn("animate-fade-in-up motion-reduce:animate-none", itemClassName)}
-          style={{ animationDelay: `${index * staggerMs}ms`, animationFillMode: "both" } as CSSProperties}
+          style={
+            { animationDelay: `${Math.min(index * staggerMs, 120)}ms`, animationFillMode: "both" } as CSSProperties
+          }
         >
           {child}
         </div>
@@ -121,34 +120,20 @@ interface LoadingOverlayProps {
 }
 
 export function LoadingOverlay({ show, label = "加载中…", className }: LoadingOverlayProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useWindowsReducedMotion();
 
   if (!show) return null;
-
-  if (reduceMotion) {
-    return (
-      <div
-        className={cn(
-          "bg-background/65 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-[1.5px]",
-          className,
-        )}
-        aria-hidden
-      >
-        <Spinner size="md" label={label} />
-      </div>
-    );
-  }
 
   return (
     <motion.div
       className={cn(
-        "bg-background/65 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] backdrop-blur-[1.5px]",
+        "bg-background/90 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit]",
         className,
       )}
-      initial={{ opacity: 0 }}
+      initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: DURATION.micro, ease: EASE.expoOut }}
+      transition={{ duration: reduceMotion ? 0 : DURATION.micro, ease: EASE.expoOut }}
       aria-hidden
     >
       <Spinner size="md" label={label} />

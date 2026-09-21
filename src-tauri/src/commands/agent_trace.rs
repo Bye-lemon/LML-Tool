@@ -9,7 +9,145 @@ use std::{
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
+use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
+
+fn workbench_query(query: &str) -> Result<String, String> {
+    if query.len() > 8192 {
+        return Err("工作台上下文过长".into());
+    }
+    let input =
+        tauri::Url::parse(&format!("https://localhost/?{query}")).map_err(|e| e.to_string())?;
+    let mut output = tauri::Url::parse("https://localhost/").map_err(|e| e.to_string())?;
+    for key in ["session", "turn", "tab"] {
+        if let Some((_, value)) = input.query_pairs().find(|(name, _)| name == key) {
+            if key == "tab"
+                && ![
+                    "overview",
+                    "timeline",
+                    "tokens",
+                    "diagnostics",
+                    "agents",
+                    "raw",
+                ]
+                .contains(&value.as_ref())
+            {
+                continue;
+            }
+            output.query_pairs_mut().append_pair(key, &value);
+        }
+    }
+    Ok(output.query().unwrap_or("").to_string())
+}
+
+static WORKBENCH_WINDOW_LOCK: Mutex<()> = Mutex::new(());
+static WORKBENCH_CONTEXT: Mutex<Option<String>> = Mutex::new(None);
+const WORKBENCH_SCROLLBAR_STYLE: tauri::webview::ScrollBarStyle =
+    tauri::webview::ScrollBarStyle::FluentOverlay;
+
+#[tauri::command]
+pub fn codex_workbench_context() -> Result<Option<String>, String> {
+    Ok(WORKBENCH_CONTEXT.lock().map_err(|e| e.to_string())?.clone())
+}
+
+#[tauri::command]
+pub async fn open_codex_workbench(app: tauri::AppHandle, query: String) -> Result<(), String> {
+    let query = workbench_query(&query)?;
+    crate::audit::audit_log(
+        "open_codex_workbench",
+        serde_json::json!({ "stage": "requested" }),
+    );
+    // WebView2 construction must not block the Windows event-loop thread.
+    let result = crate::blocking::run(move || {
+        let _guard = WORKBENCH_WINDOW_LOCK.lock().map_err(|e| e.to_string())?;
+        *WORKBENCH_CONTEXT.lock().map_err(|e| e.to_string())? = Some(query.clone());
+        let window = if let Some(window) = app.get_webview_window("codex-workbench") {
+            window
+                .emit("codex-workbench-context", &query)
+                .map_err(|e| e.to_string())?;
+            window
+        } else {
+            crate::audit::audit_log(
+                "open_codex_workbench",
+                serde_json::json!({ "stage": "creating" }),
+            );
+            let window = tauri::WebviewWindowBuilder::new(
+                &app,
+                "codex-workbench",
+                tauri::WebviewUrl::App(format!("index.html#/workbench/codex?{query}").into()),
+            )
+            .title("Codex 工作台")
+            .inner_size(1600.0, 1000.0)
+            .min_inner_size(760.0, 600.0)
+            .decorations(true)
+            // WebView2 environments sharing the app data directory must use
+            // the same scrollbar style as the main window in tauri.conf.json.
+            .scroll_bar_style(WORKBENCH_SCROLLBAR_STYLE)
+            .visible(true)
+            .focused(true)
+            .skip_taskbar(false)
+            .center()
+            .disable_drag_drop_handler()
+            .build()
+            .map_err(|e| format!("创建独立工作台失败：{e}"))?;
+            crate::audit::audit_log(
+                "open_codex_workbench",
+                serde_json::json!({ "stage": "created" }),
+            );
+            window
+        };
+        window
+            .unminimize()
+            .map_err(|e| format!("恢复工作台窗口失败：{e}"))?;
+        window
+            .show()
+            .map_err(|e| format!("显示工作台窗口失败：{e}"))?;
+        window
+            .set_focus()
+            .map_err(|e| format!("激活工作台窗口失败：{e}"))?;
+        // Wry queues dynamic creation: build/show can succeed before the native
+        // window exists. A synchronous getter observes the actual creation result.
+        let visible = window
+            .is_visible()
+            .map_err(|e| format!("工作台原生窗口未能创建，请重启工具箱后重试：{e}"))?;
+        if !visible {
+            return Err("工作台窗口仍不可见，请重启工具箱后重试".to_string());
+        }
+        crate::audit::audit_log(
+            "open_codex_workbench",
+            serde_json::json!({
+                "stage": "window_state",
+                "visible": visible,
+                "minimized": window.is_minimized().ok(),
+                "position": window.outer_position().ok(),
+                "size": window.outer_size().ok(),
+            }),
+        );
+        Ok(())
+    })
+    .await
+    .and_then(|result| result);
+    match &result {
+        Ok(()) => crate::audit::audit_log(
+            "open_codex_workbench",
+            serde_json::json!({ "stage": "shown" }),
+        ),
+        Err(error) => crate::audit::audit_log(
+            "open_codex_workbench",
+            serde_json::json!({ "stage": "failed", "error": error }),
+        ),
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn codex_trace_tool(session_id: String, line: u64) -> Result<TraceTool, String> {
+    crate::blocking::run(move || {
+        let db = store::open()?;
+        store::tool_at_line(&db, &session_id, line)
+    })
+    .await?
+}
 
 static INDEX_LOCK: Mutex<()> = Mutex::new(());
 
@@ -326,4 +464,32 @@ pub fn codex_trace_save_prices(prices: Vec<TracePrice>) -> Result<(), String> {
     }
     store::open()?.execute("INSERT INTO settings(key,data) VALUES('prices',?1) ON CONFLICT(key) DO UPDATE SET data=excluded.data",[serde_json::to_string(&prices).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     Ok(())
+}
+#[cfg(test)]
+mod workbench_tests {
+    use super::workbench_query;
+    #[test]
+    fn workbench_and_main_share_webview2_scrollbar_options() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let main = config["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["label"] == "main")
+            .unwrap();
+        let style = match super::WORKBENCH_SCROLLBAR_STYLE {
+            tauri::webview::ScrollBarStyle::FluentOverlay => "fluentOverlay",
+            _ => "default",
+        };
+        assert_eq!(main["scrollBarStyle"].as_str().unwrap_or("default"), style);
+    }
+    #[test]
+    fn codex_workbench_context_keeps_only_encoded_scope() {
+        let query =
+            workbench_query("session=a%26b&turn=x%23y&tab=agents&url=https://evil.test").unwrap();
+        assert_eq!(query, "session=a%26b&turn=x%23y&tab=agents");
+        assert_eq!(workbench_query("tab=unsupported").unwrap(), "");
+        assert!(workbench_query(&"x".repeat(8193)).is_err());
+    }
 }

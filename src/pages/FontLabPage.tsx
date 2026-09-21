@@ -368,7 +368,7 @@ export default function FontLabPage() {
               value={params.text}
               maxLength={2000}
               onChange={(e) => update("text", e.target.value)}
-              className="resize-y font-mono"
+              className="resize-none font-mono"
             />
             <p className="text-muted-foreground text-xs">
               最多 1000 个 Unicode 码点、12 行；按显式换行排版，长行可横向滚动。Tab 按 4 个空格展开。

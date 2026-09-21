@@ -188,7 +188,7 @@ export default function McpSettings() {
                     control={form.control}
                     name="mcpEnabled"
                     render={({ field }) => (
-                      <FormItem className="flex items-center gap-3">
+                      <FormItem className="settings-row">
                         <FormControl>
                           <Switch id="mcp-enabled" checked={field.value} onCheckedChange={field.onChange} />
                         </FormControl>
@@ -224,7 +224,7 @@ export default function McpSettings() {
                     control={form.control}
                     name="authEnabled"
                     render={({ field }) => (
-                      <FormItem className="flex items-center gap-3">
+                      <FormItem className="settings-row">
                         <FormControl>
                           <Switch id="mcp-auth-enabled" checked={field.value} onCheckedChange={field.onChange} />
                         </FormControl>

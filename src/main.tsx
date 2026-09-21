@@ -1,5 +1,5 @@
 import { SETTINGS_SECTIONS } from "@/pages/settings/settingsConstants";
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { createHashRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模
 
 const DatasetLabPage = lazy(() => import("@/pages/nlp/DatasetLabPage"));
 const CodexTracePage = lazy(() => import("@/pages/agent-trace/CodexTracePage"));
+const CodexWorkbenchWindow = lazy(() => import("@/pages/agent-trace/CodexWorkbenchWindow"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
 const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
@@ -68,100 +69,111 @@ const ToolConfigLayout = lazy(() => import("@/components/layout/ToolConfigLayout
 const ToolConfigPage = lazy(() => import("@/pages/ToolConfigPage"));
 const router = createHashRouter(
   createRoutesFromElements(
-    <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
-      <Route index element={<Navigate to="/home" replace />} />
-      <Route path="agent-trace" element={<Navigate to="/agent-trace/codex" replace />} />
-      <Route path="agent-trace/codex" element={<CodexTracePage />} errorElement={routeErrorElement()} />
-      <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<NlpPage />} />
-        <Route path="datasets" element={<DatasetLabPage />} />
-        <Route path="unicode" element={<UnicodePage />} />
-        <Route path="diff" element={<TextDiffPage />} />
-        <Route path="embedding" element={<EmbeddingLabPage />} />
-        <Route path="regex" element={<RegexPage />} />
-      </Route>
-      <Route path="home" element={<HomePage />} errorElement={routeErrorElement()} />
-      <Route path={ROUTES.ec2} element={<ToolConfigLayout tool="ec2" />} errorElement={routeErrorElement()}>
-        <Route index element={<Ec2Page embedded />} />
-        <Route path="manage" element={<ToolConfigPage featureId="ec2" embedded />} />
-      </Route>
-      <Route path="net" element={<NetLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="proxy" replace />} />
-        <Route path={ROUTES.netProxy} element={<ToolConfigLayout tool="proxy" />} errorElement={routeErrorElement()}>
-          <Route index element={<ProxyPage embedded />} />
-          <Route path="manage" element={<ToolConfigPage featureId="proxy" embedded />} />
+    <>
+      <Route
+        path="/workbench/codex"
+        element={
+          <Suspense fallback={<div role="status">加载 Codex 工作台…</div>}>
+            <CodexWorkbenchWindow />
+          </Suspense>
+        }
+        errorElement={routeErrorElement()}
+      />
+      <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
+        <Route index element={<Navigate to="/home" replace />} />
+        <Route path="agent-trace" element={<Navigate to="/agent-trace/codex" replace />} />
+        <Route path="agent-trace/codex" element={<CodexTracePage />} errorElement={routeErrorElement()} />
+        <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<NlpPage />} />
+          <Route path="datasets" element={<DatasetLabPage />} />
+          <Route path="unicode" element={<UnicodePage />} />
+          <Route path="diff" element={<TextDiffPage />} />
+          <Route path="embedding" element={<EmbeddingLabPage />} />
+          <Route path="regex" element={<RegexPage />} />
         </Route>
-        <Route path={ROUTES.netInterface} element={<NetworkPage />} errorElement={routeErrorElement()}>
+        <Route path="home" element={<HomePage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.ec2} element={<ToolConfigLayout tool="ec2" />} errorElement={routeErrorElement()}>
+          <Route index element={<Ec2Page embedded />} />
+          <Route path="manage" element={<ToolConfigPage featureId="ec2" embedded />} />
+        </Route>
+        <Route path="net" element={<NetLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="proxy" replace />} />
+          <Route path={ROUTES.netProxy} element={<ToolConfigLayout tool="proxy" />} errorElement={routeErrorElement()}>
+            <Route index element={<ProxyPage embedded />} />
+            <Route path="manage" element={<ToolConfigPage featureId="proxy" embedded />} />
+          </Route>
+          <Route path={ROUTES.netInterface} element={<NetworkPage />} errorElement={routeErrorElement()}>
+            <Route path="manage" element={null} />
+          </Route>
+        </Route>
+        <Route path={ROUTES.env} element={<EnvPage />} errorElement={routeErrorElement()}>
+          <Route path="projects" element={null} />
+          <Route path="profiles" element={null} />
+        </Route>
+        <Route path="toolchains" element={<ToolchainsLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="dev" replace />} />
+          <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
+          <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
+        </Route>
+        <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.nav} element={<NavPage />} errorElement={routeErrorElement()}>
           <Route path="manage" element={null} />
+          <Route path="sync" element={null} />
         </Route>
-      </Route>
-      <Route path={ROUTES.env} element={<EnvPage />} errorElement={routeErrorElement()}>
-        <Route path="projects" element={null} />
-        <Route path="profiles" element={null} />
-      </Route>
-      <Route path="toolchains" element={<ToolchainsLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="dev" replace />} />
-        <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
-        <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
-      </Route>
-      <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
-      <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
-      <Route path={ROUTES.nav} element={<NavPage />} errorElement={routeErrorElement()}>
-        <Route path="manage" element={null} />
-        <Route path="sync" element={null} />
-      </Route>
-      <Route path={ROUTES.pdfViewer} element={<PdfViewerPage />} errorElement={routeErrorElement()} />
-      <Route path={ROUTES.fileBase64} element={<FileBase64Page />} errorElement={routeErrorElement()} />
-      <Route path={ROUTES.codeStats} element={<CodeStatsPage />} errorElement={routeErrorElement()} />
-      <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />
-      <Route path={ROUTES.imageGen} element={<ImageGenPage />} errorElement={routeErrorElement()} />
-      <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.pdfViewer} element={<PdfViewerPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.fileBase64} element={<FileBase64Page />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.codeStats} element={<CodeStatsPage />} errorElement={routeErrorElement()} />
+        <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.imageGen} element={<ImageGenPage />} errorElement={routeErrorElement()} />
+        <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
 
-      <Route path="color-lab" element={<ColorLabHubLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="hsv" replace />} />
-        <Route path="hsv" element={<HsvThresholdPage />} errorElement={routeErrorElement()} />
-        <Route path="adjust" element={<ColorLabPage />} errorElement={routeErrorElement()} />
-      </Route>
-      <Route path="analytics" element={<AnalyticsLabPage />} errorElement={routeErrorElement()} />
-      <Route path="segment" element={<SegmentLabLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="threshold" replace />} />
-        <Route path="threshold" element={<ThresholdContourPage />} errorElement={routeErrorElement()} />
-        <Route path="canny" element={<EdgeCannyPage />} errorElement={routeErrorElement()} />
-        <Route path="hough" element={<HoughDetectPage />} errorElement={routeErrorElement()} />
-      </Route>
-      <Route path="geom" element={<GeomLabLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="resize" replace />} />
-        <Route path="resize" element={<ImageResizePage />} errorElement={routeErrorElement()} />
-        <Route path="reshape" element={<ImageReshapePage />} errorElement={routeErrorElement()} />
-        <Route path="affine" element={<AffineWarpPage />} errorElement={routeErrorElement()} />
-        <Route path="perspective" element={<PerspectiveWarpPage />} errorElement={routeErrorElement()} />
-      </Route>
-      <Route path="detect" element={<DetectLabLayout />} errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="blob" replace />} />
-        <Route path="blob" element={<BlobLabPage />} errorElement={routeErrorElement()} />
-        <Route path="measure" element={<MeasureAnnotatePage />} errorElement={routeErrorElement()} />
-      </Route>
+        <Route path="color-lab" element={<ColorLabHubLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="hsv" replace />} />
+          <Route path="hsv" element={<HsvThresholdPage />} errorElement={routeErrorElement()} />
+          <Route path="adjust" element={<ColorLabPage />} errorElement={routeErrorElement()} />
+        </Route>
+        <Route path="analytics" element={<AnalyticsLabPage />} errorElement={routeErrorElement()} />
+        <Route path="segment" element={<SegmentLabLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="threshold" replace />} />
+          <Route path="threshold" element={<ThresholdContourPage />} errorElement={routeErrorElement()} />
+          <Route path="canny" element={<EdgeCannyPage />} errorElement={routeErrorElement()} />
+          <Route path="hough" element={<HoughDetectPage />} errorElement={routeErrorElement()} />
+        </Route>
+        <Route path="geom" element={<GeomLabLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="resize" replace />} />
+          <Route path="resize" element={<ImageResizePage />} errorElement={routeErrorElement()} />
+          <Route path="reshape" element={<ImageReshapePage />} errorElement={routeErrorElement()} />
+          <Route path="affine" element={<AffineWarpPage />} errorElement={routeErrorElement()} />
+          <Route path="perspective" element={<PerspectiveWarpPage />} errorElement={routeErrorElement()} />
+        </Route>
+        <Route path="detect" element={<DetectLabLayout />} errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="blob" replace />} />
+          <Route path="blob" element={<BlobLabPage />} errorElement={routeErrorElement()} />
+          <Route path="measure" element={<MeasureAnnotatePage />} errorElement={routeErrorElement()} />
+        </Route>
 
-      <Route path="template-match" element={<TemplateMatchPage />} errorElement={routeErrorElement()} />
-      <Route path="image-diff" element={<ImageDiffPage />} errorElement={routeErrorElement()} />
-      <Route path="morphology" element={<MorphologyPage />} errorElement={routeErrorElement()} />
-      <Route path="filter-lab" element={<FilterLabPage />} errorElement={routeErrorElement()} />
-      <Route path="webcam-capture" element={<WebcamCapturePage />} errorElement={routeErrorElement()} />
-      <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
+        <Route path="template-match" element={<TemplateMatchPage />} errorElement={routeErrorElement()} />
+        <Route path="image-diff" element={<ImageDiffPage />} errorElement={routeErrorElement()} />
+        <Route path="morphology" element={<MorphologyPage />} errorElement={routeErrorElement()} />
+        <Route path="filter-lab" element={<FilterLabPage />} errorElement={routeErrorElement()} />
+        <Route path="webcam-capture" element={<WebcamCapturePage />} errorElement={routeErrorElement()} />
+        <Route path="cv-bench" element={<CvBenchPage />} errorElement={routeErrorElement()} />
 
-      <Route path="settings" errorElement={routeErrorElement()}>
-        <Route index element={<Navigate to="general" replace />} />
-        {SETTINGS_SECTIONS.map((section) => (
-          <Route
-            key={section.id}
-            path={section.id}
-            element={<SettingsPage activeSection={section.id} />}
-            errorElement={routeErrorElement()}
-          />
-        ))}
+        <Route path="settings" errorElement={routeErrorElement()}>
+          <Route index element={<Navigate to="general" replace />} />
+          {SETTINGS_SECTIONS.map((section) => (
+            <Route
+              key={section.id}
+              path={section.id}
+              element={<SettingsPage activeSection={section.id} />}
+              errorElement={routeErrorElement()}
+            />
+          ))}
+        </Route>
+        <Route path="*" element={<Navigate to="/home" replace />} />
       </Route>
-      <Route path="*" element={<Navigate to="/home" replace />} />
-    </Route>,
+    </>,
   ),
 );
 

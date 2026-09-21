@@ -170,8 +170,8 @@ export default function NlpPage() {
                 id="nlp-text"
                 className={
                   compare
-                    ? "h-24 min-h-20 resize-y font-mono text-sm"
-                    : "h-[clamp(10rem,26dvh,22rem)] min-h-32 resize-y font-mono text-sm leading-7"
+                    ? "h-24 min-h-20 resize-none font-mono text-sm"
+                    : "h-[clamp(10rem,26dvh,22rem)] min-h-32 resize-none font-mono text-sm leading-7"
                 }
                 value={text}
                 onChange={(e) => setText(e.target.value)}

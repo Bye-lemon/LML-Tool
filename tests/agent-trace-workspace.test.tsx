@@ -56,32 +56,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("offers three workspaces and mounts detailed readers only after expansion", async () => {
-  show();
+it("offers six analysis views and mounts detailed readers only when selected", async () => {
+  show("?session=fixture&tab=overview");
   await screen.findByRole("button", { name: "选择轮次" });
-  expect(screen.getAllByRole("tab")).toHaveLength(3);
+  expect(screen.getAllByRole("tab")).toHaveLength(6);
   expect(screen.getByRole("region", { name: "诊断摘要" })).toHaveTextContent("同参数重试");
   expect(screen.queryByText("成本读取器")).not.toBeInTheDocument();
   expect(screen.queryByText("诊断读取器")).not.toBeInTheDocument();
   const user = userEvent.setup();
-  await user.click(screen.getByText("Token 与成本"));
+  await user.click(screen.getByRole("tab", { name: "Token 与成本" }));
   expect(await screen.findByText("成本读取器")).toBeInTheDocument();
-  await user.click(screen.getByText("Token 与成本"));
+  await user.click(screen.getByRole("tab", { name: "概览" }));
   await waitFor(() => expect(screen.queryByText("成本读取器")).not.toBeInTheDocument());
 });
 
 it.each([
-  ["tokens", "总览与诊断", "成本读取器"],
-  ["diagnostics", "总览与诊断", "诊断读取器"],
-  ["agents", "执行轨迹", "定位子代理"],
-])("maps the legacy %s tab and expands its associated section", async (tab, workspace, content) => {
+  ["tokens", "Token 与成本", "成本读取器"],
+  ["diagnostics", "诊断", "诊断读取器"],
+  ["agents", "Agent 关系", "定位子代理"],
+])("keeps the existing %s URL on its dedicated analysis view", async (tab, workspace, content) => {
   show(`?session=fixture&tab=${tab}`);
   expect(await screen.findByText(content)).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: workspace })).toHaveAttribute("aria-selected", "true");
 });
 
 it("preserves the selected Turn across workspace changes", async () => {
-  show();
+  show("?session=fixture&tab=overview");
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "选择轮次" }));
   expect(await screen.findByText("轨迹范围：a")).toBeInTheDocument();

@@ -58,7 +58,7 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
   );
 
   const header = (
-    <TableHeader className={virtualize ? "bg-card sticky top-0 z-10 shadow-sm" : undefined}>
+    <TableHeader className={virtualize ? "fluent-toolbar sticky top-0 z-10 shadow-sm" : undefined}>
       <TableRow className="bg-muted/40 hover:bg-muted/40">
         <TableHead>别名</TableHead>
         <TableHead>实例 ID</TableHead>

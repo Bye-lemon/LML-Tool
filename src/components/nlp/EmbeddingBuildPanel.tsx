@@ -96,7 +96,7 @@ export function EmbeddingBuildPanel({
             setLabDraft("filename", "");
           }}
           placeholder="输入语料，每个非空行作为一条；最多 5000 条。"
-          className="h-[clamp(20rem,50dvh,60rem)] min-h-80 resize-y font-mono text-sm"
+          className="h-[clamp(20rem,50dvh,60rem)] min-h-80 resize-none font-mono text-sm"
         />
         {parsed.error && (
           <p role="alert" className="text-destructive text-sm">

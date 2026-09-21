@@ -61,9 +61,12 @@ export function TraceEvidenceDialog({
             </div>
           )}
           {query.error && (
-            <p role="alert" className="text-destructive text-sm">
+            <div role="alert" className="text-destructive flex flex-wrap items-center gap-2 text-sm">
               {String(query.error)}
-            </p>
+              <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+                重试读取证据
+              </Button>
+            </div>
           )}
           {data && (
             <>

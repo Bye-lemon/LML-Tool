@@ -460,7 +460,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
               </div>
               <div className="max-h-[60dvh] overflow-auto rounded-lg border">
                 <Table unwrapped className="w-full text-left text-xs">
-                  <TableHeader className="bg-muted sticky top-0">
+                  <TableHeader className="fluent-toolbar sticky top-0">
                     <TableRow>
                       {["特征单位数组", "A 频次", "B 频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
                         <TableHead key={label} className="p-3 font-medium whitespace-nowrap">

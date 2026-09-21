@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Scrollable trace regions need keyboard scrolling. */
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -138,9 +139,9 @@ function ToolsTimeline({
             <Search className="size-4" />
           </Button>
         </form>
-        <select
+        <NativeSelect
           aria-label="工具状态筛选"
-          className="bg-background h-9 rounded-md border px-2 text-sm"
+          className="h-9 rounded-md border px-2 text-sm"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
@@ -152,7 +153,7 @@ function ToolsTimeline({
           <option value="running">待结果</option>
           <option value="success">成功</option>
           <option value="unknown">状态未知</option>
-        </select>
+        </NativeSelect>
         <Button
           variant="outline"
           size="sm"
@@ -178,9 +179,9 @@ function ToolsTimeline({
         </Button>
         <label className="flex items-center gap-2 text-xs">
           缩放
-          <select
+          <NativeSelect
             aria-label="时间线缩放"
-            className="bg-background rounded border p-1"
+            className="rounded border p-1"
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
           >
@@ -189,7 +190,7 @@ function ToolsTimeline({
                 {v}×
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       {result.isFetching && (
@@ -230,7 +231,7 @@ function ToolsTimeline({
             aria-label="可滚动工具时间线"
           >
             <div style={{ minWidth: `${Math.max(560, zoom * 560)}px` }}>
-              <div className="bg-muted/40 text-muted-foreground sticky top-0 z-10 grid grid-cols-[180px_minmax(0,1fr)] border-b py-2 text-[10px]">
+              <div className="fluent-toolbar text-muted-foreground sticky top-0 z-10 grid grid-cols-[180px_minmax(0,1fr)] border-b py-2 text-[10px]">
                 <span className="px-3">工具 / 源行</span>
                 <div className="flex justify-between pr-3">
                   {[0, 0.25, 0.5, 0.75, 1].map((v) => (
@@ -399,9 +400,9 @@ export function TraceEvents({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <select
+        <NativeSelect
           aria-label="事件类型"
-          className="bg-background h-9 rounded-md border px-2 text-sm"
+          className="h-9 rounded-md border px-2 text-sm"
           value={kind}
           onChange={(e) => {
             setKind(e.target.value);
@@ -416,7 +417,7 @@ export function TraceEvents({
                 {label}
               </option>
             ))}
-        </select>
+        </NativeSelect>
         <Button variant="outline" type="submit">
           <Search className="size-4" />
           搜索

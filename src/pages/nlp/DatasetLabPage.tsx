@@ -95,7 +95,7 @@ export default function DatasetLabPage() {
       <ToolPageHead title="数据集实验室" />
       <nav
         aria-label="数据集分析步骤"
-        className="bg-background sticky top-0 z-20 mb-5 grid grid-cols-3 gap-2 border-b py-3"
+        className="fluent-toolbar sticky top-0 z-20 mb-5 grid grid-cols-3 gap-2 border-b py-3"
       >
         {["准备数据", "选择分析", "计算与结果"].map((label, i) => (
           <Button

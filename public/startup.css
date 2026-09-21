@@ -18,7 +18,7 @@ body {
   padding: 32px;
   background: var(--startup-bg, #f3f3f3);
   color: var(--startup-fg, #1a1a1a);
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   transition: opacity 180ms ease;
 }
 .startup--leaving {
@@ -42,8 +42,8 @@ body {
 .startup__label {
   margin: 0 0 14px;
   color: var(--startup-muted, #606060);
-  font-size: 10px;
-  letter-spacing: 0.14em;
+  font-size: 14px;
+  font-weight: 600;
 }
 .startup__logs {
   display: grid;
@@ -64,13 +64,12 @@ body {
   color: var(--startup-fg, #1a1a1a);
 }
 .startup__line::before {
-  content: ">";
-  color: var(--startup-muted, #606060);
-}
-.startup__line:last-child::after {
-  content: "_";
-  color: var(--startup-fg, #1a1a1a);
-  animation: startup-cursor 1.2s ease-in-out infinite;
+  content: "";
+  flex: 0 0 4px;
+  height: 4px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .startup__recovery {
   display: block;
@@ -104,22 +103,10 @@ body {
     transform: translateY(0);
   }
 }
-@keyframes startup-cursor {
-  0%,
-  100% {
-    opacity: 0.2;
-  }
-  50% {
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .startup,
   .startup__line {
     transition: none;
-    animation: none;
-  }
-  .startup__line:last-child::after {
     animation: none;
   }
 }

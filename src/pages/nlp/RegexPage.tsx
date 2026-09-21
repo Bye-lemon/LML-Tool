@@ -171,7 +171,7 @@ function RegexWorkbench() {
               id="regex-input"
               value={text}
               onChange={(event) => setText(event.target.value)}
-              className="h-[clamp(10rem,36dvh,40rem)] min-h-32 resize-y font-mono"
+              className="h-[clamp(10rem,36dvh,40rem)] min-h-32 resize-none font-mono"
             />
           </div>
           <div className="space-y-3">

@@ -45,12 +45,7 @@ export function ActionProfileCard({
           </div>
           <p className="text-muted-foreground text-sm">{summary}</p>
         </div>
-        <Button
-          type="button"
-          disabled={disabled || loading}
-          onClick={onAction}
-          className="shrink-0 transition-transform active:scale-[0.98]"
-        >
+        <Button type="button" disabled={disabled || loading} onClick={onAction} className="shrink-0 transition-colors">
           {loading ? (
             <>
               <Spinner size="sm" />

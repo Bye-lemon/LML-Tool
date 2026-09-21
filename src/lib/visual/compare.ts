@@ -120,20 +120,3 @@ export function composeSideBySide(before: ImageData, after: ImageData, gap = 4):
   blit(after, before.width + gap);
   return out;
 }
-
-export function composeCompare(
-  before: ImageData,
-  after: ImageData,
-  mode: VisualCompareMode,
-  options?: { wipeRatio?: number; overlayAlpha?: number; gap?: number },
-): ImageData {
-  switch (mode) {
-    case "wipe":
-      return composeWipe(before, after, options?.wipeRatio ?? DEFAULT_WIPE_RATIO);
-    case "overlay":
-      return composeOverlay(before, after, options?.overlayAlpha ?? DEFAULT_OVERLAY_ALPHA);
-    case "side-by-side":
-    default:
-      return composeSideBySide(before, after, options?.gap ?? 4);
-  }
-}

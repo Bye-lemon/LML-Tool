@@ -4,9 +4,9 @@ const ACCENT_KEY = "lml-windows-accent";
 
 export function loadAccentMode(): AccentMode {
   try {
-    return localStorage.getItem(ACCENT_KEY) === "system" ? "system" : "theme";
+    return localStorage.getItem(ACCENT_KEY) === "theme" ? "theme" : "system";
   } catch {
-    return "theme";
+    return "system";
   }
 }
 

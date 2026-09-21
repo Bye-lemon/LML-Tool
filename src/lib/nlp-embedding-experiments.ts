@@ -211,11 +211,6 @@ export function saveAnalysisReport(key: string, report: VectorAnalysis) {
     ),
   }));
 }
-export function saveSearchSnapshot(result: SearchSnapshot) {
-  const saved = { ...result, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-  updateEmbeddingExperiments((data) => ({ ...data, searches: [saved, ...data.searches].slice(0, 30) }));
-  return saved;
-}
 export async function flushEmbeddingExperiments() {
   clearTimeout(saveTimer);
   if (!isTauri() || !state.hydrated || !persistenceReady) return;

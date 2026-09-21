@@ -53,9 +53,9 @@ export function RadioOptionGroup<T extends string>({
             key={opt.value}
             htmlFor={`${name}-${opt.value}`}
             className={cn(
-              "border-border bg-muted/25 text-foreground hover:bg-muted/45 flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+              "border-border bg-control text-foreground hover:bg-control-hover flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
 
-              selected && "border-primary bg-primary/10 ring-primary/20 ring-1",
+              selected && "border-primary bg-[var(--selected)]",
             )}
           >
             <RadioGroupItem value={opt.value} id={`${name}-${opt.value}`} className="mt-0.5" />

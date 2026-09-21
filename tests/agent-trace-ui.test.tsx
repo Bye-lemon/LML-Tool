@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -7,7 +7,8 @@ import { TraceEvents } from "@/components/agent-trace/TraceTimeline";
 import { traceApi } from "@/lib/agent-trace/api";
 import { TraceExplorer } from "@/components/agent-trace/TraceExplorer";
 import { TraceAgents } from "@/components/agent-trace/TraceAgents";
-import { analysis, explorer, family, begin } from "./fixtures/agent-trace-data";
+import { TraceEvidenceDialog } from "@/components/agent-trace/TraceEvidenceDialog";
+import { analysis, explorer, family, begin, calls } from "./fixtures/agent-trace-data";
 
 afterEach(() => {
   cleanup();
@@ -62,6 +63,7 @@ it("shows native read failures instead of an empty success state", async () => {
 });
 
 it("locates a diagnostic interval in the unified timeline and opens its source evidence", async () => {
+  vi.spyOn(traceApi, "tool").mockResolvedValue(calls[1]);
   const api = vi.spyOn(traceApi, "explorer").mockResolvedValue(explorer);
   const evidence = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -102,4 +104,54 @@ it("keeps cross-agent evidence attached to the originating session", async () =>
   expect(evidence).toHaveBeenCalledWith("fixture", 5);
   await user.click(screen.getByRole("button", { name: "定位该 Agent 的执行轨迹" }));
   expect(locate).toHaveBeenCalledWith("fixture", expect.objectContaining({ start: begin, end: begin + 60000 }));
+});
+
+it("preserves the committed window and selected call when a new window fails, then retries", async () => {
+  let fail!: (reason: Error) => void;
+  const api = vi
+    .spyOn(traceApi, "explorer")
+    .mockResolvedValueOnce(explorer)
+    .mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    )
+    .mockResolvedValue(explorer);
+  vi.spyOn(traceApi, "tool").mockResolvedValue(calls[1]);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TooltipProvider>
+        <TraceExplorer analysis={analysis} turnId="a" onEvidence={vi.fn()} />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "exec_command L5" }));
+  await screen.findByText("Process exited with code 1");
+  await user.click(screen.getByRole("button", { name: "放大时间轴" }));
+  expect(await screen.findByText("正在更新时间窗口，保留上次结果…")).toBeVisible();
+  expect(screen.getByText("Process exited with code 1")).toBeVisible();
+  await act(async () => fail(new Error("读取窗口失败")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("仍显示上次已读取的时间窗口");
+  expect(screen.getByText("Process exited with code 1")).toBeVisible();
+  expect(screen.queryByText("当前时间窗口没有事件")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+it("retries failed evidence without losing its session and source line", async () => {
+  const evidence = vi
+    .spyOn(traceApi, "evidence")
+    .mockRejectedValueOnce(new Error("文件暂不可读"))
+    .mockResolvedValue({ line: 42, offset: 0, text: "source recovered", totalBytes: 16, truncated: false });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TraceEvidenceDialog sessionId="source-session" line={42} onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  await userEvent.setup().click(await screen.findByRole("button", { name: "重试读取证据" }));
+  expect(await screen.findByText("source recovered")).toBeVisible();
+  expect(evidence).toHaveBeenLastCalledWith("source-session", 42, 0);
 });

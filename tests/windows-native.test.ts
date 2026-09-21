@@ -11,12 +11,14 @@ function luminance(hex: string) {
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
 }
 describe("Windows personalized accent", () => {
-  it("uses the theme palette by default while preserving an explicit system accent preference", () => {
+  it("follows Windows by default while preserving an explicit theme accent preference", () => {
     const previous = localStorage.getItem("lml-windows-accent");
     try {
       localStorage.removeItem("lml-windows-accent");
-      expect(loadAccentMode()).toBe("theme");
+      expect(loadAccentMode()).toBe("system");
       localStorage.setItem("lml-windows-accent", "blue");
+      expect(loadAccentMode()).toBe("system");
+      localStorage.setItem("lml-windows-accent", "theme");
       expect(loadAccentMode()).toBe("theme");
       localStorage.setItem("lml-windows-accent", "system");
       expect(loadAccentMode()).toBe("system");

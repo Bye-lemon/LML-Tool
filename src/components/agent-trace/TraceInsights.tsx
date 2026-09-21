@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Crosshair } from "lucide-react";
@@ -100,14 +101,14 @@ export function TraceInsightsPanel({
         title="诊断链与定位"
         help="诊断依据保留在原始行。策略调整仅代表可能的恢复关系，重复或循环不直接认定为浪费。时间轴定位保留当前 Turn。"
         actions={
-          <select
+          <NativeSelect
             aria-label="诊断链类型"
             value={kind}
             onChange={(e) => {
               setKind(e.target.value);
               setOffset(0);
             }}
-            className="bg-background h-8 rounded border px-2 text-xs"
+            className="h-8 rounded border px-2 text-xs"
           >
             <option value="">全部诊断</option>
             {Object.entries(findingLabels).map(([id, label]) => (
@@ -115,7 +116,7 @@ export function TraceInsightsPanel({
                 {label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         }
       >
         <div className="space-y-3">

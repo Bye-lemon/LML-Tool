@@ -1,6 +1,6 @@
 {
   "name": "lml-tool-desktop",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "author": "Li Yingping",
   "private": true,
   "type": "module",
@@ -70,7 +70,6 @@
   "dependencies": {
     "@codemirror/language": "^6.12.3",
     "@codemirror/legacy-modes": "^6.5.3",
-    "@codemirror/theme-one-dark": "^6.1.2",
     "@eslint-community/regexpp": "^4.12.2",
     "@fontsource/geist-mono": "^5.2.8",
     "@fontsource/geist-sans": "^5.2.5",

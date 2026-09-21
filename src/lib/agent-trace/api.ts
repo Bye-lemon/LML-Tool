@@ -4,6 +4,7 @@ import type {
   TraceCatalog,
   TraceEventPage,
   TraceToolPage,
+  TraceTool,
   TraceUsagePage,
   TracePageRequest,
   TraceEvidence,
@@ -15,6 +16,7 @@ import type {
 } from "@/lib/generated/ipc-types";
 
 export const traceApi = {
+  tool: (sessionId: string, line: number) => invokeCommand<TraceTool>("codex_trace_tool", { sessionId, line }),
   explorer: (request: TraceExplorerRequest) => invokeCommand<TraceExplorer>("codex_trace_explorer", { request }),
   insights: (request: TracePageRequest) => invokeCommand<TraceInsights>("codex_trace_insights", { request }),
   family: (sessionId: string) => invokeCommand<TraceFamily>("codex_trace_family", { sessionId }),

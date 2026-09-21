@@ -32,7 +32,7 @@ export function VersionPicker({
       </div>
       <div className="max-h-[clamp(14rem,36dvh,32rem)] overflow-auto rounded-md border">
         <Table unwrapped className="w-full text-sm">
-          <TableHeader className="bg-muted sticky top-0">
+          <TableHeader className="fluent-toolbar sticky top-0">
             <TableRow>
               <TableHead className="p-2 text-left">版本</TableHead>
               <TableHead className="p-2 text-left">状态</TableHead>

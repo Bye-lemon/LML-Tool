@@ -1,17 +1,14 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { PageEnter } from "@/components/layout/motion";
 
 interface PageShellProps {
   children: ReactNode;
   className?: string;
   /** Workbench intent; all pages now use the available window width. */
   wide?: boolean;
-  /** 关闭进入动画（如骨架屏阶段） */
-  noEnter?: boolean;
 }
 
-export function PageShell({ children, className, wide, noEnter }: PageShellProps) {
+export function PageShell({ children, className, wide }: PageShellProps) {
   const inner = (
     <div
       className={cn(
@@ -24,6 +21,5 @@ export function PageShell({ children, className, wide, noEnter }: PageShellProps
     </div>
   );
 
-  if (noEnter) return inner;
-  return <PageEnter>{inner}</PageEnter>;
+  return inner;
 }

@@ -149,7 +149,7 @@ function MirrorToc({
       className="sticky top-0 hidden h-[calc(100dvh-7rem)] w-52 shrink-0 self-start lg:block"
       aria-label="在线镜像目录"
     >
-      <div className="bg-card sticky top-0 rounded-xl border p-3">
+      <div className="fluent-toolbar sticky top-0 rounded-xl border p-3">
         <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wider uppercase">目录</p>
         <ScrollArea className="h-[min(60vh,420px)]">
           <div className="space-y-3 pr-2">
