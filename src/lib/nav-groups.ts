@@ -17,6 +17,12 @@ export interface NavGroupDef {
 
 export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
+    key: "agent-trace",
+    title: "Agent Trace 分析",
+    keepGroup: true,
+    items: [{ id: "codex-trace", toolId: "agent-trace", label: "Codex 分析", path: "/agent-trace/codex" }],
+  },
+  {
     key: "cloud",
     title: "云服务管理",
     keepGroup: true,

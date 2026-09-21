@@ -13,6 +13,7 @@ import { LookScannedParamsForm } from "@/components/look-scanned/LookScannedPara
 import { LookScannedPreview } from "@/components/look-scanned/LookScannedPreview";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import {
   applyPreset,
   assembleScannedPdf,
@@ -484,7 +485,7 @@ export default function LookScannedPage() {
         }
       />
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <VisualWorkbench storageKey="LookScanned">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
@@ -527,7 +528,7 @@ export default function LookScannedPage() {
             />
           </CardContent>
         </Card>
-      </div>
+      </VisualWorkbench>
     </PageShell>
   );
 }

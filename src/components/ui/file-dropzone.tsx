@@ -11,6 +11,7 @@ interface FileDropzoneProps {
   multiple?: boolean;
   disabled?: boolean;
   hint?: ReactNode;
+  accessory?: ReactNode;
   icon?: ReactNode;
   className?: string;
   variant?: "area" | "button";
@@ -28,6 +29,7 @@ export function FileDropzone({
   multiple = false,
   disabled = false,
   hint,
+  accessory,
   icon,
   className,
   variant = "area",
@@ -122,37 +124,40 @@ export function FileDropzone({
           receive(files);
         }}
       />
-      <Button
-        data-workbench-command={variant === "area" ? "open" : undefined}
-        aria-keyshortcuts={variant === "area" ? "Control+O" : undefined}
-        title={variant === "area" ? `${label}（Ctrl+O）` : label}
-        type="button"
-        variant="outline"
-        size={variant === "button" ? "sm" : "default"}
-        disabled={disabled}
-        aria-label={label}
-        aria-describedby={hint || error ? id : undefined}
-        className={cn(
-          variant === "area" &&
-            "bg-muted/20 hover:bg-muted/40 grid h-auto w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border-dashed px-4 py-3 text-left whitespace-normal shadow-none",
-          !disabled && (active ?? dragging) && "border-foreground/40 bg-muted/40",
-        )}
-        onClick={() => {
-          if (!disabled) {
-            setError("");
-            if (onNativePick) onNativePick();
-            else input.current?.click();
-          }
-        }}
-      >
-        <span className={variant === "area" ? "text-muted-foreground row-span-2" : undefined}>
-          {icon ?? <Upload className="size-5" aria-hidden="true" />}
-        </span>
-        <span className={variant === "area" ? "max-w-full text-sm font-medium break-all" : undefined}>{label}</span>
-        {variant === "area" && (
-          <span className="text-muted-foreground text-xs font-normal">拖拽文件到此处，或点击选择</span>
-        )}
-      </Button>
+      <div className={cn(accessory && "flex items-center gap-1")}>
+        <Button
+          data-workbench-command={variant === "area" ? "open" : undefined}
+          aria-keyshortcuts={variant === "area" ? "Control+O" : undefined}
+          title={variant === "area" ? `${label}（Ctrl+O）` : label}
+          type="button"
+          variant="outline"
+          size={variant === "button" ? "sm" : "default"}
+          disabled={disabled}
+          aria-label={label}
+          aria-describedby={hint || error ? id : undefined}
+          className={cn(
+            variant === "area" &&
+              "bg-muted/20 hover:bg-muted/40 grid h-auto w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg border-dashed px-4 py-3 text-left whitespace-normal shadow-none",
+            !disabled && (active ?? dragging) && "border-foreground/40 bg-muted/40",
+          )}
+          onClick={() => {
+            if (!disabled) {
+              setError("");
+              if (onNativePick) onNativePick();
+              else input.current?.click();
+            }
+          }}
+        >
+          <span className={variant === "area" ? "text-muted-foreground row-span-2" : undefined}>
+            {icon ?? <Upload className="size-5" aria-hidden="true" />}
+          </span>
+          <span className={variant === "area" ? "max-w-full text-sm font-medium break-all" : undefined}>{label}</span>
+          {variant === "area" && (
+            <span className="text-muted-foreground text-xs font-normal">拖拽文件到此处，或点击选择</span>
+          )}
+        </Button>
+        {accessory}
+      </div>
       {(hint || error) && (
         <div id={id} className="text-muted-foreground text-xs leading-relaxed">
           {error ? (

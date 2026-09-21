@@ -153,7 +153,7 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
           </div>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+      <div className="responsive-fields">
         <div className="space-y-2">
           <label htmlFor="nlp-share-target" className="text-sm font-medium">
             目标工具

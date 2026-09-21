@@ -487,7 +487,7 @@ export default function PdfViewerPage() {
               label="调整 PDF 与注释宽度"
               defaultRatio={72}
               minFirst={360}
-              minSecond={240}
+              minSecond={320}
               className="flex-1"
             >
               <div className="flex min-h-[min(360px,50dvh)] min-w-0 flex-1 flex-col">
@@ -546,11 +546,11 @@ export default function PdfViewerPage() {
                   />
                 )}
 
-                <Card className="max-h-[420px] overflow-hidden">
+                <Card className="min-h-0 flex-1 overflow-hidden">
                   <CardHeader className="border-b p-3 pb-2">
                     <CardTitle className="text-sm">注释详情</CardTitle>
                   </CardHeader>
-                  <ScrollArea className="max-h-[360px]">
+                  <ScrollArea className="max-h-[clamp(12rem,38dvh,38rem)]">
                     <CardContent className="space-y-3 p-3 pt-2 text-sm">
                       {!selectedAnnotation ? (
                         <p className="text-muted-foreground">选中注释可查看详情</p>

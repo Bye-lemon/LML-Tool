@@ -3,6 +3,7 @@
 @import "@fontsource/noto-sans-sc/chinese-simplified-400.css";
 @import "tailwindcss";
 @import "./styles/windows-theme.css";
+@import "./styles/responsive-layout.css";
 
 @custom-variant dark (&:is(.dark *));
 

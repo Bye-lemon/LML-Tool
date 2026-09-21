@@ -460,7 +460,7 @@ export default function FileBase64Page() {
         </TabsContent>
         <TabsContent value="encode" className="flex-1">
           <FadeIn>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="responsive-panels">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">选择文件</CardTitle>
@@ -573,7 +573,7 @@ export default function FileBase64Page() {
 
         <TabsContent value="decode" className="flex-1">
           <FadeIn>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="responsive-panels">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">粘贴 Base64</CardTitle>

@@ -15,10 +15,13 @@ function BypassProfileEntries({ control, profileIndex }: { control: Control<Prox
   });
 
   return (
-    <div className="space-y-3">
+    <div className="@container/rules space-y-3">
       <p className="text-sm font-medium">排除规则</p>
       {fields.map((entry, ei) => (
-        <div key={entry.key} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_1fr_auto]">
+        <div
+          key={entry.key}
+          className="grid gap-2 rounded-lg border p-3 @min-[32rem]/rules:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        >
           <FormField
             control={control}
             name={`bypassProfiles.${profileIndex}.entries.${ei}.pattern`}
@@ -87,7 +90,7 @@ export function BypassProfileEditor({
 }) {
   const content = (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="responsive-fields gap-3">
         <FormField
           control={control}
           name={`bypassProfiles.${profileIndex}.id`}

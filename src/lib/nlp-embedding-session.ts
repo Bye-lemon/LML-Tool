@@ -1,4 +1,4 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import type { EmbeddingModel, EmbeddingTimings } from "./nlp-embedding";
 
@@ -86,6 +86,33 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
   try {
     if (native) job = await invoke<number>("nlp_embedding_begin");
     signal.throwIfAborted();
+    if (descriptor && "backend" in descriptor.protocol) {
+      if (!native) throw new Error("该模型需要 Windows 桌面应用的本机推理环境。");
+      const onProgress = new Channel<Parameters<typeof options.progress>[0]>();
+      onProgress.onmessage = (value) => {
+        if (!signal.aborted && epoch === sessionEpoch) options.progress(value);
+      };
+      const result = await invoke<T>("nlp_embedding_native_infer", {
+        job,
+        model,
+        message: options.message,
+        onProgress,
+      });
+      signal.throwIfAborted();
+      const cacheMs = options.cacheMs ?? 0;
+      result.timings = {
+        loadMs: 0,
+        tokenizeMs: 0,
+        inferenceMs: result.inferenceMs,
+        ...result.timings,
+        warm: false,
+        cacheMs,
+        totalMs: performance.now() - started + cacheMs,
+      };
+      // Native process owns one complete batch and releases its model memory when it exits.
+      destroy();
+      return result;
+    }
     if (!worker) worker = new Worker(new URL("./nlp-embedding.worker.ts", import.meta.url), { type: "module" });
     const activeWorker = worker;
     const result = await new Promise<T>((resolve, reject) => {

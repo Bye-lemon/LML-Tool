@@ -134,7 +134,7 @@ export default function ProjectSessionPanel() {
         ))}
       </div>
       <Card>
-        <CardContent className="grid gap-4 p-4 md:grid-cols-2">
+        <CardContent className="responsive-panels p-4">
           <div className="space-y-2">
             <Label htmlFor="session-name">会话名称</Label>
             <Input

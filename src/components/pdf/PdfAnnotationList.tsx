@@ -29,8 +29,7 @@ export function PdfAnnotationList({
     <div
       ref={scrollRef}
       aria-label="PDF 注释滚动列表"
-      className="min-h-[120px] overflow-auto"
-      style={{ height: "min(36dvh,320px)" }}
+      className="h-[clamp(120px,36dvh,42rem)] min-h-[120px] overflow-auto"
     >
       <div className="relative w-full" style={virtualize ? { height: virtualizer.getTotalSize() } : undefined}>
         {(virtualize

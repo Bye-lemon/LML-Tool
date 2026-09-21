@@ -4,6 +4,7 @@ import { HelpTooltip } from "@/components/ui/tooltip";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
+import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import { PageShell } from "@/components/layout/PageShell";
 import { StaggerList } from "@/components/layout/motion";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -108,8 +109,15 @@ function RegexWorkbench() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <div>
-      <section className="bg-card space-y-4 rounded-xl border p-5">
+    <WorkbenchSplit
+      storageKey="regex-workbench"
+      label="调整正则输入与结果宽度"
+      defaultRatio={36}
+      minFirst={360}
+      minSecond={440}
+      className="items-start"
+    >
+      <section className="bg-card space-y-4 rounded-xl border p-5 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
           <LabModeTabs
             label="正则操作"
@@ -156,7 +164,7 @@ function RegexWorkbench() {
             {busy ? (mode === "replace" ? "替换预览中…" : "提取中…") : result ? `${result.matches.length} 个匹配` : ""}
           </span>
         </div>
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4">
           <div className="space-y-2">
             {" "}
             <label htmlFor="regex-input" className="font-medium">
@@ -167,12 +175,12 @@ function RegexWorkbench() {
               id="regex-input"
               value={text}
               onChange={(event) => setText(event.target.value)}
-              className="h-[clamp(10rem,28dvh,24rem)] min-h-32 resize-y font-mono"
+              className="h-[clamp(10rem,36dvh,40rem)] min-h-32 resize-y font-mono"
             />
           </div>
           <div className="space-y-3">
             {" "}
-            <div className="grid gap-3 md:grid-cols-[1fr_8rem]">
+            <div className="responsive-fields">
               <div>
                 <label htmlFor="regex-pattern" className="text-sm">
                   正则表达式（不含 / 分隔符）
@@ -233,160 +241,169 @@ function RegexWorkbench() {
           </div>
         </div>{" "}
       </section>
-      <RegexStructureGraph
-        source={pattern}
-        flags={flags}
-        onSelect={(start, end) => {
-          patternInput.current?.focus();
-          patternInput.current?.setSelectionRange(start, end);
-        }}
-      />
-      {error && (
-        <Alert variant="destructive" className="mt-5">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {result && (
-        <section className="bg-card mt-5 space-y-4 rounded-xl border p-5">
-          {result.replacement && (
-            <div className="space-y-3 border-b pb-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-medium">替换结果</h2>
-                <span className="text-muted-foreground text-xs">
-                  {result.replacement.count} 处匹配 · 长度 {result.replacement.text.length.toLocaleString()} UTF-16
-                </span>
-              </div>
-              <Textarea aria-label="替换结果" readOnly value={result.replacement.text} className="min-h-40 font-mono" />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={text === result.replacement.text}
-                  onClick={() => {
-                    if (result.replacement) {
-                      setUndo((previous) => [...previous.slice(-19), text]);
-                      setText(result.replacement.text);
-                    }
-                  }}
-                >
-                  应用到当前输入
-                </Button>
-                <TextTransfer text={result.replacement.text} source="模式匹配替换" />
-              </div>
-            </div>
-          )}
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" onClick={download}>
-              导出 JSONL
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!snapshot}
-              onClick={() => {
-                const url = URL.createObjectURL(
-                  new Blob(
-                    [
-                      JSON.stringify(
-                        {
-                          schema: "lml-pattern-experiment",
-                          version: 1,
-                          method: "regex",
-                          engine: "JavaScript RegExp",
-                          offsets: "UTF-16, [start,end)",
-                          request: snapshot,
-                          result,
-                        },
-                        null,
-                        2,
-                      ),
-                    ],
-                    { type: "application/json" },
-                  ),
-                );
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = "regex-experiment.json";
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-              }}
-            >
-              导出可复现实验 JSON（含原文）
-            </Button>
-            <TextTransfer text={result.matches.map((match) => match.value).join("\n")} source="模式匹配实验室" />
-          </div>
-          {result.truncated && (
-            <Alert>
-              <AlertDescription>
-                达到匹配或输出容量上限，以下结果及导出仅包含已检查部分。为避免遗漏，未生成替换结果。
-              </AlertDescription>
-            </Alert>
-          )}
-          <div className="flex items-center justify-between">
-            <h2 className="font-medium">原文定位</h2>
-            {range && (
-              <Button variant="ghost" size="sm" onClick={() => setRange(null)}>
-                显示全部匹配
-              </Button>
-            )}
-          </div>
-          <pre className="max-h-64 overflow-auto rounded-md border p-3 text-sm break-all whitespace-pre-wrap">
-            {range ? (
-              <>
-                {text.slice(0, range.start)}
-                <mark className="search-match">
-                  {range.start === range.end ? "▏" : text.slice(range.start, range.end)}
-                </mark>
-                {text.slice(range.end)}
-              </>
-            ) : result.matches.length ? (
-              <>
-                {result.matches.map((match, index) => (
-                  <Fragment key={index}>
-                    {text.slice(index === 0 ? 0 : result.matches[index - 1].end, match.start)}
-                    <mark className="search-match" title={`匹配 ${index + 1} · [${match.start}, ${match.end})`}>
-                      {match.start === match.end ? "▏" : match.value}
-                    </mark>
-                  </Fragment>
-                ))}
-                {text.slice(result.matches[result.matches.length - 1].end)}
-              </>
-            ) : (
-              text
-            )}
-          </pre>
-          <p className="text-muted-foreground text-xs">
-            点击匹配或捕获组，在原文中高亮并选中对应范围。未参与匹配的组记为 null。
-          </p>
-          {!result.matches.length && <p className="text-muted-foreground text-sm">没有匹配结果。</p>}
-          <StaggerList className="grid gap-3 xl:grid-cols-2" staggerMs={8}>
-            {result.matches.slice(0, visible).map((match, index) => (
-              <div key={index} className="space-y-2 rounded-md border p-3">
-                <Button variant="outline" size="sm" onClick={() => select(match.start, match.end)}>
-                  #{index + 1} · 行 {match.line} · [{match.start}, {match.end})
-                </Button>
-                <pre className="overflow-auto text-xs break-all whitespace-pre-wrap">{JSON.stringify(match.value)}</pre>
+      <div className="min-w-0 space-y-4 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto xl:pr-1">
+        <RegexStructureGraph
+          source={pattern}
+          flags={flags}
+          onSelect={(start, end) => {
+            patternInput.current?.focus();
+            patternInput.current?.setSelectionRange(start, end);
+          }}
+        />
+        {error && (
+          <Alert variant="destructive" className="mt-5">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {result && (
+          <section className="bg-card mt-5 space-y-4 rounded-xl border p-5">
+            {result.replacement && (
+              <div className="space-y-3 border-b pb-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-medium">替换结果</h2>
+                  <span className="text-muted-foreground text-xs">
+                    {result.replacement.count} 处匹配 · 长度 {result.replacement.text.length.toLocaleString()} UTF-16
+                  </span>
+                </div>
+                <Textarea
+                  aria-label="替换结果"
+                  readOnly
+                  value={result.replacement.text}
+                  className="min-h-40 font-mono"
+                />
                 <div className="flex flex-wrap gap-2">
-                  {match.captures.map((capture) => (
-                    <Button
-                      key={capture.name}
-                      variant="ghost"
-                      size="sm"
-                      disabled={capture.start === null}
-                      onClick={() => select(capture.start!, capture.end!)}
-                      className="h-auto max-w-full break-all whitespace-normal"
-                    >
-                      组 {capture.name}: {JSON.stringify(capture.value)}
-                    </Button>
-                  ))}
+                  <Button
+                    disabled={text === result.replacement.text}
+                    onClick={() => {
+                      if (result.replacement) {
+                        setUndo((previous) => [...previous.slice(-19), text]);
+                        setText(result.replacement.text);
+                      }
+                    }}
+                  >
+                    应用到当前输入
+                  </Button>
+                  <TextTransfer text={result.replacement.text} source="模式匹配替换" />
                 </div>
               </div>
-            ))}
-          </StaggerList>
-          {visible < result.matches.length && (
-            <Button variant="outline" onClick={() => setVisible(visible + 50)}>
-              再显示 50 个匹配
-            </Button>
-          )}
-        </section>
-      )}
-    </div>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <Button variant="outline" onClick={download}>
+                导出 JSONL
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!snapshot}
+                onClick={() => {
+                  const url = URL.createObjectURL(
+                    new Blob(
+                      [
+                        JSON.stringify(
+                          {
+                            schema: "lml-pattern-experiment",
+                            version: 1,
+                            method: "regex",
+                            engine: "JavaScript RegExp",
+                            offsets: "UTF-16, [start,end)",
+                            request: snapshot,
+                            result,
+                          },
+                          null,
+                          2,
+                        ),
+                      ],
+                      { type: "application/json" },
+                    ),
+                  );
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = "regex-experiment.json";
+                  link.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+              >
+                导出可复现实验 JSON（含原文）
+              </Button>
+              <TextTransfer text={result.matches.map((match) => match.value).join("\n")} source="模式匹配实验室" />
+            </div>
+            {result.truncated && (
+              <Alert>
+                <AlertDescription>
+                  达到匹配或输出容量上限，以下结果及导出仅包含已检查部分。为避免遗漏，未生成替换结果。
+                </AlertDescription>
+              </Alert>
+            )}
+            <div className="flex items-center justify-between">
+              <h2 className="font-medium">原文定位</h2>
+              {range && (
+                <Button variant="ghost" size="sm" onClick={() => setRange(null)}>
+                  显示全部匹配
+                </Button>
+              )}
+            </div>
+            <pre className="max-h-64 overflow-auto rounded-md border p-3 text-sm break-all whitespace-pre-wrap">
+              {range ? (
+                <>
+                  {text.slice(0, range.start)}
+                  <mark className="search-match">
+                    {range.start === range.end ? "▏" : text.slice(range.start, range.end)}
+                  </mark>
+                  {text.slice(range.end)}
+                </>
+              ) : result.matches.length ? (
+                <>
+                  {result.matches.map((match, index) => (
+                    <Fragment key={index}>
+                      {text.slice(index === 0 ? 0 : result.matches[index - 1].end, match.start)}
+                      <mark className="search-match" title={`匹配 ${index + 1} · [${match.start}, ${match.end})`}>
+                        {match.start === match.end ? "▏" : match.value}
+                      </mark>
+                    </Fragment>
+                  ))}
+                  {text.slice(result.matches[result.matches.length - 1].end)}
+                </>
+              ) : (
+                text
+              )}
+            </pre>
+            <p className="text-muted-foreground text-xs">
+              点击匹配或捕获组，在原文中高亮并选中对应范围。未参与匹配的组记为 null。
+            </p>
+            {!result.matches.length && <p className="text-muted-foreground text-sm">没有匹配结果。</p>}
+            <StaggerList className="responsive-cards" staggerMs={8}>
+              {result.matches.slice(0, visible).map((match, index) => (
+                <div key={index} className="space-y-2 rounded-md border p-3">
+                  <Button variant="outline" size="sm" onClick={() => select(match.start, match.end)}>
+                    #{index + 1} · 行 {match.line} · [{match.start}, {match.end})
+                  </Button>
+                  <pre className="overflow-auto text-xs break-all whitespace-pre-wrap">
+                    {JSON.stringify(match.value)}
+                  </pre>
+                  <div className="flex flex-wrap gap-2">
+                    {match.captures.map((capture) => (
+                      <Button
+                        key={capture.name}
+                        variant="ghost"
+                        size="sm"
+                        disabled={capture.start === null}
+                        onClick={() => select(capture.start!, capture.end!)}
+                        className="h-auto max-w-full break-all whitespace-normal"
+                      >
+                        组 {capture.name}: {JSON.stringify(capture.value)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </StaggerList>
+            {visible < result.matches.length && (
+              <Button variant="outline" onClick={() => setVisible(visible + 50)}>
+                再显示 50 个匹配
+              </Button>
+            )}
+          </section>
+        )}
+      </div>
+    </WorkbenchSplit>
   );
 }

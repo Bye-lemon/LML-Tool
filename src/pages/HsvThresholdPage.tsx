@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
@@ -328,7 +329,7 @@ export default function HsvThresholdPage() {
         </Button>
       </VisualHubToolbar>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <VisualWorkbench storageKey="HsvThreshold">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与阈值</CardTitle>
@@ -489,7 +490,7 @@ export default function HsvThresholdPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </VisualWorkbench>
     </div>
   );
 }

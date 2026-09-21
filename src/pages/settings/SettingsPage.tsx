@@ -34,8 +34,8 @@ export default function SettingsPage({ activeSection }: { activeSection: Setting
   const sectionTitle = useMemo(() => settingsSectionLabel(activeSection), [activeSection]);
 
   return (
-    <div className="flex min-h-full flex-col lg:flex-row">
-      <div className="bg-background sticky top-0 z-10 flex items-center gap-2 border-b px-4 py-3 lg:hidden">
+    <div className="flex h-full min-h-0 flex-col lg:flex-row">
+      <div className="bg-background z-10 flex shrink-0 items-center gap-2 border-b px-4 py-3 lg:hidden">
         {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Vaul must move focus into this user-opened modal. */}
         <Drawer open={mobileNavOpen} onOpenChange={setMobileNavOpen} direction="left" autoFocus>
           <DrawerTrigger asChild>
@@ -52,12 +52,12 @@ export default function SettingsPage({ activeSection }: { activeSection: Setting
         <span className="truncate text-sm font-medium">{sectionTitle}</span>
       </div>
 
-      <aside className="bg-card sticky top-0 hidden max-h-[calc(100dvh-var(--shell-titlebar-h))] w-56 shrink-0 flex-col self-start overflow-y-auto border-r lg:flex xl:w-64">
+      <aside className="bg-card hidden h-full w-56 shrink-0 flex-col overflow-y-auto border-r lg:flex xl:w-64">
         <SettingsNav activeSection={activeSection} onSelect={setActiveSection} className="h-full" />
       </aside>
 
-      <section className="min-w-0 flex-1 overflow-x-hidden p-4 md:p-8" id="settings-content">
-        <PageEnter key={activeSection} className="mx-auto max-w-3xl">
+      <section className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-3 lg:p-4" id="settings-content">
+        <PageEnter key={activeSection} className="mx-auto w-full max-w-[100rem]">
           <Breadcrumb className="mb-4 hidden md:block">
             <BreadcrumbList>
               <BreadcrumbItem>

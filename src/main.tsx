@@ -14,6 +14,7 @@ import "./index.css";
 document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
 
 const DatasetLabPage = lazy(() => import("@/pages/nlp/DatasetLabPage"));
+const CodexTracePage = lazy(() => import("@/pages/agent-trace/CodexTracePage"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
 const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
@@ -69,6 +70,8 @@ const router = createHashRouter(
   createRoutesFromElements(
     <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
       <Route index element={<Navigate to="/home" replace />} />
+      <Route path="agent-trace" element={<Navigate to="/agent-trace/codex" replace />} />
+      <Route path="agent-trace/codex" element={<CodexTracePage />} errorElement={routeErrorElement()} />
       <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
         <Route index element={<NlpPage />} />
         <Route path="datasets" element={<DatasetLabPage />} />

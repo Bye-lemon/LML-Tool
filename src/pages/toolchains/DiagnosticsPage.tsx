@@ -1,5 +1,4 @@
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RefreshCw, Download, CircleCheck, AlertTriangle } from "lucide-react";
@@ -60,95 +59,95 @@ export default function DiagnosticsPage() {
         )}
         {query.data && (
           <>
-            <div className="text-muted-foreground space-y-1 text-xs">
+            <div className="bg-muted/20 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-2 text-xs">
+              <span>
+                工具 <strong className="tabular-nums">{tools.length}</strong>
+              </span>
+              <span>
+                需要处理 <strong className="tabular-nums">{issues.length}</strong>
+              </span>
+              <span>
+                运行时证据 <strong className="tabular-nums">{facts.length}</strong>
+              </span>
+              <span>
+                PATH <strong className="tabular-nums">{query.data.pathEntries.length}</strong>
+              </span>
+            </div>
+            <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <p>{query.data.context}</p>
               <p>
                 检查时间：{new Date(query.data.checkedAtMs).toLocaleString()} · {query.data.directory}
               </p>
             </div>
-            <Tabs defaultValue="tools">
-              <TabsList className="h-auto flex-wrap justify-start">
-                <TabsTrigger value="tools">工具状态 · {tools.length}</TabsTrigger>
-                <TabsTrigger value="issues">
-                  需要处理{" "}
-                  <Badge className="ml-2" variant={issues.length ? "warning" : "secondary"}>
-                    {issues.length}
-                  </Badge>
-                </TabsTrigger>
-                <TabsTrigger value="facts">运行时证据</TabsTrigger>
-                <TabsTrigger value="path">PATH · {query.data.pathEntries.length}</TabsTrigger>
-              </TabsList>
-              <TabsContent value="issues" className="max-h-[calc(100dvh-20rem)] min-h-48 overflow-y-auto">
-                <section aria-labelledby="development-issues" className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <h2 id="development-issues" className="text-lg font-semibold">
-                      需要处理
-                    </h2>
-                    <Badge variant={issues.length ? "warning" : "secondary"}>{issues.length}</Badge>
-                  </div>
-                  {issues.length === 0 ? (
-                    <div className="flex items-center gap-3 rounded-md border p-4">
-                      <CircleCheck className="text-success h-5 w-5" />
-                      <p className="text-sm">当前筛选范围内未发现已识别的问题。未安装项和未覆盖的检查不计入通过。</p>
-                    </div>
-                  ) : (
-                    <StaggerList className="space-y-3">
-                      {issues.map((issue) => (
-                        <article key={issue.id} className="space-y-3 rounded-md border p-4">
-                          <div className="flex items-center gap-2">
-                            <AlertTriangle
-                              className={
-                                issue.severity === "error" ? "text-destructive h-4 w-4" : "text-warning h-4 w-4"
-                              }
-                            />
-                            <h3 className="font-medium">{issue.title}</h3>
-                          </div>
-                          <pre className="text-muted-foreground max-h-36 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
-                            {issue.detail}
-                          </pre>
-                          <p className="text-sm">{issue.action}</p>
-                          <Button variant="outline" size="sm" asChild>
-                            <Link to={`/toolchains/install?tool=${encodeURIComponent(issue.toolId)}`}>
-                              查看 {issue.toolId} 安装与管理
-                            </Link>
-                          </Button>
-                        </article>
-                      ))}
-                    </StaggerList>
-                  )}
-                </section>
-              </TabsContent>
-              <TabsContent value="tools" className="max-h-[calc(100dvh-20rem)] min-h-48 overflow-y-auto">
-                <section aria-labelledby="development-tools" className="space-y-3">
-                  <h2 id="development-tools" className="sr-only">
-                    工具状态
+            <div className="grid items-start gap-3 @min-[54rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+              <section aria-labelledby="development-issues" className="min-w-0 space-y-2 rounded-md border p-3">
+                <div className="flex items-center gap-2">
+                  <h2 id="development-issues" className="text-sm font-semibold">
+                    需要处理
                   </h2>
-                  <StaggerList className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                    {tools.map((tool) => (
-                      <Link
-                        key={tool.id}
-                        to={`/toolchains/install?tool=${tool.id}`}
-                        className="interactive-card block space-y-1 rounded-md border p-2"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium">{tool.label}</span>
-                          <ToolStatus status={tool.status} />
+                  <Badge variant={issues.length ? "warning" : "secondary"}>{issues.length}</Badge>
+                </div>
+                {issues.length === 0 ? (
+                  <div className="flex items-center gap-3 rounded-md border p-4">
+                    <CircleCheck className="text-success h-5 w-5" />
+                    <p className="text-sm">当前筛选范围内未发现已识别的问题。未安装项和未覆盖的检查不计入通过。</p>
+                  </div>
+                ) : (
+                  <StaggerList className="max-h-[60dvh] space-y-2 overflow-y-auto">
+                    {issues.map((issue) => (
+                      <article key={issue.id} className="space-y-2 rounded-md border p-3">
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle
+                            className={issue.severity === "error" ? "text-destructive h-4 w-4" : "text-warning h-4 w-4"}
+                          />
+                          <h3 className="font-medium">{issue.title}</h3>
                         </div>
-                        <p className="text-muted-foreground truncate font-mono text-xs">
-                          {tool.instances.find((i) => i.active)?.version ??
-                            (tool.instances.length ? `${tool.instances.length} 个安装位置` : "可按需安装")}
-                        </p>
-                      </Link>
+                        <pre className="text-muted-foreground max-h-36 overflow-auto font-mono text-xs break-all whitespace-pre-wrap">
+                          {issue.detail}
+                        </pre>
+                        <p className="text-sm">{issue.action}</p>
+                        <Button variant="outline" size="sm" asChild>
+                          <Link to={`/toolchains/install?tool=${encodeURIComponent(issue.toolId)}`}>
+                            查看 {issue.toolId} 安装与管理
+                          </Link>
+                        </Button>
+                      </article>
                     ))}
                   </StaggerList>
-                  {tools.length === 0 && <p className="text-muted-foreground py-4 text-sm">没有匹配的工具。</p>}
-                </section>
-              </TabsContent>
-              <TabsContent value="facts" className="max-h-[calc(100dvh-20rem)] min-h-48 overflow-y-auto">
+                )}
+              </section>
+              <section aria-labelledby="development-tools" className="min-w-0 space-y-2 rounded-md border p-3">
+                <h2 id="development-tools" className="text-sm font-semibold">
+                  工具状态 · {tools.length}
+                </h2>
+                <StaggerList className="responsive-fields max-h-[60dvh] gap-2 overflow-y-auto">
+                  {tools.map((tool) => (
+                    <Link
+                      key={tool.id}
+                      to={`/toolchains/install?tool=${tool.id}`}
+                      className="interactive-card block space-y-1 rounded-md border p-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium">{tool.label}</span>
+                        <ToolStatus status={tool.status} />
+                      </div>
+                      <p className="text-muted-foreground truncate font-mono text-xs">
+                        {tool.instances.find((i) => i.active)?.version ??
+                          (tool.instances.length ? `${tool.instances.length} 个安装位置` : "可按需安装")}
+                      </p>
+                    </Link>
+                  ))}
+                </StaggerList>
+                {tools.length === 0 && <p className="text-muted-foreground py-4 text-sm">没有匹配的工具。</p>}
+              </section>
+            </div>
+            <div className="responsive-panels gap-3">
+              <details className="min-w-0 rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-medium">运行时证据 · {facts.length}</summary>
                 {facts.length === 0 && (
                   <p className="text-muted-foreground p-4 text-sm">当前筛选范围没有额外的运行时证据。</p>
                 )}
-                <div className="mt-4 space-y-4">
+                <div className="mt-3 max-h-72 space-y-3 overflow-y-auto">
                   {facts.map((fact) => (
                     <div key={`${fact.toolId}-${fact.label}`}>
                       <h3 className="mb-2 text-sm font-medium">
@@ -159,8 +158,9 @@ export default function DiagnosticsPage() {
                     </div>
                   ))}
                 </div>
-              </TabsContent>
-              <TabsContent value="path" className="max-h-[calc(100dvh-20rem)] min-h-48 overflow-y-auto">
+              </details>
+              <details className="min-w-0 rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-medium">PATH · {query.data.pathEntries.length}</summary>
                 <p className="text-muted-foreground my-3 text-xs">
                   不存在的目录可能来自未挂载磁盘；不自动删除或重排。只读列出当前应用进程 PATH。
                 </p>
@@ -174,8 +174,8 @@ export default function DiagnosticsPage() {
                     </li>
                   ))}
                 </ol>
-              </TabsContent>
-            </Tabs>
+              </details>
+            </div>
             <RelatedSourceLink ecosystem={ecosystem} />
           </>
         )}

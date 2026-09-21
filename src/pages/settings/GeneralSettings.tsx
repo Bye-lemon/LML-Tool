@@ -138,7 +138,7 @@ export default function GeneralSettings() {
               render={({ field }) => (
                 <RadioOptionGroup
                   name="close-behavior"
-                  className="sm:grid-cols-2"
+                  className="responsive-fields gap-2"
                   aria-label="关闭行为"
                   value={field.value}
                   onChange={field.onChange}

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EmbeddingLabPage from "@/pages/nlp/EmbeddingLabPage";
-import { EMBEDDING_MODELS } from "@/lib/nlp-embedding";
+import { EMBEDDING_MODELS, type EmbeddingModel } from "@/lib/nlp-embedding";
 import { setNlpText } from "@/lib/nlp-workspace";
 import type { VectorAnalysis, VectorCollection, VectorDataset } from "@/lib/nlp-vector-lab";
 import {
@@ -11,18 +11,33 @@ import {
   flushEmbeddingExperiments,
 } from "@/lib/nlp-embedding-experiments";
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn(), encode: vi.fn(), ready: true, desktop: true }));
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  encode: vi.fn(),
+  ready: true,
+  desktop: true,
+  models: null as EmbeddingModel[] | null,
+}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke, isTauri: () => mocks.desktop }));
 vi.mock("@/lib/nlp-embedding-batch", () => ({ encodeEmbeddingBatch: mocks.encode }));
 vi.mock("@/lib/nlp-embedding-models", () => ({
-  getEmbeddingModelOptions: () => EMBEDDING_MODELS,
+  getEmbeddingModelOptions: () => mocks.models ?? EMBEDDING_MODELS,
   useEmbeddingSession: () => ({ model: null, busy: false }),
   unloadEmbeddingSession: vi.fn(),
   importEmbeddingModel: vi.fn(),
   useEmbeddingModels: () => ({
-    models: mocks.ready
-      ? [{ model: "Xenova/multilingual-e5-small", ready: true, bytes: 1024, files: [], revision: "test" }]
-      : [],
+    models:
+      mocks.models?.map((model) => ({
+        model: model.id,
+        descriptor: model,
+        ready: true,
+        bytes: 1024,
+        files: [],
+        revision: model.revision,
+      })) ??
+      (mocks.ready
+        ? [{ model: "Xenova/multilingual-e5-small", ready: true, bytes: 1024, files: [], revision: "test" }]
+        : []),
     loading: false,
     error: "",
   }),
@@ -30,6 +45,7 @@ vi.mock("@/lib/nlp-embedding-models", () => ({
   refreshEmbeddingCache: vi.fn().mockResolvedValue([]),
   removeEmbeddingModel: vi.fn(),
   downloadEmbeddingModel: vi.fn(),
+  verifyEmbeddingModel: vi.fn(),
 }));
 vi.mock("@/hooks/useDesktopTask", () => ({ useDesktopTask: () => {} }));
 vi.mock("@/components/nlp/VectorCharts", () => ({
@@ -68,6 +84,7 @@ beforeEach(async () => {
   setNlpText("");
   mocks.ready = true;
   mocks.desktop = true;
+  mocks.models = null;
   mocks.invoke.mockReset();
   mocks.encode.mockReset();
   mocks.invoke.mockImplementation(async (command: string) => {
@@ -93,12 +110,35 @@ afterEach(async () => {
   await flushEmbeddingExperiments();
   vi.restoreAllMocks();
 });
-it("provides four tabs, blank inputs and only cached model selection for building", async () => {
+it("updates the token limit and truncation policy for each selected model including an HF registration", async () => {
+  const custom: EmbeddingModel = {
+    ...EMBEDDING_MODELS[0],
+    id: `local/${"b".repeat(64)}`,
+    label: "HF custom",
+    maxTokens: 1024,
+    local: true,
+    hub: { repository: "team/custom", revision: "c".repeat(40), weightFile: "onnx/model_q8.onnx" },
+  };
+  mocks.models = [...EMBEDDING_MODELS, custom];
+  render(<EmbeddingLabPage />);
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
+  const select = await screen.findByLabelText("建库模型");
+  for (const model of [EMBEDDING_MODELS[1], EMBEDDING_MODELS[0], custom]) {
+    fireEvent.change(select, { target: { value: model.id } });
+    expect(screen.getByText(new RegExp(`当前模型每条有效上限为 ${model.maxTokens} Tokens`))).toBeInTheDocument();
+  }
+  const truncate = screen.getByRole("checkbox", { name: "允许超长语料截断并记录" });
+  if (truncate.getAttribute("aria-checked") === "true") fireEvent.click(truncate);
+  expect(screen.getByText(/超过上限时停止建库，并报告源行位置/)).toBeInTheDocument();
+  fireEvent.click(truncate);
+  expect(screen.getByText(/超出部分不参与向量计算，原文保留/)).toBeInTheDocument();
+});
+it("provides three workspaces, blank inputs and only cached model selection for building", async () => {
   mocks.ready = false;
   render(<EmbeddingLabPage />);
-  for (const title of ["模型管理", "语料建库", "向量库分析", "模拟检索"])
+  for (const title of ["模型与建库", "向量库分析", "检索探索"])
     expect(screen.getByRole("radio", { name: title })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
   expect(screen.getByLabelText("逐行语料")).toHaveValue("");
   expect(screen.getByRole("button", { name: "向量化并保存" })).toBeDisabled();
   expect(screen.getByLabelText("建库模型")).toHaveTextContent("暂无完整缓存");
@@ -106,7 +146,7 @@ it("provides four tabs, blank inputs and only cached model selection for buildin
 });
 it("builds passages once with source-line metadata and persists only completed vectors", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "第一行\n\n第三行" } });
   fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "新的库" } });
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
@@ -140,38 +180,19 @@ it("builds passages once with source-line metadata and persists only completed v
 it("does not persist partial data when model encoding fails", async () => {
   mocks.encode.mockRejectedValue(new Error("语料源行 1 超过预算"));
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "语料" } });
   fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "库" } });
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("超过预算");
   expect(mocks.invoke.mock.calls.some(([command]) => command === "nlp_vector_create")).toBe(false);
 });
-it("uses the collection model for query and marks modified input as a historical snapshot", async () => {
+it("opens current exploration without a historical comparison entry", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模拟检索" }));
-  const input = await screen.findByLabelText("检索 Query");
-  fireEvent.change(input, { target: { value: "查询甲" } });
-  await waitFor(() => expect(screen.getByRole("button", { name: "检索" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "检索" }));
-  expect(await screen.findByText("检索分数图")).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("检索完成"));
-  expect(mocks.invoke).toHaveBeenCalledWith(
-    "nlp_vector_search",
-    expect.objectContaining({
-      id: collection.id,
-      model: collection.model,
-      revision: collection.revision,
-      topK: 10,
-      threshold: -1,
-      label: null,
-      vector,
-    }),
-  );
-  expect(mocks.encode.mock.calls[0][2]).toBe("query");
-  fireEvent.change(input, { target: { value: "另一条 Query" } });
-  expect(screen.getByRole("alert")).toHaveTextContent("上一次 Query");
-  expect(screen.getByText(/Query：查询甲/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "检索探索" }));
+  expect(await screen.findByLabelText("探索 Query")).toHaveValue("");
+  expect(screen.queryByRole("radio", { name: "批量评测与对比" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("检索历史")).not.toBeInTheDocument();
 });
 it("requires a concrete impact confirmation before deleting a collection", async () => {
   render(<EmbeddingLabPage />);
@@ -192,25 +213,18 @@ it("shows explicit desktop requirement while preserving browser input validation
   mocks.desktop = false;
   render(<EmbeddingLabPage />);
   expect(screen.getByRole("alert")).toHaveTextContent("Windows 桌面应用");
-  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "x\n".repeat(5001) } });
   expect(await screen.findByText(/每次最多 5000 条/)).toBeInTheDocument();
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
-it("keeps successful retrieval usable when independent projection analysis fails", async () => {
-  const original = mocks.invoke.getMockImplementation()!;
-  mocks.invoke.mockImplementation((command: string, args: unknown) =>
-    command === "nlp_vector_analyze" ? Promise.reject(new Error("分析资源不足")) : original(command, args),
-  );
+it("keeps exploration independent of vector projection", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模拟检索" }));
-  fireEvent.change(await screen.findByLabelText("检索 Query"), { target: { value: "查询" } });
-  await waitFor(() => expect(screen.getByRole("button", { name: "检索" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "检索" }));
-  expect(await screen.findByText("检索分数图")).toBeInTheDocument();
-  expect(await screen.findByText(/检索已成功，空间分析未完成/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "检索" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("radio", { name: "检索探索" }));
+  expect(await screen.findByLabelText("探索 Query")).toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.some(([name]) => name === "nlp_vector_analyze")).toBe(false);
 });
+
 it("continues a captured build after leaving the page and preserves the saved collection", async () => {
   let finish!: (value: unknown) => void;
   mocks.encode.mockImplementation(
@@ -220,7 +234,7 @@ it("continues a captured build after leaving the page and preserves the saved co
       }),
   );
   const view = render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "语料建库" }));
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
   fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "后台语料" } });
   fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "后台库" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "向量化并保存" })).toBeEnabled());
@@ -236,4 +250,26 @@ it("continues a captured build after leaving the page and preserves the saved co
   });
   await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_create", expect.anything()));
   await waitFor(() => expect(getEmbeddingExperiments().draft.collectionId).toBe("new"));
+});
+
+it.each(["models", "build"] as const)("opens legacy %s draft in the merged model and corpus workspace", async (tab) => {
+  updateEmbeddingExperiments((data) => ({ ...data, draft: { ...data.draft, tab } }));
+  render(<EmbeddingLabPage />);
+  expect(screen.getByRole("radio", { name: "模型与建库" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("region", { name: "Embedding 模型管理" })).toBeInTheDocument();
+  expect(screen.getByLabelText("逐行语料")).toBeInTheDocument();
+  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
+  expect(mocks.encode).not.toHaveBeenCalled();
+});
+
+it("selects a cached model from its management card without leaving the corpus", async () => {
+  mocks.models = [...EMBEDDING_MODELS];
+  render(<EmbeddingLabPage />);
+  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
+  fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "保留的语料" } });
+  fireEvent.click(screen.getByRole("button", { name: "用于建库" }));
+  expect(screen.getByLabelText("建库模型")).toHaveValue(EMBEDDING_MODELS[1].id);
+  expect(screen.getByLabelText("逐行语料")).toHaveValue("保留的语料");
+  expect(mocks.encode).not.toHaveBeenCalled();
+  await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
 });

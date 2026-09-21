@@ -55,7 +55,7 @@ export function StatsSummaryPanel({ stats }: { stats: ImageStatsSummary | null }
       <p className="text-muted-foreground text-xs tabular-nums">
         灰度熵 {fmt(stats.entropyGray)} bit · 动态范围 {stats.gray.dynamicRange}
       </p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="responsive-fields">
         <StatsColumn title="Gray" s={stats.gray} />
         <StatsColumn title="R" s={stats.r} />
         <StatsColumn title="G" s={stats.g} />
@@ -81,7 +81,7 @@ export function ProjectionCharts({ projections }: { projections: AxisProjections
     return <p className="text-muted-foreground text-sm">加载图片后显示投影曲线</p>;
   }
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="responsive-panels">
       <ChartBlock title="水平投影（行均值）" data={hData} xLabel="行" />
       <ChartBlock title="垂直投影（列均值）" data={vData} xLabel="列" />
     </div>
@@ -307,7 +307,7 @@ export function QualityMetrics({ noise, lapVar }: { noise: NoiseEstimate | null;
     return <p className="text-muted-foreground text-sm">加载图片后显示质量指标</p>;
   }
   return (
-    <div className="grid gap-2 text-xs tabular-nums sm:grid-cols-2">
+    <div className="responsive-fields text-xs tabular-nums">
       {noise ? (
         <>
           <Meta label="平坦区方差" value={fmt(noise.flatVariance, 3)} />

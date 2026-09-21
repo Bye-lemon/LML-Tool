@@ -202,7 +202,7 @@ function EnvProjectPanel({
   return (
     <div className="space-y-4">
       <ConfigFormSection title="项目信息" hint="各 Profile 的值请在「Profile 管理」中维护。">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="responsive-fields gap-3">
           <FormField
             control={form.control}
             name={`projects.${projectIndex}.id`}

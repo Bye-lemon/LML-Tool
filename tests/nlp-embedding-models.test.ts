@@ -4,6 +4,7 @@ import {
   refreshEmbeddingCache,
   getEmbeddingModel,
   unloadEmbeddingSession,
+  verifyEmbeddingModel,
 } from "@/lib/nlp-embedding-models";
 import { EMBEDDING_MODELS } from "@/lib/nlp-embedding";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -102,4 +103,28 @@ it("keeps a usable model selectable when another model is unreadable and request
   expect(models.filter((model) => model.ready)).toHaveLength(1);
   expect(models[1].error).toBe("access denied");
   expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cache_list", { verify: true });
+});
+
+it("retries actual inference for an existing unverified model without opening the import picker", async () => {
+  const pending = verifyEmbeddingModel(descriptor.id, new AbortController().signal, vi.fn());
+  await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(1));
+  expect(mocks.invoke).not.toHaveBeenCalledWith("nlp_embedding_import");
+  TestWorker.instances[0].emit({ type: "encoded", units: [], revision: descriptor.revision, inferenceMs: 1 });
+  await expect(pending).resolves.toMatchObject({ ready: true });
+  expect(verified).toBe(true);
+});
+
+it("does not revoke a previously verified model when a new verification is cancelled", async () => {
+  verified = true;
+  const controller = new AbortController();
+  const pending = verifyEmbeddingModel(descriptor.id, controller.signal, vi.fn());
+  const rejected = expect(pending).rejects.toThrow();
+  await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(1));
+  controller.abort();
+  await rejected;
+  expect(verified).toBe(true);
+  expect(mocks.invoke).not.toHaveBeenCalledWith(
+    "nlp_embedding_validate",
+    expect.objectContaining({ error: expect.any(String) }),
+  );
 });

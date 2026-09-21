@@ -201,7 +201,7 @@ export default function TokenizerManagerPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="responsive-cards">
           {cached
             .filter((item) => (item.model + item.algorithm).toLowerCase().includes(search.toLowerCase()))
             .map((item) => (

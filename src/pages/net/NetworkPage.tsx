@@ -162,7 +162,7 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
               <p className="text-muted-foreground px-4 pb-4 text-sm">当前网卡详情未知，请刷新状态。</p>
             )}
             {selectedDetails && (
-              <dl className="grid gap-2 px-4 pb-4 text-sm sm:grid-cols-2">
+              <dl className="responsive-fields gap-2 px-4 pb-4 text-sm">
                 <div>
                   <dt className="text-muted-foreground">连接状态</dt>
                   <dd>{selectedDetails.status}</dd>

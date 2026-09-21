@@ -144,7 +144,7 @@ export default function WebcamCapturePage() {
 
       {status && <p className="text-muted-foreground mb-3 text-sm">{status}</p>}
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
+      <div className="responsive-panels min-h-0 flex-1">
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">实时预览</CardTitle>

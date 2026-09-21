@@ -325,7 +325,7 @@ export default function CodeStatsPage() {
                 </ul>
               </details>
             )}
-            <StaggerList key={report.scannedAt} className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <StaggerList key={report.scannedAt} className="responsive-metrics gap-3">
               {[
                 {
                   label: "代码行",

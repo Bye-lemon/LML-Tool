@@ -16,7 +16,7 @@ export function SectionTabs({ items }: { items: { id: string; label: string; con
         })
       }
     >
-      <TabsList>
+      <TabsList className="h-auto max-w-full flex-wrap justify-start">
         {items.map((item) => (
           <TabsTrigger key={item.id} value={item.id}>
             {item.label}

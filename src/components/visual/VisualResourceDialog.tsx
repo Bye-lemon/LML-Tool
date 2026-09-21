@@ -181,7 +181,7 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
             <kbd className="ml-2 font-mono text-xs">Ctrl + Shift + Space</kbd>
           </DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="@container/resources">
           {isNlp ? (
             <div className="min-w-0">
               <Suspense fallback={<p className="text-muted-foreground py-8 text-sm">正在读取当前页面资源…</p>}>
@@ -190,8 +190,8 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
             </div>
           ) : (
             <>
-              <div className="grid min-h-0 grid-cols-1 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-                <div className="min-w-0 md:max-h-[52dvh] md:overflow-y-auto md:border-r md:pr-4">
+              <div className="grid min-h-0 grid-cols-1 @min-[42rem]/resources:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className="min-w-0 @min-[42rem]/resources:max-h-[52dvh] @min-[42rem]/resources:overflow-y-auto @min-[42rem]/resources:border-r @min-[42rem]/resources:pr-4">
                   <div className="mb-3 flex gap-1" aria-label="资源来源">
                     <Button
                       size="sm"
@@ -274,7 +274,7 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
                     aria-label="搜索目标工作台"
                     disabled={busy}
                   />
-                  <CommandList className="max-h-none px-2 pb-3 md:max-h-[44dvh]">
+                  <CommandList className="max-h-none px-2 pb-3 @min-[42rem]/resources:max-h-[44dvh]">
                     <CommandEmpty>{selected ? "没有兼容的工作台" : "选择左侧资源后显示兼容工作台"}</CommandEmpty>
                     {targets.map((target) => (
                       <CommandItem

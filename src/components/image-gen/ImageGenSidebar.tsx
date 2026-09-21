@@ -82,7 +82,7 @@ export function ImageGenSidebar({
   };
 
   return (
-    <aside className="bg-card flex min-h-0 w-[200px] shrink-0 flex-col gap-4 overflow-y-auto rounded-xl border p-4 xl:w-[240px]">
+    <aside className="bg-card flex max-h-72 min-h-0 w-full shrink-0 flex-col gap-4 overflow-y-auto rounded-xl border p-4 @min-[60rem]/page:max-h-none @min-[60rem]/page:w-60">
       <div className="space-y-2">
         <Label>服务</Label>
         <Select value={serviceId} onValueChange={onServiceIdChange} disabled={disabled}>

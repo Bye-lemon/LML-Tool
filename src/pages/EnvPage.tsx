@@ -171,7 +171,7 @@ function ProfileCards({
   }
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="responsive-cards gap-3">
       {profiles.map((p) => {
         const isActive = state?.matched_profile_id === p.profile_id;
         const label = p.name || p.profile_id;
@@ -264,7 +264,7 @@ function EnvSection({
           </span>
         ) : null}
       </CardHeader>
-      <CardContent className="grid gap-6 p-0 lg:grid-cols-2">
+      <CardContent className="responsive-panels gap-6 p-0">
         <div className="space-y-3 p-5">
           <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">当前环境变量</h3>
           <EnvVarRows managerMeta={managerMeta} state={state} stateLoading={stateLoading} />

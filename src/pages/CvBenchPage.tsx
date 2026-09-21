@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1132,7 +1133,7 @@ export default function CvBenchPage() {
         }
       />
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
+      <VisualWorkbench storageKey="CvBench">
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader className="pb-3">
@@ -1246,7 +1247,7 @@ export default function CvBenchPage() {
                   添加
                 </Button>
               </div>
-              <div className="flex max-h-[28rem] flex-col gap-2 overflow-auto">
+              <div className="flex flex-col gap-2">
                 {pipeline.ops.map((op) => (
                   <OpEditor
                     key={op.id}
@@ -1276,7 +1277,7 @@ export default function CvBenchPage() {
             />
           </CardContent>
         </Card>
-      </div>
+      </VisualWorkbench>
     </PageShell>
   );
 }

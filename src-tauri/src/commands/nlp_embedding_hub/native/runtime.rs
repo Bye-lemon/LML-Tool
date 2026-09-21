@@ -1,0 +1,194 @@
+use super::*;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
+pub(crate) async fn infer(
+    job: u64,
+    model: String,
+    message: Value,
+    channel: Option<tauri::ipc::Channel<Value>>,
+) -> Result<Value, String> {
+    active(job)?;
+    let lock = crate::commands::nlp::DOWNLOAD.lock();
+    tokio::pin!(lock);
+    let _guard = loop {
+        active(job)?;
+        tokio::select! { guard = &mut lock => break guard, _ = tokio::time::sleep(Duration::from_millis(100)) => {} }
+    };
+    let spec = registry::model_spec(&model)?;
+    validate_protocol(&spec)?;
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let signal = cancelled.clone();
+    let mut task =
+        tauri::async_runtime::spawn_blocking(move || run(spec, message, &signal, channel));
+    loop {
+        tokio::select! {
+            result = &mut task => { active(job)?; return result.map_err(|e| e.to_string())?; },
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                if active(job).is_err() { cancelled.store(true, Ordering::Release); }
+            }
+        }
+    }
+}
+
+fn run(
+    spec: ModelSpec,
+    message: Value,
+    cancelled: &AtomicBool,
+    channel: Option<tauri::ipc::Channel<Value>>,
+) -> Result<Value, String> {
+    let model_dir = crate::commands::nlp_embedding_cache::directory_for(&spec)?;
+    let cache = crate::commands::nlp_embedding_cache::inspect(&spec.id, false)?;
+    if !cache.files_verified {
+        return Err(format!(
+            "模型文件不完整或校验失败，请重新添加模型：{}",
+            cache.error
+        ));
+    }
+    // Requests contain user text. A private per-call temporary directory is deleted on drop.
+    let root = crate::commands::nlp_cache::cache_root()?.join("embedding-runtime");
+    regular(&root)?;
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let temp = root.join(format!("{}-{stamp}", std::process::id()));
+    fs::create_dir(&temp).map_err(|e| e.to_string())?;
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(temp.clone());
+    let script = temp.join("embedding.py");
+    let input = temp.join("input.json");
+    let output_path = temp.join("output.json");
+    fs::write(&script, include_str!("runtime.py")).map_err(|e| e.to_string())?;
+    let prepare = message["prepareRuntime"].as_bool().unwrap_or(false);
+    let input_bytes = serde_json::to_vec(
+        &serde_json::json!({"spec":spec,"directory":model_dir,"message":message}),
+    )
+    .map_err(|e| e.to_string())?;
+    if input_bytes.len() > 16 * 1024 * 1024 {
+        return Err("本机推理请求超过 16 MiB".into());
+    }
+    fs::write(&input, input_bytes).map_err(|e| e.to_string())?;
+    let local_uv = dirs::home_dir()
+        .unwrap_or_default()
+        .join(".local/bin/uv.exe");
+    let mut command = std::process::Command::new(if local_uv.is_file() {
+        local_uv
+    } else {
+        "uv".into()
+    });
+    command.args(["run", "--no-project", "--isolated", "--python", "3.12"]);
+    if !prepare {
+        command.arg("--offline");
+    }
+    let kind = spec.protocol["backend"].as_str().ok_or("未登记运行时")?;
+    match kind {
+        "gguf" => {
+            command.args(["--with", "llama-cpp-python==0.3.35"]);
+        }
+        "onnx" => {
+            command.args([
+                "--with",
+                "transformers==4.57.6",
+                "--with",
+                "onnxruntime==1.22.1",
+                "--with",
+                "onnx==1.19.1",
+                "--with",
+                "sentencepiece==0.2.1",
+                "--with",
+                "protobuf==6.33.5",
+            ]);
+        }
+        _ => {
+            command.args([
+                "--with",
+                "transformers==4.57.6",
+                "--with",
+                "torch==2.8.0",
+                "--with",
+                "sentencepiece==0.2.1",
+                "--with",
+                "protobuf==6.33.5",
+            ]);
+        }
+    }
+    command
+        .arg("python")
+        .arg(&script)
+        .arg(&input)
+        .arg(&output_path)
+        .env("HF_HUB_OFFLINE", "1")
+        .env("TRANSFORMERS_OFFLINE", "1")
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONUNBUFFERED", "1");
+    crate::commands::network_proxy::configure_command(
+        &crate::commands::network_proxy::get_network_proxy()?,
+        &mut command,
+    )?;
+    if let Some(ref channel) = channel {
+        let _ = channel.send(serde_json::json!({"type":"progress","detail":if prepare {"准备本机推理环境并加载模型…"} else {"加载本机模型…"}}));
+    }
+    let pending = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let observer: crate::process::OutputObserver = Arc::new(move |bytes, stderr| {
+        if stderr {
+            return;
+        }
+        if let Ok(mut buffer) = pending.lock() {
+            if buffer.len() + bytes.len() > 65536 {
+                buffer.clear();
+            }
+            buffer.extend_from_slice(bytes);
+            while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
+                let line: Vec<_> = buffer.drain(..=end).collect();
+                if let (Ok(value), Some(channel)) =
+                    (serde_json::from_slice::<Value>(&line), &channel)
+                {
+                    let _ = channel.send(value);
+                }
+            }
+        }
+    });
+    let output = crate::process::run_observed(
+        &mut command,
+        Duration::from_secs(7200),
+        Some(cancelled),
+        Some(observer),
+    )?;
+    if !output.status.success() {
+        let error = fs::read(&output_path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v["error"].as_str().map(str::to_string));
+        return Err(error.unwrap_or_else(|| {
+            format!(
+                "本机运行时启动失败，请检查 uv、运行环境下载及可用内存：{}",
+                String::from_utf8_lossy(&output.stderr)
+                    .chars()
+                    .rev()
+                    .take(2000)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+            )
+        }));
+    }
+    if fs::metadata(&output_path).map_err(|e| e.to_string())?.len() > 512 * 1024 * 1024 {
+        return Err("推理结果超过 512 MiB，请减少样本数".into());
+    }
+    let result: Value = serde_json::from_slice(&fs::read(output_path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    if result["fingerprint"] != spec.fingerprint {
+        return Err("本机推理结果模型身份不一致".into());
+    }
+    Ok(result)
+}

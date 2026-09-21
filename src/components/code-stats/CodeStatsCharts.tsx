@@ -41,7 +41,7 @@ export function CodeStatsCharts({
   const distribution = languageDistribution(report.languages);
   const ranked = report.languages.slice(0, 8);
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+    <div className="responsive-panels">
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>语言分布</CardTitle>
@@ -97,7 +97,7 @@ export function CodeStatsCharts({
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <div className="grid gap-1 sm:grid-cols-2">
+              <div className="responsive-fields gap-1">
                 {distribution.map((row) => {
                   const selectable = report.languages.some((item) => item.language === row.name);
                   return (

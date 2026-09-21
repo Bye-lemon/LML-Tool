@@ -55,8 +55,10 @@ impl std::error::Error for TaskError {}
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
+    AgentTrace,
     CodeStats,
     VectorAnalysis,
+    RetrievalAnalysis,
     TokenizerBenchmark,
 }
 

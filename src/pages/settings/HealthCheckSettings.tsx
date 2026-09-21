@@ -84,7 +84,7 @@ export default function HealthCheckSettings() {
       )}
 
       <SettingsSection title="概览" note={`应用 v${data.app_version}`}>
-        <dl className="grid gap-3 sm:grid-cols-2">
+        <dl className="responsive-fields gap-3">
           <div>
             <dt className="text-muted-foreground text-xs">配置目录</dt>
             <dd className="font-mono text-sm break-all">{data.config_dir}</dd>

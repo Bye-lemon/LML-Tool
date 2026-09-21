@@ -232,8 +232,18 @@ export default function TextDiffPage() {
   return (
     <PageShell wide>
       <ToolPageHead title="文本对比实验室" actions={<NlpShareButton />} />
-      <WorkbenchSplit storageKey="text-diff" label="调整输入与对比结果宽度" className="items-start">
-        <StaggerList className="grid gap-4 lg:sticky lg:top-0" itemClassName="min-w-0">
+      <WorkbenchSplit
+        storageKey="text-diff"
+        label="调整输入与对比结果宽度"
+        defaultRatio={34}
+        minFirst={340}
+        minSecond={480}
+        className="items-start"
+      >
+        <StaggerList
+          className="grid gap-4 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto lg:pr-1"
+          itemClassName="min-w-0"
+        >
           <section
             data-focus-region="文本 A"
             aria-label="文本 A 输入区"
@@ -249,7 +259,7 @@ export default function TextDiffPage() {
                 id="diff-before"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
-                className="h-[clamp(8rem,25dvh,26rem)] min-h-24 resize-y font-mono"
+                className="h-[clamp(8rem,30dvh,36rem)] min-h-24 resize-y font-mono"
               />
             </Field>
           </section>
@@ -268,7 +278,7 @@ export default function TextDiffPage() {
                 id="diff-after"
                 value={after}
                 onChange={(event) => setAfter(event.target.value)}
-                className="h-[clamp(8rem,25dvh,26rem)] min-h-24 resize-y font-mono"
+                className="h-[clamp(8rem,30dvh,36rem)] min-h-24 resize-y font-mono"
               />
             </Field>
           </section>
@@ -514,7 +524,7 @@ export default function TextDiffPage() {
                     aria-label="文本差异结果"
                     data-focus-region="对比结果"
                     tabIndex={-1}
-                    className="bg-background max-h-[32rem] min-h-28 overflow-auto rounded-lg border font-mono text-sm leading-relaxed break-words whitespace-pre-wrap"
+                    className="bg-background max-h-[60dvh] min-h-28 overflow-auto rounded-lg border font-mono text-sm leading-relaxed break-words whitespace-pre-wrap"
                   >
                     {view === "inline" ? (
                       <div className="p-4">
@@ -729,7 +739,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
           </Button>
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="responsive-fields">
         <label className="space-y-1.5 text-xs">
           序列单位
           <NativeSelect
@@ -919,7 +929,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
           </details>
           {distances && (
             <>
-              <StaggerList className="grid gap-3 md:grid-cols-2">
+              <StaggerList className="responsive-cards">
                 {[
                   {
                     label: "Levenshtein",
@@ -973,7 +983,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
           )}
           {distribution && (
             <>
-              <StaggerList className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StaggerList className="responsive-fields">
                 {[
                   {
                     label: "Jensen–Shannon divergence",
@@ -1003,7 +1013,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
                   </div>
                 ))}
               </StaggerList>
-              <div className="bg-muted/30 grid gap-3 rounded-lg border p-4 text-xs md:grid-cols-3">
+              <div className="responsive-metrics bg-muted/30 rounded-lg border p-4 text-xs">
                 <p>
                   n-gram 数量：{distribution.beforeTotal} / {distribution.afterTotal}
                   <br />
@@ -1044,7 +1054,7 @@ function TextMetricsPanel({ before, after, mode }: { before: string; after: stri
                   <NativeSelectOption value="frequency">两侧总频次</NativeSelectOption>
                 </NativeSelect>
               </div>
-              <div className="max-h-[32rem] overflow-auto rounded-lg border">
+              <div className="max-h-[60dvh] overflow-auto rounded-lg border">
                 <Table unwrapped className="w-full text-left text-xs">
                   <TableHeader className="bg-muted sticky top-0">
                     <TableRow>

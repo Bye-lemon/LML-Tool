@@ -85,7 +85,7 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
     virtualItems.length > 0 ? rowVirtualizer.getTotalSize() - virtualItems[virtualItems.length - 1].end : 0;
 
   return (
-    <div ref={scrollRef} className="max-h-[min(70dvh,640px)] overflow-auto">
+    <div ref={scrollRef} className="max-h-[70dvh] overflow-auto">
       <Table>
         {header}
         <TableBody>

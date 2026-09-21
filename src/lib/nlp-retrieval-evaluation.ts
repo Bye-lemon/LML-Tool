@@ -1,6 +1,6 @@
 import type { VectorDataset, VectorHit, VectorRow } from "./nlp-vector-lab";
 
-export type EvaluationQuery = { id: string; text: string; relevance: Record<string, number> };
+export type EvaluationQuery = { id: string; text: string; relevance: Record<string, number>; category?: string };
 export type RankedDocument = { id: string; line: number; rank: number; score: number };
 export type RetrievalMetrics = { recall: number; precision: number; mrr: number; ndcg: number };
 export type EvaluatedQuery = {
@@ -50,6 +50,7 @@ export function parseEvaluationQueries(text: string, format: "lines" | "jsonl"):
       let id = String(index + 1),
         query = line;
       let relevance: Record<string, number> = {};
+      let category: string | undefined;
       if (format === "jsonl") {
         let value: unknown;
         try {
@@ -60,6 +61,11 @@ export function parseEvaluationQueries(text: string, format: "lines" | "jsonl"):
         if (!value || typeof value !== "object" || !("query" in value) || typeof value.query !== "string")
           throw new Error(`第 ${index + 1} 行需要字符串 query。`);
         query = value.query;
+        if ("category" in value) {
+          if (typeof value.category !== "string" || value.category.length > 80)
+            throw new Error(`第 ${index + 1} 行 category 应为最多 80 字符的字符串。`);
+          category = value.category;
+        }
         if ("id" in value) {
           if (typeof value.id !== "string" || !value.id.trim())
             throw new Error(`第 ${index + 1} 行 id 需要非空字符串。`);
@@ -87,7 +93,7 @@ export function parseEvaluationQueries(text: string, format: "lines" | "jsonl"):
         throw new Error(`第 ${index + 1} 行 Query 为空、超过 16 KiB 或 ID 过长。`);
       if (ids.has(id)) throw new Error(`Query ID 重复：${id}`);
       ids.add(id);
-      return [{ id, text: query, relevance }];
+      return [{ id, text: query, relevance, ...(category ? { category } : {}) }];
     });
   if (!rows.length || rows.length > EVALUATION_QUERY_LIMIT) throw new Error("每个评测集需要 1–200 条 Query。");
   return rows;

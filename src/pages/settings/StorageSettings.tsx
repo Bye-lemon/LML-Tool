@@ -213,9 +213,11 @@ export default function StorageSettings() {
               {warning}
             </p>
           ))}
-          {report.roots.map((root) => (
-            <RootUsage key={root.id} root={root} />
-          ))}
+          <div className="responsive-panels items-start">
+            {report.roots.map((root) => (
+              <RootUsage key={root.id} root={root} />
+            ))}
+          </div>
         </>
       )}
       <section className="space-y-3 rounded-xl border p-4" aria-label="存储优化">

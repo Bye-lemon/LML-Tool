@@ -13,6 +13,8 @@ struct Geometry {
     height: u32,
     scale: f64,
     maximized: bool,
+    #[serde(default)]
+    layout_version: u8,
 }
 static READY: AtomicBool = AtomicBool::new(false);
 static LAST: Mutex<Option<Geometry>> = Mutex::new(None);
@@ -118,10 +120,12 @@ pub fn restore(window: &tauri::WebviewWindow) {
                     width: size.width,
                     height: size.height,
                     scale: actual_scale,
-                    maximized: saved.maximized,
+                    maximized: saved.maximized || saved.layout_version == 0,
+                    layout_version: 1,
                 });
             }
-            if saved.maximized {
+            // Adopt the large workspace once, then keep subsequent user choices.
+            if saved.maximized || saved.layout_version == 0 {
                 let _ = window.maximize();
             }
         }
@@ -129,8 +133,8 @@ pub fn restore(window: &tauri::WebviewWindow) {
         let area = monitor.work_area();
         let scale = monitor.scale_factor();
         // Large workbench default in logical pixels; keep in sync with tauri.conf.json.
-        let width = (1600.0 * scale).min(area.size.width as f64) as u32;
-        let height = (1000.0 * scale).min(area.size.height as f64) as u32;
+        let width = (2560.0 * scale).min(area.size.width as f64) as u32;
+        let height = (1600.0 * scale).min(area.size.height as f64) as u32;
         let _ = window.set_size(tauri::PhysicalSize::new(width, height));
         let _ = window.center();
         if let (Ok(position), Ok(mut last)) = (window.outer_position(), LAST.lock()) {
@@ -140,11 +144,14 @@ pub fn restore(window: &tauri::WebviewWindow) {
                 width,
                 height,
                 scale,
-                maximized: false,
+                maximized: true,
+                layout_version: 1,
             });
         }
+        let _ = window.maximize();
     }
     READY.store(true, Ordering::Release);
+    flush();
 }
 
 pub fn observe(window: &tauri::Window, event: &tauri::WindowEvent) {
@@ -183,6 +190,7 @@ pub fn observe(window: &tauri::Window, event: &tauri::WindowEvent) {
                 height: size.height,
                 scale,
                 maximized: false,
+                layout_version: 1,
             });
         }
     }

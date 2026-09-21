@@ -87,7 +87,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
   }
   return (
     <section className="space-y-4" aria-label="生成文本评测">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="responsive-fields">
         {[
           { label: "候选文本字段", value: candidate, set: setCandidate },
           { label: "参考文本字段", value: reference, set: setReference },
@@ -211,7 +211,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
               导出评分与来源
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="responsive-metrics">
             {[
               [`BLEU-${report.result.settings.order}`, report.result.bleu],
               ["ROUGE-1 F1", report.result.rouge1?.f1],

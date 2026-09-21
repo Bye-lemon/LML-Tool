@@ -16,8 +16,10 @@ import { invokeCommand } from "@/lib/command-error";
 import type { TaskKind, TaskSnapshot, TaskState, TaskDiagnosticsStatus } from "@/lib/generated/ipc-types";
 
 const names: Record<TaskKind, string> = {
+  agent_trace: "Codex Trace 分析",
   code_stats: "代码统计",
   vector_analysis: "向量分析",
+  retrieval_analysis: "检索探索",
   tokenizer_benchmark: "分词器评估",
 };
 const states: Record<TaskState, string> = {

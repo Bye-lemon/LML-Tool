@@ -40,7 +40,9 @@ describe("tools persistence", () => {
   it("loadEnabledTools filters invalid tool ids and migrates upgrade defaults", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "invalid", "nav"]));
 
-    expect(loadEnabledTools()).toEqual(new Set(["ec2", "nav", "code-stats", "font-lab", ...UPGRADE_TOOL_IDS]));
+    expect(loadEnabledTools()).toEqual(
+      new Set(["ec2", "nav", "code-stats", "font-lab", "agent-trace", ...UPGRADE_TOOL_IDS]),
+    );
   });
 
   it("returns null when storage missing or invalid", () => {
@@ -63,6 +65,13 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("font-lab")).toBe(true);
     saveEnabledTools(["ec2"]);
     expect(loadEnabledTools()?.has("font-lab")).toBe(false);
+  });
+
+  it("introduces agent trace once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("agent-trace")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("agent-trace")).toBe(false);
   });
 
   it("preserves explicitly selected tools without re-enabling upgrade defaults", () => {

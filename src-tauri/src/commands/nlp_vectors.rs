@@ -477,7 +477,7 @@ pub async fn nlp_vector_read(id: String) -> Result<VectorDataset, String> {
         .await
         .map_err(|e| e.to_string())?
 }
-fn check_query_contract(
+pub(super) fn check_query_contract(
     collection: &Collection,
     model: &str,
     revision: &str,

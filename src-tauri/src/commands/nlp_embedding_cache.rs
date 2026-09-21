@@ -1,4 +1,4 @@
-use super::nlp_embedding::{regular, FILES};
+use super::nlp_embedding::regular;
 use super::nlp_embedding_registry::{model_ids, model_spec, ModelSpec, LOCAL_MAX_BYTES};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -23,6 +23,7 @@ pub struct ModelCache {
     pub status: String,
     pub error: String,
     pub inference_verified: bool,
+    pub files_verified: bool,
 }
 type VerifiedFiles = HashMap<PathBuf, (String, bool)>;
 static VERIFIED: OnceLock<Mutex<VerifiedFiles>> = OnceLock::new();
@@ -53,6 +54,8 @@ fn hash_file(path: &Path) -> Result<String, String> {
 }
 pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
     let spec = model_spec(model)?;
+    let native = super::nlp_embedding_hub::native::is_native(&spec);
+    let expected_files = super::nlp_embedding_hub::native::package_files(&spec)?;
     let dir = directory_for(&spec)?;
     let mut files = Vec::new();
     let mut bytes = 0;
@@ -60,9 +63,16 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
     let mut fingerprint = Sha256::new();
     let mut errors = Vec::new();
     fingerprint.update(spec.fingerprint.as_bytes());
-    for name in FILES {
+    for name in &expected_files {
         let path = dir.join(name);
-        let checksum = path.with_extension("sha256");
+        let checksum = if native {
+            path.with_file_name(format!(
+                "{}.sha256",
+                path.file_name().unwrap_or_default().to_string_lossy()
+            ))
+        } else {
+            path.with_extension("sha256")
+        };
         let mut stamp = String::new();
         let mut complete = true;
         for candidate in [&path, &checksum] {
@@ -72,6 +82,8 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
                 let size = meta.len();
                 let limit = if candidate == &checksum {
                     64
+                } else if native {
+                    super::nlp_embedding_hub::native::MAX_FILE
                 } else if name.ends_with(".onnx") {
                     LOCAL_MAX_BYTES
                 } else {
@@ -165,7 +177,7 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
             errors.push("尚未通过本地推理验证".into());
         }
     }
-    let ready = valid == FILES.len() && inference_verified;
+    let ready = valid == expected_files.len() && inference_verified;
     Ok(ModelCache {
         model: model.into(),
         revision: spec.revision.clone(),
@@ -185,6 +197,7 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
         .into(),
         error: errors.join("；"),
         inference_verified,
+        files_verified: valid == expected_files.len(),
     })
 }
 fn inspect_isolated(model: &str, verify: bool) -> ModelCache {
@@ -205,6 +218,7 @@ fn inspect_isolated(model: &str, verify: bool) -> ModelCache {
             status: "unreadable".into(),
             error,
             inference_verified: false,
+            files_verified: false,
         }
     })
 }

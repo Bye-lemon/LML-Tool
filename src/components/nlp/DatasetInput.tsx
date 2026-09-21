@@ -1,3 +1,4 @@
+import { InputTemplateHelp } from "@/components/nlp/InputTemplateHelp";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { FileDropzone } from "@/components/ui/file-dropzone";
@@ -72,7 +73,7 @@ export function DatasetInput({
   const empty = dataset.records.filter((record) => !record.error && !record.text?.trim()).length;
   return (
     <section
-      className={`bg-card rounded-xl border p-4 ${previewInitially && dataset.records.length ? "grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]" : "space-y-4"}`}
+      className={`bg-card rounded-xl border p-4 ${previewInitially && dataset.records.length ? "responsive-panels" : "space-y-4"}`}
       aria-label={label}
     >
       <div className="min-w-0 space-y-3">
@@ -90,6 +91,7 @@ export function DatasetInput({
         </div>
         <FileDropzone
           label="导入数据集"
+          accessory={<InputTemplateHelp kind="dataset" label="数据集" />}
           inputLabel={`导入${label}`}
           accept=".txt,.jsonl,.ndjson,.csv,.parquet"
           multiple

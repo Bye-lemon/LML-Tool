@@ -76,8 +76,10 @@ export function VisualParamRow({
   };
 
   return (
-    <div className={cn("grid grid-cols-[minmax(5.5rem,7.5rem)_1fr_3.75rem] items-center gap-2", className)}>
-      <span className={cn("text-muted-foreground inline-flex items-center gap-1 text-xs", labelClassName)}>
+    <div
+      className={cn("grid min-w-0 grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_3.75rem] items-center gap-2", className)}
+    >
+      <span className={cn("text-muted-foreground inline-flex min-w-0 items-center gap-1 text-xs", labelClassName)}>
         <span className="truncate">{label}</span>
         <HelpTooltip label={`${label}说明`}>{hint}</HelpTooltip>
       </span>

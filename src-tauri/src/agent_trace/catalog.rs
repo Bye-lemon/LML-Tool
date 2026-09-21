@@ -1,0 +1,277 @@
+use super::{dto::*, parser, store};
+use rusqlite::{params, Connection};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::{BufRead, BufReader, Read},
+    path::{Path, PathBuf},
+};
+
+fn default_home() -> Option<PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|p| p.join(".codex")))
+}
+pub fn add_source(db: &Connection, path: &Path, label: &str) -> Result<String, String> {
+    let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+    if !canonical.is_dir() {
+        return Err("来源必须是目录".into());
+    }
+    let path = canonical.to_string_lossy();
+    let id = parser::digest(path.as_bytes());
+    db.execute(
+        "INSERT OR IGNORE INTO sources(id,path,label) VALUES(?1,?2,?3)",
+        params![id, path, label],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(id)
+}
+pub fn describe(path: &Path, source: &str, archived: bool) -> Result<TraceSession, String> {
+    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    if !path.is_file() {
+        return Err("来源不是文件".into());
+    }
+    let metadata = path.metadata().map_err(|e| e.to_string())?;
+    let reader = BufReader::new(
+        File::open(&path)
+            .map_err(|e| e.to_string())?
+            .take(256 * 1024),
+    );
+    let mut descriptor = TraceSession {
+        id: parser::digest(path.to_string_lossy().as_bytes()),
+        source_id: source.into(),
+        path: path.to_string_lossy().into_owned(),
+        size_bytes: metadata.len(),
+        modified_at: store::modified(&metadata),
+        archived,
+        ..Default::default()
+    };
+    let mut recognized = false;
+    for line in reader.lines().take(256) {
+        let line = line.map_err(|e| e.to_string())?;
+        let line = line.trim_start_matches('\u{feff}');
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let p = &value["payload"];
+        if value["type"] == "session_meta" {
+            recognized = true;
+            descriptor.native_id = p["id"]
+                .as_str()
+                .or_else(|| p["session_id"].as_str())
+                .unwrap_or_default()
+                .into();
+            descriptor.project = p["cwd"].as_str().unwrap_or_default().into();
+            descriptor.model = p["model"].as_str().unwrap_or_default().into();
+            descriptor.provider = p["model_provider"].as_str().unwrap_or_default().into();
+            descriptor.cli_version = p["cli_version"].as_str().unwrap_or_default().into();
+            descriptor.started_at = parser::timestamp(&value["timestamp"]);
+            descriptor.parent_id = p["parent_thread_id"]
+                .as_str()
+                .or_else(|| p["source"]["subagent"]["thread_spawn"]["parent_thread_id"].as_str())
+                .or_else(|| p["source"]["subagent"]["parent_thread_id"].as_str())
+                .map(str::to_owned);
+            descriptor.agent_name = p["agent_nickname"]
+                .as_str()
+                .or_else(|| p["source"]["subagent"]["thread_spawn"]["agent_nickname"].as_str())
+                .map(str::to_owned);
+        }
+        if value["type"] == "turn_context" {
+            recognized = true;
+            if descriptor.model.is_empty() {
+                descriptor.model = p["model"].as_str().unwrap_or_default().into();
+            }
+        }
+        if descriptor.title.is_empty()
+            && ((value["type"] == "event_msg" && p["type"] == "user_message")
+                || (value["type"] == "response_item" && p["role"] == "user"))
+        {
+            let title = parser::text(p);
+            let title = title.split("## My request:").last().unwrap_or(&title);
+            descriptor.title = parser::short(&title.replace(['\r', '\n'], " "), 160);
+        }
+    }
+    if !recognized {
+        return Err("文件头未包含 Codex session_meta 或 turn_context".into());
+    }
+    if descriptor.title.is_empty() {
+        descriptor.title = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+    }
+    Ok(descriptor)
+}
+pub fn register(db: &Connection, descriptor: &TraceSession) -> Result<(), String> {
+    db.execute("INSERT INTO sessions(id,source,path,data) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET data=excluded.data,source=excluded.source",params![descriptor.id,descriptor.source_id,descriptor.path,serde_json::to_string(descriptor).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+fn titles(home: &Path) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Ok(file) = File::open(home.join("session_index.jsonl")) {
+        let mut reader = BufReader::new(file.take(32 * 1024 * 1024));
+        while let Ok((line, bytes, _)) = store::bounded_line(&mut reader) {
+            if bytes == 0 {
+                break;
+            }
+            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&line) {
+                if let (Some(id), Some(title)) = (
+                    v["id"].as_str(),
+                    v["thread_name"].as_str().or_else(|| v["title"].as_str()),
+                ) {
+                    map.insert(id.into(), parser::short(title, 160));
+                }
+            }
+        }
+    }
+    map
+}
+pub fn scan(
+    db: &Connection,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<TraceCatalog, String> {
+    let mut sources = Vec::new();
+    let mut name_index = HashMap::new();
+    if let Some(home) = default_home() {
+        name_index = titles(&home);
+        for (name, folder) in [
+            ("Codex 本机会话", "sessions"),
+            ("Codex 已归档", "archived_sessions"),
+        ] {
+            let path = home.join(folder);
+            if path.is_dir() {
+                add_source(db, &path, name)?;
+            } else {
+                sources.push(TraceSource {
+                    id: folder.into(),
+                    label: name.into(),
+                    path: path.to_string_lossy().into_owned(),
+                    available: false,
+                });
+            }
+        }
+    }
+    let mut stmt = db
+        .prepare("SELECT id,path,label FROM sources ORDER BY label")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(TraceSource {
+                id: r.get(0)?,
+                path: r.get(1)?,
+                label: r.get(2)?,
+                available: true,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let mut source = row.map_err(|e| e.to_string())?;
+        source.available = Path::new(&source.path).is_dir();
+        sources.push(source);
+    }
+    let mut sessions = Vec::new();
+    let mut warnings = Vec::new();
+    let mut visited = HashSet::new();
+    let mut files_seen = HashSet::new();
+    let mut examined = 0usize;
+    for source in &sources {
+        if !source.available {
+            continue;
+        }
+        let root = PathBuf::from(&source.path);
+        let mut stack = vec![root.clone()];
+        while let Some(dir) = stack.pop() {
+            check()?;
+            let Ok(canon) = dir.canonicalize() else {
+                continue;
+            };
+            if !canon.starts_with(&root) || !visited.insert(canon) {
+                continue;
+            }
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(_) => {
+                    warnings.push(format!("无法读取目录：{}", dir.display()));
+                    continue;
+                }
+            };
+            for entry in entries.flatten() {
+                examined += 1;
+                if examined > 100_000 || sessions.len() >= 10_000 {
+                    warnings.push(
+                        "本次目录扫描达到 100,000 项或 10,000 个会话的上限；可选择更具体的来源目录"
+                            .into(),
+                    );
+                    stack.clear();
+                    break;
+                }
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                if kind.is_symlink() {
+                    continue;
+                }
+                let path = entry.path();
+                if kind.is_dir() {
+                    stack.push(path)
+                } else if kind.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|v| v.eq_ignore_ascii_case("jsonl"))
+                {
+                    check()?;
+                    match describe(
+                        &path,
+                        &source.id,
+                        source.label.contains("归档")
+                            || path.to_string_lossy().contains("archived_sessions"),
+                    ) {
+                        Ok(mut descriptor) => {
+                            if !files_seen.insert(descriptor.id.clone()) {
+                                continue;
+                            }
+                            if let Some(title) = name_index.get(&descriptor.native_id) {
+                                descriptor.title = title.clone();
+                            }
+                            register(db, &descriptor)?;
+                            sessions.push(descriptor);
+                        }
+                        Err(error) => {
+                            if warnings.len() < 40 {
+                                warnings.push(format!(
+                                    "{}：{error}",
+                                    path.file_name().unwrap_or_default().to_string_lossy()
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut stmt = db
+        .prepare("SELECT data FROM sessions WHERE source='import'")
+        .map_err(|e| e.to_string())?;
+    for row in stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+    {
+        let data = row.map_err(|e| e.to_string())?;
+        let mut descriptor: TraceSession =
+            serde_json::from_str(&data).map_err(|e| e.to_string())?;
+        if let Ok(meta) = Path::new(&descriptor.path).metadata() {
+            descriptor.size_bytes = meta.len();
+            descriptor.modified_at = store::modified(&meta);
+            if files_seen.insert(descriptor.id.clone()) {
+                sessions.push(descriptor);
+            }
+        }
+    }
+    sessions.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    Ok(TraceCatalog {
+        sources,
+        sessions,
+        warnings,
+    })
+}

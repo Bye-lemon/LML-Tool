@@ -216,7 +216,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
 
         <FadeIn delay={40}>
           <Card>
-            <CardContent className="grid gap-4 p-4 lg:grid-cols-2">
+            <CardContent className="responsive-panels p-4">
               <div className="space-y-2">
                 <Label htmlFor="proxy-server-profile">代理 Profile</Label>
                 <Select

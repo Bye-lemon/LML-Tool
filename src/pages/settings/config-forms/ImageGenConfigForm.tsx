@@ -124,7 +124,7 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
               ) : null
             }
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="responsive-fields gap-3">
               <FormField
                 control={form.control}
                 name={`services.${si}.id`}
@@ -155,7 +155,7 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
                 control={form.control}
                 name={`services.${si}.base_url`}
                 render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
+                  <FormItem className="col-span-full">
                     <FormLabel>Base URL</FormLabel>
                     <FormControl>
                       <Input placeholder="https://api.openai.com/v1" {...field} />
@@ -168,7 +168,7 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
                 control={form.control}
                 name={`services.${si}.api_key`}
                 render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
+                  <FormItem className="col-span-full">
                     <FormLabel>API Key</FormLabel>
                     <FormControl>
                       <SecretInput value={field.value} onChange={field.onChange} />
@@ -181,7 +181,7 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
                 control={form.control}
                 name={`services.${si}.model`}
                 render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
+                  <FormItem className="col-span-full">
                     <FormLabel>模型</FormLabel>
                     <FormControl>
                       <Input placeholder="gpt-image-2" {...field} />

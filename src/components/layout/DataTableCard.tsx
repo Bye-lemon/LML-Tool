@@ -15,9 +15,9 @@ export type DataTableRowVariant = "default" | "warning" | "critical";
 /** Shared layout tokens — PortsPage is the reference implementation. */
 
 export const dataTableLayout = {
-  cardPaddingX: "px-5",
+  cardPaddingX: "px-3",
 
-  cardPaddingY: "py-4",
+  cardPaddingY: "py-3",
 
   toolbar: "mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3",
 
@@ -29,7 +29,7 @@ export const dataTableLayout = {
 
   headerRow: "border-border/50 bg-muted/20 hover:bg-muted/20",
 
-  head: "h-10 px-5 text-center text-xs font-medium whitespace-nowrap text-muted-foreground",
+  head: "h-9 px-3 text-center text-xs font-medium whitespace-nowrap text-muted-foreground",
 
   headLeft: "text-left",
 
@@ -37,13 +37,13 @@ export const dataTableLayout = {
 
   row: "border-border/40 transition-colors hover:bg-muted/30",
 
-  cell: "px-5 py-2.5 align-middle text-center text-sm",
+  cell: "px-3 py-2 align-middle text-center text-sm",
 
   cellLeft: "text-left",
 
   cellRight: "text-right",
 
-  cellCompact: "px-5 py-2 align-middle text-center text-sm",
+  cellCompact: "px-3 py-1.5 align-middle text-center text-sm",
 
   emptyState: "mx-5 my-8",
 } as const;

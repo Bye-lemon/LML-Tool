@@ -216,7 +216,7 @@ function ManagementForm({
     <div className="space-y-3 rounded-md border p-3">
       <h3 className="font-semibold">版本管理</h3>
       <fieldset disabled={busy || running} className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="responsive-fields gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="development-provider">管理器</Label>
             <Select
@@ -619,9 +619,9 @@ export default function ToolManagementPage() {
           <QueryErrorState title="工具检测失败" error={query.error} onRetry={() => void query.refetch()} />
         )}
         {query.data && (
-          <div className="grid items-start gap-5 md:grid-cols-[200px_minmax(0,1fr)]">
+          <div className="grid items-start gap-5 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
             <StaggerList
-              className="grid gap-2 sm:grid-cols-2 md:max-h-[calc(100dvh-14rem)] md:grid-cols-1 md:overflow-y-auto"
+              className="responsive-cards gap-2 @min-[48rem]/page:max-h-[max(16rem,calc(100dvh-14rem))] @min-[48rem]/page:grid-cols-1 @min-[48rem]/page:overflow-y-auto"
               itemClassName="min-w-0"
             >
               {tools.map((tool) => (

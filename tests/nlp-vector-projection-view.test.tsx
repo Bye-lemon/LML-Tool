@@ -148,6 +148,23 @@ it("brushes source rows through pointer events and pans the rendered projection"
   expect(Number(plot.querySelector('[data-line="1"]')?.getAttribute("cx"))).not.toBeCloseTo(threeD);
 });
 
+it("preserves the camera and selection when expanding, and attaches wheel zoom to the new viewport", () => {
+  render(<VectorProjection report={report} dataset={dataset} selected={1} onSelect={vi.fn()} selectionLines={[1]} />);
+  fireEvent.click(screen.getByRole("button", { name: "放大投影" }));
+  const x = screen.getByRole("listbox").querySelector('[data-line="1"]')!.getAttribute("cx");
+  fireEvent.click(screen.getByRole("button", { name: "展开向量空间投影" }));
+  const dialog = screen.getByRole("dialog");
+  const plot = within(dialog).getByRole("listbox");
+  expect(plot.querySelector('[data-line="1"]')).toHaveAttribute("cx", x);
+  expect(plot.querySelector('[data-line="1"]')).toHaveAttribute("aria-selected", "true");
+  plot.focus();
+  fireEvent.wheel(plot, { deltaY: -120, clientX: 350, clientY: 200 });
+  const zoomed = plot.querySelector('[data-line="1"]')!.getAttribute("cx");
+  expect(zoomed).not.toBe(x);
+  fireEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
+  expect(screen.getByRole("listbox").querySelector('[data-line="1"]')).toHaveAttribute("cx", zoomed);
+});
+
 it("starts cancellable UMAP and does not show coordinates from a cancelled job", async () => {
   render(<VectorProjection report={report} dataset={dataset} selected={null} onSelect={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("投影方法"), { target: { value: "UMAP" } });

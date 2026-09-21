@@ -43,16 +43,16 @@ export function ImageGenPromptDialog({
     >
       <DialogContent
         size={inputs.length ? "workspace" : "large"}
-        className="h-[min(42rem,85dvh)]"
+        className="@container/prompt h-[min(42rem,85dvh)]"
         aria-describedby={undefined}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody
-          className={`grid gap-4 space-y-0 md:overflow-hidden ${inputs.length ? "grid-rows-2 md:grid-cols-2 md:grid-rows-1" : ""}`}
+          className={`grid gap-4 space-y-0 @min-[48rem]/prompt:overflow-hidden ${inputs.length ? "grid-rows-2 @min-[48rem]/prompt:grid-cols-2 @min-[48rem]/prompt:grid-rows-1" : ""}`}
         >
-          <div className="flex min-h-56 flex-col gap-3 md:min-h-0">
+          <div className="flex min-h-56 min-w-0 flex-col gap-3 @min-[48rem]/prompt:min-h-0">
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {revisedPrompt && (
                 <>

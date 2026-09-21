@@ -3,6 +3,7 @@ import { NAV_ITEM_ROUTES } from "@/lib/nav-groups";
 import type { ToolId } from "@/lib/tools";
 
 export const ROUTES = {
+  agentTrace: "/agent-trace/codex",
   home: "/home",
   nlp: "/nlp",
   nlpEmbedding: "/nlp/embedding",
@@ -50,6 +51,7 @@ export const ROUTES = {
 } as const;
 
 export const TOOL_ROUTE: Record<string, string> = {
+  "agent-trace": ROUTES.agentTrace,
   home: ROUTES.home,
   nlp: ROUTES.nlp,
   ec2: ROUTES.ec2,
@@ -80,6 +82,8 @@ export const TOOL_ROUTE: Record<string, string> = {
 };
 
 const ROUTE_TITLES: Record<string, string> = {
+  "agent-trace": "Agent Trace 分析",
+  "agent-trace/codex": "Codex 分析",
   ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.slice(1), entry.label])),
   home: "Home",
   ec2: "EC2 机器",
@@ -139,6 +143,7 @@ export function toolIdFromPath(pathname: string): ToolId | "settings" {
   const segment = parts[0] || "home";
   if (segment === "settings") return "settings";
   const map: Record<string, ToolId> = {
+    "agent-trace": "agent-trace",
     ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.split("/")[1], entry.toolId])),
     home: "home",
     ec2: "ec2",

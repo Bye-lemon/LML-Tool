@@ -63,7 +63,7 @@ export function ModeMirrorFields({
           ]);
         return (
           <div key={id} className="space-y-2 rounded-md border p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="responsive-fields gap-3">
               <div className="space-y-1">
                 <Label htmlFor={`mode-mirror-${id}`}>{label}</Label>
                 <Select

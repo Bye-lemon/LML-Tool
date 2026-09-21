@@ -83,7 +83,7 @@ export function UnicodeDataset({
       )}
       {report && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="responsive-metrics">
             {[
               ["成功 / 入选", `${report.summary.success} / ${report.summary.selected}`],
               ["无效字段", report.summary.invalid],
@@ -106,7 +106,7 @@ export function UnicodeDataset({
             <p className="text-muted-foreground text-xs">
               碰撞指原文不同，规范化后完全相同；计数只覆盖成功扫描记录。空白、组合标记等特征不等于数据错误。
             </p>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="responsive-metrics">
               {NORMALIZATIONS.map((form) => (
                 <div key={form} className="rounded-lg border p-3">
                   <p className="font-mono text-sm">{form}</p>

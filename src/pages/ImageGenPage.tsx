@@ -594,7 +594,7 @@ export default function ImageGenPage() {
 
   const workspace = (
     <>
-      <div className="flex min-h-0 flex-1 gap-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto @min-[60rem]/page:flex-row">
         <ImageGenSidebar
           mode={mode}
           serviceId={serviceId}
@@ -628,7 +628,7 @@ export default function ImageGenPage() {
           disabled={serviceUnavailable || busy}
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col px-1">
+        <div className="flex min-h-80 min-w-0 flex-1 shrink-0 flex-col px-1 @min-[60rem]/page:min-h-0 @min-[60rem]/page:shrink">
           {mode === "edit" && results.length > 0 && (
             <Button
               variant="outline"
@@ -735,7 +735,7 @@ export default function ImageGenPage() {
         </div>
         <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
           <SheetTrigger asChild>
-            <Button variant="outline" size="sm" className="2xl:hidden">
+            <Button variant="outline" size="sm" className="@min-[80rem]/page:hidden">
               <History className="mr-2 h-4 w-4" />
               队列与历史{tasks.length > 0 ? `（${tasks.length}）` : ""}
             </Button>
@@ -811,7 +811,7 @@ export default function ImageGenPage() {
             </>
           )}
         </div>
-        <aside className="hidden min-h-0 w-80 shrink-0 flex-col 2xl:flex" aria-label="生图历史侧栏">
+        <aside className="hidden min-h-0 w-80 shrink-0 flex-col @min-[80rem]/page:flex" aria-label="生图历史侧栏">
           {history}
         </aside>
       </div>

@@ -75,7 +75,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
             </HelpTooltip>
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="responsive-fields">
           <label className="space-y-1 text-xs">
             Embedding 模型
             <NativeSelect
@@ -243,7 +243,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               </TableBody>
             </Table>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="responsive-metrics">
             {[
               ["Cosine similarity", metrics.cosine.toFixed(6)],
               ["L2 距离", metrics.euclidean.toFixed(6)],
@@ -255,7 +255,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               </div>
             ))}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="responsive-cards">
             {[
               ["A", a],
               ["B", b],

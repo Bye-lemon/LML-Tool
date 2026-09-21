@@ -61,7 +61,7 @@ export function ImageGenPromptBar({
   return (
     <>
       <div className="bg-card shrink-0 rounded-xl border p-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Textarea
             rows={2}
             placeholder={placeholder}
@@ -69,10 +69,10 @@ export function ImageGenPromptBar({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={disabled || busy}
-            className="min-h-[52px] flex-1 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
+            className="min-h-[52px] min-w-0 flex-1 basis-64 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
           />
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <Button
               type="button"
               variant="outline"

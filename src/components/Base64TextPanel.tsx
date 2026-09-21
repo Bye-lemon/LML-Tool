@@ -49,7 +49,7 @@ export default function Base64TextPanel() {
           {error}
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="responsive-panels">
         <div className="space-y-2">
           <Label htmlFor="utf8-source">UTF-8 文本</Label>
           <Textarea id="utf8-source" value={text} onChange={(e) => setText(e.target.value)} className="min-h-64" />

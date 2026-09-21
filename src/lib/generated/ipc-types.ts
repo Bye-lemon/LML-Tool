@@ -2,6 +2,395 @@
 // Supported DTO subset only; unknown Rust/serde patterns fail generation.
 // Rust integers serialize as JS numbers: keep identifiers/counts <= Number.MAX_SAFE_INTEGER.
 
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceTokens {
+  input: number;
+  cached: number;
+  cacheWrite: number;
+  output: number;
+  reasoning: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceSource {
+  id: string;
+  label: string;
+  path: string;
+  available: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceSession {
+  id: string;
+  nativeId: string;
+  sourceId: string;
+  title: string;
+  path: string;
+  project: string;
+  model: string;
+  provider: string;
+  cliVersion: string;
+  parentId: string | null;
+  agentName: string | null;
+  startedAt: number | null;
+  modifiedAt: number;
+  sizeBytes: number;
+  archived: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceCatalog {
+  sources: TraceSource[];
+  sessions: TraceSession[];
+  warnings: string[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceTurn {
+  id: string;
+  title: string;
+  line: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  status: string;
+  model: string;
+  effort: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceEvent {
+  line: number;
+  turnId: string;
+  timestamp: number | null;
+  kind: string;
+  eventType: string;
+  text: string;
+  toolId: string | null;
+  duplicate: boolean;
+  truncated: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceTool {
+  id: string;
+  turnId: string;
+  name: string;
+  category: string;
+  arguments: string;
+  result: string;
+  callLine: number;
+  resultLine: number | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  status: string;
+  exitCode: number | null;
+  repeated: boolean;
+  retryOf: string | null;
+  validation: string | null;
+  truncated: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceUsage {
+  line: number;
+  turnId: string;
+  timestamp: number | null;
+  model: string;
+  provider: string;
+  serviceTier: string;
+  tokens: TraceTokens;
+  contextTokens: number | null;
+  contextWindow: number | null;
+  attributed: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceToolGroup {
+  name: string;
+  count: number;
+  failed: number;
+  durationMs: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceModelUsage {
+  model: string;
+  provider: string;
+  serviceTier: string;
+  contextBand: string;
+  tokens: TraceTokens;
+  points: number;
+  maxContextTokens: number | null;
+  contextKnown: boolean;
+  sessionLongContext: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceDiagnostics {
+  malformedLines: number;
+  oversizedLines: number;
+  unknownEvents: number;
+  duplicateEvents: number;
+  missingTimestamps: number;
+  pendingBytes: number;
+  indexedBytes: number;
+  sourceBytes: number;
+  tokenResets: number;
+  unattributedUsage: number;
+  warnings: string[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceSummary {
+  eventCount: number;
+  messageCount: number;
+  toolCount: number;
+  failedTools: number;
+  pendingTools: number;
+  repeatedTools: number;
+  retries: number;
+  recoveredRetries: number;
+  compactions: number;
+  errorEvents: number;
+  usagePoints: number;
+  tokens: TraceTokens;
+  startedAt: number | null;
+  endedAt: number | null;
+  activeMs: number;
+  toolWallMs: number;
+  toolSumMs: number;
+  firstResponseMs: number | null;
+  peakContextRatio: number | null;
+  toolGroups: TraceToolGroup[];
+  models: TraceModelUsage[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceAnalysis {
+  session: TraceSession;
+  turns: TraceTurn[];
+  summary: TraceSummary;
+  diagnostics: TraceDiagnostics;
+  revision: string;
+  parserVersion: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePageRequest {
+  sessionId: string;
+  turnId: string | null;
+  kind: string | null;
+  query: string | null;
+  offset: number;
+  limit: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceEventPage {
+  items: TraceEvent[];
+  total: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceToolPage {
+  items: TraceTool[];
+  total: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceUsagePage {
+  items: TraceUsage[];
+  total: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceEvidence {
+  line: number;
+  offset: number;
+  text: string;
+  totalBytes: number;
+  truncated: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePrice {
+  model: string;
+  input: number;
+  cached: number;
+  cacheWrite: number | null;
+  output: number;
+  longThreshold: number | null;
+  longInputMultiplier: number;
+  longOutputMultiplier: number;
+  source: string;
+  checkedAt: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceExplorerRequest {
+  sessionId: string;
+  turnId: string | null;
+  start: number | null;
+  end: number | null;
+  offset: number;
+  limit: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceSpan {
+  id: string;
+  turnId: string;
+  name: string;
+  category: string;
+  status: string;
+  line: number;
+  resultLine: number | null;
+  start: number | null;
+  end: number | null;
+  durationMs: number | null;
+  outputChars: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceMoment {
+  id: string;
+  kind: string;
+  label: string;
+  turnId: string;
+  line: number;
+  resultLine: number | null;
+  start: number | null;
+  end: number | null;
+  category: string;
+  status: string;
+  tokens: TraceTokens | null;
+  contextTokens: number | null;
+  contextWindow: number | null;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceTimeBucket {
+  start: number;
+  end: number;
+  tokens: TraceTokens;
+  requests: number;
+  contextMax: number | null;
+  pressureMax: number | null;
+  failures: number;
+  compactions: number;
+  errors: number;
+  largeOutputs: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceExplorer {
+  start: number | null;
+  end: number | null;
+  viewStart: number;
+  viewEnd: number;
+  entries: TraceMoment[];
+  total: number;
+  unknownTimestamps: number;
+  buckets: TraceTimeBucket[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceFinding {
+  id: string;
+  kind: string;
+  severity: string;
+  title: string;
+  detail: string;
+  confidence: string;
+  turnId: string;
+  start: number | null;
+  end: number | null;
+  lines: number[];
+  toolIds: string[];
+  occurrences: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceDurationGroup {
+  name: string;
+  calls: number;
+  measured: number;
+  success: number;
+  failed: number;
+  unknown: number;
+  pending: number;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+  min: number | null;
+  max: number | null;
+  mean: number | null;
+  outlierThreshold: number | null;
+  outlierCount: number;
+  points: TraceSpan[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceContextSource {
+  category: string;
+  bytes: number;
+  estimatedTokens: number;
+  records: number;
+  lines: number[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceInsights {
+  findings: TraceFinding[];
+  total: number;
+  mechanicalRetries: number;
+  adaptiveRecoveries: number;
+  loops: number;
+  largeOutputs: number;
+  outliers: number;
+  durations: TraceDurationGroup[];
+  contextSources: TraceContextSource[];
+  unclassifiedRecords: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceAgentInterval {
+  turnId: string;
+  start: number;
+  end: number;
+  completed: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceAgentNode {
+  session: TraceSession;
+  tokens: TraceTokens;
+  toolCount: number;
+  intervals: TraceAgentInterval[];
+  indexed: boolean;
+  error: string | null;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceAgentEdge {
+  from: string;
+  to: string;
+  kind: string;
+  line: number | null;
+  start: number | null;
+  end: number | null;
+  status: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceFamily {
+  nodes: TraceAgentNode[];
+  edges: TraceAgentEdge[];
+  warnings: string[];
+  unmatchedTargets: number;
+  totalSessions: number;
+}
+
 // Source: src-tauri/src/toolchain/workbench/dto.rs
 export interface WorkbenchInstance {
   path: string;
@@ -175,7 +564,7 @@ export interface TaskError {
 }
 
 // Source: src-tauri/src/task_manager.rs
-export type TaskKind = "code_stats" | "vector_analysis" | "tokenizer_benchmark";
+export type TaskKind = "agent_trace" | "code_stats" | "vector_analysis" | "retrieval_analysis" | "tokenizer_benchmark";
 
 // Source: src-tauri/src/task_manager.rs
 export type TaskState = "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled";
@@ -216,4 +605,32 @@ export interface EmbeddingDownload {
   file: string;
   downloaded: number;
   total: number | null;
+}
+
+// Source: src-tauri/src/commands/nlp_embedding_hub.rs
+export interface EmbeddingHubPreview {
+  backend: string;
+  repository: string;
+  revision: string;
+  architecture: string;
+  dimensions: number;
+  maxTokens: number;
+  pooling: string | null;
+  queryPrefix: string;
+  passagePrefix: string;
+  weightFile: string;
+  weightBytes: number | null;
+  warnings: string[];
+}
+
+// Source: src-tauri/src/commands/nlp_embedding_hub.rs
+export interface EmbeddingHubRequest {
+  weightFile: string | null;
+  repository: string;
+  revision: string;
+  source: string;
+  maxTokens: number;
+  pooling: string;
+  queryPrefix: string;
+  passagePrefix: string;
 }

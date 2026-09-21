@@ -28,15 +28,13 @@ export function ToolPageHead({
 }: ToolPageHeadProps) {
   const reduceMotion = useReducedMotion();
   const Heading = headingLevel === 2 ? "h2" : "h1";
-  const rowClass = cn("flex flex-wrap items-start justify-between gap-4", underline ? "border-b pb-4" : "pb-1");
+  const rowClass = cn("flex flex-wrap items-center justify-between gap-2", underline ? "border-b pb-2" : "pb-1");
 
   const titleBlock = (
     <>
-      <div className="space-y-2">
+      <div className="min-w-0 space-y-1">
         <div className="flex items-center gap-2">
-          <Heading
-            className={cn("font-semibold tracking-tight", headingLevel === 2 ? "text-lg" : "text-2xl md:text-3xl")}
-          >
+          <Heading className={cn("font-semibold tracking-tight", headingLevel === 2 ? "text-base" : "text-xl")}>
             {title}
           </Heading>
           {help && <HelpTooltip label={`${title}说明`}>{help}</HelpTooltip>}
@@ -53,7 +51,7 @@ export function ToolPageHead({
   );
 
   const header = (
-    <header className={cn("mb-5 space-y-3", className)}>
+    <header className={cn("mb-3 space-y-2", className)}>
       <div className={rowClass}>{titleBlock}</div>
     </header>
   );
@@ -62,7 +60,7 @@ export function ToolPageHead({
 
   return (
     <motion.header
-      className={cn("mb-5 space-y-3", className)}
+      className={cn("mb-3 space-y-2", className)}
       initial="hidden"
       animate="visible"
       variants={{

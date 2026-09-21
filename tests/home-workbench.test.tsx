@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -151,6 +151,29 @@ describe("daily workbench and mode switching", () => {
     expect(within(dialog).getByRole("button", { name: "关闭" })).toBeDisabled();
     finish();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+  it.each([
+    ["编辑工作模式", "配置工作模式"],
+    ["配置居家模式", "配置居家模式"],
+  ])("keeps %s open after outside clicks and preserves the draft", async (trigger, title) => {
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: trigger }));
+    const dialog = await screen.findByRole("dialog", { name: title });
+    await userEvent.click(await within(dialog).findByRole("combobox", { name: "环境 · SDK" }));
+    await userEvent.click(screen.getByRole("option", { name: "公司配置" }));
+    fireEvent.pointerDown(document.body, { pointerType: "mouse", button: 0 });
+    fireEvent.pointerUp(document.body, { pointerType: "mouse", button: 0 });
+    fireEvent.click(document.body, { button: 0 });
+    expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
+    expect(within(dialog).getByRole("combobox", { name: "环境 · SDK" })).toHaveTextContent("公司配置");
+    await userEvent.click(within(dialog).getByRole("tab", { name: "代理" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "系统代理" }));
+    await userEvent.click(screen.getByRole("option", { name: "关闭" }));
+    expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.apply).not.toHaveBeenCalled();
   });
   it("does not report partial failure as successful mode activation", async () => {
     mocks.preview.mockResolvedValue({ token: "fresh", one_click_ready: true, items: [] });

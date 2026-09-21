@@ -23,7 +23,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CustomSourceLibrary } from "@/components/development/CustomSourceLibrary";
 import { SourcePresetPicker } from "@/components/development/SourcePresetPicker";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
@@ -40,6 +39,7 @@ function SourceDetail({
   onPreview: (plan: WorkbenchConfigPlan) => void;
 }) {
   const [panel, setPanel] = useState<"layers" | "test" | null>(null);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
   const [url, setUrl] = useState(source.testUrl ?? "");
   const [result, setResult] = useState<WorkbenchDownloadTest | null>(null);
   const [value, setValue] = useState("");
@@ -70,7 +70,7 @@ function SourceDetail({
     }
   }
   return (
-    <div className="space-y-3">
+    <div className="@container/source space-y-3">
       <div className="space-y-2 rounded-md border p-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold">{source.label}</h2>
@@ -119,12 +119,9 @@ function SourceDetail({
         </Dialog>
       </div>
       <section className="space-y-2 rounded-md border p-3" aria-label="修改软件源">
-        <Tabs defaultValue="builtin">
-          <TabsList>
-            <TabsTrigger value="builtin">内置预设</TabsTrigger>
-            <TabsTrigger value="personal">我的镜像</TabsTrigger>
-          </TabsList>
-          <TabsContent value="builtin">
+        <div className="responsive-panels items-start gap-3">
+          <section aria-label="内置预设" className="min-w-0 space-y-2">
+            <h3 className="text-sm font-semibold">内置预设</h3>
             <SourcePresetPicker
               source={source.id}
               currentValue={source.value}
@@ -141,28 +138,35 @@ function SourceDetail({
                 }
               }}
             />
-          </TabsContent>
-          <TabsContent value="personal">
-            <CustomSourceLibrary
-              source={source.id}
-              selectedId={presetId}
-              value={value}
-              testUrl={value ? url : ""}
-              disabled={!!busy}
-              onSelect={(item) => {
-                setPresetId(`user:${item.id}`);
-                setValue(item.value);
-                setUrl(item.testUrl ?? "");
-                setError("");
-              }}
-            />
-          </TabsContent>
-        </Tabs>
+          </section>
+          <section aria-label="我的镜像" className="bg-muted/10 min-w-0 space-y-2 rounded-md border p-3">
+            <h3 className="text-sm font-semibold">我的镜像</h3>
+            {libraryLoaded ? (
+              <CustomSourceLibrary
+                source={source.id}
+                selectedId={presetId}
+                value={value}
+                testUrl={value ? url : ""}
+                disabled={!!busy}
+                onSelect={(item) => {
+                  setPresetId(`user:${item.id}`);
+                  setValue(item.value);
+                  setUrl(item.testUrl ?? "");
+                  setError("");
+                }}
+              />
+            ) : (
+              <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setLibraryLoaded(true)}>
+                载入我的镜像
+              </Button>
+            )}
+          </section>
+        </div>
         {SOURCE_PRESET_CONDITIONS[source.id] && (
           <p className="text-muted-foreground text-xs">{SOURCE_PRESET_CONDITIONS[source.id]}</p>
         )}
-        <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
-          <div className="space-y-1.5 sm:order-2">
+        <div className="grid items-start gap-3 @min-[36rem]/source:grid-cols-[minmax(0,1fr)_200px]">
+          <div className="space-y-1.5 @min-[36rem]/source:order-2">
             <Label htmlFor="development-source-scope">修改一层配置</Label>
             <Select value={scope} onValueChange={setScope} disabled={!!busy}>
               <SelectTrigger id="development-source-scope">
@@ -396,8 +400,8 @@ export default function SourceDownloadsPage() {
           <QueryErrorState title="软件源扫描失败" error={query.error} onRetry={() => void query.refetch()} />
         )}
         {query.data && (
-          <div className="grid items-start gap-5 md:grid-cols-[200px_minmax(0,1fr)]">
-            <StaggerList className="grid gap-2 sm:grid-cols-2 md:grid-cols-1">
+          <div className="grid items-start gap-5 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
+            <StaggerList className="responsive-cards gap-2 @min-[48rem]/page:grid-cols-1">
               {sources.map((source) => (
                 <Button
                   variant="ghost"
@@ -491,7 +495,7 @@ export default function SourceDownloadsPage() {
             {plan && (
               <>
                 <p className="font-mono text-xs break-all">{plan.target}</p>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="responsive-fields gap-3">
                   <div className="rounded-md border p-3">
                     <p className="text-muted-foreground mb-2 text-xs">修改前</p>
                     <pre className="font-mono text-xs break-all whitespace-pre-wrap">{plan.before}</pre>

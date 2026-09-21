@@ -41,7 +41,7 @@ function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValu
     <div className="space-y-3 pt-2">
       <p className="text-sm font-medium">机器映射</p>
       {fields.map((machine, mi) => (
-        <div key={machine.key} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-3">
+        <div key={machine.key} className="responsive-fields gap-2 rounded-lg border p-3">
           <FormField
             control={control}
             name={`tenants.${tenantIndex}.machines.${mi}.machineKey`}
@@ -155,7 +155,7 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
               ) : null
             }
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="responsive-fields gap-3">
               <FormField
                 control={form.control}
                 name={`tenants.${ti}.id`}

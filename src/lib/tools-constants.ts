@@ -27,6 +27,7 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
 };
 
 export type ToolId =
+  | "agent-trace"
   | "home"
   | "ec2"
   | "net"
@@ -68,6 +69,12 @@ export interface ToolDef {
 }
 
 export const TOOLS: ToolDef[] = [
+  {
+    id: "agent-trace",
+    label: "Agent Trace 分析",
+    tags: ["Codex", "Trace", "Token", "开发"],
+    desc: "Codex 会话轨迹、工具调用、上下文与 Token 成本分析",
+  },
   {
     id: "font-lab",
     label: "字体排版实验室",

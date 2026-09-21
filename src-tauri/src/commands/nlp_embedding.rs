@@ -12,6 +12,8 @@ use std::{
 
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static PROGRESS: Mutex<Option<EmbeddingDownload>> = Mutex::new(None);
+#[cfg(test)]
+pub(super) static TEST_EPOCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 pub(super) const FILES: [&str; 4] = [
     "config.json",
     "tokenizer.json",
@@ -34,14 +36,14 @@ pub(super) fn revision(model: &str) -> Result<&'static str, String> {
         _ => Err("未支持的 embedding 模型".into()),
     }
 }
-fn active(job: u64) -> Result<(), String> {
+pub(super) fn active(job: u64) -> Result<(), String> {
     if job == 0 || EPOCH.load(Ordering::SeqCst) != job {
         Err("embedding 任务已取消".into())
     } else {
         Ok(())
     }
 }
-async fn cancellable<T>(
+pub(super) async fn cancellable<T>(
     job: u64,
     future: impl std::future::Future<Output = Result<T, reqwest::Error>>,
 ) -> Result<T, String> {
@@ -245,7 +247,6 @@ async fn embedding_file_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
-    static TEST_EPOCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     #[test]
     fn only_known_models_and_commits_are_selected() {
         assert_eq!(

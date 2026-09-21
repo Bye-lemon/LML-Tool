@@ -206,7 +206,7 @@ export default function EnvironmentScenesPanel({
   const Body = mode ? DialogBody : "div";
   return (
     <>
-      <Body className="space-y-4">
+      <Body className="@container/scenes space-y-4">
         <p className="text-muted-foreground text-sm">
           组合用户环境变量、镜像源、系统代理和网卡配置。更改 IP 或 DNS
           可能中断连接；网卡最后执行，失败时尝试恢复此前步骤。
@@ -226,7 +226,7 @@ export default function EnvironmentScenesPanel({
             {notice}
           </p>
         )}
-        <div className={mode ? "" : "grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]"}>
+        <div className={mode ? "" : "grid gap-4 @min-[48rem]/scenes:grid-cols-[240px_minmax(0,1fr)]"}>
           {!mode && (
             <div className="space-y-2">
               <Button variant="outline" disabled={busy} onClick={() => edit(blank())}>
@@ -280,7 +280,7 @@ export default function EnvironmentScenesPanel({
                 </TabsList>
               )}
               <ModeGroup mode={!!mode} value="environment">
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="responsive-fields gap-3">
                   {env.managers.map((manager) => (
                     <Choice
                       key={manager.manager}

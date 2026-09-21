@@ -1,10 +1,20 @@
+import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
+import { EmbeddingMetricHelp } from "./EmbeddingMetricHelp";
+import { ChartWorkbenchFrame } from "./ChartWorkbench";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { HelpTooltip } from "@/components/ui/tooltip";
 import type { ProjectionPoint, VectorAnalysis, VectorDataset, VectorHit } from "@/lib/nlp-vector-lab";
 import {
   completePcaPoints,
@@ -102,6 +112,7 @@ function ProjectionView({
   selectionLines,
   onSelectionChange,
 }: ProjectionProps) {
+  const [expanded, setExpanded] = useState(false);
   const [method, setMethod] = useState<"PCA" | "UMAP">("PCA");
   const [dimensions, setDimensions] = useState<2 | 3>(2);
   const [colorBy, setColorBy] = useState<"label" | "density" | "hub">("label");
@@ -124,7 +135,6 @@ function ProjectionView({
   );
   const sessionRef = useRef<UmapProjectionSession | null>(null);
   const dragRef = useRef<Drag | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
   const id = useId().replace(/:/gu, "");
   const selectedLines = selectionLines ?? localSelection;
   const selectedSet = useMemo(() => new Set(selectedLines), [selectedLines]);
@@ -248,8 +258,7 @@ function ProjectionView({
   }, [method, umap.phase, umap.points, hitLines, selectedLines, selected, rowMap, queryVector, reportPoints]);
 
   // React wheel handlers are passive in browsers; the native listener keeps zoom inside the chart.
-  useEffect(() => {
-    const element = svgRef.current;
+  const attachViewport = useCallback((element: SVGSVGElement | null) => {
     if (!element) return;
     const wheel = (event: WheelEvent) => {
       if (document.activeElement !== element) return;
@@ -424,531 +433,536 @@ function ProjectionView({
     screenQuery && (screenQuery.x < 12 || screenQuery.x > 688 || screenQuery.y < 12 || screenQuery.y > 388);
 
   return (
-    <section className="bg-card min-w-0 space-y-3 rounded-xl border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">向量空间投影</h3>
-          <HelpTooltip label="向量空间投影说明">
-            PCA 展示全局线性方差；UMAP
-            强调抽样向量的局部邻域。图上距离、岛屿间距和视觉簇大小不能替代原始向量的相似度或检索质量。UMAP
-            不使用标签监督拟合。
-          </HelpTooltip>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs">
-            方法
-            <NativeSelect
-              aria-label="投影方法"
-              className="bg-background rounded-md border p-1.5"
-              value={method}
-              onChange={(event) => changeMethod(event.target.value as "PCA" | "UMAP")}
-            >
-              <NativeSelectOption>PCA</NativeSelectOption>
-              <NativeSelectOption>UMAP</NativeSelectOption>
-            </NativeSelect>
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            维度
-            <NativeSelect
-              aria-label="投影维度"
-              className="bg-background rounded-md border p-1.5"
-              value={dimensions}
-              onChange={(event) => changeDimensions(Number(event.target.value) as 2 | 3)}
-            >
-              <NativeSelectOption value="2">二维</NativeSelectOption>
-              <NativeSelectOption value="3" disabled={method === "PCA" && report.projection.components.length < 3}>
-                三维
-              </NativeSelectOption>
-            </NativeSelect>
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            着色
-            <NativeSelect
-              aria-label="投影着色"
-              className="bg-background rounded-md border p-1.5"
-              value={colorBy}
-              onChange={(event) => setColorBy(event.target.value as typeof colorBy)}
-            >
-              <NativeSelectOption value="label">分组标签</NativeSelectOption>
-              <NativeSelectOption value="density">邻域密度</NativeSelectOption>
-              <NativeSelectOption value="hub">Hubness</NativeSelectOption>
-            </NativeSelect>
-          </label>
-        </div>
-      </div>
-      {method === "UMAP" && (
-        <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-            <label htmlFor={`${id}-sample`} className="space-y-1 text-xs">
-              拟合抽样上限
-              <Input
-                aria-label="UMAP 抽样上限"
-                id={`${id}-sample`}
-                type="number"
-                min={4}
-                max={2048}
-                value={sampleSize}
-                disabled={busy}
-                onChange={(event) => setSampleSize(Number(event.target.value))}
-              />
-            </label>
-            <label htmlFor={`${id}-neighbors`} className="space-y-1 text-xs">
-              近邻数
-              <Input
-                aria-label="UMAP 近邻数"
-                id={`${id}-neighbors`}
-                type="number"
-                min={2}
-                max={100}
-                value={neighbors}
-                disabled={busy}
-                onChange={(event) => setNeighbors(Number(event.target.value))}
-              />
-            </label>
-            <label htmlFor={`${id}-distance`} className="space-y-1 text-xs">
-              最小距离
-              <Input
-                aria-label="UMAP 最小距离"
-                id={`${id}-distance`}
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                value={minDist}
-                disabled={busy}
-                onChange={(event) => setMinDist(Number(event.target.value))}
-              />
-            </label>
-            <label htmlFor={`${id}-epochs`} className="space-y-1 text-xs">
-              训练轮数
-              <Input
-                aria-label="UMAP 训练轮数"
-                id={`${id}-epochs`}
-                type="number"
-                min={60}
-                max={999}
-                step={3}
-                value={epochs}
-                disabled={busy}
-                onChange={(event) => setEpochs(Number(event.target.value))}
-              />
-            </label>
-            <label htmlFor={`${id}-seed`} className="space-y-1 text-xs">
-              随机种子
-              <Input
-                aria-label="UMAP 随机种子"
-                id={`${id}-seed`}
-                type="number"
-                min={0}
-                max={4294967295}
-                value={seed}
-                disabled={busy}
-                onChange={(event) => setSeed(Number(event.target.value))}
-              />
-            </label>
+    <ChartWorkbenchFrame title="向量空间投影" help={embeddingMetricHelp("projection")} onExpandedChange={setExpanded}>
+      {() => (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-xs">
+                方法
+                <NativeSelect
+                  aria-label="投影方法"
+                  className="bg-background rounded-md border p-1.5"
+                  value={method}
+                  onChange={(event) => changeMethod(event.target.value as "PCA" | "UMAP")}
+                >
+                  <NativeSelectOption>PCA</NativeSelectOption>
+                  <NativeSelectOption>UMAP</NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                维度
+                <NativeSelect
+                  aria-label="投影维度"
+                  className="bg-background rounded-md border p-1.5"
+                  value={dimensions}
+                  onChange={(event) => changeDimensions(Number(event.target.value) as 2 | 3)}
+                >
+                  <NativeSelectOption value="2">二维</NativeSelectOption>
+                  <NativeSelectOption value="3" disabled={method === "PCA" && report.projection.components.length < 3}>
+                    三维
+                  </NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <label className="flex items-center gap-2 text-xs">
+                着色
+                <NativeSelect
+                  aria-label="投影着色"
+                  className="bg-background rounded-md border p-1.5"
+                  value={colorBy}
+                  onChange={(event) => setColorBy(event.target.value as typeof colorBy)}
+                >
+                  <NativeSelectOption value="label">分组标签</NativeSelectOption>
+                  <NativeSelectOption value="density">邻域密度</NativeSelectOption>
+                  <NativeSelectOption value="hub">Hubness</NativeSelectOption>
+                </NativeSelect>
+              </label>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button size="sm" disabled={busy || !dataset || dataset.rows.length < 4} onClick={() => void fitUmap()}>
-              计算 UMAP
-            </Button>
-            {busy && (
-              <Button size="sm" variant="outline" onClick={cancelUmap}>
-                取消投影
-              </Button>
-            )}
-            <span className="text-muted-foreground text-xs">
-              余弦距离 · 最多 2048 条固定种子抽样 · 近邻数自动限制为样本数 − 1 · 训练轮数为 3 的倍数
-            </span>
-          </div>
-          {!dataset && (
-            <p role="status" className="text-xs">
-              需要载入原始向量后才能计算 UMAP。
-            </p>
-          )}
-          {dataset && dataset.rows.length < 4 && (
-            <p role="status" className="text-xs">
-              UMAP 至少需要 4 条向量，请使用 PCA 查看当前语料。
-            </p>
-          )}
-          {umap.phase === "fitting" && (
-            <div role="status" className="space-y-1 text-xs">
-              <p>{umap.epoch === 0 ? "构建邻域图…" : `优化投影：${umap.epoch} / ${umap.total} 轮`}</p>
-              <Progress className="w-full" max={umap.total} value={umap.epoch} aria-label="UMAP 拟合进度" />
+          {method === "UMAP" && (
+            <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
+                <label htmlFor={`${id}-sample`} className="space-y-1 text-xs">
+                  拟合抽样上限
+                  <Input
+                    aria-label="UMAP 抽样上限"
+                    id={`${id}-sample`}
+                    type="number"
+                    min={4}
+                    max={2048}
+                    value={sampleSize}
+                    disabled={busy}
+                    onChange={(event) => setSampleSize(Number(event.target.value))}
+                  />
+                </label>
+                <label htmlFor={`${id}-neighbors`} className="space-y-1 text-xs">
+                  近邻数
+                  <Input
+                    aria-label="UMAP 近邻数"
+                    id={`${id}-neighbors`}
+                    type="number"
+                    min={2}
+                    max={100}
+                    value={neighbors}
+                    disabled={busy}
+                    onChange={(event) => setNeighbors(Number(event.target.value))}
+                  />
+                </label>
+                <label htmlFor={`${id}-distance`} className="space-y-1 text-xs">
+                  最小距离
+                  <Input
+                    aria-label="UMAP 最小距离"
+                    id={`${id}-distance`}
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={minDist}
+                    disabled={busy}
+                    onChange={(event) => setMinDist(Number(event.target.value))}
+                  />
+                </label>
+                <label htmlFor={`${id}-epochs`} className="space-y-1 text-xs">
+                  训练轮数
+                  <Input
+                    aria-label="UMAP 训练轮数"
+                    id={`${id}-epochs`}
+                    type="number"
+                    min={60}
+                    max={999}
+                    step={3}
+                    value={epochs}
+                    disabled={busy}
+                    onChange={(event) => setEpochs(Number(event.target.value))}
+                  />
+                </label>
+                <label htmlFor={`${id}-seed`} className="space-y-1 text-xs">
+                  随机种子
+                  <Input
+                    aria-label="UMAP 随机种子"
+                    id={`${id}-seed`}
+                    type="number"
+                    min={0}
+                    max={4294967295}
+                    value={seed}
+                    disabled={busy}
+                    onChange={(event) => setSeed(Number(event.target.value))}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" disabled={busy || !dataset || dataset.rows.length < 4} onClick={() => void fitUmap()}>
+                  计算 UMAP
+                </Button>
+                {busy && (
+                  <Button size="sm" variant="outline" onClick={cancelUmap}>
+                    取消投影
+                  </Button>
+                )}
+                <span className="text-muted-foreground text-xs">
+                  余弦距离 · 最多 2048 条固定种子抽样 · 近邻数自动限制为样本数 − 1 · 训练轮数为 3 的倍数
+                </span>
+              </div>
+              {!dataset && (
+                <p role="status" className="text-xs">
+                  需要载入原始向量后才能计算 UMAP。
+                </p>
+              )}
+              {dataset && dataset.rows.length < 4 && (
+                <p role="status" className="text-xs">
+                  UMAP 至少需要 4 条向量，请使用 PCA 查看当前语料。
+                </p>
+              )}
+              {umap.phase === "fitting" && (
+                <div role="status" className="space-y-1 text-xs">
+                  <p>{umap.epoch === 0 ? "构建邻域图…" : `优化投影：${umap.epoch} / ${umap.total} 轮`}</p>
+                  <Progress className="w-full" max={umap.total} value={umap.epoch} aria-label="UMAP 拟合进度" />
+                </div>
+              )}
+              {umap.phase === "cancelled" && (
+                <p role="status" className="text-xs">
+                  投影已取消，拟合模型已释放。
+                </p>
+              )}
+              {umap.error && (
+                <p role="alert" className="text-destructive text-xs">
+                  {umap.error}
+                </p>
+              )}
+              {requestedParamsChanged && (
+                <p role="status" className="text-xs">
+                  参数已修改，当前图仍使用上一次拟合参数；点击“计算 UMAP”更新。
+                </p>
+              )}
             </div>
           )}
-          {umap.phase === "cancelled" && (
-            <p role="status" className="text-xs">
-              投影已取消，拟合模型已释放。
-            </p>
-          )}
-          {umap.error && (
+          <p className="text-muted-foreground text-xs">
+            {method === "PCA"
+              ? `PCA ${dimensions}D · 当前显示 ${visible.length} / ${report.collection.count} 条 · 前 ${dimensions} 个主成分解释 ${((dimensions === 3 ? (report.projection.explained3d ?? report.projection.explained) : report.projection.explained) * 100).toFixed(1)}% 方差。`
+              : umap.phase === "ready"
+                ? `UMAP ${umap.parameters?.dimensions}D · 拟合 ${umap.points.length} / ${report.collection.count} 条，补投影 ${extra.points.length} 条 · K=${umap.parameters?.neighbors} · minDist=${umap.parameters?.minDist} · ${umap.parameters?.epochs} 轮 · 种子 ${umap.parameters?.seed}。`
+                : "UMAP 计算完成后显示投影。"}
+            {method === "PCA"
+              ? " Query 与命中使用同一 PCA 投影基。"
+              : " 新 Query 与额外命中通过已拟合模型 transform；连续查询不会重拟合。"}
+            {method === "PCA" && <EmbeddingMetricHelp metric="projectionVariance" label="投影解释方差" />}
+          </p>
+          {pca.error && method === "PCA" && (
             <p role="alert" className="text-destructive text-xs">
-              {umap.error}
+              {pca.error}
             </p>
           )}
-          {requestedParamsChanged && (
+          {query && !queryVector && (method === "UMAP" || (dimensions === 3 && query.z === undefined)) && (
             <p role="status" className="text-xs">
-              参数已修改，当前图仍使用上一次拟合参数；点击“计算 UMAP”更新。
+              此查询快照未保存原始向量，当前投影中无法定位 Query；请重新运行检索。
             </p>
           )}
-        </div>
-      )}
-      <p className="text-muted-foreground text-xs">
-        {method === "PCA"
-          ? `PCA ${dimensions}D · 当前显示 ${visible.length} / ${report.collection.count} 条 · 前 ${dimensions} 个主成分解释 ${((dimensions === 3 ? (report.projection.explained3d ?? report.projection.explained) : report.projection.explained) * 100).toFixed(1)}% 方差。`
-          : umap.phase === "ready"
-            ? `UMAP ${umap.parameters?.dimensions}D · 拟合 ${umap.points.length} / ${report.collection.count} 条，补投影 ${extra.points.length} 条 · K=${umap.parameters?.neighbors} · minDist=${umap.parameters?.minDist} · ${umap.parameters?.epochs} 轮 · 种子 ${umap.parameters?.seed}。`
-            : "UMAP 计算完成后显示投影。"}
-        {method === "PCA"
-          ? " Query 与命中使用同一 PCA 投影基。"
-          : " 新 Query 与额外命中通过已拟合模型 transform；连续查询不会重拟合。"}
-      </p>
-      {pca.error && method === "PCA" && (
-        <p role="alert" className="text-destructive text-xs">
-          {pca.error}
-        </p>
-      )}
-      {query && !queryVector && (method === "UMAP" || (dimensions === 3 && query.z === undefined)) && (
-        <p role="status" className="text-xs">
-          此查询快照未保存原始向量，当前投影中无法定位 Query；请重新运行检索。
-        </p>
-      )}
-      {extra.error && method === "UMAP" && (
-        <p role="alert" className="text-destructive text-xs">
-          {extra.error}
-        </p>
-      )}
-      {extra.busy && (
-        <p role="status" className="text-xs">
-          正在补投影 Query 与命中…
-        </p>
-      )}
-      {method === "UMAP" && extraRequestedCount > 255 && (
-        <p role="status" className="text-xs">
-          UMAP 每次最多补投影 255 条语料，优先包含全部 Top-K 命中；完整选择保留在下方原文列表中。
-        </p>
-      )}
-      {hits.length > 0 && (
-        <p role="status" className="text-xs">
-          已定位 {shownHitCount} / {hits.length} 条命中；标签筛选后可见{" "}
-          {visible.filter((point) => hitLines.has(point.line)).length} 条。
-          {shownHitCount < hits.length && !extra.busy && " 缺少原始向量或投影尚未完成，未定位命中仍可在检索列表查看。"}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {method === "PCA" && (
-          <label className="mr-2 flex items-center gap-2 text-xs">
-            <Checkbox checked={showAll} onCheckedChange={(event) => setShowAll(event === true)} />
-            显示全库投影
-          </label>
-        )}
-        {dimensions === 2 && (
-          <>
+          {extra.error && method === "UMAP" && (
+            <p role="alert" className="text-destructive text-xs">
+              {extra.error}
+            </p>
+          )}
+          {extra.busy && (
+            <p role="status" className="text-xs">
+              正在补投影 Query 与命中…
+            </p>
+          )}
+          {method === "UMAP" && extraRequestedCount > 255 && (
+            <p role="status" className="text-xs">
+              UMAP 每次最多补投影 255 条语料，优先包含全部 Top-K 命中；完整选择保留在下方原文列表中。
+            </p>
+          )}
+          {hits.length > 0 && (
+            <p role="status" className="text-xs">
+              已定位 {shownHitCount} / {hits.length} 条命中；标签筛选后可见{" "}
+              {visible.filter((point) => hitLines.has(point.line)).length} 条。
+              {shownHitCount < hits.length &&
+                !extra.busy &&
+                " 缺少原始向量或投影尚未完成，未定位命中仍可在检索列表查看。"}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {method === "PCA" && (
+              <label className="mr-2 flex items-center gap-2 text-xs">
+                <Checkbox checked={showAll} onCheckedChange={(event) => setShowAll(event === true)} />
+                显示全库投影
+              </label>
+            )}
+            {dimensions === 2 && (
+              <>
+                <Button
+                  size="sm"
+                  variant={dragMode === "select" ? "secondary" : "outline"}
+                  onClick={() => setDragMode("select")}
+                >
+                  框选
+                </Button>
+                <Button
+                  size="sm"
+                  variant={dragMode === "pan" ? "secondary" : "outline"}
+                  onClick={() => setDragMode("pan")}
+                >
+                  平移
+                </Button>
+              </>
+            )}
             <Button
               size="sm"
-              variant={dragMode === "select" ? "secondary" : "outline"}
-              onClick={() => setDragMode("select")}
+              variant="outline"
+              aria-label="放大投影"
+              onClick={() => setCamera((value) => ({ ...value, zoom: Math.min(12, value.zoom * 1.3) }))}
             >
-              框选
+              放大
             </Button>
-            <Button size="sm" variant={dragMode === "pan" ? "secondary" : "outline"} onClick={() => setDragMode("pan")}>
-              平移
-            </Button>
-          </>
-        )}
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="放大投影"
-          onClick={() => setCamera((value) => ({ ...value, zoom: Math.min(12, value.zoom * 1.3) }))}
-        >
-          放大
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="缩小投影"
-          onClick={() => setCamera((value) => ({ ...value, zoom: Math.max(0.25, value.zoom / 1.3) }))}
-        >
-          缩小
-        </Button>
-        <Button size="sm" variant="outline" onClick={resetView}>
-          重置视图
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setFitDomain(projectionDomain([...visible, ...(activeQuery ? [activeQuery] : [])], dimensions));
-            setCamera({ ...INITIAL_PROJECTION_CAMERA });
-          }}
-        >
-          适应全部点
-        </Button>
-      </div>
-      <p id={`${id}-help`} className="text-muted-foreground text-xs">
-        {dimensions === 3
-          ? "拖动旋转；Alt + 拖动平移；Shift + 拖动框选。"
-          : "选择框选或平移后拖动；Shift + 拖动始终框选。"}{" "}
-        聚焦图表后滚轮缩放，方向键定位样本，Enter 选择，Esc 清除。坐标范围保持稳定；“适应全部点”包含 Query。
-      </p>
-      {outsideQuery && (
-        <p role="status" className="text-xs">
-          Query 在当前视图范围外，可使用“适应全部点”定位。
-        </p>
-      )}
-      <svg
-        ref={svgRef}
-        viewBox="0 0 700 400"
-        className="focus-windows max-h-[520px] w-full touch-none rounded-md border"
-        style={{ cursor: dimensions === 3 || dragMode === "pan" ? "grab" : "crosshair" }}
-        role="listbox"
-        tabIndex={0}
-        aria-label={`${method} ${dimensions}维向量空间散点图`}
-        aria-describedby={`${id}-help`}
-        aria-activedescendant={
-          selected !== null && visible.some((point) => point.line === selected) ? `${id}-line-${selected}` : undefined
-        }
-        onPointerDown={pointerDown}
-        onPointerMove={pointerMove}
-        onPointerUp={pointerUp}
-        onPointerCancel={() => {
-          dragRef.current = null;
-          setDrag(null);
-        }}
-        onKeyDown={(event) => {
-          if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
-            event.preventDefault();
-            const line = directionalProjectionPoint(screenPoints, selected, event.key as "ArrowLeft");
-            if (line !== null) onSelect(line);
-          } else if ((event.key === "Enter" || event.key === " ") && selected !== null) {
-            event.preventDefault();
-            choose([selected]);
-          } else if (event.key === "Escape") {
-            choose([]);
-            setHiddenLabels(new Set());
-          } else if (event.key === "+" || event.key === "=") {
-            event.preventDefault();
-            setCamera((value) => ({ ...value, zoom: Math.min(12, value.zoom * 1.3) }));
-          } else if (event.key === "-") {
-            event.preventDefault();
-            setCamera((value) => ({ ...value, zoom: Math.max(0.25, value.zoom / 1.3) }));
-          }
-        }}
-      >
-        <defs>
-          <clipPath id={`${id}-clip`}>
-            <rect x={1} y={1} width={698} height={398} />
-          </clipPath>
-        </defs>
-        <g clipPath={`url(#${id}-clip)`}>
-          <path d="M28 18V370H680" fill="none" stroke="var(--border)" />
-          {screenQuery &&
-            screenPoints
-              .filter((point) => hitLines.has(point.line))
-              .map((point) => (
-                <line
-                  key={`link-${point.line}`}
-                  x1={screenQuery.x}
-                  y1={screenQuery.y}
-                  x2={point.x}
-                  y2={point.y}
-                  stroke="var(--foreground)"
-                  strokeOpacity={0.25}
-                  strokeDasharray="3 4"
-                />
-              ))}
-          {screenPoints.map((point) => (
-            <circle
-              key={point.line}
-              id={`${id}-line-${point.line}`}
-              data-line={point.line}
-              role="option"
-              aria-selected={point.line === selected || selectedSet.has(point.line)}
-              aria-label={`源行 ${point.line}，${point.label ?? "无标签"}，${point.text}`}
-              cx={point.x}
-              cy={point.y}
-              r={point.line === selected ? 7 : hitLines.has(point.line) || selectedSet.has(point.line) ? 5.5 : 3.5}
-              fill={pointColor(point)}
-              fillOpacity={hits.length && !hitLines.has(point.line) ? 0.3 : 0.9}
-              stroke={
-                point.line === selected || selectedSet.has(point.line) || hitLines.has(point.line)
-                  ? "var(--foreground)"
-                  : "var(--card)"
-              }
-              strokeWidth={point.line === selected ? 2.5 : 1}
-              strokeDasharray={
-                colorBy === "label" && labels.indexOf(point.label ?? "无标签") >= LABEL_COLORS.length
-                  ? "2 1"
-                  : undefined
-              }
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label="缩小投影"
+              onClick={() => setCamera((value) => ({ ...value, zoom: Math.max(0.25, value.zoom / 1.3) }))}
             >
-              <title>{`行 ${point.line} · ${point.label ?? "无标签"}\n密度 ${point.density?.toFixed(4) ?? "未纳入密度分析"} · Hub ${point.hub}\n${point.text}`}</title>
-            </circle>
-          ))}
-          {screenQuery && (
-            <g aria-label="Query 投影点">
-              <path
-                d={`M${screenQuery.x} ${screenQuery.y - 9}l9 9 -9 9 -9 -9Z`}
-                fill="var(--foreground)"
-                stroke="var(--background)"
-                strokeWidth={2}
-              />
-              <text x={screenQuery.x + 12} y={screenQuery.y - 12} fill="var(--foreground)" fontSize={12}>
-                Query ◆
-              </text>
-            </g>
-          )}
-          {drag?.mode === "select" && (
-            <rect
-              x={Math.min(drag.start.x, drag.end.x)}
-              y={Math.min(drag.start.y, drag.end.y)}
-              width={Math.abs(drag.end.x - drag.start.x)}
-              height={Math.abs(drag.end.y - drag.start.y)}
-              fill="var(--primary)"
-              fillOpacity={0.12}
-              stroke="var(--foreground)"
-              strokeDasharray="4 2"
-              pointerEvents="none"
-            />
-          )}
-        </g>
-        {dimensions === 2 ? (
-          <>
-            <text x={655} y={391} fill="var(--muted-foreground)" fontSize={11}>
-              {method === "PCA" ? "PC1" : "U1"}
-            </text>
-            <text x={8} y={15} fill="var(--muted-foreground)" fontSize={11}>
-              {method === "PCA" ? "PC2" : "U2"}
-            </text>
-          </>
-        ) : (
-          ["1", "2", "3"].map((axis, index) => {
-            const origin = projectionToScreen(domain.center, domain, { ...camera, zoom: 1, panX: 0, panY: 0 }, 3);
-            const endpoint = projectionToScreen(
-              {
-                x: domain.center.x + (index === 0 ? domain.scale * 35 : 0),
-                y: domain.center.y + (index === 1 ? domain.scale * 35 : 0),
-                z: domain.center.z + (index === 2 ? domain.scale * 35 : 0),
-              },
-              domain,
-              { ...camera, zoom: 1, panX: 0, panY: 0 },
-              3,
-            );
-            const x = 55 + endpoint.x - origin.x,
-              y = 347 + endpoint.y - origin.y;
-            return (
-              <g key={axis} aria-hidden="true">
-                <line x1={55} y1={347} x2={x} y2={y} stroke="var(--foreground)" />
-                <text x={x + 3} y={y - 3} fontSize={10} fill="var(--foreground)">
-                  {method === "PCA" ? "PC" : "U"}
-                  {axis}
-                </text>
-              </g>
-            );
-          })
-        )}
-      </svg>
-      {colorBy === "label" ? (
-        <details open={labels.length <= 8} className="rounded-lg border p-3">
-          <summary className="cursor-pointer text-xs">
-            分组筛选 · {labels.length} 组 · 隐藏 {hiddenLabels.size} 组
-          </summary>
-          <div className="mt-3 space-y-2">
-            <Input
-              aria-label="搜索投影标签"
-              placeholder="按标签名称筛选图例"
-              value={labelSearch}
-              onChange={(event) => setLabelSearch(event.target.value)}
-            />
-            <div className="flex max-h-40 flex-wrap gap-x-4 gap-y-2 overflow-auto">
-              {labels
-                .filter((label) => label.toLocaleLowerCase().includes(labelSearch.toLocaleLowerCase()))
-                .map((label) => (
-                  <label key={label} className="flex max-w-full items-center gap-1.5 text-xs">
-                    <Checkbox checked={!hiddenLabels.has(label)} onCheckedChange={() => toggleLabel(label)} />
-                    <span
-                      aria-hidden="true"
-                      style={{ color: LABEL_COLORS[labels.indexOf(label) % LABEL_COLORS.length] }}
-                    >
-                      ●
-                    </span>
-                    <span className="break-all">{label}</span>
-                    <span className="text-muted-foreground">
-                      {points.filter((point) => (point.label ?? "无标签") === label).length}
-                    </span>
-                  </label>
-                ))}
-            </div>
-            {labels.length > LABEL_COLORS.length && (
-              <p className="text-muted-foreground text-xs">
-                颜色按组循环，后续组使用虚线描边；使用标签名称筛选以区分分组。
-              </p>
-            )}
+              缩小
+            </Button>
+            <Button size="sm" variant="outline" onClick={resetView}>
+              重置视图
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setFitDomain(projectionDomain([...visible, ...(activeQuery ? [activeQuery] : [])], dimensions));
+                setCamera({ ...INITIAL_PROJECTION_CAMERA });
+              }}
+            >
+              适应全部点
+            </Button>
           </div>
-        </details>
-      ) : (
-        <div className="max-w-sm space-y-1 text-xs">
-          <div
-            className="h-2 rounded border"
-            style={{ background: "linear-gradient(to right, var(--muted-foreground), var(--chart-1))" }}
-            aria-hidden="true"
-          />
-          <div className="flex justify-between">
-            <span>{colorBy === "density" ? "−1" : "0"}</span>
-            <span>{colorBy === "density" ? "0" : Math.round(maxHub / 2)}</span>
-            <span>{colorBy === "density" ? "1" : maxHub}</span>
-          </div>
-          <p className="text-muted-foreground">
-            {colorBy === "density"
-              ? "连续色带表示余弦密度；未纳入分析的点显示灰色，具体值见明细。"
-              : "连续色带表示被选为近邻的次数，具体次数见明细。"}
+          <p id={`${id}-help`} className="text-muted-foreground text-xs">
+            {dimensions === 3
+              ? "拖动旋转；Alt + 拖动平移；Shift + 拖动框选。"
+              : "选择框选或平移后拖动；Shift + 拖动始终框选。"}{" "}
+            聚焦图表后滚轮缩放，方向键定位样本，Enter 选择，Esc 清除。坐标范围保持稳定；“适应全部点”包含 Query。
           </p>
-        </div>
-      )}
-      {selectedPoint && (
-        <p aria-live="polite" className="bg-muted/40 rounded-md p-3 text-xs leading-relaxed">
-          源行 {selectedPoint.line} · {selectedPoint.label ?? "无标签"} · Hub {selectedPoint.hub} · 密度{" "}
-          {selectedPoint.density?.toFixed(4) ?? "未分析"}
-          <br />
-          {rowMap.get(selectedPoint.line)?.text ?? selectedPoint.text}
-        </p>
-      )}
-      {selectedLines.length > 0 && (
-        <div className="space-y-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-medium">选中语料 · {selectedLines.length} 条</h4>
-            <Button size="sm" variant="ghost" onClick={() => choose([])}>
-              清除选择
-            </Button>
-          </div>
-          <div className="max-h-72 space-y-1 overflow-auto" role="list" aria-label="投影选中语料">
-            {selectedRows.slice(0, 100).map(({ line, row, point }) => (
-              <div key={line} role="listitem">
-                <Button
-                  variant="ghost"
-                  size="bare"
-                  type="button"
-                  onClick={() => onSelect(line)}
-                  className="hover:bg-muted w-full rounded p-2 text-left text-xs"
-                >
-                  <span className="font-medium">
-                    源行 {line} · {row?.label ?? point?.label ?? "无标签"}
-                  </span>
-                  <span className="mt-1 block break-words whitespace-pre-wrap">
-                    {row?.text ?? point?.text ?? "此行未包含在当前投影数据中，可从库明细定位。"}
-                  </span>
-                </Button>
-              </div>
-            ))}
-          </div>
-          {selectedLines.length > 100 && (
-            <p className="text-muted-foreground text-xs">
-              当前显示前 100 条原文，完整 {selectedLines.length} 行选择已传递给分析结果。
+          {outsideQuery && (
+            <p role="status" className="text-xs">
+              Query 在当前视图范围外，可使用“适应全部点”定位。
             </p>
           )}
+          <svg
+            ref={attachViewport}
+            viewBox="0 0 700 400"
+            className={`focus-windows w-full touch-none rounded-md border ${expanded ? "h-[max(340px,58dvh)]" : "max-h-[520px]"}`}
+            style={{ cursor: dimensions === 3 || dragMode === "pan" ? "grab" : "crosshair" }}
+            role="listbox"
+            tabIndex={0}
+            aria-label={`${method} ${dimensions}维向量空间散点图`}
+            aria-describedby={`${id}-help`}
+            aria-activedescendant={
+              selected !== null && visible.some((point) => point.line === selected)
+                ? `${id}-line-${selected}`
+                : undefined
+            }
+            onPointerDown={pointerDown}
+            onPointerMove={pointerMove}
+            onPointerUp={pointerUp}
+            onPointerCancel={() => {
+              dragRef.current = null;
+              setDrag(null);
+            }}
+            onKeyDown={(event) => {
+              if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+                event.preventDefault();
+                const line = directionalProjectionPoint(screenPoints, selected, event.key as "ArrowLeft");
+                if (line !== null) onSelect(line);
+              } else if ((event.key === "Enter" || event.key === " ") && selected !== null) {
+                event.preventDefault();
+                choose([selected]);
+              } else if (event.key === "Escape") {
+                choose([]);
+                setHiddenLabels(new Set());
+              } else if (event.key === "+" || event.key === "=") {
+                event.preventDefault();
+                setCamera((value) => ({ ...value, zoom: Math.min(12, value.zoom * 1.3) }));
+              } else if (event.key === "-") {
+                event.preventDefault();
+                setCamera((value) => ({ ...value, zoom: Math.max(0.25, value.zoom / 1.3) }));
+              }
+            }}
+          >
+            <defs>
+              <clipPath id={`${id}-clip`}>
+                <rect x={1} y={1} width={698} height={398} />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${id}-clip)`}>
+              <path d="M28 18V370H680" fill="none" stroke="var(--border)" />
+              {screenQuery &&
+                screenPoints
+                  .filter((point) => hitLines.has(point.line))
+                  .map((point) => (
+                    <line
+                      key={`link-${point.line}`}
+                      x1={screenQuery.x}
+                      y1={screenQuery.y}
+                      x2={point.x}
+                      y2={point.y}
+                      stroke="var(--foreground)"
+                      strokeOpacity={0.25}
+                      strokeDasharray="3 4"
+                    />
+                  ))}
+              {screenPoints.map((point) => (
+                <circle
+                  key={point.line}
+                  id={`${id}-line-${point.line}`}
+                  data-line={point.line}
+                  role="option"
+                  aria-selected={point.line === selected || selectedSet.has(point.line)}
+                  aria-label={`源行 ${point.line}，${point.label ?? "无标签"}，${point.text}`}
+                  cx={point.x}
+                  cy={point.y}
+                  r={point.line === selected ? 7 : hitLines.has(point.line) || selectedSet.has(point.line) ? 5.5 : 3.5}
+                  fill={pointColor(point)}
+                  fillOpacity={hits.length && !hitLines.has(point.line) ? 0.3 : 0.9}
+                  stroke={
+                    point.line === selected || selectedSet.has(point.line) || hitLines.has(point.line)
+                      ? "var(--foreground)"
+                      : "var(--card)"
+                  }
+                  strokeWidth={point.line === selected ? 2.5 : 1}
+                  strokeDasharray={
+                    colorBy === "label" && labels.indexOf(point.label ?? "无标签") >= LABEL_COLORS.length
+                      ? "2 1"
+                      : undefined
+                  }
+                >
+                  <title>{`行 ${point.line} · ${point.label ?? "无标签"}\n密度 ${point.density?.toFixed(4) ?? "未纳入密度分析"} · Hub ${point.hub}\n${point.text}`}</title>
+                </circle>
+              ))}
+              {screenQuery && (
+                <g aria-label="Query 投影点">
+                  <path
+                    d={`M${screenQuery.x} ${screenQuery.y - 9}l9 9 -9 9 -9 -9Z`}
+                    fill="var(--foreground)"
+                    stroke="var(--background)"
+                    strokeWidth={2}
+                  />
+                  <text x={screenQuery.x + 12} y={screenQuery.y - 12} fill="var(--foreground)" fontSize={12}>
+                    Query ◆
+                  </text>
+                </g>
+              )}
+              {drag?.mode === "select" && (
+                <rect
+                  x={Math.min(drag.start.x, drag.end.x)}
+                  y={Math.min(drag.start.y, drag.end.y)}
+                  width={Math.abs(drag.end.x - drag.start.x)}
+                  height={Math.abs(drag.end.y - drag.start.y)}
+                  fill="var(--primary)"
+                  fillOpacity={0.12}
+                  stroke="var(--foreground)"
+                  strokeDasharray="4 2"
+                  pointerEvents="none"
+                />
+              )}
+            </g>
+            {dimensions === 2 ? (
+              <>
+                <text x={655} y={391} fill="var(--muted-foreground)" fontSize={11}>
+                  {method === "PCA" ? "PC1" : "U1"}
+                </text>
+                <text x={8} y={15} fill="var(--muted-foreground)" fontSize={11}>
+                  {method === "PCA" ? "PC2" : "U2"}
+                </text>
+              </>
+            ) : (
+              ["1", "2", "3"].map((axis, index) => {
+                const origin = projectionToScreen(domain.center, domain, { ...camera, zoom: 1, panX: 0, panY: 0 }, 3);
+                const endpoint = projectionToScreen(
+                  {
+                    x: domain.center.x + (index === 0 ? domain.scale * 35 : 0),
+                    y: domain.center.y + (index === 1 ? domain.scale * 35 : 0),
+                    z: domain.center.z + (index === 2 ? domain.scale * 35 : 0),
+                  },
+                  domain,
+                  { ...camera, zoom: 1, panX: 0, panY: 0 },
+                  3,
+                );
+                const x = 55 + endpoint.x - origin.x,
+                  y = 347 + endpoint.y - origin.y;
+                return (
+                  <g key={axis} aria-hidden="true">
+                    <line x1={55} y1={347} x2={x} y2={y} stroke="var(--foreground)" />
+                    <text x={x + 3} y={y - 3} fontSize={10} fill="var(--foreground)">
+                      {method === "PCA" ? "PC" : "U"}
+                      {axis}
+                    </text>
+                  </g>
+                );
+              })
+            )}
+          </svg>
+          {colorBy === "label" ? (
+            <details open={labels.length <= 8} className="rounded-lg border p-3">
+              <summary className="cursor-pointer text-xs">
+                分组筛选 · {labels.length} 组 · 隐藏 {hiddenLabels.size} 组
+              </summary>
+              <div className="mt-3 space-y-2">
+                <Input
+                  aria-label="搜索投影标签"
+                  placeholder="按标签名称筛选图例"
+                  value={labelSearch}
+                  onChange={(event) => setLabelSearch(event.target.value)}
+                />
+                <div className="flex max-h-40 flex-wrap gap-x-4 gap-y-2 overflow-auto">
+                  {labels
+                    .filter((label) => label.toLocaleLowerCase().includes(labelSearch.toLocaleLowerCase()))
+                    .map((label) => (
+                      <label key={label} className="flex max-w-full items-center gap-1.5 text-xs">
+                        <Checkbox checked={!hiddenLabels.has(label)} onCheckedChange={() => toggleLabel(label)} />
+                        <span
+                          aria-hidden="true"
+                          style={{ color: LABEL_COLORS[labels.indexOf(label) % LABEL_COLORS.length] }}
+                        >
+                          ●
+                        </span>
+                        <span className="break-all">{label}</span>
+                        <span className="text-muted-foreground">
+                          {points.filter((point) => (point.label ?? "无标签") === label).length}
+                        </span>
+                      </label>
+                    ))}
+                </div>
+                {labels.length > LABEL_COLORS.length && (
+                  <p className="text-muted-foreground text-xs">
+                    颜色按组循环，后续组使用虚线描边；使用标签名称筛选以区分分组。
+                  </p>
+                )}
+              </div>
+            </details>
+          ) : (
+            <div className="max-w-sm space-y-1 text-xs">
+              <div
+                className="h-2 rounded border"
+                style={{ background: "linear-gradient(to right, var(--muted-foreground), var(--chart-1))" }}
+                aria-hidden="true"
+              />
+              <div className="flex justify-between">
+                <span>{colorBy === "density" ? "−1" : "0"}</span>
+                <span>{colorBy === "density" ? "0" : Math.round(maxHub / 2)}</span>
+                <span>{colorBy === "density" ? "1" : maxHub}</span>
+              </div>
+              <p className="text-muted-foreground">
+                {colorBy === "density"
+                  ? "连续色带表示余弦密度；未纳入分析的点显示灰色，具体值见明细。"
+                  : "连续色带表示被选为近邻的次数，具体次数见明细。"}
+              </p>
+            </div>
+          )}
+          {selectedPoint && (
+            <p aria-live="polite" className="bg-muted/40 rounded-md p-3 text-xs leading-relaxed">
+              源行 {selectedPoint.line} · {selectedPoint.label ?? "无标签"} · Hub {selectedPoint.hub} · 密度{" "}
+              {selectedPoint.density?.toFixed(4) ?? "未分析"}
+              <br />
+              {rowMap.get(selectedPoint.line)?.text ?? selectedPoint.text}
+            </p>
+          )}
+          {selectedLines.length > 0 && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-medium">选中语料 · {selectedLines.length} 条</h4>
+                <Button size="sm" variant="ghost" onClick={() => choose([])}>
+                  清除选择
+                </Button>
+              </div>
+              <div className="max-h-72 space-y-1 overflow-auto" role="list" aria-label="投影选中语料">
+                {selectedRows.slice(0, 100).map(({ line, row, point }) => (
+                  <div key={line} role="listitem">
+                    <Button
+                      variant="ghost"
+                      size="bare"
+                      type="button"
+                      onClick={() => onSelect(line)}
+                      className="hover:bg-muted w-full rounded p-2 text-left text-xs"
+                    >
+                      <span className="font-medium">
+                        源行 {line} · {row?.label ?? point?.label ?? "无标签"}
+                      </span>
+                      <span className="mt-1 block break-words whitespace-pre-wrap">
+                        {row?.text ?? point?.text ?? "此行未包含在当前投影数据中，可从库明细定位。"}
+                      </span>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              {selectedLines.length > 100 && (
+                <p className="text-muted-foreground text-xs">
+                  当前显示前 100 条原文，完整 {selectedLines.length} 行选择已传递给分析结果。
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
-    </section>
+    </ChartWorkbenchFrame>
   );
 }

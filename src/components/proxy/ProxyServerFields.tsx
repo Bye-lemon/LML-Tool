@@ -18,7 +18,7 @@ export function ProxyServerFields({
   canRemove: boolean;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="responsive-fields gap-3">
       <FormField
         control={control}
         name={`serverProfiles.${index}.id`}

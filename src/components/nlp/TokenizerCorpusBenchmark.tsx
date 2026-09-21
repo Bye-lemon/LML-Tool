@@ -181,7 +181,7 @@ export function TokenizerCorpusBenchmark({
             <AlertDescription>缓存模型列表已变化，已排除不可用选择，请重新确认模型。</AlertDescription>
           </Alert>
         )}
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="responsive-panels">
           <div className="space-y-3">
             <h3 className="text-sm font-medium">选择 1–4 个缓存模型</h3>
             <div className="max-h-48 space-y-2 overflow-auto">
@@ -422,7 +422,7 @@ export function TokenizerCorpusBenchmark({
             )}
             {activeModel && (
               <>
-                <div className="grid gap-3 md:grid-cols-3">
+                <div className="responsive-metrics">
                   <div className="rounded-lg border p-3">
                     <p className="text-xs">UNK / 非特殊 Token</p>
                     <p className="mt-1 font-mono text-lg">
@@ -581,7 +581,7 @@ export function TokenizerCorpusBenchmark({
                   {!sampleRows.length && <p className="text-muted-foreground p-3 text-sm">当前筛选没有记录。</p>}
                 </div>
                 {sample && (
-                  <div className="grid gap-3 border-t pt-4 lg:grid-cols-2">
+                  <div className="responsive-cards border-t pt-4">
                     <div>
                       <h4 className="mb-2 text-xs font-medium">
                         原文 · {sample.file}:{sample.line}

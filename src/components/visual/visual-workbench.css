@@ -1,0 +1,28 @@
+.visual-workbench > div:first-child,
+.visual-workbench > div:last-child {
+  min-width: 0;
+}
+
+@media (min-height: 700px) {
+  .visual-workbench[data-layout="horizontal"] {
+    height: calc(100dvh - 220px);
+    min-height: 440px;
+    flex: none;
+  }
+
+  .visual-workbench[data-layout="horizontal"] > div:first-child,
+  .visual-workbench[data-layout="horizontal"] > div:last-child {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .visual-workbench[data-layout="horizontal"] > div:last-child > * {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .visual-workbench canvas {
+    object-fit: contain;
+  }
+}

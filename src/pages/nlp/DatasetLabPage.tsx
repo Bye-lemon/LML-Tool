@@ -93,7 +93,10 @@ export default function DatasetLabPage() {
   return (
     <PageShell wide>
       <ToolPageHead title="数据集实验室" />
-      <nav aria-label="数据集分析步骤" className="mb-5 grid grid-cols-3 gap-2 border-b pb-4">
+      <nav
+        aria-label="数据集分析步骤"
+        className="bg-background sticky top-0 z-20 mb-5 grid grid-cols-3 gap-2 border-b py-3"
+      >
         {["准备数据", "选择分析", "计算与结果"].map((label, i) => (
           <Button
             key={label}
@@ -118,7 +121,7 @@ export default function DatasetLabPage() {
               </Button>
             </div>
           </div>
-          <DatasetInput scope={SCOPE} label="分析数据集" previewRows={8} previewInitially />
+          <DatasetInput scope={SCOPE} label="分析数据集" previewRows={16} previewInitially />
         </div>
       )}
       {step === 2 && (
@@ -127,7 +130,7 @@ export default function DatasetLabPage() {
             {dataset.files.length} 个文件 · {dataset.records.length} 条入选记录 ·{" "}
             {dataset.records.filter((row) => row.error).length} 条输入异常
           </p>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="responsive-fields">
             {ANALYSES.map((item) => (
               <div key={item.id} className="flex items-center gap-2 rounded-lg border p-3">
                 <Button
@@ -204,7 +207,7 @@ export default function DatasetLabPage() {
           )}
           {visited && ready && analysis === "comparison" && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="responsive-fields">
                 {[
                   { label: "文本 A 列", value: left, set: setLeft },
                   { label: "文本 B 列", value: right, set: setRight },

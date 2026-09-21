@@ -30,7 +30,7 @@ export function VersionPicker({
         />
         {output !== null && <RawOutputDialog title="版本查询原始输出" output={output} />}
       </div>
-      <div className="max-h-56 overflow-auto rounded-md border">
+      <div className="max-h-[clamp(14rem,36dvh,32rem)] overflow-auto rounded-md border">
         <Table unwrapped className="w-full text-sm">
           <TableHeader className="bg-muted sticky top-0">
             <TableRow>

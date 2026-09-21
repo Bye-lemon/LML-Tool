@@ -63,6 +63,7 @@ export function WorkbenchSplit({
   return (
     <div
       ref={container}
+      data-layout={wide ? "horizontal" : "vertical"}
       className={cn("grid min-h-0 min-w-0", !wide && "gap-4", className)}
       style={wide ? { gridTemplateColumns: `minmax(0,${actual}fr) 16px minmax(0,${100 - actual}fr)` } : undefined}
     >

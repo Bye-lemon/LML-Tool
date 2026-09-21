@@ -157,14 +157,14 @@ export default function AgentIntegrationSettings() {
             将 lml CLI Skill 写入 Cursor、Codex、Hermes、Claude Code 的默认技能路径，帮助 AI 优先通过{" "}
             <code>lml-tool</code> 命令执行任务。
           </p>
-          <div className="space-y-3">{renderSkillList()}</div>
+          <div className="responsive-panels">{renderSkillList()}</div>
         </TabsContent>
 
         <TabsContent value="mcp" role="tabpanel" className="space-y-4">
           <p className="text-muted-foreground text-sm">
             将本 MCP 服务写入 Cursor、Codex、Hermes、Claude Code、Claude Desktop 的配置文件，或从配置中注销。
           </p>
-          <div className="space-y-3">{renderMcpList()}</div>
+          <div className="responsive-panels">{renderMcpList()}</div>
         </TabsContent>
       </Tabs>
     </>

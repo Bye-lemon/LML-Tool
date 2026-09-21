@@ -71,7 +71,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
           </Button>
         )}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="responsive-fields">
         <label className="space-y-1 text-xs">
           分词方式
           <NativeSelect
@@ -138,7 +138,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
               <AlertDescription>{result.report.rows[0]?.error || "当前输入未计分。"}</AlertDescription>
             </Alert>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="responsive-metrics">
             {[
               [`BLEU-${result.report.settings.order}`, result.report.bleu],
               ["ROUGE-1 F1", result.report.rouge1?.f1],

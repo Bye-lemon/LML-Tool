@@ -17,13 +17,28 @@ export type EmbeddingModel = {
   maxTokens: number;
   dimensions: number;
   prefix: boolean;
-  pooling: "mean" | "cls";
+  pooling: "mean" | "cls" | "last";
   queryPrefix: string;
   passagePrefix: string;
   specialTokens: readonly [number, number];
   fingerprint: string;
   local: boolean;
-  protocol: typeof EMBEDDING_PROTOCOL;
+  protocol:
+    | typeof EMBEDDING_PROTOCOL
+    | {
+        version: 1;
+        runtime: "lml-native-1";
+        backend: "pytorch" | "safetensors" | "gguf" | "onnx";
+        files: string[];
+        weightFile: string;
+        normalized: true;
+        device: "cpu";
+        batchSize: 1;
+        truncationSide: "right";
+        transformers?: never;
+        onnxruntime?: never;
+      };
+  hub?: { repository: string; revision: string; weightFile: string };
 };
 export type EmbeddingTimings = {
   cacheMs: number;
@@ -74,6 +89,7 @@ export type EmbeddingConfig = {
   offline: boolean;
 };
 export type EmbeddingUnit = {
+  inferenceMs?: number;
   text: string;
   index: number;
   tokens: number;
@@ -87,8 +103,9 @@ export type EmbeddingResult = {
   config: EmbeddingConfig;
   revision: string;
   runtime: string;
-  dtype: "q8";
-  pooling: "mean" | "cls";
+  dtype: "q8" | "float32" | "model-native";
+  weightFormat?: "pytorch" | "safetensors" | "gguf" | "onnx";
+  pooling: "mean" | "cls" | "last";
   normalized: true;
   dimensions: number;
   batchSize: 1;

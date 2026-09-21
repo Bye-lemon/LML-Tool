@@ -12,7 +12,11 @@ export function PageTransition({ children }: PageTransitionProps) {
   const reduceMotion = useReducedMotion();
 
   if (reduceMotion) {
-    return <div key={location.pathname}>{children}</div>;
+    return (
+      <div key={location.pathname} className="h-full">
+        {children}
+      </div>
+    );
   }
 
   return (
@@ -26,7 +30,7 @@ export function PageTransition({ children }: PageTransitionProps) {
           duration: DURATION.ui,
           ease: EASE.expoOut,
         }}
-        className="min-h-0 min-w-0 flex-1"
+        className="h-full min-h-0 min-w-0 flex-1"
       >
         {children}
       </motion.div>

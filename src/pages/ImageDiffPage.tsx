@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -287,7 +288,7 @@ export default function ImageDiffPage() {
         }
       />
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <VisualWorkbench storageKey="ImageDiff">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
@@ -371,8 +372,8 @@ export default function ImageDiffPage() {
           </CardContent>
         </Card>
 
-        <div className="flex min-h-0 flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="responsive-panels min-h-0">
+          <div className="responsive-cards min-h-0">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">图 A</CardTitle>
@@ -402,7 +403,7 @@ export default function ImageDiffPage() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </VisualWorkbench>
     </PageShell>
   );
 }

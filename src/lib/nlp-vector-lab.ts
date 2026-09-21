@@ -35,7 +35,44 @@ export type VectorAnalysisOptions = {
   neighborScope?: "full" | "sample";
   stratified?: boolean;
 };
-export type Stats = { mean: number; std: number; min: number; max: number; p01: number; p50: number; p95: number };
+export type Stats = {
+  mean: number;
+  std: number;
+  min: number;
+  max: number;
+  p01: number;
+  p50: number;
+  p95: number;
+  p05?: number;
+  p25?: number;
+  p75?: number;
+  p99?: number;
+};
+export type VectorLabelProfile = {
+  groups: {
+    label: string | null;
+    total: number;
+    sampled: number;
+    coverage: number;
+    anchors: number;
+    purity: number | null;
+    baseline: number | null;
+    gap: number | null;
+    density: number | null;
+    entropy: number | null;
+    labeledNeighborRate: number | null;
+  }[];
+  labeledRate: number;
+  labeledCandidates: number;
+  evaluatedAnchors: number;
+  purity: number | null;
+  baseline: number | null;
+  gap: number | null;
+  labeledNeighborRate: number | null;
+  conflictingTexts: number;
+  conflictingRows: number;
+  conflicts: { line: number; id?: string; label: string | null; text: string }[];
+};
 export type Histogram = { x: number; count: number }[];
 export type ProjectionPoint = {
   line: number;
@@ -52,6 +89,28 @@ export type ProjectionPoint = {
   outlier: boolean;
   robustScore?: number | null;
 };
+export type VectorThresholdRow = {
+  threshold: number;
+  mean: number;
+  p50: number;
+  p90: number;
+  zeroRate: number;
+  randomMean: number | null;
+  randomHits: number;
+  topK: { k: number; fillRate: number; meanReturned: number }[];
+};
+export type VectorThresholdProfile = {
+  rows: VectorThresholdRow[];
+  step: number;
+  anchorCount: number;
+  candidateCount: number;
+  scope: "full" | "sample";
+  weighting: "census" | "uniform" | "poststratified" | "sample" | "uncoveredSample";
+  baselineAvailable: boolean;
+  pairCount: number;
+  topKValues: number[];
+};
+
 export type VectorAnalysis = {
   collection: VectorCollection;
   sampleCount: number;
@@ -63,6 +122,8 @@ export type VectorAnalysis = {
   options?: VectorAnalysisOptions;
   candidateCount?: number;
   groupCoverage?: { group: string; total: number; sampled: number; coverage: number }[];
+  labelProfile?: VectorLabelProfile;
+  thresholdProfile?: VectorThresholdProfile;
   pairReview?: {
     nearDuplicates: { lineA: number; lineB: number; score: number; groupA: string | null; groupB: string | null }[];
     crossGroup: { lineA: number; lineB: number; score: number; groupA: string | null; groupB: string | null }[];

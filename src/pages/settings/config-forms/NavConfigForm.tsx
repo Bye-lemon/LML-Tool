@@ -25,10 +25,13 @@ function NavGroupLinks({ control, groupIndex }: { control: Control<NavFormValues
   });
 
   return (
-    <div className="space-y-3">
+    <div className="@container/nav-links space-y-3">
       <p className="text-sm font-medium">链接</p>
       {fields.map((link, li) => (
-        <div key={link.key} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_1fr_auto]">
+        <div
+          key={link.key}
+          className="grid gap-2 rounded-lg border p-3 @min-[32rem]/nav-links:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        >
           <FormField
             control={control}
             name={`groups.${groupIndex}.links.${li}.label`}

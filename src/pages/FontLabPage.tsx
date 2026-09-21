@@ -20,6 +20,7 @@ import { SystemFontPicker } from "@/components/font-lab/SystemFontPicker";
 import { listSystemFonts, type SystemFontInfo } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { FontLabClient } from "@/lib/font-lab/client";
+import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import {
   ALIGNMENTS,
   DEFAULT_PARAMS,
@@ -281,7 +282,7 @@ export default function FontLabPage() {
               <AlertDescription>系统字体列表读取失败：{systemError}。可重试刷新，或选择字体文件。</AlertDescription>
             </Alert>
           )}
-          <StaggerList className="grid gap-4 lg:grid-cols-2" itemClassName="min-w-0">
+          <StaggerList className="responsive-panels" itemClassName="min-w-0">
             {(["cjk", "latin"] as const).map((slot) => (
               <FontCard
                 key={slot}
@@ -375,7 +376,13 @@ export default function FontLabPage() {
           </section>
         </TabsContent>
         <TabsContent value="layout">
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <WorkbenchSplit
+            storageKey="font-layout"
+            label="调整排版预览与参数宽度"
+            defaultRatio={70}
+            minFirst={480}
+            minSecond={300}
+          >
             <section className="min-w-0 space-y-4" aria-label="排版对照">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">排版对照</h2>
@@ -500,10 +507,7 @@ export default function FontLabPage() {
               )}
             </section>
 
-            <aside
-              className="space-y-5 rounded-md border p-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto"
-              aria-label="对齐参数"
-            >
+            <aside className="space-y-5 rounded-md border p-4" aria-label="对齐参数">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">对齐参数</h2>
                 <Button
@@ -602,7 +606,7 @@ export default function FontLabPage() {
                 step={0.5}
                 onChange={(v) => update("scriptGap", v)}
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="responsive-metrics">
                 <label htmlFor="cjk-reference" className="space-y-2 text-xs">
                   CJK 参考字
                   <Input
@@ -656,7 +660,7 @@ export default function FontLabPage() {
                 ))}
               </div>
             </aside>
-          </div>
+          </WorkbenchSplit>
           <details className="rounded-md border p-4 text-sm">
             <summary className="cursor-pointer font-medium">为什么 PIL / OpenCV 混排容易错位？</summary>
             <div className="text-muted-foreground mt-3 space-y-3 text-xs leading-relaxed">

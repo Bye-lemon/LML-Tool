@@ -55,7 +55,7 @@ export default function UnicodePage() {
   return (
     <PageShell>
       <ToolPageHead title="Unicode 检查" help="文本仅在本地处理。" actions={<NlpShareButton />} />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)]">
+      <div className="responsive-panels items-start">
         <div className="min-w-0 space-y-5">
           <section className="bg-card space-y-4 rounded-xl border p-5">
             <label htmlFor="unicode-input" className="text-sm font-medium">
@@ -69,7 +69,7 @@ export default function UnicodePage() {
                 setText(event.target.value);
                 setLimit(200);
               }}
-              className="min-h-36 font-mono"
+              className="h-[clamp(9rem,25dvh,30rem)] min-h-36 resize-y font-mono"
             />
             {active && (
               <div className="space-y-2 text-sm" aria-label="原文定位">
@@ -136,7 +136,7 @@ export default function UnicodePage() {
                 显示 {entries.length} / {analysis.entries.length} 个码点 ·{" "}
                 {analysis.entries.filter((entry) => entry.flags.length).length} 个带特征标记的字符
               </p>
-              <div className="max-h-[28rem] overflow-auto rounded-md border">
+              <div className="max-h-[48dvh] overflow-auto rounded-md border">
                 <Table unwrapped className="w-full text-left text-sm">
                   <TableHeader className="bg-card text-muted-foreground sticky top-0">
                     <TableRow>
@@ -218,7 +218,7 @@ export default function UnicodePage() {
                     <DialogTitle>四种规范化对照</DialogTitle>
                     <DialogDescription>基于当前输入生成 NFC、NFD、NFKC、NFKD，对照不会修改原文。</DialogDescription>
                   </DialogHeader>
-                  <DialogBody className="grid gap-4 space-y-0 sm:grid-cols-2">
+                  <DialogBody className="responsive-cards space-y-0">
                     {!tooLong &&
                       (["NFC", "NFD", "NFKC", "NFKD"] as const).map((kind) => {
                         const value = text.normalize(kind);

@@ -22,7 +22,7 @@ export default function AppearanceSettings() {
     setThemeMode(mode);
   };
   return (
-    <div className="space-y-4">
+    <div className="responsive-panels items-start">
       <SettingsSection
         id="general-theme-title"
         title="外观主题"
@@ -31,7 +31,7 @@ export default function AppearanceSettings() {
       >
         <RadioOptionGroup
           name="general-theme"
-          className="sm:grid-cols-3"
+          className="responsive-metrics gap-2"
           aria-label="外观主题"
           value={themeMode}
           onChange={applyThemeChange}

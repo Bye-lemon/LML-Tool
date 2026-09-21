@@ -82,7 +82,7 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                 ) : null
               }
             >
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="responsive-fields gap-3">
                 <FormField
                   control={form.control}
                   name={`profiles.${index}.id`}
@@ -162,7 +162,7 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                       control={form.control}
                       name={`profiles.${index}.gateway`}
                       render={({ field: f }) => (
-                        <FormItem className="sm:col-span-2">
+                        <FormItem className="col-span-full">
                           <FormLabel>网关</FormLabel>
                           <FormControl>
                             <Input placeholder="192.168.1.1" {...f} />

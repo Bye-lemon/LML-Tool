@@ -246,7 +246,7 @@ function MirrorBody({
               <h2 className="text-lg font-semibold">{sec.heading}</h2>
               {sec.subheading ? <p className="text-muted-foreground mt-1 text-sm">{sec.subheading}</p> : null}
             </div>
-            <StaggerList className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" itemClassName="min-w-0">
+            <StaggerList className="responsive-cards gap-3" itemClassName="min-w-0">
               {(sec.items ?? []).map((item) => (
                 <Button
                   variant="ghost"

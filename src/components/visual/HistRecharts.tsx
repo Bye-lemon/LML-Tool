@@ -214,7 +214,7 @@ export function HistRecharts({ hists }: { hists: ImageHistograms | null }) {
         <p className="text-muted-foreground mb-2 text-xs">RGB 叠加</p>
         <OverlayRgbChart data={overlay} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="responsive-panels">
         <SingleChannelChart data={rPoints} color={CHANNEL_COLORS.r} name="R" />
         <SingleChannelChart data={gPoints} color={CHANNEL_COLORS.g} name="G" />
         <SingleChannelChart data={bPoints} color={CHANNEL_COLORS.b} name="B" />

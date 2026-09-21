@@ -315,7 +315,7 @@ export function DatasetComparison({
             </Button>
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="responsive-fields">
           <label className="space-y-1.5 text-xs">
             Unicode 规范化
             <NativeSelect
@@ -484,7 +484,7 @@ export function DatasetComparison({
               </Button>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="responsive-metrics">
             {[
               ["逐行配对", report.pairs.length],
               ["复核候选", report.pairs.filter((pair) => pair.status === "review").length],
@@ -636,7 +636,7 @@ export function DatasetComparison({
                     回放到单样本 A/B
                   </Button>
                 </div>
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="responsive-cards">
                   {(["before", "after"] as const).map((side) => (
                     <div key={side} className="min-w-0">
                       <p className="text-muted-foreground mb-2 text-xs">
@@ -702,7 +702,7 @@ export function DatasetComparison({
               {report.config.ngram}-gram {report.config.featureUnit === "codepoint" ? "码点" : "空白词"} 集合，Jaccard ≥{" "}
               {report.config.jaccardThreshold}。
             </p>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="responsive-metrics">
               {[
                 ["相同文本组", report.exactDuplicates.length],
                 [

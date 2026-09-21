@@ -212,7 +212,7 @@ export function TokenizerComparison({
           </Button>
         </p>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="responsive-cards items-start">
         {rows.map((row) => (
           <article key={row.model} className="min-w-0 space-y-3 rounded-lg border p-3">
             <h3 className="font-mono text-sm font-semibold break-all">{row.model}</h3>
@@ -223,7 +223,7 @@ export function TokenizerComparison({
             )}
             {row.result && (
               <>
-                <div className="max-h-72 overflow-auto leading-8">
+                <div className="max-h-[50dvh] overflow-auto leading-8">
                   {row.result.tokens.slice(0, limit).map((token, index) => {
                     const selected = range && token.end > range.start && token.start < range.end;
                     return (

@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
@@ -283,7 +284,7 @@ export default function ColorLabPage() {
         </Button>
       </VisualHubToolbar>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <VisualWorkbench storageKey="ColorLab">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
@@ -446,7 +447,7 @@ export default function ColorLabPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+      </VisualWorkbench>
     </div>
   );
 }

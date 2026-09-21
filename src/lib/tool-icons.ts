@@ -1,5 +1,6 @@
 import {
   Aperture,
+  Workflow,
   Blend,
   BoxSelect,
   Braces,
@@ -34,6 +35,8 @@ import {
 
 /** One icon identity for tools in navigation and visibility settings. */
 export const TOOL_ICONS: Record<string, LucideIcon> = {
+  "agent-trace": Workflow,
+  "codex-trace": Workflow,
   ec2: Server,
   net: Globe,
   "net-proxy": Globe,

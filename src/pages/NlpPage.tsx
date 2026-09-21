@@ -155,7 +155,7 @@ export default function NlpPage() {
           {!cached.length && !pageError && (
             <p className="text-muted-foreground mt-3 text-sm">尚无可用分词器，请在 Tokenizer 管理中下载。</p>
           )}
-          <div className={`mt-5 grid gap-5 ${labMode === "single" ? "xl:grid-cols-2" : ""}`}>
+          <div className={`mt-5 ${labMode === "single" ? "responsive-panels" : "grid gap-5"}`}>
             <section className="bg-card space-y-4 rounded-xl border p-5">
               <div className="flex items-center justify-between">
                 <label htmlFor="nlp-text" className="font-medium">
@@ -318,7 +318,7 @@ export default function NlpPage() {
                   </div>
                 )}
                 {token && (
-                  <dl className="bg-muted/30 grid grid-cols-2 gap-3 rounded-lg p-3 text-sm">
+                  <dl className="responsive-metrics bg-muted/30 rounded-lg p-3 text-sm">
                     <div>
                       <dt className="text-muted-foreground">Token ID</dt>
                       <dd>{token.id}</dd>
@@ -329,7 +329,7 @@ export default function NlpPage() {
                         [{token.start}, {token.end})
                       </dd>
                     </div>
-                    <div className="col-span-2">
+                    <div className="col-span-full">
                       <dt className="text-muted-foreground">原始词片段{token.special ? " · 特殊 Token" : ""}</dt>
                       <dd className="font-mono break-all whitespace-pre-wrap">{JSON.stringify(token.token)}</dd>
                     </div>

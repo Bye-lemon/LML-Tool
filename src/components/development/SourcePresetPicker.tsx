@@ -37,7 +37,7 @@ export function SourcePresetPicker({
         disabled={disabled}
         onValueChange={(id) => onSelect(presets.find((preset) => preset.id === id) ?? null)}
       >
-        <StaggerList className="grid gap-2 sm:grid-cols-2" itemClassName="min-w-0">
+        <StaggerList className="responsive-cards gap-2" itemClassName="min-w-0">
           {[...presets, { id: "custom", label: "自定义地址", kind: "custom" }].map((preset) => (
             <Label
               key={preset.id}

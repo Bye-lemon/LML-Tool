@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
@@ -281,7 +282,7 @@ export default function AffineWarpPage() {
         </Button>
       </VisualHubToolbar>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <VisualWorkbench storageKey="AffineWarp">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与变换</CardTitle>
@@ -444,7 +445,7 @@ export default function AffineWarpPage() {
           </CardContent>
         </Card>
 
-        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
+        <div className="responsive-panels min-h-0 flex-1">
           <Card className="flex min-h-0 flex-col">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">原图</CardTitle>
@@ -463,7 +464,7 @@ export default function AffineWarpPage() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </VisualWorkbench>
     </div>
   );
 }

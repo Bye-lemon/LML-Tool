@@ -212,7 +212,7 @@ export default function HomePage() {
           </AlertDescription>
         </Alert>
       )}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,1fr)]">
+      <div className="responsive-panels">
         <Card>
           <CardContent className="space-y-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -333,7 +333,7 @@ export default function HomePage() {
           </CardContent>
         </Card>
       </div>
-      <StaggerList className="grid gap-4 md:grid-cols-2">
+      <StaggerList className="responsive-panels">
         {WORKBENCH_MODES.map((mode) => {
           const scene = scenes.data?.scenes.find((item) => item.id === mode.id);
           const Icon = mode.kind === "work" ? BriefcaseBusiness : House;
@@ -397,7 +397,7 @@ export default function HomePage() {
           if (!open) setEditing(null);
         }}
       >
-        <DialogContent size="large">
+        <DialogContent size="large" onPointerDownOutside={(event) => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>配置{editing?.name}</DialogTitle>
             <DialogDescription>保存配置不会立即切换。首次切换核对影响后，可启用一键切换。</DialogDescription>

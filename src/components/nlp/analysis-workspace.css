@@ -1,0 +1,89 @@
+/* Break on the available analysis width, including sidebar and DPI effects. */
+.analysis-workspace {
+  container: vector-analysis / inline-size;
+}
+
+.analysis-overview {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.analysis-chart-grid {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+}
+
+.analysis-chart-grid > * {
+  min-width: 0;
+}
+
+.analysis-metrics {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.chart-panel {
+  container: chart-panel / inline-size;
+}
+
+.threshold-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.threshold-controls > :first-child {
+  grid-column: 1 / -1;
+}
+
+@container chart-panel (min-width: 44rem) {
+  .threshold-controls {
+    grid-template-columns: minmax(0, 1fr) 8rem 10rem;
+  }
+
+  .threshold-controls > :first-child {
+    grid-column: auto;
+  }
+}
+
+@container vector-analysis (min-width: 76rem) {
+  .analysis-overview {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+}
+
+@container chart-panel (min-width: 64rem) {
+  .chart-expanded-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 20%);
+  }
+}
+
+.embedding-setup-workspace {
+  container: embedding-setup / inline-size;
+}
+
+.embedding-setup-grid {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.embedding-setup-grid > * {
+  min-width: 0;
+}
+
+@container embedding-setup (min-width: 84rem) {
+  .embedding-setup-grid {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+
+  .embedding-model-panel {
+    max-height: calc(100dvh - 12rem);
+    overflow-y: auto;
+    padding-right: 0.25rem;
+  }
+}

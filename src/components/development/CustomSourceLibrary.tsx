@@ -122,7 +122,7 @@ export function CustomSourceLibrary({
       {!query.isPending && !query.error && !items.length && (
         <p className="text-muted-foreground py-4 text-sm">尚未保存此工具的镜像。</p>
       )}
-      <StaggerList className="max-h-[clamp(6rem,calc(100dvh-40rem),15rem)] space-y-2 overflow-y-auto">
+      <StaggerList className="responsive-cards max-h-[clamp(12rem,40dvh,36rem)] gap-2 overflow-y-auto">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2 rounded-md border p-2">
             <Button

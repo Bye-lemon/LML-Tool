@@ -27,19 +27,30 @@ pub struct ModelSpec {
     pub local: bool,
     pub prefix: bool,
     pub protocol: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub: Option<HubOrigin>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ImportManifest {
-    schema_version: u32,
-    label: String,
-    dimensions: usize,
-    max_tokens: usize,
-    pooling: String,
+pub struct HubOrigin {
+    pub repository: String,
+    pub revision: String,
+    pub weight_file: String,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ImportManifest {
+    pub schema_version: u32,
+    pub label: String,
+    pub dimensions: usize,
+    pub max_tokens: usize,
+    pub pooling: String,
     #[serde(default)]
-    query_prefix: String,
+    pub query_prefix: String,
     #[serde(default)]
-    passage_prefix: String,
+    pub passage_prefix: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hub: Option<HubOrigin>,
 }
 pub(super) fn registry_directory() -> Result<PathBuf, String> {
     let root = super::nlp_cache::cache_root()?;
@@ -87,6 +98,7 @@ pub(super) fn model_spec(model: &str) -> Result<ModelSpec, String> {
             local: false,
             prefix: !query.is_empty(),
             protocol: encoding_protocol(),
+            hub: None,
         });
     }
     let id = model
@@ -107,14 +119,32 @@ pub(super) fn model_spec(model: &str) -> Result<ModelSpec, String> {
     Ok(spec)
 }
 fn validate_spec(spec: &ModelSpec) -> Result<(), String> {
-    if spec.protocol != encoding_protocol() {
+    if let Some(hub) = &spec.hub {
+        if super::nlp::model_id(&hub.repository)? != hub.repository
+            || hub.revision.len() != 40
+            || !hub.revision.bytes().all(|b| b.is_ascii_hexdigit())
+            || !super::nlp_embedding_hub::native::safe_file(&hub.weight_file)
+        {
+            return Err("HF 模型来源登记无效".into());
+        }
+    }
+    let native = super::nlp_embedding_hub::native::is_native(spec);
+    if native {
+        super::nlp_embedding_hub::native::validate_protocol(spec)?;
+    }
+    if !native && spec.protocol != encoding_protocol() {
         return Err("模型运行时协议已变化，请重新导入模型并重建向量库".into());
     }
     if spec.label.trim().is_empty()
         || spec.label.len() > 240
         || !(2..=4096).contains(&spec.dimensions)
         || !(8..=8192).contains(&spec.max_tokens)
-        || !["mean", "cls"].contains(&spec.pooling.as_str())
+        || !(if native {
+            &["mean", "cls", "last"][..]
+        } else {
+            &["mean", "cls"][..]
+        })
+        .contains(&spec.pooling.as_str())
         || spec.query_prefix.len() > 512
         || spec.passage_prefix.len() > 512
     {
@@ -154,7 +184,7 @@ fn read_package_file(root: &Path, name: &str, limit: u64) -> Result<Vec<u8>, Str
     }
     fs::read(path).map_err(|e| e.to_string())
 }
-type PackageFiles = Vec<(String, Vec<u8>)>;
+pub(super) type PackageFiles = Vec<(String, Vec<u8>)>;
 
 fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
     regular(root)?;
@@ -162,15 +192,7 @@ fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
     let manifest: ImportManifest =
         serde_json::from_slice(&read_package_file(root, "embedding-model.json", 32768)?)
             .map_err(|e| format!("embedding-model.json 无效：{e}"))?;
-    if manifest.schema_version != 1 {
-        return Err("模型包 schemaVersion 必须为 1".into());
-    }
     let mut files = Vec::new();
-    let mut fingerprint = Sha256::new();
-    fingerprint
-        .update(b"lml-embedding-v1:q8:unit-batch:normalized:right-truncation-preserve-boundaries");
-    fingerprint.update(serde_json::to_vec(&encoding_protocol()).map_err(|e| e.to_string())?);
-    fingerprint.update(serde_json::to_vec(&manifest).map_err(|e| e.to_string())?);
     for name in FILES {
         let bytes = read_package_file(
             root,
@@ -181,9 +203,40 @@ fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
                 24 * 1024 * 1024
             },
         )?;
-        fingerprint.update(name.as_bytes());
-        fingerprint.update(Sha256::digest(&bytes));
         files.push((name.to_string(), bytes));
+    }
+    validate_package_files(manifest, files)
+}
+
+pub(super) fn validate_package_files(
+    manifest: ImportManifest,
+    files: PackageFiles,
+) -> Result<(ModelSpec, PackageFiles), String> {
+    if manifest.schema_version != 1 {
+        return Err("模型包 schemaVersion 必须为 1".into());
+    }
+    if files.len() != FILES.len()
+        || files.iter().zip(FILES).any(|((name, bytes), expected)| {
+            name != expected
+                || bytes.is_empty()
+                || bytes.len() as u64
+                    > if name.ends_with(".onnx") {
+                        LOCAL_MAX_BYTES
+                    } else {
+                        24 * 1024 * 1024
+                    }
+        })
+    {
+        return Err("模型包文件缺失、顺序错误或超过容量限制".into());
+    }
+    let mut fingerprint = Sha256::new();
+    fingerprint
+        .update(b"lml-embedding-v1:q8:unit-batch:normalized:right-truncation-preserve-boundaries");
+    fingerprint.update(serde_json::to_vec(&encoding_protocol()).map_err(|e| e.to_string())?);
+    fingerprint.update(serde_json::to_vec(&manifest).map_err(|e| e.to_string())?);
+    for (name, bytes) in &files {
+        fingerprint.update(name.as_bytes());
+        fingerprint.update(Sha256::digest(bytes));
     }
     let config: serde_json::Value =
         serde_json::from_slice(&files[0].1).map_err(|_| "config.json 不是有效 JSON")?;
@@ -247,6 +300,16 @@ fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
             return Err("分词器特殊 Token 模板不一致".into());
         }
     }
+    for prefix in [&manifest.query_prefix, &manifest.passage_prefix] {
+        if tokenizer
+            .encode(prefix.as_str(), true)
+            .map_err(|e| e.to_string())?
+            .len()
+            >= manifest.max_tokens
+        {
+            return Err("任务前缀和特殊 Token 已占满 Token 上限，请缩短前缀或提高上限".into());
+        }
+    }
     let hash = format!("{:x}", fingerprint.finalize());
     let spec = ModelSpec {
         id: format!("local/{hash}"),
@@ -262,18 +325,29 @@ fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
         fingerprint: hash,
         local: true,
         protocol: encoding_protocol(),
+        hub: manifest.hub,
     };
     validate_spec(&spec)?;
     Ok((spec, files))
 }
 fn import_package(root: &Path) -> Result<super::nlp_embedding_cache::ModelCache, String> {
     let (spec, files) = validate_package(root)?;
+    register_package(spec, files, || Ok(()))
+}
+
+pub(super) fn register_package(
+    spec: ModelSpec,
+    files: PackageFiles,
+    checkpoint: impl Fn() -> Result<(), String>,
+) -> Result<super::nlp_embedding_cache::ModelCache, String> {
+    checkpoint()?;
     let registry = registry_directory()?;
     fs::create_dir_all(&registry).map_err(|e| e.to_string())?;
     let directory = super::nlp_embedding_cache::directory_for(&spec)?;
     fs::create_dir_all(directory.join("onnx")).map_err(|e| e.to_string())?;
     // Content-derived identity makes repeat import idempotent and never overwrites another version.
     for (name, bytes) in files {
+        checkpoint()?;
         let path = directory.join(&name);
         let checksum = path.with_extension("sha256");
         regular(&path)?;
@@ -282,6 +356,7 @@ fn import_package(root: &Path) -> Result<super::nlp_embedding_cache::ModelCache,
         fs::write(checksum, format!("{:x}", Sha256::digest(&bytes))).map_err(|e| e.to_string())?;
     }
     let registration = registry.join(format!("{}.json", spec.revision));
+    checkpoint()?;
     regular(&registration)?;
     fs::write(
         registration,
@@ -402,5 +477,27 @@ mod tests {
         let path = package_fixture();
         fs::write(path.join("config.json"), br#"{"model_type":"bert","hidden_size":16,"max_position_embeddings":32,"auto_map":{"AutoModel":"custom.Model"}}"#).unwrap();
         assert!(validate_package(&path).unwrap_err().contains("auto_map"));
+    }
+    #[test]
+    fn hub_provenance_is_retained_and_changes_the_content_identity() {
+        let path = package_fixture();
+        let original = validate_package(&path).unwrap().0;
+        let manifest_path = path.join("embedding-model.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        manifest["hub"] = serde_json::json!({"repository":"team/custom-model","revision":"a".repeat(40),"weightFile":"onnx/model_q8.onnx"});
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let first = validate_package(&path).unwrap().0;
+        assert_eq!(first.hub.as_ref().unwrap().repository, "team/custom-model");
+        assert_ne!(first.fingerprint, original.fingerprint);
+        manifest["hub"]["revision"] = serde_json::json!("b".repeat(40));
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert_ne!(
+            validate_package(&path).unwrap().0.fingerprint,
+            first.fingerprint
+        );
+        manifest["hub"]["weightFile"] = serde_json::json!("../../private");
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(validate_package(&path).unwrap_err().contains("来源"));
     }
 }

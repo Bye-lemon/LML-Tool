@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -301,7 +302,7 @@ export default function TemplateMatchPage() {
         }
       />
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(18rem,22rem)_1fr]">
+      <VisualWorkbench storageKey="TemplateMatch">
         <Card className="h-fit">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
@@ -404,7 +405,7 @@ export default function TemplateMatchPage() {
             />
           </CardContent>
         </Card>
-      </div>
+      </VisualWorkbench>
     </PageShell>
   );
 }

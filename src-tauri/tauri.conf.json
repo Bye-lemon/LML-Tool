@@ -1,6 +1,6 @@
 {
   "productName": "英平的工具箱",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
   "build": {
@@ -14,8 +14,8 @@
       {
         "label": "main",
         "title": "英平的工具箱",
-        "width": 1600,
-        "height": 1000,
+        "width": 2560,
+        "height": 1600,
         "minWidth": 500,
         "minHeight": 480,
         "scrollBarStyle": "fluentOverlay",

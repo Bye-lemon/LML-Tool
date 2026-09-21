@@ -1,3 +1,4 @@
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -420,7 +421,7 @@ function RoiInputs({ roi, source, onChange }: { roi: RoiRect; source: ImageData;
   };
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div className="responsive-metrics">
       {(["x", "y", "width", "height"] as const).map((key) => {
         const id = `analytics-roi-${key}`;
         return (
@@ -747,7 +748,7 @@ export default function AnalyticsLabPage() {
         }
       />
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(16rem,20rem)_1fr]">
+      <VisualWorkbench storageKey="AnalyticsLab">
         <div className="flex h-fit flex-col gap-4">
           <Card>
             <CardHeader className="pb-3">
@@ -956,7 +957,7 @@ export default function AnalyticsLabPage() {
                   ) : null}
                 </CardContent>
               </Card>
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="responsive-panels">
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">Laplacian 热力图</CardTitle>
@@ -988,7 +989,7 @@ export default function AnalyticsLabPage() {
             </Card>
           </TabsContent>
         </Tabs>
-      </div>
+      </VisualWorkbench>
     </PageShell>
   );
 }

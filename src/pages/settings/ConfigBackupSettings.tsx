@@ -188,14 +188,14 @@ export default function ConfigBackupSettings() {
         lead="将配置（含凭据管理器中的密钥）导出为加密 .lml-backup 文件，或从备份合并/覆盖导入。"
       />
 
-      <div className="space-y-6">
+      <div className="responsive-panels items-start gap-6">
         <SettingsSection
           title="导出备份"
           hint="导出前会从凭据管理器加载完整密钥，备份文件使用 Argon2id + AES-256-GCM 加密。"
         >
           <div className="space-y-3">
             <Label>包含配置段</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="responsive-fields gap-2">
               {sections.map((s) => (
                 <label key={s.id} className="flex items-center gap-2 text-sm">
                   <Checkbox
@@ -208,7 +208,7 @@ export default function ConfigBackupSettings() {
               ))}
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="responsive-fields">
             <div className="space-y-2">
               <Label htmlFor="export-password">备份密码</Label>
               <Input

@@ -1,4 +1,6 @@
 use super::nlp_vectors::{VectorDataset, VectorRow};
+mod profile;
+mod threshold;
 use crate::task_manager::{manager, TaskError, TaskKind};
 use nalgebra::{DMatrix, SymmetricEigen};
 use rand::{rngs::StdRng, seq::SliceRandom, Rng, SeedableRng};
@@ -121,7 +123,7 @@ fn stats(values: &[f64]) -> Value {
     let Some(avg) = mean(values) else {
         return Value::Null;
     };
-    json!({"mean":avg,"std":(values.iter().map(|x|(x-avg).powi(2)).sum::<f64>()/values.len() as f64).sqrt(),"min":values.iter().copied().fold(f64::INFINITY,f64::min),"max":values.iter().copied().fold(f64::NEG_INFINITY,f64::max),"p01":quantile(values,0.01),"p50":quantile(values,0.5),"p95":quantile(values,0.95)})
+    json!({"mean":avg,"std":(values.iter().map(|x|(x-avg).powi(2)).sum::<f64>()/values.len() as f64).sqrt(),"min":values.iter().copied().fold(f64::INFINITY,f64::min),"max":values.iter().copied().fold(f64::NEG_INFINITY,f64::max),"p01":quantile(values,0.01),"p05":quantile(values,0.05),"p25":quantile(values,0.25),"p50":quantile(values,0.5),"p75":quantile(values,0.75),"p95":quantile(values,0.95),"p99":quantile(values,0.99)})
 }
 fn histogram(values: &[f64], min: f64, max: f64) -> Vec<Value> {
     let width = if max > min {
@@ -273,6 +275,7 @@ fn analyze_with_cancellation(
         k_values.sort_unstable();
     }
     let mut neighborhoods = Vec::new();
+    let mut threshold_counts = Vec::with_capacity(count);
     let mut densities = Vec::new();
     let mut hubs = vec![0usize; n];
     let mut review: HashMap<(usize, usize), f64> = HashMap::new();
@@ -295,6 +298,7 @@ fn analyze_with_cancellation(
                 / norms[*j];
             *score = score.clamp(-1., 1.);
         }
+        threshold_counts.push(threshold::counts(neighbors.iter().map(|&(_, score)| score)));
         // Retain only 50 candidates per anchor; never allocate a full corpus pair matrix.
         if neighbors.len() > 50 {
             neighbors.select_nth_unstable_by(49, |a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -546,14 +550,32 @@ fn analyze_with_cancellation(
     }
     if intra.is_empty() || inter.is_empty() {
         warnings.push(
-            "文档内聚度需要同组样本对；组间分离度需要不同组样本对。缺少所需样本对时显示不适用。"
+            "组内内聚度需要同组样本对；组间分离度需要不同组样本对。缺少所需样本对时显示不适用。"
                 .into(),
         );
     }
     let gap = mean(&intra).zip(mean(&inter)).map(|(a, b)| a - b);
+    let threshold_profile = threshold::build(
+        &groups,
+        &indices,
+        &threshold_counts,
+        candidate_count,
+        &pairs,
+        &options,
+        cancel,
+    )?;
+    let label_profile = profile::build(
+        &data,
+        &groups,
+        &indices,
+        &candidates,
+        &neighborhoods,
+        k,
+        cancel,
+    )?;
     Ok(
         json!({"collection":data.collection,"sampleCount":count,"seed":options.seed,"options":options,"candidateCount":candidate_count,"groupCoverage":group_coverage,"pairCount":pairs.len(),"k":k,
-        "quality":{"duplicateTexts":n-duplicate_texts.len(),"duplicateVectors":n-duplicate_vectors.len(),"norms":stats(&norms),"labeled":labeled},
+        "quality":{"duplicateTexts":n-duplicate_texts.len(),"duplicateVectors":n-duplicate_vectors.len(),"norms":stats(&norms),"labeled":labeled},"labelProfile":label_profile,"thresholdProfile":threshold_profile,
         "global":{"cosine":stats(&pairs),"cosineHistogram":histogram(&pairs,-1.,1.),"spectrum":spectrum,"pc1":if total_variance>1e-14 {ratios.first().copied()}else{None},"d90":effective_dimension(0.9),"d95":effective_dimension(0.95),"d99":effective_dimension(0.99),"effectiveRank":effective_rank,"isotropy":effective_rank.map(|r|r/dimensions as f64),"maxRank":max_rank,"normalizedIsotropy":effective_rank.filter(|_|max_rank>0).map(|r|(r/max_rank as f64).min(1.))},
         "local":{"density":stats(&densities),"densityHistogram":histogram(&densities,-1.,1.),"hubHistogram":histogram(&candidate_hubs.iter().map(|&n|n as f64).collect::<Vec<_>>(),0.,candidate_hubs.iter().copied().max().unwrap_or(1).max(1) as f64),"lorenz":lorenz,"gini":gini,"top1Share":if total_hubs>0. {Some(sorted_hubs.iter().rev().take((candidate_count as f64*0.01).ceil() as usize).sum::<f64>()/total_hubs)}else{None},"outlierThreshold":if k>0 {Some(p01)}else{None},"outlierRate":if k>0 {Some(densities.iter().filter(|&&v|v<p01).count() as f64/count as f64)}else{None},"threeSigmaRate":if k>0 {Some(densities.iter().filter(|&&v|v<three_sigma).count() as f64/count as f64)}else{None},"robustThreshold":robust_threshold,"robustOutlierRate":if robust_scale>1e-12 {Some(robust_outliers.len() as f64/count as f64)}else{None},"robustOutliers":robust_outliers,"tailSelectionNote":"P1 用于尾部筛选，不能作为检索质量指标"},
         "structure":{"intra":stats(&intra),"inter":stats(&inter),"intraPairs":intra.len(),"interPairs":inter.len(),"gap":gap,"purity":purity,"intraHistogram":histogram(&intra,-1.,1.),"interHistogram":histogram(&inter,-1.,1.)},
@@ -590,6 +612,44 @@ pub async fn nlp_vector_analyze(
 mod tests {
     use super::super::nlp_vectors::{Collection, VectorRow};
     use super::*;
+    #[test]
+    fn threshold_profile_counts_before_truncation_excludes_self_and_respects_scope() {
+        let make_data = || {
+            let mut data = dataset(61);
+            for row in &mut data.rows {
+                row.vector = vec![1., 0., 0.];
+            }
+            data
+        };
+        let full = analyze(make_data()).unwrap();
+        let rows = full["thresholdProfile"]["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 201);
+        for row in rows {
+            assert_eq!(row["mean"], 60.);
+            assert_eq!(row["p50"], 60);
+            assert_eq!(row["p90"], 60);
+            assert_eq!(row["zeroRate"], 0.);
+            assert_eq!(row["randomMean"], 60.);
+            assert_eq!(row["topK"][5]["fillRate"], 0.);
+            assert_eq!(row["topK"][5]["meanReturned"], 60.);
+        }
+        let sampled = analyze_with_options(
+            make_data(),
+            AnalysisOptions {
+                sample_size: 2,
+                neighbor_scope: "sample".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(sampled["thresholdProfile"]["weighting"], "sample");
+        assert_eq!(sampled["thresholdProfile"]["candidateCount"], 2);
+        assert_eq!(sampled["thresholdProfile"]["rows"][200]["mean"], 1.);
+        let singleton = analyze(dataset(1)).unwrap();
+        assert_eq!(singleton["thresholdProfile"]["rows"][100]["mean"], 0.);
+        assert_eq!(singleton["thresholdProfile"]["rows"][100]["zeroRate"], 1.);
+        assert!(singleton["thresholdProfile"]["rows"][100]["randomMean"].is_null());
+    }
     fn dataset(n: usize) -> VectorDataset {
         VectorDataset {
             collection: Collection {
@@ -623,6 +683,129 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+    #[test]
+    fn label_profile_excludes_self_and_respects_the_actual_candidate_scope() {
+        let mut data = dataset(4);
+        let groups = vec![
+            Some("A".into()),
+            Some("A".into()),
+            Some("A".into()),
+            Some("B".into()),
+        ];
+        let neighbors = vec![vec![(1, 1.)], vec![(0, 1.)], vec![(0, 1.)], vec![(0, 0.)]];
+        let report = profile::build(
+            &data,
+            &groups,
+            &[0, 1, 2, 3],
+            &[0, 1, 2, 3],
+            &neighbors,
+            1,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(report["purity"], 0.75);
+        assert!((report["baseline"].as_f64().unwrap() - 0.5).abs() < 1e-12);
+        assert!((report["gap"].as_f64().unwrap() - 0.25).abs() < 1e-12);
+        assert_eq!(report["evaluatedAnchors"], 4);
+        assert_eq!(report["groups"][0]["total"], 3);
+        assert!((report["groups"][0]["baseline"].as_f64().unwrap() - 2. / 3.).abs() < 1e-12);
+        let sampled = profile::build(
+            &data,
+            &groups,
+            &[0],
+            &[0, 1],
+            &neighbors[..1],
+            1,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(sampled["baseline"], 1.);
+        assert_eq!(sampled["gap"], 0.);
+        // The same text under two different group values is a review candidate, regardless of sampling.
+        data.rows[0].text = "same text".into();
+        data.rows[0].id = Some("first-id".into());
+        data.rows[3].text = "same text".into();
+        data.rows[3].id = Some("other-id".into());
+        let conflicts = profile::build(
+            &data,
+            &groups,
+            &[1],
+            &[0, 1, 2, 3],
+            &neighbors[1..2],
+            1,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(conflicts["conflictingTexts"], 1);
+        assert_eq!(conflicts["conflictingRows"], 2);
+        assert_eq!(conflicts["conflicts"][0]["id"], "first-id");
+        assert_eq!(conflicts["conflicts"][1]["line"], 4);
+    }
+    #[test]
+    fn label_profile_separates_missing_labels_from_negative_evidence() {
+        let data = dataset(4);
+        let groups = vec![Some("A".into()), Some("A".into()), Some("B".into()), None];
+        let neighbors = vec![vec![(3, 1.)], vec![(0, 1.)], vec![(1, 0.)], vec![(0, 0.)]];
+        let report = profile::build(
+            &data,
+            &groups,
+            &[0, 1, 2, 3],
+            &[0, 1, 2, 3],
+            &neighbors,
+            1,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(report["labeledRate"], 0.75);
+        assert_eq!(report["evaluatedAnchors"], 2);
+        assert_eq!(report["purity"], 0.5);
+        assert_eq!(report["baseline"], 0.25);
+        assert!((report["labeledNeighborRate"].as_f64().unwrap() - 2. / 3.).abs() < 1e-12);
+        let missing = profile::build(
+            &data,
+            &vec![None; 4],
+            &[0, 1, 2, 3],
+            &[0, 1, 2, 3],
+            &neighbors,
+            1,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(missing["labeledRate"], 0.);
+        assert!(missing["purity"].is_null());
+        assert!(missing["baseline"].is_null());
+        assert!(missing["labeledNeighborRate"].is_null());
+        let single_group = profile::build(
+            &data,
+            &vec![Some("A".into()); 4],
+            &[0, 1, 2, 3],
+            &[0, 1, 2, 3],
+            &neighbors,
+            1,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(single_group["purity"], 1.);
+        assert_eq!(single_group["baseline"], 1.);
+        assert_eq!(single_group["gap"], 0.);
+    }
+    #[test]
+    fn label_profile_matches_existing_purity_and_reports_real_quantiles() {
+        let report = analyze(dataset(15)).unwrap();
+        let purity = report["structure"]["purity"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["k"] == 10)
+            .unwrap();
+        assert_eq!(report["labelProfile"]["purity"], purity["purity"]);
+        assert!((report["labelProfile"]["baseline"].as_f64().unwrap() - 4. / 14.).abs() < 1e-12);
+        let summary = stats(&[0., 10., 20., 30.]);
+        assert!((summary["p05"].as_f64().unwrap() - 1.5).abs() < 1e-12);
+        assert_eq!(summary["p25"], 7.5);
+        assert_eq!(summary["p75"], 22.5);
+        assert!((summary["p99"].as_f64().unwrap() - 29.7).abs() < 1e-12);
     }
     #[test]
     fn cancellation_during_neighbors_stops_before_projection() {

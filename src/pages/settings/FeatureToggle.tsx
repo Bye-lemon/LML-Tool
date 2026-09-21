@@ -122,7 +122,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       {filteredTools.length === 0 ? (
         <EmptyState icon={Search} title="未找到匹配的功能" description="试试调整搜索关键词。" />
       ) : (
-        <StaggerList className="grid gap-4 sm:grid-cols-2">
+        <StaggerList className="responsive-cards">
           {filteredTools.map((t) => {
             const checked = enabledSet.has(t.id);
             const tags = (t.tags || []).slice(0, 3);

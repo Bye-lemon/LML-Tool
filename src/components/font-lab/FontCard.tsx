@@ -49,7 +49,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
         {systemPicker}
         {info ? (
           <>
-            <div className="grid grid-cols-3 gap-2 border-y py-3">
+            <div className="responsive-metrics gap-2 border-y py-3">
               {[
                 { label: "字符数 · cmap", value: info.characterCount.toLocaleString() },
                 { label: "字形数 · maxp", value: info.glyphCount.toLocaleString() },
@@ -119,7 +119,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
                   </TableBody>
                 </Table>
               </div>
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+              <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 break-words">
                 <dt>大写高度</dt>
                 <dd className="font-mono">{units(info.capHeight)}</dd>
                 <dt>x-height</dt>

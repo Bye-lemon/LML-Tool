@@ -29,7 +29,7 @@ function EnvProfileFields({
   secretVars: string[];
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="responsive-fields gap-3">
       {vars.map((varName) => {
         const secret = isVarSecret(varName, secretVars);
         return (
@@ -155,7 +155,7 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
             ) : null
           }
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="responsive-fields gap-3">
             <FormField
               control={control}
               name={`projects.${projectIndex}.profiles.${pi}.id`}

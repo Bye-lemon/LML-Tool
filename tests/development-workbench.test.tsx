@@ -224,9 +224,10 @@ describe("development maintenance navigation and models", () => {
   });
   it("does not present optional missing tools as faults and passes tool context to management", async () => {
     mount(<DiagnosticsPage />, "/toolchains/dev");
-    await userEvent.click(await screen.findByRole("tab", { name: /需要处理/ }));
     expect(await screen.findByText(/当前筛选范围内未发现已识别的问题/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /工具状态/ }));
+    expect(screen.getByRole("region", { name: /工具状态/ })).toBeVisible();
+    expect(screen.getByRole("region", { name: "需要处理" })).toBeVisible();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Python|python/ })).toHaveAttribute(
       "href",
       "/toolchains/install?tool=python",
@@ -337,6 +338,9 @@ describe("software sources and download diagnostics", () => {
     expect(await screen.findByRole("button", { name: /Cargo crates.io 索引/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Rust 工具链下载" })).toBeInTheDocument();
     expect(mocks.test).not.toHaveBeenCalled();
+    expect(mocks.customSources).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "内置预设" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "我的镜像" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Go 模块代理/ })).not.toBeInTheDocument();
   });
   it("retains the tested URL when the input changes", async () => {
@@ -432,7 +436,7 @@ describe("saved company mirrors", () => {
       return saved;
     });
     const view = mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
-    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
+    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "新增镜像" }));
     expect(screen.getByLabelText("测试地址（可选）")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("镜像名称"), { target: { value: saved.name } });
@@ -452,7 +456,7 @@ describe("saved company mirrors", () => {
     expect(screen.getByLabelText("新地址")).toHaveValue(saved.value);
     view.unmount();
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
-    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
+    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "选择镜像 公司 Go" }));
     expect(screen.getByLabelText("新地址")).toHaveValue(saved.value);
     expect(mocks.configPreview).not.toHaveBeenCalled();
@@ -463,7 +467,7 @@ describe("saved company mirrors", () => {
     mocks.customSources.mockResolvedValue([saved]);
     mocks.saveCustom.mockRejectedValue(new Error("镜像记录已变化，请刷新后重新编辑"));
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
-    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
+    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "编辑 公司 Go" }));
     fireEvent.change(screen.getByLabelText("镜像名称"), { target: { value: "公司新源" } });
     await userEvent.click(screen.getByRole("button", { name: "保存镜像" }));
@@ -481,7 +485,7 @@ describe("saved company mirrors", () => {
       rows = [];
     });
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
-    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
+    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "删除 公司 Go" }));
     expect(within(screen.getByRole("dialog")).getByText(/不修改工具当前配置/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
@@ -495,7 +499,7 @@ describe("saved company mirrors", () => {
   it("does not expose failed library reads as an empty editable library", async () => {
     mocks.customSources.mockRejectedValue(new Error("镜像库格式无效"));
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
-    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
+    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     expect(await screen.findByText("镜像库读取失败")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增镜像" })).toBeDisabled();
     expect(screen.queryByText("尚未保存此工具的镜像。")).not.toBeInTheDocument();
@@ -503,19 +507,21 @@ describe("saved company mirrors", () => {
 });
 
 describe("compact diagnostics and management", () => {
-  it("keeps evidence in tabs and preserves the selected tool's management link", async () => {
+  it("expands runtime and PATH evidence while keeping tools and issues visible", async () => {
     mocks.scan.mockResolvedValue({
       ...snapshot,
       facts: [{ toolId: "go", label: "Go 环境证据", value: "GOPATH=C:\\go", status: "observed" }],
       pathEntries: [{ index: 0, path: "C:\\go\\bin", exists: true, duplicate: false }],
     });
     mount(<DiagnosticsPage />, "/toolchains/dev");
-    await screen.findByRole("tab", { name: /工具状态/ });
-    expect(screen.queryByText("Go 环境证据")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "运行时证据" }));
-    expect(screen.getByText("Go 环境证据")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /PATH/ }));
-    expect(screen.getByText("C:\\go\\bin")).toBeInTheDocument();
+    await screen.findByRole("region", { name: /工具状态/ });
+    expect(screen.getByText("Go 环境证据")).not.toBeVisible();
+    await userEvent.click(screen.getByText("运行时证据 · 1"));
+    expect(screen.getByText("Go 环境证据")).toBeVisible();
+    await userEvent.click(screen.getByText("PATH · 1"));
+    expect(screen.getByText("C:\\go\\bin")).toBeVisible();
+    expect(screen.getByRole("region", { name: "需要处理" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Go 可运行/ })).toHaveAttribute("href", "/toolchains/install?tool=go");
     expect(mocks.preview).not.toHaveBeenCalled();
   });
   it("lists available versions before choosing an action and never executes a query", async () => {

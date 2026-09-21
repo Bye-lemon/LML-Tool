@@ -16,6 +16,7 @@ export type EmbeddingCache = {
   error?: string;
   status?: "ready" | "missing" | "corrupt" | "unreadable";
   inference_verified?: boolean;
+  files_verified?: boolean;
 };
 let cacheState: { models: EmbeddingCache[]; error: string; loading: boolean } = {
   models: [],
@@ -168,51 +169,76 @@ export async function importEmbeddingModel(
   try {
     const imported = await invoke<EmbeddingCache | null>("nlp_embedding_import");
     if (!imported) return null;
-    invalidateEmbeddingSession(imported.model);
-    const descriptor = imported.descriptor;
-    if (!descriptor) throw new Error("模型包缺少已验证的配置描述。");
-    try {
-      signal.throwIfAborted();
-      await runEmbeddingSession({
-        model: imported.model,
-        descriptor,
-        signal,
-        source: "hf-mirror",
-        progress: (message) => progress(message.detail || "验证本地模型…"),
-        message: {
-          type: "encode",
-          items: [{ text: descriptor.label, index: 0 }],
-          role: "query",
-          config: {
-            model: imported.model,
-            source: "hf-mirror",
-            mode: "retrieval",
-            units: "lines",
-            allowTruncation: true,
-            offline: true,
-          },
-        },
-      });
-      signal.throwIfAborted();
-    } catch (error) {
-      await invoke("nlp_embedding_validate", {
-        model: imported.model,
-        fingerprint: descriptor.fingerprint,
-        error: String(error),
-      });
-      await refreshEmbeddingCache();
-      if (signal.aborted) throw error;
-      throw new Error(`本地模型已复制，但推理验证失败：${String(error)}`);
-    }
-    const verified = await invoke<EmbeddingCache>("nlp_embedding_validate", {
-      model: imported.model,
-      fingerprint: descriptor.fingerprint,
-      error: null,
-    });
-    await refreshEmbeddingCache();
-    return verified;
+    return await validateEmbeddingCache(imported, signal, progress);
   } finally {
     release();
   }
 }
+
+/** Caller holds the model lease throughout download/import and inference validation. */
+export async function validateEmbeddingCache(
+  imported: EmbeddingCache,
+  signal: AbortSignal,
+  progress: (detail: string) => void,
+): Promise<EmbeddingCache> {
+  invalidateEmbeddingSession(imported.model);
+  const descriptor = imported.descriptor;
+  if (!descriptor) throw new Error("模型包缺少已验证的配置描述。");
+  try {
+    signal.throwIfAborted();
+    await runEmbeddingSession({
+      model: imported.model,
+      descriptor,
+      signal,
+      source: "hf-mirror",
+      progress: (message) => progress(message.detail || "验证本地模型…"),
+      message: {
+        type: "encode",
+        prepareRuntime: true,
+        items: [{ text: descriptor.label, index: 0 }],
+        role: "query",
+        config: {
+          model: imported.model,
+          source: "hf-mirror",
+          mode: "retrieval",
+          units: "lines",
+          allowTruncation: true,
+          offline: true,
+        },
+      },
+    });
+    signal.throwIfAborted();
+  } catch (error) {
+    if (signal.aborted && imported.ready) throw error;
+    await invoke("nlp_embedding_validate", {
+      model: imported.model,
+      fingerprint: descriptor.fingerprint,
+      error: String(error),
+    });
+    await refreshEmbeddingCache();
+    if (signal.aborted) throw error;
+    throw new Error(`模型已缓存，但推理验证失败：${String(error)}`);
+  }
+  const verified = await invoke<EmbeddingCache>("nlp_embedding_validate", {
+    model: imported.model,
+    fingerprint: descriptor.fingerprint,
+    error: null,
+  });
+  await refreshEmbeddingCache();
+  if (!verified.ready) throw new Error(verified.error || "模型推理已执行，但缓存未通过完整性校验。");
+  return verified;
+}
+
+export async function verifyEmbeddingModel(model: string, signal: AbortSignal, progress: (detail: string) => void) {
+  signal.throwIfAborted();
+  const release = acquireEmbeddingLease("验证模型推理");
+  try {
+    const cache = (await refreshEmbeddingCache(true)).find((entry) => entry.model === model);
+    if (!cache) throw new Error("模型缓存不存在，请重新添加模型。");
+    return await validateEmbeddingCache(cache, signal, progress);
+  } finally {
+    release();
+  }
+}
+
 export { useEmbeddingSession, unloadEmbeddingSession } from "./nlp-embedding-session";

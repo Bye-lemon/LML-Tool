@@ -153,7 +153,7 @@ export function NetworkDiagnosticsPanel() {
                 采样时间：{new Date(report.captured_at).toLocaleString("zh-CN")}
                 。这些状态不能单独证明互联网或业务服务可用。
               </p>
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="responsive-panels gap-3">
                 <Section title="网卡与地址" section={report.adapters}>
                   {(rows) =>
                     rows.length ? (
@@ -245,7 +245,7 @@ export function NetworkDiagnosticsPanel() {
               void inspectTarget();
             }}
           >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="responsive-fields gap-3">
               <div className="space-y-1">
                 <Label htmlFor="diagnostic-kind">探测类型</Label>
                 <NativeSelect
