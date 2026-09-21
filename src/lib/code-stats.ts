@@ -1,8 +1,9 @@
+import { downloadBlob } from "@/lib/browser-download";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { syncFileSaveAllowlist, writeTextToFile } from "@/lib/tauri-commands";
+import { isTauriRuntime } from "@/lib/tools-constants";
 import type { CodeFileStats, CodeLanguageStats, CodeStatsReport } from "@/types/code-stats";
 import { save } from "@tauri-apps/plugin-dialog";
-import { isTauriRuntime } from "@/lib/tools-constants";
-import { syncFileSaveAllowlist, writeTextToFile } from "@/lib/tauri-commands";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 
 export const DEFAULT_CODE_EXCLUDES = ".git\nnode_modules\ntarget\ndist\nbuild\n.venv\nvenv";
 export const CODE_STATS_PAGE_SIZE = 50;
@@ -141,14 +142,7 @@ export async function downloadCodeStats(content: string, filename: string, mime:
       await writeTextToFile(content, path);
       notifyOperationSuccess("统计报告已保存", path);
     } else {
-      const url = URL.createObjectURL(new Blob([content], { type: mime }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(new Blob([content], { type: mime }), filename);
     }
   } catch (error) {
     notifyOperationError("导出代码统计失败", error);

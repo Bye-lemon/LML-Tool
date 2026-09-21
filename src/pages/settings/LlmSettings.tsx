@@ -1,23 +1,23 @@
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "@/lib/toast";
-import { Spinner } from "@/components/ui/spinner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { SettingsSection } from "@/components/settings/SettingsSection";
-import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
+import { disposeHomePageAgent } from "@/app/page-agent";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
-import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { useLlmSettingsQuery } from "@/hooks/useQueries";
+import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
+import { SettingsSection } from "@/components/settings/SettingsSection";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
+import { Spinner } from "@/components/ui/spinner";
 import { useLlmTestMutation, useSaveLlmSettingsMutation } from "@/hooks/useMutations";
+import { useLlmSettingsQuery } from "@/hooks/useQueries";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { toast } from "@/lib/toast";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import { llmFormSchema, type LlmFormValues } from "./config-forms/schemas";
 import { SecretInput } from "./config-forms/SecretInput";
 import { llmDataToFormFields } from "./generalFormMappers";
 import { llmMaskKey } from "./settingsUtils";
-import { disposeHomePageAgent } from "@/app/page-agent";
 
 export default function LlmSettings() {
   const query = useLlmSettingsQuery();
@@ -69,24 +69,14 @@ export default function LlmSettings() {
           hint="OpenAI 兼容接口，供页面自动化使用。测试连接会向该接口发送请求。"
         >
           <div className="space-y-4">
-            <FormField
+            <FormTextField
               control={form.control}
               name="base_url"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>接口地址</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="url"
-                      placeholder="https://api.deepseek.com/v1"
-                      spellCheck={false}
-                      autoComplete="off"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label="接口地址"
+              type="url"
+              placeholder="https://api.deepseek.com/v1"
+              spellCheck={false}
+              autoComplete="off"
             />
             <FormField
               control={form.control}
@@ -104,18 +94,14 @@ export default function LlmSettings() {
                 </FormItem>
               )}
             />
-            <FormField
+            <FormTextField
               control={form.control}
               name="model"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>模型</FormLabel>
-                  <FormControl>
-                    <Input type="text" placeholder="deepseek-chat" spellCheck={false} autoComplete="off" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label="模型"
+              type="text"
+              placeholder="deepseek-chat"
+              spellCheck={false}
+              autoComplete="off"
             />
             <div className="flex flex-wrap items-center gap-3">
               <Button

@@ -76,11 +76,9 @@ pub async fn save_mcp_settings_and_restart(
 ) -> Result<(), String> {
     let cfg = std::sync::Arc::new(cfg);
     let cfg_clone = std::sync::Arc::clone(&cfg);
-    let save_res =
-        tauri::async_runtime::spawn_blocking(move || save_general_settings(cfg_clone.as_ref()))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string());
+    let save_res = crate::blocking::run(move || save_general_settings(cfg_clone.as_ref()))
+        .await?
+        .map_err(|e| e.to_string());
     if let Err(err) = &save_res {
         audit_command_err("save_mcp_settings", json!({}), err);
         return save_res;

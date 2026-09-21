@@ -1,5 +1,5 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { queryKeys } from "@/lib/query-client";
+import { invalidateQueryKeys, queryKeys } from "@/lib/query-client";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 export const LML_CONFIG_CHANGED_EVENT = "lml-config-changed";
 
@@ -9,42 +9,28 @@ export function notifyConfigChanged(queryClient: QueryClient, featureId: string)
   document.dispatchEvent(new CustomEvent(LML_CONFIG_CHANGED_EVENT, { detail: { featureId } }));
 }
 
+const environmentKeys = [queryKeys.env.config, queryKeys.env.states];
+const networkKeys = [queryKeys.net.proxyConfig, queryKeys.net.proxyState, queryKeys.net.networkBundle];
+const featureQueries = new Map<string, readonly QueryKey[]>([
+  ["ec2", [queryKeys.ec2.tenants]],
+  ["env", environmentKeys],
+  ["env-projects", environmentKeys],
+  ["nav", [queryKeys.nav.links, queryKeys.nav.webstack]],
+  ["network", networkKeys],
+  ["proxy", networkKeys],
+  ["mirrors", [queryKeys.mirrors.scan(), ["toolchain", "node"], ["toolchain", "python"], ["toolchain", "bun"]]],
+  ["image-gen", [queryKeys.settings.imageGenServices]],
+]);
+
 export function invalidateConfigFeature(queryClient: QueryClient, featureId: string) {
   if (featureId === "full") {
-    // The full TOML editor can modify any application section, including named
-    // mirrors, proxy settings, cache directory and project session profiles.
+    // A whole-file TOML edit can change any application section.
     void queryClient.invalidateQueries();
     return;
   }
-  if (featureId === "ec2") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.ec2.tenants });
-  }
-  if (featureId === "env" || featureId === "env-projects") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.env.config });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.env.states });
-  }
-  if (featureId === "nav") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.nav.links });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.nav.webstack });
-  }
-  if (featureId === "network" || featureId === "proxy") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.net.proxyConfig });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.net.proxyState });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.net.networkBundle });
-  }
-  if (featureId === "mirrors") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
-    void queryClient.invalidateQueries({ queryKey: ["toolchain", "node"] });
-    void queryClient.invalidateQueries({ queryKey: ["toolchain", "python"] });
-    void queryClient.invalidateQueries({ queryKey: ["toolchain", "bun"] });
-  }
-  if (featureId === "image-gen") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.imageGenServices });
-  }
-  void queryClient.invalidateQueries({ queryKey: queryKeys.settings.general });
-  if (featureId !== "full") {
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.config.file(featureId === "env-projects" ? "env-projects.toml" : `${featureId}.toml`),
-    });
-  }
+  invalidateQueryKeys(queryClient, [
+    ...(featureQueries.get(featureId) ?? []),
+    queryKeys.settings.general,
+    queryKeys.config.file(`${featureId}.toml`),
+  ]);
 }

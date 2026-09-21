@@ -7,17 +7,17 @@ import {
 } from "./tools-constants";
 
 export {
+  CONFIG_FEATURE_TO_TOOL_IDS,
   ENABLED_TOOLS_KEY,
+  LEGACY_TOOL_ID_TO_HUB,
   SIDEBAR_EXPANDED_KEY,
   SIDEBAR_GROUPS_KEY,
-  CONFIG_FEATURE_TO_TOOL_IDS,
-  LEGACY_TOOL_ID_TO_HUB,
   THEME_KEY,
 } from "./tools-constants";
 
-export type { ToolId, ToolDef, ThemeMode } from "./tools-constants";
+export type { ThemeMode, ToolDef, ToolId } from "./tools-constants";
 
-export { TOOLS, isTauriRuntime, getThemeMode } from "./tools-constants";
+export { getThemeMode, isTauriRuntime, TOOLS } from "./tools-constants";
 
 const THEME_COLOR: Record<"light" | "dark", string> = {
   light: "#F3F3F3",
@@ -35,18 +35,22 @@ export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
 /** 升级后默认开启、避免旧 localStorage 漏掉的新工具 */
 const UPGRADE_TOOLS_DISCOVERED_KEY = "lml-tool-upgrade-tools-discovered";
 const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
-const CODE_STATS_DISCOVERED_KEY = "lml-tool-code-stats-discovered";
-const FONT_LAB_DISCOVERED_KEY = "lml-tool-font-lab-discovered";
-const AGENT_TRACE_DISCOVERED_KEY = "lml-tool-agent-trace-discovered";
+const DISCOVERED_TOOLS = {
+  "code-stats": "lml-tool-code-stats-discovered",
+  "font-lab": "lml-tool-font-lab-discovered",
+  "agent-trace": "lml-tool-agent-trace-discovered",
+} as const;
+
+function markToolsDiscovered() {
+  for (const key of Object.values(DISCOVERED_TOOLS)) localStorage.setItem(key, "1");
+}
 
 export function loadEnabledTools(): Set<string> | null {
   try {
     const raw = localStorage.getItem(ENABLED_TOOLS_KEY);
 
     if (!raw) {
-      localStorage.setItem(CODE_STATS_DISCOVERED_KEY, "1");
-      localStorage.setItem(FONT_LAB_DISCOVERED_KEY, "1");
-      localStorage.setItem(AGENT_TRACE_DISCOVERED_KEY, "1");
+      markToolsDiscovered();
       return null;
     }
 
@@ -78,17 +82,10 @@ export function loadEnabledTools(): Set<string> | null {
       }
     }
 
-    // Introduce this tool once, while preserving a later explicit disable.
-    if (localStorage.getItem(AGENT_TRACE_DISCOVERED_KEY) !== "1") {
-      loaded.add("agent-trace");
-      migrated = true;
-    }
-    if (localStorage.getItem(CODE_STATS_DISCOVERED_KEY) !== "1") {
-      loaded.add("code-stats");
-      migrated = true;
-    }
-    if (localStorage.getItem(FONT_LAB_DISCOVERED_KEY) !== "1") {
-      loaded.add("font-lab");
+    // Introduce each tool once, while preserving a later explicit disable.
+    for (const [id, key] of Object.entries(DISCOVERED_TOOLS)) {
+      if (localStorage.getItem(key) === "1") continue;
+      loaded.add(id);
       migrated = true;
     }
 
@@ -106,9 +103,7 @@ export function saveEnabledTools(ids: Iterable<string>) {
   try {
     localStorage.setItem(ENABLED_TOOLS_KEY, JSON.stringify(Array.from(ids)));
     localStorage.setItem(UPGRADE_TOOLS_DISCOVERED_KEY, "1");
-    localStorage.setItem(CODE_STATS_DISCOVERED_KEY, "1");
-    localStorage.setItem(FONT_LAB_DISCOVERED_KEY, "1");
-    localStorage.setItem(AGENT_TRACE_DISCOVERED_KEY, "1");
+    markToolsDiscovered();
   } catch {
     /* ignore */
   }

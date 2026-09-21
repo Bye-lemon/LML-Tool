@@ -14,8 +14,6 @@ const mocks = vi.hoisted(() => ({
   planDelete: vi.fn(),
   deleteHistory: vi.fn(),
   tasks: [] as import("@/lib/image-gen-queue").QueuedImageTask[],
-  edit: vi.fn(),
-  generate: vi.fn(),
   query: {
     data: { services: [{ id: "service" }], active: "service" } as unknown,
     isLoading: false,
@@ -24,10 +22,6 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 vi.mock("@/hooks/useQueries", () => ({ useImageGenServicesQuery: () => ({ ...mocks.query, refetch: mocks.refetch }) }));
-vi.mock("@/hooks/useMutations", () => ({
-  useEditGptImagesMutation: () => ({ mutateAsync: mocks.edit, isPending: false }),
-  useGenerateGptImagesMutation: () => ({ mutateAsync: mocks.generate, isPending: false }),
-}));
 vi.mock("@/lib/image-gen-queue", async (original) => ({
   ...(await original<object>()),
   enqueueImageGenTask: mocks.enqueue,
@@ -154,8 +148,6 @@ beforeEach(() => {
     mocks.tasks = mocks.tasks.map((task) => (task.id === id ? { ...task, state: "cancelled" } : task));
   });
   mocks.query = { data: { services: [{ id: "service" }], active: "service" }, isLoading: false, error: null };
-  mocks.edit.mockResolvedValue([{ b64: "AAAA", output_format: "png" }]);
-  mocks.generate.mockResolvedValue([{ b64: "AAAA", output_format: "png" }]);
 });
 afterEach(cleanup);
 
@@ -264,7 +256,7 @@ it("recovers a removed service and clears selection when the configured list bec
   );
   await waitFor(() => expect(screen.getByTestId("selected-service")).toHaveTextContent(""));
   expect(screen.getByRole("button", { name: "提交" })).toBeDisabled();
-  expect(mocks.generate).not.toHaveBeenCalled();
+  expect(mocks.enqueue).not.toHaveBeenCalled();
 });
 
 it("requires explicit retry confirmation and retains the source task identity", async () => {

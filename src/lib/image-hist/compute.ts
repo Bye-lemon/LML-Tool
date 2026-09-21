@@ -1,5 +1,4 @@
 import { isLikelyGrayscale, luminance } from "@/lib/visual/image-io";
-import { canvasThemeColor } from "@/lib/canvas-theme";
 
 export interface ChannelHist {
   bins: Uint32Array;
@@ -38,47 +37,4 @@ export function computeImageHistograms(img: ImageData): ImageHistograms {
     gray.total++;
   }
   return { r, g, b, gray, grayscaleOnly: isLikelyGrayscale(img) };
-}
-
-export function drawHistogram(canvas: HTMLCanvasElement, hist: ChannelHist, color: string, title: string) {
-  const w = canvas.width;
-  const h = canvas.height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = canvasThemeColor(canvas, "--muted");
-  ctx.fillRect(0, 0, w, h);
-
-  let max = 1;
-  for (let i = 0; i < 256; i++) max = Math.max(max, hist.bins[i]!);
-
-  const padTop = 22;
-  const padBottom = 8;
-  const padX = 8;
-  const plotH = h - padTop - padBottom;
-  const plotW = w - padX * 2;
-
-  ctx.fillStyle = canvasThemeColor(canvas, "--muted-foreground");
-  ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
-  ctx.fillText(title, padX, 14);
-
-  ctx.beginPath();
-  for (let i = 0; i < 256; i++) {
-    const x = padX + (i / 255) * plotW;
-    const y = padTop + plotH - (hist.bins[i]! / max) * plotH;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  const lastX = padX + plotW;
-  ctx.lineTo(lastX, padTop + plotH);
-  ctx.lineTo(padX, padTop + plotH);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.globalAlpha = 0.3;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.25;
-  ctx.stroke();
 }

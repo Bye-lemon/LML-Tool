@@ -1,24 +1,22 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
-import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import type { CvOp } from "@/lib/cv-bench";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
-import { resolvePath } from "@/lib/base64";
+import { useVisualSource } from "@/hooks/useVisualSource";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { CvOp } from "@/lib/cv-bench";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import * as api from "@/lib/tauri-commands";
 import {
   buildThresholdContourOpenCvScript,
   contoursToExport,
@@ -32,20 +30,13 @@ import {
   type ThresholdContourParams,
   type ThresholdMode,
 } from "@/lib/threshold-contour";
-import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { saveEnvelope, savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-import { base64ToUint8Array } from "@/lib/base64";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { imageDataToPngBytes } from "@/lib/visual/image-io";
+import { Download, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo } from "react";
 
 const THRESHOLD_CONTOUR_TOOL_ID = "threshold-contour";
 
@@ -62,25 +53,17 @@ const MORPH_OPTIONS: { id: MorphMode; label: string }[] = [
   { id: "close", label: "闭运算" },
 ];
 
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
-
 export default function ThresholdContourPage() {
   const [params, setParams] = useVisualState<ThresholdContourParams>(
     "threshold-contour",
     "params",
     defaultThresholdContourParams,
   );
-  const [source, setSource] = useVisualState<ImageData | null>("threshold-contour", "source", null);
-  const [fileLabel, setFileLabel] = useVisualState<string | null>("threshold-contour", "fileLabel", null);
-  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("threshold-contour", "sourceKind", "image");
-  const [dropActive, setDropActive] = useState(false);
+  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
+    useVisualSource("threshold-contour");
+
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("threshold-contour", "compareMode", "wipe");
   const [afterKind, setAfterKind] = useVisualState<"contours" | "mask">("threshold-contour", "afterKind", "contours");
-  const [status, setStatus] = useVisualState("threshold-contour", "status", "");
 
   const maskOps: CvOp[] = [];
   if (sourceKind !== "binary-mask")
@@ -129,18 +112,7 @@ export default function ThresholdContourPage() {
 
   useVisualWorkbench({
     toolId: "threshold-contour",
-    inputs: [
-      {
-        id: "source",
-        label: "输入图像",
-        accept: ["image", "binary-mask"],
-        receive: (asset) => {
-          setSource(asset.image);
-          setSourceKind(asset.kind);
-          setFileLabel(asset.label);
-        },
-      },
-    ],
+    inputs: [input],
     resources: [
       { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
       { id: "result", label: "阈值掩码", kind: "binary-mask", image: mask },
@@ -172,63 +144,12 @@ export default function ThresholdContourPage() {
   const patch = (partial: Partial<ThresholdContourParams>) =>
     setParams((p) => serializeThresholdContourParams({ ...p, ...partial }));
 
-  const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
-      setSource(decoded.imageData);
-      setSourceKind("image");
-      setFileLabel(name);
-      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-    },
-    [setFileLabel, setSource, setSourceKind, setStatus],
-  );
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
-
   const exportMask = useCallback(async () => {
     if (!mask) return;
     try {
       const bytes = await imageDataToPngBytes(mask);
       const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-threshold-mask.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -236,22 +157,7 @@ export default function ThresholdContourPage() {
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope(THRESHOLD_CONTOUR_TOOL_ID, serializeThresholdContourParams(params));
-    try {
-      if (isTauriRuntime()) {
-        const { text, suggestedName } = prepareEnvelopeSave(envelope);
-        const savePath = await pickSavePath(suggestedName, ["json"]);
-        if (!savePath) return;
-        const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
-        await api.syncFileSaveAllowlist(finalPath);
-        await api.writeTextToFile(text, finalPath);
-        notifyOperationSuccess("参数已保存");
-      } else {
-        downloadEnvelopeJson(envelope);
-        notifyOperationSuccess("已下载", "threshold-contour-params.json");
-      }
-    } catch (e) {
-      notifyOperationError("保存参数失败", e);
-    }
+    await saveEnvelope(envelope, "threshold-contour-params.json", "保存参数失败");
   }, [params]);
 
   const exportContoursJson = useCallback(async () => {
@@ -292,22 +198,7 @@ export default function ThresholdContourPage() {
     return parseThresholdContourParamsJson(raw);
   }, []);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const fromRoot = parseImportedThresholdJson(JSON.parse(text));
-        if (!fromRoot) {
-          notifyOperationError("JSON 无效", "需要阈值参数对象");
-          return;
-        }
-        setParams(fromRoot);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
-    },
-    [parseImportedThresholdJson, setParams],
-  );
+  const importJson = useVisualJsonImport(parseImportedThresholdJson, setParams, "需要阈值参数对象");
 
   const topContours = contours.slice(0, 20);
   const adaptive = params.mode === "adaptive-mean" || params.mode === "adaptive-gaussian";
@@ -319,15 +210,10 @@ export default function ThresholdContourPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <VisualJsonImport onImport={importJson} />
-        <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-          导出 JSON
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
+        <VisualRecipeActions
+          onImport={importJson}
+          onExportJson={() => void exportJson()}
+          onExportScript={() =>
             void exportOpenCvScript(
               "threshold-contour-opencv.py",
               buildThresholdContourOpenCvScript(
@@ -335,10 +221,7 @@ export default function ThresholdContourPage() {
               ),
             )
           }
-        >
-          <FileCode className="mr-1.5 h-3.5 w-3.5" />
-          导出 OpenCV 脚本
-        </Button>
+        />
         <Button
           type="button"
           variant="outline"
@@ -360,15 +243,7 @@ export default function ThresholdContourPage() {
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <VisualImageDropzone
-              active={dropActive}
-              hasImage={!!source}
-              label={fileLabel}
-              useNativePicker={isTauriRuntime()}
-              onNativePick={() => void pickNative()}
-              onDragState={setDropActive}
-              onFiles={(f) => void loadFiles(f)}
-            />
+            <VisualImageDropzone {...dropzone} />
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">阈值模式</span>
@@ -387,34 +262,29 @@ export default function ThresholdContourPage() {
             </label>
 
             {sourceKind !== "binary-mask" && params.mode === "global" ? (
-              <VisualParamRow
-                label="阈值"
-                hint="全局二值化阈值。调大→需要更亮才变白；调小→更多区域进入前景。"
-                value={params.thresh}
-                min={0}
-                max={255}
-                onChange={(thresh) => patch({ thresh })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[["thresh", "阈值", 0, 255, "全局二值化阈值。调大→需要更亮才变白；调小→更多区域进入前景。"]]}
               />
             ) : null}
 
             {sourceKind !== "binary-mask" && adaptive ? (
               <>
-                <VisualParamRow
-                  label="blockSize"
-                  hint="自适应阈值的局部窗口大小。调大→参考范围更广更平滑；调小→更贴近局部细节。"
-                  value={params.blockSize}
-                  min={3}
-                  max={99}
-                  step={2}
-                  onChange={(blockSize) => patch({ blockSize })}
-                />
-                <VisualParamRow
-                  label="C"
-                  hint="自适应阈值常数偏移。调大→阈值更低、前景更多；调小→阈值更高、前景更少。"
-                  value={params.C}
-                  min={-20}
-                  max={20}
-                  onChange={(C) => patch({ C })}
+                <NumericFields
+                  value={params}
+                  onPatch={patch}
+                  fields={[
+                    [
+                      "blockSize",
+                      "blockSize",
+                      3,
+                      99,
+                      "自适应阈值的局部窗口大小。调大→参考范围更广更平滑；调小→更贴近局部细节。",
+                      2,
+                    ],
+                    ["C", "C", -20, 20, "自适应阈值常数偏移。调大→阈值更低、前景更多；调小→阈值更高、前景更少。"],
+                  ]}
                 />
               </>
             ) : null}
@@ -450,41 +320,24 @@ export default function ThresholdContourPage() {
 
             {params.morph !== "none" ? (
               <>
-                <VisualParamRow
-                  label="形态核"
-                  hint="开/闭运算核尺寸。调大→去噪或补洞更强；调小→更保留细小结构。"
-                  value={params.morphKernel}
-                  min={1}
-                  max={9}
-                  step={2}
-                  onChange={(morphKernel) => patch({ morphKernel })}
-                />
-                <VisualParamRow
-                  label="迭代"
-                  hint="形态学重复次数。调大→开/闭效果更强；调小→只做轻微修正。"
-                  value={params.morphIterations}
-                  min={1}
-                  max={5}
-                  onChange={(morphIterations) => patch({ morphIterations })}
+                <NumericFields
+                  value={params}
+                  onPatch={patch}
+                  fields={[
+                    ["morphKernel", "形态核", 1, 9, "开/闭运算核尺寸。调大→去噪或补洞更强；调小→更保留细小结构。", 2],
+                    ["morphIterations", "迭代", 1, 5, "形态学重复次数。调大→开/闭效果更强；调小→只做轻微修正。"],
+                  ]}
                 />
               </>
             ) : null}
 
-            <VisualParamRow
-              label="minArea"
-              hint="轮廓最小面积过滤。调大→剔除更多小区域；调小→保留更小轮廓。"
-              value={params.minArea}
-              min={0}
-              max={5000}
-              onChange={(minArea) => patch({ minArea })}
-            />
-            <VisualParamRow
-              label="maxArea"
-              hint="轮廓最大面积过滤。调大→允许更大区域；调小→排除大块连通域。"
-              value={params.maxArea}
-              min={0}
-              max={500000}
-              onChange={(maxArea) => patch({ maxArea })}
+            <NumericFields
+              value={params}
+              onPatch={patch}
+              fields={[
+                ["minArea", "minArea", 0, 5000, "轮廓最小面积过滤。调大→剔除更多小区域；调小→保留更小轮廓。"],
+                ["maxArea", "maxArea", 0, 500000, "轮廓最大面积过滤。调大→允许更大区域；调小→排除大块连通域。"],
+              ]}
             />
 
             <div className="flex items-center justify-between gap-2">

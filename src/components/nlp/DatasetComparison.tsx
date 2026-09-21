@@ -1,27 +1,28 @@
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { HelpTooltip } from "@/components/ui/tooltip";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Play, Square } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { EmbeddingComparison } from "./EmbeddingComparison";
-import { useEmbeddingTask } from "@/lib/nlp-embedding-client";
-import { type useNlpDataset, jsonDataset, type DatasetManifest } from "@/lib/nlp-dataset";
-import { useNlpResource } from "@/lib/nlp-resources";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { downloadBlob } from "@/lib/browser-download";
+import { jsonDataset, type DatasetManifest, type useNlpDataset } from "@/lib/nlp-dataset";
 import {
   DEFAULT_DATASET_COMPARISON,
   captureComparisonDataset,
   comparisonFailureCases,
+  type ComparisonRecord,
+  type ComparisonReference,
   type DatasetComparisonConfig,
   type DatasetComparisonReport,
   type RegressionPair,
-  type ComparisonRecord,
-  type ComparisonReference,
 } from "@/lib/nlp-dataset-compare";
 import { runDatasetComparison } from "@/lib/nlp-dataset-compare-client";
+import { useEmbeddingTask } from "@/lib/nlp-embedding-client";
+import { useNlpResource } from "@/lib/nlp-resources";
+import { Download, Play, Square } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EmbeddingComparison } from "./EmbeddingComparison";
 
 // Keep successful evidence and its settings while visiting the single-sample inspector.
 let retainedReport: DatasetComparisonReport | null = null;
@@ -44,12 +45,7 @@ type Review = "unreviewed" | "accepted" | "followup" | "issue";
 type QueuedPair = { id: string; before: ComparisonRecord; after: ComparisonRecord };
 
 function downloadJson(filename: string, contents: string) {
-  const url = URL.createObjectURL(new Blob([contents], { type: "application/json;charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([contents], { type: "application/json;charset=utf-8" }), filename);
 }
 
 export function DatasetComparison({

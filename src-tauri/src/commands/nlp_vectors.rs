@@ -435,11 +435,7 @@ pub async fn nlp_vector_page(
     offset: usize,
     snapshot: Option<String>,
 ) -> Result<VectorPage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        read_page(&connect()?, &id, offset, snapshot.as_deref())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    crate::blocking::run(move || read_page(&connect()?, &id, offset, snapshot.as_deref())).await?
 }
 pub(super) fn read_store(id: &str) -> Result<VectorDataset, String> {
     read(&connect()?, id)
@@ -447,7 +443,7 @@ pub(super) fn read_store(id: &str) -> Result<VectorDataset, String> {
 
 #[tauri::command]
 pub async fn nlp_vector_list() -> Result<Vec<Collection>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::blocking::run(|| {
         let conn = connect()?;
         let mut stmt = conn
             .prepare("SELECT manifest FROM embedding_collections ORDER BY rowid DESC")
@@ -462,20 +458,15 @@ pub async fn nlp_vector_list() -> Result<Vec<Collection>, String> {
             .map(|s| serde_json::from_str(s).map_err(|e| e.to_string()))
             .collect()
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 #[tauri::command]
 pub async fn nlp_vector_create(input: CreateCollection) -> Result<Collection, String> {
-    tauri::async_runtime::spawn_blocking(move || create(&mut connect()?, input))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || create(&mut connect()?, input)).await?
 }
 #[tauri::command]
 pub async fn nlp_vector_read(id: String) -> Result<VectorDataset, String> {
-    tauri::async_runtime::spawn_blocking(move || read_store(&id))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || read_store(&id)).await?
 }
 pub(super) fn check_query_contract(
     collection: &Collection,
@@ -621,7 +612,7 @@ pub async fn nlp_vector_search(
     fingerprint: Option<String>,
     filter: Option<VectorFilter>,
 ) -> Result<SearchResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let conn = connect()?;
         let collection = manifest(&conn, &id)?;
         let spec = super::nlp_embedding_registry::model_spec(&model)?;
@@ -637,12 +628,11 @@ pub async fn nlp_vector_search(
         }
         search(&conn, &collection, &vector, top_k, threshold, label, filter)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 #[tauri::command]
 pub async fn nlp_vector_remove(id: String, expected_count: usize) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let mut conn = connect()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let count: usize = tx
@@ -659,8 +649,7 @@ pub async fn nlp_vector_remove(id: String, expected_count: usize) -> Result<(), 
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 fn save_state(conn: &mut Connection, value: Value) -> Result<(), String> {
     if !value.is_object() {
@@ -694,15 +683,11 @@ fn load_state(conn: &Connection) -> Result<Value, String> {
 }
 #[tauri::command]
 pub async fn nlp_vector_state_load() -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(|| load_state(&connect()?))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(|| load_state(&connect()?)).await?
 }
 #[tauri::command]
 pub async fn nlp_vector_state_save(value: Value) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || save_state(&mut connect()?, value))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || save_state(&mut connect()?, value)).await?
 }
 
 #[cfg(test)]

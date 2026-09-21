@@ -1,12 +1,21 @@
-import { QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
-import * as api from "@/lib/tauri-commands";
 import { notifyConfigChanged } from "@/lib/config-events";
-import { queryKeys } from "@/lib/query-client";
-import { recordRecentAction } from "@/lib/toolbox-storage";
-import { toast } from "@/lib/toast";
-import type { GeneralSettingsPayload } from "@/types/settings";
-import type { PortListenerDto, PortLookupDto } from "@/types/ports";
 import { trackEc2Operation } from "@/lib/ec2-tracking";
+import { invalidateQueryKeys, queryKeys } from "@/lib/query-client";
+import * as api from "@/lib/tauri-commands";
+import { toast } from "@/lib/toast";
+import { recordRecentAction } from "@/lib/toolbox-storage";
+import type { PortListenerDto, PortLookupDto } from "@/types/ports";
+import type { GeneralSettingsPayload } from "@/types/settings";
+import { QueryClient, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+
+/** Fire refreshes after a successful command without extending its pending state. */
+function useInvalidatingMutation<TData, TVariables = void>(
+  mutationFn: (variables: TVariables) => Promise<TData>,
+  keys: readonly QueryKey[],
+) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn, onSuccess: () => invalidateQueryKeys(client, keys) });
+}
 
 type Ec2InstanceRow = { key: string; id: string; alias: string; type: string; state: string; ip: string };
 
@@ -119,9 +128,8 @@ export function useApplyEnvProfileMutation() {
 }
 
 export function useApplyProxyMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
+  return useInvalidatingMutation(
+    ({
       serverProfileId,
       bypassProfileIds,
       bypassLocal,
@@ -130,27 +138,17 @@ export function useApplyProxyMutation() {
       bypassProfileIds: string[];
       bypassLocal: boolean;
     }) => api.applyProxy(serverProfileId, bypassProfileIds, bypassLocal),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
-      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyConfig });
-    },
-  });
+    [queryKeys.net.proxyState, queryKeys.net.proxyConfig],
+  );
 }
 
 export function useDisableProxyMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.disableProxy(),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
-    },
-  });
+  return useInvalidatingMutation(() => api.disableProxy(), [queryKeys.net.proxyState]);
 }
 
 export function useApplyNetworkProfileMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
+  return useInvalidatingMutation(
+    ({
       profileId,
       interfaceOverride,
       expectedPreview,
@@ -159,52 +157,30 @@ export function useApplyNetworkProfileMutation() {
       interfaceOverride: string;
       expectedPreview: string;
     }) => api.applyNetworkProfile(profileId, interfaceOverride, expectedPreview),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.net.networkBundle });
-      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyState });
-    },
-  });
+    [queryKeys.net.networkBundle, queryKeys.net.proxyState],
+  );
 }
 
 export function useUpdateGeneralSettingsMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (cfg: GeneralSettingsPayload) => api.updateGeneralSettings(cfg),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.general });
-    },
-  });
+  return useInvalidatingMutation(
+    (cfg: GeneralSettingsPayload) => api.updateGeneralSettings(cfg),
+    [queryKeys.settings.general],
+  );
 }
 
 export function useSaveLlmSettingsMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (cfg: Record<string, unknown>) => api.saveLlmSettings(cfg),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.llm });
-    },
-  });
+  return useInvalidatingMutation((cfg: Record<string, unknown>) => api.saveLlmSettings(cfg), [queryKeys.settings.llm]);
 }
 
 export function useSaveMcpSettingsMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (cfg: GeneralSettingsPayload) => api.saveMcpSettingsAndRestart(cfg),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.general });
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.mcpCategories });
-    },
-  });
+  return useInvalidatingMutation(
+    (cfg: GeneralSettingsPayload) => api.saveMcpSettingsAndRestart(cfg),
+    [queryKeys.settings.general, queryKeys.settings.mcpCategories],
+  );
 }
 
 export function useSyncWebstackMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.syncWebstackMirror(),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.nav.webstack });
-    },
-  });
+  return useInvalidatingMutation(() => api.syncWebstackMirror(), [queryKeys.nav.webstack]);
 }
 
 export function useSyncAutostartMutation() {
@@ -220,35 +196,23 @@ export function useLlmTestMutation() {
 }
 
 export function useGenerateMcpTokenMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.generateMcpAuthToken(),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.general });
-    },
-  });
+  return useInvalidatingMutation(() => api.generateMcpAuthToken(), [queryKeys.settings.general]);
 }
 
 export function useSkillIntegrationMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ agentId, action }: { agentId: string; action: "apply" | "remove" }) =>
+  return useInvalidatingMutation(
+    ({ agentId, action }: { agentId: string; action: "apply" | "remove" }) =>
       action === "apply" ? api.skillIntegrationApply(agentId) : api.skillIntegrationRemove(agentId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.skillIntegration });
-    },
-  });
+    [queryKeys.settings.skillIntegration],
+  );
 }
 
 export function useMcpIntegrationMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ agentId, action }: { agentId: string; action: "apply" | "remove" }) =>
+  return useInvalidatingMutation(
+    ({ agentId, action }: { agentId: string; action: "apply" | "remove" }) =>
       action === "apply" ? api.integrationApply(agentId) : api.integrationRemove(agentId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.mcpIntegration });
-    },
-  });
+    [queryKeys.settings.mcpIntegration],
+  );
 }
 
 export function useExportConfigBackupMutation() {
@@ -264,22 +228,20 @@ export function usePreviewConfigBackupMutation() {
 }
 
 export function useImportConfigBackupMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (args: { path: string; password: string; mode: string; sections: string[] }) =>
-      api.importConfigBackup(args),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.general });
-      void qc.invalidateQueries({ queryKey: queryKeys.settings.llm });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.config });
-      void qc.invalidateQueries({ queryKey: queryKeys.env.states });
-      void qc.invalidateQueries({ queryKey: queryKeys.ec2.tenants });
-      void qc.invalidateQueries({ queryKey: queryKeys.net.proxyConfig });
-      void qc.invalidateQueries({ queryKey: queryKeys.net.networkBundle });
-      void qc.invalidateQueries({ queryKey: queryKeys.nav.links });
-      void qc.invalidateQueries({ queryKey: queryKeys.nav.webstack });
-    },
-  });
+  return useInvalidatingMutation(
+    (args: { path: string; password: string; mode: string; sections: string[] }) => api.importConfigBackup(args),
+    [
+      queryKeys.settings.general,
+      queryKeys.settings.llm,
+      queryKeys.env.config,
+      queryKeys.env.states,
+      queryKeys.ec2.tenants,
+      queryKeys.net.proxyConfig,
+      queryKeys.net.networkBundle,
+      queryKeys.nav.links,
+      queryKeys.nav.webstack,
+    ],
+  );
 }
 
 export function useKillPortProcessMutation() {
@@ -305,17 +267,5 @@ export function useKillPortProcessMutation() {
         qc.invalidateQueries({ queryKey: ["ports", "lookup"] }),
       ]);
     },
-  });
-}
-
-export function useGenerateGptImagesMutation() {
-  return useMutation({
-    mutationFn: (req: api.ImageGenRequestDto) => api.generateGptImages(req),
-  });
-}
-
-export function useEditGptImagesMutation() {
-  return useMutation({
-    mutationFn: (req: api.ImageEditRequestDto) => api.editGptImages(req),
   });
 }

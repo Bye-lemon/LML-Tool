@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { Card, CardContent } from "@/components/ui/card";
 import { FadeIn } from "@/components/layout/motion";
+import { Card, CardContent } from "@/components/ui/card";
 import { staggerStyle } from "@/lib/motion-tokens";
 
 import { Label } from "@/components/ui/label";
@@ -216,18 +216,6 @@ export function DataTableSegmentedFilter({
       {children}
     </div>
   );
-}
-
-export function DataTableShell({
-  children,
-
-  className,
-}: {
-  children: ReactNode;
-
-  className?: string;
-}) {
-  return <div className={cn(dataTableLayout.tableShell, className)}>{children}</div>;
 }
 
 export function DataTableHeaderRow({ children, className }: { children: ReactNode; className?: string }) {

@@ -9,7 +9,6 @@ export {
 } from "./params";
 export type { ChannelSplitResult, ColorSpaceId } from "./spaces";
 export {
-  composeBeforeAfter,
   composeChannelGrid,
   rgbToLab,
   rgbToYCrCb,

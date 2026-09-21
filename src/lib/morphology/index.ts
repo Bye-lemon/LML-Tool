@@ -1,12 +1,11 @@
-export type { MorphOp, MorphShape, MorphologyParams } from "./params";
+export { buildMorphologyOpenCvScript } from "./opencv-script";
 export {
   MORPH_OPS,
-  MORPH_SHAPES,
   MORPH_PARAM_LIMITS,
+  MORPH_SHAPES,
   coerceOddKernelSize,
   defaultMorphologyParams,
   parseMorphologyParamsJson,
   validateMorphologyParams,
 } from "./params";
-export { buildKernel, runMorphology } from "./morph";
-export { buildMorphologyOpenCvScript } from "./opencv-script";
+export type { MorphOp, MorphShape, MorphologyParams } from "./params";

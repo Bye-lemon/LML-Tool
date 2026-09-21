@@ -1,11 +1,10 @@
-import { type Control, useFieldArray, useFormContext } from "react-hook-form";
-import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
 import { ConfigFormSection } from "@/pages/settings/config-forms/ConfigFormSection";
 import { nextUniqueId } from "@/pages/settings/config-forms/serialize";
 import type { ProxyFormValues } from "@/pages/settings/config-forms/types";
+import { Plus, Trash2 } from "lucide-react";
+import { type Control, useFieldArray, useFormContext } from "react-hook-form";
 
 function BypassProfileEntries({ control, profileIndex }: { control: Control<ProxyFormValues>; profileIndex: number }) {
   const { fields, append, remove } = useFieldArray({
@@ -22,31 +21,19 @@ function BypassProfileEntries({ control, profileIndex }: { control: Control<Prox
           key={entry.key}
           className="grid gap-2 rounded-lg border p-3 @min-[32rem]/rules:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
-          <FormField
+          <FormTextField
             control={control}
             name={`bypassProfiles.${profileIndex}.entries.${ei}.pattern`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-xs">地址/通配符</FormLabel>
-                <FormControl>
-                  <Input placeholder="127.*" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="地址/通配符"
+            labelClassName="text-xs"
+            placeholder="127.*"
           />
-          <FormField
+          <FormTextField
             control={control}
             name={`bypassProfiles.${profileIndex}.entries.${ei}.comment`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-xs">说明（可选）</FormLabel>
-                <FormControl>
-                  <Input placeholder="环回地址" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="说明（可选）"
+            labelClassName="text-xs"
+            placeholder="环回地址"
           />
           <div className="flex items-end">
             <Button
@@ -91,31 +78,17 @@ export function BypassProfileEditor({
   const content = (
     <div className="space-y-3">
       <div className="responsive-fields gap-3">
-        <FormField
+        <FormTextField
           control={control}
           name={`bypassProfiles.${profileIndex}.id`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Profile ID</FormLabel>
-              <FormControl>
-                <Input placeholder="local" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
+          label="Profile ID"
+          placeholder="local"
         />
-        <FormField
+        <FormTextField
           control={control}
           name={`bypassProfiles.${profileIndex}.name`}
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>显示名称</FormLabel>
-              <FormControl>
-                <Input placeholder="本地网络" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
+          label="显示名称"
+          placeholder="本地网络"
         />
       </div>
       <BypassProfileEntries control={control} profileIndex={profileIndex} />

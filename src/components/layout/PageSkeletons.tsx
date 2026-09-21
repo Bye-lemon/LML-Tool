@@ -1,6 +1,6 @@
-import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent } from "@/components/ui/card";
 import { PageShell } from "@/components/layout/PageShell";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 function ToolPageHeadSkeleton() {
@@ -168,17 +168,5 @@ export function NavMirrorSkeleton() {
         </div>
       ))}
     </div>
-  );
-}
-
-export function DropzoneSkeleton() {
-  return (
-    <Card>
-      <CardContent className="flex flex-col items-center justify-center gap-3 py-20">
-        <Skeleton className="h-14 w-14 rounded-2xl" />
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-4 w-64 max-w-full" />
-      </CardContent>
-    </Card>
   );
 }

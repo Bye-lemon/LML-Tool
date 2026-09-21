@@ -102,9 +102,7 @@ pub(super) async fn load(
     super::nlp::detail("converting", "准备隔离运行时并按仓库配置加载 AutoTokenizer");
     let root = stage.to_owned();
     let proxy = proxy.clone();
-    let class = tauri::async_runtime::spawn_blocking(move || convert(&root, &proxy))
-        .await
-        .map_err(|e| e.to_string())??;
+    let class = crate::blocking::run(move || convert(&root, &proxy)).await??;
     info.tokenizer_class = class;
     let output = stage.join("converted.json");
     if std::fs::metadata(&output).map_err(|e| e.to_string())?.len() > 64 * 1024 * 1024 {

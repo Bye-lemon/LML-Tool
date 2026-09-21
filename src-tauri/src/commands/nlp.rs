@@ -315,11 +315,10 @@ async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo
     };
     progress("validating", bytes.len(), Some(bytes.len() as u64));
     let parse_id = id.clone();
-    let (mut info, tokenizer, bytes) = tauri::async_runtime::spawn_blocking(move || {
+    let (mut info, tokenizer, bytes) = crate::blocking::run(move || {
         parse(&parse_id, &bytes).map(|(info, tokenizer)| (info, tokenizer, bytes))
     })
-    .await
-    .map_err(|e| e.to_string())??;
+    .await??;
     info.repository = repository;
     if !path.exists() {
         progress("saving", bytes.len(), Some(bytes.len() as u64));
@@ -418,7 +417,7 @@ pub async fn nlp_encode(model: String, text: String, special: bool) -> Result<To
         return Err("输入超过 64 KiB，请缩短文本".into());
     }
     let id = model_id(&model)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let tokenizer = LOADED
             .get_or_init(Default::default)
             .lock()
@@ -444,8 +443,7 @@ pub async fn nlp_encode(model: String, text: String, special: bool) -> Result<To
         };
         encode(&tokenizer, &text, special)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[cfg(test)]

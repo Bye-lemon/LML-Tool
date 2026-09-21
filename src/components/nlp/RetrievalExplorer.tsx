@@ -11,7 +11,7 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Table, TableHeader, TableHead, TableRow, TableBody, TableCell } from "@/components/ui/table";
+import { TableColumns, Table, TableRow, TableBody, TableCell } from "@/components/ui/table";
 import { useEmbeddingOwner } from "@/lib/nlp-embedding-models";
 import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
 import {
@@ -799,26 +799,16 @@ export function RetrievalExplorer({
             />
             <div className="overflow-x-auto rounded-lg border">
               <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>策略</TableHead>
-                    <TableHead>
-                      <MetricHeading metric="evaluatedQueries">有效 Query</MetricHeading>
-                    </TableHead>
-                    <TableHead>
-                      <MetricHeading metric="recall">Recall@K</MetricHeading>
-                    </TableHead>
-                    <TableHead>
-                      <MetricHeading metric="precision">Precision@K</MetricHeading>
-                    </TableHead>
-                    <TableHead>
-                      <MetricHeading metric="mrr">MRR@K</MetricHeading>
-                    </TableHead>
-                    <TableHead>
-                      <MetricHeading metric="ndcg">nDCG@K</MetricHeading>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
+                <TableColumns
+                  labels={[
+                    "策略",
+                    <MetricHeading metric="evaluatedQueries">有效 Query</MetricHeading>,
+                    <MetricHeading metric="recall">Recall@K</MetricHeading>,
+                    <MetricHeading metric="precision">Precision@K</MetricHeading>,
+                    <MetricHeading metric="mrr">MRR@K</MetricHeading>,
+                    <MetricHeading metric="ndcg">nDCG@K</MetricHeading>,
+                  ]}
+                />
                 <TableBody>
                   {summaries.map((s) => (
                     <TableRow key={s.strategy}>
@@ -886,17 +876,13 @@ export function RetrievalExplorer({
                     <p className="mt-2 text-sm">分词后没有可检索词项；BM25 不产生候选。</p>
                   ) : (
                     <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>词项</TableHead>
-                          <TableHead>
-                            <MetricHeading metric="documentFrequency">文档频率</MetricHeading>
-                          </TableHead>
-                          <TableHead>
-                            <MetricHeading metric="idf">IDF</MetricHeading>
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
+                      <TableColumns
+                        labels={[
+                          "词项",
+                          <MetricHeading metric="documentFrequency">文档频率</MetricHeading>,
+                          <MetricHeading metric="idf">IDF</MetricHeading>,
+                        ]}
+                      />
                       <TableBody>
                         {selected.result.queryTerms.map((t) => (
                           <TableRow key={t.term}>
@@ -991,17 +977,13 @@ export function RetrievalExplorer({
                     <pre className="max-h-64 overflow-auto text-sm whitespace-pre-wrap">{selectedHit.text}</pre>
                     {selectedHit.terms.length > 0 && (
                       <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>命中词</TableHead>
-                            <TableHead>
-                              <MetricHeading metric="termFrequency">词频</MetricHeading>
-                            </TableHead>
-                            <TableHead>
-                              <MetricHeading metric="bm25">BM25 贡献</MetricHeading>
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
+                        <TableColumns
+                          labels={[
+                            "命中词",
+                            <MetricHeading metric="termFrequency">词频</MetricHeading>,
+                            <MetricHeading metric="bm25">BM25 贡献</MetricHeading>,
+                          ]}
+                        />
                         <TableBody>
                           {selectedHit.terms.map((term) => (
                             <TableRow key={term.term}>

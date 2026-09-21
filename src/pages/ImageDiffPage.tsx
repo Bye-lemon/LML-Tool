@@ -1,25 +1,22 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
-import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { base64ToUint8Array, resolvePath } from "@/lib/base64";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   absDiff,
   alignImageDiffPair,
-  buildImageDiffOpenCvScript,
   buildImageDiffExportMeta,
+  buildImageDiffOpenCvScript,
   computeSsim,
   defaultImageDiffParams,
   serializeImageDiffParams,
@@ -29,19 +26,22 @@ import {
   type ImageDiffParams,
   type ImageDiffSizePolicy,
 } from "@/lib/image-diff";
+import { readPathBytes } from "@/lib/native-file-io";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
-  bytesToBase64,
   classifyImageName,
   decodeImageBytes,
-  downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Download, FileCode, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const IMAGE_DIFF_TOOL_ID = "image-diff";
 
@@ -50,11 +50,6 @@ const MODE_OPTIONS: { id: ImageDiffMode; label: string }[] = [
   { id: "threshold", label: "阈值掩码" },
   { id: "ssim", label: "SSIM 图" },
 ];
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
-}
 
 type Slot = "a" | "b";
 
@@ -220,15 +215,7 @@ export default function ImageDiffPage() {
       const bytes = await imageDataToPngBytes(preview);
       const base = (labelA || labelB || "image-diff").replace(/\.[^.]+$/, "");
       const name = `${base}-${params.mode}.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -351,13 +338,12 @@ export default function ImageDiffPage() {
             </label>
 
             {params.mode === "threshold" ? (
-              <VisualParamRow
-                label="阈值"
-                hint="差分掩码阈值。调大→只显示差异更大的像素；调小→更小差异也会显现。"
-                value={params.thresh}
-                min={0}
-                max={255}
-                onChange={(thresh) => patch({ thresh })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[
+                  ["thresh", "阈值", 0, 255, "差分掩码阈值。调大→只显示差异更大的像素；调小→更小差异也会显现。"],
+                ]}
               />
             ) : null}
 

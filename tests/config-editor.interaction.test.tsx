@@ -6,7 +6,6 @@ import ConfigEditorPanel from "@/pages/settings/ConfigEditorPanel";
 const mocks = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), samples: vi.fn(), confirm: vi.fn() }));
 vi.mock("@/lib/tauri-commands", () => ({ readConfigFile: mocks.read, listConfigSamples: mocks.samples }));
 vi.mock("@/hooks/useMutations", () => ({ useWriteConfigFileMutation: () => ({ mutateAsync: mocks.write }) }));
-vi.mock("@/hooks/useQueries", () => ({ useConfigDirQuery: () => ({ data: "config" }) }));
 vi.mock("@/hooks/useResolvedEditorTheme", () => ({ useResolvedEditorTheme: () => "light" }));
 vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showConfirm: mocks.confirm }) }));
 vi.mock("@uiw/react-codemirror", () => ({

@@ -198,12 +198,11 @@ impl ProbeExecutor for NativeProbe {
             .map_err(|_| "DNS 读取繁忙，请稍后重试")?;
         // Host has passed strict ASCII/IP validation and cannot contain quotes or shell metacharacters.
         let script = format!("ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '{host}' -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object {{ $_.IPAddress }} | Select-Object -ExpandProperty IPAddress)");
-        let json = tauri::async_runtime::spawn_blocking(move || {
+        let json = crate::blocking::run(move || {
             let _permit = permit;
             super::reader::read_json(&script, timeout)
         })
-        .await
-        .map_err(|e| e.to_string())??;
+        .await??;
         let values: Vec<String> =
             serde_json::from_str(json.trim()).map_err(|e| format!("DNS 返回格式无效：{e}"))?;
         values

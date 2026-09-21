@@ -1,9 +1,9 @@
-export type { ImageResizeParams, ResizeInterp, ResizeMode } from "./params";
+export { buildImageResizeOpenCvScript } from "./opencv-script";
 export {
   RESIZE_PARAM_LIMITS,
   defaultImageResizeParams,
   parseImageResizeParamsJson,
   validateImageResizeParams,
 } from "./params";
-export { resolveResizeOutputSize, runImageResize } from "./resize";
-export { buildImageResizeOpenCvScript } from "./opencv-script";
+export type { ImageResizeParams, ResizeInterp, ResizeMode } from "./params";
+export { resolveResizeOutputSize } from "./resize";

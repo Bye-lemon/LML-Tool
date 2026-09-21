@@ -1,10 +1,10 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Crosshair, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   HueHistChart,
   ImageDataThumb,
@@ -16,14 +16,11 @@ import {
 } from "@/components/visual/AnalyticsPanels";
 import { HistRecharts, ProfileLineChart } from "@/components/visual/HistRecharts";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
-import { base64ToUint8Array, resolvePath } from "@/lib/base64";
-import { notifyOperationError } from "@/lib/feedback";
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { cropImage } from "@/lib/cv-bench";
 import {
   clampRoi,
   computeAxisProjections,
@@ -54,16 +51,11 @@ import {
   type ImagePoint,
   type PixelProbe,
 } from "@/lib/image-hist";
-import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { basenameFromPath, classifyImageName, decodeImageBytes, VISUAL_IMAGE_EXTENSIONS } from "@/lib/visual/image-io";
-import { cropImage } from "@/lib/cv-bench";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
-}
+import { decodeImageBytes } from "@/lib/visual/image-io";
+import { Crosshair, FileCode, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 function MetaRow({ label, value }: { label: string; value: string }) {
   return (
@@ -607,37 +599,7 @@ export default function AnalyticsLabPage() {
     ],
   );
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
+  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
 
   const clear = useCallback(() => {
     setSource(null);

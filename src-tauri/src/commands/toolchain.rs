@@ -100,11 +100,9 @@ pub async fn install_node_tool_cmd(
     confirm_token: String,
 ) -> Result<InstallResultDto, String> {
     let task_tool = tool.clone();
-    let res = tauri::async_runtime::spawn_blocking(move || {
-        install_node_tool(&task_tool, Some(&confirm_token), false)
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let res =
+        crate::blocking::run(move || install_node_tool(&task_tool, Some(&confirm_token), false))
+            .await?;
     audit_install("toolchain_install", &tool, &res);
     res
 }
@@ -115,11 +113,9 @@ pub async fn install_python_tool_cmd(
     confirm_token: String,
 ) -> Result<InstallResultDto, String> {
     let task_tool = tool.clone();
-    let res = tauri::async_runtime::spawn_blocking(move || {
-        install_python_tool(&task_tool, Some(&confirm_token), false)
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let res =
+        crate::blocking::run(move || install_python_tool(&task_tool, Some(&confirm_token), false))
+            .await?;
     audit_install("toolchain_install", &tool, &res);
     res
 }

@@ -1,16 +1,17 @@
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Progress } from "@/components/ui/progress";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
-import { HelpTooltip } from "@/components/ui/tooltip";
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { downloadBlob } from "@/lib/browser-download";
 import { EMBEDDING_MODELS, nearestAlignment, vectorMetrics, type EmbeddingConfig } from "@/lib/nlp-embedding";
 import { cancelEmbedding, startEmbedding, useEmbeddingTask } from "@/lib/nlp-embedding-client";
+import { getEmbeddingModelOptions, useEmbeddingModels, useEmbeddingOwner } from "@/lib/nlp-embedding-models";
 import { useNlpResource } from "@/lib/nlp-resources";
-import { useEmbeddingModels, useEmbeddingOwner, getEmbeddingModelOptions } from "@/lib/nlp-embedding-models";
+import { useMemo, useState } from "react";
 
 export function EmbeddingComparison({ left, right }: { left: string; right: string }) {
   const task = useEmbeddingTask();
@@ -196,12 +197,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
                   ],
                   { type: "application/json" },
                 );
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = "embedding-experiment.json";
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                downloadBlob(blob, "embedding-experiment.json");
               }}
             >
               导出向量与实验 JSON

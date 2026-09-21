@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { coverage, diagnosticRows } from "@/lib/nlp-retrieval-diagnostics";
 import {
   STRATEGY_NAMES,
@@ -57,16 +57,14 @@ export function RetrievalJudgments({
     <details open className="space-y-3 rounded-xl border p-3">
       <summary className="cursor-pointer text-sm">联合候选补标 · {unjudged} 条未标注</summary>
       <Table aria-label="Top-K 标注覆盖">
-        <TableHeader>
-          <TableRow>
-            <TableHead>当前策略</TableHead>
-            <TableHead>已标注 / 返回</TableHead>
-            <TableHead>
-              <MetricHeading metric="judgmentCoverage">覆盖率</MetricHeading>
-            </TableHead>
-            <TableHead>未标注</TableHead>
-          </TableRow>
-        </TableHeader>
+        <TableColumns
+          labels={[
+            "当前策略",
+            "已标注 / 返回",
+            <MetricHeading metric="judgmentCoverage">覆盖率</MetricHeading>,
+            "未标注",
+          ]}
+        />
         <TableBody>
           {stats.map((s) => (
             <TableRow key={s.strategy}>
@@ -86,13 +84,7 @@ export function RetrievalJudgments({
       </p>
       <div className="max-h-80 overflow-auto">
         <Table aria-label="优先补标列表">
-          <TableHeader>
-            <TableRow>
-              <TableHead>文档</TableHead>
-              <TableHead>补标依据</TableHead>
-              <TableHead>相关性</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableColumns labels={["文档", "补标依据", "相关性"]} />
           <TableBody>
             {rows.slice(0, visible).map((row) => (
               <TableRow key={row.id}>

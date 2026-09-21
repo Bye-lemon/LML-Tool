@@ -1,16 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { runOpenCvOp } from "@/lib/visual/opencv-operations";
+vi.mock("@/lib/visual/opencv-loader", async () => {
+  const { createRequire } = await import("node:module");
+  const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
+  return { initializeOpenCv: async () => cv };
+});
+import { describe, expect, it, vi } from "vitest";
 import {
-  applyBilateral,
-  applyBoxBlur,
-  applyFilter,
-  applyGaussianBlur,
-  applyMedian,
-  applyUnsharp,
   defaultFilterLabParams,
   parseFilterLabParamsJson,
   serializeFilterLabParams,
   validateFilterLabParams,
 } from "../src/lib/filter-lab";
+
+function applyFilter(image: ImageData, params: Partial<import("@/lib/filter-lab").FilterLabParams>) {
+  return runOpenCvOp(image, { id: "filter", type: "filter", enabled: true, ...defaultFilterLabParams(), ...params });
+}
 
 function solidImage(w: number, h: number, r: number, g: number, b: number): ImageData {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -98,15 +102,15 @@ describe("filter-lab params", () => {
 });
 
 describe("filter-lab effects", () => {
-  it("box blur radius 0 is identity", () => {
+  it("box blur radius 0 is identity", async () => {
     const img = solidImage(8, 8, 42, 128, 210);
-    const out = applyBoxBlur(img, 0);
+    const out = await applyFilter(img, { kind: "box", radius: 0 });
     expect(maxChannelDiff(img, out)).toBe(0);
   });
 
-  it("box blur spreads impulse energy", () => {
+  it("box blur spreads impulse energy", async () => {
     const img = impulseImage(9, 9);
-    const out = applyBoxBlur(img, 2);
+    const out = await applyFilter(img, { kind: "box", radius: 2 });
     const cx = 4;
     const cy = 4;
     const center = (cy * 9 + cx) * 4;
@@ -115,36 +119,36 @@ describe("filter-lab effects", () => {
     expect(out.data[neighbor]!).toBeGreaterThan(0);
   });
 
-  it("gaussian blur on solid color stays solid", () => {
+  it("gaussian blur on solid color stays solid", async () => {
     const img = solidImage(8, 8, 100, 150, 200);
-    const out = applyGaussianBlur(img, 3);
+    const out = await applyFilter(img, { kind: "gaussian", radius: 3 });
     expect(maxChannelDiff(img, out)).toBeLessThanOrEqual(1);
   });
 
-  it("median reduces salt outlier toward neighbors", () => {
+  it("median reduces salt outlier toward neighbors", async () => {
     const img = saltPepperImage(7, 7);
-    const out = applyMedian(img, 1);
+    const out = await applyFilter(img, { kind: "median", radius: 1 });
     // Outlier at (0,0) should drop toward neighborhood (~40–50)
     expect(out.data[0]!).toBeLessThan(200);
     expect(out.data[0]!).toBeGreaterThanOrEqual(30);
   });
 
-  it("bilateral preserves flat regions", () => {
+  it("bilateral preserves flat regions", async () => {
     const img = solidImage(6, 6, 80, 90, 100);
-    const out = applyBilateral(img, 2, 25, 3);
+    const out = await applyFilter(img, { kind: "bilateral", bilateralRadius: 2, sigmaColor: 25, sigmaSpace: 3 });
     expect(maxChannelDiff(img, out)).toBeLessThanOrEqual(1);
   });
 
-  it("unsharp amount 0 is identity", () => {
+  it("unsharp amount 0 is identity", async () => {
     const img = impulseImage(8, 8);
-    const out = applyUnsharp(img, 1, 0, 0);
+    const out = await applyFilter(img, { kind: "unsharp", radius: 1, amount: 0, threshold: 0 });
     expect(maxChannelDiff(img, out)).toBe(0);
   });
 
-  it("unsharp increases contrast near edges vs blur", () => {
+  it("unsharp increases contrast near edges vs blur", async () => {
     const img = impulseImage(11, 11);
-    const blurred = applyGaussianBlur(img, 2);
-    const sharp = applyUnsharp(img, 2, 2, 0);
+    const blurred = await applyFilter(img, { kind: "gaussian", radius: 2 });
+    const sharp = await applyFilter(img, { kind: "unsharp", radius: 2, amount: 2, threshold: 0 });
     const cx = 5;
     const cy = 5;
     const i = (cy * 11 + cx) * 4;
@@ -153,11 +157,11 @@ describe("filter-lab effects", () => {
     expect(meanLuma(sharp)).not.toBe(meanLuma(blurred));
   });
 
-  it("applyFilter dispatches by kind", () => {
+  it("applyFilter dispatches by kind", async () => {
     const img = solidImage(4, 4, 10, 20, 30);
     const base = defaultFilterLabParams();
     for (const kind of ["box", "gaussian", "median", "bilateral", "unsharp"] as const) {
-      const out = applyFilter(img, { ...base, kind, radius: 1, bilateralRadius: 1 });
+      const out = await applyFilter(img, { ...base, kind, radius: 1, bilateralRadius: 1 });
       expect(out.width).toBe(4);
       expect(out.height).toBe(4);
       expect(out.data[3]).toBe(255);

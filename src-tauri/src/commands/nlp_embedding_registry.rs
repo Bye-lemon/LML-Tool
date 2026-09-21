@@ -380,9 +380,7 @@ pub async fn nlp_embedding_import(
         return Ok(None);
     };
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    tauri::async_runtime::spawn_blocking(move || import_package(Path::new(&selected)).map(Some))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || import_package(Path::new(&selected)).map(Some)).await?
 }
 #[tauri::command]
 pub async fn nlp_embedding_validate(
@@ -391,7 +389,7 @@ pub async fn nlp_embedding_validate(
     error: Option<String>,
 ) -> Result<super::nlp_embedding_cache::ModelCache, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let spec = model_spec(&model)?;
         if !spec.local || spec.fingerprint != fingerprint { return Err("本地模型验证身份不一致".into()); }
         let path = registry_directory()?.join(format!("{}.validation.json", spec.revision)); regular(&path)?;
@@ -399,7 +397,7 @@ pub async fn nlp_embedding_validate(
         let record = serde_json::json!({ "fingerprint": fingerprint, "verified": error.is_none(), "error": error });
         fs::write(&path, serde_json::to_vec(&record).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         super::nlp_embedding_cache::inspect(&model, true)
-    }).await.map_err(|e| e.to_string())?
+    }).await?
 }
 
 #[cfg(test)]

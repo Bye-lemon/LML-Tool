@@ -1,18 +1,14 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { Input } from "@/components/ui/input";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { base64ToUint8Array, resolvePath } from "@/lib/base64";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   annotationSummary,
@@ -31,18 +27,10 @@ import {
 } from "@/lib/measure-annotate";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import {
-  basenameFromPath,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
-}
+import { decodeImageBytes, downloadBytes } from "@/lib/visual/image-io";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
+import { RotateCcw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function fitContain(imgW: number, imgH: number, boxW: number, boxH: number) {
   const scale = Math.min(boxW / imgW, boxH / imgH, 1);
@@ -361,37 +349,7 @@ export default function MeasureAnnotatePage() {
     [setAnnotations, setDraft, setFileLabel, setSource, setSourceKind, setStatus],
   );
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
+  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
 
   const clearAll = useCallback(() => {
     setSource(null);

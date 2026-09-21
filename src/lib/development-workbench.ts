@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/browser-download";
 import type { WorkbenchOperation, WorkbenchTool } from "@/lib/generated/ipc-types";
 
 export const DEVELOPMENT_ECOSYSTEMS = [
@@ -99,10 +100,5 @@ export function defaultProvider(tool: WorkbenchTool, tools: WorkbenchTool[]) {
 
 export function downloadDevelopmentReport(name: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(blob, name);
 }

@@ -1,0 +1,276 @@
+use clap::{Args, Parser, Subcommand};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "lml-tool",
+    version,
+    about = "lml-tool CLI（EC2/网络/代理/环境变量）"
+)]
+pub(super) struct Cli {
+    #[arg(long, global = true, help = "JSON 输出")]
+    pub(super) json: bool,
+    #[command(subcommand)]
+    pub(super) command: Commands,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum Commands {
+    Ec2(Ec2Command),
+    Network(NetworkCommand),
+    Proxy(ProxyCommand),
+    Env(EnvCommand),
+    Config(ConfigCommand),
+    Toolchain(ToolchainCommand),
+    Mirrors(MirrorsCommand),
+}
+
+#[derive(Args, Debug)]
+pub(super) struct Ec2Command {
+    #[command(subcommand)]
+    pub(super) command: Ec2Subcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum Ec2Subcommand {
+    ListTenants,
+    ListInstances {
+        #[arg(long)]
+        tenant: String,
+    },
+    Start {
+        #[arg(long)]
+        tenant: String,
+        #[arg(long)]
+        instance: String,
+    },
+    Stop {
+        #[arg(long)]
+        tenant: String,
+        #[arg(long)]
+        instance: String,
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
+    Reboot {
+        #[arg(long)]
+        tenant: String,
+        #[arg(long)]
+        instance: String,
+    },
+}
+
+#[derive(Args, Debug)]
+pub(super) struct NetworkCommand {
+    #[command(subcommand)]
+    pub(super) command: NetworkSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum NetworkSubcommand {
+    Interfaces,
+    Profiles,
+    Apply {
+        #[arg(long)]
+        profile: String,
+        #[arg(long)]
+        interface: Option<String>,
+    },
+}
+
+#[derive(Args, Debug)]
+pub(super) struct ProxyCommand {
+    #[command(subcommand)]
+    pub(super) command: ProxySubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ProxySubcommand {
+    Profiles,
+    Apply {
+        #[arg(long)]
+        server_profile: String,
+        #[arg(long)]
+        bypass_profiles: Vec<String>,
+        #[arg(long, default_value_t = false)]
+        bypass_local: bool,
+    },
+    Disable,
+    State,
+}
+
+#[derive(Args, Debug)]
+#[command(name = "env", about = "用户级环境变量 profile")]
+pub(super) struct EnvCommand {
+    #[command(subcommand)]
+    pub(super) command: EnvSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum EnvSubcommand {
+    Profiles,
+    State {
+        #[arg(long)]
+        manager: Option<String>,
+    },
+    Apply {
+        #[arg(long)]
+        manager: String,
+        #[arg(long)]
+        profile: String,
+    },
+}
+
+#[derive(Args, Debug)]
+pub(super) struct ConfigCommand {
+    #[command(subcommand)]
+    pub(super) command: ConfigSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ConfigSubcommand {
+    Path,
+    Init,
+    Export {
+        #[arg(long)]
+        path: String,
+        #[arg(long, env = "LML_BACKUP_PASSWORD")]
+        password: Option<String>,
+        #[arg(long, value_delimiter = ',')]
+        sections: Vec<String>,
+    },
+    Preview {
+        #[arg(long)]
+        path: String,
+        #[arg(long, env = "LML_BACKUP_PASSWORD")]
+        password: Option<String>,
+    },
+    Import {
+        #[arg(long)]
+        path: String,
+        #[arg(long, env = "LML_BACKUP_PASSWORD")]
+        password: Option<String>,
+        #[arg(long, default_value = "merge")]
+        mode: String,
+        #[arg(long, value_delimiter = ',')]
+        sections: Vec<String>,
+    },
+}
+
+#[derive(Args, Debug)]
+pub(super) struct ToolchainCommand {
+    #[command(subcommand)]
+    pub(super) command: ToolchainSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ToolchainSubcommand {
+    Node {
+        #[command(subcommand)]
+        command: ToolchainNodeSubcommand,
+    },
+    Python {
+        #[command(subcommand)]
+        command: ToolchainPythonSubcommand,
+    },
+    Bun {
+        #[command(subcommand)]
+        command: ToolchainBunSubcommand,
+    },
+    Git {
+        #[command(subcommand)]
+        command: ToolchainGitSubcommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ToolchainNodeSubcommand {
+    Detect {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+    Install {
+        #[arg(long)]
+        tool: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+    Nvm {
+        #[command(subcommand)]
+        command: ToolchainNodeNvmSubcommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ToolchainNodeNvmSubcommand {
+    List,
+    Use {
+        #[arg(long)]
+        version: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ToolchainPythonSubcommand {
+    Detect {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+    Install {
+        #[arg(long)]
+        tool: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+    Use {
+        #[arg(long)]
+        path: String,
+        #[arg(long, default_value_t = false)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ToolchainBunSubcommand {
+    Detect {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum ToolchainGitSubcommand {
+    Detect,
+}
+
+#[derive(Args, Debug)]
+pub(super) struct MirrorsCommand {
+    #[command(subcommand)]
+    pub(super) command: MirrorsSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub(super) enum MirrorsSubcommand {
+    Scan {
+        #[arg(long, default_value = ".")]
+        project_dir: String,
+    },
+    ConfigStatus,
+    Apply {
+        #[arg(long)]
+        ecosystem: String,
+        #[arg(long)]
+        preset: String,
+        #[arg(long, default_value = "both")]
+        scope: String,
+    },
+    Backups {
+        #[arg(long)]
+        ecosystem: Option<String>,
+    },
+    Restore {
+        #[arg(long)]
+        id: String,
+    },
+}

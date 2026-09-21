@@ -1,15 +1,15 @@
-import { forwardRef } from "react";
-import { useForm, useFieldArray, type Control } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { forwardRef } from "react";
+import { useFieldArray, useForm, type Control } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
-import { parseNavFormData, serializeNavForm } from "./serialize";
 import { navFormSchema, type NavFormValues } from "./schemas";
-import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
+import { parseNavFormData, serializeNavForm } from "./serialize";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultNavGroups(data: Record<string, unknown>) {
   const parsed = parseNavFormData(data);
@@ -32,31 +32,19 @@ function NavGroupLinks({ control, groupIndex }: { control: Control<NavFormValues
           key={link.key}
           className="grid gap-2 rounded-lg border p-3 @min-[32rem]/nav-links:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
-          <FormField
+          <FormTextField
             control={control}
             name={`groups.${groupIndex}.links.${li}.label`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-xs">标签</FormLabel>
-                <FormControl>
-                  <Input placeholder="GitHub" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="标签"
+            labelClassName="text-xs"
+            placeholder="GitHub"
           />
-          <FormField
+          <FormTextField
             control={control}
             name={`groups.${groupIndex}.links.${li}.url`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-xs">URL</FormLabel>
-                <FormControl>
-                  <Input placeholder="https://github.com" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="URL"
+            labelClassName="text-xs"
+            placeholder="https://github.com"
           />
           <div className="flex items-end">
             <Button
@@ -123,19 +111,7 @@ export const NavConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
               ) : null
             }
           >
-            <FormField
-              control={form.control}
-              name={`groups.${gi}.name`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>分组名称</FormLabel>
-                  <FormControl>
-                    <Input placeholder="常用工具" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <FormTextField control={form.control} name={`groups.${gi}.name`} label="分组名称" placeholder="常用工具" />
             <NavGroupLinks control={form.control} groupIndex={gi} />
           </ConfigFormSection>
         ))}

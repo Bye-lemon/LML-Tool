@@ -69,29 +69,3 @@ export function ModalMessageBody({ message, className }: { message: string; clas
     </div>
   );
 }
-
-/** 单行警告 / 列表项：含路径时拆开展示。 */
-export function PathAwareText({ children, className }: { children: string; className?: string }) {
-  if (!messageContainsPath(children)) {
-    return <span className={cn("break-words", className)}>{children}</span>;
-  }
-
-  const parts = splitMessagePaths(children);
-  return (
-    <div className={cn("space-y-2", className)}>
-      {parts.map((part, index) =>
-        part.type === "text" ? (
-          part.value.trim() ? (
-            <span key={index} className="break-words whitespace-pre-wrap">
-              {part.value}
-            </span>
-          ) : null
-        ) : (
-          <PathBox key={index} className="overflow-hidden">
-            <MonospacePath value={part.value} mode="truncate" />
-          </PathBox>
-        ),
-      )}
-    </div>
-  );
-}

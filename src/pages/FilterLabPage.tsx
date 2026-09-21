@@ -1,24 +1,20 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
-import type { CvPipeline } from "@/lib/cv-bench/ops";
-import { processVisualPipeline } from "@/lib/visual/processing";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
-import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { resolvePath } from "@/lib/base64";
-import { base64ToUint8Array } from "@/lib/base64";
+import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import { useVisualSource } from "@/hooks/useVisualSource";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   FILTER_KINDS,
   FILTER_KIND_LABELS,
@@ -30,34 +26,21 @@ import {
   validateFilterLabParams,
   type FilterLabParams,
 } from "@/lib/filter-lab";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
+import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { Download, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo } from "react";
 
 export default function FilterLabPage() {
   const [params, setParams] = useVisualState<FilterLabParams>("filter-lab", "params", defaultFilterLabParams);
-  const [source, setSource] = useVisualState<ImageData | null>("filter-lab", "source", null);
-  const [fileLabel, setFileLabel] = useVisualState<string | null>("filter-lab", "fileLabel", null);
-  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("filter-lab", "sourceKind", "image");
-  const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("filter-lab", "status", "");
+  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
+    useVisualSource("filter-lab");
+
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("filter-lab", "compareMode", "wipe");
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
@@ -74,18 +57,7 @@ export default function FilterLabPage() {
 
   useVisualWorkbench({
     toolId: "filter-lab",
-    inputs: [
-      {
-        id: "source",
-        label: "输入图像",
-        accept: ["image", "binary-mask"],
-        receive: (asset) => {
-          setSource(asset.image);
-          setSourceKind(asset.kind);
-          setFileLabel(asset.label);
-        },
-      },
-    ],
+    inputs: [input],
     resources: [
       { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
       {
@@ -112,49 +84,6 @@ export default function FilterLabPage() {
 
   const patch = (partial: Partial<FilterLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
-      setSource(decoded.imageData);
-      setSourceKind("image");
-      setFileLabel(name);
-      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-    },
-    [setFileLabel, setSource, setSourceKind, setStatus],
-  );
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
-
   const exportPng = useCallback(async () => {
     if (!source) return;
     const err = validateFilterLabParams(params);
@@ -167,15 +96,7 @@ export default function FilterLabPage() {
       const bytes = await imageDataToPngBytes(full);
       const stem = (fileLabel || "filter-lab").replace(/\.[^.]+$/, "");
       const name = `${stem}-${params.kind}.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -201,22 +122,7 @@ export default function FilterLabPage() {
     }
   }, [params]);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const parsed = parseFilterLabParamsJson(JSON.parse(text));
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "参数格式或范围不正确");
-          return;
-        }
-        setParams(parsed);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
-    },
-    [setParams],
-  );
+  const importJson = useVisualJsonImport(parseFilterLabParamsJson, setParams, "参数格式或范围不正确");
 
   const L = FILTER_PARAM_LIMITS;
   const showRadius =
@@ -232,19 +138,11 @@ export default function FilterLabPage() {
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
-            <VisualJsonImport onImport={importJson} />
-            <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-              导出 JSON
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void exportOpenCvScript("filter-lab-opencv.py", buildFilterLabOpenCvScript(params))}
-            >
-              <FileCode className="mr-1.5 h-3.5 w-3.5" />
-              导出 OpenCV 脚本
-            </Button>
+            <VisualRecipeActions
+              onImport={importJson}
+              onExportJson={() => void exportJson()}
+              onExportScript={() => void exportOpenCvScript("filter-lab-opencv.py", buildFilterLabOpenCvScript(params))}
+            />
             <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出 PNG
@@ -259,15 +157,7 @@ export default function FilterLabPage() {
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <VisualImageDropzone
-              active={dropActive}
-              hasImage={!!source}
-              label={fileLabel}
-              useNativePicker={isTauriRuntime()}
-              onNativePick={() => void pickNative()}
-              onDragState={setDropActive}
-              onFiles={(f) => void loadFiles(f)}
-            />
+            <VisualImageDropzone {...dropzone} />
 
             <div className="flex flex-col gap-2">
               <Label className="text-muted-foreground text-xs">滤波类型</Label>
@@ -289,61 +179,73 @@ export default function FilterLabPage() {
 
             <div className="flex flex-col gap-2">
               {showRadius ? (
-                <VisualParamRow
-                  label="radius"
-                  hint="滤波核半径。调大→模糊/平滑更强；调小→保留更多细节。"
-                  value={params.radius}
-                  min={L.radius.min}
-                  max={L.radius.max}
-                  onChange={(radius) => patch({ radius })}
+                <NumericFields
+                  value={params}
+                  onPatch={patch}
+                  fields={[
+                    [
+                      "radius",
+                      "radius",
+                      L.radius.min,
+                      L.radius.max,
+                      "滤波核半径。调大→模糊/平滑更强；调小→保留更多细节。",
+                    ],
+                  ]}
                 />
               ) : null}
               {params.kind === "bilateral" ? (
                 <>
-                  <VisualParamRow
-                    label="radius"
-                    hint="双边滤波邻域直径。调大→参考范围更广、速度更慢；调小→只平滑近邻。"
-                    value={params.bilateralRadius}
-                    min={L.bilateralRadius.min}
-                    max={L.bilateralRadius.max}
-                    onChange={(bilateralRadius) => patch({ bilateralRadius })}
-                  />
-                  <VisualParamRow
-                    label="σ color"
-                    hint="颜色相似度容忍。调大→跨颜色平滑更强；调小→更保护颜色边缘。"
-                    value={params.sigmaColor}
-                    min={L.sigmaColor.min}
-                    max={L.sigmaColor.max}
-                    onChange={(sigmaColor) => patch({ sigmaColor })}
-                  />
-                  <VisualParamRow
-                    label="σ space"
-                    hint="空间距离权重。调大→更大范围参与平滑；调小→影响更局部。"
-                    value={params.sigmaSpace}
-                    min={L.sigmaSpace.min}
-                    max={L.sigmaSpace.max}
-                    onChange={(sigmaSpace) => patch({ sigmaSpace })}
+                  <NumericFields
+                    value={params}
+                    onPatch={patch}
+                    fields={[
+                      [
+                        "bilateralRadius",
+                        "radius",
+                        L.bilateralRadius.min,
+                        L.bilateralRadius.max,
+                        "双边滤波邻域直径。调大→参考范围更广、速度更慢；调小→只平滑近邻。",
+                      ],
+                      [
+                        "sigmaColor",
+                        "σ color",
+                        L.sigmaColor.min,
+                        L.sigmaColor.max,
+                        "颜色相似度容忍。调大→跨颜色平滑更强；调小→更保护颜色边缘。",
+                      ],
+                      [
+                        "sigmaSpace",
+                        "σ space",
+                        L.sigmaSpace.min,
+                        L.sigmaSpace.max,
+                        "空间距离权重。调大→更大范围参与平滑；调小→影响更局部。",
+                      ],
+                    ]}
                   />
                 </>
               ) : null}
               {params.kind === "unsharp" ? (
                 <>
-                  <VisualParamRow
-                    label="amount"
-                    hint="反锐化增强强度。调大→边缘更锐但易出光晕；调小→锐化更弱。"
-                    value={params.amount}
-                    min={L.amount.min}
-                    max={L.amount.max}
-                    step={0.05}
-                    onChange={(amount) => patch({ amount })}
-                  />
-                  <VisualParamRow
-                    label="threshold"
-                    hint="反锐化差异阈值。调大→只锐化明显边缘；调小→细微纹理也被增强。"
-                    value={params.threshold}
-                    min={L.threshold.min}
-                    max={L.threshold.max}
-                    onChange={(threshold) => patch({ threshold })}
+                  <NumericFields
+                    value={params}
+                    onPatch={patch}
+                    fields={[
+                      [
+                        "amount",
+                        "amount",
+                        L.amount.min,
+                        L.amount.max,
+                        "反锐化增强强度。调大→边缘更锐但易出光晕；调小→锐化更弱。",
+                        0.05,
+                      ],
+                      [
+                        "threshold",
+                        "threshold",
+                        L.threshold.min,
+                        L.threshold.max,
+                        "反锐化差异阈值。调大→只锐化明显边缘；调小→细微纹理也被增强。",
+                      ],
+                    ]}
                   />
                 </>
               ) : null}

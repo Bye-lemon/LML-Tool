@@ -1,4 +1,4 @@
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { TableColumns, Table, TableCaption, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
@@ -184,13 +184,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
             <TableCaption className="text-muted-foreground p-3 text-left">
               实际状态与点击「应用」后的目标值；修改选择不会立即写入系统。
             </TableCaption>
-            <TableHeader>
-              <TableRow className="border-b">
-                <TableHead className="p-3">项目</TableHead>
-                <TableHead className="p-3">当前实际值</TableHead>
-                <TableHead className="p-3">待应用值</TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableColumns rowClassName="border-b" headClassName="p-3" labels={["项目", "当前实际值", "待应用值"]} />
             <TableBody>
               {[
                 ["状态", proxyState?.enabled ? "启用" : "关闭", "启用"],

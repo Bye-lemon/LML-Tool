@@ -578,9 +578,7 @@ fn list_tasks() -> Result<Vec<Task>, String> {
 }
 #[tauri::command]
 pub async fn list_image_gen_tasks() -> Result<Vec<Task>, String> {
-    tauri::async_runtime::spawn_blocking(list_tasks)
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(list_tasks).await?
 }
 
 fn enqueue_task(id: String, request: Request, retry_of: Option<String>) -> Result<Task, String> {
@@ -602,19 +600,15 @@ pub async fn enqueue_image_gen_task(
     request: Request,
     retry_of: Option<String>,
 ) -> Result<Task, String> {
-    tauri::async_runtime::spawn_blocking(move || enqueue_task(id, request, retry_of))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || enqueue_task(id, request, retry_of)).await?
 }
 #[tauri::command]
 pub async fn cancel_image_gen_task(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || with_queue(|q| q.cancel(&id)))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || with_queue(|q| q.cancel(&id))).await?
 }
 #[tauri::command]
 pub async fn read_image_gen_task_results(id: String) -> Result<Vec<GeneratedImage>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let snapshot = with_queue(|q| {
             let task = q
                 .tasks
@@ -630,8 +624,7 @@ pub async fn read_image_gen_task_results(id: String) -> Result<Vec<GeneratedImag
         })?;
         read_results(&snapshot, &id)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 fn read_results(q: &Queue, id: &str) -> Result<Vec<GeneratedImage>, String> {
     let task = q.tasks.iter().find(|t| t.id == id).ok_or("任务不存在")?;

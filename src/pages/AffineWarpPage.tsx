@@ -1,21 +1,18 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { resolvePath } from "@/lib/base64";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import {
   AFFINE_PARAM_LIMITS,
   buildAffineWarpOpenCvScript,
@@ -29,25 +26,15 @@ import {
   type AffineOutputMode,
   type AffineWarpParams,
 } from "@/lib/affine-warp";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-import { base64ToUint8Array } from "@/lib/base64";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
+import { decodeImageBytes, downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
+import { Download, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export default function AffineWarpPage() {
   const [params, setParams] = useVisualState<AffineWarpParams>("affine-warp", "params", defaultAffineWarpParams);
@@ -134,37 +121,7 @@ export default function AffineWarpPage() {
     [setFileLabel, setParams, setSource, setSourceKind, setStatus],
   );
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
+  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
 
   const resetParams = useCallback(() => {
     setParams(defaultAffineWarpParams());
@@ -175,15 +132,7 @@ export default function AffineWarpPage() {
     try {
       const bytes = await imageDataToPngBytes(result.image);
       const name = `${(fileLabel || "warp").replace(/\.[^.]+$/, "")}-affine.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -230,21 +179,10 @@ export default function AffineWarpPage() {
     }
   }, [result]);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const parsed = parseAffineWarpJson(JSON.parse(text));
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 rotationDeg/scale/translate/flip 等字段");
-          return;
-        }
-        setParams(parsed);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
-    },
-    [setParams],
+  const importJson = useVisualJsonImport(
+    parseAffineWarpJson,
+    setParams,
+    "需要 rotationDeg/scale/translate/flip 等字段",
   );
 
   const L = AFFINE_PARAM_LIMITS;
@@ -260,19 +198,13 @@ export default function AffineWarpPage() {
         <Button type="button" variant="outline" size="sm" onClick={resetParams}>
           重置参数
         </Button>
-        <VisualJsonImport onImport={importJson} />
-        <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-          导出 JSON
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void exportOpenCvScript("affine-warp-opencv.py", buildAffineWarpOpenCvScript(effectiveParams))}
-        >
-          <FileCode className="mr-1.5 h-3.5 w-3.5" />
-          导出 OpenCV 脚本
-        </Button>
+        <VisualRecipeActions
+          onImport={importJson}
+          onExportJson={() => void exportJson()}
+          onExportScript={() =>
+            void exportOpenCvScript("affine-warp-opencv.py", buildAffineWarpOpenCvScript(effectiveParams))
+          }
+        />
         <Button type="button" variant="outline" size="sm" disabled={!result} onClick={() => void exportMatrix()}>
           导出矩阵
         </Button>
@@ -298,41 +230,36 @@ export default function AffineWarpPage() {
               onFiles={(f) => void loadFiles(f)}
             />
             <div className="flex flex-col gap-2">
-              <VisualParamRow
-                label="旋转 °"
-                hint="围绕中心旋转角度。调大→顺时针旋转更多；调小→逆时针方向更多。"
-                value={params.rotationDeg}
-                min={L.rotationDeg.min}
-                max={L.rotationDeg.max}
-                step={1}
-                onChange={(rotationDeg) => patch({ rotationDeg })}
-              />
-              <VisualParamRow
-                label="缩放"
-                hint="整体缩放倍率。调大→图像放大；调小→图像缩小。"
-                value={params.scale}
-                min={L.scale.min}
-                max={L.scale.max}
-                step={0.05}
-                onChange={(scale) => patch({ scale })}
-              />
-              <VisualParamRow
-                label="平移 X"
-                hint="水平平移像素。调大→向右移动；调小→向左移动。"
-                value={params.translateX}
-                min={L.translateX.min}
-                max={L.translateX.max}
-                step={1}
-                onChange={(translateX) => patch({ translateX })}
-              />
-              <VisualParamRow
-                label="平移 Y"
-                hint="垂直平移像素。调大→向下移动；调小→向上移动。"
-                value={params.translateY}
-                min={L.translateY.min}
-                max={L.translateY.max}
-                step={1}
-                onChange={(translateY) => patch({ translateY })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[
+                  [
+                    "rotationDeg",
+                    "旋转 °",
+                    L.rotationDeg.min,
+                    L.rotationDeg.max,
+                    "围绕中心旋转角度。调大→顺时针旋转更多；调小→逆时针方向更多。",
+                    1,
+                  ],
+                  ["scale", "缩放", L.scale.min, L.scale.max, "整体缩放倍率。调大→图像放大；调小→图像缩小。", 0.05],
+                  [
+                    "translateX",
+                    "平移 X",
+                    L.translateX.min,
+                    L.translateX.max,
+                    "水平平移像素。调大→向右移动；调小→向左移动。",
+                    1,
+                  ],
+                  [
+                    "translateY",
+                    "平移 Y",
+                    L.translateY.min,
+                    L.translateY.max,
+                    "垂直平移像素。调大→向下移动；调小→向上移动。",
+                    1,
+                  ],
+                ]}
               />
               <VisualParamRow
                 label="Shear X"

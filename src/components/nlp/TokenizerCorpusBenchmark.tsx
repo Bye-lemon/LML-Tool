@@ -1,18 +1,13 @@
-import { TableCell, Table, TableCaption, TableHeader, TableRow, TableHead, TableBody } from "@/components/ui/table";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Progress } from "@/components/ui/progress";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Play, Square } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { DatasetInput } from "./DatasetInput";
-import { TextTransfer } from "./TextTransfer";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { downloadBlob } from "@/lib/browser-download";
 import { useNlpDataset } from "@/lib/nlp-dataset";
 import { useNlpResource } from "@/lib/nlp-resources";
-import { isTauriRuntime } from "@/lib/tools-constants";
-import { downloadNlpJson } from "@/lib/nlp-tokenizer-report";
 import {
   benchmarkToCsv,
   cancelTokenizerBenchmark,
@@ -23,7 +18,13 @@ import {
   startTokenizerBenchmark,
   useTokenizerBenchmark,
 } from "@/lib/nlp-tokenizer-benchmark";
+import { downloadNlpJson } from "@/lib/nlp-tokenizer-report";
+import { isTauriRuntime } from "@/lib/tools-constants";
 import type { BenchmarkSummary, TokenizerInfo } from "@/types/nlp";
+import { Download, Play, Square } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DatasetInput } from "./DatasetInput";
+import { TextTransfer } from "./TextTransfer";
 
 let preparedModels: string[] = [];
 let preparedBudget = 2048;
@@ -156,12 +157,10 @@ export function TokenizerCorpusBenchmark({
   }
   function exportCsv() {
     if (!report) return;
-    const url = URL.createObjectURL(new Blob([benchmarkToCsv(report)], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "tokenizer-dataset-benchmark.csv";
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(
+      new Blob([benchmarkToCsv(report)], { type: "text/csv;charset=utf-8" }),
+      "tokenizer-dataset-benchmark.csv",
+    );
   }
   return (
     <section className="mt-5 space-y-5" aria-label="数据集 Tokenizer 评估">

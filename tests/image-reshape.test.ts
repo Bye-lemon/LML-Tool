@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { defaultImageReshapeParams, runImageReshape, validateImageReshapeParams } from "@/lib/image-reshape";
+import { runOpenCvOp } from "@/lib/visual/opencv-operations";
+vi.mock("@/lib/visual/opencv-loader", async () => {
+  const { createRequire } = await import("node:module");
+  const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
+  return { initializeOpenCv: async () => cv };
+});
+import { describe, expect, it, vi } from "vitest";
+import { defaultImageReshapeParams, validateImageReshapeParams } from "@/lib/image-reshape";
 
 function numbered(w: number, h: number): ImageData {
   const img = new ImageData(w, h);
@@ -16,13 +22,16 @@ function numbered(w: number, h: number): ImageData {
 }
 
 describe("image-reshape", () => {
-  it("validates pad defaults", () => {
+  it("validates pad defaults", async () => {
     expect(validateImageReshapeParams(defaultImageReshapeParams())).toBeNull();
   });
 
-  it("reinterprets buffer when pixel count matches", () => {
+  it("reinterprets buffer when pixel count matches", async () => {
     const src = numbered(4, 2);
-    const out = runImageReshape(src, {
+    const out = await runOpenCvOp(src, {
+      id: "reshape",
+      type: "reshape",
+      enabled: true,
       mode: "reinterpret",
       width: 2,
       height: 4,
@@ -35,9 +44,12 @@ describe("image-reshape", () => {
     expect(out.data[0]).toBe(src.data[0]);
   });
 
-  it("center-crops", () => {
+  it("center-crops", async () => {
     const src = numbered(10, 10);
-    const out = runImageReshape(src, {
+    const out = await runOpenCvOp(src, {
+      id: "reshape",
+      type: "reshape",
+      enabled: true,
       mode: "crop",
       width: 4,
       height: 4,
@@ -52,9 +64,12 @@ describe("image-reshape", () => {
     expect(out.data[1]).toBe(3);
   });
 
-  it("pads with fill color", () => {
+  it("pads with fill color", async () => {
     const src = numbered(2, 2);
-    const out = runImageReshape(src, {
+    const out = await runOpenCvOp(src, {
+      id: "reshape",
+      type: "reshape",
+      enabled: true,
       mode: "pad",
       width: 4,
       height: 4,

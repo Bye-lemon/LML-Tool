@@ -1,25 +1,6 @@
-import { getThemeMode } from "@/lib/tools";
-import { DEFAULT_WEBSTACK_MIRROR_URL } from "@/app/webstack";
 import type { GeneralSettingsPayload } from "@/types/settings";
 
 export type { GeneralSettingsPayload };
-export function defaultGeneralSettings(): GeneralSettingsPayload {
-  return {
-    close_behavior: "to_tray",
-    autostart_enabled: false,
-    start_minimized: false,
-    theme_mode: getThemeMode(),
-    mcp_enabled: false,
-    mcp_port: 12806,
-    mcp_tool_ids: null,
-    mcp_tools_ec2: true,
-    mcp_tools_network: true,
-    mcp_tools_proxy: true,
-    mcp_auth_token: null,
-    webstack_mirror_url: DEFAULT_WEBSTACK_MIRROR_URL,
-    webstack_sync_interval_minutes: 0,
-  };
-}
 
 export function llmMaskKey(k: string): string {
   const s = String(k || "");

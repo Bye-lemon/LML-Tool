@@ -1,24 +1,20 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
-import type { CvPipeline } from "@/lib/cv-bench/ops";
-import { processVisualPipeline } from "@/lib/visual/processing";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { base64ToUint8Array, resolvePath } from "@/lib/base64";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { notifyOperationError } from "@/lib/feedback";
 import {
   buildImageReshapeOpenCvScript,
   defaultImageReshapeParams,
@@ -27,26 +23,17 @@ import {
   validateImageReshapeParams,
   type ImageReshapeParams,
 } from "@/lib/image-reshape";
-import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { saveEnvelope, savePngBytes } from "@/lib/visual/export-file";
+import { makeEnvelope, parseEnvelope } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
+import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
+import { processVisualPipeline } from "@/lib/visual/processing";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
+import { Download, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const TOOL_ID = "reshape";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  return base64ToUint8Array(await api.encodeFileAsBase64(path, false));
-}
 
 export default function ImageReshapePage() {
   const [params, setParams] = useVisualState<ImageReshapeParams>("image-reshape", "params", defaultImageReshapeParams);
@@ -143,37 +130,7 @@ export default function ImageReshapePage() {
     [setFileLabel, setParams, setSource, setSourceKind, setStatus],
   );
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
+  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
 
   const suggestReinterpret = useCallback(() => {
     if (!source) return;
@@ -204,15 +161,7 @@ export default function ImageReshapePage() {
       const full = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "reshape").replace(/\.[^.]+$/, "")}-reshape.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -220,41 +169,16 @@ export default function ImageReshapePage() {
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope(TOOL_ID, effectiveParams);
-    try {
-      if (isTauriRuntime()) {
-        const { text, suggestedName } = prepareEnvelopeSave(envelope);
-        const savePath = await pickSavePath(suggestedName, ["json"]);
-        if (!savePath) return;
-        const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
-        await api.syncFileSaveAllowlist(finalPath);
-        await api.writeTextToFile(text, finalPath);
-        notifyOperationSuccess("参数已保存");
-      } else {
-        downloadEnvelopeJson(envelope);
-        notifyOperationSuccess("已下载");
-      }
-    } catch (e) {
-      notifyOperationError("保存失败", e);
-    }
+    await saveEnvelope(envelope, undefined, "保存失败");
   }, [effectiveParams]);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const raw = JSON.parse(text);
-        const envelope = parseEnvelope(raw);
-        const parsed = parseImageReshapeParamsJson(envelope?.toolId === TOOL_ID ? envelope.params : raw);
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "reshape 参数不正确");
-          return;
-        }
-        setParams(parsed);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
+  const importJson = useVisualJsonImport(
+    (raw) => {
+      const envelope = parseEnvelope(raw);
+      return parseImageReshapeParamsJson(envelope?.toolId === TOOL_ID ? envelope.params : raw);
     },
-    [setParams],
+    setParams,
+    "reshape 参数不正确",
   );
 
   const L = RESHAPE_PARAM_LIMITS;
@@ -266,21 +190,13 @@ export default function ImageReshapePage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <VisualJsonImport onImport={importJson} />
-        <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-          导出 JSON
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
+        <VisualRecipeActions
+          onImport={importJson}
+          onExportJson={() => void exportJson()}
+          onExportScript={() =>
             void exportOpenCvScript("image-reshape-opencv.py", buildImageReshapeOpenCvScript(effectiveParams))
           }
-        >
-          <FileCode className="mr-1.5 h-3.5 w-3.5" />
-          导出 OpenCV 脚本
-        </Button>
+        />
         <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出 PNG
@@ -318,21 +234,13 @@ export default function ImageReshapePage() {
                   <NativeSelectOption value="reinterpret">重排 reinterpret</NativeSelectOption>
                 </NativeSelect>
               </div>
-              <VisualParamRow
-                label="宽"
-                hint="目标画布宽度。调大→画布更宽；调小→画布更窄或裁剪更多。"
-                value={params.width}
-                min={L.size.min}
-                max={2048}
-                onChange={(width) => patch({ width })}
-              />
-              <VisualParamRow
-                label="高"
-                hint="目标画布高度。调大→画布更高；调小→画布更矮或裁剪更多。"
-                value={params.height}
-                min={L.size.min}
-                max={2048}
-                onChange={(height) => patch({ height })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[
+                  ["width", "宽", L.size.min, 2048, "目标画布宽度。调大→画布更宽；调小→画布更窄或裁剪更多。"],
+                  ["height", "高", L.size.min, 2048, "目标画布高度。调大→画布更高；调小→画布更矮或裁剪更多。"],
+                ]}
               />
               {params.mode === "pad" ? (
                 <>

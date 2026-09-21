@@ -60,4 +60,28 @@ const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttribu
 );
 TableCaption.displayName = "TableCaption";
 
-export { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption };
+function TableColumns({
+  labels,
+  className,
+  rowClassName,
+  headClassName,
+}: {
+  labels: readonly React.ReactNode[];
+  className?: string;
+  rowClassName?: string;
+  headClassName?: string;
+}) {
+  return (
+    <TableHeader className={className}>
+      <TableRow className={rowClassName}>
+        {labels.map((label, index) => (
+          <TableHead key={index} scope="col" className={headClassName}>
+            {label}
+          </TableHead>
+        ))}
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+export { Table, TableHeader, TableColumns, TableBody, TableRow, TableHead, TableCell, TableCaption };

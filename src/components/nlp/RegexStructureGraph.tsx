@@ -1,13 +1,14 @@
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { RegexStateGraph } from "./RegexStateGraph";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
-import { HelpTooltip } from "@/components/ui/tooltip";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { runRegexStructureWorker } from "@/lib/nlp-pattern-client";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { downloadBlob } from "@/lib/browser-download";
 import type { RegexStructure, RegexStructureNode } from "@/lib/nlp-pattern-ast";
+import { runRegexStructureWorker } from "@/lib/nlp-pattern-client";
 import { useNlpResource } from "@/lib/nlp-resources";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RegexStateGraph } from "./RegexStateGraph";
 
 export function RegexStructureGraph({
   source,
@@ -122,16 +123,12 @@ export function RegexStructureGraph({
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  const url = URL.createObjectURL(
+                  downloadBlob(
                     new Blob([JSON.stringify({ schema: "lml-regex-structure", version: 1, ...structure }, null, 2)], {
                       type: "application/json",
                     }),
+                    "regex-structure.json",
                   );
-                  const link = document.createElement("a");
-                  link.href = url;
-                  link.download = "regex-structure.json";
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
                 }}
               >
                 导出结构 JSON

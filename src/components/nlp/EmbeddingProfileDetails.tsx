@@ -3,7 +3,7 @@ import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp, type EmbeddingMetricKey } from "@/lib/nlp-embedding-metric-help";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { MetricHeading } from "./EmbeddingMetricHelp";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 
 export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) {
   const cosine = report.global.cosine;
@@ -44,12 +44,7 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
       <summary className="cursor-pointer text-sm font-medium">分布分位数、谱集中度与低密度统计</summary>
       <div className="mt-3 max-h-80 overflow-auto">
         <Table aria-label="扩展向量统计">
-          <TableHeader>
-            <TableRow>
-              <TableHead>指标</TableHead>
-              <TableHead>当前值</TableHead>
-            </TableRow>
-          </TableHeader>
+          <TableColumns labels={["指标", "当前值"]} />
           <TableBody>
             {metrics.map((item) => (
               <TableRow key={item.label}>

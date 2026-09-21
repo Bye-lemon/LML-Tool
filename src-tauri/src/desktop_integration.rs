@@ -30,7 +30,7 @@ pub async fn sync_desktop_destinations(entries: Vec<DesktopDestination>) -> Resu
     {
         return Err("无效的工具入口".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let path = recent_path();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -47,8 +47,7 @@ pub async fn sync_desktop_destinations(entries: Vec<DesktopDestination>) -> Resu
             .collect::<Vec<_>>();
         crate::platform::refresh_jump_list(&refs)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[tauri::command]

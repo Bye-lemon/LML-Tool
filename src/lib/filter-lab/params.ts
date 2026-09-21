@@ -96,3 +96,11 @@ export function parseFilterLabParamsJson(raw: unknown): FilterLabParams | null {
   };
   return validateFilterLabParams(params) ? null : params;
 }
+
+export const FILTER_KIND_LABELS: Record<FilterKind, string> = {
+  box: "方框模糊",
+  gaussian: "高斯模糊",
+  median: "中值滤波",
+  bilateral: "双边滤波",
+  unsharp: "反锐化",
+};

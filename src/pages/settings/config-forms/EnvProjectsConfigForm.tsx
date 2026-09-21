@@ -1,20 +1,21 @@
-import { forwardRef, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useForm, useFieldArray, type UseFormReturn } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { ConfigFormSection } from "./ConfigFormSection";
-import { createEmptyEnvProjectDef, parseEnvProjectsFormData, serializeEnvProjectsForm } from "./serialize";
-import { envProjectsFormSchema, type EnvProjectsFormValues } from "./schemas";
-import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
-import type { ConfigFormHandle, ConfigFormProps } from "./types";
 import { suggestSecretVars } from "@/lib/envProjects";
 import { DURATION, EASE } from "@/lib/motion-tokens";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus, Trash2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { forwardRef, useRef, useState } from "react";
+import { useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { ConfigFormSection } from "./ConfigFormSection";
+import { envProjectsFormSchema, type EnvProjectsFormValues } from "./schemas";
+import { createEmptyEnvProjectDef, parseEnvProjectsFormData, serializeEnvProjectsForm } from "./serialize";
+import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function createRowKey() {
   return globalThis.crypto?.randomUUID?.() ?? `row-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -203,31 +204,18 @@ function EnvProjectPanel({
     <div className="space-y-4">
       <ConfigFormSection title="项目信息" hint="各 Profile 的值请在「Profile 管理」中维护。">
         <div className="responsive-fields gap-3">
-          <FormField
+          <FormTextField
             control={form.control}
             name={`projects.${projectIndex}.id`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>项目 ID</FormLabel>
-                <FormControl>
-                  <Input placeholder="anthropic" className="font-mono" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="项目 ID"
+            placeholder="anthropic"
+            className="font-mono"
           />
-          <FormField
+          <FormTextField
             control={form.control}
             name={`projects.${projectIndex}.label`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>显示名称</FormLabel>
-                <FormControl>
-                  <Input placeholder="Anthropic" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="显示名称"
+            placeholder="Anthropic"
           />
         </div>
       </ConfigFormSection>

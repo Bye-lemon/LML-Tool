@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/browser-download";
 import type { EmbeddingUnit } from "./nlp-embedding";
 export const VECTOR_ROW_LIMIT = 5000;
 export const VECTOR_TEXT_LIMIT = 8 * 1024 * 1024;
@@ -328,10 +329,5 @@ export function exportVectorJson(value: unknown, filename: string) {
   exportVectorText(JSON.stringify(value, null, 2), filename, "application/json");
 }
 export function exportVectorText(value: string, filename: string, type = "text/plain;charset=utf-8") {
-  const url = URL.createObjectURL(new Blob([value], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([value], { type }), filename);
 }

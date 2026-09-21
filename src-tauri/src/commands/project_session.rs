@@ -9,13 +9,9 @@ pub fn save_project_session(profile: SessionProfile) -> Result<Vec<SessionProfil
 }
 #[tauri::command]
 pub async fn preview_project_session(profile: SessionProfile) -> Result<SessionPreview, String> {
-    tauri::async_runtime::spawn_blocking(move || project_session::preview(profile))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || project_session::preview(profile)).await?
 }
 #[tauri::command]
 pub async fn start_project_session(token: String) -> Result<SessionStarted, String> {
-    tauri::async_runtime::spawn_blocking(move || project_session::start(token))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || project_session::start(token)).await?
 }

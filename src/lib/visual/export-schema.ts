@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/browser-download";
 /**
  * Shared visual-toolbox export envelope: `{ toolId, version, params }`.
  * Pure helpers — pair serialized text with `pickSavePath` + write APIs in pages.
@@ -65,15 +66,7 @@ export function downloadEnvelopeJson(envelope: VisualExportEnvelope, filename?: 
   const text = serializeEnvelope(envelope);
   const bytes = new TextEncoder().encode(text);
   const blob = new Blob([bytes], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name.endsWith(".json") ? name : `${name}.json`;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, name.endsWith(".json") ? name : `${name}.json`);
 }
 
 /** Payload ready for Tauri save: use with `pickSavePath(suggestedName, ["json"])` + text write. */

@@ -2,7 +2,7 @@ import { MetricHeading } from "./EmbeddingMetricHelp";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumns, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { diagnosticRows, explanationLength, rrfParts } from "@/lib/nlp-retrieval-diagnostics";
 import {
   STRATEGY_NAMES,
@@ -153,13 +153,7 @@ export function RetrievalDiagnostics({
         </TableBody>
       </Table>
       <Table aria-label="逐词贡献对照">
-        <TableHeader>
-          <TableRow>
-            <TableHead>词项</TableHead>
-            <TableHead>A 词频 / 贡献</TableHead>
-            <TableHead>B 词频 / 贡献</TableHead>
-          </TableRow>
-        </TableHeader>
+        <TableColumns labels={["词项", "A 词频 / 贡献", "B 词频 / 贡献"]} />
         <TableBody>
           {terms.map((term) => (
             <TableRow key={term}>

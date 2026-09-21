@@ -15,24 +15,22 @@ static INDEX_LOCK: Mutex<()> = Mutex::new(());
 
 #[tauri::command]
 pub async fn codex_trace_explorer(request: TraceExplorerRequest) -> Result<TraceExplorer, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let db = store::open()?;
         let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
         explorer::query(&tx, &request)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[tauri::command]
 pub async fn codex_trace_insights(request: TracePageRequest) -> Result<TraceInsights, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let db = store::open()?;
         let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
         insights::build(&tx, &request)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[tauri::command]
@@ -95,33 +93,30 @@ pub async fn codex_trace_analyze(
 
 #[tauri::command]
 pub async fn codex_trace_events(request: TracePageRequest) -> Result<TraceEventPage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let db = store::open()?;
         let (items, total) = store::page(&db, &request, "events")?;
         Ok(TraceEventPage { items, total })
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 #[tauri::command]
 pub async fn codex_trace_tools(request: TracePageRequest) -> Result<TraceToolPage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let db = store::open()?;
         let (items, total) = store::page(&db, &request, "tools")?;
         Ok(TraceToolPage { items, total })
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 #[tauri::command]
 pub async fn codex_trace_usage(request: TracePageRequest) -> Result<TraceUsagePage, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let db = store::open()?;
         let (items, total) = store::page(&db, &request, "usage")?;
         Ok(TraceUsagePage { items, total })
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 #[tauri::command]
 pub async fn codex_trace_evidence(
@@ -129,11 +124,8 @@ pub async fn codex_trace_evidence(
     line: u64,
     offset: u64,
 ) -> Result<TraceEvidence, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        store::evidence(&store::open()?, &session_id, line, offset)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    crate::blocking::run(move || store::evidence(&store::open()?, &session_id, line, offset))
+        .await?
 }
 
 fn imported(path: &Path, name: &str) -> Result<String, String> {
@@ -183,7 +175,7 @@ pub async fn codex_trace_pick(
     if kind != "file" && kind != "directory" {
         return Err("无效选择类型".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         if kind == "directory" {
             let Some(path) = app
                 .dialog()
@@ -210,8 +202,7 @@ pub async fn codex_trace_pick(
             imported(&path, &name).map(Some)
         }
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 struct Upload {
@@ -281,7 +272,7 @@ pub async fn codex_trace_upload_finish(id: String, abort: bool) -> Result<Option
         .map_err(|e| e.to_string())?
         .remove(&id)
         .ok_or("导入已过期")?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         if abort {
             let _ = std::fs::remove_file(upload.path);
             return Ok(None);
@@ -295,8 +286,7 @@ pub async fn codex_trace_upload_finish(id: String, abort: bool) -> Result<Option
         std::fs::rename(&upload.path, &path).map_err(|e| e.to_string())?;
         imported(&path, &upload.name).map(Some)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[tauri::command]

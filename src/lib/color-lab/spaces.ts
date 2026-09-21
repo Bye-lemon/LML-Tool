@@ -202,34 +202,3 @@ export function composeChannelGrid(
   }
   return out;
 }
-
-/** Side-by-side before / after composite. */
-export function composeBeforeAfter(before: ImageData, after: ImageData, gap = 4): ImageData {
-  const h = Math.max(before.height, after.height);
-  const outW = before.width + gap + after.width;
-  const out = new ImageData(outW, h);
-  const p = out.data;
-  for (let i = 0; i < p.length; i += 4) {
-    p[i] = 24;
-    p[i + 1] = 24;
-    p[i + 2] = 24;
-    p[i + 3] = 255;
-  }
-  const blit = (src: ImageData, xOff: number) => {
-    const sp = src.data;
-    const yOff = ((h - src.height) / 2) | 0;
-    for (let y = 0; y < src.height; y++) {
-      for (let x = 0; x < src.width; x++) {
-        const si = (y * src.width + x) * 4;
-        const di = ((yOff + y) * outW + (xOff + x)) * 4;
-        p[di] = sp[si]!;
-        p[di + 1] = sp[si + 1]!;
-        p[di + 2] = sp[si + 2]!;
-        p[di + 3] = 255;
-      }
-    }
-  };
-  blit(before, 0);
-  blit(after, before.width + gap);
-  return out;
-}

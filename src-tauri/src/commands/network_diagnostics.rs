@@ -15,12 +15,11 @@ pub async fn read_network_diagnostics() -> Result<NetworkDiagnostics, String> {
     let permit = READING
         .try_acquire()
         .map_err(|_| "诊断状态正在读取，请稍后重试")?;
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let result = crate::blocking::run(move || {
         let _permit = permit;
         snapshots::read_network()
     })
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
     result
 }
 
@@ -41,10 +40,9 @@ pub async fn capture_port_monitor_snapshot() -> Result<PortMonitorSnapshot, Stri
     let permit = READING
         .try_acquire()
         .map_err(|_| "端口监测正在采样，请等待完成")?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let _permit = permit;
         snapshots::read_ports()
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }

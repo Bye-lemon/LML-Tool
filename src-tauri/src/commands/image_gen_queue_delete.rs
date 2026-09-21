@@ -309,18 +309,14 @@ pub async fn plan_image_gen_deletion(
     id: String,
     result_path: Option<String>,
 ) -> Result<ImageDeletePlan, String> {
-    tauri::async_runtime::spawn_blocking(move || with_queue(|queue| plan(queue, &id, result_path)))
-        .await
-        .map_err(|error| error.to_string())?
+    crate::blocking::run(move || with_queue(|queue| plan(queue, &id, result_path))).await?
 }
 
 #[tauri::command]
 pub async fn delete_image_gen_history(
     expected: ImageDeletePlan,
 ) -> Result<ImageDeleteOutcome, String> {
-    tauri::async_runtime::spawn_blocking(move || with_queue(|queue| delete(queue, expected)))
-        .await
-        .map_err(|error| error.to_string())?
+    crate::blocking::run(move || with_queue(|queue| delete(queue, expected))).await?
 }
 
 #[cfg(test)]

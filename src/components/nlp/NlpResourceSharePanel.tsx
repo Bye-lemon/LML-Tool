@@ -1,11 +1,12 @@
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, ArrowRight, History } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { downloadBlob } from "@/lib/browser-download";
 import { clearNlpSelection, getNlpResourceSnapshot, useNlpResources } from "@/lib/nlp-resources";
 import { NLP_TOOLS, restoreNlpTransfer, transferNlpText, useNlpWorkspace } from "@/lib/nlp-workspace";
+import { ArrowRight, Check, Copy, Download, History } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Content for the shared application resource dialog. The host owns focus capture and the shortcut. */
 export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
@@ -131,17 +132,12 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
               onClick={() => {
                 setError("");
                 try {
-                  const url = URL.createObjectURL(
+                  downloadBlob(
                     new Blob([value.text], {
                       type: resource.kind === "json" ? "application/json" : "text/plain;charset=utf-8",
                     }),
+                    resource.filename ?? (resource.kind === "json" ? "nlp-resource.json" : "nlp-resource.txt"),
                   );
-                  const link = document.createElement("a");
-                  link.href = url;
-                  link.download =
-                    resource.filename ?? (resource.kind === "json" ? "nlp-resource.json" : "nlp-resource.txt");
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
                 } catch {
                   setError("导出失败，请重试或复制完整资源。");
                 }

@@ -1,19 +1,17 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { base64ToUint8Array, resolvePath } from "@/lib/base64";
+import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualSource } from "@/hooks/useVisualSource";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   HOUGH_PARAM_LIMITS,
@@ -29,31 +27,18 @@ import {
 } from "@/lib/hough-detect";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
+import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
+import { Download, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo } from "react";
 
 export default function HoughDetectPage() {
   const [params, setParams] = useVisualState<HoughParams>("hough-detect", "params", defaultHoughParams);
-  const [source, setSource] = useVisualState<ImageData | null>("hough-detect", "source", null);
-  const [fileLabel, setFileLabel] = useVisualState<string | null>("hough-detect", "fileLabel", null);
-  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("hough-detect", "sourceKind", "image");
-  const [dropActive, setDropActive] = useState(false);
+  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
+    useVisualSource("hough-detect");
+
   const [showOverlay, setShowOverlay] = useVisualState("hough-detect", "showOverlay", true);
-  const [status, setStatus] = useVisualState("hough-detect", "status", "");
 
   const result = useMemo(() => {
     if (!source) return null;
@@ -70,18 +55,7 @@ export default function HoughDetectPage() {
 
   useVisualWorkbench({
     toolId: "hough-detect",
-    inputs: [
-      {
-        id: "source",
-        label: "输入图像",
-        accept: ["image", "binary-mask"],
-        receive: (asset) => {
-          setSource(asset.image);
-          setSourceKind(asset.kind);
-          setFileLabel(asset.label);
-        },
-      },
-    ],
+    inputs: [input],
     resources: [
       { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
       { id: "result", label: "Hough 检测叠加图", kind: "image", image: overlayImage },
@@ -115,63 +89,12 @@ export default function HoughDetectPage() {
 
   const setMode = (mode: HoughMode) => patch({ mode });
 
-  const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
-      setSource(decoded.imageData);
-      setSourceKind("image");
-      setFileLabel(name);
-      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-    },
-    [setFileLabel, setSource, setSourceKind, setStatus],
-  );
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
-
   const exportOverlay = useCallback(async () => {
     if (!preview || !showOverlay) return;
     try {
       const bytes = await imageDataToPngBytes(preview);
       const name = `${(fileLabel || "hough").replace(/\.[^.]+$/, "")}-hough.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -218,23 +141,13 @@ export default function HoughDetectPage() {
     }
   }, [result, params]);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const json = JSON.parse(text) as unknown;
-        const obj = json && typeof json === "object" ? (json as Record<string, unknown>) : null;
-        const parsed = parseHoughParamsJson(obj?.params ?? json);
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 Hough 参数字段");
-          return;
-        }
-        setParams(parsed);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
+  const importJson = useVisualJsonImport(
+    (raw) => {
+      const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+      return parseHoughParamsJson(obj?.params ?? raw);
     },
-    [setParams],
+    setParams,
+    "需要 Hough 参数字段",
   );
 
   const L = HOUGH_PARAM_LIMITS;
@@ -246,19 +159,11 @@ export default function HoughDetectPage() {
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
-        <VisualJsonImport onImport={importJson} />
-        <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-          导出 JSON
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void exportOpenCvScript("hough-detect-opencv.py", buildHoughDetectOpenCvScript(params))}
-        >
-          <FileCode className="mr-1.5 h-3.5 w-3.5" />
-          导出 OpenCV 脚本
-        </Button>
+        <VisualRecipeActions
+          onImport={importJson}
+          onExportJson={() => void exportJson()}
+          onExportScript={() => void exportOpenCvScript("hough-detect-opencv.py", buildHoughDetectOpenCvScript(params))}
+        />
         <Button type="button" size="sm" disabled={!preview || !showOverlay} onClick={() => void exportOverlay()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出叠加图
@@ -271,15 +176,7 @@ export default function HoughDetectPage() {
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <VisualImageDropzone
-              active={dropActive}
-              hasImage={!!source}
-              label={fileLabel}
-              useNativePicker={isTauriRuntime()}
-              onNativePick={() => void pickNative()}
-              onDragState={setDropActive}
-              onFiles={(f) => void loadFiles(f)}
-            />
+            <VisualImageDropzone {...dropzone} />
 
             <div className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">模式</Label>
@@ -307,13 +204,18 @@ export default function HoughDetectPage() {
 
             <div className="flex flex-col gap-2">
               <p className="text-muted-foreground text-xs font-medium">Canny</p>
-              <VisualParamRow
-                label="模糊"
-                hint="Hough 前的 Canny 降噪半径。调大→减少噪声边缘；调小→保留更多细节。"
-                value={params.blurRadius}
-                min={L.blurRadius.min}
-                max={L.blurRadius.max}
-                onChange={(blurRadius) => patch({ blurRadius })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[
+                  [
+                    "blurRadius",
+                    "模糊",
+                    L.blurRadius.min,
+                    L.blurRadius.max,
+                    "Hough 前的 Canny 降噪半径。调大→减少噪声边缘；调小→保留更多细节。",
+                  ],
+                ]}
               />
               <VisualParamRow
                 label="t1"
@@ -336,111 +238,104 @@ export default function HoughDetectPage() {
             {params.mode === "lines" ? (
               <div className="flex flex-col gap-2">
                 <p className="text-muted-foreground text-xs font-medium">直线 Hough</p>
-                <VisualParamRow
-                  label="rho"
-                  hint="直线 Hough 距离分辨率。调大→累加器更粗更快；调小→定位更细。"
-                  value={params.rho}
-                  min={L.rho.min}
-                  max={L.rho.max}
-                  onChange={(rho) => patch({ rho })}
-                />
-                <VisualParamRow
-                  label="theta°"
-                  hint="直线角度分辨率。调大→角度搜索更粗；调小→角度更精细但更慢。"
-                  value={params.theta}
-                  min={L.theta.min}
-                  max={L.theta.max}
-                  step={0.5}
-                  onChange={(theta) => patch({ theta })}
-                />
-                <VisualParamRow
-                  label="阈值"
-                  hint="直线投票阈值。调大→只保留更显著直线；调小→检测更多候选线。"
-                  value={params.threshold}
-                  min={L.threshold.min}
-                  max={L.threshold.max}
-                  onChange={(threshold) => patch({ threshold })}
-                />
-                <VisualParamRow
-                  label="最多"
-                  hint="导出/显示直线数量上限。调大→保留更多线；调小→只看最强线。"
-                  value={params.maxLines}
-                  min={L.maxLines.min}
-                  max={L.maxLines.max}
-                  onChange={(maxLines) => patch({ maxLines })}
+                <NumericFields
+                  value={params}
+                  onPatch={patch}
+                  fields={[
+                    ["rho", "rho", L.rho.min, L.rho.max, "直线 Hough 距离分辨率。调大→累加器更粗更快；调小→定位更细。"],
+                    [
+                      "theta",
+                      "theta°",
+                      L.theta.min,
+                      L.theta.max,
+                      "直线角度分辨率。调大→角度搜索更粗；调小→角度更精细但更慢。",
+                      0.5,
+                    ],
+                    [
+                      "threshold",
+                      "阈值",
+                      L.threshold.min,
+                      L.threshold.max,
+                      "直线投票阈值。调大→只保留更显著直线；调小→检测更多候选线。",
+                    ],
+                    [
+                      "maxLines",
+                      "最多",
+                      L.maxLines.min,
+                      L.maxLines.max,
+                      "导出/显示直线数量上限。调大→保留更多线；调小→只看最强线。",
+                    ],
+                  ]}
                 />
               </div>
             ) : (
               <div className="flex flex-col gap-2">
                 <p className="text-muted-foreground text-xs font-medium">圆 Hough</p>
-                <VisualParamRow
-                  label="dp"
-                  hint="圆 Hough 累加器缩放。调大→更快但更粗；调小→定位更精细。"
-                  value={params.dp}
-                  min={L.dp.min}
-                  max={L.dp.max}
-                  step={0.5}
-                  onChange={(dp) => patch({ dp })}
-                />
-                <VisualParamRow
-                  label="minDist"
-                  hint="圆心最小间距。调大→抑制相近重复圆；调小→允许密集圆。"
-                  value={params.minDist}
-                  min={L.minDist.min}
-                  max={L.minDist.max}
-                  onChange={(minDist) => patch({ minDist })}
-                />
-                <VisualParamRow
-                  label="param1"
-                  hint="圆检测内部 Canny 高阈值。调大→边缘更严格；调小→更多边缘参与。"
-                  value={params.param1}
-                  min={L.param1.min}
-                  max={L.param1.max}
-                  onChange={(param1) => patch({ param1 })}
-                />
-                <VisualParamRow
-                  label="param2"
-                  hint="圆心投票阈值。调大→圆更少更可靠；调小→圆更多但误检增加。"
-                  value={params.param2}
-                  min={L.param2.min}
-                  max={L.param2.max}
-                  onChange={(param2) => patch({ param2 })}
-                />
-                <VisualParamRow
-                  label="minR"
-                  hint="最小圆半径。调大→排除小圆；调小→允许更小目标。"
-                  value={params.minRadius}
-                  min={L.minRadius.min}
-                  max={L.minRadius.max}
-                  onChange={(minRadius) => patch({ minRadius })}
-                />
-                <VisualParamRow
-                  label="maxR"
-                  hint="最大圆半径。调大→允许大圆；调小→排除大圆。"
-                  value={params.maxRadius}
-                  min={L.maxRadius.min}
-                  max={L.maxRadius.max}
-                  onChange={(maxRadius) => patch({ maxRadius })}
-                />
-                <VisualParamRow
-                  label="最多"
-                  hint="导出/显示圆数量上限。调大→保留更多圆；调小→只看最强圆。"
-                  value={params.maxCircles}
-                  min={L.maxCircles.min}
-                  max={L.maxCircles.max}
-                  onChange={(maxCircles) => patch({ maxCircles })}
+                <NumericFields
+                  value={params}
+                  onPatch={patch}
+                  fields={[
+                    ["dp", "dp", L.dp.min, L.dp.max, "圆 Hough 累加器缩放。调大→更快但更粗；调小→定位更精细。", 0.5],
+                    [
+                      "minDist",
+                      "minDist",
+                      L.minDist.min,
+                      L.minDist.max,
+                      "圆心最小间距。调大→抑制相近重复圆；调小→允许密集圆。",
+                    ],
+                    [
+                      "param1",
+                      "param1",
+                      L.param1.min,
+                      L.param1.max,
+                      "圆检测内部 Canny 高阈值。调大→边缘更严格；调小→更多边缘参与。",
+                    ],
+                    [
+                      "param2",
+                      "param2",
+                      L.param2.min,
+                      L.param2.max,
+                      "圆心投票阈值。调大→圆更少更可靠；调小→圆更多但误检增加。",
+                    ],
+                    [
+                      "minRadius",
+                      "minR",
+                      L.minRadius.min,
+                      L.minRadius.max,
+                      "最小圆半径。调大→排除小圆；调小→允许更小目标。",
+                    ],
+                    [
+                      "maxRadius",
+                      "maxR",
+                      L.maxRadius.min,
+                      L.maxRadius.max,
+                      "最大圆半径。调大→允许大圆；调小→排除大圆。",
+                    ],
+                    [
+                      "maxCircles",
+                      "最多",
+                      L.maxCircles.min,
+                      L.maxCircles.max,
+                      "导出/显示圆数量上限。调大→保留更多圆；调小→只看最强圆。",
+                    ],
+                  ]}
                 />
               </div>
             )}
 
-            <VisualParamRow
-              label="maxSide"
-              hint="检测工作图最长边。调大→细节更多但更慢；调小→更快但小目标可能丢失。"
-              value={params.maxSide}
-              min={L.maxSide.min}
-              max={L.maxSide.max}
-              step={64}
-              onChange={(maxSide) => patch({ maxSide })}
+            <NumericFields
+              value={params}
+              onPatch={patch}
+              fields={[
+                [
+                  "maxSide",
+                  "maxSide",
+                  L.maxSide.min,
+                  L.maxSide.max,
+                  "检测工作图最长边。调大→细节更多但更慢；调小→更快但小目标可能丢失。",
+                  64,
+                ],
+              ]}
             />
 
             <div className="flex items-center justify-between gap-2">

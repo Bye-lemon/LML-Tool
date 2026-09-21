@@ -1,3 +1,5 @@
+export { downloadBytes } from "@/lib/browser-download";
+
 /** Shared image load/save helpers for visual toolbox tools. */
 
 export const VISUAL_IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "bmp"] as const;
@@ -77,19 +79,6 @@ export function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(binary);
-}
-
-export function downloadBytes(bytes: Uint8Array, mime: string, filename: string) {
-  const blob = new Blob([Uint8Array.from(bytes)], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 /** Rec.601 luminance. */

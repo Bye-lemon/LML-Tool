@@ -1,22 +1,17 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { resolvePath } from "@/lib/base64";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { notifyOperationError } from "@/lib/feedback";
 import {
   DEFAULT_OUTPUT_SIZE,
   buildPerspectiveWarpOpenCvScript,
@@ -28,20 +23,15 @@ import {
   validateQuadPoints,
   type Point,
 } from "@/lib/perspective-warp";
-import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { saveEnvelope, savePngBytes } from "@/lib/visual/export-file";
+import { makeEnvelope, parseEnvelope } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-import { base64ToUint8Array } from "@/lib/base64";
+import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
+import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
+import type { VisualResourceKind } from "@/lib/visual/workspace";
+import { Download, FileCode, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const PERSPECTIVE_WARP_TOOL_ID = "perspective-warp";
 
@@ -212,12 +202,6 @@ function SourceQuadCanvas({
   );
 }
 
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
-
 export default function PerspectiveWarpPage() {
   const [source, setSource] = useVisualState<ImageData | null>("perspective-warp", "source", null);
   const [points, setPoints] = useVisualState<Point[]>("perspective-warp", "points", []);
@@ -308,37 +292,7 @@ export default function PerspectiveWarpPage() {
     [setFileLabel, setOutH, setOutW, setPoints, setSource, setSourceKind, setStatus],
   );
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
+  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
 
   const resetQuad = useCallback(() => {
     if (!source) return;
@@ -354,15 +308,7 @@ export default function PerspectiveWarpPage() {
     try {
       const bytes = await imageDataToPngBytes(warped);
       const name = `${(fileLabel || "warp").replace(/\.[^.]+$/, "")}-perspective.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -370,22 +316,7 @@ export default function PerspectiveWarpPage() {
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope(PERSPECTIVE_WARP_TOOL_ID, effectiveParams);
-    try {
-      if (isTauriRuntime()) {
-        const { text, suggestedName } = prepareEnvelopeSave(envelope);
-        const savePath = await pickSavePath(suggestedName, ["json"]);
-        if (!savePath) return;
-        const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
-        await api.syncFileSaveAllowlist(finalPath);
-        await api.writeTextToFile(text, finalPath);
-        notifyOperationSuccess("参数已保存");
-      } else {
-        downloadEnvelopeJson(envelope);
-        notifyOperationSuccess("已下载", "perspective-warp-params.json");
-      }
-    } catch (e) {
-      notifyOperationError("保存参数失败", e);
-    }
+    await saveEnvelope(envelope, "perspective-warp-params.json", "保存参数失败");
   }, [effectiveParams]);
 
   const parseImportedPerspectiveJson = useCallback((raw: unknown) => {
@@ -394,24 +325,15 @@ export default function PerspectiveWarpPage() {
     return parsePerspectiveWarpJson(payload);
   }, []);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const parsed = parseImportedPerspectiveJson(JSON.parse(text));
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 points[4]、outW、outH");
-          return;
-        }
-        setPoints(parsed.points);
-        setOutW(parsed.outW);
-        setOutH(parsed.outH);
-        setSampling({ interp: parsed.interp, opaqueBackground: parsed.opaqueBackground });
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
+  const importJson = useVisualJsonImport(
+    parseImportedPerspectiveJson,
+    (parsed) => {
+      setPoints(parsed.points);
+      setOutW(parsed.outW);
+      setOutH(parsed.outH);
+      setSampling({ interp: parsed.interp, opaqueBackground: parsed.opaqueBackground });
     },
-    [parseImportedPerspectiveJson, setOutH, setOutW, setPoints, setSampling],
+    "需要 points[4]、outW、outH",
   );
 
   return (

@@ -1,30 +1,32 @@
+import { downloadBlob, downloadBytes } from "@/lib/browser-download";
+
 import Base64TextPanel from "@/components/Base64TextPanel";
-import { normalizeBase64Payload, formatBase64Payload } from "@/lib/base64-codec";
-import { FileDropzone } from "@/components/ui/file-dropzone";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ClipboardPaste, Copy, RotateCcw, Save } from "lucide-react";
-import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { FadeIn, LoadingOverlay } from "@/components/layout/motion";
 import { PageShell } from "@/components/layout/PageShell";
+import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { isTauriRuntime } from "@/lib/tools";
-import { cn } from "@/lib/utils";
-import { LoadingOverlay, FadeIn } from "@/components/layout/motion";
-import * as api from "@/lib/tauri-commands";
+import { base64ToUint8Array, formatFileSize, resolvePath, splitBase64Input } from "@/lib/base64";
+import { formatBase64Payload, normalizeBase64Payload } from "@/lib/base64-codec";
 import {
+  copyTextToClipboard,
   notifyOperationError,
   notifyOperationSuccess,
-  copyTextToClipboard,
   readTextFromClipboard,
 } from "@/lib/feedback";
-import { base64ToUint8Array, formatFileSize, resolvePath, splitBase64Input } from "@/lib/base64";
+import * as api from "@/lib/tauri-commands";
+import { isTauriRuntime } from "@/lib/tools";
+import { cn } from "@/lib/utils";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { ClipboardPaste, Copy, RotateCcw, Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function normalizeDecodeInput(text: string): string {
   const parsed = splitBase64Input(text);
@@ -72,19 +74,6 @@ function fileToBase64FromBlob(file: File, trackReader: (reader: FileReader) => v
     reader.onabort = () => reject(new Error("读取已取消"));
     reader.readAsDataURL(file);
   });
-}
-
-function downloadBytes(bytes: Uint8Array, mime: string | null, filename: string) {
-  const blob = new Blob([Uint8Array.from(bytes)], { type: mime || "application/octet-stream" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 function suggestBase64TextFilename(name: string): string {
@@ -395,12 +384,7 @@ export default function FileBase64Page() {
         return;
       }
       const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, filename);
       notifyOperationSuccess("文本已保存", "已触发浏览器下载");
     } catch (e) {
       notifyOperationError("保存失败", e);

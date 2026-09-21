@@ -1,25 +1,21 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
-import type { CvPipeline } from "@/lib/cv-bench/ops";
-import { processVisualPipeline } from "@/lib/visual/processing";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { resolvePath } from "@/lib/base64";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
+import { useVisualSource } from "@/hooks/useVisualSource";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import type { CvPipeline } from "@/lib/cv-bench/ops";
+import { notifyOperationError } from "@/lib/feedback";
 import {
   buildMorphologyOpenCvScript,
   coerceOddKernelSize,
@@ -29,39 +25,23 @@ import {
   MORPH_SHAPES,
   parseMorphologyParamsJson,
   validateMorphologyParams,
-  type MorphOp,
   type MorphologyParams,
+  type MorphOp,
   type MorphShape,
 } from "@/lib/morphology";
-import * as api from "@/lib/tauri-commands";
-import { isTauriRuntime } from "@/lib/tools";
+import { saveEnvelope, savePngBytes } from "@/lib/visual/export-file";
+import { makeEnvelope, parseEnvelope } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
+import { imageDataToPngBytes } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
-import { base64ToUint8Array } from "@/lib/base64";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
+import { processVisualPipeline } from "@/lib/visual/processing";
+import { Download, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo } from "react";
 
 export default function MorphologyPage() {
   const [params, setParams] = useVisualState<MorphologyParams>("morphology", "params", defaultMorphologyParams);
-  const [source, setSource] = useVisualState<ImageData | null>("morphology", "source", null);
-  const [fileLabel, setFileLabel] = useVisualState<string | null>("morphology", "fileLabel", null);
-  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("morphology", "sourceKind", "image");
-  const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("morphology", "status", "");
+  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
+    useVisualSource("morphology");
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
   const pipeline = useMemo<CvPipeline>(
@@ -92,18 +72,7 @@ export default function MorphologyPage() {
 
   useVisualWorkbench({
     toolId: "morphology",
-    inputs: [
-      {
-        id: "source",
-        label: "输入图像",
-        accept: ["image", "binary-mask"],
-        receive: (asset) => {
-          setSource(asset.image);
-          setSourceKind(asset.kind);
-          setFileLabel(asset.label);
-        },
-      },
-    ],
+    inputs: [input],
     resources: [
       { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
       {
@@ -139,49 +108,6 @@ export default function MorphologyPage() {
 
   const patch = (partial: Partial<MorphologyParams>) => setParams((p) => ({ ...p, ...partial }));
 
-  const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
-      setSource(decoded.imageData);
-      setSourceKind("image");
-      setFileLabel(name);
-      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-    },
-    [setFileLabel, setSource, setSourceKind, setStatus],
-  );
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
-
   const exportPng = useCallback(async () => {
     if (!source) return;
     const err = validateMorphologyParams(params);
@@ -193,15 +119,7 @@ export default function MorphologyPage() {
       const full = fullResult ?? (await processVisualPipeline(source, pipeline)).image;
       const bytes = await imageDataToPngBytes(full);
       const name = `${(fileLabel || "morph").replace(/\.[^.]+$/, "")}-morph.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -209,22 +127,7 @@ export default function MorphologyPage() {
 
   const exportJson = useCallback(async () => {
     const envelope = makeEnvelope("morphology", params);
-    try {
-      if (isTauriRuntime()) {
-        const { text, suggestedName } = prepareEnvelopeSave(envelope);
-        const savePath = await pickSavePath(suggestedName, ["json"]);
-        if (!savePath) return;
-        const finalPath = savePath.includes(".") ? savePath : `${savePath}.json`;
-        await api.syncFileSaveAllowlist(finalPath);
-        await api.writeTextToFile(text, finalPath);
-        notifyOperationSuccess("参数已保存");
-      } else {
-        downloadEnvelopeJson(envelope);
-        notifyOperationSuccess("已下载", "morphology-params.json");
-      }
-    } catch (e) {
-      notifyOperationError("保存参数失败", e);
-    }
+    await saveEnvelope(envelope, "morphology-params.json", "保存参数失败");
   }, [params]);
 
   const parseImportedMorphologyJson = useCallback((raw: unknown) => {
@@ -233,22 +136,7 @@ export default function MorphologyPage() {
     return parseMorphologyParamsJson(payload);
   }, []);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const parsed = parseImportedMorphologyJson(JSON.parse(text));
-        if (!parsed) {
-          notifyOperationError("JSON 无效", "需要 op/kernelSize/shape/iterations");
-          return;
-        }
-        setParams(parsed);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
-    },
-    [parseImportedMorphologyJson, setParams],
-  );
+  const importJson = useVisualJsonImport(parseImportedMorphologyJson, setParams, "需要 op/kernelSize/shape/iterations");
 
   const L = MORPH_PARAM_LIMITS;
 
@@ -262,24 +150,16 @@ export default function MorphologyPage() {
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               清除
             </Button>
-            <VisualJsonImport onImport={importJson} />
-            <Button type="button" variant="outline" size="sm" onClick={() => void exportJson()}>
-              导出 JSON
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() =>
+            <VisualRecipeActions
+              onImport={importJson}
+              onExportJson={() => void exportJson()}
+              onExportScript={() =>
                 void exportOpenCvScript(
                   "morphology-opencv.py",
                   buildMorphologyOpenCvScript(sourceKind === "binary-mask" ? { ...params, binary: false } : params),
                 )
               }
-            >
-              <FileCode className="mr-1.5 h-3.5 w-3.5" />
-              导出 OpenCV 脚本
-            </Button>
+            />
             <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
               <Download className="mr-1.5 h-3.5 w-3.5" />
               导出结果
@@ -294,15 +174,7 @@ export default function MorphologyPage() {
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <VisualImageDropzone
-              active={dropActive}
-              hasImage={!!source}
-              label={fileLabel}
-              useNativePicker={isTauriRuntime()}
-              onNativePick={() => void pickNative()}
-              onDragState={setDropActive}
-              onFiles={(f) => void loadFiles(f)}
-            />
+            <VisualImageDropzone {...dropzone} />
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">运算</span>
@@ -344,22 +216,32 @@ export default function MorphologyPage() {
                 step={2}
                 onChange={(kernelSize) => patch({ kernelSize: coerceOddKernelSize(kernelSize) })}
               />
-              <VisualParamRow
-                label="迭代"
-                hint="重复执行次数。调大→形态学效果更强；调小→变化更轻。"
-                value={params.iterations}
-                min={L.iterations.min}
-                max={L.iterations.max}
-                onChange={(iterations) => patch({ iterations })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[
+                  [
+                    "iterations",
+                    "迭代",
+                    L.iterations.min,
+                    L.iterations.max,
+                    "重复执行次数。调大→形态学效果更强；调小→变化更轻。",
+                  ],
+                ]}
               />
               {sourceKind !== "binary-mask" && params.binary ? (
-                <VisualParamRow
-                  label="阈值"
-                  hint="二值化输入阈值。调大→更亮才进入前景；调小→前景范围更大。"
-                  value={params.binaryThreshold}
-                  min={L.binaryThreshold.min}
-                  max={L.binaryThreshold.max}
-                  onChange={(binaryThreshold) => patch({ binaryThreshold })}
+                <NumericFields
+                  value={params}
+                  onPatch={patch}
+                  fields={[
+                    [
+                      "binaryThreshold",
+                      "阈值",
+                      L.binaryThreshold.min,
+                      L.binaryThreshold.max,
+                      "二值化输入阈值。调大→更亮才进入前景；调小→前景范围更大。",
+                    ],
+                  ]}
                 />
               ) : null}
             </div>

@@ -600,13 +600,12 @@ async fn download(
     )
     .await?;
     active(job)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         active(job)?;
         let (spec, files) = registry::validate_package_files(manifest, files)?;
         registry::register_package(spec, files, || active(job))
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[cfg(test)]

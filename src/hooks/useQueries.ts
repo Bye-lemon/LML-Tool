@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { ec2RefetchInterval, updateEc2Tracking } from "@/lib/ec2-tracking";
+import { useQuery } from "@tanstack/react-query";
 
 import * as api from "@/lib/tauri-commands";
 
@@ -103,30 +103,6 @@ export function useConfigBackupSectionsQuery() {
     queryFn: () => api.listConfigBackupSections(),
 
     ...queryPresets.settings,
-  });
-}
-
-export function useConfigFileQuery(name: string) {
-  return useQuery({
-    queryKey: queryKeys.config.file(name),
-
-    queryFn: () => api.readConfigFile(name),
-
-    enabled: !!name,
-
-    staleTime: 0,
-
-    gcTime: 5 * 60_000,
-  });
-}
-
-export function useConfigDirQuery() {
-  return useQuery({
-    queryKey: queryKeys.config.dir,
-
-    queryFn: () => api.getConfigDir(),
-
-    ...queryPresets.staticConfig,
   });
 }
 

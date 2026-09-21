@@ -4,7 +4,7 @@ import { ChartWorkbenchFrame } from "./ChartWorkbench";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumns, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { sensitivity, parameterSets } from "@/lib/nlp-retrieval-diagnostics";
 import { STRATEGY_NAMES, type ExplorationReport, type RetrievalStrategy } from "@/lib/nlp-retrieval-explorer";
 
@@ -143,15 +143,7 @@ export function RetrievalSensitivity({
           </p>
           <div className="max-h-60 overflow-auto">
             <Table aria-label="参数变化 Query">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>受影响 Query</TableHead>
-                  <TableHead>新入选</TableHead>
-                  <TableHead>
-                    <MetricHeading metric="ndcg">Δ nDCG</MetricHeading>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
+              <TableColumns labels={["受影响 Query", "新入选", <MetricHeading metric="ndcg">Δ nDCG</MetricHeading>]} />
               <TableBody>
                 {chosen.details
                   .filter((d) => d.changed)

@@ -50,7 +50,6 @@ vi.mock("@/lib/nlp-embedding-models", () => ({
 vi.mock("@/hooks/useDesktopTask", () => ({ useDesktopTask: () => {} }));
 vi.mock("@/components/nlp/VectorCharts", () => ({
   Metric: () => null,
-  RetrievalScoreChart: () => <div>检索分数图</div>,
   VectorAnalysisCharts: () => <div>分析图</div>,
   VectorNeighborhoodTable: () => null,
   VectorProjection: () => <div>PCA 图</div>,

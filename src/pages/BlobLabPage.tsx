@@ -1,22 +1,18 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
-import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
-import { VisualParamRow } from "@/components/visual/VisualParamRow";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
-import { resolvePath } from "@/lib/base64";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
+import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
+import { useVisualSource } from "@/hooks/useVisualSource";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import {
   applyBlobThreshold,
   blobsToExport,
@@ -31,39 +27,25 @@ import {
   type BlobLabParams,
   type BlobThresholdMode,
 } from "@/lib/blob-lab";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import {
-  basenameFromPath,
-  bytesToBase64,
-  classifyImageName,
-  decodeImageBytes,
-  downloadBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-import { base64ToUint8Array } from "@/lib/base64";
+import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
+import { Download, FileCode, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo } from "react";
 
 const MODE_OPTIONS: { id: BlobThresholdMode; label: string }[] = [
   { id: "global", label: "全局阈值" },
   { id: "otsu", label: "Otsu 自动" },
 ];
 
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
-
 export default function BlobLabPage() {
   const [params, setParams] = useVisualState<BlobLabParams>("blob-lab", "params", defaultBlobLabParams);
-  const [source, setSource] = useVisualState<ImageData | null>("blob-lab", "source", null);
-  const [fileLabel, setFileLabel] = useVisualState<string | null>("blob-lab", "fileLabel", null);
-  const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>("blob-lab", "sourceKind", "image");
-  const [dropActive, setDropActive] = useState(false);
+  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } = useVisualSource("blob-lab");
+
   const [showOverlay, setShowOverlay] = useVisualState("blob-lab", "showOverlay", true);
-  const [status, setStatus] = useVisualState("blob-lab", "status", "");
 
   const mask = useMemo(() => {
     if (!source) return null;
@@ -86,18 +68,7 @@ export default function BlobLabPage() {
 
   useVisualWorkbench({
     toolId: "blob-lab",
-    inputs: [
-      {
-        id: "source",
-        label: "输入图像",
-        accept: ["image", "binary-mask"],
-        receive: (asset) => {
-          setSource(asset.image);
-          setSourceKind(asset.kind);
-          setFileLabel(asset.label);
-        },
-      },
-    ],
+    inputs: [input],
     resources: [
       { id: "source", label: fileLabel ?? "输入图像", kind: sourceKind, image: source },
       { id: "result", label: "Blob 掩码", kind: "binary-mask", image: mask },
@@ -116,63 +87,12 @@ export default function BlobLabPage() {
 
   const patch = (partial: Partial<BlobLabParams>) => setParams((p) => serializeBlobLabParams({ ...p, ...partial }));
 
-  const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
-      setSource(decoded.imageData);
-      setSourceKind("image");
-      setFileLabel(name);
-      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
-    },
-    [setFileLabel, setSource, setSourceKind, setStatus],
-  );
-
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadBytes],
-  );
-
-  const pickNative = useCallback(async () => {
-    if (!isTauriRuntime()) return;
-    try {
-      const picked = await openDialog({
-        multiple: false,
-        filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-      });
-      if (!picked) return;
-      const path = resolvePath(picked);
-      await loadBytes(await readPathBytes(path), basenameFromPath(path));
-    } catch (e) {
-      notifyOperationError("打开失败", e);
-    }
-  }, [loadBytes]);
-
   const exportMask = useCallback(async () => {
     if (!mask) return;
     try {
       const bytes = await imageDataToPngBytes(mask);
       const name = `${(fileLabel || "mask").replace(/\.[^.]+$/, "")}-blob-mask.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }
@@ -202,25 +122,10 @@ export default function BlobLabPage() {
     }
   }, [blobs, fileLabel, params]);
 
-  const importJson = useCallback(
-    async (text: string) => {
-      try {
-        const raw = JSON.parse(text) as unknown;
-        const fromRoot =
-          raw && typeof raw === "object" && "params" in (raw as object)
-            ? parseBlobLabParamsJson((raw as { params: unknown }).params)
-            : parseBlobLabParamsJson(raw);
-        if (!fromRoot) {
-          notifyOperationError("JSON 无效", "需要 Blob 参数对象");
-          return;
-        }
-        setParams(fromRoot);
-        notifyOperationSuccess("已载入参数");
-      } catch (e) {
-        notifyOperationError("读取失败", e);
-      }
-    },
-    [setParams],
+  const importJson = useVisualJsonImport(
+    (raw) => parseBlobLabParamsJson(raw && typeof raw === "object" && "params" in raw ? raw.params : raw),
+    setParams,
+    "需要 Blob 参数对象",
   );
 
   const topBlobs = blobs.slice(0, 50);
@@ -270,15 +175,7 @@ export default function BlobLabPage() {
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <VisualImageDropzone
-              active={dropActive}
-              hasImage={!!source}
-              label={fileLabel}
-              useNativePicker={isTauriRuntime()}
-              onNativePick={() => void pickNative()}
-              onDragState={setDropActive}
-              onFiles={(f) => void loadFiles(f)}
-            />
+            <VisualImageDropzone {...dropzone} />
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">阈值模式</span>
@@ -297,13 +194,10 @@ export default function BlobLabPage() {
             </label>
 
             {sourceKind !== "binary-mask" && params.mode === "global" ? (
-              <VisualParamRow
-                label="阈值"
-                hint="全局前景阈值。调大→需要更亮才成为 Blob；调小→前景区域更多。"
-                value={params.thresh}
-                min={0}
-                max={255}
-                onChange={(thresh) => patch({ thresh })}
+              <NumericFields
+                value={params}
+                onPatch={patch}
+                fields={[["thresh", "阈值", 0, 255, "全局前景阈值。调大→需要更亮才成为 Blob；调小→前景区域更多。"]]}
               />
             ) : null}
 
@@ -321,39 +215,22 @@ export default function BlobLabPage() {
               </Button>
             </div>
 
-            <VisualParamRow
-              label="minArea"
-              hint="Blob 最小面积过滤。调大→剔除小噪点；调小→保留更小目标。"
-              value={params.minArea}
-              min={0}
-              max={5000}
-              onChange={(minArea) => patch({ minArea })}
-            />
-            <VisualParamRow
-              label="maxArea"
-              hint="Blob 最大面积过滤。调大→允许更大连通域；调小→排除大块区域。"
-              value={params.maxArea}
-              min={0}
-              max={500000}
-              onChange={(maxArea) => patch({ maxArea })}
-            />
-            <VisualParamRow
-              label="min圆度"
-              hint="圆度下界。调大→只保留更接近圆形的 Blob；调小→允许细长/不规则形状。"
-              value={params.minCircularity}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(minCircularity) => patch({ minCircularity })}
-            />
-            <VisualParamRow
-              label="max圆度"
-              hint="圆度上界。调大→允许更圆的 Blob；调小→排除过圆目标。"
-              value={params.maxCircularity}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(maxCircularity) => patch({ maxCircularity })}
+            <NumericFields
+              value={params}
+              onPatch={patch}
+              fields={[
+                ["minArea", "minArea", 0, 5000, "Blob 最小面积过滤。调大→剔除小噪点；调小→保留更小目标。"],
+                ["maxArea", "maxArea", 0, 500000, "Blob 最大面积过滤。调大→允许更大连通域；调小→排除大块区域。"],
+                [
+                  "minCircularity",
+                  "min圆度",
+                  0,
+                  1,
+                  "圆度下界。调大→只保留更接近圆形的 Blob；调小→允许细长/不规则形状。",
+                  0.01,
+                ],
+                ["maxCircularity", "max圆度", 0, 1, "圆度上界。调大→允许更圆的 Blob；调小→排除过圆目标。", 0.01],
+              ]}
             />
 
             <div className="flex items-center justify-between gap-2">

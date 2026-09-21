@@ -1,13 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { runOpenCvOp } from "@/lib/visual/opencv-operations";
+vi.mock("@/lib/visual/opencv-loader", async () => {
+  const { createRequire } = await import("node:module");
+  const cv = await createRequire(import.meta.url)("@techstark/opencv-js");
+  return { initializeOpenCv: async () => cv };
+});
+import { describe, expect, it, vi } from "vitest";
 import {
-  buildKernel,
   coerceOddKernelSize,
   defaultMorphologyParams,
   parseMorphologyParamsJson,
-  runMorphology,
   validateMorphologyParams,
   type MorphologyParams,
 } from "../src/lib/morphology";
+
+function runMorphology(image: ImageData, { op, ...params }: MorphologyParams) {
+  return runOpenCvOp(image, { id: "morphology", type: "morphology", enabled: true, morph: op, ...params });
+}
 
 function solidImage(w: number, h: number, v: number): ImageData {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -87,18 +95,15 @@ describe("morphology params", () => {
   });
 });
 
-describe("morphology kernels", () => {
-  it("builds rect / cross / ellipse", () => {
-    const rect = buildKernel(3, "rect");
-    expect([...rect]).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
-
-    const cross = buildKernel(3, "cross");
-    expect([...cross]).toEqual([0, 1, 0, 1, 1, 1, 0, 1, 0]);
-
-    const ellipse = buildKernel(5, "ellipse");
-    expect(ellipse[12]).toBe(1); // center
-    expect(ellipse[0]).toBe(0); // corner off for ellipse
-  });
+it("uses rect, cross and ellipse structuring elements in the production pipeline", async () => {
+  const image = rectImage(7, 7, 3, 3, 1, 1);
+  const rect = await runMorphology(image, baseParams({ op: "dilate", shape: "rect" }));
+  const cross = await runMorphology(image, baseParams({ op: "dilate", shape: "cross" }));
+  const ellipse = await runMorphology(image, baseParams({ op: "dilate", shape: "ellipse", kernelSize: 5 }));
+  expect(countWhite(rect)).toBe(9);
+  expect(countWhite(cross)).toBe(5);
+  expect(ellipse.data[(3 * 7 + 3) * 4]).toBe(255);
+  expect(ellipse.data[(1 * 7 + 1) * 4]).toBe(0);
 });
 
 describe("morphology ops", () => {
@@ -110,38 +115,38 @@ describe("morphology ops", () => {
   const rh = 12;
   const area = rw * rh;
 
-  it("erode shrinks white rect", () => {
+  it("erode shrinks white rect", async () => {
     const img = rectImage(w, h, x0, y0, rw, rh);
-    const out = runMorphology(img, baseParams({ op: "erode", kernelSize: 3, iterations: 1 }));
+    const out = await runMorphology(img, baseParams({ op: "erode", kernelSize: 3, iterations: 1 }));
     const n = countWhite(out);
     expect(n).toBeLessThan(area);
     expect(n).toBeGreaterThan(0);
   });
 
-  it("dilate expands white rect", () => {
+  it("dilate expands white rect", async () => {
     const img = rectImage(w, h, x0, y0, rw, rh);
-    const out = runMorphology(img, baseParams({ op: "dilate", kernelSize: 3, iterations: 1 }));
+    const out = await runMorphology(img, baseParams({ op: "dilate", kernelSize: 3, iterations: 1 }));
     expect(countWhite(out)).toBeGreaterThan(area);
   });
 
-  it("open shrinks (or equals) noisy-free rect area", () => {
+  it("open shrinks (or equals) noisy-free rect area", async () => {
     const img = rectImage(w, h, x0, y0, rw, rh);
-    const out = runMorphology(img, baseParams({ op: "open", kernelSize: 3, iterations: 1 }));
+    const out = await runMorphology(img, baseParams({ op: "open", kernelSize: 3, iterations: 1 }));
     // Open = erode then dilate; border shrinks under zero padding
     expect(countWhite(out)).toBeLessThanOrEqual(area);
     expect(countWhite(out)).toBeGreaterThan(0);
   });
 
-  it("close expands relative to open on same rect", () => {
+  it("close expands relative to open on same rect", async () => {
     const img = rectImage(w, h, x0, y0, rw, rh);
-    const opened = runMorphology(img, baseParams({ op: "open", kernelSize: 3 }));
-    const closed = runMorphology(img, baseParams({ op: "close", kernelSize: 3 }));
+    const opened = await runMorphology(img, baseParams({ op: "open", kernelSize: 3 }));
+    const closed = await runMorphology(img, baseParams({ op: "close", kernelSize: 3 }));
     expect(countWhite(closed)).toBeGreaterThanOrEqual(countWhite(opened));
   });
 
-  it("gradient highlights boundary", () => {
+  it("gradient highlights boundary", async () => {
     const img = rectImage(w, h, x0, y0, rw, rh);
-    const out = runMorphology(img, baseParams({ op: "gradient", kernelSize: 3 }));
+    const out = await runMorphology(img, baseParams({ op: "gradient", kernelSize: 3 }));
     const n = countWhite(out);
     expect(n).toBeGreaterThan(0);
     expect(n).toBeLessThan(area);

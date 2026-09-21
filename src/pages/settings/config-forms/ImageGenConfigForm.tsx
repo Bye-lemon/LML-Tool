@@ -1,17 +1,17 @@
-import { forwardRef } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { forwardRef } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
+import { imageGenFormSchema, type ImageGenFormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
 import { nextUniqueId, parseImageGenFormData, serializeImageGenForm } from "./serialize";
-import { imageGenFormSchema, type ImageGenFormValues } from "./schemas";
-import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultImageGenServices(data: Record<string, unknown>): ImageGenFormValues {
   const parsed = parseImageGenFormData(data);
@@ -125,44 +125,19 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
             }
           >
             <div className="responsive-fields gap-3">
-              <FormField
-                control={form.control}
-                name={`services.${si}.id`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>服务 ID</FormLabel>
-                    <FormControl>
-                      <Input placeholder="openai" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
+              <FormTextField control={form.control} name={`services.${si}.id`} label="服务 ID" placeholder="openai" />
+              <FormTextField
                 control={form.control}
                 name={`services.${si}.label`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>显示名</FormLabel>
-                    <FormControl>
-                      <Input placeholder="OpenAI 官方" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                label="显示名"
+                placeholder="OpenAI 官方"
               />
-              <FormField
+              <FormTextField
                 control={form.control}
                 name={`services.${si}.base_url`}
-                render={({ field }) => (
-                  <FormItem className="col-span-full">
-                    <FormLabel>Base URL</FormLabel>
-                    <FormControl>
-                      <Input placeholder="https://api.openai.com/v1" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                label="Base URL"
+                itemClassName="col-span-full"
+                placeholder="https://api.openai.com/v1"
               />
               <FormField
                 control={form.control}
@@ -177,18 +152,12 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
                   </FormItem>
                 )}
               />
-              <FormField
+              <FormTextField
                 control={form.control}
                 name={`services.${si}.model`}
-                render={({ field }) => (
-                  <FormItem className="col-span-full">
-                    <FormLabel>模型</FormLabel>
-                    <FormControl>
-                      <Input placeholder="gpt-image-2" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                label="模型"
+                itemClassName="col-span-full"
+                placeholder="gpt-image-2"
               />
             </div>
           </ConfigFormSection>

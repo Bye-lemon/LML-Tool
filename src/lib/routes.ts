@@ -1,6 +1,6 @@
-import { MANAGED_ROUTE_ENTRIES, MANAGED_TOOL_ROUTES } from "./managed-tool-routes";
 import { NAV_ITEM_ROUTES } from "@/lib/nav-groups";
 import type { ToolId } from "@/lib/tools";
+import { MANAGED_ROUTE_ENTRIES, MANAGED_TOOL_ROUTES } from "./managed-tool-routes";
 
 export const ROUTES = {
   agentTrace: "/agent-trace/codex",
@@ -138,33 +138,12 @@ const ROUTE_TITLES: Record<string, string> = {
   "net/proxy/manage": "本地代理 · 代理与排除规则",
 };
 
+const ROOT_TOOL_IDS = Object.fromEntries(
+  Object.entries(TOOL_ROUTE).map(([id, path]) => [path.split("/")[1], id]),
+) as Record<string, ToolId | "settings">;
+
 export function toolIdFromPath(pathname: string): ToolId | "settings" {
-  const parts = pathname.replace(/^\/+/, "").split("/").filter(Boolean);
-  const segment = parts[0] || "home";
-  if (segment === "settings") return "settings";
-  const map: Record<string, ToolId> = {
-    "agent-trace": "agent-trace",
-    ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.split("/")[1], entry.toolId])),
-    home: "home",
-    ec2: "ec2",
-    toolchains: "toolchains",
-    mirrors: "mirrors",
-    nlp: "nlp",
-    "font-lab": "font-lab",
-    "look-scanned": "look-scanned",
-    "color-lab": "color-lab",
-    analytics: "analytics-lab",
-    "cv-bench": "cv-bench",
-    geom: "geom-lab",
-    segment: "segment-lab",
-    detect: "detect-lab",
-    "template-match": "template-match",
-    "image-diff": "image-diff",
-    morphology: "morphology",
-    "filter-lab": "filter-lab",
-    "webcam-capture": "webcam-capture",
-  };
-  return map[segment] ?? "home";
+  return ROOT_TOOL_IDS[pathname.split("/").find(Boolean) ?? "home"] ?? "home";
 }
 
 export function pathFromToolId(id: string): string {
@@ -178,12 +157,6 @@ export function getRouteTitle(pathname: string): string {
   if (exactTitle) return exactTitle;
   if (parts[0] === "settings" && parts[1]) {
     return ROUTE_TITLES[`settings/${parts[1]}`] ?? `设置 · ${parts[1]}`;
-  }
-  if (parts[0] === "toolchains" && parts[1]) {
-    return ROUTE_TITLES[`toolchains/${parts[1]}`] ?? ROUTE_TITLES.toolchains;
-  }
-  if (parts[0] === "net" && parts[1]) {
-    return ROUTE_TITLES[`net/${parts[1]}`] ?? ROUTE_TITLES.net;
   }
   if (parts.length >= 2) {
     const nested = `${parts[0]}/${parts[1]}`;

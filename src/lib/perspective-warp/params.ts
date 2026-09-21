@@ -1,3 +1,6 @@
+import { validateGeometrySampling, type GeometrySampling } from "@/lib/visual/geometry-sampling";
+import { z } from "zod";
+
 export interface Point {
   x: number;
   y: number;
@@ -96,38 +99,19 @@ export function validatePerspectiveWarpParams(
   return validateOutputSize(params.outW, params.outH) ?? validateGeometrySampling(params);
 }
 
-function parsePoint(raw: unknown): Point | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as { x?: unknown; y?: unknown };
-  if (typeof o.x !== "number" || typeof o.y !== "number") return null;
-  if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) return null;
-  return { x: o.x, y: o.y };
-}
+const perspectiveImportSchema = z.object({
+  points: z.array(z.object({ x: z.number(), y: z.number() })).length(4),
+  outW: z.number(),
+  outH: z.number(),
+  interp: z.enum(["nearest", "bilinear"]).optional(),
+  opaqueBackground: z.boolean().optional(),
+});
 
 export function parsePerspectiveWarpJson(raw: unknown): PerspectiveWarpParams | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as { points?: unknown; outW?: unknown; outH?: unknown; interp?: unknown; opaqueBackground?: unknown };
-  if (!Array.isArray(o.points) || o.points.length !== 4) return null;
-  const points: Point[] = [];
-  for (const p of o.points) {
-    const pt = parsePoint(p);
-    if (!pt) return null;
-    points.push(pt);
-  }
-  if (typeof o.outW !== "number" || typeof o.outH !== "number") return null;
-  const params: PerspectiveWarpParams = { points, outW: o.outW, outH: o.outH };
-  if (o.interp !== undefined) {
-    if (o.interp !== "nearest" && o.interp !== "bilinear") return null;
-    params.interp = o.interp;
-  }
-  if (o.opaqueBackground !== undefined) {
-    if (typeof o.opaqueBackground !== "boolean") return null;
-    params.opaqueBackground = o.opaqueBackground;
-  }
-  return validatePerspectiveWarpParams(params) ? null : params;
+  const parsed = perspectiveImportSchema.safeParse(raw);
+  return parsed.success && !validatePerspectiveWarpParams(parsed.data) ? parsed.data : null;
 }
 
 export function serializePerspectiveWarpParams(params: PerspectiveWarpParams): string {
   return JSON.stringify(params, null, 2);
 }
-import { validateGeometrySampling, type GeometrySampling } from "@/lib/visual/geometry-sampling";

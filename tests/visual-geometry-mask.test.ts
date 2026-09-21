@@ -1,3 +1,4 @@
+import { runOpenCvOp } from "@/lib/visual/opencv-operations";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/visual/opencv-loader", async () => {
@@ -19,8 +20,8 @@ import {
   serializePerspectiveWarpParams,
   warpPerspective,
 } from "@/lib/perspective-warp";
-import { defaultImageResizeParams, runImageResize } from "@/lib/image-resize";
-import { defaultImageReshapeParams, runImageReshape } from "@/lib/image-reshape";
+import { defaultImageResizeParams } from "@/lib/image-resize";
+import { defaultImageReshapeParams } from "@/lib/image-reshape";
 import { runPipeline, type CvPipeline } from "@/lib/cv-bench/ops";
 import { validatePipeline } from "@/lib/cv-bench/schema";
 import { buildCvBenchOpenCvScript } from "@/lib/cv-bench/opencv-script";
@@ -54,7 +55,10 @@ describe("binary mask geometry", () => {
   it("keeps only opaque black/white pixels through fractional resize, padding and warps", async () => {
     const image = mask();
     expectMask(
-      runImageResize(image, {
+      await runOpenCvOp(image, {
+        id: "resize",
+        type: "resize",
+        enabled: true,
         ...defaultImageResizeParams(),
         width: 9,
         height: 7,
@@ -63,7 +67,10 @@ describe("binary mask geometry", () => {
       }),
     );
     expectMask(
-      runImageReshape(image, {
+      await runOpenCvOp(image, {
+        id: "reshape",
+        type: "reshape",
+        enabled: true,
         ...defaultImageReshapeParams(),
         mode: "pad",
         width: 7,

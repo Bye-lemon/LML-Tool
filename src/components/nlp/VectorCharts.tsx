@@ -20,7 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import type { Histogram, ProjectionPoint, VectorAnalysis, VectorHit } from "@/lib/nlp-vector-lab";
+import type { Histogram, ProjectionPoint, VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { histogramLines } from "@/lib/nlp-vector-projection";
 
 const tick = { fill: "var(--muted-foreground)", fontSize: 11 };
@@ -457,44 +457,6 @@ function VectorAnalysisChartsView({
 }
 
 export { VectorProjection } from "./VectorProjectionView";
-
-export function RetrievalScoreChart({ hits, threshold }: { hits: VectorHit[]; threshold: number }) {
-  return (
-    <Plot
-      title="检索结果余弦相似度"
-      data={hits.slice(0, 30)}
-      columns={[
-        { key: "rank", label: "排名" },
-        { key: "score", label: "余弦相似度", series: true },
-        { key: "line", label: "源行" },
-        { key: "text", label: "语料" },
-      ]}
-      help={embeddingMetricHelp(
-        "dense",
-        "分数越大表示方向越接近；分数不是相关概率。排序来自原始向量，图中显示前 30 条命中。",
-      )}
-    >
-      {({ data: viewData, inspect, hidden }) => (
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart onClick={inspect} data={viewData} layout="vertical" margin={{ left: 0, right: 15 }}>
-            <CartesianGrid horizontal={false} stroke="var(--border)" />
-            <XAxis type="number" domain={[-1, 1]} tick={tick} />
-            <YAxis type="category" dataKey="rank" tick={tick} width={30} />
-            <Tooltip contentStyle={tooltipStyle} labelFormatter={(v) => `排名 ${v}`} />
-            <ReferenceLine x={threshold} stroke="var(--foreground)" strokeDasharray="4 3" />
-            <Bar
-              name="余弦相似度"
-              dataKey="score"
-              hide={hidden.has("score")}
-              fill={colors[0]}
-              isAnimationActive={false}
-            />
-          </BarChart>
-        </ResponsiveContainer>
-      )}
-    </Plot>
-  );
-}
 export function VectorNeighborhoodTable({
   report,
   onSelect,

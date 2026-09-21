@@ -1,16 +1,16 @@
-import { forwardRef } from "react";
-import { useForm, useFieldArray, type Control } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { forwardRef } from "react";
+import { useFieldArray, useForm, type Control } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
+import { ec2FormSchema, type Ec2FormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
 import { nextUniqueId, parseEc2FormData, serializeEc2Form } from "./serialize";
-import { ec2FormSchema, type Ec2FormValues } from "./schemas";
-import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultEc2Tenants(data: Record<string, unknown>) {
   const parsed = parseEc2FormData(data);
@@ -42,45 +42,28 @@ function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValu
       <p className="text-sm font-medium">机器映射</p>
       {fields.map((machine, mi) => (
         <div key={machine.key} className="responsive-fields gap-2 rounded-lg border p-3">
-          <FormField
+          <FormTextField
             control={control}
             name={`tenants.${tenantIndex}.machines.${mi}.machineKey`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-xs">键名</FormLabel>
-                <FormControl>
-                  <Input placeholder="web" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="键名"
+            labelClassName="text-xs"
+            placeholder="web"
           />
-          <FormField
+          <FormTextField
             control={control}
             name={`tenants.${tenantIndex}.machines.${mi}.id`}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-xs">实例 ID</FormLabel>
-                <FormControl>
-                  <Input placeholder="i-0123456789abcdef0" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="实例 ID"
+            labelClassName="text-xs"
+            placeholder="i-0123456789abcdef0"
           />
           <div className="flex gap-2">
-            <FormField
+            <FormTextField
               control={control}
               name={`tenants.${tenantIndex}.machines.${mi}.alias`}
-              render={({ field }) => (
-                <FormItem className="flex-1">
-                  <FormLabel className="text-xs">别名</FormLabel>
-                  <FormControl>
-                    <Input placeholder="生产 Web" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label="别名"
+              itemClassName="flex-1"
+              labelClassName="text-xs"
+              placeholder="生产 Web"
             />
             <div className="flex items-end">
               <Button
@@ -156,57 +139,24 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
             }
           >
             <div className="responsive-fields gap-3">
-              <FormField
-                control={form.control}
-                name={`tenants.${ti}.id`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>租户 ID</FormLabel>
-                    <FormControl>
-                      <Input placeholder="default" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
+              <FormTextField control={form.control} name={`tenants.${ti}.id`} label="租户 ID" placeholder="default" />
+              <FormTextField
                 control={form.control}
                 name={`tenants.${ti}.awsAlias`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>AWS 别名</FormLabel>
-                    <FormControl>
-                      <Input placeholder="my-aws" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                label="AWS 别名"
+                placeholder="my-aws"
               />
-              <FormField
+              <FormTextField
                 control={form.control}
                 name={`tenants.${ti}.region`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>区域</FormLabel>
-                    <FormControl>
-                      <Input placeholder="us-east-1" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                label="区域"
+                placeholder="us-east-1"
               />
-              <FormField
+              <FormTextField
                 control={form.control}
                 name={`tenants.${ti}.accessKeyId`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Access Key ID</FormLabel>
-                    <FormControl>
-                      <Input autoComplete="off" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                label="Access Key ID"
+                autoComplete="off"
               />
               <FormField
                 control={form.control}

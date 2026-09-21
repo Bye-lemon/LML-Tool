@@ -1,19 +1,20 @@
-import { forwardRef, useState } from "react";
-import { useForm, useFieldArray, type Control, type UseFormReturn } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isVarSecret, newProfileId } from "@/lib/envProjects";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { forwardRef, useState } from "react";
+import { useFieldArray, useForm, type Control, type UseFormReturn } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
+import { envFormSchema, type EnvFormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
 import { parseEnvFormData, serializeEnvForm } from "./serialize";
-import { envFormSchema, type EnvFormValues } from "./schemas";
-import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
-import { isVarSecret, newProfileId } from "@/lib/envProjects";
+import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function EnvProfileFields({
   control,
@@ -177,18 +178,11 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
                 </FormItem>
               )}
             />
-            <FormField
+            <FormTextField
               control={control}
               name={`projects.${projectIndex}.profiles.${pi}.name`}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>显示名称</FormLabel>
-                  <FormControl>
-                    <Input placeholder="可选" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
+              label="显示名称"
+              placeholder="可选"
             />
           </div>
           <EnvProfileFields

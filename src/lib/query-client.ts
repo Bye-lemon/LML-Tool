@@ -1,4 +1,9 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
+
+/** Schedule independent cache refreshes without delaying the completed command. */
+export function invalidateQueryKeys(client: QueryClient, keys: readonly QueryKey[]): void {
+  for (const queryKey of keys) void client.invalidateQueries({ queryKey });
+}
 
 export const queryPresets = {
   /** 设置类：保存前很少变化 */

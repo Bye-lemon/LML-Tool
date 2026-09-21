@@ -1,194 +1,27 @@
-import type { FilterKind } from "@/lib/filter-lab";
-import type { HsvRange } from "@/lib/hsv-threshold";
-import type { ReshapeMode } from "@/lib/image-reshape";
-import type { ResizeInterp, ResizeMode } from "@/lib/image-resize";
-import type { MorphOp as MorphologyKind, MorphShape } from "@/lib/morphology";
-import type { Point } from "@/lib/perspective-warp";
-import type { ThresholdMode } from "@/lib/threshold-contour";
-import { validatePipeline } from "./schema";
+import { validatePipeline, type CvOp, type CvPipeline } from "./schema";
+export type { CvOp, CvPipeline } from "./schema";
 
-export type CvOpType =
-  | "crop"
-  | "grayscale"
-  | "equalize"
-  | "blur"
-  | "hsvInRange"
-  | "morphOpen"
-  | "morphClose"
-  | "morphology"
-  | "filter"
-  | "affineWarp"
-  | "resize"
-  | "reshape"
-  | "distanceTransform"
-  | "clahe"
-  | "gamma"
-  | "canny"
-  | "threshold"
-  | "perspectiveWarp";
+export type CvOpType = CvOp["type"];
+export type CvOpBase = Pick<CvOp, "id" | "type" | "enabled">;
+type Operation<T extends CvOpType> = Extract<CvOp, { type: T }>;
 
-export interface CvOpBase {
-  id: string;
-  type: CvOpType;
-  enabled: boolean;
-}
-
-export interface CropOp extends CvOpBase {
-  type: "crop";
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface GrayscaleOp extends CvOpBase {
-  type: "grayscale";
-}
-
-export interface EqualizeOp extends CvOpBase {
-  type: "equalize";
-}
-
-export interface BlurOp extends CvOpBase {
-  type: "blur";
-  /** Pixel radius; OpenCV kernel size is 2 * radius + 1. */
-  radius: number;
-}
-
-export interface HsvInRangeOp extends CvOpBase {
-  type: "hsvInRange";
-  range: HsvRange;
-}
-
-export interface MorphOp extends CvOpBase {
-  type: "morphOpen" | "morphClose";
-  kernel: number;
-  iterations: number;
-}
-
-/** Full morphology suite (erode/dilate/open/close/gradient/tophat/blackhat). */
-export interface MorphologyFullOp extends CvOpBase {
-  type: "morphology";
-  morph: MorphologyKind;
-  kernelSize: number;
-  shape: MorphShape;
-  iterations: number;
-  binary: boolean;
-  binaryThreshold: number;
-}
-
-export interface FilterOp extends CvOpBase {
-  type: "filter";
-  kind: FilterKind;
-  radius: number;
-  bilateralRadius: number;
-  sigmaColor: number;
-  sigmaSpace: number;
-  amount: number;
-  threshold: number;
-}
-
-export interface AffineWarpBenchOp extends CvOpBase {
-  type: "affineWarp";
-  interp?: ResizeInterp;
-  opaqueBackground?: boolean;
-  rotationDeg: number;
-  scale: number;
-  translateX: number;
-  translateY: number;
-  flipH: boolean;
-  flipV: boolean;
-  shearX: number;
-  outputMode: "fit" | "fixed";
-  outW: number;
-  outH: number;
-}
-
-export interface ResizeOp extends CvOpBase {
-  type: "resize";
-  mode: ResizeMode;
-  width: number;
-  height: number;
-  scale: number;
-  interp: ResizeInterp;
-  keepAspect: boolean;
-}
-
-export interface ReshapeOp extends CvOpBase {
-  type: "reshape";
-  mode: ReshapeMode;
-  width: number;
-  height: number;
-  fillR: number;
-  fillG: number;
-  fillB: number;
-}
-
-export interface DistanceTransformOp extends CvOpBase {
-  type: "distanceTransform";
-}
-
-export interface ClaheOp extends CvOpBase {
-  type: "clahe";
-  clipLimit: number;
-  tilesX: number;
-  tilesY: number;
-}
-
-export interface GammaOp extends CvOpBase {
-  type: "gamma";
-  gamma: number;
-}
-
-export interface CannyOp extends CvOpBase {
-  type: "canny";
-  blurRadius: number;
-  t1: number;
-  t2: number;
-  l2gradient?: boolean;
-}
-
-export interface ThresholdOp extends CvOpBase {
-  type: "threshold";
-  mode: ThresholdMode;
-  thresh: number;
-  blockSize: number;
-  C: number;
-  invert: boolean;
-}
-
-export interface PerspectiveWarpOp extends CvOpBase {
-  type: "perspectiveWarp";
-  interp?: ResizeInterp;
-  opaqueBackground?: boolean;
-  points: Point[];
-  outW: number;
-  outH: number;
-}
-
-export type CvOp =
-  | CropOp
-  | GrayscaleOp
-  | EqualizeOp
-  | BlurOp
-  | HsvInRangeOp
-  | MorphOp
-  | MorphologyFullOp
-  | FilterOp
-  | AffineWarpBenchOp
-  | ResizeOp
-  | ReshapeOp
-  | DistanceTransformOp
-  | ClaheOp
-  | GammaOp
-  | CannyOp
-  | ThresholdOp
-  | PerspectiveWarpOp;
-
-export interface CvPipeline {
-  version: 1;
-  ops: CvOp[];
-}
+export type CropOp = Operation<"crop">;
+export type GrayscaleOp = Operation<"grayscale">;
+export type EqualizeOp = Operation<"equalize">;
+export type BlurOp = Operation<"blur">;
+export type HsvInRangeOp = Operation<"hsvInRange">;
+export type MorphologyFullOp = Operation<"morphology">;
+export type FilterOp = Operation<"filter">;
+export type AffineWarpBenchOp = Operation<"affineWarp">;
+export type ResizeOp = Operation<"resize">;
+export type ReshapeOp = Operation<"reshape">;
+export type DistanceTransformOp = Operation<"distanceTransform">;
+export type ClaheOp = Operation<"clahe">;
+export type GammaOp = Operation<"gamma">;
+export type CannyOp = Operation<"canny">;
+export type ThresholdOp = Operation<"threshold">;
+export type PerspectiveWarpOp = Operation<"perspectiveWarp">;
+export type MorphOp = Operation<"morphOpen" | "morphClose">;
 
 /** Compatibility entrypoints now use the same official OpenCV engine as the Worker. */
 export async function runOp(img: ImageData, op: CvOp): Promise<ImageData> {

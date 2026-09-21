@@ -225,20 +225,19 @@ fn inspect_isolated(model: &str, verify: bool) -> ModelCache {
 #[tauri::command]
 pub async fn nlp_embedding_cache_list(verify: Option<bool>) -> Result<Vec<ModelCache>, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         Ok(model_ids()?
             .iter()
             .map(|model| inspect_isolated(model, verify.unwrap_or(false)))
             .collect())
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 /// UI displays inspect.files/bytes and obtains confirmation first.
 #[tauri::command]
 pub async fn nlp_embedding_cache_remove(model: String, fingerprint: String) -> Result<(), String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let plan = inspect(&model, true)?;
         if plan.fingerprint != fingerprint || fingerprint.is_empty() {
             return Err("缓存已变化，请刷新删除影响清单后重试。".into());
@@ -248,8 +247,7 @@ pub async fn nlp_embedding_cache_remove(model: String, fingerprint: String) -> R
         }
         Ok(())
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 #[cfg(test)]
 mod tests {

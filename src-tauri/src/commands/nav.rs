@@ -148,9 +148,7 @@ pub async fn read_file_as_base64(
     allow: tauri::State<'_, PdfPickAllowlist>,
 ) -> Result<String, String> {
     let allow = allow.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || read_allowed_pdf_base64(&path, &allow))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || read_allowed_pdf_base64(&path, &allow)).await?
 }
 
 fn read_allowed_pdf_base64(path: &str, allow: &PdfPickAllowlist) -> Result<String, String> {

@@ -1,8 +1,4 @@
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -11,9 +7,12 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { readPathBytes } from "@/lib/native-file-io";
+import * as api from "@/lib/tauri-commands";
 import {
   buildTemplateMatchOpenCvScript,
   defaultTemplateMatchScales,
@@ -28,30 +27,24 @@ import {
   type MultiscaleMatchResult,
   type TemplateMatchMethod,
 } from "@/lib/template-match";
-import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { exportOpenCvScript } from "@/lib/visual/export-script";
+import { savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
+import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
-  bytesToBase64,
   classifyImageName,
   decodeImageBytes,
-  downloadBytes,
   imageDataToPngBytes,
   VISUAL_IMAGE_EXTENSIONS,
 } from "@/lib/visual/image-io";
-import { base64ToUint8Array } from "@/lib/base64";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Download, FileCode, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const TEMPLATE_MATCH_TOOL_ID = "template-match";
 
 type PreviewMode = "overlay" | "heatmap";
-
-async function readPathBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
-}
 
 function formatScore(method: TemplateMatchMethod, score: number): string {
   if (!Number.isFinite(score)) return "—";
@@ -227,15 +220,7 @@ export default function TemplateMatchPage() {
     try {
       const bytes = await imageDataToPngBytes(heatmap);
       const name = `${(hayLabel || "match").replace(/\.[^.]+$/, "")}-heatmap.png`;
-      if (isTauriRuntime()) {
-        const savePath = await pickSavePath(name, ["png"]);
-        if (!savePath) return;
-        await api.writeBase64ToFile(bytesToBase64(bytes), savePath.includes(".") ? savePath : `${savePath}.png`);
-        notifyOperationSuccess("已保存", name);
-      } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
-      }
+      await savePngBytes(bytes, name);
     } catch (e) {
       notifyOperationError("导出失败", e);
     }

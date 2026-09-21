@@ -96,19 +96,16 @@ fn optimize(directory: &Path, expected: GalleryOptimizationPlan) -> Result<u64, 
 
 #[tauri::command]
 pub async fn preview_image_gen_storage_optimization() -> Result<GalleryOptimizationPlan, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::blocking::run(|| {
         // Do not initialize the image queue just to measure storage.
         optimization_plan(&crate::paths::config_dir().join("image-gen-history"))
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[tauri::command]
 pub async fn optimize_image_gen_storage(expected: GalleryOptimizationPlan) -> Result<u64, String> {
-    tauri::async_runtime::spawn_blocking(move || with_queue(|q| optimize(&q.directory, expected)))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || with_queue(|q| optimize(&q.directory, expected))).await?
 }
 
 fn database(directory: &Path) -> Result<Connection, String> {
@@ -317,15 +314,11 @@ fn thumbnail(id: &str, path: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn list_image_gen_favorites() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(|| with_queue(|q| favorites(q)))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(|| with_queue(|q| favorites(q))).await?
 }
 #[tauri::command]
 pub async fn set_image_gen_favorite(id: String, path: String, value: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || with_queue(|q| favorite(q, &id, &path, value)))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || with_queue(|q| favorite(q, &id, &path, value))).await?
 }
 #[tauri::command]
 pub async fn read_image_gen_thumbnail(id: String, path: String) -> Result<String, String> {
@@ -335,9 +328,7 @@ pub async fn read_image_gen_thumbnail(id: String, path: String) -> Result<String
         .acquire()
         .await
         .map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || thumbnail(&id, &path))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || thumbnail(&id, &path)).await?
 }
 
 #[cfg(test)]

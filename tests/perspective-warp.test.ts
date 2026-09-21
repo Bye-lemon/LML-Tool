@@ -3,6 +3,7 @@ import {
   defaultInsetQuad,
   destinationQuad,
   getPerspectiveTransform,
+  parsePerspectiveWarpJson,
   runPerspectiveWarp,
   warpPerspective,
 } from "../src/lib/perspective-warp";
@@ -19,6 +20,17 @@ function solidImage(w: number, h: number, r: number, g: number, b: number): Imag
 }
 
 describe("perspective-warp", () => {
+  it("imports four finite points and strips unrelated fields without coercion", () => {
+    const params = { points: defaultInsetQuad(100, 100, 0), outW: 100, outH: 100 };
+    expect(parsePerspectiveWarpJson({ ...params, extra: true })).toEqual(params);
+    for (const outW of ["100", null, NaN, Infinity, 0, 8193]) {
+      expect(parsePerspectiveWarpJson({ ...params, outW })).toBeNull();
+    }
+    expect(parsePerspectiveWarpJson({ ...params, points: params.points.slice(1) })).toBeNull();
+    expect(parsePerspectiveWarpJson({ ...params, points: params.points.map(() => ({ x: 0, y: 0 })) })).toBeNull();
+    expect(parsePerspectiveWarpJson({ ...params, interp: "bicubic" })).toBeNull();
+  });
+
   it("identity-ish: square corners map to same size output", () => {
     const img = solidImage(100, 100, 120, 80, 40);
     const points = defaultInsetQuad(100, 100, 0);

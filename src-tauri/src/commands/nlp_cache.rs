@@ -216,9 +216,7 @@ fn copy_verified(plan: &CacheMigrationPlan) -> Result<(), String> {
 #[tauri::command]
 pub async fn nlp_preview_cache_migration(directory: String) -> Result<CacheMigrationPlan, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    tauri::async_runtime::spawn_blocking(move || plan(&cache_root()?, Path::new(&directory)))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || plan(&cache_root()?, Path::new(&directory))).await?
 }
 
 #[tauri::command]
@@ -227,7 +225,7 @@ pub async fn nlp_apply_cache_migration(
     digest: String,
 ) -> Result<CacheSettings, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         let preview = plan(&cache_root()?, Path::new(&directory))?;
         if preview.digest != digest {
             return Err("缓存内容已变化，请重新预览迁移范围".into());
@@ -255,8 +253,7 @@ pub async fn nlp_apply_cache_migration(
         // Keep the original copy: migration never destroys the user's old cache.
         Ok(settings)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[cfg(test)]

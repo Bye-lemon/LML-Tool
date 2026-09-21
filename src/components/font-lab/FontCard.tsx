@@ -1,5 +1,5 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { TableColumns, Table, TableCaption, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { type ReactNode } from "react";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -95,14 +95,11 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
                   <TableCaption className="text-muted-foreground mb-2 text-left">
                     字体单位 · 换算像素（降部保留符号）
                   </TableCaption>
-                  <TableHeader>
-                    <TableRow className="text-muted-foreground border-b">
-                      <TableHead className="pb-2 font-normal">度量来源</TableHead>
-                      <TableHead className="pb-2 font-normal">升部</TableHead>
-                      <TableHead className="pb-2 font-normal">降部</TableHead>
-                      <TableHead className="pb-2 font-normal">行间隙</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <TableColumns
+                    rowClassName="text-muted-foreground border-b"
+                    headClassName="pb-2 font-normal"
+                    labels={["度量来源", "升部", "降部", "行间隙"]}
+                  />
                   <TableBody>
                     {(["hhea", "typo", "win"] as const).map((source) => (
                       <TableRow key={source} className="border-b last:border-0">

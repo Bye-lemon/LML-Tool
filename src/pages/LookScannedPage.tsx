@@ -1,19 +1,18 @@
-import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { useDesktopTask } from "@/hooks/useDesktopTask";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
-import { Download, FileCode, ImageDown, RotateCcw } from "lucide-react";
+import { downloadBytes } from "@/lib/browser-download";
+
+import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookScannedDropzone } from "@/components/look-scanned/LookScannedDropzone";
 import { LookScannedParamsForm } from "@/components/look-scanned/LookScannedParamsForm";
 import { LookScannedPreview } from "@/components/look-scanned/LookScannedPreview";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { useDesktopTask } from "@/hooks/useDesktopTask";
+import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import {
   applyPreset,
   assembleScannedPdf,
@@ -25,8 +24,8 @@ import {
   createPdfDocument,
   defaultScanParams,
   fnv1a64,
-  imageDataToJpegBytes,
   IMAGE_EXTENSIONS,
+  imageDataToJpegBytes,
   PDF_EXTENSIONS,
   runScanEffects,
   validateScanParams,
@@ -37,21 +36,11 @@ import {
 } from "@/lib/look-scanned";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-
-function downloadBytes(bytes: Uint8Array, mime: string, filename: string) {
-  const blob = new Blob([Uint8Array.from(bytes)], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { Download, FileCode, ImageDown, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 async function readPathAsBytes(path: string): Promise<Uint8Array> {
   await api.syncFileReadAllowlist(path);

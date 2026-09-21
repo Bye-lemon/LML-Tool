@@ -1,280 +1,8 @@
-use clap::{Args, Parser, Subcommand};
+mod args;
+
+use args::*;
+use clap::Parser;
 use serde::Serialize;
-
-#[derive(Parser, Debug)]
-#[command(
-    name = "lml-tool",
-    version,
-    about = "lml-tool CLI（EC2/网络/代理/环境变量）"
-)]
-struct Cli {
-    #[arg(long, global = true, help = "JSON 输出")]
-    json: bool,
-    #[command(subcommand)]
-    command: Commands,
-}
-
-#[derive(Subcommand, Debug)]
-enum Commands {
-    Ec2(Ec2Command),
-    Network(NetworkCommand),
-    Proxy(ProxyCommand),
-    Env(EnvCommand),
-    Config(ConfigCommand),
-    Toolchain(ToolchainCommand),
-    Mirrors(MirrorsCommand),
-}
-
-#[derive(Args, Debug)]
-struct Ec2Command {
-    #[command(subcommand)]
-    command: Ec2Subcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum Ec2Subcommand {
-    ListTenants,
-    ListInstances {
-        #[arg(long)]
-        tenant: String,
-    },
-    Start {
-        #[arg(long)]
-        tenant: String,
-        #[arg(long)]
-        instance: String,
-    },
-    Stop {
-        #[arg(long)]
-        tenant: String,
-        #[arg(long)]
-        instance: String,
-        #[arg(long, default_value_t = false)]
-        force: bool,
-    },
-    Reboot {
-        #[arg(long)]
-        tenant: String,
-        #[arg(long)]
-        instance: String,
-    },
-}
-
-#[derive(Args, Debug)]
-struct NetworkCommand {
-    #[command(subcommand)]
-    command: NetworkSubcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum NetworkSubcommand {
-    Interfaces,
-    Profiles,
-    Apply {
-        #[arg(long)]
-        profile: String,
-        #[arg(long)]
-        interface: Option<String>,
-    },
-}
-
-#[derive(Args, Debug)]
-struct ProxyCommand {
-    #[command(subcommand)]
-    command: ProxySubcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum ProxySubcommand {
-    Profiles,
-    Apply {
-        #[arg(long)]
-        server_profile: String,
-        #[arg(long)]
-        bypass_profiles: Vec<String>,
-        #[arg(long, default_value_t = false)]
-        bypass_local: bool,
-    },
-    Disable,
-    State,
-}
-
-#[derive(Args, Debug)]
-#[command(name = "env", about = "用户级环境变量 profile")]
-struct EnvCommand {
-    #[command(subcommand)]
-    command: EnvSubcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum EnvSubcommand {
-    Profiles,
-    State {
-        #[arg(long)]
-        manager: Option<String>,
-    },
-    Apply {
-        #[arg(long)]
-        manager: String,
-        #[arg(long)]
-        profile: String,
-    },
-}
-
-#[derive(Args, Debug)]
-struct ConfigCommand {
-    #[command(subcommand)]
-    command: ConfigSubcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum ConfigSubcommand {
-    Path,
-    Init,
-    Export {
-        #[arg(long)]
-        path: String,
-        #[arg(long, env = "LML_BACKUP_PASSWORD")]
-        password: Option<String>,
-        #[arg(long, value_delimiter = ',')]
-        sections: Vec<String>,
-    },
-    Preview {
-        #[arg(long)]
-        path: String,
-        #[arg(long, env = "LML_BACKUP_PASSWORD")]
-        password: Option<String>,
-    },
-    Import {
-        #[arg(long)]
-        path: String,
-        #[arg(long, env = "LML_BACKUP_PASSWORD")]
-        password: Option<String>,
-        #[arg(long, default_value = "merge")]
-        mode: String,
-        #[arg(long, value_delimiter = ',')]
-        sections: Vec<String>,
-    },
-}
-
-#[derive(Args, Debug)]
-struct ToolchainCommand {
-    #[command(subcommand)]
-    command: ToolchainSubcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum ToolchainSubcommand {
-    Node {
-        #[command(subcommand)]
-        command: ToolchainNodeSubcommand,
-    },
-    Python {
-        #[command(subcommand)]
-        command: ToolchainPythonSubcommand,
-    },
-    Bun {
-        #[command(subcommand)]
-        command: ToolchainBunSubcommand,
-    },
-    Git {
-        #[command(subcommand)]
-        command: ToolchainGitSubcommand,
-    },
-}
-
-#[derive(Subcommand, Debug)]
-enum ToolchainNodeSubcommand {
-    Detect {
-        #[arg(long, default_value = ".")]
-        project_dir: String,
-    },
-    Install {
-        #[arg(long)]
-        tool: String,
-        #[arg(long, default_value_t = false)]
-        yes: bool,
-    },
-    Nvm {
-        #[command(subcommand)]
-        command: ToolchainNodeNvmSubcommand,
-    },
-}
-
-#[derive(Subcommand, Debug)]
-enum ToolchainNodeNvmSubcommand {
-    List,
-    Use {
-        #[arg(long)]
-        version: String,
-        #[arg(long, default_value_t = false)]
-        yes: bool,
-    },
-}
-
-#[derive(Subcommand, Debug)]
-enum ToolchainPythonSubcommand {
-    Detect {
-        #[arg(long, default_value = ".")]
-        project_dir: String,
-    },
-    Install {
-        #[arg(long)]
-        tool: String,
-        #[arg(long, default_value_t = false)]
-        yes: bool,
-    },
-    Use {
-        #[arg(long)]
-        path: String,
-        #[arg(long, default_value_t = false)]
-        yes: bool,
-    },
-}
-
-#[derive(Subcommand, Debug)]
-enum ToolchainBunSubcommand {
-    Detect {
-        #[arg(long, default_value = ".")]
-        project_dir: String,
-    },
-}
-
-#[derive(Subcommand, Debug)]
-enum ToolchainGitSubcommand {
-    Detect,
-}
-
-#[derive(Args, Debug)]
-struct MirrorsCommand {
-    #[command(subcommand)]
-    command: MirrorsSubcommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum MirrorsSubcommand {
-    Scan {
-        #[arg(long, default_value = ".")]
-        project_dir: String,
-    },
-    ConfigStatus,
-    Apply {
-        #[arg(long)]
-        ecosystem: String,
-        #[arg(long)]
-        preset: String,
-        #[arg(long, default_value = "both")]
-        scope: String,
-    },
-    Backups {
-        #[arg(long)]
-        ecosystem: Option<String>,
-    },
-    Restore {
-        #[arg(long)]
-        id: String,
-    },
-}
 
 fn resolve_backup_password(password: Option<String>) -> Result<String, String> {
     let pw = password.filter(|s| !s.is_empty()).ok_or_else(|| {
@@ -292,6 +20,21 @@ fn print_json<T: Serialize>(value: &T) {
     if let Ok(s) = serde_json::to_string_pretty(value) {
         println!("{s}");
     }
+}
+
+fn print_result<T: Serialize>(json: bool, value: &T, message: &str) {
+    if json {
+        print_json(value);
+    } else {
+        println!("{message}");
+    }
+}
+
+fn print_message(json: bool, message: impl Into<String>) {
+    let value = OkMessage {
+        message: message.into(),
+    };
+    print_result(json, &value, &value.message);
 }
 
 fn print_err_json(msg: &str) {
@@ -353,13 +96,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 Ec2Subcommand::Start { tenant, instance } => {
                     crate::cli_start_ec2_instance(tenant, instance).await?;
-                    if json {
-                        print_json(&OkMessage {
-                            message: "已发送开机请求".to_string(),
-                        });
-                    } else {
-                        println!("已发送开机请求");
-                    }
+                    print_message(json, "已发送开机请求");
                 }
                 Ec2Subcommand::Stop {
                     tenant,
@@ -367,23 +104,11 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     force,
                 } => {
                     crate::cli_stop_ec2_instance(tenant, instance, force).await?;
-                    if json {
-                        print_json(&OkMessage {
-                            message: "已发送关机请求".to_string(),
-                        });
-                    } else {
-                        println!("已发送关机请求");
-                    }
+                    print_message(json, "已发送关机请求");
                 }
                 Ec2Subcommand::Reboot { tenant, instance } => {
                     crate::cli_reboot_ec2_instance(tenant, instance).await?;
-                    if json {
-                        print_json(&OkMessage {
-                            message: "已发送重启请求".to_string(),
-                        });
-                    } else {
-                        println!("已发送重启请求");
-                    }
+                    print_message(json, "已发送重启请求");
                 }
             },
             Commands::Network(cmd) => match cmd.command {
@@ -409,11 +134,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 NetworkSubcommand::Apply { profile, interface } => {
                     let msg = crate::cli_apply_network_profile(profile, interface)?;
-                    if json {
-                        print_json(&OkMessage { message: msg });
-                    } else {
-                        println!("{msg}");
-                    }
+                    print_message(json, msg);
                 }
             },
             Commands::Proxy(cmd) => match cmd.command {
@@ -440,19 +161,11 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 } => {
                     let msg =
                         crate::cli_apply_proxy(server_profile, bypass_profiles, bypass_local)?;
-                    if json {
-                        print_json(&OkMessage { message: msg });
-                    } else {
-                        println!("{msg}");
-                    }
+                    print_message(json, msg);
                 }
                 ProxySubcommand::Disable => {
                     let msg = crate::cli_disable_proxy()?;
-                    if json {
-                        print_json(&OkMessage { message: msg });
-                    } else {
-                        println!("{msg}");
-                    }
+                    print_message(json, msg);
                 }
                 ProxySubcommand::State => {
                     let state = crate::cli_proxy_state()?;
@@ -499,21 +212,13 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 EnvSubcommand::Apply { manager, profile } => {
                     let msg = crate::cli_apply_env_profile(manager, profile)?;
-                    if json {
-                        print_json(&OkMessage { message: msg });
-                    } else {
-                        println!("{msg}");
-                    }
+                    print_message(json, msg);
                 }
             },
             Commands::Toolchain(cmd) => match cmd.command {
                 ToolchainSubcommand::Node { command } => match command {
                     ToolchainNodeSubcommand::Detect { project_dir } => {
-                        let dir = if project_dir == "." {
-                            None
-                        } else {
-                            Some(project_dir)
-                        };
+                        let dir = (project_dir != ".").then_some(project_dir);
                         let dto = crate::cli_detect_node_ecosystem(dir)?;
                         if json {
                             print_json(&dto);
@@ -526,11 +231,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     }
                     ToolchainNodeSubcommand::Install { tool, yes } => {
                         let dto = crate::cli_install_node_tool(tool, yes)?;
-                        if json {
-                            print_json(&dto);
-                        } else {
-                            println!("{}", dto.message);
-                        }
+                        print_result(json, &dto, &dto.message);
                     }
                     ToolchainNodeSubcommand::Nvm { command } => match command {
                         ToolchainNodeNvmSubcommand::List => {
@@ -550,21 +251,13 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                         }
                         ToolchainNodeNvmSubcommand::Use { version, yes } => {
                             let dto = crate::cli_nvm_use(version, yes)?;
-                            if json {
-                                print_json(&dto);
-                            } else {
-                                println!("{}", dto.message);
-                            }
+                            print_result(json, &dto, &dto.message);
                         }
                     },
                 },
                 ToolchainSubcommand::Python { command } => match command {
                     ToolchainPythonSubcommand::Detect { project_dir } => {
-                        let dir = if project_dir == "." {
-                            None
-                        } else {
-                            Some(project_dir)
-                        };
+                        let dir = (project_dir != ".").then_some(project_dir);
                         let dto = crate::cli_detect_python_ecosystem(dir)?;
                         if json {
                             print_json(&dto);
@@ -577,28 +270,16 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     }
                     ToolchainPythonSubcommand::Install { tool, yes } => {
                         let dto = crate::cli_install_python_tool(tool, yes)?;
-                        if json {
-                            print_json(&dto);
-                        } else {
-                            println!("{}", dto.message);
-                        }
+                        print_result(json, &dto, &dto.message);
                     }
                     ToolchainPythonSubcommand::Use { path, yes } => {
                         let dto = crate::cli_apply_preferred_python(path, yes)?;
-                        if json {
-                            print_json(&dto);
-                        } else {
-                            println!("{}", dto.message);
-                        }
+                        print_result(json, &dto, &dto.message);
                     }
                 },
                 ToolchainSubcommand::Bun { command } => match command {
                     ToolchainBunSubcommand::Detect { project_dir } => {
-                        let dir = if project_dir == "." {
-                            None
-                        } else {
-                            Some(project_dir)
-                        };
+                        let dir = (project_dir != ".").then_some(project_dir);
                         let dto = crate::cli_detect_bun_ecosystem(dir)?;
                         if json {
                             print_json(&dto);
@@ -632,11 +313,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
             },
             Commands::Mirrors(cmd) => match cmd.command {
                 MirrorsSubcommand::Scan { project_dir } => {
-                    let dir = if project_dir == "." {
-                        None
-                    } else {
-                        Some(project_dir)
-                    };
+                    let dir = (project_dir != ".").then_some(project_dir);
                     let rows = crate::cli_scan_all_mirrors(dir)?;
                     if json {
                         print_json(&rows);
@@ -671,11 +348,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     scope,
                 } => {
                     let report = crate::cli_apply_mirror_preset(ecosystem, preset, scope)?;
-                    if json {
-                        print_json(&report);
-                    } else {
-                        println!("{}", report.message);
-                    }
+                    print_result(json, &report, &report.message);
                 }
                 MirrorsSubcommand::Backups { ecosystem } => {
                     let rows = crate::cli_list_mirror_backups(ecosystem)?;
@@ -689,11 +362,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 MirrorsSubcommand::Restore { id } => {
                     let msg = crate::cli_restore_mirror_backup(id)?;
-                    if json {
-                        print_json(&OkMessage { message: msg });
-                    } else {
-                        println!("{msg}");
-                    }
+                    print_message(json, msg);
                 }
             },
             Commands::Config(cmd) => match cmd.command {
@@ -707,11 +376,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 ConfigSubcommand::Init => {
                     let msg = crate::cli_init_config_dir()?;
-                    if json {
-                        print_json(&OkMessage { message: msg });
-                    } else {
-                        println!("{msg}");
-                    }
+                    print_message(json, msg);
                 }
                 ConfigSubcommand::Export {
                     path,
@@ -725,13 +390,7 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                         sections
                     };
                     crate::cli_export_config_backup(&path, &pw, &ids)?;
-                    if json {
-                        print_json(&OkMessage {
-                            message: format!("已导出备份到 {path}"),
-                        });
-                    } else {
-                        println!("已导出备份到 {path}");
-                    }
+                    print_message(json, format!("已导出备份到 {path}"));
                 }
                 ConfigSubcommand::Preview { path, password } => {
                     let pw = resolve_backup_password(password)?;

@@ -1,16 +1,16 @@
-import { forwardRef } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { forwardRef } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
-import { nextUniqueId, parseNetworkFormData, serializeNetworkForm } from "./serialize";
 import { networkFormSchema, type NetworkFormValues } from "./schemas";
-import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
+import { nextUniqueId, parseNetworkFormData, serializeNetworkForm } from "./serialize";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
+import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function defaultNetworkProfiles(data: Record<string, unknown>) {
   const parsed = parseNetworkFormData(data);
@@ -83,31 +83,17 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
               }
             >
               <div className="responsive-fields gap-3">
-                <FormField
+                <FormTextField
                   control={form.control}
                   name={`profiles.${index}.id`}
-                  render={({ field: f }) => (
-                    <FormItem>
-                      <FormLabel>配置 ID</FormLabel>
-                      <FormControl>
-                        <Input placeholder="dhcp" {...f} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  label="配置 ID"
+                  placeholder="dhcp"
                 />
-                <FormField
+                <FormTextField
                   control={form.control}
                   name={`profiles.${index}.name`}
-                  render={({ field: f }) => (
-                    <FormItem>
-                      <FormLabel>显示名称</FormLabel>
-                      <FormControl>
-                        <Input placeholder="DHCP" {...f} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  label="显示名称"
+                  placeholder="DHCP"
                 />
                 <FormField
                   control={form.control}
@@ -132,44 +118,24 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                 />
                 {mode === "static" ? (
                   <>
-                    <FormField
+                    <FormTextField
                       control={form.control}
                       name={`profiles.${index}.ip`}
-                      render={({ field: f }) => (
-                        <FormItem>
-                          <FormLabel>IP 地址</FormLabel>
-                          <FormControl>
-                            <Input placeholder="192.168.1.100" {...f} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
+                      label="IP 地址"
+                      placeholder="192.168.1.100"
                     />
-                    <FormField
+                    <FormTextField
                       control={form.control}
                       name={`profiles.${index}.mask`}
-                      render={({ field: f }) => (
-                        <FormItem>
-                          <FormLabel>子网掩码</FormLabel>
-                          <FormControl>
-                            <Input placeholder="255.255.255.0" {...f} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
+                      label="子网掩码"
+                      placeholder="255.255.255.0"
                     />
-                    <FormField
+                    <FormTextField
                       control={form.control}
                       name={`profiles.${index}.gateway`}
-                      render={({ field: f }) => (
-                        <FormItem className="col-span-full">
-                          <FormLabel>网关</FormLabel>
-                          <FormControl>
-                            <Input placeholder="192.168.1.1" {...f} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
+                      label="网关"
+                      itemClassName="col-span-full"
+                      placeholder="192.168.1.1"
                     />
                   </>
                 ) : null}
@@ -196,31 +162,17 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                 />
                 {dnsMode === "manual" ? (
                   <>
-                    <FormField
+                    <FormTextField
                       control={form.control}
                       name={`profiles.${index}.dns1`}
-                      render={({ field: f }) => (
-                        <FormItem>
-                          <FormLabel>DNS 1</FormLabel>
-                          <FormControl>
-                            <Input placeholder="8.8.8.8" {...f} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
+                      label="DNS 1"
+                      placeholder="8.8.8.8"
                     />
-                    <FormField
+                    <FormTextField
                       control={form.control}
                       name={`profiles.${index}.dns2`}
-                      render={({ field: f }) => (
-                        <FormItem>
-                          <FormLabel>DNS 2</FormLabel>
-                          <FormControl>
-                            <Input placeholder="8.8.4.4" {...f} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
+                      label="DNS 2"
+                      placeholder="8.8.4.4"
                     />
                   </>
                 ) : null}

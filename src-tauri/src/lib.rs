@@ -1,8 +1,9 @@
-mod app_state;
 mod agent_trace;
+mod app_state;
 mod app_updates;
 mod audit;
 mod backup;
+mod blocking;
 mod code_stats;
 mod commands;
 mod config;

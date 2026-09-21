@@ -1,5 +1,6 @@
 import { makeEnvelope, serializeEnvelope, type VisualExportEnvelope } from "@/lib/visual/export-schema";
 import { validateGeometrySampling, type GeometrySampling } from "@/lib/visual/geometry-sampling";
+import { z } from "zod";
 
 export type AffineOutputMode = "fit" | "fixed";
 
@@ -93,79 +94,28 @@ export function validateAffineWarpParams(params: AffineWarpParams): string | nul
   return validateGeometrySampling(params);
 }
 
-function asBool(v: unknown): boolean | null {
-  if (typeof v === "boolean") return v;
-  return null;
-}
-
-function asFiniteNumber(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  return null;
-}
+const affineImportSchema = z.object({
+  rotationDeg: z.number(),
+  scale: z.number(),
+  translateX: z.number(),
+  translateY: z.number(),
+  flipH: z.boolean(),
+  flipV: z.boolean(),
+  shearX: z.number().optional(),
+  outputMode: z.enum(["fit", "fixed"]).optional(),
+  outW: z.number().optional(),
+  outH: z.number().optional(),
+  interp: z.enum(["nearest", "bilinear"]).optional(),
+  opaqueBackground: z.boolean().optional(),
+});
 
 /** Accept bare params or `{ toolId, version, params }` envelope. */
 export function parseAffineWarpJson(raw: unknown): AffineWarpParams | null {
   if (!raw || typeof raw !== "object") return null;
   const root = raw as Record<string, unknown>;
-  const body = root.params && typeof root.params === "object" ? (root.params as Record<string, unknown>) : root;
-
-  const rotationDeg = asFiniteNumber(body.rotationDeg);
-  const scale = asFiniteNumber(body.scale);
-  const translateX = asFiniteNumber(body.translateX);
-  const translateY = asFiniteNumber(body.translateY);
-  const flipH = asBool(body.flipH);
-  const flipV = asBool(body.flipV);
-  if (
-    rotationDeg == null ||
-    scale == null ||
-    translateX == null ||
-    translateY == null ||
-    flipH == null ||
-    flipV == null
-  ) {
-    return null;
-  }
-
-  const params: AffineWarpParams = {
-    rotationDeg,
-    scale,
-    translateX,
-    translateY,
-    flipH,
-    flipV,
-  };
-
-  if (body.shearX !== undefined) {
-    const shearX = asFiniteNumber(body.shearX);
-    if (shearX == null) return null;
-    params.shearX = shearX;
-  }
-
-  if (body.outputMode !== undefined) {
-    if (body.outputMode !== "fit" && body.outputMode !== "fixed") return null;
-    params.outputMode = body.outputMode;
-  }
-
-  if (body.outW !== undefined) {
-    const outW = asFiniteNumber(body.outW);
-    if (outW == null) return null;
-    params.outW = outW;
-  }
-  if (body.outH !== undefined) {
-    const outH = asFiniteNumber(body.outH);
-    if (outH == null) return null;
-    params.outH = outH;
-  }
-  if (body.interp !== undefined) {
-    if (body.interp !== "nearest" && body.interp !== "bilinear") return null;
-    params.interp = body.interp;
-  }
-  if (body.opaqueBackground !== undefined) {
-    if (typeof body.opaqueBackground !== "boolean") return null;
-    params.opaqueBackground = body.opaqueBackground;
-  }
-
-  return validateAffineWarpParams(params) ? null : params;
+  const body = root.params && typeof root.params === "object" ? root.params : root;
+  const parsed = affineImportSchema.safeParse(body);
+  return parsed.success && !validateAffineWarpParams(parsed.data) ? parsed.data : null;
 }
 
 export type AffineWarpEnvelope = VisualExportEnvelope & {

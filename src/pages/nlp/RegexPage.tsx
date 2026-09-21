@@ -1,23 +1,24 @@
-import { Checkbox } from "@/components/ui/checkbox";
-import { NlpShareButton } from "@/components/nlp/NlpShareButton";
-import { HelpTooltip } from "@/components/ui/tooltip";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Play } from "lucide-react";
-import { WorkbenchSplit } from "@/components/ui/workbench-split";
-import { PageShell } from "@/components/layout/PageShell";
 import { StaggerList } from "@/components/layout/motion";
+import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { TextTransfer } from "@/components/nlp/TextTransfer";
-import { useNlpWorkspace } from "@/lib/nlp-workspace";
-import { runRegexWorker } from "@/lib/nlp-regex-client";
-import { type RegexRequest, type RegexResult } from "@/lib/nlp-regex";
+import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { RegexStructureGraph } from "@/components/nlp/RegexStructureGraph";
+import { TextTransfer } from "@/components/nlp/TextTransfer";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { WorkbenchSplit } from "@/components/ui/workbench-split";
+import { downloadBlob } from "@/lib/browser-download";
+import { type RegexRequest, type RegexResult } from "@/lib/nlp-regex";
+import { runRegexWorker } from "@/lib/nlp-regex-client";
 import { useNlpResource } from "@/lib/nlp-resources";
+import { useNlpWorkspace } from "@/lib/nlp-workspace";
+import { Play } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 export default function RegexPage() {
   return (
@@ -101,12 +102,7 @@ function RegexWorkbench() {
   const jsonl = result ? result.matches.map((record) => JSON.stringify(record)).join("\n") : "";
 
   function download() {
-    const url = URL.createObjectURL(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "regex-results.jsonl";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([jsonl], { type: "application/x-ndjson;charset=utf-8" }), "regex-results.jsonl");
   }
   return (
     <WorkbenchSplit
@@ -295,7 +291,7 @@ function RegexWorkbench() {
                 variant="outline"
                 disabled={!snapshot}
                 onClick={() => {
-                  const url = URL.createObjectURL(
+                  downloadBlob(
                     new Blob(
                       [
                         JSON.stringify(
@@ -314,12 +310,8 @@ function RegexWorkbench() {
                       ],
                       { type: "application/json" },
                     ),
+                    "regex-experiment.json",
                   );
-                  const link = document.createElement("a");
-                  link.href = url;
-                  link.download = "regex-experiment.json";
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
                 }}
               >
                 导出可复现实验 JSON（含原文）

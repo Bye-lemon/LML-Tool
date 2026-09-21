@@ -24,11 +24,8 @@ pub async fn export_config_backup(
     password: String,
     sections: Vec<String>,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        export_backup_to_path(Path::new(&path), &password, &sections)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    crate::blocking::run(move || export_backup_to_path(Path::new(&path), &password, &sections))
+        .await?
 }
 
 #[tauri::command]
@@ -36,9 +33,7 @@ pub async fn preview_config_backup(
     path: String,
     password: String,
 ) -> Result<ConfigBackupPreview, String> {
-    tauri::async_runtime::spawn_blocking(move || preview_backup(Path::new(&path), &password))
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(move || preview_backup(Path::new(&path), &password)).await?
 }
 
 #[tauri::command]
@@ -52,11 +47,10 @@ pub async fn import_config_backup(
         "replace" => ConfigBackupImportMode::Replace,
         _ => ConfigBackupImportMode::Merge,
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         import_backup_from_path(Path::new(&path), &password, import_mode, &sections)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 pub fn cli_export_config_backup(

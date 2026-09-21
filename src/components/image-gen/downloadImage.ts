@@ -1,28 +1,17 @@
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { downloadBytes } from "@/lib/browser-download";
+
 import { base64ToUint8Array } from "@/lib/base64";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   detectImageFormatFromBytes,
   formatToExtension,
   imageHasAlphaChannel,
   saveExtensionsForImage,
 } from "@/lib/image-format";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { isTauriRuntime } from "@/lib/tools";
-import * as api from "@/lib/tauri-commands";
 import type { GeneratedImageDto } from "@/lib/tauri-commands";
-
-function downloadBytes(bytes: Uint8Array, mime: string, filename: string) {
-  const blob = new Blob([Uint8Array.from(bytes)], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
+import * as api from "@/lib/tauri-commands";
+import { isTauriRuntime } from "@/lib/tools";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 
 function ensureExtension(filename: string, ext: string): string {
   const base = filename.replace(/\.[^./\\]+$/, "");

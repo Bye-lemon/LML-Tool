@@ -1,90 +1,78 @@
-import { EmbeddingLabelDiagnostics } from "@/components/nlp/EmbeddingLabelDiagnostics";
-import { MetricHeading } from "@/components/nlp/EmbeddingMetricHelp";
-import { InputTemplateHelp } from "@/components/nlp/InputTemplateHelp";
-import { EmbeddingHubDialog } from "@/components/nlp/EmbeddingHubDialog";
-import { Progress } from "@/components/ui/progress";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
-import { invokeCommand as invoke } from "@/lib/command-error";
-import { readVectorPages } from "@/lib/vector-pages";
-import { Database, Download, RefreshCw, Trash2 } from "lucide-react";
+import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { LabModeTabs } from "@/components/layout/LabModeTabs";
-import { StaggerList } from "@/components/layout/motion";
+import { EmbeddingBuildPanel } from "@/components/nlp/EmbeddingBuildPanel";
+import { EmbeddingLabelDiagnostics } from "@/components/nlp/EmbeddingLabelDiagnostics";
+import { MetricHeading } from "@/components/nlp/EmbeddingMetricHelp";
+import { EmbeddingModelsPanel } from "@/components/nlp/EmbeddingModelsPanel";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
+import { RetrievalExplorer } from "@/components/nlp/RetrievalExplorer";
 import { Metric, VectorAnalysisCharts, VectorNeighborhoodTable, VectorProjection } from "@/components/nlp/VectorCharts";
-import { Button } from "@/components/ui/button";
-import { WorkbenchSplit } from "@/components/ui/workbench-split";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { HelpTooltip } from "@/components/ui/tooltip";
 import {
   AlertDialog,
-  AlertDialogContent,
+  AlertDialogAction,
   AlertDialogBody,
-  AlertDialogHeader,
-  AlertDialogTitle,
+  AlertDialogCancel,
+  AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { EMBEDDING_PROTOCOL, type EmbeddingConfig } from "@/lib/nlp-embedding";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Progress } from "@/components/ui/progress";
+import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { useDesktopTask } from "@/hooks/useDesktopTask";
+import { invokeCommand as invoke } from "@/lib/command-error";
+import { EMBEDDING_PROTOCOL } from "@/lib/nlp-embedding";
 import {
-  downloadEmbeddingModel,
-  verifyEmbeddingModel,
-  refreshEmbeddingCache,
+  analysisKey,
+  invalidateVectorAnalysis,
+  requestVectorAnalysis,
+  useVectorAnalysisStatus,
+  type AnalysisSettings,
+} from "@/lib/nlp-embedding-analysis";
+import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
+import {
+  cancelEmbeddingLabTask,
+  flushEmbeddingExperiments,
+  labTaskProgress,
+  loadEmbeddingExperiments,
+  runEmbeddingLabTask,
+  setLabDraft,
+  setLabTaskCommitting,
+  setLabTaskDetail,
+  updateEmbeddingExperiments,
+  useEmbeddingExperiments,
+  useEmbeddingLabTask,
+  type LabDraft,
+} from "@/lib/nlp-embedding-experiments";
+import {
+  getEmbeddingModelOptions,
   removeEmbeddingModel,
   useEmbeddingModels,
   useEmbeddingOwner,
   type EmbeddingCache,
-  getEmbeddingModelOptions,
-  importEmbeddingModel,
-  useEmbeddingSession,
-  unloadEmbeddingSession,
 } from "@/lib/nlp-embedding-models";
-import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
+import { useNlpResource } from "@/lib/nlp-resources";
 import {
   exportVectorJson,
   parseVectorCorpus,
-  vectorRows,
-  vectorMetadataFields,
   VECTOR_TEXT_LIMIT,
+  vectorMetadataFields,
+  vectorRows,
   type VectorCollection,
   type VectorDataset,
 } from "@/lib/nlp-vector-lab";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
-import { useNlpResource } from "@/lib/nlp-resources";
-import { RetrievalExplorer } from "@/components/nlp/RetrievalExplorer";
-import { EmbeddingDatasetInput } from "@/components/nlp/EmbeddingDatasetInput";
-import {
-  useEmbeddingExperiments,
-  setLabDraft,
-  updateEmbeddingExperiments,
-  runEmbeddingLabTask,
-  useEmbeddingLabTask,
-  cancelEmbeddingLabTask,
-  labTaskProgress,
-  setLabTaskDetail,
-  setLabTaskCommitting,
-  type LabDraft,
-  flushEmbeddingExperiments,
-  loadEmbeddingExperiments,
-} from "@/lib/nlp-embedding-experiments";
-import {
-  analysisKey,
-  requestVectorAnalysis,
-  useVectorAnalysisStatus,
-  type AnalysisSettings,
-  invalidateVectorAnalysis,
-} from "@/lib/nlp-embedding-analysis";
-import { useDesktopTask } from "@/hooks/useDesktopTask";
+import { readVectorPages } from "@/lib/vector-pages";
+import { isTauri } from "@tauri-apps/api/core";
+import { Download, RefreshCw, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Tab = LabDraft["tab"];
 const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
@@ -99,17 +87,14 @@ export default function EmbeddingLabPage() {
   const { text, setText, secondaryText: query, setSecondaryText: setQuery } = useNlpWorkspace("/nlp/embedding");
   const cache = useEmbeddingModels();
   const owner = useEmbeddingOwner();
-  const session = useEmbeddingSession();
   const journal = useEmbeddingExperiments();
   const task = useEmbeddingLabTask();
   const { tab, source, model, format, name, filename, truncation, collectionId, groupField } = journal.data.draft;
   const setTab = (value: Tab) => setLabDraft("tab", value);
-  const setSource = (value: EmbeddingConfig["source"]) => setLabDraft("source", value);
   const setModel = (value: string) => setLabDraft("model", value);
   const setFormat = (value: "lines" | "jsonl") => setLabDraft("format", value);
   const setName = (value: string) => setLabDraft("name", value);
   const setFilename = (value: string) => setLabDraft("filename", value);
-  const setTruncation = (value: boolean) => setLabDraft("truncation", value);
   const setCollectionId = (value: string | ((current: string) => string)) => setLabDraft("collectionId", value);
   const setLabel = (value: string) => setLabDraft("label", value);
   const [collections, setCollections] = useState<VectorCollection[]>([]);
@@ -372,342 +357,29 @@ export default function EmbeddingLabPage() {
       {(tab === "models" || tab === "build") && (
         <div className="embedding-setup-workspace">
           <div className="embedding-setup-grid">
-            <WorkbenchSplit
-              storageKey="embedding-corpus"
-              label="调整语料与建库参数宽度"
-              defaultRatio={65}
-              minFirst={320}
-              minSecond={300}
-              className="items-start"
-            >
-              <section className="bg-card space-y-4 rounded-xl border p-5" aria-label="逐行语料输入">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-medium">语料</h2>
-                  <HelpTooltip label="逐行语料格式">
-                    每个非空行生成一个向量，保留原始行号，空行忽略、重复文本保留。JSONL 每行需要字符串 text，可选字符串
-                    label 作为主题标签、document_id 作为来源文档，两者独立保存；其他标量字段保留为元数据。
-                  </HelpTooltip>
-                </div>
-                <EmbeddingDatasetInput
-                  disabled={locked}
-                  onApply={(value, sourceName) => {
-                    setText(value);
-                    setFormat("jsonl");
-                    setFilename(sourceName);
-                  }}
-                />
-                <FileDropzone
-                  label="导入语料文件"
-                  accessory={<InputTemplateHelp kind="corpus" label="语料" />}
-                  accept=".txt,.jsonl"
-                  disabled={locked}
-                  hint="UTF-8 · 单文件 · 最多 8 MiB / 5000 条；纯文本或 JSONL"
-                  onFiles={(files) => {
-                    if (files[0]) void importFile(files[0]);
-                  }}
-                />
-                <label className="block space-y-1 text-xs">
-                  语料格式
-                  <NativeSelect
-                    aria-label="语料格式"
-                    className={selectClass}
-                    value={format}
-                    disabled={locked}
-                    onChange={(e) => setFormat(e.target.value as "lines" | "jsonl")}
-                  >
-                    <NativeSelectOption value="lines">纯文本 · 每行一条</NativeSelectOption>
-                    <NativeSelectOption value="jsonl">JSONL · text + 可选分组</NativeSelectOption>
-                  </NativeSelect>
-                </label>
-                <Textarea
-                  aria-label="逐行语料"
-                  value={text}
-                  disabled={locked}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setFilename("");
-                  }}
-                  placeholder="输入语料，每个非空行作为一条；最多 5000 条。"
-                  className="h-[clamp(20rem,50dvh,60rem)] min-h-80 resize-y font-mono text-sm"
-                />
-                {parsed.error && (
-                  <p role="alert" className="text-destructive text-sm">
-                    {parsed.error}
-                  </p>
-                )}
-                {parsed.result && (
-                  <p className="text-muted-foreground text-xs">
-                    {parsed.result.rows.length} 条有效语料 · 忽略 {parsed.result.blank} 个空行 · 保留{" "}
-                    {parsed.result.duplicates} 条重复文本 · {parsed.result.rows.filter((r) => r.label).length} 条有分组
-                  </p>
-                )}
-              </section>
-              <section
-                className="bg-card space-y-5 rounded-xl border p-5 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto"
-                aria-label="向量化设置"
-              >
-                <h2 className="font-medium">建立向量库</h2>
-                <label htmlFor="vector-collection-name" className="block space-y-1 text-xs">
-                  向量库名称
-                  <Input
-                    id="vector-collection-name"
-                    aria-label="向量库名称"
-                    value={name}
-                    disabled={locked}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={120}
-                  />
-                </label>
-                <label className="block space-y-1 text-xs">
-                  已缓存的 Embedding 模型
-                  <NativeSelect
-                    aria-label="建库模型"
-                    className={selectClass}
-                    value={effectiveModel}
-                    disabled={locked}
-                    onChange={(e) => setModel(e.target.value)}
-                  >
-                    {!cachedModels.length && <NativeSelectOption value="">暂无完整缓存</NativeSelectOption>}
-                    {cachedModels.map((m) => (
-                      <NativeSelectOption key={m.id} value={m.id}>
-                        {m.label}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </label>
-                {!cachedModels.length && (
-                  <p className="text-muted-foreground text-xs">请在本页模型与缓存区下载或导入模型。</p>
-                )}
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    className="mt-1"
-                    checked={truncation}
-                    disabled={locked}
-                    onCheckedChange={(e) => setTruncation(e === true)}
-                  />
-                  允许超长语料截断并记录
-                </label>
-                <p className="text-muted-foreground text-xs">
-                  当前模型每条有效上限为 {models.find((m) => m.id === effectiveModel)?.maxTokens ?? "模型限定"}{" "}
-                  Tokens（包含任务前缀与特殊 Token）。
-                  {truncation ? "超出部分不参与向量计算，原文保留。" : "超过上限时停止建库，并报告源行位置。"}
-                </p>
-                <Button
-                  className="w-full"
-                  disabled={!desktop || locked || !effectiveModel || !name.trim() || !parsed.result}
-                  onClick={build}
-                >
-                  <Database className="size-4" />
-                  向量化并保存
-                </Button>
-                <p className="text-muted-foreground text-xs">
-                  保存为新的本地向量库。切换页面后继续计算；取消或推理失败时不保存部分结果。
-                </p>
-              </section>
-            </WorkbenchSplit>
-            <section className="embedding-model-panel space-y-3" aria-label="Embedding 模型管理">
-              <h2 className="text-sm font-semibold">模型与缓存</h2>
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <label className="min-w-56 space-y-1 text-xs">
-                  模型下载源
-                  <NativeSelect
-                    className={selectClass}
-                    aria-label="模型下载源"
-                    value={source}
-                    disabled={locked}
-                    onChange={(e) => setSource(e.target.value as EmbeddingConfig["source"])}
-                  >
-                    <NativeSelectOption value="hf-mirror">hf-mirror.com</NativeSelectOption>
-                    <NativeSelectOption value="huggingface">huggingface.co</NativeSelectOption>
-                  </NativeSelect>
-                </label>
-                <Button
-                  variant="outline"
-                  disabled={!desktop || locked || cache.loading}
-                  onClick={() => {
-                    void refreshEmbeddingCache(true).catch((e) => setError(String(e)));
-                  }}
-                >
-                  <RefreshCw className="size-4" />
-                  校验并刷新缓存
-                </Button>
-              </div>
-              <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-                <p className="text-sm">
-                  内存模型：{session.model ?? "未加载"}
-                  {session.busy ? " · 推理中" : session.model ? " · 空闲 5 分钟后释放" : ""}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <EmbeddingHubDialog disabled={!desktop || locked} source={source} />
-                  <Button
-                    variant="outline"
-                    disabled={!session.model || session.busy}
-                    onClick={() => {
-                      try {
-                        unloadEmbeddingSession();
-                      } catch (e) {
-                        setError(String(e));
-                      }
-                    }}
-                  >
-                    释放内存模型
-                  </Button>
-                  <Button
-                    disabled={!desktop || locked}
-                    onClick={() => {
-                      void run(async (signal) => {
-                        const imported = await importEmbeddingModel(signal, setDetail);
-                        if (imported) setDetail(`已导入本地模型：${imported.descriptor?.label ?? imported.model}`);
-                      });
-                    }}
-                  >
-                    导入本地模型包
-                  </Button>
-                </div>
-              </div>
-              <details className="rounded-xl border p-4 text-xs">
-                <summary className="cursor-pointer font-medium">本地模型包格式与适用条件</summary>
-                <p className="mt-3">
-                  选择本地目录，应用复制已验证文件到共享缓存。支持自含的 BERT / XLM-R ONNX q8
-                  模型；外部权重和自定义代码不适用。
-                </p>
-                <p className="mt-2 font-mono">
-                  embedding-model.json、config.json、tokenizer.json、tokenizer_config.json、onnx/model_quantized.onnx
-                </p>
-                <p className="mt-2">
-                  embedding-model.json 需要 schemaVersion=1、label、dimensions、maxTokens、pooling（mean /
-                  cls）、queryPrefix 和 passagePrefix。维度为 2–4096，前缀必须符合模型训练约定。
-                </p>
-              </details>
-              <StaggerList className="responsive-cards">
-                {models.map((m) => {
-                  const entry = cache.models.find((c) => c.model === m.id);
-                  return (
-                    <article key={m.id} className="bg-card h-full space-y-3 rounded-xl border p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h2 className="font-medium">{m.label}</h2>
-                          <p className="text-muted-foreground mt-1 font-mono text-xs break-all">
-                            {m.hub?.repository ?? m.id}
-                          </p>
-                        </div>
-                        <span className="bg-muted shrink-0 rounded-md px-2 py-1 text-xs">
-                          {entry?.ready
-                            ? "已缓存 · 可离线"
-                            : entry?.files_verified
-                              ? "已缓存 · 待验证"
-                              : entry?.bytes
-                                ? "缓存不完整"
-                                : "未下载"}
-                        </span>
-                      </div>
-                      {entry?.error && (
-                        <p role="alert" className="text-destructive text-xs">
-                          {entry.error}
-                        </p>
-                      )}
-                      <dl className="responsive-metrics text-xs">
-                        <div>
-                          <dt className="text-muted-foreground">向量维度</dt>
-                          <dd className="mt-1 font-mono">{m.dimensions}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground">单条 Token 上限</dt>
-                          <dd className="mt-1 font-mono">{m.maxTokens}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-muted-foreground">磁盘占用</dt>
-                          <dd className="mt-1 font-mono">{((entry?.bytes ?? 0) / 1048576).toFixed(1)} MiB</dd>
-                        </div>
-                      </dl>
-                      <p className="text-muted-foreground text-xs">
-                        {m.local
-                          ? `${"backend" in m.protocol ? `${m.protocol.backend} · CPU` : "ONNX q8"} · ${m.pooling} Pooling · Query 前缀 ${m.queryPrefix || "无"} · 语料前缀 ${m.passagePrefix || "无"}`
-                          : m.prefix
-                            ? "中英文检索；Query 自动添加 query:，语料添加 passage:。"
-                            : "适用于英语语料，不添加任务前缀。"}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {entry?.ready && (
-                          <Button
-                            size="sm"
-                            variant={effectiveModel === m.id ? "secondary" : "outline"}
-                            disabled={locked}
-                            aria-pressed={effectiveModel === m.id}
-                            onClick={() => setModel(m.id)}
-                          >
-                            {effectiveModel === m.id ? "当前建库模型" : "用于建库"}
-                          </Button>
-                        )}
-                        <Button
-                          disabled={!desktop || locked || cache.loading}
-                          onClick={() => {
-                            void run(async (signal) => {
-                              if (m.local) await verifyEmbeddingModel(m.id, signal, onProgress);
-                              else await downloadEmbeddingModel(m.id, source, signal, onProgress);
-                              signal.throwIfAborted();
-                              setDetail(`${m.label} 缓存已就绪`);
-                            });
-                          }}
-                        >
-                          <Download className="size-4" />
-                          {m.local || entry?.ready ? "校验模型" : entry?.bytes ? "补全模型缓存" : "下载到本地"}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={locked || !entry?.bytes}
-                          aria-label={`删除 ${m.id} 缓存`}
-                          onClick={() => {
-                            void run(async (signal) => {
-                              const entries = await refreshEmbeddingCache(true);
-                              signal.throwIfAborted();
-                              const plan = entries.find((c) => c.model === m.id);
-                              if (plan?.bytes) setDeletePlan({ model: plan });
-                              setDetail("");
-                            });
-                          }}
-                        >
-                          <Trash2 className="size-4" />
-                          删除缓存
-                        </Button>
-                      </div>
-                      <details className="text-muted-foreground text-xs">
-                        <summary className="cursor-pointer">版本与缓存文件</summary>
-                        <p className="mt-2 break-all">固定版本：{m.revision}</p>
-                        {m.hub && (
-                          <p className="mt-2 break-all">
-                            HF 提交：{m.hub.revision} · {m.hub.weightFile}
-                          </p>
-                        )}
-                        <p className="mt-2 break-all">{entry?.directory ?? "等待桌面缓存信息"}</p>
-                        <ul className="mt-2 space-y-1">
-                          {entry?.files.map((f) => (
-                            <li key={f} className="break-all">
-                              {f}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </article>
-                  );
-                })}
-              </StaggerList>
-              {cache.models
-                .filter(
-                  (entry) => !entry.descriptor && entry.error && !models.some((model) => model.id === entry.model),
-                )
-                .map((entry) => (
-                  <Alert key={entry.model} variant="destructive">
-                    <AlertDescription>
-                      {entry.model} · {entry.error}。请重新导入原模型包修复登记。
-                    </AlertDescription>
-                  </Alert>
-                ))}
-              <p className="text-muted-foreground text-xs">
-                首次下载权重：E5 约 118 MB，MiniLM 约 23 MB。文本对比和此实验室共用设置中的 NLP
-                缓存目录。模型下载使用应用网络代理。
-              </p>
-            </section>
+            <EmbeddingBuildPanel
+              draft={journal.data.draft}
+              text={text}
+              parsed={parsed}
+              cachedModels={cachedModels}
+              effectiveModel={effectiveModel}
+              desktop={desktop}
+              locked={locked}
+              onTextChange={setText}
+              onImport={importFile}
+              onBuild={build}
+            />
+            <EmbeddingModelsPanel
+              cache={cache}
+              source={source}
+              effectiveModel={effectiveModel}
+              desktop={desktop}
+              locked={locked}
+              onSourceChange={(value) => setLabDraft("source", value)}
+              onModelChange={setModel}
+              onError={setError}
+              onDelete={(model) => setDeletePlan({ model })}
+            />
           </div>
         </div>
       )}
@@ -936,16 +608,15 @@ export default function EmbeddingLabPage() {
                       <summary className="cursor-pointer font-medium">各分组抽样覆盖</summary>
                       <div className="mt-3 max-h-64 overflow-auto">
                         <Table unwrapped className="w-full text-left">
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead className="p-2">分组</TableHead>
-                              <TableHead className="p-2">全库</TableHead>
-                              <TableHead className="p-2">抽中</TableHead>
-                              <TableHead className="p-2">
-                                <MetricHeading metric="sampleCoverage">覆盖率</MetricHeading>
-                              </TableHead>
-                            </TableRow>
-                          </TableHeader>
+                          <TableColumns
+                            headClassName="p-2"
+                            labels={[
+                              "分组",
+                              "全库",
+                              "抽中",
+                              <MetricHeading metric="sampleCoverage">覆盖率</MetricHeading>,
+                            ]}
+                          />
                           <TableBody>
                             {report.groupCoverage.map((group) => (
                               <TableRow key={group.group}>

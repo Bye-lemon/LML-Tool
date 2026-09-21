@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const nonEmptyId = z.string().trim().min(1, "ID 不能为空");
 
-function uniqueFieldIds<T extends { id: string }>(items: T[], path: string, ctx: z.RefinementCtx) {
+function uniqueFieldIds<T extends { id: string }>(items: T[], ctx: z.RefinementCtx) {
   const seen = new Set<string>();
   items.forEach((item, index) => {
     const id = item.id.trim();
@@ -16,21 +16,18 @@ function uniqueFieldIds<T extends { id: string }>(items: T[], path: string, ctx:
     }
     seen.add(id);
   });
-  if (path) void path;
 }
 
-const httpUrl = z
-  .string()
-  .trim()
-  .min(1, "URL 不能为空")
-  .refine((v) => {
-    try {
-      const u = new URL(v);
-      return u.protocol === "http:" || u.protocol === "https:";
-    } catch {
-      return false;
-    }
-  }, "请输入有效的 http(s) URL");
+function validUrl(value: string, httpOnly = true): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return !httpOnly || protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const httpUrl = z.string().trim().min(1, "URL 不能为空").refine(validUrl, "请输入有效的 http(s) URL");
 
 export const bypassEntrySchema = z.object({
   key: z.string(),
@@ -52,18 +49,13 @@ export const proxyServerSchema = z.object({
   server: z.string().trim().min(1, "代理地址不能为空"),
 });
 
-export const proxyFormSchema = z
-  .object({
-    serverProfiles: z.array(proxyServerSchema).min(1, "至少保留一个代理 Profile"),
-    bypassProfiles: z.array(bypassProfileSchema),
-    bypass_local: z.boolean(),
-    default_server_profile: z.string(),
-    default_bypass_profiles: z.array(z.string()),
-  })
-  .superRefine((data, ctx) => {
-    uniqueFieldIds(data.serverProfiles, "serverProfiles", ctx);
-    uniqueFieldIds(data.bypassProfiles, "bypassProfiles", ctx);
-  });
+export const proxyFormSchema = z.object({
+  serverProfiles: z.array(proxyServerSchema).min(1, "至少保留一个代理 Profile").superRefine(uniqueFieldIds),
+  bypassProfiles: z.array(bypassProfileSchema).superRefine(uniqueFieldIds),
+  bypass_local: z.boolean(),
+  default_server_profile: z.string(),
+  default_bypass_profiles: z.array(z.string()),
+});
 
 export const networkProfileSchema = z
   .object({
@@ -91,11 +83,9 @@ export const networkProfileSchema = z
     }
   });
 
-export const networkFormSchema = z
-  .object({
-    profiles: z.array(networkProfileSchema).min(1, "至少保留一个网络配置"),
-  })
-  .superRefine((data, ctx) => uniqueFieldIds(data.profiles, "profiles", ctx));
+export const networkFormSchema = z.object({
+  profiles: z.array(networkProfileSchema).min(1, "至少保留一个网络配置").superRefine(uniqueFieldIds),
+});
 
 export const navLinkSchema = z.object({
   key: z.string(),
@@ -131,11 +121,9 @@ export const ec2TenantSchema = z.object({
   machines: z.array(ec2MachineSchema),
 });
 
-export const ec2FormSchema = z
-  .object({
-    tenants: z.array(ec2TenantSchema).min(1, "至少保留一个租户"),
-  })
-  .superRefine((data, ctx) => uniqueFieldIds(data.tenants, "tenants", ctx));
+export const ec2FormSchema = z.object({
+  tenants: z.array(ec2TenantSchema).min(1, "至少保留一个租户").superRefine(uniqueFieldIds),
+});
 
 export const imageGenServiceSchema = z.object({
   key: z.string(),
@@ -145,24 +133,15 @@ export const imageGenServiceSchema = z.object({
     .string()
     .trim()
     .min(1, "Base URL 不能为空")
-    .refine((v) => {
-      try {
-        const u = new URL(v.replace(/#$/, ""));
-        return u.protocol === "http:" || u.protocol === "https:";
-      } catch {
-        return false;
-      }
-    }, "请输入有效的 http(s) URL"),
+    .refine((v) => validUrl(v.replace(/#$/, "")), "请输入有效的 http(s) URL"),
   api_key: z.string(),
   model: z.string().trim().min(1, "模型名称不能为空"),
 });
 
-export const imageGenFormSchema = z
-  .object({
-    active: z.string(),
-    services: z.array(imageGenServiceSchema).min(1, "至少保留一个服务"),
-  })
-  .superRefine((data, ctx) => uniqueFieldIds(data.services, "services", ctx));
+export const imageGenFormSchema = z.object({
+  active: z.string(),
+  services: z.array(imageGenServiceSchema).min(1, "至少保留一个服务").superRefine(uniqueFieldIds),
+});
 
 export const envProfileSchema = z.object({
   key: z.string(),
@@ -209,11 +188,9 @@ export const envProjectSchema = z
       ctx.addIssue({ code: "custom", message: "记录的 Profile 不存在，请重新选择", path: ["active"] });
   });
 
-export const envFormSchema = z
-  .object({
-    projects: z.array(envProjectSchema).min(1, "至少保留一个项目"),
-  })
-  .superRefine((data, ctx) => uniqueFieldIds(data.projects, "projects", ctx));
+export const envFormSchema = z.object({
+  projects: z.array(envProjectSchema).min(1, "至少保留一个项目").superRefine(uniqueFieldIds),
+});
 
 export const envProjectDefSchema = z.object({
   key: z.string(),
@@ -225,11 +202,9 @@ export const envProjectDefSchema = z.object({
   originalVars: z.array(z.string()).optional(),
 });
 
-export const envProjectsFormSchema = z
-  .object({
-    projects: z.array(envProjectDefSchema),
-  })
-  .superRefine((data, ctx) => uniqueFieldIds(data.projects, "projects", ctx));
+export const envProjectsFormSchema = z.object({
+  projects: z.array(envProjectDefSchema).superRefine(uniqueFieldIds),
+});
 
 export const generalFormSchema = z.object({
   closeBehavior: z.enum(["to_tray", "exit"]),
@@ -239,15 +214,7 @@ export const generalFormSchema = z.object({
   webstackMirrorUrl: z
     .string()
     .trim()
-    .refine((v) => {
-      if (!v) return true;
-      try {
-        const u = new URL(v);
-        return u.protocol === "http:" || u.protocol === "https:";
-      } catch {
-        return false;
-      }
-    }, "请输入有效的 http(s) URL"),
+    .refine((v) => !v || validUrl(v), "请输入有效的 http(s) URL"),
   webstackSyncIntervalMinutes: z
     .number()
     .min(0)
@@ -265,19 +232,7 @@ export const llmFormSchema = z.object({
   base_url: z
     .string()
     .trim()
-    .refine(
-      (v) =>
-        !v ||
-        (() => {
-          try {
-            new URL(v);
-            return true;
-          } catch {
-            return false;
-          }
-        })(),
-      "Base URL 格式无效",
-    ),
+    .refine((v) => !v || validUrl(v, false), "Base URL 格式无效"),
   api_key: z.string(),
   model: z.string().trim().min(1, "模型名称不能为空"),
 });

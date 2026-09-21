@@ -35,6 +35,16 @@ function setPixel(img: ImageData, x: number, y: number, r: number, g: number, b:
 }
 
 describe("affine-warp params", () => {
+  it("keeps imports strict while allowing unused fit dimensions", () => {
+    const params = defaultAffineWarpParams();
+    for (const scale of ["1", null, NaN, Infinity]) {
+      expect(parseAffineWarpJson({ ...params, scale })).toBeNull();
+    }
+    expect(parseAffineWarpJson({ ...params, outW: -1, extra: true })).toEqual({ ...params, outW: -1 });
+    expect(parseAffineWarpJson({ ...params, outputMode: "fixed", outW: -1 })).toBeNull();
+    expect(parseAffineWarpJson({ ...params, opaqueBackground: "false" })).toBeNull();
+  });
+
   it("validates defaults and rejects bad scale", () => {
     expect(validateAffineWarpParams(defaultAffineWarpParams())).toBeNull();
     expect(validateAffineWarpParams({ ...defaultAffineWarpParams(), scale: 0 })).toMatch(/缩放/);

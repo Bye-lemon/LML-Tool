@@ -1,10 +1,9 @@
-import { type Control, useFieldArray, useFormContext } from "react-hook-form";
-import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormTextField } from "@/components/ui/form-text-field";
 import { nextUniqueId } from "@/pages/settings/config-forms/serialize";
 import type { ProxyFormValues } from "@/pages/settings/config-forms/types";
+import { Plus, Trash2 } from "lucide-react";
+import { type Control, useFieldArray, useFormContext } from "react-hook-form";
 
 export function ProxyServerFields({
   control,
@@ -19,44 +18,19 @@ export function ProxyServerFields({
 }) {
   return (
     <div className="responsive-fields gap-3">
-      <FormField
-        control={control}
-        name={`serverProfiles.${index}.id`}
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>地址 ID</FormLabel>
-            <FormControl>
-              <Input placeholder="clash" {...field} />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
-      <FormField
+      <FormTextField control={control} name={`serverProfiles.${index}.id`} label="地址 ID" placeholder="clash" />
+      <FormTextField
         control={control}
         name={`serverProfiles.${index}.name`}
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>显示名称</FormLabel>
-            <FormControl>
-              <Input placeholder="Clash 本地" {...field} />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        )}
+        label="显示名称"
+        placeholder="Clash 本地"
       />
-      <FormField
+      <FormTextField
         control={control}
         name={`serverProfiles.${index}.server`}
-        render={({ field }) => (
-          <FormItem className="sm:col-span-2">
-            <FormLabel>代理服务器</FormLabel>
-            <FormControl>
-              <Input placeholder="127.0.0.1:7890" {...field} />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        )}
+        label="代理服务器"
+        itemClassName="sm:col-span-2"
+        placeholder="127.0.0.1:7890"
       />
       {canRemove && (
         <div className="sm:col-span-2">

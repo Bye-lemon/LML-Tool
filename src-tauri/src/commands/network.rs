@@ -40,9 +40,7 @@ pub fn list_network_interfaces() -> Result<Vec<String>, String> {
 #[tauri::command]
 pub async fn get_network_interface_details() -> Result<Vec<network::NetworkInterfaceDetails>, String>
 {
-    tauri::async_runtime::spawn_blocking(network::network_interface_details)
-        .await
-        .map_err(|e| e.to_string())?
+    crate::blocking::run(network::network_interface_details).await?
 }
 
 #[tauri::command]
@@ -50,11 +48,10 @@ pub async fn preview_network_profile(
     profile_id: String,
     interface_override: String,
 ) -> Result<network::NetworkPreview, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::blocking::run(move || {
         network::preview_profile(&network_config_path(), &profile_id, &interface_override)
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?
 }
 
 #[tauri::command]

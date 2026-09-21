@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { CvPipeline } from "./ops";
 
 const finite = (min: number, max: number) => z.number().finite().min(min).max(max);
 const integer = (min: number, max: number) => finite(min, max).int();
@@ -141,6 +140,9 @@ export const cvPipelineSchema = z
       ids.add(op.id);
     });
   });
+
+export type CvOp = z.infer<typeof cvOpSchema>;
+export type CvPipeline = z.infer<typeof cvPipelineSchema>;
 
 export function validatePipeline(raw: unknown): CvPipeline {
   const parsed = cvPipelineSchema.safeParse(raw);

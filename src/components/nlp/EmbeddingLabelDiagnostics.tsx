@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { exportVectorJson, vectorGroup, type VectorAnalysis, type VectorDataset } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import { MetricHeading } from "./EmbeddingMetricHelp";
@@ -168,38 +168,20 @@ export function EmbeddingLabelDiagnostics({
         <summary className="cursor-pointer text-sm font-medium">分组明细 · {shown.length} 组</summary>
         <div className="mt-3 max-h-80 overflow-auto">
           <Table aria-label="分组邻域诊断明细">
-            <TableHeader>
-              <TableRow>
-                <TableHead>分组</TableHead>
-                <TableHead>
-                  <MetricHeading metric="count">全库条数</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="sampleCount">抽样条数</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="sampleCoverage">抽样覆盖率</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="evaluatedAnchors">有效锚点</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="purity">纯度</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="purityBaseline">随机基线</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="purityGap">差值</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="density">密度</MetricHeading>
-                </TableHead>
-                <TableHead>
-                  <MetricHeading metric="entropy">标签熵</MetricHeading>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableColumns
+              labels={[
+                "分组",
+                <MetricHeading metric="count">全库条数</MetricHeading>,
+                <MetricHeading metric="sampleCount">抽样条数</MetricHeading>,
+                <MetricHeading metric="sampleCoverage">抽样覆盖率</MetricHeading>,
+                <MetricHeading metric="evaluatedAnchors">有效锚点</MetricHeading>,
+                <MetricHeading metric="purity">纯度</MetricHeading>,
+                <MetricHeading metric="purityBaseline">随机基线</MetricHeading>,
+                <MetricHeading metric="purityGap">差值</MetricHeading>,
+                <MetricHeading metric="density">密度</MetricHeading>,
+                <MetricHeading metric="entropy">标签熵</MetricHeading>,
+              ]}
+            />
             <TableBody>
               {shown.slice(page * 50, page * 50 + 50).map((group) => (
                 <TableRow key={JSON.stringify(group.label)}>
