@@ -1,0 +1,64 @@
+<Page
+    x:Class="YingpingToolbox.Views.Ec2Page"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:YingpingToolbox.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <controls:PageHeader Title="EC2 机器" Subtitle="读取 ~/.lml-tool/config.toml 中的 [tenants.*]，支持开机 / 关机 / 重启" />
+        <InfoBar x:Name="Banner" Grid.Row="1" IsOpen="False" Severity="Informational" />
+        <CommandBar Grid.Row="2" DefaultLabelPosition="Right" Background="Transparent">
+            <AppBarButton Icon="Refresh" Label="刷新" Click="Refresh_Click" />
+            <AppBarButton Icon="Play" Label="开机" Click="Start_Click" />
+            <AppBarButton Icon="Stop" Label="关机" Click="Stop_Click" />
+            <AppBarButton Icon="RepeatAll" Label="重启" Click="Reboot_Click" />
+            <CommandBar.Content>
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,8,0,0">
+                    <TextBlock Text="租户" VerticalAlignment="Center" />
+                    <ComboBox x:Name="TenantBox" MinWidth="220" SelectionChanged="TenantBox_SelectionChanged" />
+                </StackPanel>
+            </CommandBar.Content>
+        </CommandBar>
+        <ListView x:Name="InstanceList" Grid.Row="3" SelectionMode="Single">
+            <ListView.Header>
+                <Grid Padding="12,8" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="实例" Opacity="0.6" />
+                    <TextBlock Grid.Column="1" Text="状态" Opacity="0.6" />
+                    <TextBlock Grid.Column="2" Text="类型" Opacity="0.6" />
+                    <TextBlock Grid.Column="3" Text="IP" Opacity="0.6" />
+                </Grid>
+            </ListView.Header>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.4*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Alias}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding InstanceId}" FontFamily="Cascadia Mono" Opacity="0.7" FontSize="12" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding State}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding InstanceType}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding PublicIp}" VerticalAlignment="Center" FontFamily="Cascadia Mono" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

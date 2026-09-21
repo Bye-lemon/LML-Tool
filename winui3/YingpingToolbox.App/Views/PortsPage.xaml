@@ -1,0 +1,44 @@
+<Page
+    x:Class="YingpingToolbox.Views.PortsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:YingpingToolbox.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <controls:PageHeader Title="端口管理" Subtitle="查看本机监听端口，按风险等级标记，并可结束占用进程" />
+        <InfoBar x:Name="Banner" Grid.Row="1" IsOpen="False" />
+        <CommandBar Grid.Row="2" DefaultLabelPosition="Right" Background="Transparent">
+            <AppBarButton Icon="Refresh" Label="刷新" Click="Refresh_Click" />
+            <AppBarButton Icon="Cancel" Label="结束进程" Click="Kill_Click" />
+            <CommandBar.Content>
+                <TextBox x:Name="FilterBox" PlaceholderText="过滤端口 / 进程" Width="220" Margin="12,8,0,0" TextChanged="FilterBox_TextChanged" />
+            </CommandBar.Content>
+        </CommandBar>
+        <ListView x:Name="ListenerList" Grid.Row="3" SelectionMode="Single">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Port}" FontFamily="Cascadia Mono" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="{Binding Protocol}" />
+                        <TextBlock Grid.Column="2" Text="{Binding ProcessName}" />
+                        <TextBlock Grid.Column="3" Text="{Binding LocalAddress}" FontFamily="Cascadia Mono" Opacity="0.75" />
+                        <TextBlock Grid.Column="4" Text="{Binding RiskLevel}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

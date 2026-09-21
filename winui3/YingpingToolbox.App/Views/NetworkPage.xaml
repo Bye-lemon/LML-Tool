@@ -1,0 +1,66 @@
+<Page
+    x:Class="YingpingToolbox.Views.NetworkPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:YingpingToolbox.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <controls:PageHeader x:Name="Header" Title="网络" Subtitle="系统代理与网卡 IP 剖面" />
+        <SelectorBar x:Name="ModeBar" Grid.Row="1" SelectionChanged="ModeBar_SelectionChanged">
+            <SelectorBarItem Text="本地代理" Tag="proxy" />
+            <SelectorBarItem Text="网卡配置" Tag="interface" />
+        </SelectorBar>
+        <InfoBar x:Name="Banner" Grid.Row="2" IsOpen="False" />
+
+        <ScrollViewer Grid.Row="3">
+            <StackPanel Spacing="16">
+                <StackPanel x:Name="ProxyPanel" Spacing="12">
+                    <TextBlock Text="当前系统代理" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBlock x:Name="ProxyStateText" Opacity="0.8" />
+                    <ComboBox x:Name="ServerProfileBox" Header="代理 Profile" MinWidth="280" />
+                    <ListView x:Name="BypassList" SelectionMode="Multiple" Header="排除 Profile" MaxHeight="220" />
+                    <ToggleSwitch x:Name="BypassLocalToggle" Header="本地地址不走代理" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Style="{StaticResource AccentButtonStyle}" Content="应用代理" Click="ApplyProxy_Click" />
+                        <Button Content="关闭代理" Click="DisableProxy_Click" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="InterfacePanel" Spacing="12" Visibility="Collapsed">
+                    <ComboBox x:Name="InterfaceBox" Header="网卡" MinWidth="280" />
+                    <ItemsControl x:Name="ProfileList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Padding="12" Margin="0,0,0,8"
+                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                      BorderThickness="1" CornerRadius="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <TextBlock Opacity="0.7" FontSize="12">
+                                            <Run Text="{Binding Mode}" />
+                                            <Run Text=" · DNS " />
+                                            <Run Text="{Binding DnsDisplay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Ip}" FontFamily="Cascadia Mono" FontSize="12" Opacity="0.8" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="应用" Tag="{Binding ProfileId}" Click="ApplyNetwork_Click" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

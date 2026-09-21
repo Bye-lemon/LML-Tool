@@ -1,0 +1,128 @@
+# 英平工具箱统一配置（兼容 ~/.lml-tool/config.toml）
+
+[general]
+close_behavior = "to_tray"
+autostart_enabled = false
+start_minimized = false
+theme_mode = "system"
+mcp_enabled = false
+mcp_port = 12806
+webstack_mirror_url = "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml"
+webstack_sync_interval_minutes = 0
+
+[llm]
+base_url = ""
+api_key = ""
+model = ""
+
+[[nav.groups]]
+name = "常用"
+[[nav.groups.links]]
+label = "Google"
+url = "https://www.google.com"
+[[nav.groups.links]]
+label = "GitHub"
+url = "https://github.com"
+[[nav.groups.links]]
+label = "维基百科"
+url = "https://zh.wikipedia.org"
+
+[network.profiles.dhcp]
+name = "自动获取 IP（办公网）"
+mode = "dhcp"
+dns = "auto"
+
+[network.profiles.lab]
+name = "实验室固定 IP"
+mode = "static"
+ip = "192.168.10.100"
+mask = "255.255.255.0"
+gateway = "192.168.10.1"
+dns = ["8.8.8.8", "114.114.114.114"]
+
+[network.profiles.yecai]
+name = "夜彩网络"
+mode = "static"
+ip = "10.10.20.5"
+mask = "255.255.255.0"
+gateway = "10.10.20.1"
+dns = "auto"
+
+[proxy]
+default_server_profile = "clash"
+default_bypass_profiles = ["local"]
+bypass_local = true
+
+[proxy.server_profiles.clash]
+name = "Clash 本地"
+server = "127.0.0.1:7890"
+
+[proxy.server_profiles.work]
+name = "公司代理"
+server = "proxy.company.com:8080"
+
+[proxy.bypass_profiles.local]
+name = "本地网络"
+
+[[proxy.bypass_profiles.local.entries]]
+pattern = "localhost"
+comment = "本机"
+
+[[proxy.bypass_profiles.local.entries]]
+pattern = "127.*"
+comment = "环回地址"
+
+[[proxy.bypass_profiles.local.entries]]
+pattern = "10.*"
+
+[proxy.bypass_profiles.company]
+name = "公司域名"
+
+[[proxy.bypass_profiles.company.entries]]
+pattern = "*.company.com"
+comment = "公司外网域名"
+
+[[proxy.bypass_profiles.company.entries]]
+pattern = "*.internal"
+comment = "内网域名"
+
+[env.npm]
+label = "NPM"
+vars = ["NPM_CONFIG_REGISTRY"]
+active = "npmmirror"
+
+[env.npm.profiles.official]
+name = "官方 npm"
+NPM_CONFIG_REGISTRY = ""
+
+[env.npm.profiles.npmmirror]
+name = "npmmirror"
+NPM_CONFIG_REGISTRY = "https://registry.npmmirror.com"
+
+[env.pip]
+label = "PIP"
+vars = ["PIP_INDEX_URL", "PIP_TRUSTED_HOST"]
+active = "tuna"
+
+[env.pip.profiles.official]
+name = "官方 PyPI"
+PIP_INDEX_URL = ""
+PIP_TRUSTED_HOST = ""
+
+[env.pip.profiles.tuna]
+name = "清华 TUNA"
+PIP_INDEX_URL = "https://pypi.tuna.tsinghua.edu.cn/simple"
+PIP_TRUSTED_HOST = "pypi.tuna.tsinghua.edu.cn"
+
+[env.openai]
+label = "OpenAI"
+vars = ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE", "OPENAI_ORG_ID"]
+secret_vars = ["OPENAI_API_KEY"]
+active = "official"
+
+[env.openai.profiles.official]
+name = "OpenAI 官方"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
+OPENAI_API_BASE = "https://api.openai.com/v1"
+OPENAI_API_KEY = ""
+OPENAI_ORG_ID = ""

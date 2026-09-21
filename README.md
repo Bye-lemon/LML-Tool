@@ -133,6 +133,7 @@ lml-tool config init
 | **src-tauri/** | Tauri 后端（Rust）与配置 |
 | **docs/** | 项目规范与配置说明文档 |
 | **docs/配置/** | 各子功能配置规范（EC2、网络、导航） |
+| **winui3/** | **英平工具箱**：WinUI 3 + Fluent Design + Mica 原生实现（见 [winui3/README.md](winui3/README.md)） |
 
 更多桌面端说明与扩展方式见 **[docs/desktop-development.md](docs/desktop-development.md)**。
 

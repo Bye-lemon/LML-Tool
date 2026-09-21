@@ -5,8 +5,9 @@
 ## 产品范围
 
 - **Windows Only** 桌面端（Tauri 2 + React 19 + Vite 6）
+- 另有 WinUI 3 原生版：**英平工具箱**（`winui3/`，Fluent + Mica）
 - 配置目录：`%USERPROFILE%\.lml-tool\`
-- 设计：Geist 配色 + Huashu 动效 token，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9
+- 设计：Geist 配色 + Huashu 动效 token，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9；WinUI 版走系统 Fluent 色板
 
 ## 常用命令
 
@@ -19,6 +20,7 @@ npm run lint:ci
 npm run format:check
 npm test
 cd src-tauri; cargo test --lib
+cd winui3; dotnet test YingpingToolbox.Core.Tests/YingpingToolbox.Core.Tests.csproj
 ```
 
 ## 架构要点
@@ -44,3 +46,4 @@ cd src-tauri; cargo test --lib
 - [README.md](README.md) — 安装与 CLI
 - [docs/desktop-development.md](docs/desktop-development.md) — 扩展新功能
 - [docs/design-spec.md](docs/design-spec.md) — UI/动效/平台
+- [winui3/README.md](winui3/README.md) — 英平工具箱（WinUI 3 / Fluent / Mica）

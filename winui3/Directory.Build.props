@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningLevel>5</WarningLevel>
+    <Authors>英平</Authors>
+    <Company>英平工具箱</Company>
+    <Product>英平工具箱</Product>
+    <Copyright>Copyright © 英平</Copyright>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

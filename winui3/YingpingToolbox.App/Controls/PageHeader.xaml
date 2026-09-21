@@ -1,0 +1,9 @@
+<UserControl
+    x:Class="YingpingToolbox.Controls.PageHeader"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="4" Margin="0,0,0,16">
+        <TextBlock x:Name="TitleBlock" Style="{StaticResource TitleLargeTextBlockStyle}" />
+        <TextBlock x:Name="SubtitleBlock" Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.72" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

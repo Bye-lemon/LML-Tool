@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>YingpingToolbox.Core</RootNamespace>
+    <Description>英平工具箱共享模型与 Windows 系统服务（兼容 ~/.lml-tool/config.toml）。</Description>
+    <AssemblyName>YingpingToolbox.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Tomlyn" Version="0.19.0" />
+    <EmbeddedResource Include="Config\default-config.toml" LogicalName="YingpingToolbox.Core.Config.default-config.toml" />
+  </ItemGroup>
+</Project>

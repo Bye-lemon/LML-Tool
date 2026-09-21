@@ -1,0 +1,17 @@
+<Page
+    x:Class="YingpingToolbox.Views.ComingSoonPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:YingpingToolbox.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}">
+        <StackPanel Spacing="16" MaxWidth="720">
+            <controls:PageHeader x:Name="Header" Title="即将推出" Subtitle="视觉工具箱将在第二批以 Win2D / Windows.Graphics 实现。" />
+            <InfoBar IsOpen="True" Severity="Informational"
+                     Title="本批范围"
+                     Message="已完成首页、设置、网络、EC2、环境变量、工具链、端口与网页导航。视觉实验室、镜像加速、PDF、Base64 与生图将沿用同一套 Fluent + Mica 壳。" />
+            <TextBlock Opacity="0.7" TextWrapping="Wrap"
+                       Text="配置仍使用 %USERPROFILE%\.lml-tool\config.toml，可与现有 Tauri 版并存。" />
+        </StackPanel>
+    </Grid>
+</Page>

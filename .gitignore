@@ -86,7 +86,9 @@ $RECYCLE.BIN/
 *.msm
 *.msp
 
-# Windows shortcuts
-*.lnk
+# .NET / WinUI 3（英平工具箱）
+winui3/**/bin/
+winui3/**/obj/
+winui3/.vs/
 
 # End of https://www.toptal.com/developers/gitignore/api/windows,visualstudiocode,rust,vue
