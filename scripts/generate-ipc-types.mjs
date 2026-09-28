@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
 
 export const DTO_SOURCES = [
-  ["src-tauri/src/agent_trace/dto.rs", ["TraceTokens", "TraceSource", "TraceSession", "TraceCatalog", "TraceTurn", "TraceEvent", "TraceTool", "TraceUsage", "TraceToolGroup", "TraceModelUsage", "TraceDiagnostics", "TraceSummary", "TraceAnalysis", "TracePageRequest", "TraceEventPage", "TraceToolPage", "TraceUsagePage", "TraceEvidence", "TracePrice", "TraceExplorerRequest", "TraceSpan", "TraceMoment", "TraceTimeBucket", "TraceExplorer", "TraceFinding", "TraceDurationGroup", "TraceContextSource", "TraceInsights", "TraceAgentInterval", "TraceAgentNode", "TraceAgentEdge", "TraceFamily"]],
+  ["src-tauri/src/agent_trace/dto.rs", ["TraceTokens", "TraceSource", "TraceSession", "TraceCatalog", "TraceTurn", "TraceEvent", "TraceTool", "TraceUsage", "TraceToolGroup", "TraceModelUsage", "TraceDiagnostics", "TraceSummary", "TraceAnalysis", "TracePageRequest", "TraceEventPage", "TraceToolPage", "TraceUsagePage", "TraceEvidence", "TracePrice", "TracePriceRate", "TracePriceStatus", "TracePricePolicy", "TracePriceBinding", "TracePricingBucket", "TraceExplorerRequest", "TraceSpan", "TraceMoment", "TraceTimeBucket", "TraceExplorer", "TraceFinding", "TraceDurationGroup", "TraceContextSource", "TraceInsights", "TraceAgentInterval", "TraceAgentNode", "TraceAgentEdge", "TraceFamily", "TraceReviewRequest", "TraceReviewEvidence", "TraceReviewFinding", "TraceReviewNative", "TraceReviewRules", "TraceReviewSnapshot", "TraceReviewPacket", "TraceReviewReport", "TraceReviewStep"]],
   [
     "src-tauri/src/toolchain/workbench/dto.rs",
     [
@@ -26,7 +26,9 @@ export const DTO_SOURCES = [
       "WorkbenchCustomSourceRequest",
     ],
   ],
-  ["src-tauri/src/task_manager.rs", ["TaskError", "TaskKind", "TaskState", "TaskSnapshot", "TaskDiagnosticsStatus"]],
+  ["src-tauri/src/native_runtime.rs", ["ProcessResources"]],
+  ["src-tauri/src/native_changes.rs", ["NativeChange"]],
+  ["src-tauri/src/task_manager.rs", ["TaskError", "TaskKind", "TaskState", "TaskSnapshot", "TaskDiagnosticsStatus", "TaskResourceUsage", "TaskResourceReport"]],
   ["src-tauri/src/commands/nlp.rs", ["DownloadProgress"]],
   ["src-tauri/src/commands/nlp_embedding.rs", ["EmbeddingDownload"]],
   ["src-tauri/src/commands/nlp_embedding_hub.rs", ["EmbeddingHubPreview", "EmbeddingHubRequest"]],
@@ -222,6 +224,8 @@ export function parseDto(source, name, knownNames = new Set([name])) {
     const match =
       kind === "struct"
         ? item
+            // Deserialization defaults do not change the serialized field type.
+            .replace(/#\[serde\(default(?:\s*=\s*"[A-Za-z_][A-Za-z0-9_:]*")?\)\]\s*/g, "")
             .trim()
             .match(
               /^(?:pub\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*<\s*[A-Za-z_][A-Za-z0-9_]*\s*>)?)$/,

@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "3.0.3"
+version = "3.0.4"
 authors = ["Li Yingping"]
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
@@ -68,6 +68,8 @@ aws-credential-types = "1.2"
 aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "system-proxy", "socks"] }
+# Official native Xet streaming transport; Windows native TLS avoids aws-lc-sys.
+hf-xet = { version = "=1.6.0", default-features = false, features = ["native-tls", "no-default-cache"] }
 sha2 = "0.10"
 rusqlite = { version = "0.32", features = ["bundled"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
@@ -94,11 +96,24 @@ windows = { version = "0.58", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
+  "Win32_Graphics_DirectWrite",
+  "Win32_System_ProcessStatus",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
   "Win32_System_LibraryLoader",
   "Win32_System_Power",
   "Win32_System_SystemServices",
   "Win32_System_WinRT",
   "Win32_System_Com",
+  "Win32_System_Wmi",
+  "Win32_System_Ole",
+  "Win32_System_Variant",
+  "Win32_System_Threading",
+  "Win32_System_Registry",
+  "Win32_Security",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",

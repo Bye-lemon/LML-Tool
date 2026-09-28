@@ -1,60 +1,19 @@
 use std::path::PathBuf;
 
-use serde::Deserialize;
 use serde_json::json;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::app_state::PdfPickAllowlist;
 use crate::audit::{audit_command_err, audit_command_ok};
-use crate::dto::{NavGroupDto, NavLinkDto};
+use crate::dto::NavGroupDto;
 use crate::general_settings::load_general_settings;
-use crate::paths::nav_config_path;
+
 use crate::webstack_mirror;
-
-#[derive(Debug, Deserialize)]
-struct NavConfigRoot {
-    nav: Option<NavConfigSection>,
-}
-
-#[derive(Debug, Deserialize)]
-struct NavConfigSection {
-    groups: Option<Vec<NavGroupDto>>,
-}
-
-fn default_nav_groups() -> Vec<NavGroupDto> {
-    vec![NavGroupDto {
-        name: "常用".to_string(),
-        links: vec![
-            NavLinkDto {
-                label: "Google".to_string(),
-                url: "https://www.google.com".to_string(),
-            },
-            NavLinkDto {
-                label: "GitHub".to_string(),
-                url: "https://github.com".to_string(),
-            },
-            NavLinkDto {
-                label: "Wikipedia".to_string(),
-                url: "https://zh.wikipedia.org".to_string(),
-            },
-        ],
-    }]
-}
 
 #[tauri::command]
 pub fn load_nav_config() -> Result<Vec<NavGroupDto>, String> {
-    let path = nav_config_path();
-    if !path.exists() {
-        return Ok(default_nav_groups());
-    }
-    let s = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let raw: NavConfigRoot = toml::from_str(&s).map_err(|e| e.to_string())?;
-    Ok(raw
-        .nav
-        .and_then(|n| n.groups)
-        .filter(|g| !g.is_empty())
-        .unwrap_or_else(default_nav_groups))
+    crate::nav_config::load_nav_config()
 }
 
 #[tauri::command]

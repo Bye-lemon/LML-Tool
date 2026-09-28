@@ -61,12 +61,12 @@ export function defaultEnvelopeFilename(toolId: string): string {
  * Browser download of envelope JSON (no Tauri).
  * In desktop runtime, prefer: `pickSavePath(name, ["json"])` then `writeTextToFile(serializeEnvelope(env), path)`.
  */
-export function downloadEnvelopeJson(envelope: VisualExportEnvelope, filename?: string): void {
+export function downloadEnvelopeJson(envelope: VisualExportEnvelope, filename?: string): Promise<boolean> {
   const name = filename ?? defaultEnvelopeFilename(envelope.toolId);
   const text = serializeEnvelope(envelope);
   const bytes = new TextEncoder().encode(text);
   const blob = new Blob([bytes], { type: "application/json" });
-  downloadBlob(blob, name.endsWith(".json") ? name : `${name}.json`);
+  return downloadBlob(blob, name.endsWith(".json") ? name : `${name}.json`);
 }
 
 /** Payload ready for Tauri save: use with `pickSavePath(suggestedName, ["json"])` + text write. */

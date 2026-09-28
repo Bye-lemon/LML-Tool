@@ -17,6 +17,28 @@ pub fn run_apply_network_and_exit(
     interface_override: Option<String>,
     expected_preview: Option<String>,
 ) {
+    use std::io::Write;
+    // The elevated helper only creates this operation's result file in TEMP.
+    // Never follow or overwrite a caller-provided existing file with elevated rights.
+    let valid_name = result_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("lml-tool-apply-"))
+        .and_then(|name| name.strip_suffix(".txt"))
+        .is_some_and(|id| {
+            !id.is_empty() && id.len() <= 32 && id.bytes().all(|ch| ch.is_ascii_hexdigit())
+        });
+    if result_path.parent() != Some(std::env::temp_dir().as_path()) || !valid_name {
+        std::process::exit(1);
+    }
+    let mut result_file = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&result_path)
+    {
+        Ok(file) => file,
+        Err(_) => std::process::exit(1),
+    };
     let iface = interface_override.as_deref();
     let res = match expected_preview.as_deref().filter(|s| !s.is_empty()) {
         Some(token) => {
@@ -28,13 +50,13 @@ pub fn run_apply_network_and_exit(
         Ok(msg) => format!("OK:{}", msg),
         Err(e) => format!("ERR:{}", e),
     };
-    let _ = std::fs::write(&result_path, line);
+    let _ = result_file.write_all(line.as_bytes());
     std::process::exit(0);
 }
 
 #[tauri::command]
-pub fn list_network_interfaces() -> Result<Vec<String>, String> {
-    network::list_network_interfaces()
+pub async fn list_network_interfaces() -> Result<Vec<String>, String> {
+    crate::blocking::run(network::list_network_interfaces).await?
 }
 
 #[tauri::command]
@@ -65,7 +87,7 @@ pub async fn apply_network_profile(
     }
     let profile_id_clone = profile_id.clone();
     let interface_override_clone = interface_override.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let result = crate::blocking::run(move || {
         let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
             .try_lock()
             .map_err(|_| "已有系统变更正在运行")?;
@@ -120,11 +142,9 @@ pub fn apply_network_profile_windows(
     expected_preview: &str,
 ) -> Result<String, String> {
     use std::io::Read;
-    use std::process::Command;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let operation_id: u128 = rand::random();
     let result_path = std::env::temp_dir().join(format!("lml-tool-apply-{operation_id:x}.txt"));
-    let exe_esc = exe.to_string_lossy().replace('\'', "''");
     let mut args = vec![
         format!("--apply-network-profile={profile_id}"),
         format!("--result-file={}", result_path.display()),
@@ -137,40 +157,55 @@ pub fn apply_network_profile_windows(
         .iter()
         .map(|s| quote_windows_argument(s))
         .collect::<Vec<_>>()
-        .join(" ")
-        .replace('\'', "''");
-    let script = format!(
-        r#"$ErrorActionPreference = 'Stop'
-$exe = '{exe_esc}'
-Start-Process -FilePath $exe -ArgumentList '{arguments}' -Verb RunAs -WindowStyle Hidden -Wait
-"#,
-        exe_esc = exe_esc,
-        arguments = arguments,
-    );
-    let script_path = std::env::temp_dir().join(format!("lml-tool-apply-{operation_id:x}.ps1"));
-    // A BOM lets Windows PowerShell 5.1 decode localized adapter names correctly.
-    std::fs::write(&script_path, format!("\u{feff}{script}")).map_err(|e| e.to_string())?;
-    let out = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            script_path.to_string_lossy().as_ref(),
-        ])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&script_path);
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!(
-            "请求管理员权限失败或已取消。请确认 UAC 弹窗中点「是」。若仍失败，请以管理员身份运行本程序后再试。{}",
-            if stderr.trim().is_empty() {
-                String::new()
-            } else {
-                format!(" 详情: {}", stderr.trim())
-            }
-        ));
+        .join(" ");
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        core::{w, PCWSTR},
+        Win32::{
+            Foundation::{CloseHandle, WAIT_OBJECT_0},
+            System::Threading::{WaitForSingleObject, INFINITE},
+            UI::{
+                Shell::{
+                    ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+                },
+                WindowsAndMessaging::SW_HIDE,
+            },
+        },
+    };
+    let executable: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
+    let parameters: Vec<u16> = arguments.encode_utf16().chain(Some(0)).collect();
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(executable.as_ptr()),
+        lpParameters: PCWSTR(parameters.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // The executable and argument buffers remain live until ShellExecuteExW returns.
+    unsafe {
+        use windows::Win32::{
+            Foundation::RPC_E_CHANGED_MODE,
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+        };
+        let apartment = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        if apartment.is_err() && apartment != RPC_E_CHANGED_MODE {
+            return Err(format!("初始化系统提权接口失败：{apartment:?}"));
+        }
+        let launched = ShellExecuteExW(&mut info);
+        if apartment.is_ok() {
+            CoUninitialize();
+        }
+        launched.map_err(|error| format!("请求管理员权限失败或已取消：{error}"))?;
+        if info.hProcess.is_invalid() {
+            return Err("无法取得管理员进程句柄，网络状态未知。".into());
+        }
+        let waited = WaitForSingleObject(info.hProcess, INFINITE);
+        let _ = CloseHandle(info.hProcess);
+        if waited != WAIT_OBJECT_0 {
+            return Err("等待管理员操作失败，网络状态未知，请检查网卡实际状态。".into());
+        }
     }
     match std::fs::File::open(&result_path) {
         Ok(mut f) => {
@@ -234,28 +269,37 @@ mod network_elevation_tests {
 
 #[tauri::command]
 pub async fn is_process_elevated() -> Result<bool, String> {
-    let result = tauri::async_runtime::spawn_blocking(|| {
+    let result = crate::blocking::run(|| {
         #[cfg(target_os = "windows")]
         {
-            let out = std::process::Command::new("powershell")
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-Command",
-                    "(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
-                ])
-                .output();
-            match out {
-                Ok(o) => {
-                    let stdout = String::from_utf8_lossy(&o.stdout);
-                    Ok(stdout.trim().eq_ignore_ascii_case("true"))
-                }
-                Err(e) => Err(e.to_string()),
+            use windows::Win32::{
+                Foundation::{CloseHandle, HANDLE},
+                Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
+                System::Threading::{GetCurrentProcess, OpenProcessToken},
+            };
+            unsafe {
+                let mut token = HANDLE::default();
+                OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)
+                    .map_err(|e| e.to_string())?;
+                let mut elevation = TOKEN_ELEVATION::default();
+                let mut returned = 0;
+                let result = GetTokenInformation(
+                    token,
+                    TokenElevation,
+                    Some((&mut elevation as *mut TOKEN_ELEVATION).cast()),
+                    std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                    &mut returned,
+                );
+                let _ = CloseHandle(token);
+                result.map_err(|e| e.to_string())?;
+                Ok(elevation.TokenIsElevated != 0)
             }
         }
         #[cfg(target_os = "linux")]
         {
-            let out = std::process::Command::new("sh").args(["-c", "id -u"]).output();
+            let out = crate::process::hidden_command("sh")
+                .args(["-c", "id -u"])
+                .output();
             match out {
                 Ok(o) if o.status.success() => {
                     let stdout = String::from_utf8_lossy(&o.stdout);

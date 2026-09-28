@@ -8,7 +8,7 @@ import { bytesToBase64, downloadBytes } from "./image-io";
 /** Preserve native path authorization and report cancellation without a success toast. */
 export async function saveEnvelope(
   envelope: VisualExportEnvelope,
-  downloadDescription?: string,
+  _downloadDescription?: string,
   errorTitle = "保存参数失败",
 ): Promise<void> {
   try {
@@ -21,8 +21,7 @@ export async function saveEnvelope(
       await writeTextToFile(text, finalPath);
       notifyOperationSuccess("参数已保存");
     } else {
-      downloadEnvelopeJson(envelope);
-      notifyOperationSuccess("已下载", downloadDescription);
+      await downloadEnvelopeJson(envelope);
     }
   } catch (error) {
     notifyOperationError(errorTitle, error);
@@ -37,7 +36,6 @@ export async function savePngBytes(bytes: Uint8Array, name: string): Promise<voi
     await writeBase64ToFile(bytesToBase64(bytes), path.includes(".") ? path : `${path}.png`);
     notifyOperationSuccess("已保存", name);
   } else {
-    downloadBytes(bytes, "image/png", name);
-    notifyOperationSuccess("已下载", name);
+    await downloadBytes(bytes, "image/png", name);
   }
 }

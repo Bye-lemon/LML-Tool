@@ -3,6 +3,7 @@ import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialo
 import { Download, Eye, Upload } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { RadioOptionGroup } from "@/components/settings/RadioOptionGroup";
@@ -29,7 +30,7 @@ function resolvePath(pathOrRef: string | { path?: string } | null | undefined): 
 }
 
 export default function ConfigBackupSettings() {
-  const { data: sections = [], isLoading } = useConfigBackupSectionsQuery();
+  const { data: sections = [], isLoading, isError, error, refetch } = useConfigBackupSectionsQuery();
   const exportBackup = useExportConfigBackupMutation();
   const previewBackup = usePreviewConfigBackupMutation();
   const importBackup = useImportConfigBackupMutation();
@@ -193,54 +194,62 @@ export default function ConfigBackupSettings() {
           title="导出备份"
           hint="导出前会从凭据管理器加载完整密钥，备份文件使用 Argon2id + AES-256-GCM 加密。"
         >
-          <div className="space-y-3">
-            <Label>包含配置段</Label>
-            <div className="responsive-fields gap-2">
-              {sections.map((s) => (
-                <label key={s.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={exportSections.has(s.id)}
-                    onCheckedChange={(checked) => toggleExportSection(s.id, checked === true)}
-                    aria-label={s.label}
+          {isError ? (
+            <QueryErrorState title="加载备份配置失败" error={error} onRetry={() => void refetch()} />
+          ) : sections.length === 0 ? (
+            <p className="text-muted-foreground text-sm">没有可导出的配置段。</p>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <Label>包含配置段</Label>
+                <div className="responsive-fields gap-2">
+                  {sections.map((s) => (
+                    <label key={s.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={exportSections.has(s.id)}
+                        onCheckedChange={(checked) => toggleExportSection(s.id, checked === true)}
+                        aria-label={s.label}
+                      />
+                      {s.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="responsive-fields">
+                <div className="space-y-2">
+                  <Label htmlFor="export-password">备份密码</Label>
+                  <Input
+                    id="export-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={exportPassword}
+                    onChange={(e) => setExportPassword(e.target.value)}
                   />
-                  {s.label}
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="responsive-fields">
-            <div className="space-y-2">
-              <Label htmlFor="export-password">备份密码</Label>
-              <Input
-                id="export-password"
-                type="password"
-                autoComplete="new-password"
-                value={exportPassword}
-                onChange={(e) => setExportPassword(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="export-password-confirm">确认密码</Label>
-              <Input
-                id="export-password-confirm"
-                type="password"
-                autoComplete="new-password"
-                value={exportPasswordConfirm}
-                onChange={(e) => setExportPasswordConfirm(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Button type="button" disabled={!exportReady || exporting} onClick={() => void handleExport()}>
-              {exporting ? <Spinner size="sm" className="mr-2" /> : <Download className="mr-2 h-4 w-4" />}
-              {exporting ? "导出中…" : "导出 .lml-backup"}
-            </Button>
-            {exportStatus ? (
-              <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
-                {exportStatus}
-              </p>
-            ) : null}
-          </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="export-password-confirm">确认密码</Label>
+                  <Input
+                    id="export-password-confirm"
+                    type="password"
+                    autoComplete="new-password"
+                    value={exportPasswordConfirm}
+                    onChange={(e) => setExportPasswordConfirm(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Button type="button" disabled={!exportReady || exporting} onClick={() => void handleExport()}>
+                  {exporting ? <Spinner size="sm" className="mr-2" /> : <Download className="mr-2 h-4 w-4" />}
+                  {exporting ? "导出中…" : "导出 .lml-backup"}
+                </Button>
+                {exportStatus ? (
+                  <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
+                    {exportStatus}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          )}
         </SettingsSection>
 
         <SettingsSection

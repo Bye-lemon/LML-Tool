@@ -384,8 +384,7 @@ export default function FileBase64Page() {
         return;
       }
       const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-      downloadBlob(blob, filename);
-      notifyOperationSuccess("文本已保存", "已触发浏览器下载");
+      await downloadBlob(blob, filename);
     } catch (e) {
       notifyOperationError("保存失败", e);
     }
@@ -413,9 +412,8 @@ export default function FileBase64Page() {
       }
       const parsed = splitBase64Input(normalizeDecodeInput(text));
       if (!parsed.valid) throw new Error("Base64 内容无效");
-      downloadBytes(base64ToUint8Array(parsed.payload), parsed.mime, filename);
-      setDecodeStatus("已触发下载");
-      notifyOperationSuccess("文件已保存", "已触发浏览器下载");
+      const dispatched = await downloadBytes(base64ToUint8Array(parsed.payload), parsed.mime, filename);
+      setDecodeStatus(dispatched ? "已提交浏览器下载" : "下载未提交");
     } catch (e) {
       notifyOperationError("保存失败", e);
     }

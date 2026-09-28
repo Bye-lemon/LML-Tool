@@ -3,6 +3,8 @@ export const begin = 1789430400000;
 export const tokens = { input: 140000, cached: 90000, cacheWrite: 0, output: 12000, reasoning: 8000 };
 export const analysis: TraceAnalysis = {
   session: {
+    application: "codex",
+    originalPath: null,
     id: "fixture",
     nativeId: "fixture",
     sourceId: "fixture",
@@ -66,6 +68,7 @@ export const analysis: TraceAnalysis = {
         maxContextTokens: 45000,
         contextKnown: true,
         sessionLongContext: false,
+        pricingBuckets: [],
       },
     ],
   },

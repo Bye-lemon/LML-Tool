@@ -2,7 +2,6 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Checkbox } from "@/components/ui/checkbox";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
-import TokenizerManagerPage from "@/pages/nlp/TokenizerManagerPage";
 import { useNlpDownload } from "@/lib/nlp-download";
 
 import { Fragment, useEffect, useState } from "react";
@@ -34,9 +33,7 @@ const COLORS = [
 let previousModel = "";
 let previousSpecialSetting = false;
 export default function NlpPage() {
-  const [labMode, setLabMode] = useState<"manage" | "single" | "compare">(() =>
-    new URLSearchParams(window.location.hash.split("?")[1]).get("tab") === "manage" ? "manage" : "single",
-  );
+  const [labMode, setLabMode] = useState<"single" | "compare">("single");
   const compare = labMode === "compare";
   const task = useNlpDownload();
   const [cached, setCached] = useState<TokenizerInfo[]>([]);
@@ -116,16 +113,12 @@ export default function NlpPage() {
           value={labMode}
           onChange={setLabMode}
           options={[
-            { value: "manage", label: "Tokenizer 管理" },
             { value: "single", label: "分词可视化" },
             { value: "compare", label: "分词器对比" },
           ]}
         />
       </div>
-      <div hidden={labMode !== "manage"}>
-        <TokenizerManagerPage />
-      </div>
-      {labMode !== "manage" && (
+      {
         <>
           {pageError && (
             <Alert>
@@ -153,7 +146,9 @@ export default function NlpPage() {
             </label>
           )}
           {!cached.length && !pageError && (
-            <p className="text-muted-foreground mt-3 text-sm">尚无可用分词器，请在 Tokenizer 管理中下载。</p>
+            <p className="text-muted-foreground mt-3 text-sm">
+              尚无可用分词器，请在资产中心的模型仓库中下载 Tokenizer。
+            </p>
           )}
           <div className={`mt-5 ${labMode === "single" ? "responsive-panels" : "grid gap-5"}`}>
             <section className="bg-card space-y-4 rounded-xl border p-5">
@@ -351,7 +346,7 @@ export default function NlpPage() {
           </div>
           {labMode === "compare" && <TokenizerComparison text={text} cached={cached} special={special} />}
         </>
-      )}
+      }
     </PageShell>
   );
 }

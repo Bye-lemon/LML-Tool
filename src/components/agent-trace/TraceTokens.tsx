@@ -1,3 +1,4 @@
+import { PriceSettings } from "./TracePriceSettings";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,28 +15,11 @@ import {
 } from "recharts";
 import { Settings2 } from "lucide-react";
 import { traceApi, traceQuery } from "@/lib/agent-trace/api";
-import {
-  compact,
-  costTotal,
-  count,
-  DEFAULT_PRICES,
-  percent,
-  PRICE_CHECKED_AT,
-  PRICE_SOURCE,
-  usd,
-} from "@/lib/agent-trace/metrics";
+import { compact, costTotal, count, percent, usd } from "@/lib/agent-trace/metrics";
 import type { TraceAnalysis, TracePrice } from "@/lib/generated/ipc-types";
+import { LITELLM_SOURCE, priceLabel } from "@/lib/agent-trace/pricing";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogBody,
-} from "@/components/ui/dialog";
+
 import { TraceMetric, TracePanel, TracePager, chartTick, chartTooltip } from "./TraceCommon";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
 
@@ -54,6 +38,19 @@ export function TraceTokens({
 }) {
   const [offset, setOffset] = useState(0);
   const [settings, setSettings] = useState(false);
+  const client = useQueryClient();
+  const priceStatus = useQuery({
+    queryKey: ["agent-trace", "price-status"],
+    queryFn: traceApi.priceStatus,
+    retry: false,
+  });
+  const update = useMutation({
+    mutationFn: traceApi.updatePrices,
+    onSuccess: async (status) => {
+      client.setQueryData(["agent-trace", "price-status"], status);
+      await client.invalidateQueries({ queryKey: traceQuery.prices });
+    },
+  });
   const request = { sessionId: analysis.session.id, turnId, offset, limit: 500, kind: null, query: null };
   const points = useQuery({
     queryKey: ["agent-trace", "usage", request, analysis.revision],
@@ -98,17 +95,34 @@ export function TraceTokens({
       </div>
       <TracePanel
         title="模型成本明细"
-        help="按本地价格表计算 API Token 等价成本，不是 Codex 订阅扣费或账单。不含独立工具费及地区加价。未记录服务等级时按标准价估算。"
+        help="按本地价格表计算 API Token 等价成本，不是 应用订阅扣费或账单。不含独立工具费及地区加价。未记录服务等级时按标准价估算。"
         actions={
-          <Button variant="outline" size="sm" onClick={() => setSettings(true)}>
-            <Settings2 className="size-3.5" />
-            配置单价
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={update.isPending} onClick={() => update.mutate()}>
+              {update.isPending ? "更新中…" : "更新 LiteLLM 价格"}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setSettings(true)}>
+              <Settings2 className="size-3.5" />
+              价格与映射
+            </Button>
+          </div>
         }
       >
         <p className="text-muted-foreground mb-4 text-xs">
-          API 等价估算 · {PRICE_CHECKED_AT} 价格快照 · 服务等级未记录时采用标准价 · 订阅实付金额无法从 Trace 推导
+          API 等价估算 · 服务等级未记录时采用标准价 · 订阅实付金额无法从 Trace 推导
         </p>
+        {priceStatus.data && (
+          <p className="text-muted-foreground mb-3 text-xs break-all">
+            LiteLLM {priceStatus.data.bundled ? "内置快照" : "本地快照"} · {priceStatus.data.checkedAt} ·{" "}
+            {priceStatus.data.models} 条价目 / {priceStatus.data.providers} 个服务商 · 版本{" "}
+            {priceStatus.data.snapshot.slice(0, 12)}
+          </p>
+        )}
+        {(priceStatus.error || update.error) && (
+          <p role="alert" className="text-destructive mb-3 text-xs">
+            {String(update.error || priceStatus.error)}；已保存价格未被替换。
+          </p>
+        )}
         <div className="overflow-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-muted-foreground">
@@ -139,11 +153,18 @@ export function TraceTokens({
                       {row.usage.serviceTier || "按 standard 估算"}
                     </div>
                     {row.reason && <div className="text-warning mt-1">{row.reason}</div>}
+                    {row.matchNote && <div className="text-warning mt-1">{row.matchNote}</div>}
                     {row.price && (
                       <div className="text-muted-foreground mt-1">
-                        {row.price.source === "custom" ? "自定义" : "官方快照"} · {row.price.checkedAt}
+                        {priceLabel(row.price)} · {row.price.checkedAt}
+                        {row.price.snapshot && <> · {row.price.snapshot.slice(0, 12)}</>}
                       </div>
                     )}
+                    {row.price?.warnings.map((warning) => (
+                      <div key={warning} className="text-muted-foreground mt-1">
+                        {warning}
+                      </div>
+                    ))}
                   </td>
                   <td className="font-mono font-semibold">{usd(row.usd)}</td>
                 </tr>
@@ -160,14 +181,13 @@ export function TraceTokens({
               1,000,000。推理输出已包含在输出中。
             </p>
             <p>
-              已知 Fast / Priority 按 2×，Batch / Flex 按 0.5×。内置长上下文阈值为 272,000 输入 Token；GPT-5.4
-              按该模型整会话触发，新模型按请求触发。
+              按服务商、模型、服务等级和逐次上下文档位匹配明确单价；没有对应价格时保留未知。缓存写入时长缺失时不猜测档位。单独的推理价格替代对应输出部分，不重复累计。
             </p>
             <p>
-              价格快照用于按当前单价重算，不会还原历史账单。GPT-5.6 Sol 当前为促销价格；自定义服务商须显式保存价格。
+              更新只下载公开价格表，不发送日志。更新后界面按新快照重算；已导出的报告不变。公共价格不包含私有折扣，也不能还原历史账单。
             </p>
-            <a href={PRICE_SOURCE} target="_blank" rel="noreferrer" className="text-primary underline">
-              OpenAI 官方价格来源
+            <a href={LITELLM_SOURCE} target="_blank" rel="noreferrer" className="text-primary underline">
+              LiteLLM 价格数据来源（MIT）
             </a>
           </div>
         </details>
@@ -317,146 +337,12 @@ export function TraceTokens({
       </TracePanel>
       {settings && (
         <PriceSettings
+          context={analysis.session}
           prices={prices}
-          models={s.models.map((m) => m.model).filter(Boolean)}
+          models={s.models}
           onClose={() => setSettings(false)}
         />
       )}
     </div>
-  );
-}
-
-function PriceSettings({ prices, models, onClose }: { prices: TracePrice[]; models: string[]; onClose: () => void }) {
-  const client = useQueryClient();
-  const initial = new Map([...DEFAULT_PRICES, ...prices].map((p) => [p.model, p]));
-  const [model, setModel] = useState(models[0] || DEFAULT_PRICES[0].model);
-  const [draft, setDraft] = useState(() => ({
-    input: initial.get(model)?.input.toString() ?? "",
-    cached: initial.get(model)?.cached.toString() ?? "",
-    output: initial.get(model)?.output.toString() ?? "",
-    cacheWrite: initial.get(model)?.cacheWrite?.toString() ?? "",
-    long: initial.get(model)?.longThreshold != null,
-  }));
-  const [error, setError] = useState("");
-  function select(value: string) {
-    setModel(value);
-    const p = initial.get(value);
-    setDraft({
-      input: p?.input.toString() ?? "",
-      cached: p?.cached.toString() ?? "",
-      output: p?.output.toString() ?? "",
-      cacheWrite: p?.cacheWrite?.toString() ?? "",
-      long: p?.longThreshold != null,
-    });
-  }
-  const save = useMutation({
-    mutationFn: (next: TracePrice[]) => traceApi.savePrices(next),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: traceQuery.prices });
-      onClose();
-    },
-  });
-  function submit() {
-    setError("");
-    if (
-      !model.trim() ||
-      [draft.input, draft.cached, draft.output].some(
-        (s) => s.trim() === "" || !Number.isFinite(Number(s)) || Number(s) < 0,
-      ) ||
-      (draft.cacheWrite !== "" && (!Number.isFinite(Number(draft.cacheWrite)) || Number(draft.cacheWrite) < 0))
-    ) {
-      setError("填写模型名称与非负单价；缓存写入可留空表示未知。");
-      return;
-    }
-    const next: TracePrice = {
-      model: model.trim(),
-      input: Number(draft.input),
-      cached: Number(draft.cached),
-      output: Number(draft.output),
-      cacheWrite: draft.cacheWrite === "" ? null : Number(draft.cacheWrite),
-      longThreshold: draft.long ? 272000 : null,
-      longInputMultiplier: draft.long ? 2 : 1,
-      longOutputMultiplier: draft.long ? 1.5 : 1,
-      source: "custom",
-      checkedAt: new Date().toISOString().slice(0, 10),
-    };
-    save.mutate([...prices.filter((p) => p.model !== next.model), next]);
-  }
-  return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v && !save.isPending) onClose();
-      }}
-    >
-      <DialogContent size="wide">
-        <DialogHeader>
-          <DialogTitle>模型单价</DialogTitle>
-          <DialogDescription>USD / 百万 Token。保存后按自定义价格重算该模型，不修改会话记录。</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-4">
-          <label className="block space-y-2 text-sm">
-            <span>模型</span>
-            <Input
-              aria-label="计价模型"
-              list="trace-price-models"
-              value={model}
-              onChange={(e) => select(e.target.value)}
-            />
-            <datalist id="trace-price-models">
-              {[...new Set([...models, ...initial.keys()])].map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </label>
-          <div className="responsive-fields">
-            {(
-              [
-                { key: "input", label: "未缓存输入" },
-                { key: "cached", label: "缓存读取" },
-                { key: "cacheWrite", label: "缓存写入（可留空）" },
-                { key: "output", label: "输出（含推理）" },
-              ] as const
-            ).map((field) => (
-              <label key={field.key} className="space-y-2 text-xs">
-                <span>{field.label}</span>
-                <Input
-                  type="number"
-                  min="0"
-                  step="any"
-                  aria-label={`${field.label}单价`}
-                  value={draft[field.key]}
-                  onChange={(e) => setDraft((d) => ({ ...d, [field.key]: e.target.value }))}
-                />
-              </label>
-            ))}
-          </div>
-          <label className="flex items-start gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={draft.long}
-              onChange={(e) => setDraft((d) => ({ ...d, long: e.target.checked }))}
-            />
-            输入超过 272K 时，输入 / 缓存价 ×2，输出价 ×1.5
-          </label>
-          {initial.get(model)?.source !== "custom" && initial.has(model) && (
-            <Badge variant="secondary">当前为官方价格快照 · {PRICE_CHECKED_AT}</Badge>
-          )}
-          {(error || save.error) && (
-            <p role="alert" className="text-destructive text-sm">
-              {error || String(save.error)}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={save.isPending} onClick={onClose}>
-              取消
-            </Button>
-            <Button disabled={save.isPending} onClick={submit}>
-              {save.isPending ? "保存中…" : "保存自定义价格"}
-            </Button>
-          </div>
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
   );
 }

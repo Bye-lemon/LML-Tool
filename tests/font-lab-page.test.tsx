@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,17 +82,19 @@ afterEach(() => {
 describe("font lab system font workflow", () => {
   it("lists installed fonts, filters by name, loads the selected file, and selects collection faces", async () => {
     render(<FontLabPage />);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "CJK 系统字体" })).toBeEnabled());
+    await waitFor(() => expect(formControl(screen.getByRole("combobox", { name: "CJK 系统字体" }))).toBeEnabled());
     fireEvent.change(screen.getByRole("textbox", { name: "搜索CJK 系统字体" }), { target: { value: "微软雅黑" } });
-    const picker = screen.getByRole("combobox", { name: "CJK 系统字体" });
+    const picker = formControl(screen.getByRole("combobox", { name: "CJK 系统字体" }));
     expect(picker.querySelectorAll("option")).toHaveLength(2);
     fireEvent.change(picker, { target: { value: "C:\\Windows\\Fonts\\msyh.ttc" } });
     await screen.findByText("Regular · msyh.ttc");
     expect(mocks.read).toHaveBeenCalledWith("C:\\Windows\\Fonts\\msyh.ttc");
     expect(picker).toHaveValue("C:\\Windows\\Fonts\\msyh.ttc");
-    fireEvent.change(screen.getByRole("combobox", { name: "CJK 字体集合字面" }), { target: { value: "1" } });
+    fireEvent.change(formControl(screen.getByRole("combobox", { name: "CJK 字体集合字面" })), {
+      target: { value: "1" },
+    });
     await waitFor(() => expect(mocks.request).toHaveBeenCalledWith({ type: "select", slot: "cjk", index: 1 }));
-    fireEvent.change(screen.getByRole("combobox", { name: "西文系统字体" }), {
+    fireEvent.change(formControl(screen.getByRole("combobox", { name: "西文系统字体" })), {
       target: { value: "C:\\Windows\\Fonts\\arial.ttf" },
     });
     await userEvent.click(screen.getByRole("tab", { name: "排版与导出" }));
@@ -103,11 +106,11 @@ describe("font lab system font workflow", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("registry denied");
     fireEvent.click(screen.getByRole("button", { name: /刷新系统字体/ }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "西文系统字体" })).toBeEnabled());
+    await waitFor(() => expect(formControl(screen.getByRole("combobox", { name: "西文系统字体" }))).toBeEnabled());
   });
   it("preserves the working font when another installed file cannot be read", async () => {
     render(<FontLabPage />);
-    const picker = screen.getByRole("combobox", { name: "CJK 系统字体" });
+    const picker = formControl(screen.getByRole("combobox", { name: "CJK 系统字体" }));
     await waitFor(() => expect(picker).toBeEnabled());
     fireEvent.change(picker, { target: { value: "C:\\Windows\\Fonts\\msyh.ttc" } });
     await waitFor(() => expect(picker).toHaveValue("C:\\Windows\\Fonts\\msyh.ttc"));

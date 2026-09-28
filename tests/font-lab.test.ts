@@ -87,6 +87,11 @@ describe("real font parsing", () => {
     expect(second.glyphCount).toBe(8248);
     expect(second.metrics).toEqual(fonts.cjk.info.metrics);
     expect(collection.info.glyphCount).toBe(683);
+    const selected = loadFont(makeTtc(), "pair.ttc", 1);
+    expect(selected.info.faceIndex).toBe(1);
+    expect(selected.info.glyphCount).toBe(8248);
+    expect(selected.font).toBe(selected.fonts[1]);
+    expect(() => loadFont(makeTtc(), "pair.ttc", 2)).toThrow("索引");
     expect(() => inspectFont(collection.fonts, 2, "pair.ttc", 100)).toThrow("索引");
   });
   it("rejects malformed fonts and oversized declared decompression before parsing", () => {

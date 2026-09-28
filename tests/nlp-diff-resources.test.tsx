@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import userEvent from "@testing-library/user-event";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -36,10 +37,10 @@ const encoded = (id: number, text: string): TokenResult => ({
 
 it("registers exact A/B alignment JSON and an applicable raw patch independent of display normalization", () => {
   const page = mount();
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "hello👋" } });
-  fireEvent.change(screen.getByLabelText("比较粒度"), { target: { value: "character" } });
-  fireEvent.click(screen.getByLabelText("忽略空白"));
-  fireEvent.click(screen.getByLabelText("忽略大小写"));
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "hello👋" } });
+  fireEvent.change(formControl(screen.getByLabelText("比较粒度")), { target: { value: "character" } });
+  fireEvent.click(formControl(screen.getByLabelText("忽略空白")));
+  fireEvent.click(formControl(screen.getByLabelText("忽略大小写")));
   const alignment = resource("对齐差异结果")!;
   expect(alignment).toMatchObject({ kind: "json", filename: "text-alignment.json" });
   const json = JSON.parse(alignment.getText());
@@ -58,7 +59,7 @@ it("registers exact A/B alignment JSON and an applicable raw patch independent o
 it("keeps the actual metric report as a marked historical snapshot when drafts or parameters change", async () => {
   setNlpText("CA");
   mount();
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "ABC" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "ABC" } });
   await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   expect(resource("距离度量实验结果")).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
@@ -68,8 +69,8 @@ it("keeps the actual metric report as a marked historical snapshot when drafts o
   expect(current.input.before.units).toEqual(["C", "A"]);
   expect(current.snapshot.status).toBe("current");
   expect(Number.isFinite(Date.parse(current.snapshot.computedAt))).toBe(true);
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "new draft" } });
-  fireEvent.change(screen.getByLabelText("指标 Unicode 规范化"), { target: { value: "NFKC" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "new draft" } });
+  fireEvent.change(formControl(screen.getByLabelText("指标 Unicode 规范化")), { target: { value: "NFKC" } });
   const historical = resource("距离度量实验结果")!;
   expect(historical.description).toContain("历史实验快照");
   const json = JSON.parse(historical.getText());
@@ -84,8 +85,8 @@ it("exposes Token alignment only after the matching input has finished encoding"
   const pending: ((value: TokenResult) => void)[] = [];
   mocks.encode.mockImplementation(() => new Promise<TokenResult>((resolve) => pending.push(resolve)));
   mount();
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "right" } });
-  fireEvent.change(screen.getByLabelText("比较粒度"), { target: { value: "token" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "right" } });
+  fireEvent.change(formControl(screen.getByLabelText("比较粒度")), { target: { value: "token" } });
   await waitFor(() => expect(pending).toHaveLength(2));
   expect(resource("对齐差异结果")).toBeUndefined();
   await act(async () => {
@@ -95,6 +96,6 @@ it("exposes Token alignment only after the matching input has finished encoding"
   const json = JSON.parse(resource("对齐差异结果")!.getText());
   expect(json.parameters.tokenizer).toEqual({ model: "test/model", addSpecialTokens: false });
   expect(json.parts.map((part: { tokenIds: number[] }) => part.tokenIds)).toEqual([[1], [2]]);
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "another draft" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "another draft" } });
   expect(resource("对齐差异结果")).toBeUndefined();
 });

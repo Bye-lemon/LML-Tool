@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-pub const PARSER_VERSION: u32 = 3;
+pub const PARSER_VERSION: u32 = 4;
 pub const PREVIEW_CHARS: usize = 4000;
 
 pub fn short(value: &str, limit: usize) -> String {
@@ -105,6 +105,8 @@ impl TraceTokens {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ParserState {
+    #[serde(default)]
+    pub inherited: bool,
     pub version: u32,
     pub offset: u64,
     pub line: u64,
@@ -122,7 +124,8 @@ pub struct ParserState {
     pub context_window: Option<u64>,
     pub cumulative: Option<TraceTokens>,
     pub last_usage_key: String,
-    pub saw_codex: bool,
+    #[serde(default)]
+    pub recognized_application: bool,
     pub diagnostics: TraceDiagnostics,
 }
 
@@ -130,7 +133,11 @@ pub fn save_turn(db: &Connection, session: &str, turn: &TraceTurn) -> Result<(),
     db.execute("INSERT INTO turns(session,id,line,data) VALUES(?1,?2,?3,?4) ON CONFLICT(session,id) DO UPDATE SET data=excluded.data", params![session,turn.id,turn.line,serde_json::to_string(turn).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     Ok(())
 }
-fn read_turn(db: &Connection, session: &str, id: &str) -> Result<Option<TraceTurn>, String> {
+pub(super) fn read_turn(
+    db: &Connection,
+    session: &str,
+    id: &str,
+) -> Result<Option<TraceTurn>, String> {
     let data: Option<String> = db
         .query_row(
             "SELECT data FROM turns WHERE session=?1 AND id=?2",
@@ -142,7 +149,7 @@ fn read_turn(db: &Connection, session: &str, id: &str) -> Result<Option<TraceTur
     data.map(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
         .transpose()
 }
-fn ensure_turn(
+pub(super) fn ensure_turn(
     db: &Connection,
     session: &str,
     state: &mut ParserState,
@@ -263,7 +270,7 @@ fn exit_code(v: &Value, output: &str) -> Option<i64> {
     }
     None
 }
-fn record_tool(
+pub(super) fn record_tool(
     db: &Connection,
     session: &str,
     state: &ParserState,
@@ -403,7 +410,7 @@ pub fn consume(
         ..Default::default()
     };
     if outer == "session_meta" {
-        state.saw_codex = true;
+        state.recognized_application = true;
         event.kind = "metadata".into();
         if let Some(s) = p["model_provider"].as_str() {
             state.provider = s.into();
@@ -413,7 +420,7 @@ pub fn consume(
         }
         event.text = short(&p.to_string(), PREVIEW_CHARS);
     } else if outer == "turn_context" {
-        state.saw_codex = true;
+        state.recognized_application = true;
         event.kind = "context".into();
         for (target, key) in [
             (&mut state.model, "model"),
@@ -446,7 +453,7 @@ pub fn consume(
             event.text = "上下文压缩".into();
         }
     } else if outer == "event_msg" && typ == "task_started" {
-        state.saw_codex = true;
+        state.recognized_application = true;
         state.turn = p["turn_id"]
             .as_str()
             .map(str::to_owned)
@@ -493,7 +500,7 @@ pub fn consume(
         .into();
     } else if (outer == "event_msg" && typ == "token_count") || outer == "token_usage_record" {
         event.kind = "usage".into();
-        state.saw_codex = true;
+        state.recognized_application = true;
         let normalized;
         let info = if outer == "token_usage_record" {
             normalized = serde_json::json!({"total_token_usage":p["thread_token_usage"],"last_token_usage":p["usage"]});
@@ -595,7 +602,7 @@ pub fn consume(
     } else if outer == "response_item"
         || (outer == "event_msg" && ["item_started", "item_completed"].contains(&typ.as_str()))
     {
-        state.saw_codex = true;
+        state.recognized_application = true;
         let item = if outer == "response_item" {
             p
         } else {
@@ -689,6 +696,21 @@ pub fn consume(
             }
         }
     }
+    finish(db, session, state, event, raw, &outer, offset, bytes)
+}
+
+/// Persist the common event model while retaining the original byte location.
+pub(super) fn finish(
+    db: &Connection,
+    session: &str,
+    state: &mut ParserState,
+    mut event: TraceEvent,
+    raw: &Value,
+    outer: &str,
+    offset: u64,
+    bytes: u64,
+) -> Result<(), String> {
+    let line = event.line;
     event.turn_id = state.turn.clone();
     if ["user", "assistant", "reasoning"].contains(&event.kind.as_str()) && !event.text.is_empty() {
         let signature = digest(format!("{}\0{}\0{}", event.turn_id, event.kind, event.text));
@@ -700,7 +722,7 @@ pub fn consume(
             )
             .optional()
             .map_err(|e| e.to_string())?;
-        if existing.as_ref().is_some_and(|origin| origin != &outer) {
+        if existing.as_ref().is_some_and(|origin| origin != outer) {
             event.duplicate = true;
         }
         db.execute(

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import CodexTracePage from "@/pages/agent-trace/CodexTracePage";
+import AgentTracePage from "@/pages/agent-trace/AgentTracePage";
 import { traceApi } from "@/lib/agent-trace/api";
 import { analysis, begin } from "./fixtures/agent-trace-data";
 
@@ -39,7 +39,7 @@ function show(search = "?session=fixture") {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[`/agent-trace${search}`]}>
         <TooltipProvider>
-          <CodexTracePage />
+          <AgentTracePage />
           <Location />
         </TooltipProvider>
       </MemoryRouter>
@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.spyOn(traceApi, "scan").mockResolvedValue({ sessions: [analysis.session], sources: [], warnings: [] });
   vi.spyOn(traceApi, "analyze").mockResolvedValue(analysis);
   vi.spyOn(traceApi, "prices").mockResolvedValue([]);
+  vi.spyOn(traceApi, "pricePolicy").mockResolvedValue({ providerOrder: [], bindings: [] });
 });
 afterEach(() => {
   cleanup();

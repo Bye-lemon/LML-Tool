@@ -90,7 +90,7 @@ export function inspectFont(fonts: Font[], index: number, fileName: string, file
   };
 }
 
-export function loadFont(buffer: ArrayBuffer, name: string): LoadedFont {
+export function loadFont(buffer: ArrayBuffer, name: string, faceIndex = 0): LoadedFont {
   if (buffer.byteLength === 0 || buffer.byteLength > MAX_FONT_BYTES)
     throw new Error("请选择非空且不超过 64 MiB 的字体文件");
   const bytes = new Uint8Array(buffer);
@@ -105,7 +105,7 @@ export function loadFont(buffer: ArrayBuffer, name: string): LoadedFont {
   const created = create(bytes);
   const fonts = "fonts" in created ? created.fonts : [created];
   if (!fonts.length || fonts.length > 64) throw new Error("字体集合为空或字面过多");
-  return { fonts, font: fonts[0], info: inspectFont(fonts, 0, name, buffer.byteLength) };
+  return { fonts, font: fonts[faceIndex], info: inspectFont(fonts, faceIndex, name, buffer.byteLength) };
 }
 
 function codepoints(text: string): number[] {

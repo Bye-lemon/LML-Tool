@@ -1,6 +1,8 @@
 //! Composite changes use preflight snapshots; all tests use injected in-memory steps.
 use serde::{Deserialize, Serialize};
-pub(crate) static SYSTEM_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[path = "system_write_lock.rs"]
+mod system_write_lock;
+pub(crate) use system_write_lock::SYSTEM_WRITE_LOCK;
 #[path = "environment_scene_state.rs"]
 pub mod state;
 

@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { notifyOperationError } from "@/lib/feedback";
 import {
   bindStreamToVideo,
   captureVideoFrame,
@@ -93,8 +93,7 @@ export default function WebcamCapturePage() {
     try {
       const bytes = await imageDataToPngBytes(frozen);
       const name = defaultFreezeFilename();
-      downloadBytes(bytes, "image/png", name);
-      notifyOperationSuccess("已下载 PNG", name);
+      await downloadBytes(bytes, "image/png", name);
     } catch (e) {
       notifyOperationError("下载失败", e);
     }

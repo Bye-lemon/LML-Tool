@@ -14,6 +14,10 @@ pub struct StorageReport {
 #[tauri::command]
 pub async fn storage_report(app: tauri::AppHandle) -> Result<StorageReport, String> {
     let runtime = app.path().app_local_data_dir().ok();
+    report(runtime).await
+}
+
+pub async fn report(runtime: Option<PathBuf>) -> Result<StorageReport, String> {
     crate::blocking::run(move || {
         let _lock = storage::OPERATIONS.lock().map_err(|_| "存储操作锁异常")?;
         let mut candidates = vec![

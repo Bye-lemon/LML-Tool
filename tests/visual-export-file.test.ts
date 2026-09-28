@@ -53,5 +53,25 @@ it("downloads PNG bytes directly in the browser without native APIs", async () =
   await savePngBytes(bytes, "mask.png");
   expect(mocks.download).toHaveBeenCalledWith(bytes, "image/png", "mask.png");
   expect(mocks.pick).not.toHaveBeenCalled();
-  expect(mocks.success).toHaveBeenCalledWith("已下载", "mask.png");
+  expect(mocks.success).not.toHaveBeenCalled();
+});
+
+it("waits for browser dispatch and never claims a failed download was saved", async () => {
+  mocks.desktop = false;
+  let finish!: (value: boolean) => void;
+  mocks.download.mockImplementation(
+    () =>
+      new Promise<boolean>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  let settled = false;
+  const pending = savePngBytes(new Uint8Array([1]), "mask.png").then(() => {
+    settled = true;
+  });
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  finish(false);
+  await pending;
+  expect(mocks.success).not.toHaveBeenCalled();
 });

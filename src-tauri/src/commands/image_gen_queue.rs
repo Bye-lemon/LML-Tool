@@ -479,9 +479,9 @@ fn save_results(
         .collect()
 }
 fn start_worker() {
-    tauri::async_runtime::spawn(async {
+    crate::blocking::spawn(async {
         loop {
-            let claimed = tauri::async_runtime::spawn_blocking(|| {
+            let claimed = crate::blocking::run(|| {
                 with_queue(|q| {
                     let next = q.claim();
                     if !matches!(&next, Ok(Some(_))) {
@@ -514,7 +514,7 @@ fn start_worker() {
                     Request::Edit(r) => image_gen::edit_images(r).await,
                 }
             };
-            let completed = tauri::async_runtime::spawn_blocking(move || {
+            let completed = crate::blocking::run(move || {
                 with_queue(|q| {
                     let mut finished = task.clone();
                     finished.finished_at = Some(now());

@@ -1,3 +1,4 @@
+import { useNativeWatch } from "@/hooks/useNativeWatch";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -113,12 +114,13 @@ export default function ImageGenPage() {
     void historyReader.refresh();
     return () => historyReader.dispose();
   }, [historyReader]);
+  const historyWatch = useNativeWatch("image-history", true, () => void historyReader.refresh(false));
   const queueActive = tasks.some((task) => task.state === "queued" || task.state === "running");
   useEffect(() => {
-    if (!queueActive) return;
+    if (!queueActive || historyWatch.ready || !historyWatch.visible) return;
     const timer = setInterval(() => void historyReader.refresh(false), 2000);
     return () => clearInterval(timer);
-  }, [queueActive, historyReader]);
+  }, [queueActive, historyReader, historyWatch.ready, historyWatch.visible]);
 
   const services = useMemo(() => servicesData?.services ?? [], [servicesData?.services]);
 
@@ -714,6 +716,11 @@ export default function ImageGenPage() {
       className="relative flex h-[calc(100dvh-var(--shell-titlebar-h))] max-w-none flex-col gap-3 overflow-hidden p-4"
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        {historyWatch.error && (
+          <p role="status" className="text-muted-foreground text-xs">
+            历史变更通知不可用，运行中的任务改用定时刷新。
+          </p>
+        )}
         <ToolPageHead title="GPT-Image 生图" className="mb-0" />
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="生图视图">
           <Button

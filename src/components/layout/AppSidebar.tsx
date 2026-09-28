@@ -4,6 +4,8 @@ import { NavLink, useLocation, useMatch } from "react-router-dom";
 import { motion } from "motion/react";
 import {
   Database,
+  Boxes,
+  Workflow,
   ChevronsLeft,
   ChevronsRight,
   Wrench,
@@ -27,6 +29,8 @@ import { ROUTES } from "@/lib/routes";
 import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tools";
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  assets: Boxes,
+  "agent-trace": Workflow,
   cloud: Cloud,
   nlp: Braces,
   system: Monitor,
@@ -193,6 +197,10 @@ function SidebarNavGroup({
   const hasActiveChild = group.items.some((item) => isNavPathActive(location.pathname, item.path));
   const isOpen = groupsExpanded[group.key] ?? true;
 
+  useEffect(() => {
+    if (hasActiveChild) onGroupExpandedChange(group.key, true);
+  }, [location.pathname, hasActiveChild, group.key, onGroupExpandedChange]);
+
   if (!expanded) {
     if (group.items.length === 1 && !group.keepGroup) {
       const item = group.items[0];
@@ -211,7 +219,7 @@ function SidebarNavGroup({
   }
 
   return (
-    <Collapsible open={isOpen || hasActiveChild} onOpenChange={(open) => onGroupExpandedChange(group.key, open)}>
+    <Collapsible open={isOpen} onOpenChange={(open) => onGroupExpandedChange(group.key, open)}>
       <CollapsibleTrigger asChild>
         <Button
           variant="ghost"
@@ -219,11 +227,9 @@ function SidebarNavGroup({
             "text-muted-foreground hover:text-foreground h-9 w-full justify-start gap-2 px-3 font-medium",
             hasActiveChild && "text-foreground",
           )}
-          aria-expanded={isOpen || hasActiveChild}
+          aria-expanded={isOpen}
         >
-          <ChevronDown
-            className={cn("h-4 w-4 shrink-0 transition-transform", !(isOpen || hasActiveChild) && "-rotate-90")}
-          />
+          <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", !isOpen && "-rotate-90")} />
           <GroupIcon className="h-4 w-4 shrink-0" />
           <span className="truncate">{group.title}</span>
         </Button>
@@ -306,7 +312,8 @@ export function AppSidebar({
           ref={pageAgentBtnRef}
           variant={pageAgentActive ? "secondary" : "ghost"}
           className={cn("justify-start gap-3", !expanded && "justify-center px-0")}
-          tooltip="页面自动化"
+          tooltip={pageAgentActive ? "隐藏页面自动化" : "页面自动化"}
+          aria-label={pageAgentActive ? "隐藏页面自动化面板" : "显示页面自动化面板"}
           aria-pressed={pageAgentActive}
           onClick={onTogglePageAgent}
         >

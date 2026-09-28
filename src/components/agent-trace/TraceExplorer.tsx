@@ -30,11 +30,13 @@ export function TraceExplorer({
   turnId,
   focus,
   onEvidence,
+  onReview,
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
   focus?: TraceFocus | null;
   onEvidence: (line: number) => void;
+  onReview?: (line: number) => void;
 }) {
   const { ref: workspaceRef, width: workspaceWidth } = useTraceWidth();
   const compactInspector = workspaceWidth != null && workspaceWidth < 1050;
@@ -631,6 +633,7 @@ export function TraceExplorer({
                   revision={data?.revision ?? analysis.revision}
                   selected={selected}
                   onEvidence={onEvidence}
+                  onReview={onReview}
                   onClose={() => setInspectorOpen(false)}
                 />
               </div>
@@ -644,6 +647,7 @@ export function TraceExplorer({
             revision={data?.revision ?? analysis.revision}
             selected={selected}
             onEvidence={onEvidence}
+            onReview={onReview}
             onClose={() => {
               setInspectorOpen(false);
               inspectorToggle.current?.focus();

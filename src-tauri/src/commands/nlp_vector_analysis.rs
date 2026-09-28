@@ -1,5 +1,9 @@
 use super::nlp_vectors::{VectorDataset, VectorRow};
+#[path = "nlp_vector_analysis/multiscale.rs"]
+mod multiscale;
+#[path = "nlp_vector_analysis/profile.rs"]
 mod profile;
+#[path = "nlp_vector_analysis/threshold.rs"]
 mod threshold;
 use crate::task_manager::{manager, TaskError, TaskKind};
 use nalgebra::{DMatrix, SymmetricEigen};
@@ -321,7 +325,7 @@ fn analyze_with_cancellation(
         neighborhoods.push(neighbors);
     }
     let purity: Vec<Value>=k_values.iter().map(|&size| {
-        let mut pure=Vec::new(); let mut entropies=Vec::new(); let mut sims=Vec::new();
+        let mut pure=Vec::new(); let mut entropies=Vec::new(); let mut normalized_entropies=Vec::new(); let mut sims=Vec::new();
         for (i,neighbors) in neighborhoods.iter().enumerate() {
             sims.push(neighbors.iter().take(size).map(|x|x.1).sum::<f64>()/size as f64);
             let Some(own)=&groups[indices[i]] else {continue};
@@ -330,10 +334,21 @@ fn analyze_with_cancellation(
             let total=labels.values().sum::<usize>();
             if total==0 {continue;}
             pure.push(*labels.get(own.as_str()).unwrap_or(&0) as f64/total as f64);
-            entropies.push(-labels.values().map(|&v| {let p=v as f64/total as f64;p*p.log2()}).sum::<f64>());
+            let entropy = -labels.values().map(|&v| {let p=v as f64/total as f64;p*p.log2()}).sum::<f64>();
+            entropies.push(entropy);
+            normalized_entropies.push(if labels.len()>1 {(entropy/(labels.len() as f64).log2()).clamp(0.,1.)} else {0.});
         }
-        json!({"k":size,"purity":mean(&pure),"entropy":mean(&entropies),"similarity":mean(&sims),"labeledAnchors":pure.len()})
+        json!({"k":size,"purity":mean(&pure),"entropy":mean(&entropies),"normalizedEntropy":mean(&normalized_entropies),"similarity":mean(&sims),"labeledAnchors":pure.len()})
     }).collect();
+    let multiscale_profile = multiscale::build(
+        &neighborhoods,
+        &indices,
+        &candidates,
+        &data.rows.iter().map(|r| r.line).collect::<Vec<_>>(),
+        &k_values,
+        &options,
+        cancel,
+    )?;
     let candidate_hubs: Vec<usize> = candidates.iter().map(|&i| hubs[i]).collect();
     let mut sorted_hubs: Vec<f64> = candidate_hubs.iter().map(|&v| v as f64).collect();
     sorted_hubs.sort_by(f64::total_cmp);
@@ -575,7 +590,7 @@ fn analyze_with_cancellation(
     )?;
     Ok(
         json!({"collection":data.collection,"sampleCount":count,"seed":options.seed,"options":options,"candidateCount":candidate_count,"groupCoverage":group_coverage,"pairCount":pairs.len(),"k":k,
-        "quality":{"duplicateTexts":n-duplicate_texts.len(),"duplicateVectors":n-duplicate_vectors.len(),"norms":stats(&norms),"labeled":labeled},"labelProfile":label_profile,"thresholdProfile":threshold_profile,
+        "quality":{"duplicateTexts":n-duplicate_texts.len(),"duplicateVectors":n-duplicate_vectors.len(),"norms":stats(&norms),"labeled":labeled},"labelProfile":label_profile,"thresholdProfile":threshold_profile,"multiscaleProfile":multiscale_profile,
         "global":{"cosine":stats(&pairs),"cosineHistogram":histogram(&pairs,-1.,1.),"spectrum":spectrum,"pc1":if total_variance>1e-14 {ratios.first().copied()}else{None},"d90":effective_dimension(0.9),"d95":effective_dimension(0.95),"d99":effective_dimension(0.99),"effectiveRank":effective_rank,"isotropy":effective_rank.map(|r|r/dimensions as f64),"maxRank":max_rank,"normalizedIsotropy":effective_rank.filter(|_|max_rank>0).map(|r|(r/max_rank as f64).min(1.))},
         "local":{"density":stats(&densities),"densityHistogram":histogram(&densities,-1.,1.),"hubHistogram":histogram(&candidate_hubs.iter().map(|&n|n as f64).collect::<Vec<_>>(),0.,candidate_hubs.iter().copied().max().unwrap_or(1).max(1) as f64),"lorenz":lorenz,"gini":gini,"top1Share":if total_hubs>0. {Some(sorted_hubs.iter().rev().take((candidate_count as f64*0.01).ceil() as usize).sum::<f64>()/total_hubs)}else{None},"outlierThreshold":if k>0 {Some(p01)}else{None},"outlierRate":if k>0 {Some(densities.iter().filter(|&&v|v<p01).count() as f64/count as f64)}else{None},"threeSigmaRate":if k>0 {Some(densities.iter().filter(|&&v|v<three_sigma).count() as f64/count as f64)}else{None},"robustThreshold":robust_threshold,"robustOutlierRate":if robust_scale>1e-12 {Some(robust_outliers.len() as f64/count as f64)}else{None},"robustOutliers":robust_outliers,"tailSelectionNote":"P1 用于尾部筛选，不能作为检索质量指标"},
         "structure":{"intra":stats(&intra),"inter":stats(&inter),"intraPairs":intra.len(),"interPairs":inter.len(),"gap":gap,"purity":purity,"intraHistogram":histogram(&intra,-1.,1.),"interHistogram":histogram(&inter,-1.,1.)},
@@ -589,23 +604,32 @@ pub async fn nlp_vector_analyze(
     id: String,
     options: Option<AnalysisOptions>,
 ) -> Result<Value, TaskError> {
+    analyze_task(id, options, None).await
+}
+
+pub(super) async fn analyze_task(
+    id: String,
+    options: Option<AnalysisOptions>,
+    on_task: Option<crate::progress_channel::HostChannel<u64>>,
+) -> Result<Value, TaskError> {
     let options = options.unwrap_or_default();
     validate_options(&options).map_err(TaskError::invalid_input)?;
     if id.trim().is_empty() {
         return Err(TaskError::invalid_input("请选择向量库"));
     }
-    manager()?
-        .submit(TaskKind::VectorAnalysis, move |context| {
-            context.checkpoint()?;
-            let data = super::nlp_vectors::read_store(&id).map_err(TaskError::failed)?;
-            context.checkpoint()?;
-            analyze_with_cancellation(data, options, context.cancellation_flag(), &|fraction| {
-                context.progress(fraction)
-            })
-            .map_err(TaskError::failed)
-        })?
-        .result()
-        .await
+    let task = manager()?.submit(TaskKind::VectorAnalysis, move |context| {
+        context.checkpoint()?;
+        let data = super::nlp_vectors::read_store(&id).map_err(TaskError::failed)?;
+        context.checkpoint()?;
+        analyze_with_cancellation(data, options, context.cancellation_flag(), &|fraction| {
+            context.progress(fraction)
+        })
+        .map_err(TaskError::failed)
+    })?;
+    if on_task.is_some_and(|channel| channel.send(task.id).is_err()) {
+        let _ = crate::task_manager::task_cancel(task.id);
+    }
+    task.result().await
 }
 
 #[cfg(test)]
@@ -649,6 +673,54 @@ mod tests {
         assert_eq!(singleton["thresholdProfile"]["rows"][100]["mean"], 0.);
         assert_eq!(singleton["thresholdProfile"]["rows"][100]["zeroRate"], 1.);
         assert!(singleton["thresholdProfile"]["rows"][100]["randomMean"].is_null());
+    }
+    #[test]
+    fn multiscale_matches_existing_metrics_and_handles_labels_and_ci_scope() {
+        let report = analyze(dataset(60)).unwrap();
+        let rows = report["multiscaleProfile"]["rows"].as_array().unwrap();
+        let at10 = rows.iter().find(|r| r["k"] == 10).unwrap();
+        assert_eq!(at10["density"], report["local"]["density"]);
+        assert_eq!(at10["gini"], report["local"]["gini"]);
+        assert_eq!(at10["top1Share"], report["local"]["top1Share"]);
+        for curve in report["structure"]["purity"].as_array().unwrap() {
+            let h = curve["normalizedEntropy"].as_f64().unwrap();
+            assert!((0.0..=1.0 + 1e-12).contains(&h));
+        }
+        let mut no_labels = dataset(5);
+        let known = analyze(dataset(6)).unwrap();
+        let entropy = &known["structure"]["purity"][1];
+        assert_eq!(entropy["k"], 5);
+        let expected = -(0.2_f64 * 0.2_f64.log2() + 0.8_f64 * 0.4_f64.log2()) / 3_f64.log2();
+        assert!((entropy["normalizedEntropy"].as_f64().unwrap() - expected).abs() < 1e-12);
+        for row in &mut no_labels.rows {
+            row.label = None;
+        }
+        let report = analyze(no_labels).unwrap();
+        assert!(report["structure"]["purity"][0]["normalizedEntropy"].is_null());
+        assert_eq!(
+            analyze(dataset(1)).unwrap()["multiscaleProfile"]["rows"],
+            json!([])
+        );
+        let options = AnalysisOptions {
+            sample_size: 10,
+            ..Default::default()
+        };
+        let report = analyze_with_options(dataset(60), options.clone()).unwrap();
+        assert!(report["multiscaleProfile"]["rows"][0]["densityMeanCi"].is_object());
+        for settings in [
+            AnalysisOptions {
+                stratified: true,
+                ..options.clone()
+            },
+            AnalysisOptions {
+                neighbor_scope: "sample".into(),
+                ..options
+            },
+        ] {
+            let report = analyze_with_options(dataset(60), settings).unwrap();
+            assert!(report["multiscaleProfile"]["rows"][0]["densityMeanCi"].is_null());
+            assert!(report["multiscaleProfile"]["ciUnavailableReason"].is_string());
+        }
     }
     fn dataset(n: usize) -> VectorDataset {
         VectorDataset {

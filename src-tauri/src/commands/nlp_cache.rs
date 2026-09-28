@@ -5,6 +5,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) const EMBEDDING_FILES: [&str; 4] = [
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "onnx/model_quantized.onnx",
+];
+
 #[derive(Serialize, Deserialize)]
 pub struct CacheSettings {
     pub directory: String,
@@ -17,7 +24,7 @@ fn validate_settings(settings: &CacheSettings) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn cache_root() -> Result<PathBuf, String> {
+pub(crate) fn cache_root() -> Result<PathBuf, String> {
     Ok(
         crate::unified_config::read_settings("nlp_cache", "nlp-cache.json", validate_settings)?
             .map(|settings| PathBuf::from(settings.directory))
@@ -99,7 +106,7 @@ fn plan(source: &Path, destination: &Path) -> Result<CacheMigrationPlan, String>
                         continue;
                     }
                     regular(&model.path(), true)?;
-                    for name in super::nlp_embedding::FILES {
+                    for name in EMBEDDING_FILES {
                         let path = model.path().join(name);
                         if path.parent().unwrap().exists() {
                             regular(path.parent().unwrap(), true)?;
@@ -262,7 +269,7 @@ mod tests {
     fn embedding_fixture(source: &Path) -> Vec<PathBuf> {
         let directory = PathBuf::from("embeddings").join("b".repeat(64));
         let mut files = Vec::new();
-        for name in super::super::nlp_embedding::FILES {
+        for name in EMBEDDING_FILES {
             let path = directory.join(name);
             let bytes = format!("test embedding file {name}").into_bytes();
             fs::create_dir_all(source.join(&path).parent().unwrap()).unwrap();

@@ -196,23 +196,22 @@ impl ProbeExecutor for NativeProbe {
         let permit = DNS_READS
             .try_acquire()
             .map_err(|_| "DNS 读取繁忙，请稍后重试")?;
-        // Host has passed strict ASCII/IP validation and cannot contain quotes or shell metacharacters.
-        let script = format!("ConvertTo-Json -Compress -InputObject @(Resolve-DnsName -Name '{host}' -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object {{ $_.IPAddress }} | Select-Object -ExpandProperty IPAddress)");
-        let json = crate::blocking::run(move || {
-            let _permit = permit;
-            super::reader::read_json(&script, timeout)
-        })
-        .await??;
-        let values: Vec<String> =
-            serde_json::from_str(json.trim()).map_err(|e| format!("DNS 返回格式无效：{e}"))?;
-        values
-            .into_iter()
-            .map(|value| {
-                value
-                    .parse()
-                    .map_err(|_| "DNS 返回了无效 IP 地址".to_string())
-            })
-            .collect()
+        let host = host.to_owned();
+        // std::net resolves through the Windows Winsock API. Keep the permit in
+        // the worker even if the caller times out, bounding outstanding lookups.
+        tokio::time::timeout(
+            timeout,
+            crate::blocking::run(move || {
+                use std::net::ToSocketAddrs;
+                let _permit = permit;
+                (host.as_str(), 0)
+                    .to_socket_addrs()
+                    .map(|addresses| addresses.map(|address| address.ip()).collect::<Vec<_>>())
+                    .map_err(|e| format!("系统 DNS 解析失败：{e}"))
+            }),
+        )
+        .await
+        .map_err(|_| "DNS 解析超时".to_string())??
     }
     async fn connect(&self, address: SocketAddr) -> Result<(), String> {
         let stream = tokio::net::TcpStream::connect(address)

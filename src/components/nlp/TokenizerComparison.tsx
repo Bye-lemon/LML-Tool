@@ -86,7 +86,7 @@ export function TokenizerComparison({
       </div>
       {models.length < 2 && (
         <Alert role="note">
-          <AlertDescription>请在 Tokenizer 管理中准备至少两个分词器，再从本页缓存列表中选择。</AlertDescription>
+          <AlertDescription>请在资产中心的模型仓库中准备至少两个分词器，再从本页缓存列表中选择。</AlertDescription>
         </Alert>
       )}
       <div className="flex flex-wrap gap-3">

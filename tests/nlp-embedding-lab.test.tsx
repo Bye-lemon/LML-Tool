@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EmbeddingLabPage from "@/pages/nlp/EmbeddingLabPage";
@@ -120,8 +121,8 @@ it("updates the token limit and truncation policy for each selected model includ
   };
   mocks.models = [...EMBEDDING_MODELS, custom];
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  const select = await screen.findByLabelText("建库模型");
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  const select = formControl(await screen.findByLabelText("建库模型"));
   for (const model of [EMBEDDING_MODELS[1], EMBEDDING_MODELS[0], custom]) {
     fireEvent.change(select, { target: { value: model.id } });
     expect(screen.getByText(new RegExp(`当前模型每条有效上限为 ${model.maxTokens} Tokens`))).toBeInTheDocument();
@@ -135,19 +136,19 @@ it("updates the token limit and truncation policy for each selected model includ
 it("provides three workspaces, blank inputs and only cached model selection for building", async () => {
   mocks.ready = false;
   render(<EmbeddingLabPage />);
-  for (const title of ["模型与建库", "向量库分析", "检索探索"])
+  for (const title of ["向量建库", "向量库分析", "检索探索"])
     expect(screen.getByRole("radio", { name: title })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  expect(screen.getByLabelText("逐行语料")).toHaveValue("");
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  expect(formControl(screen.getByLabelText("逐行语料"))).toHaveValue("");
   expect(screen.getByRole("button", { name: "向量化并保存" })).toBeDisabled();
-  expect(screen.getByLabelText("建库模型")).toHaveTextContent("暂无完整缓存");
+  expect(formControl(screen.getByLabelText("建库模型"))).toHaveTextContent("暂无完整缓存");
   await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
 });
 it("builds passages once with source-line metadata and persists only completed vectors", async () => {
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "第一行\n\n第三行" } });
-  fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "新的库" } });
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  fireEvent.change(formControl(screen.getByLabelText("逐行语料")), { target: { value: "第一行\n\n第三行" } });
+  fireEvent.change(formControl(screen.getByLabelText("向量库名称")), { target: { value: "新的库" } });
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
   await waitFor(() =>
     expect(mocks.invoke).toHaveBeenCalledWith(
@@ -179,9 +180,9 @@ it("builds passages once with source-line metadata and persists only completed v
 it("does not persist partial data when model encoding fails", async () => {
   mocks.encode.mockRejectedValue(new Error("语料源行 1 超过预算"));
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "语料" } });
-  fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "库" } });
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  fireEvent.change(formControl(screen.getByLabelText("逐行语料")), { target: { value: "语料" } });
+  fireEvent.change(formControl(screen.getByLabelText("向量库名称")), { target: { value: "库" } });
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("超过预算");
   expect(mocks.invoke.mock.calls.some(([command]) => command === "nlp_vector_create")).toBe(false);
@@ -212,8 +213,8 @@ it("shows explicit desktop requirement while preserving browser input validation
   mocks.desktop = false;
   render(<EmbeddingLabPage />);
   expect(screen.getByRole("alert")).toHaveTextContent("Windows 桌面应用");
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "x\n".repeat(5001) } });
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  fireEvent.change(formControl(screen.getByLabelText("逐行语料")), { target: { value: "x\n".repeat(5001) } });
   expect(await screen.findByText(/每次最多 5000 条/)).toBeInTheDocument();
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
@@ -233,9 +234,9 @@ it("continues a captured build after leaving the page and preserves the saved co
       }),
   );
   const view = render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "后台语料" } });
-  fireEvent.change(screen.getByLabelText("向量库名称"), { target: { value: "后台库" } });
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  fireEvent.change(formControl(screen.getByLabelText("逐行语料")), { target: { value: "后台语料" } });
+  fireEvent.change(formControl(screen.getByLabelText("向量库名称")), { target: { value: "后台库" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "向量化并保存" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "向量化并保存" }));
   await waitFor(() => expect(mocks.encode).toHaveBeenCalled());
@@ -254,21 +255,22 @@ it("continues a captured build after leaving the page and preserves the saved co
 it.each(["models", "build"] as const)("opens legacy %s draft in the merged model and corpus workspace", async (tab) => {
   updateEmbeddingExperiments((data) => ({ ...data, draft: { ...data.draft, tab } }));
   render(<EmbeddingLabPage />);
-  expect(screen.getByRole("radio", { name: "模型与建库" })).toHaveAttribute("aria-checked", "true");
-  expect(screen.getByRole("region", { name: "Embedding 模型管理" })).toBeInTheDocument();
-  expect(screen.getByLabelText("逐行语料")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "向量建库" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.queryByRole("region", { name: "Embedding 模型管理" })).not.toBeInTheDocument();
+  expect(formControl(screen.getByLabelText("逐行语料"))).toBeInTheDocument();
   await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
   expect(mocks.encode).not.toHaveBeenCalled();
 });
 
-it("selects a cached model from its management card without leaving the corpus", async () => {
+it("selects a cached model without exposing management controls", async () => {
   mocks.models = [...EMBEDDING_MODELS];
   render(<EmbeddingLabPage />);
-  fireEvent.click(screen.getByRole("radio", { name: "模型与建库" }));
-  fireEvent.change(screen.getByLabelText("逐行语料"), { target: { value: "保留的语料" } });
-  fireEvent.click(screen.getByRole("button", { name: "用于建库" }));
-  expect(screen.getByLabelText("建库模型")).toHaveValue(EMBEDDING_MODELS[1].id);
-  expect(screen.getByLabelText("逐行语料")).toHaveValue("保留的语料");
+  fireEvent.click(screen.getByRole("radio", { name: "向量建库" }));
+  fireEvent.change(formControl(screen.getByLabelText("逐行语料")), { target: { value: "保留的语料" } });
+  expect(screen.queryByRole("region", { name: "Embedding 模型管理" })).not.toBeInTheDocument();
+  fireEvent.change(formControl(screen.getByLabelText("建库模型")), { target: { value: EMBEDDING_MODELS[1].id } });
+  expect(formControl(screen.getByLabelText("建库模型"))).toHaveValue(EMBEDDING_MODELS[1].id);
+  expect(formControl(screen.getByLabelText("逐行语料"))).toHaveValue("保留的语料");
   expect(mocks.encode).not.toHaveBeenCalled();
   await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("nlp_vector_list"));
 });

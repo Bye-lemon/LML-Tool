@@ -1,6 +1,9 @@
 use serde::Serialize;
 use std::time::{Duration, Instant};
-use tauri::ipc::Channel;
+pub type HostChannel<T> = tauri::ipc::Channel<T>;
+pub type BinaryResponse = tauri::ipc::Response;
+
+use HostChannel as Channel;
 
 /// Small progress messages only. A disconnected view never fails the operation.
 pub struct ProgressChannel<T> {

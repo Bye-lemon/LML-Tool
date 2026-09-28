@@ -99,6 +99,7 @@ fn choose<'a>(list: &'a Listing, selected: Option<&str>) -> Result<&'a RemoteFil
 }
 pub(super) fn should_use(list: &Listing, selected: Option<&str>) -> Result<bool, String> {
     let file = choose(list, selected)?;
+
     Ok(!WEIGHTS.contains(&file.rfilename.as_str())
         || file.bytes().is_none_or(|n| n > LOCAL_MAX_BYTES))
 }
@@ -611,8 +612,11 @@ pub(super) async fn download(
     result
 }
 
+#[path = "native/gguf.rs"]
 mod gguf;
 use gguf::gguf_metadata;
+#[path = "native/runtime.rs"]
 pub(super) mod runtime;
 #[cfg(test)]
+#[path = "native/tests.rs"]
 mod tests;

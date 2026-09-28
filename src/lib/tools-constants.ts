@@ -71,9 +71,9 @@ export interface ToolDef {
 export const TOOLS: ToolDef[] = [
   {
     id: "agent-trace",
-    label: "Agent Trace 分析",
-    tags: ["Codex", "Trace", "Token", "开发"],
-    desc: "Codex 会话轨迹、工具调用、上下文与 Token 成本分析",
+    label: "Agent 分析",
+    tags: ["Codex", "WorkBuddy", "AI4SE", "DSH", "Trace", "Token", "开发"],
+    desc: "多应用会话轨迹、工具调用、上下文与 Token 成本分析",
   },
   {
     id: "font-lab",

@@ -128,6 +128,7 @@ pub fn analyze(db: &Connection, id: &str, turn_id: Option<&str>) -> Result<Trace
     summary.tool_groups = groups.into_values().collect();
     summary.tool_groups.sort_by(|a, b| b.count.cmp(&a.count));
     let mut models: BTreeMap<String, TraceModelUsage> = BTreeMap::new();
+    let mut pricing_buckets: BTreeMap<String, BTreeMap<Option<u64>, TraceTokens>> = BTreeMap::new();
     let mut stmt = db
         .prepare("SELECT data FROM usage WHERE session=?1 AND (?2='' OR turn=?2) ORDER BY line")
         .map_err(|e| e.to_string())?;
@@ -157,6 +158,12 @@ pub fn analyze(db: &Connection, id: &str, turn_id: Option<&str>) -> Result<Trace
             "{}\0{}\0{}\0{}",
             point.provider, point.model, point.service_tier, band
         );
+        pricing_buckets
+            .entry(key.clone())
+            .or_default()
+            .entry(point.context_tokens)
+            .or_default()
+            .add(&point.tokens);
         let model = models.entry(key).or_insert(TraceModelUsage {
             model: point.model,
             provider: point.provider,
@@ -172,9 +179,23 @@ pub fn analyze(db: &Connection, id: &str, turn_id: Option<&str>) -> Result<Trace
             model.max_context_tokens = Some(model.max_context_tokens.map_or(n, |v| v.max(n)));
         }
     }
-    summary.models = models.into_values().collect();
+    summary.models = models
+        .into_iter()
+        .map(|(key, mut model)| {
+            model.pricing_buckets = pricing_buckets
+                .remove(&key)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(context_tokens, tokens)| TracePricingBucket {
+                    context_tokens,
+                    tokens,
+                })
+                .collect();
+            model
+        })
+        .collect();
     for model in &mut summary.models {
-        model.session_long_context=db.query_row("SELECT EXISTS(SELECT 1 FROM usage WHERE session=?1 AND json_extract(data,'$.model')=?2 AND json_extract(data,'$.contextTokens')>272000)",params![id,model.model],|r|r.get(0)).map_err(|e|e.to_string())?;
+        model.session_long_context=db.query_row("SELECT EXISTS(SELECT 1 FROM usage WHERE session=?1 AND json_extract(data,'$.model')=?2 AND json_extract(data,'$.provider')=?3 AND json_extract(data,'$.contextTokens')>272000)",params![id,model.model,model.provider],|r|r.get(0)).map_err(|e|e.to_string())?;
     }
     // Logged first assistant/reasoning message is not the API's first token.
     if !turn_id.is_empty() {
@@ -186,6 +207,15 @@ pub fn analyze(db: &Connection, id: &str, turn_id: Option<&str>) -> Result<Trace
     }
     let mut diagnostics = state.diagnostics;
     diagnostics.warnings = Vec::new();
+    if session.application == "workbuddy" {
+        diagnostics.warnings.push(
+            "WorkBuddy Turn 按用户消息推导；消息完成不等于任务完成，未记录的执行终态保持未知"
+                .into(),
+        );
+    }
+    if matches!(session.application.as_str(), "deepseek-harness" | "dsh") {
+        diagnostics.warnings.push("AI4SE / DSH 的流式片段与继承种子历史保留为证据，不重复累计消息、工具与用量；未知扩展事件不推断含义".into());
+    }
     if diagnostics.pending_bytes > 0 {
         diagnostics
             .warnings

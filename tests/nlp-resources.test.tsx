@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
@@ -100,7 +101,7 @@ it("captures only selected input text, survives StrictMode mounting and clears o
       <textarea aria-label="源文本" defaultValue="before 中文👋 after" />
     </NlpResourceScope>,
   );
-  const input = screen.getByLabelText("源文本") as HTMLTextAreaElement;
+  const input = formControl(screen.getByLabelText("源文本")) as HTMLTextAreaElement;
   input.focus();
   input.setSelectionRange(7, 11);
   act(captureNlpSelection);
@@ -112,7 +113,7 @@ it("captures only selected input text, survives StrictMode mounting and clears o
     </StrictMode>,
   );
   await act(async () => {});
-  expect(screen.getByLabelText("资源预览")).toHaveValue("中文👋");
+  expect(formControl(screen.getByLabelText("资源预览"))).toHaveValue("中文👋");
   await act(async () => panel.unmount());
   expect(getNlpResourceSnapshot().selection).toBeNull();
 });
@@ -124,12 +125,12 @@ it("rejects password and hidden input selections", () => {
       <textarea aria-label="隐藏输入" hidden defaultValue="hidden" />
     </NlpResourceScope>,
   );
-  const password = screen.getByLabelText("密码") as HTMLInputElement;
+  const password = formControl(screen.getByLabelText("密码")) as HTMLInputElement;
   password.focus();
   password.setSelectionRange(0, 6);
   act(captureNlpSelection);
   expect(getNlpResourceSnapshot().selection).toBeNull();
-  const hidden = screen.getByLabelText("隐藏输入") as HTMLTextAreaElement;
+  const hidden = formControl(screen.getByLabelText("隐藏输入")) as HTMLTextAreaElement;
   hidden.focus();
   hidden.setSelectionRange(0, 6);
   act(captureNlpSelection);
@@ -170,7 +171,7 @@ it("reports clipboard failures without claiming success, and retries with the co
     </NlpResourceScope>,
   );
   render(<NlpResourceSharePanel />);
-  expect((screen.getByLabelText("资源预览") as HTMLTextAreaElement).value).toHaveLength(5000);
+  expect((formControl(screen.getByLabelText("资源预览")) as HTMLTextAreaElement).value).toHaveLength(5000);
   fireEvent.click(screen.getByRole("button", { name: "复制完整资源" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("复制失败");
   expect(screen.queryByRole("button", { name: "已复制完整资源" })).not.toBeInTheDocument();
@@ -197,10 +198,10 @@ it("does not attach a pending copy's success to a newly selected resource", asyn
   );
   render(<NlpResourceSharePanel />);
   fireEvent.click(screen.getByRole("button", { name: "复制完整资源" }));
-  fireEvent.change(screen.getByLabelText("当前页面资源"), {
+  fireEvent.change(formControl(screen.getByLabelText("当前页面资源")), {
     target: { value: getNlpResourceSnapshot().resources[1].id },
   });
   await act(async () => complete());
-  expect(screen.getByLabelText("资源预览")).toHaveValue("two");
+  expect(formControl(screen.getByLabelText("资源预览"))).toHaveValue("two");
   expect(screen.queryByRole("button", { name: "已复制完整资源" })).not.toBeInTheDocument();
 });

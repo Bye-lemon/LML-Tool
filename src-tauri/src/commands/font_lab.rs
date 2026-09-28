@@ -1,118 +1,149 @@
-//! Read-only enumeration of Windows installed, file-backed outline fonts.
+//! Installed font faces from DirectWrite, retaining file-backed imports for fontkit.
 use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemFont {
+    pub id: String,
     pub name: String,
+    pub family: String,
+    pub face_name: String,
+    pub face_index: u32,
+    pub weight: i32,
+    pub stretch: i32,
+    pub style: i32,
     pub path: String,
     pub file_size: u64,
     pub scope: String,
 }
 
 fn supported_font(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .map(|extension| {
-            matches!(
-                extension.to_ascii_lowercase().as_str(),
-                "ttf" | "otf" | "ttc" | "otc"
-            )
-        })
-        .unwrap_or(false)
-}
-
-fn font_path(value: &str, directory: &Path) -> Option<PathBuf> {
-    let trimmed = value.trim().trim_matches('"');
-    if trimmed.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(trimmed);
-    let path = if path.is_absolute() {
-        path
-    } else {
-        directory.join(path)
-    };
-    supported_font(&path).then_some(path)
+    path.extension().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s.to_ascii_lowercase().as_str(),
+            "ttf" | "otf" | "ttc" | "otc"
+        )
+    })
 }
 
 #[cfg(windows)]
 fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
-    use std::collections::BTreeMap;
-    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
-    use winreg::RegKey;
-    const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts";
-    let system_dir =
-        PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into()))
-            .join("Fonts");
-    let user_dir = dirs::data_local_dir()
-        .ok_or("无法定位用户字体目录")?
-        .join(r"Microsoft\Windows\Fonts");
-    let mut entries: BTreeMap<String, SystemFont> = BTreeMap::new();
-    let mut opened = false;
-    for (root, directory, scope) in [
-        (HKEY_LOCAL_MACHINE, system_dir, "system"),
-        (HKEY_CURRENT_USER, user_dir, "user"),
-    ] {
-        let key = match RegKey::predef(root).open_subkey_with_flags(KEY, KEY_READ) {
-            Ok(key) => {
-                opened = true;
-                key
+    use windows::{
+        core::{w, Interface},
+        Win32::{Foundation::BOOL, Graphics::DirectWrite::*},
+    };
+    fn error(error: windows::core::Error) -> String {
+        format!("DirectWrite 字体读取失败：{error}")
+    }
+    unsafe fn localized(strings: IDWriteLocalizedStrings) -> windows::core::Result<String> {
+        let mut index = 0;
+        for locale in [w!("zh-cn"), w!("en-us")] {
+            let mut exists = BOOL::default();
+            strings.FindLocaleName(locale, &mut index, &mut exists)?;
+            if exists.as_bool() {
+                break;
             }
-            Err(_) => continue,
-        };
-        for entry in key.enum_values() {
-            let Ok((name, _)) = entry else { continue };
-            let Ok(value) = key.get_value::<String, _>(&name) else {
-                continue;
-            };
-            // Expand REG_EXPAND_SZ values without launching a shell.
-            let mut expanded = value.clone();
-            for (index, part) in value.split('%').enumerate() {
-                if index % 2 == 1 {
-                    if let Ok(replacement) = std::env::var(part) {
-                        expanded = expanded.replace(&format!("%{part}%"), &replacement);
-                    }
+            index = 0;
+        }
+        let length = strings.GetStringLength(index)?;
+        let mut value = vec![0; length as usize + 1];
+        strings.GetString(index, &mut value)?;
+        Ok(String::from_utf16_lossy(&value[..length as usize]))
+    }
+    unsafe fn file_path(file: &IDWriteFontFile) -> windows::core::Result<String> {
+        let loader: IDWriteLocalFontFileLoader = file.GetLoader()?.cast()?;
+        let mut key = std::ptr::null_mut();
+        let mut length = 0;
+        file.GetReferenceKey(&mut key, &mut length)?;
+        let path_length = loader.GetFilePathLengthFromKey(key, length)?;
+        let mut path = vec![0; path_length as usize + 1];
+        loader.GetFilePathFromKey(key, length, &mut path)?;
+        Ok(String::from_utf16_lossy(&path[..path_length as usize]))
+    }
+    unsafe {
+        let factory: IDWriteFactory =
+            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).map_err(error)?;
+        let mut collection = None;
+        factory
+            .GetSystemFontCollection(&mut collection, true)
+            .map_err(error)?;
+        let collection = collection.ok_or("DirectWrite 未返回系统字体集合")?;
+        let user_dir = dirs::data_local_dir().map(|p| {
+            p.join(r"Microsoft\Windows\Fonts")
+                .to_string_lossy()
+                .to_lowercase()
+        });
+        let mut seen = std::collections::HashSet::new();
+        let mut fonts = Vec::new();
+        for family_index in 0..collection.GetFontFamilyCount() {
+            let family = collection.GetFontFamily(family_index).map_err(error)?;
+            let family_name = localized(family.GetFamilyNames().map_err(error)?).map_err(error)?;
+            for index in 0..family.GetFontCount() {
+                let font = family.GetFont(index).map_err(error)?;
+                // Synthetic bold/oblique faces have no corresponding file face.
+                if font.GetSimulations() != DWRITE_FONT_SIMULATIONS_NONE {
+                    continue;
                 }
-            }
-            let Some(path) = font_path(&expanded, &directory) else {
-                continue;
-            };
-            let Ok(metadata) = path.metadata() else {
-                continue;
-            };
-            if !metadata.is_file() || metadata.len() == 0 {
-                continue;
-            }
-            let path = path.to_string_lossy().into_owned();
-            let identity = path.to_lowercase();
-            let name = name
-                .trim_end_matches(" (TrueType)")
-                .trim_end_matches(" (OpenType)")
-                .to_string();
-            entries
-                .entry(identity)
-                .and_modify(|font| {
-                    if !font.name.split(" / ").any(|alias| alias == name) {
-                        font.name.push_str(" / ");
-                        font.name.push_str(&name);
-                    }
-                })
-                .or_insert(SystemFont {
-                    name,
+                let face = font.CreateFontFace().map_err(error)?;
+                let face_name = localized(font.GetFaceNames().map_err(error)?).map_err(error)?;
+                let mut count = 0;
+                face.GetFiles(&mut count, None).map_err(error)?;
+                // This importer consumes one OpenType file, not multi-file legacy fonts.
+                if count != 1 {
+                    continue;
+                }
+                let mut file = None;
+                face.GetFiles(&mut count, Some(&mut file)).map_err(error)?;
+                let Some(file) = file else { continue };
+                // Remote/custom loaders cannot provide a local file for fontkit.
+                let Ok(path) = file_path(&file) else { continue };
+                if !supported_font(Path::new(&path)) {
+                    continue;
+                }
+                let Ok(metadata) = std::fs::metadata(&path) else {
+                    continue;
+                };
+                if !metadata.is_file() || metadata.len() == 0 {
+                    continue;
+                }
+                let face_index = face.GetIndex();
+                let id = format!("{}#{face_index}", path.to_lowercase());
+                if !seen.insert(id.clone()) {
+                    continue;
+                }
+                let scope = if user_dir
+                    .as_ref()
+                    .is_some_and(|dir| path.to_lowercase().starts_with(&format!("{dir}\\")))
+                {
+                    "user"
+                } else {
+                    "system"
+                };
+                fonts.push(SystemFont {
+                    id,
+                    name: format!("{family_name} · {face_name}"),
+                    family: family_name.clone(),
+                    face_name,
+                    face_index,
+                    weight: font.GetWeight().0,
+                    stretch: font.GetStretch().0,
+                    style: font.GetStyle().0,
                     path,
                     file_size: metadata.len(),
                     scope: scope.into(),
                 });
+            }
         }
+        fonts.sort_by(|a, b| {
+            a.family
+                .cmp(&b.family)
+                .then(a.weight.cmp(&b.weight))
+                .then(a.style.cmp(&b.style))
+                .then(a.id.cmp(&b.id))
+        });
+        Ok(fonts)
     }
-    if !opened {
-        return Err("无法读取 Windows 字体注册表，请使用字体文件导入".into());
-    }
-    let mut fonts: Vec<_> = entries.into_values().collect();
-    fonts.sort_by_key(|font| font.name.to_lowercase());
-    Ok(fonts)
 }
 
 #[cfg(not(windows))]
@@ -122,37 +153,36 @@ fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
 
 #[tauri::command]
 pub async fn list_system_fonts() -> Result<Vec<SystemFont>, String> {
-    tauri::async_runtime::spawn_blocking(enumerate_system_fonts)
+    crate::blocking::run(enumerate_system_fonts)
         .await
-        .map_err(|error| format!("读取系统字体失败：{error}"))?
+        .map_err(|e| format!("读取系统字体失败：{e}"))?
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     #[test]
-    fn filters_bitmap_fonts_and_resolves_registry_paths() {
-        let directory = Path::new(r"C:\Windows\Fonts");
-        assert!(font_path("", directory).is_none());
-        assert!(font_path("vga.fon", directory).is_none());
-        assert!(font_path("font.txt", directory).is_none());
-        assert_eq!(
-            font_path("arial.TTF", directory),
-            Some(directory.join("arial.TTF"))
-        );
-        assert!(supported_font(Path::new("collection.otc")));
-    }
-    #[cfg(windows)]
-    #[test]
-    fn enumerates_readable_installed_fonts_without_duplicates() {
-        let fonts = enumerate_system_fonts().expect("Windows fonts should be readable");
+    fn directwrite_enumerates_unique_readable_faces_including_collections() {
+        let fonts = enumerate_system_fonts().unwrap();
         assert!(!fonts.is_empty());
         let mut seen = std::collections::HashSet::new();
-        for font in fonts {
-            assert!(seen.insert(font.path.to_lowercase()));
+        for font in &fonts {
+            assert!(seen.insert(&font.id));
             assert!(Path::new(&font.path).is_file());
-            assert!(supported_font(Path::new(&font.path)));
+            assert!(!font.family.is_empty() && !font.face_name.is_empty());
+            assert!((1..=999).contains(&font.weight));
             assert!(font.file_size > 0);
+        }
+        // Validate collection indices against the actual OpenType TTC header.
+        for font in fonts.iter().filter(|f| f.face_index > 0) {
+            use std::io::Read;
+            let mut header = [0; 12];
+            std::fs::File::open(&font.path)
+                .unwrap()
+                .read_exact(&mut header)
+                .unwrap();
+            assert_eq!(&header[..4], b"ttcf");
+            assert!(font.face_index < u32::from_be_bytes(header[8..12].try_into().unwrap()));
         }
     }
 }

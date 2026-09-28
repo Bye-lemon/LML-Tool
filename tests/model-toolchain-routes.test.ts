@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { getRouteTitle, pathFromToolId, toolIdFromPath } from "@/lib/routes";
+import { getVisibleNavGroups } from "@/lib/nav-groups";
+
+describe("model toolchain navigation", () => {
+  it.each([
+    ["project-dependencies", "/toolchains/project-dependencies", "项目依赖"],
+    ["assets", "/assets", "资产中心"],
+    ["llm-benchmark", "/tools/llm-benchmark", "接口压测"],
+  ])("resolves %s to an enabled toolchain page", (id, path, title) => {
+    expect(pathFromToolId(id)).toBe(path);
+    expect(toolIdFromPath(path)).toBe("toolchains");
+    expect(getRouteTitle(path)).toBe(title);
+    expect(
+      getVisibleNavGroups(new Set(["toolchains"]))
+        .flatMap((g) => g.items)
+        .some((i) => i.id === id),
+    ).toBe(true);
+    expect(
+      getVisibleNavGroups(new Set())
+        .flatMap((g) => g.items)
+        .some((i) => i.id === id),
+    ).toBe(false);
+  });
+});
+
+it("keeps old model and image shortcuts pointing at the single asset entry", () => {
+  expect(pathFromToolId("model-resources")).toBe("/assets");
+  expect(pathFromToolId("podman-images")).toBe("/assets?tab=images");
+  const items = getVisibleNavGroups(new Set(["toolchains"])).flatMap((g) => g.items);
+  expect(items.filter((i) => i.id === "assets")).toHaveLength(1);
+  expect(items.some((i) => ["model-resources", "podman-images"].includes(i.id))).toBe(false);
+});

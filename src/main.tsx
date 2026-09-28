@@ -14,8 +14,7 @@ import "./index.css";
 document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
 
 const DatasetLabPage = lazy(() => import("@/pages/nlp/DatasetLabPage"));
-const CodexTracePage = lazy(() => import("@/pages/agent-trace/CodexTracePage"));
-const CodexWorkbenchWindow = lazy(() => import("@/pages/agent-trace/CodexWorkbenchWindow"));
+const AgentTracePage = lazy(() => import("@/pages/agent-trace/AgentTracePage"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
 const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
@@ -30,6 +29,10 @@ const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
 const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
 const ToolManagementPage = lazy(() => import("@/pages/toolchains/ToolManagementPage"));
+const ProjectDependenciesPage = lazy(() => import("@/pages/toolchains/ProjectDependenciesPage"));
+const AssetCenterPage = lazy(() => import("@/pages/AssetCenterPage"));
+const LlmBenchmarkPage = lazy(() => import("@/pages/LlmBenchmarkPage"));
+const DecisionLabPage = lazy(() => import("@/pages/DecisionLabPage"));
 const DiagnosticsPage = lazy(() => import("@/pages/toolchains/DiagnosticsPage"));
 const SourceDownloadsPage = lazy(() => import("@/pages/toolchains/SourceDownloadsPage"));
 const PortsPage = lazy(() => import("@/pages/PortsPage"));
@@ -70,19 +73,10 @@ const ToolConfigPage = lazy(() => import("@/pages/ToolConfigPage"));
 const router = createHashRouter(
   createRoutesFromElements(
     <>
-      <Route
-        path="/workbench/codex"
-        element={
-          <Suspense fallback={<div role="status">加载 Codex 工作台…</div>}>
-            <CodexWorkbenchWindow />
-          </Suspense>
-        }
-        errorElement={routeErrorElement()}
-      />
       <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
         <Route index element={<Navigate to="/home" replace />} />
-        <Route path="agent-trace" element={<Navigate to="/agent-trace/codex" replace />} />
-        <Route path="agent-trace/codex" element={<CodexTracePage />} errorElement={routeErrorElement()} />
+        <Route path="agent-trace" element={<AgentTracePage />} errorElement={routeErrorElement()} />
+        <Route path="agent-trace/codex" element={<AgentTracePage />} errorElement={routeErrorElement()} />
         <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
           <Route index element={<NlpPage />} />
           <Route path="datasets" element={<DatasetLabPage />} />
@@ -114,8 +108,22 @@ const router = createHashRouter(
           <Route index element={<Navigate to="dev" replace />} />
           <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
           <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
+          <Route path="project-dependencies" element={<ProjectDependenciesPage />} errorElement={routeErrorElement()} />
         </Route>
         <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
+        <Route
+          path="toolchains/podman"
+          element={<Navigate to="/assets?tab=images" replace />}
+          errorElement={routeErrorElement()}
+        />
+        <Route path="assets" element={<AssetCenterPage />} errorElement={routeErrorElement()} />
+        <Route
+          path="tools/model-resources"
+          element={<Navigate to="/assets" replace />}
+          errorElement={routeErrorElement()}
+        />
+        <Route path="tools/llm-benchmark" element={<LlmBenchmarkPage />} errorElement={routeErrorElement()} />
+        <Route path="tools/decision-lab" element={<DecisionLabPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.nav} element={<NavPage />} errorElement={routeErrorElement()}>
           <Route path="manage" element={null} />

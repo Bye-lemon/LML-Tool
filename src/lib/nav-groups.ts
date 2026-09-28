@@ -1,9 +1,8 @@
-import { MANAGED_TOOL_ROUTES } from "./managed-tool-routes";
 import type { ToolId } from "@/lib/tools-constants";
 
 export interface NavItemDef {
   id: string;
-  toolId: ToolId | string;
+  toolId: ToolId;
   label: string;
   path: string;
 }
@@ -17,25 +16,29 @@ export interface NavGroupDef {
 
 export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
+    key: "assets",
+    title: "资产中心",
+    items: [{ id: "assets", toolId: "toolchains", label: "资产中心", path: "/assets" }],
+  },
+  {
     key: "agent-trace",
-    title: "Agent Trace 分析",
-    keepGroup: true,
-    items: [{ id: "codex-trace", toolId: "agent-trace", label: "Codex 分析", path: "/agent-trace/codex" }],
+    title: "Agent 分析",
+    items: [{ id: "agent-trace", toolId: "agent-trace", label: "Agent 分析", path: "/agent-trace" }],
   },
   {
     key: "cloud",
     title: "云服务管理",
     keepGroup: true,
-    items: [MANAGED_TOOL_ROUTES.ec2],
+    items: [{ id: "ec2", toolId: "ec2", label: "EC2 机器", path: "/ec2" }],
   },
   {
     key: "system",
     title: "系统",
     items: [
-      MANAGED_TOOL_ROUTES.netProxy,
-      MANAGED_TOOL_ROUTES.netInterface,
-      MANAGED_TOOL_ROUTES.env,
-      MANAGED_TOOL_ROUTES.ports,
+      { id: "net-proxy", toolId: "net", label: "本地代理", path: "/net/proxy" },
+      { id: "net-interface", toolId: "net", label: "网卡配置", path: "/net/interface" },
+      { id: "env", toolId: "env", label: "环境变量", path: "/env" },
+      { id: "ports", toolId: "ports", label: "端口管理", path: "/ports" },
     ],
   },
   {
@@ -44,6 +47,9 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     items: [
       { id: "toolchains-dev", toolId: "toolchains", label: "环境诊断", path: "/toolchains/dev" },
       { id: "toolchains-install", toolId: "toolchains", label: "工具管理", path: "/toolchains/install" },
+      { id: "project-dependencies", toolId: "toolchains", label: "项目依赖", path: "/toolchains/project-dependencies" },
+      { id: "llm-benchmark", toolId: "toolchains", label: "接口压测", path: "/tools/llm-benchmark" },
+      { id: "decision-lab", toolId: "toolchains", label: "决策模型试验台", path: "/tools/decision-lab" },
       { id: "mirrors", toolId: "mirrors", label: "软件源与下载", path: "/mirrors" },
     ],
   },
@@ -51,11 +57,11 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     key: "tools",
     title: "工具",
     items: [
-      MANAGED_TOOL_ROUTES.nav,
-      MANAGED_TOOL_ROUTES.pdfViewer,
-      MANAGED_TOOL_ROUTES.fileBase64,
-      MANAGED_TOOL_ROUTES.codeStats,
-      MANAGED_TOOL_ROUTES.imageGen,
+      { id: "nav", toolId: "nav", label: "网页导航", path: "/nav" },
+      { id: "pdf-viewer", toolId: "pdf-viewer", label: "PDF 注释查看器", path: "/pdf-viewer" },
+      { id: "file-base64", toolId: "file-base64", label: "Base64 编解码", path: "/file-base64" },
+      { id: "code-stats", toolId: "code-stats", label: "代码量统计", path: "/code-stats" },
+      { id: "image-gen", toolId: "image-gen", label: "GPT-Image 生图", path: "/image-gen" },
     ],
   },
   {

@@ -4,21 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import CodexTracePage from "@/pages/agent-trace/CodexTracePage";
+import AgentTracePage from "@/pages/agent-trace/AgentTracePage";
 import { TraceInspector } from "@/components/agent-trace/TraceInspector";
 import { traceApi } from "@/lib/agent-trace/api";
-import { openTraceWorkbench, workbenchContext } from "@/lib/agent-trace/workbench";
 import { analysis, calls, explorer } from "./fixtures/agent-trace-data";
 
 vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => true }));
-vi.mock("@/lib/agent-trace/workbench", async (original) => ({
-  ...(await original<object>()),
-  openTraceWorkbench: vi.fn().mockResolvedValue(undefined),
-}));
 beforeEach(() => {
   localStorage.clear();
   vi.spyOn(traceApi, "scan").mockResolvedValue({ sessions: [analysis.session], sources: [], warnings: [] });
   vi.spyOn(traceApi, "prices").mockResolvedValue([]);
+  vi.spyOn(traceApi, "pricePolicy").mockResolvedValue({ providerOrder: [], bindings: [] });
   vi.spyOn(traceApi, "analyze").mockResolvedValue(analysis);
   vi.spyOn(traceApi, "explorer").mockResolvedValue(explorer);
   vi.spyOn(traceApi, "tool").mockResolvedValue(calls[1]);
@@ -27,7 +23,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-function show(content = <CodexTracePage />, path = "/agent-trace/codex?session=fixture&turn=a") {
+function show(content = <AgentTracePage />, path = "/agent-trace/codex?session=fixture&turn=a") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -42,28 +38,12 @@ it("defaults to the timeline and remembers a collapsed library across mounts", a
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "会话库" }));
   expect(screen.getByRole("button", { name: "会话库" })).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("complementary", { name: "Codex 会话库" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("complementary", { name: "Agent 会话库" })).not.toBeInTheDocument();
   first.unmount();
   show();
   expect(screen.getByRole("button", { name: "会话库" })).toHaveAttribute("aria-expanded", "false");
   await user.click(screen.getByRole("button", { name: "会话库" }));
-  expect(screen.getByRole("complementary", { name: "Codex 会话库" })).toBeVisible();
-});
-it("passes the current session, Turn and view to the independent workbench", async () => {
-  show();
-  await screen.findByRole("tab", { name: "执行轨迹" });
-  await userEvent.setup().click(screen.getByRole("button", { name: "独立工作台" }));
-  await waitFor(() => expect(openTraceWorkbench).toHaveBeenCalled());
-  const params = vi.mocked(openTraceWorkbench).mock.calls.at(-1)![0];
-  expect(workbenchContext(params)).toBe("session=fixture&turn=a&tab=timeline");
-});
-it("shows window failures and releases the open button for retry", async () => {
-  vi.mocked(openTraceWorkbench).mockRejectedValueOnce(new Error("显示工作台窗口失败"));
-  show();
-  const open = await screen.findByRole("button", { name: "独立工作台" });
-  await userEvent.setup().click(open);
-  expect(await screen.findByRole("alert")).toHaveTextContent("显示工作台窗口失败");
-  expect(open).toBeEnabled();
+  expect(screen.getByRole("complementary", { name: "Agent 会话库" })).toBeVisible();
 });
 it("resolves an inspector call by session and line and preserves evidence identity", async () => {
   const evidence = vi.fn();
@@ -84,17 +64,49 @@ it("resolves an inspector call by session and line and preserves evidence identi
   await user.click(screen.getByRole("button", { name: "结果 L6" }));
   expect(evidence).toHaveBeenCalledWith(6);
 });
-it("does not forward arbitrary window navigation parameters", () => {
-  expect(workbenchContext(new URLSearchParams("session=a%26b&turn=x%23y&tab=agents&url=https://evil.test"))).toBe(
-    "session=a%26b&turn=x%23y&tab=agents",
-  );
-  expect(workbenchContext(new URLSearchParams("tab=not-a-view"))).toBe("tab=timeline");
-});
-
 it("shows a scan failure with recovery instead of a successful empty library", async () => {
   vi.mocked(traceApi.scan).mockRejectedValue(new Error("日志目录不可访问"));
-  show(<CodexTracePage />, "/agent-trace/codex");
+  show(<AgentTracePage />, "/agent-trace/codex");
   expect(await screen.findByRole("button", { name: "重试扫描" })).toBeVisible();
   expect(screen.getByText(/日志目录不可访问/)).toBeVisible();
   expect(screen.queryByText("尚未发现会话，可扫描本机日志或导入文件。")).not.toBeInTheDocument();
+});
+
+it("filters applications, clears the old Turn and restores the application preference", async () => {
+  const buddy = { ...analysis.session, application: "workbuddy", id: "buddy", title: "WorkBuddy 会话" };
+  const harness = { ...analysis.session, application: "deepseek-harness", id: "harness", title: "AI4SE 会话" };
+  vi.mocked(traceApi.scan).mockResolvedValue({
+    sessions: [analysis.session, buddy, harness],
+    sources: [],
+    warnings: [],
+  });
+  vi.mocked(traceApi.analyze).mockImplementation(async (id) => ({
+    ...analysis,
+    session: id === "buddy" ? buddy : id === "harness" ? harness : analysis.session,
+  }));
+  const first = show();
+  const user = userEvent.setup();
+  await screen.findByRole("tab", { name: "执行轨迹" });
+  await user.click(screen.getByRole("combobox", { name: "筛选应用" }));
+  await user.click(screen.getByRole("option", { name: "WorkBuddy" }));
+  await waitFor(() => expect(traceApi.analyze).toHaveBeenCalledWith("buddy", null));
+  expect(screen.queryByRole("button", { name: /AI4SE 会话/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("note")).toHaveTextContent("按用户消息推导");
+  first.unmount();
+  show(<AgentTracePage />, "/agent-trace");
+  expect(screen.getByRole("combobox", { name: "筛选应用" })).toHaveTextContent("WorkBuddy");
+  await user.click(screen.getByRole("combobox", { name: "筛选应用" }));
+  await user.click(screen.getByRole("option", { name: "全部应用" }));
+  expect(await screen.findByRole("button", { name: /AI4SE 会话/ })).toBeVisible();
+});
+it("assigns a selected directory to its explicit application", async () => {
+  const pick = vi.spyOn(traceApi, "pick").mockResolvedValue(null);
+  show(<AgentTracePage />, "/agent-trace");
+  const user = userEvent.setup();
+  await screen.findByRole("tab", { name: "执行轨迹" });
+  await user.click(screen.getByText("来源目录", { exact: true }));
+  await user.click(screen.getByRole("combobox", { name: "目录所属应用" }));
+  await user.click(screen.getByRole("option", { name: "AI4SE" }));
+  await user.click(screen.getByRole("button", { name: "添加会话目录" }));
+  await waitFor(() => expect(pick).toHaveBeenCalledWith("directory", "deepseek-harness"));
 });

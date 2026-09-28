@@ -6,7 +6,7 @@ pub fn set_window_backdrop(
     dark: bool,
     enabled: bool,
 ) -> Result<bool, String> {
-    if !matches!(window.label(), "main" | "codex-workbench") {
+    if window.label() != "main" {
         return Err("Window backdrop is unavailable for this window".into());
     }
 

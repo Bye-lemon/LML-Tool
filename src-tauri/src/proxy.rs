@@ -4,8 +4,7 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
-
-const REG_PATH: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+const REG_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ProxyConfigDto {
@@ -282,68 +281,24 @@ fn set_proxy_registry(
     server: Option<&str>,
     override_list: Option<&str>,
 ) -> Result<(), String> {
-    use std::process::Command;
-    let enable_dword = if enable { "1" } else { "0" };
-    let out = Command::new("reg")
-        .args([
-            "add",
-            REG_PATH,
-            "/v",
-            "ProxyEnable",
-            "/t",
-            "REG_DWORD",
-            "/d",
-            enable_dword,
-            "/f",
-        ])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("设置 ProxyEnable 失败: {}", stderr.trim()));
-    }
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = hkcu
+        .create_subkey(REG_SUBKEY)
+        .map_err(|error| format!("打开 Windows Internet Settings 失败：{error}"))?;
+    key.set_value("ProxyEnable", &u32::from(enable))
+        .map_err(|error| format!("设置 ProxyEnable 失败：{error}"))?;
     if enable {
         let server = server.unwrap_or("").trim();
         if server.is_empty() {
             return Err("启用代理时必须提供 server (host:port)".to_string());
         }
-        let out = Command::new("reg")
-            .args([
-                "add",
-                REG_PATH,
-                "/v",
-                "ProxyServer",
-                "/t",
-                "REG_SZ",
-                "/d",
-                server,
-                "/f",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("设置 ProxyServer 失败: {}", stderr.trim()));
-        }
-        let override_val = override_list.unwrap_or("");
-        let out = Command::new("reg")
-            .args([
-                "add",
-                REG_PATH,
-                "/v",
-                "ProxyOverride",
-                "/t",
-                "REG_SZ",
-                "/d",
-                override_val,
-                "/f",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("设置 ProxyOverride 失败: {}", stderr.trim()));
-        }
+        key.set_value("ProxyServer", &server.to_string())
+            .map_err(|error| format!("设置 ProxyServer 失败：{error}"))?;
+        key.set_value("ProxyOverride", &override_list.unwrap_or("").to_string())
+            .map_err(|error| format!("设置 ProxyOverride 失败：{error}"))?;
     }
     Ok(())
 }
@@ -533,53 +488,19 @@ pub struct CurrentProxyStateDto {
 
 #[cfg(target_os = "windows")]
 pub fn get_current_proxy_state() -> Result<CurrentProxyStateDto, String> {
-    use std::process::Command;
-    let mut enabled = false;
-    let mut server = String::new();
-    let mut proxy_override = String::new();
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
 
-    let out = Command::new("reg")
-        .args(["query", REG_PATH, "/v", "ProxyEnable"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        if stdout.contains("0x1") {
-            enabled = true;
-        }
-    }
-
-    let out = Command::new("reg")
-        .args(["query", REG_PATH, "/v", "ProxyServer"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        if let Some(line) = stdout.lines().find(|l| l.trim().starts_with("ProxyServer")) {
-            let line = line.trim();
-            if let Some(pos) = line.find("REG_SZ") {
-                server = line[pos + 6..].trim().to_string();
-            }
-        }
-    }
-
-    let out = Command::new("reg")
-        .args(["query", REG_PATH, "/v", "ProxyOverride"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        if let Some(line) = stdout
-            .lines()
-            .find(|l| l.trim().starts_with("ProxyOverride"))
-        {
-            let line = line.trim();
-            if let Some(pos) = line.find("REG_SZ") {
-                proxy_override = line[pos + 6..].trim().to_string();
-            }
-        }
-    }
-
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(REG_SUBKEY)
+        .map_err(|error| format!("读取 Windows Internet Settings 失败：{error}"))?;
+    let enabled = key.get_value::<u32, _>("ProxyEnable").unwrap_or(0) != 0;
+    let server = key
+        .get_value::<String, _>("ProxyServer")
+        .unwrap_or_default();
+    let proxy_override = key
+        .get_value::<String, _>("ProxyOverride")
+        .unwrap_or_default();
     Ok(CurrentProxyStateDto {
         enabled,
         server,

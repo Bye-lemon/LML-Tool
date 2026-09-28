@@ -1,87 +1,16 @@
-import type { TraceModelUsage, TracePrice, TraceSummary, TraceTokens } from "@/lib/generated/ipc-types";
+import type { TracePrice, TraceSummary, TraceTokens } from "@/lib/generated/ipc-types";
 
-export const PRICE_CHECKED_AT = "2026-09-15";
-export const PRICE_SOURCE = "https://developers.openai.com/api/docs/pricing";
-const price = (
-  model: string,
-  input: number,
-  cached: number,
-  output: number,
-  cacheWrite: number | null,
-  long = false,
-): TracePrice => ({
-  model,
-  input,
-  cached,
-  output,
-  cacheWrite,
-  longThreshold: long ? 272000 : null,
-  longInputMultiplier: long ? 2 : 1,
-  longOutputMultiplier: long ? 1.5 : 1,
-  source: PRICE_SOURCE,
-  checkedAt: PRICE_CHECKED_AT,
-});
-// A versioned local price snapshot, never fetched during session analysis.
-// Exact model names only; unknown providers/models require explicit custom prices.
-export const DEFAULT_PRICES: TracePrice[] = [
-  price("gpt-6-astra", 10, 1, 50, 12.5, true),
-  price("gpt-5.6-sol", 4, 0.4, 20, 5, true),
-  price("gpt-5.6-terra", 2, 0.2, 12, 2.5, true),
-  price("gpt-5.6-luna", 0.2, 0.02, 1.2, 0.25, true),
-  price("gpt-5.4", 2.5, 0.25, 15, null, true),
-  price("gpt-5.3-codex", 1.75, 0.175, 14, null),
-];
-export interface CostRow {
-  usage: TraceModelUsage;
-  price: TracePrice | null;
-  usd: number | null;
-  reason: string;
-  long: boolean;
-  tierMultiplier: number;
-}
-export function costRows(models: TraceModelUsage[], overrides: TracePrice[]): CostRow[] {
-  const prices = new Map([...DEFAULT_PRICES, ...overrides].map((p) => [p.model, p]));
-  const custom = new Set(overrides.map((p) => p.model));
-  return models.map((usage) => {
-    const p = prices.get(usage.model) ?? null;
-    const tokens = usage.tokens;
-    const isLong =
-      p?.longThreshold != null && (usage.model === "gpt-5.4" ? usage.sessionLongContext : usage.contextBand === "long");
-    const tier = usage.serviceTier.toLowerCase();
-    const tierMultiplier = ["priority", "fast"].includes(tier) ? 2 : ["batch", "flex"].includes(tier) ? 0.5 : 1;
-    let reason = "";
-    if (!p) reason = "模型单价未知";
-    else if (!custom.has(usage.model) && usage.provider !== "openai") reason = "服务商未确认，需自定义单价";
-    else if (tokens.cached + tokens.cacheWrite > tokens.input || tokens.reasoning > tokens.output)
-      reason = "Token 分类超出总量，无法可靠计价";
-    else if (tokens.cacheWrite > 0 && p.cacheWrite == null) reason = "缺少缓存写入单价";
-    else if (p.longThreshold != null && !usage.contextKnown) reason = "缺少逐次上下文用量，无法确定长上下文价格";
-    else if (tier && !["default", "auto", "standard", "priority", "fast", "batch", "flex"].includes(tier))
-      reason = "未知服务等级";
-    const inputMultiplier = isLong ? (p?.longInputMultiplier ?? 1) : 1;
-    const outputMultiplier = isLong ? (p?.longOutputMultiplier ?? 1) : 1;
-    const usd =
-      reason || !p
-        ? null
-        : ((((tokens.input - tokens.cached - tokens.cacheWrite) * p.input +
-            tokens.cached * p.cached +
-            tokens.cacheWrite * (p.cacheWrite ?? 0)) *
-            inputMultiplier +
-            tokens.output * p.output * outputMultiplier) *
-            tierMultiplier) /
-          1_000_000;
-    return { usage, price: p, usd, reason, long: isLong, tierMultiplier };
-  });
-}
+export { costRows } from "./pricing";
+import { costRows } from "./pricing";
 export function costTotal(summary: TraceSummary, overrides: TracePrice[]) {
   const rows = costRows(summary.models, overrides);
   const known = rows.filter((r) => r.usd != null);
-  const pricedTokens = known.reduce((n, r) => n + r.usage.tokens.input + r.usage.tokens.output, 0);
+  const pricedTokens = known.reduce((n, r) => n + r.pricedTokens, 0);
   const totalTokens = summary.tokens.input + summary.tokens.output;
   return {
     rows,
     usd: known.length ? known.reduce((n, r) => n + (r.usd ?? 0), 0) : null,
-    complete: summary.usagePoints > 0 && known.length === rows.length,
+    complete: summary.usagePoints > 0 && known.length === rows.length && rows.every((r) => !r.reason),
     coverage: totalTokens > 0 ? pricedTokens / totalTokens : null,
   };
 }

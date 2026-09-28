@@ -40,6 +40,10 @@ mod windows_preferences;
 
 pub mod cli;
 mod mcp;
+mod native_changes;
+mod native_ports;
+mod native_runtime;
+mod nav_config;
 mod network;
 mod proxy;
 mod secrets;
@@ -111,6 +115,9 @@ pub fn run() {
             task_manager::task_subscribe,
             task_manager::task_unsubscribe,
             task_manager::task_diagnostics_status,
+            task_manager::task_resource_report,
+            native_changes::native_watch_subscribe,
+            native_changes::native_watch_unsubscribe,
             window_backdrop::set_window_backdrop,
             window_chrome::install_window_chrome,
             window_chrome::show_window_system_menu,
@@ -158,24 +165,31 @@ pub fn run() {
             commands::nlp_vector_state_save,
             commands::get_config_dir,
             commands::scan_code_stats,
-            commands::codex_trace_scan,
-            commands::open_codex_workbench,
-            commands::codex_workbench_context,
-            commands::codex_trace_tool,
-            commands::codex_trace_explorer,
-            commands::codex_trace_insights,
-            commands::codex_trace_family,
-            commands::codex_trace_analyze,
-            commands::codex_trace_events,
-            commands::codex_trace_tools,
-            commands::codex_trace_usage,
-            commands::codex_trace_evidence,
-            commands::codex_trace_pick,
-            commands::codex_trace_upload_begin,
-            commands::codex_trace_upload_chunk,
-            commands::codex_trace_upload_finish,
-            commands::codex_trace_prices,
-            commands::codex_trace_save_prices,
+            commands::agent_trace_scan,
+            commands::agent_trace_tool,
+            commands::agent_trace_explorer,
+            commands::agent_trace_insights,
+            commands::agent_trace_review_rules,
+            commands::agent_trace_review_prepare,
+            commands::agent_trace_review_run,
+            commands::agent_trace_review_cancel,
+            commands::agent_trace_review_reports,
+            commands::agent_trace_family,
+            commands::agent_trace_analyze,
+            commands::agent_trace_events,
+            commands::agent_trace_tools,
+            commands::agent_trace_usage,
+            commands::agent_trace_evidence,
+            commands::agent_trace_pick,
+            commands::agent_trace_upload_begin,
+            commands::agent_trace_upload_chunk,
+            commands::agent_trace_upload_finish,
+            commands::agent_trace_prices,
+            commands::agent_trace_price_status,
+            commands::agent_trace_update_prices,
+            commands::agent_trace_save_prices,
+            commands::agent_trace_price_policy,
+            commands::agent_trace_save_price_policy,
             commands::list_environment_scenes,
             commands::save_environment_scene,
             commands::delete_environment_scene,
@@ -274,6 +288,18 @@ pub fn run() {
             commands::import_config_backup,
             commands::list_operation_logs,
             commands::get_credential_status,
+            commands::start_llm_benchmark,
+            commands::run_decision_experiment,
+            commands::cancel_llm_benchmark,
+            commands::list_llm_benchmarks,
+            commands::scan_project_dependencies,
+            commands::preview_project_dependencies,
+            commands::start_project_dependencies,
+            commands::list_project_dependency_operations,
+            commands::cancel_project_dependency_operation,
+            commands::model_resources::model_resources,
+            commands::cancel_podman_operation,
+            commands::download_registry_image,
             commands::get_health_status,
             commands::export_diagnostic_bundle,
             commands::refresh_windows_jump_list,
@@ -322,12 +348,27 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             window_state::observe(window, event);
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                native_changes::stop_window(window.label());
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let settings = load_general_settings();
                 if window.label() == "main" && settings.close_behavior == "to_tray" {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            }
+            if matches!(
+                event,
+                tauri::WindowEvent::Focused(_)
+                    | tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::Destroyed
+                    | tauri::WindowEvent::CloseRequested { .. }
+            ) {
+                let visible = window.app_handle().webview_windows().values().any(|view| {
+                    view.is_visible().unwrap_or(true) && !view.is_minimized().unwrap_or(false)
+                });
+                native_runtime::set_background(!visible);
             }
         })
         .setup(move |app| {
@@ -343,6 +384,9 @@ pub fn run() {
                     let _ = main.hide();
                 }
             }
+            native_runtime::set_background(!app.webview_windows().values().any(|view| {
+                view.is_visible().unwrap_or(true) && !view.is_minimized().unwrap_or(false)
+            }));
             let state = app.state::<McpState>();
             if settings.mcp_enabled {
                 let (tx, rx) = tokio::sync::oneshot::channel();
@@ -377,6 +421,7 @@ pub fn run() {
         .map(|app| {
             app.run(|_, event| {
                 if matches!(event, tauri::RunEvent::Exit) {
+                    native_changes::stop_all();
                     task_manager::shutdown();
                     window_state::flush();
                 }

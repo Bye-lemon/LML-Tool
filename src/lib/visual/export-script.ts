@@ -17,8 +17,7 @@ export async function exportOpenCvScript(filename: string, content: string): Pro
       notifyOperationSuccess("OpenCV 脚本已保存", name);
       return;
     }
-    downloadBytes(new TextEncoder().encode(content), "text/x-python", name);
-    notifyOperationSuccess("已下载", name);
+    await downloadBytes(new TextEncoder().encode(content), "text/x-python", name);
   } catch (e) {
     notifyOperationError("导出脚本失败", e);
   }

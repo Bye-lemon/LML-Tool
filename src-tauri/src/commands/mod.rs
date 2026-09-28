@@ -1,5 +1,14 @@
-mod autostart;
 mod agent_trace;
+mod llm_benchmark;
+mod decision_lab;
+pub use decision_lab::*;
+pub use llm_benchmark::*;
+mod project_dependencies;
+pub use project_dependencies::*;
+pub mod model_resources;
+mod podman_images;
+pub use podman_images::*;
+mod autostart;
 pub use agent_trace::*;
 mod backup;
 mod code_stats;

@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,7 +131,7 @@ describe("geometry page mask transfer", () => {
         save(tool, "outH", 9);
       }
       mount(page);
-      const interpolation = screen.getByRole("combobox", { name: "插值" });
+      const interpolation = formControl(screen.getByRole("combobox", { name: "插值" }));
       expect(interpolation).toBeDisabled();
       expect(interpolation).toHaveValue("nearest");
       expect(getVisualWorkbench(tool)!.params).toMatchObject({ interp: "nearest" });

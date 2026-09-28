@@ -7,6 +7,9 @@ use crate::{NetworkConfigDto, NetworkProfileDto};
 
 #[path = "network_transaction.rs"]
 mod transaction;
+#[cfg(windows)]
+#[path = "network_windows.rs"]
+pub(crate) mod windows_api;
 #[cfg(target_os = "windows")]
 use transaction::{apply_with_backend, WindowsNetwork};
 pub use transaction::{preview_profile, NetworkPreview};
@@ -20,6 +23,7 @@ pub struct NetworkInterfaceDetails {
     pub dns: Vec<String>,
 }
 
+#[cfg(test)]
 fn parse_interface_details(json: &str) -> Result<Vec<NetworkInterfaceDetails>, String> {
     serde_json::from_str(json.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("无法解析网卡状态：{e}"))
@@ -52,20 +56,7 @@ mod interface_details_tests {
 pub fn network_interface_details() -> Result<Vec<NetworkInterfaceDetails>, String> {
     #[cfg(target_os = "windows")]
     {
-        let output = transaction::powershell_json(
-            r#"
-$allAddresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop)
-$allServers = @(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction Stop)
-$rows = @(Get-NetAdapter -ErrorAction Stop | ForEach-Object {
-    $adapter = $_
-    $addresses = @($allAddresses | Where-Object { $_.InterfaceIndex -eq $adapter.ifIndex } | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" })
-    $servers = @($allServers | Where-Object { $_.InterfaceIndex -eq $adapter.ifIndex } | ForEach-Object { $_.ServerAddresses })
-    @{name=$adapter.Name;status=[string]$adapter.Status;description=$adapter.InterfaceDescription;ipv4=$addresses;dns=$servers}
-})
-ConvertTo-Json -InputObject $rows -Depth 4 -Compress
-"#,
-        )?;
-        parse_interface_details(&output)
+        windows_api::details()
     }
     #[cfg(not(target_os = "windows"))]
     Err("仅支持 Windows".into())
@@ -183,7 +174,7 @@ pub fn load_network_config(
     })
 }
 
-/// 应用指定 profile：Windows 用 netsh，Linux 用 nmcli；必须指定网卡（界面选择，配置中已去掉默认网卡）
+/// 应用指定 profile：Windows 用原生系统 API，Linux 用 nmcli；必须指定网卡（界面选择，配置中已去掉默认网卡）
 pub fn apply_profile(
     config_path: &Path,
     profile_id: &str,
@@ -258,15 +249,14 @@ pub fn list_network_interfaces() -> Result<Vec<String>, String> {
 
 #[cfg(target_os = "windows")]
 fn list_interfaces_windows() -> Result<Vec<String>, String> {
-    let output = transaction::powershell_json("ConvertTo-Json -Compress -InputObject @(Get-NetAdapter -IncludeHidden | Select-Object -ExpandProperty Name | Sort-Object)")?;
-    serde_json::from_str(output.trim()).map_err(|e| format!("网卡列表格式无效: {e}"))
+    windows_api::interfaces()
 }
 
 #[cfg(target_os = "linux")]
 fn list_interfaces_linux() -> Result<Vec<String>, String> {
     let dir = std::path::Path::new("/sys/class/net");
     if !dir.exists() {
-        let out = std::process::Command::new("ip")
+        let out = crate::process::hidden_command("ip")
             .args(["-o", "link", "show"])
             .output()
             .map_err(|e| e.to_string())?;
@@ -290,28 +280,12 @@ fn list_interfaces_linux() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// 从 netsh 的 stdout/stderr 拼出可读错误详情（netsh 有时把错误写到 stdout）
-#[cfg(target_os = "windows")]
-fn netsh_error_detail(stdout: &[u8], stderr: &[u8]) -> String {
-    let s = String::from_utf8_lossy(stderr).trim().to_string();
-    let o = String::from_utf8_lossy(stdout).trim().to_string();
-    if !s.is_empty() && !o.is_empty() {
-        format!("{} | 标准输出: {}", s, o)
-    } else if !s.is_empty() {
-        s
-    } else if !o.is_empty() {
-        o
-    } else {
-        "无输出，请以管理员身份运行或检查网卡名称是否正确。".to_string()
-    }
-}
-
 #[cfg(target_os = "linux")]
 fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, String> {
     use std::process::Command;
     let conn = resolve_connection_name(iface).unwrap_or_else(|| iface.to_string());
     if profile.mode == "dhcp" {
-        let out = Command::new("nmcli")
+        let out = crate::process::hidden_command("nmcli")
             .args([
                 "connection",
                 "modify",
@@ -329,7 +303,7 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
                 String::from_utf8_lossy(&out.stderr)
             ));
         }
-        let out2 = Command::new("nmcli")
+        let out2 = crate::process::hidden_command("nmcli")
             .args(["connection", "up", &conn])
             .output()
             .map_err(|e| e.to_string())?;
@@ -366,7 +340,7 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
             args.push("yes".to_string());
         }
     }
-    let out = Command::new("nmcli")
+    let out = crate::process::hidden_command("nmcli")
         .args(&args)
         .output()
         .map_err(|e| e.to_string())?;
@@ -376,7 +350,7 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
             String::from_utf8_lossy(&out.stderr)
         ));
     }
-    let out2 = Command::new("nmcli")
+    let out2 = crate::process::hidden_command("nmcli")
         .args(["connection", "up", &conn])
         .output()
         .map_err(|e| e.to_string())?;
@@ -394,7 +368,7 @@ fn apply_linux(iface: &str, profile: &NetworkProfileDto) -> Result<String, Strin
 
 #[cfg(target_os = "linux")]
 fn resolve_connection_name(device: &str) -> Option<String> {
-    let out = std::process::Command::new("nmcli")
+    let out = crate::process::hidden_command("nmcli")
         .args(["-t", "-f", "NAME,DEVICE", "connection", "show"])
         .output()
         .ok()?;

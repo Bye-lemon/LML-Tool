@@ -16,6 +16,7 @@ export function TraceInspector({
   selected,
   onEvidence,
   onClose,
+  onReview,
   embedded = false,
 }: {
   sessionId: string;
@@ -23,6 +24,7 @@ export function TraceInspector({
   selected: TraceMoment | null;
   onEvidence: (line: number) => void;
   onClose: () => void;
+  onReview?: (line: number) => void;
   embedded?: boolean;
 }) {
   const tool = useQuery({
@@ -62,6 +64,11 @@ export function TraceInspector({
       ) : (
         <>
           <h4 className="mb-2 text-sm font-semibold break-all">{selected.label}</h4>
+          {onReview && (
+            <Button variant="outline" size="sm" className="mb-2" onClick={() => onReview(selected.line)}>
+              分析此事件
+            </Button>
+          )}
           {selected.status && (
             <Badge variant={selected.status === "failed" ? "destructive" : "secondary"}>
               {statusLabels[selected.status] ?? selected.status}

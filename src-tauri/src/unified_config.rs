@@ -6,6 +6,9 @@ use std::sync::Mutex;
 use toml::value::Table;
 use toml::Value;
 
+use crate::general_settings::{DEFAULT_MCP_PORT, DEFAULT_WEBSTACK_MIRROR_URL};
+
+#[path = "unified_config/env_projects.rs"]
 mod env_projects;
 use env_projects::{env_projects_fragment, merge_env_projects};
 
@@ -502,8 +505,8 @@ autostart_enabled = false
 start_minimized = false
 theme_mode = "system"
 mcp_enabled = false
-mcp_port = 12806
-webstack_mirror_url = "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml"
+mcp_port = {mcp_port}
+webstack_mirror_url = "{webstack_mirror_url}"
 webstack_sync_interval_minutes = 0
 
 [llm]
@@ -547,6 +550,8 @@ model = ""
         proxy = include_str!("samples/proxy_full.toml"),
         env = include_str!("samples/env_full.toml"),
         mirrors = include_str!("samples/mirrors.toml"),
+        mcp_port = DEFAULT_MCP_PORT,
+        webstack_mirror_url = DEFAULT_WEBSTACK_MIRROR_URL,
     )
 }
 

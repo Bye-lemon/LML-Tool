@@ -128,6 +128,16 @@ mod job {
     }
 }
 
+pub(crate) fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
 pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Output, String> {
     run_observed(command, timeout, None, None)
 }

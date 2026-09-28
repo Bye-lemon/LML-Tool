@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VectorProjection } from "@/components/nlp/VectorProjectionView";
@@ -99,7 +100,7 @@ it("links label filtering and keyboard selection to full source text", () => {
   expect(selection).toHaveBeenLastCalledWith([1, 3]);
   const list = screen.getByRole("list", { name: "投影选中语料" });
   expect(within(list).getByText("source one")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("搜索投影标签"), { target: { value: "Group A" } });
+  fireEvent.change(formControl(screen.getByLabelText("搜索投影标签")), { target: { value: "Group A" } });
   expect(screen.queryByRole("checkbox", { name: /Group B/ })).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
   expect(selection).toHaveBeenLastCalledWith([]);
@@ -109,11 +110,11 @@ it("rotates 3D coordinates and changes zoom without modifying the dataset", () =
   const original = JSON.stringify(dataset);
   render(<VectorProjection report={report} dataset={dataset} selected={1} onSelect={vi.fn()} />);
   const before = screen.getByRole("listbox").querySelector('[data-line="1"]')?.getAttribute("cx");
-  fireEvent.change(screen.getByLabelText("投影维度"), { target: { value: "3" } });
+  fireEvent.change(formControl(screen.getByLabelText("投影维度")), { target: { value: "3" } });
   const plot = screen.getByRole("listbox", { name: /3维/ });
   const rotated = plot.querySelector('[data-line="1"]')?.getAttribute("cx");
   expect(rotated).not.toBe(before);
-  fireEvent.click(screen.getByLabelText("放大投影"));
+  fireEvent.click(formControl(screen.getByLabelText("放大投影")));
   expect(plot.querySelector('[data-line="1"]')?.getAttribute("cx")).not.toBe(rotated);
   expect(JSON.stringify(dataset)).toBe(original);
 });
@@ -140,7 +141,7 @@ it("brushes source rows through pointer events and pans the rendered projection"
   fireEvent.pointerMove(plot, { pointerId: 2, clientX: 350, clientY: 220 });
   fireEvent.pointerUp(plot, { pointerId: 2, clientX: 350, clientY: 220 });
   expect(Number(plot.querySelector('[data-line="1"]')?.getAttribute("cx"))).toBeCloseTo(before + 50);
-  fireEvent.change(screen.getByLabelText("投影维度"), { target: { value: "3" } });
+  fireEvent.change(formControl(screen.getByLabelText("投影维度")), { target: { value: "3" } });
   const threeD = Number(plot.querySelector('[data-line="1"]')?.getAttribute("cx"));
   fireEvent.pointerDown(plot, { button: 0, pointerId: 3, clientX: 300, clientY: 200 });
   fireEvent.pointerMove(plot, { pointerId: 3, clientX: 390, clientY: 210 });
@@ -167,7 +168,7 @@ it("preserves the camera and selection when expanding, and attaches wheel zoom t
 
 it("starts cancellable UMAP and does not show coordinates from a cancelled job", async () => {
   render(<VectorProjection report={report} dataset={dataset} selected={null} onSelect={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("投影方法"), { target: { value: "UMAP" } });
+  fireEvent.change(formControl(screen.getByLabelText("投影方法")), { target: { value: "UMAP" } });
   fireEvent.click(screen.getByRole("button", { name: "计算 UMAP" }));
   expect(screen.queryByText(/参数已修改，当前图仍使用上一次拟合参数/)).not.toBeInTheDocument();
   const worker = TestWorker.instances[0];

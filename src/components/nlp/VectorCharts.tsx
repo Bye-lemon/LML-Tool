@@ -1,5 +1,6 @@
 import { EmbeddingProfileDetails, KnnSimilarityChart } from "./EmbeddingProfileDetails";
 import { EmbeddingThresholdProfile } from "./EmbeddingThresholdProfile";
+import { EmbeddingMultiscaleProfile } from "./EmbeddingMultiscaleProfile";
 import { MetricHeading } from "./EmbeddingMetricHelp";
 import { Metric } from "./VectorMetric";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
@@ -350,6 +351,7 @@ function VectorAnalysisChartsView({
           )}
         </Plot>
       </div>
+      <EmbeddingMultiscaleProfile report={report} onSelectLines={onSelectLines} />
       <div className="analysis-metrics">
         <Metric label="组内内聚度" metric="cohesion" value={report.structure.intra?.mean} />
         <Metric label="组间相似度" metric="inter" value={report.structure.inter?.mean} />

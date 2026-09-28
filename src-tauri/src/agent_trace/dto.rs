@@ -13,6 +13,8 @@ pub struct TraceTokens {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraceSource {
+    #[serde(default = "default_application")]
+    pub application: String,
     pub id: String,
     pub label: String,
     pub path: String,
@@ -22,6 +24,10 @@ pub struct TraceSource {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraceSession {
+    #[serde(default = "default_application")]
+    pub application: String,
+    #[serde(default)]
+    pub original_path: Option<String>,
     pub id: String,
     pub native_id: String,
     pub source_id: String,
@@ -37,6 +43,10 @@ pub struct TraceSession {
     pub modified_at: i64,
     pub size_bytes: u64,
     pub archived: bool,
+}
+
+pub fn default_application() -> String {
+    "codex".into()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -131,6 +141,15 @@ pub struct TraceModelUsage {
     pub max_context_tokens: Option<u64>,
     pub context_known: bool,
     pub session_long_context: bool,
+    #[serde(default)]
+    pub pricing_buckets: Vec<TracePricingBucket>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TracePricingBucket {
+    pub context_tokens: Option<u64>,
+    pub tokens: TraceTokens,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -241,6 +260,58 @@ pub struct TracePrice {
     pub long_output_multiplier: f64,
     pub source: String,
     pub checked_at: String,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub rates: Vec<TracePriceRate>,
+    #[serde(default)]
+    pub snapshot: String,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+    #[serde(default)]
+    pub cache_write_ambiguous: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TracePriceRate {
+    pub kind: String,
+    pub tier: String,
+    pub above_tokens: u64,
+    pub up_to_tokens: Option<u64>,
+    pub usd_per_million: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TracePricePolicy {
+    pub provider_order: Vec<String>,
+    pub bindings: Vec<TracePriceBinding>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TracePriceBinding {
+    pub model: String,
+    pub provider: String,
+    pub application: String,
+    pub source_id: String,
+    pub target_model: String,
+    pub target_provider: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TracePriceStatus {
+    pub source: String,
+    pub checked_at: String,
+    pub snapshot: String,
+    pub models: u64,
+    pub providers: u64,
+    pub skipped: u64,
+    pub bundled: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -419,4 +490,118 @@ pub struct TraceFamily {
     pub warnings: Vec<String>,
     pub unmatched_targets: u64,
     pub total_sessions: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewRequest {
+    pub session_id: String,
+    pub turn_id: Option<String>,
+    pub mode: String,
+    pub focus_line: Option<u64>,
+    pub include_family: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewEvidence {
+    pub id: String,
+    pub session_id: String,
+    pub line: u64,
+    pub turn_id: String,
+    pub kind: String,
+    pub text: String,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewFinding {
+    pub category: String,
+    pub title: String,
+    pub detail: String,
+    pub confidence: String,
+    pub evidence_ids: Vec<String>,
+    pub recommendation: String,
+    pub verification: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewNative {
+    pub line: u64,
+    pub turn_id: String,
+    pub timestamp: Option<i64>,
+    pub event_type: String,
+    pub step: Option<String>,
+    pub attempt: Option<String>,
+    pub request_id: Option<String>,
+    pub message_id: Option<String>,
+    pub parent_message_id: Option<String>,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewRules {
+    pub revision: String,
+    pub findings: Vec<TraceReviewFinding>,
+    pub native: Vec<TraceReviewNative>,
+    pub steps: Vec<TraceReviewStep>,
+    pub availability: Vec<String>,
+    pub warnings: Vec<String>,
+    pub event_count: u64,
+    pub tool_count: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewSnapshot {
+    pub session_id: String,
+    pub revision: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewStep {
+    pub turn_id: String,
+    pub step: String,
+    pub attempts: Vec<String>,
+    pub started_at: Option<i64>,
+    pub ended_at: Option<i64>,
+    pub lines: Vec<u64>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewPacket {
+    pub id: String,
+    pub request: TraceReviewRequest,
+    pub snapshots: Vec<TraceReviewSnapshot>,
+    pub application: String,
+    pub endpoint: String,
+    pub model: String,
+    pub evidence: Vec<TraceReviewEvidence>,
+    pub rules: Vec<TraceReviewFinding>,
+    pub relationships: Vec<TraceAgentEdge>,
+    pub warnings: Vec<String>,
+    pub omitted_events: u64,
+    pub estimated_tokens: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceReviewReport {
+    pub id: String,
+    pub request: TraceReviewRequest,
+    pub snapshots: Vec<TraceReviewSnapshot>,
+    pub model: String,
+    pub endpoint: String,
+    pub created_at: u64,
+    pub analyzer_version: String,
+    pub summary: String,
+    pub findings: Vec<TraceReviewFinding>,
+    pub evidence: Vec<TraceReviewEvidence>,
+    pub warnings: Vec<String>,
+    pub stale: bool,
 }

@@ -113,46 +113,6 @@ export default function TokenizerManagerPage() {
             <AlertDescription>{error.replace(/^Error: /, "")}</AlertDescription>
           </Alert>
         )}
-        {loading && task.progress && (
-          <div className="space-y-2 rounded-lg border p-3" role="status">
-            <p className="text-sm">
-              {(
-                {
-                  waiting: "等待任务",
-                  connecting: "正在连接下载源",
-                  inspecting: "正在分析仓库",
-                  converting: "正在加载并转换分词器",
-                  downloading: "正在下载",
-                  validating: "正在校验 Tokenizer",
-                  saving: "正在写入缓存",
-                  complete: "已完成",
-                  failed: "下载失败",
-                } as Record<string, string>
-              )[task.progress.phase] ?? "正在处理"}{" "}
-              · {task.model}
-            </p>
-            {task.progress.detail && <p className="text-muted-foreground text-xs break-all">{task.progress.detail}</p>}
-            <Progress
-              className="h-2 w-full"
-              aria-label="Tokenizer 下载进度"
-              max={task.progress.total || undefined}
-              value={task.progress.total ? task.progress.downloaded : undefined}
-            />
-            <p className="text-muted-foreground text-xs">
-              {(task.progress.downloaded / 1048576).toFixed(2)} MiB
-              {task.progress.total ? (
-                <>
-                  {" "}
-                  / {(task.progress.total / 1048576).toFixed(2)} MiB ·{" "}
-                  {Math.min(100, Math.floor((task.progress.downloaded / task.progress.total) * 100))}%
-                </>
-              ) : (
-                " · 总大小待确认"
-              )}{" "}
-              · 切换页面后继续在后台下载，请保持应用运行。
-            </p>
-          </div>
-        )}
         <div className="flex flex-wrap items-center gap-3 border-t pt-3">
           <label htmlFor="nlp-cache" className="text-sm">
             本地缓存（{cached.length}）
@@ -201,6 +161,55 @@ export default function TokenizerManagerPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {task.model && (
+          <div className="space-y-2 rounded-lg border p-3" role="status">
+            <p className="font-medium break-all">{task.model}</p>
+            {task.progress ? (
+              <>
+                <p className="text-sm">
+                  {(
+                    {
+                      waiting: "等待任务",
+                      connecting: "正在连接下载源",
+                      inspecting: "正在分析仓库",
+                      converting: "正在加载并转换分词器",
+                      downloading: "正在下载",
+                      validating: "正在校验 Tokenizer",
+                      saving: "正在写入缓存",
+                      complete: "已完成",
+                      failed: "下载失败",
+                    } as Record<string, string>
+                  )[task.progress.phase] ?? "正在处理"}{" "}
+                  · {task.model}
+                </p>
+                {task.progress.detail && (
+                  <p className="text-muted-foreground text-xs break-all">{task.progress.detail}</p>
+                )}
+                <Progress
+                  className="h-2 w-full"
+                  aria-label="Tokenizer 下载进度"
+                  max={task.progress.total || undefined}
+                  value={task.progress.total ? task.progress.downloaded : undefined}
+                />
+                <p className="text-muted-foreground text-xs">
+                  {(task.progress.downloaded / 1048576).toFixed(2)} MiB
+                  {task.progress.total ? (
+                    <>
+                      {" "}
+                      / {(task.progress.total / 1048576).toFixed(2)} MiB ·{" "}
+                      {Math.min(100, Math.floor((task.progress.downloaded / task.progress.total) * 100))}%
+                    </>
+                  ) : (
+                    " · 总大小待确认"
+                  )}{" "}
+                  · 切换页面后继续在后台下载，请保持应用运行。
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground text-xs">{task.error ? "下载失败" : "已缓存 · Tokenizer"}</p>
+            )}
+          </div>
+        )}
         <div className="responsive-cards">
           {cached
             .filter((item) => (item.model + item.algorithm).toLowerCase().includes(search.toLowerCase()))

@@ -16,7 +16,6 @@ mod python_path;
 pub mod workbench;
 
 pub use bun::{detect_bun_ecosystem, effective_bun_registry};
-pub use detect::run_command;
 pub use discovery::detect_dev_environment;
 pub use dto::{
     BunEcosystemDto, DevEnvironmentDto, GitEcosystemDto, InstallResultDto, NodeEcosystemDto,

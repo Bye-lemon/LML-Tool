@@ -17,10 +17,12 @@ static PROGRESS_CHANNEL: Mutex<Option<crate::progress_channel::ProgressChannel<D
     Mutex::new(None);
 
 fn publish_progress(force: bool) {
-    let snapshot = PROGRESS.lock().ok().and_then(|state| state.clone());
-    if let (Some(snapshot), Ok(mut channel)) = (snapshot, PROGRESS_CHANNEL.lock()) {
-        if let Some(channel) = channel.as_mut() {
-            channel.send(&snapshot, force);
+    {
+        let snapshot = PROGRESS.lock().ok().and_then(|state| state.clone());
+        if let (Some(snapshot), Ok(mut channel)) = (snapshot, PROGRESS_CHANNEL.lock()) {
+            if let Some(channel) = channel.as_mut() {
+                channel.send(&snapshot, force);
+            }
         }
     }
 }
@@ -270,7 +272,11 @@ pub(super) async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<V
     let mut bytes = Vec::new();
     let total = response.content_length();
     progress("downloading", 0, total);
-    while let Some(chunk) = response.chunk().await.map_err(download_error)? {
+    loop {
+        let chunk = response.chunk().await.map_err(download_error)?;
+        let Some(chunk) = chunk else {
+            break;
+        };
         if bytes.len() + chunk.len() > MAX_FILE {
             return Err("Tokenizer 文件超过 64 MiB 限制".into());
         }
@@ -320,6 +326,7 @@ async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo
     })
     .await??;
     info.repository = repository;
+
     if !path.exists() {
         progress("saving", bytes.len(), Some(bytes.len() as u64));
         let dir = path.parent().ok_or("无效缓存目录")?;

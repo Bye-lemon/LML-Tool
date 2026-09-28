@@ -36,9 +36,8 @@ export async function pickSavePath(defaultName: string, extensions: string[] = [
       filters: [{ name: filterLabel, extensions }],
     });
   } catch {
-    savePath = null;
+    savePath = await api.pickSaveFileForDecode(defaultName);
   }
-  if (!savePath) savePath = await api.pickSaveFileForDecode(defaultName);
   if (!savePath) return null;
   await api.syncFileSaveAllowlist(savePath);
   return savePath;
@@ -64,8 +63,8 @@ export async function saveImageWithDialog(
     await api.writeBase64ToFile(image.b64, finalPath);
     return { saved: true, hasAlpha };
   }
-  downloadBytes(bytes, detected.mime, filename);
-  return { saved: true, hasAlpha };
+  if (!(await downloadBytes(bytes, detected.mime, filename))) return false;
+  return { saved: false, hasAlpha };
 }
 
 export async function downloadGeneratedImage(
@@ -78,7 +77,7 @@ export async function downloadGeneratedImage(
     const ext = formatToExtension(image.output_format);
     const name = `${prefix}-${index + 1}.${ext}`;
     const result = await saveImageWithDialog(image, name, options);
-    if (result === false) return;
+    if (result === false || !result.saved) return;
     if (options?.requestedTransparent && !result.hasAlpha) {
       notifyOperationSuccess("已保存", `${name} · 文件无透明通道，请确认网关是否支持 background=transparent`);
       return;

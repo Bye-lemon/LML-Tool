@@ -150,8 +150,7 @@ export default function AffineWarpPage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("参数已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        await downloadBytes(new TextEncoder().encode(text), "application/json", name);
       }
     } catch (e) {
       notifyOperationError("保存参数失败", e);
@@ -171,8 +170,7 @@ export default function AffineWarpPage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("矩阵已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        await downloadBytes(new TextEncoder().encode(text), "application/json", name);
       }
     } catch (e) {
       notifyOperationError("保存矩阵失败", e);

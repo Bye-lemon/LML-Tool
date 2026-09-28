@@ -6,7 +6,7 @@
 
 - 支持**固定 IP（static）**与 **DHCP（自动获取 IP）** 两种模式。
 - 支持**固定 DNS**（列表）与 **自动获取 DNS（auto）**。
-- 桌面端「网络」页展示配置的 profile 列表，需先选择网卡再点击「应用」某 profile（Windows 使用 netsh，Linux 使用 nmcli 等）。
+- 桌面端「网络」页展示配置的 profile 列表，需先选择网卡再点击「应用」某 profile（Windows 通过 Rust 直接调用 COM/WMI 与 IP Helper API）。
 
 ## 配置结构
 
@@ -86,4 +86,4 @@ dns = "auto"
 
 ## 说明
 
-- 应用某 profile 时，程序会根据当前操作系统调用对应接口（如 Windows netsh、Linux nmcli）写入 IP/DNS；若当前环境未实现或权限不足，需在对应平台实现或使用管理员权限。
+- 应用某 profile 时，Windows 使用 COM/WMI 与 IP Helper API 写入 IP/DNS，保留预览、确认、回滚与审计；权限不足时通过 Windows UAC 提权。官方仅支持 Windows。

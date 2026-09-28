@@ -137,7 +137,12 @@ pub(super) fn apply_with_backend(
         mask: profile.mask.clone(),
         gateway: profile.gateway.clone(),
         gateway_metric: if profile.mode == "static" {
-            before.gateway_metric.or(Some(1))
+            // DHCP may report a generated route metric of zero. A new static
+            // gateway uses the documented Windows configuration range.
+            before
+                .gateway_metric
+                .filter(|metric| (1..=9999).contains(metric))
+                .or(Some(1))
         } else {
             None
         },
@@ -181,130 +186,15 @@ pub(super) fn apply_with_backend(
 pub(super) struct WindowsNetwork;
 
 #[cfg(target_os = "windows")]
-pub(super) fn powershell_json(script: &str) -> Result<String, String> {
-    let script = format!("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); {script}");
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(format!(
-            "读取网卡配置失败: {}",
-            super::netsh_error_detail(&out.stdout, &out.stderr)
-        ));
-    }
-    String::from_utf8(out.stdout).map_err(|e| e.to_string())
-}
-
-#[cfg(target_os = "windows")]
 impl NetworkBackend for WindowsNetwork {
     fn snapshot(&mut self, iface: &str) -> Result<NetworkSnapshot, String> {
-        let iface = iface.replace('\'', "''");
-        let script = format!(
-            r#"
-$a = @(Get-NetAdapter -IncludeHidden | Where-Object {{ $_.Name -eq '{iface}' }})
-if ($a.Count -ne 1) {{ throw '目标网卡不存在或不唯一' }}
-$i = Get-NetIPInterface -InterfaceIndex $a[0].ifIndex -AddressFamily IPv4
-$ips = @(Get-NetIPAddress -InterfaceIndex $a[0].ifIndex -AddressFamily IPv4 | Where-Object {{ $_.PrefixOrigin -ne 'WellKnown' }})
-$routes = @(Get-NetRoute -InterfaceIndex $a[0].ifIndex -AddressFamily IPv4 -ErrorAction Stop | Where-Object {{ $_.DestinationPrefix -eq '0.0.0.0/0' }})
-if ($ips.Count -gt 1 -or $routes.Count -gt 1) {{ throw '当前网卡有多个 IPv4 地址或默认路由，无法可靠恢复；未修改网络，请使用 Windows 网络设置' }}
-$mode = if ($i.Dhcp -eq 'Enabled') {{ 'dhcp' }} else {{ 'static' }}
-if ($mode -eq 'static' -and $ips.Count -ne 1) {{ throw '无法读取可恢复的静态 IPv4 配置' }}
-if ($ips.Count -eq 1 -and $ips[0].SkipAsSource) {{ throw '当前 IPv4 地址配置了 SkipAsSource，无法可靠恢复；未修改网络，请使用 Windows 网络设置' }}
-$ip = ''; $mask = ''; $gateway = ''; $gatewayMetric = $null
-if ($ips.Count -eq 1) {{
- $ip = $ips[0].IPAddress
- $prefix = [int]$ips[0].PrefixLength
- $mask = ((0..3 | ForEach-Object {{ $bits = [Math]::Min(8, [Math]::Max(0, $prefix - 8 * $_)); [int](256 - [Math]::Pow(2, 8 - $bits)) }}) -join '.')
-}}
-if ($routes.Count -eq 1) {{ $gateway = $routes[0].NextHop; $gatewayMetric = [uint32]$routes[0].RouteMetric }}
-$key = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $a[0].InterfaceGuid.ToString('B')
-$values = Get-ItemProperty -LiteralPath $key -ErrorAction Stop
-$dns = [string]$values.NameServer
-$dnsDisplay = if ([string]::IsNullOrWhiteSpace($dns)) {{ '自动' }} else {{ ($dns -split '[,;\s]+' | Where-Object {{ $_ }}) -join ', ' }}
-@{{mode=$mode;ip=$ip;mask=$mask;gateway=$gateway;gateway_metric=$gatewayMetric;dns_display=$dnsDisplay}} | ConvertTo-Json -Compress
-"#
-        );
-        let output = powershell_json(&script)?;
-        serde_json::from_str(output.trim()).map_err(|e| format!("网卡快照格式无效: {e}"))
+        super::windows_api::snapshot(iface)
     }
     fn set_address(&mut self, iface: &str, state: &NetworkSnapshot) -> Result<(), String> {
-        let mut args = vec![
-            "interface".into(),
-            "ipv4".into(),
-            "set".into(),
-            "address".into(),
-            format!("name={iface}"),
-        ];
-        if state.mode == "dhcp" {
-            args.push("source=dhcp".into());
-        } else {
-            args.extend([
-                "source=static".into(),
-                format!("address={}", state.ip),
-                format!("mask={}", state.mask),
-                format!(
-                    "gateway={}",
-                    if state.gateway.is_empty() {
-                        "none"
-                    } else {
-                        &state.gateway
-                    }
-                ),
-            ]);
-            if let Some(metric) = state.gateway_metric {
-                if !state.gateway.is_empty() {
-                    args.push(format!("gwmetric={metric}"));
-                }
-            }
-        }
-        run_netsh(&args)
+        super::windows_api::set_address(iface, state)
     }
     fn set_dns(&mut self, iface: &str, state: &NetworkSnapshot) -> Result<(), String> {
-        let mut args = vec![
-            "interface".into(),
-            "ipv4".into(),
-            "set".into(),
-            "dnsservers".into(),
-            format!("name={iface}"),
-        ];
-        if state.dns_display == "自动" {
-            args.push("source=dhcp".into());
-            return run_netsh(&args);
-        }
-        let servers: Vec<_> = state.dns_display.split(',').map(str::trim).collect();
-        args.extend([
-            "source=static".into(),
-            format!("address={}", servers[0]),
-            "validate=no".into(),
-        ]);
-        run_netsh(&args)?;
-        for (index, server) in servers.iter().enumerate().skip(1) {
-            run_netsh(&[
-                "interface".into(),
-                "ipv4".into(),
-                "add".into(),
-                "dnsservers".into(),
-                format!("name={iface}"),
-                format!("address={server}"),
-                format!("index={}", index + 1),
-                "validate=no".into(),
-            ])?;
-        }
-        Ok(())
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn run_netsh(args: &[String]) -> Result<(), String> {
-    let out = std::process::Command::new("netsh")
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(super::netsh_error_detail(&out.stdout, &out.stderr))
+        super::windows_api::set_dns(iface, state)
     }
 }
 

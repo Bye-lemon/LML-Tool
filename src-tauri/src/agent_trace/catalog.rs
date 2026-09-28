@@ -1,5 +1,5 @@
-use super::{dto::*, parser, store};
-use rusqlite::{params, Connection};
+use super::{adapters, dto::*, parser, store};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
@@ -13,15 +13,33 @@ fn default_home() -> Option<PathBuf> {
         .or_else(|| dirs::home_dir().map(|p| p.join(".codex")))
 }
 pub fn add_source(db: &Connection, path: &Path, label: &str) -> Result<String, String> {
+    add_source_for(db, path, label, "codex")
+}
+pub fn add_source_for(
+    db: &Connection,
+    path: &Path,
+    label: &str,
+    application: &str,
+) -> Result<String, String> {
+    adapters::validate(application)?;
     let canonical = path.canonicalize().map_err(|e| e.to_string())?;
     if !canonical.is_dir() {
         return Err("来源必须是目录".into());
     }
     let path = canonical.to_string_lossy();
-    let id = parser::digest(path.as_bytes());
+    let id = if application == "codex" {
+        parser::digest(path.as_bytes())
+    } else {
+        parser::digest(format!("{application}\0{path}"))
+    };
     db.execute(
         "INSERT OR IGNORE INTO sources(id,path,label) VALUES(?1,?2,?3)",
         params![id, path, label],
+    )
+    .map_err(|e| e.to_string())?;
+    db.execute(
+        "INSERT OR REPLACE INTO source_applications(source,application) VALUES(?1,?2)",
+        params![id, application],
     )
     .map_err(|e| e.to_string())?;
     Ok(id)
@@ -32,12 +50,10 @@ pub fn describe(path: &Path, source: &str, archived: bool) -> Result<TraceSessio
         return Err("来源不是文件".into());
     }
     let metadata = path.metadata().map_err(|e| e.to_string())?;
-    let reader = BufReader::new(
-        File::open(&path)
-            .map_err(|e| e.to_string())?
-            .take(256 * 1024),
-    );
+    let reader = BufReader::new(adapters::reader(&path)?.take(256 * 1024));
     let mut descriptor = TraceSession {
+        application: "codex".into(),
+        original_path: adapters::compressed(&path).then(|| path.to_string_lossy().into()),
         id: parser::digest(path.to_string_lossy().as_bytes()),
         source_id: source.into(),
         path: path.to_string_lossy().into_owned(),
@@ -104,7 +120,25 @@ pub fn describe(path: &Path, source: &str, archived: bool) -> Result<TraceSessio
     Ok(descriptor)
 }
 pub fn register(db: &Connection, descriptor: &TraceSession) -> Result<(), String> {
-    db.execute("INSERT INTO sessions(id,source,path,data) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET data=excluded.data,source=excluded.source",params![descriptor.id,descriptor.source_id,descriptor.path,serde_json::to_string(descriptor).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
+    let mut descriptor = descriptor.clone();
+    if descriptor.original_path.as_deref() == Some(descriptor.path.as_str()) {
+        let previous: Option<String> = db
+            .query_row(
+                "SELECT data FROM sessions WHERE id=?1",
+                [&descriptor.id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if let Some(previous) = previous {
+            let previous: TraceSession =
+                serde_json::from_str(&previous).map_err(|e| e.to_string())?;
+            if previous.original_path == descriptor.original_path {
+                descriptor.path = previous.path;
+            }
+        }
+    }
+    db.execute("INSERT INTO sessions(id,source,path,data) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET data=excluded.data,source=excluded.source,path=excluded.path",params![descriptor.id,descriptor.source_id,descriptor.path,serde_json::to_string(&descriptor).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     Ok(())
 }
 fn titles(home: &Path) -> HashMap<String, String> {
@@ -144,6 +178,7 @@ pub fn scan(
                 add_source(db, &path, name)?;
             } else {
                 sources.push(TraceSource {
+                    application: "codex".into(),
                     id: folder.into(),
                     label: name.into(),
                     path: path.to_string_lossy().into_owned(),
@@ -152,12 +187,34 @@ pub fn scan(
             }
         }
     }
+    if let Some(home) = dirs::home_dir() {
+        for (application, folder) in [
+            ("workbuddy", ".workbuddy/projects"),
+            ("deepseek-harness", ".ai4se/sessions"),
+            ("dsh", ".dsh"),
+        ] {
+            let path = home.join(folder);
+            let label = format!("{} 本机会话", adapters::label(application));
+            if path.is_dir() {
+                add_source_for(db, &path, &label, application)?;
+            } else {
+                sources.push(TraceSource {
+                    application: application.into(),
+                    id: application.into(),
+                    label,
+                    path: path.to_string_lossy().into(),
+                    available: false,
+                });
+            }
+        }
+    }
     let mut stmt = db
-        .prepare("SELECT id,path,label FROM sources ORDER BY label")
+        .prepare("SELECT s.id,s.path,s.label,COALESCE(a.application,'codex') FROM sources s LEFT JOIN source_applications a ON a.source=s.id ORDER BY s.label")
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |r| {
             Ok(TraceSource {
+                application: r.get(3)?,
                 id: r.get(0)?,
                 path: r.get(1)?,
                 label: r.get(2)?,
@@ -174,11 +231,12 @@ pub fn scan(
     let mut warnings = Vec::new();
     let mut visited = HashSet::new();
     let mut files_seen = HashSet::new();
-    let mut examined = 0usize;
+    let mut budgets: HashMap<String, (usize, usize)> = HashMap::new();
     for source in &sources {
         if !source.available {
             continue;
         }
+        let budget = budgets.entry(source.application.clone()).or_default();
         let root = PathBuf::from(&source.path);
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {
@@ -186,7 +244,7 @@ pub fn scan(
             let Ok(canon) = dir.canonicalize() else {
                 continue;
             };
-            if !canon.starts_with(&root) || !visited.insert(canon) {
+            if !canon.starts_with(&root) || !visited.insert((source.application.clone(), canon)) {
                 continue;
             }
             let entries = match std::fs::read_dir(&dir) {
@@ -197,12 +255,12 @@ pub fn scan(
                 }
             };
             for entry in entries.flatten() {
-                examined += 1;
-                if examined > 100_000 || sessions.len() >= 10_000 {
-                    warnings.push(
-                        "本次目录扫描达到 100,000 项或 10,000 个会话的上限；可选择更具体的来源目录"
-                            .into(),
-                    );
+                budget.0 += 1;
+                if budget.0 > 100_000 || budget.1 >= 10_000 {
+                    warnings.push(format!(
+                        "{} 扫描达到 100,000 项或 10,000 个会话的上限；可选择更具体的来源目录",
+                        adapters::label(&source.application)
+                    ));
                     stack.clear();
                     break;
                 }
@@ -215,15 +273,12 @@ pub fn scan(
                 let path = entry.path();
                 if kind.is_dir() {
                     stack.push(path)
-                } else if kind.is_file()
-                    && path
-                        .extension()
-                        .is_some_and(|v| v.eq_ignore_ascii_case("jsonl"))
-                {
+                } else if kind.is_file() && adapters::supported(&path) {
                     check()?;
-                    match describe(
+                    match adapters::describe(
                         &path,
                         &source.id,
+                        &source.application,
                         source.label.contains("归档")
                             || path.to_string_lossy().contains("archived_sessions"),
                     ) {
@@ -231,10 +286,14 @@ pub fn scan(
                             if !files_seen.insert(descriptor.id.clone()) {
                                 continue;
                             }
-                            if let Some(title) = name_index.get(&descriptor.native_id) {
+                            if let Some(title) = name_index
+                                .get(&descriptor.native_id)
+                                .filter(|_| descriptor.application == "codex")
+                            {
                                 descriptor.title = title.clone();
                             }
                             register(db, &descriptor)?;
+                            budget.1 += 1;
                             sessions.push(descriptor);
                         }
                         Err(error) => {
@@ -251,7 +310,7 @@ pub fn scan(
         }
     }
     let mut stmt = db
-        .prepare("SELECT data FROM sessions WHERE source='import'")
+        .prepare("SELECT data FROM sessions WHERE source IN ('import','winui-import')")
         .map_err(|e| e.to_string())?;
     for row in stmt
         .query_map([], |r| r.get::<_, String>(0))
@@ -260,7 +319,14 @@ pub fn scan(
         let data = row.map_err(|e| e.to_string())?;
         let mut descriptor: TraceSession =
             serde_json::from_str(&data).map_err(|e| e.to_string())?;
-        if let Ok(meta) = Path::new(&descriptor.path).metadata() {
+        if let Ok(meta) = Path::new(
+            descriptor
+                .original_path
+                .as_deref()
+                .unwrap_or(&descriptor.path),
+        )
+        .metadata()
+        {
             descriptor.size_bytes = meta.len();
             descriptor.modified_at = store::modified(&meta);
             if files_seen.insert(descriptor.id.clone()) {

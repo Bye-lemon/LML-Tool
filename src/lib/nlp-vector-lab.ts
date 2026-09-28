@@ -112,7 +112,34 @@ export type VectorThresholdProfile = {
   topKValues: number[];
 };
 
+export type VectorMultiscaleRow = {
+  k: number;
+  density: Stats;
+  densityMeanCi: { lower: number; upper: number } | null;
+  densityHistogram: Histogram;
+  hubHistogram: Histogram;
+  lorenz: { population: number; share: number }[];
+  gini: number;
+  top1Share: number;
+  top5Share: number;
+  p005Threshold: number;
+  p005Rate: number;
+  p01Threshold: number;
+  p01Rate: number;
+  threeSigmaThreshold: number;
+  threeSigmaRate: number;
+  madThreshold: number | null;
+  madRate: number | null;
+  anchors: { line: number; density: number; p005: boolean; p01: boolean; threeSigma: boolean; mad: boolean | null }[];
+  hubs: { line: number; count: number }[];
+};
 export type VectorAnalysis = {
+  multiscaleProfile?: {
+    rows: VectorMultiscaleRow[];
+    ciUnavailableReason: string | null;
+    confidenceLevel: number;
+    bootstrapReplicates: number;
+  };
   collection: VectorCollection;
   sampleCount: number;
   seed: number;
@@ -170,6 +197,7 @@ export type VectorAnalysis = {
       k: number;
       purity: number | null;
       entropy: number | null;
+      normalizedEntropy?: number | null;
       similarity: number | null;
       labeledAnchors: number;
     }[];
@@ -326,8 +354,8 @@ export function vectorMetadataFields(rows: CorpusLine[]): string[] {
   return [...fields].sort();
 }
 export function exportVectorJson(value: unknown, filename: string) {
-  exportVectorText(JSON.stringify(value, null, 2), filename, "application/json");
+  return exportVectorText(JSON.stringify(value, null, 2), filename, "application/json");
 }
 export function exportVectorText(value: string, filename: string, type = "text/plain;charset=utf-8") {
-  downloadBlob(new Blob([value], { type }), filename);
+  return downloadBlob(new Blob([value], { type }), filename);
 }

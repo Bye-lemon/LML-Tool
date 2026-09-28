@@ -136,10 +136,39 @@ pub fn reveal_path_in_explorer(raw: &str) -> Result<(), String> {
     if !exists {
         return Err(format!("目录不存在，无法在资源管理器中打开：{expanded}"));
     }
-    std::process::Command::new("explorer")
-        .arg(&expanded)
-        .spawn()
-        .map_err(|e| format!("无法打开资源管理器: {e}"))?;
+    use windows::{
+        core::{w, PCWSTR},
+        Win32::{
+            Foundation::RPC_E_CHANGED_MODE,
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+            UI::{
+                Shell::{
+                    ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+                },
+                WindowsAndMessaging::SW_SHOWNORMAL,
+            },
+        },
+    };
+    let folder: Vec<u16> = expanded.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        if initialized.is_err() && initialized != RPC_E_CHANGED_MODE {
+            return Err(format!("无法初始化 Windows Shell: {initialized:?}"));
+        }
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: w!("open"),
+            lpFile: PCWSTR(folder.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        let opened = ShellExecuteExW(&mut info);
+        if initialized.is_ok() {
+            CoUninitialize();
+        }
+        opened.map_err(|e| format!("无法打开资源管理器: {e}"))?;
+    }
     Ok(())
 }
 

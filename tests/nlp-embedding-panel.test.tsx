@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EmbeddingComparison } from "@/components/nlp/EmbeddingComparison";
@@ -119,7 +120,7 @@ it("selects a registered local model from the laboratory cache", async () => {
     local: true,
   };
   render(<EmbeddingComparison left="left input" right="right input" />);
-  fireEvent.change(screen.getByLabelText("Embedding 模型"), { target: { value: mocks.custom.id } });
+  fireEvent.change(formControl(screen.getByLabelText("Embedding 模型")), { target: { value: mocks.custom.id } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "计算本地语义表征" })));
   expect(mocks.start).toHaveBeenCalledWith(
     "left input",
@@ -131,9 +132,9 @@ it("selects a registered local model from the laboratory cache", async () => {
 it("uses only shared model cache and passes retrieval, line and truncation settings", () => {
   render(<EmbeddingComparison left={"A1\nA2"} right={"B1\nB2"} />);
   expect(screen.queryByLabelText("Embedding 下载源")).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Embedding 任务"), { target: { value: "retrieval" } });
-  fireEvent.change(screen.getByLabelText("Embedding 比较单位"), { target: { value: "lines" } });
-  fireEvent.click(screen.getByLabelText("允许超长输入截断并记录"));
+  fireEvent.change(formControl(screen.getByLabelText("Embedding 任务")), { target: { value: "retrieval" } });
+  fireEvent.change(formControl(screen.getByLabelText("Embedding 比较单位")), { target: { value: "lines" } });
+  fireEvent.click(formControl(screen.getByLabelText("允许超长输入截断并记录")));
   fireEvent.click(screen.getByRole("button", { name: "计算本地语义表征" }));
   expect(mocks.start).toHaveBeenCalledWith("A1\nA2", "B1\nB2", {
     ...config,
@@ -200,7 +201,7 @@ it("exports the exact snapshot, token IDs, truncation policy, vectors and thresh
     input: { left: "original left", right: "original right", config: result.config },
   };
   render(<EmbeddingComparison left="new edited left" right="original right" />);
-  fireEvent.change(screen.getByLabelText("语义覆盖阈值"), { target: { value: "0.5" } });
+  fireEvent.change(formControl(screen.getByLabelText("语义覆盖阈值")), { target: { value: "0.5" } });
   fireEvent.click(screen.getByRole("button", { name: "导出向量与实验 JSON" }));
   const exported = JSON.parse(payload);
   expect(filename).toBe("embedding-experiment.json");
@@ -238,8 +239,8 @@ it("keeps the running task when the panel unmounts and exposes explicit cancella
     input: { left: "left", right: "right", config },
   };
   const view = render(<EmbeddingComparison left="left" right="right" />);
-  expect(screen.getByLabelText("Embedding 模型")).toBeDisabled();
-  expect(screen.getByLabelText("Embedding 进度")).toHaveAttribute("aria-valuenow", "0.5");
+  expect(formControl(screen.getByLabelText("Embedding 模型"))).toBeDisabled();
+  expect(formControl(screen.getByLabelText("Embedding 进度"))).toHaveAttribute("aria-valuenow", "0.5");
   view.unmount();
   expect(mocks.cancel).not.toHaveBeenCalled();
   render(<EmbeddingComparison left="left" right="right" />);

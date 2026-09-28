@@ -367,6 +367,11 @@ fn family_discovers_explicit_targets_without_parent_metadata() {
     assert_eq!(a.unmatched_targets, 0);
 }
 impl Fixture {
+    fn register_application(&self, db: &rusqlite::Connection, application: &str) -> String {
+        let descriptor = super::adapters::describe(&self.path, "test", application, false).unwrap();
+        catalog::register(db, &descriptor).unwrap();
+        descriptor.id
+    }
     fn new(events: Vec<Value>) -> Self {
         let root =
             std::env::temp_dir().join(format!("lml-trace-test-{:032x}", rand::random::<u128>()));
@@ -420,6 +425,212 @@ fn start() -> Vec<Value> {
         ),
     ]
 }
+
+#[test]
+fn review_packets_preserve_raw_evidence_and_detect_unindexed_source_changes() {
+    use super::{review, review_rules};
+    let mut events = start();
+    events.push(event(
+        "event_msg",
+        json!({"type":"user_message","message":"保留历史约束并修复测试"}),
+        2,
+    ));
+    events.extend(call("failed", json!({"cmd":"cargo test"}), 3, 4, false));
+    events.extend(call("recovered", json!({"cmd":"cargo test"}), 5, 6, true));
+    events.push(event("event_msg", json!({"type":"context_compacted"}), 7));
+    let f = Fixture::new(events);
+    let mut db = f.db();
+    let id = f.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let request = TraceReviewRequest {
+        session_id: id.clone(),
+        turn_id: Some("a".into()),
+        mode: "full".into(),
+        ..Default::default()
+    };
+    let rules = review_rules::build(&db, &request).unwrap();
+    assert!(rules.findings.iter().any(|f| f.category == "recovery"));
+    assert!(rules.findings.iter().any(|f| f.category == "verification"));
+    assert!(rules.findings.iter().any(|f| f.category == "context"));
+    let cfg = crate::llm::LlmSettings {
+        base_url: "http://127.0.0.1:9999".into(),
+        model: "test".into(),
+        api_key: "DO_NOT_SERIALIZE".into(),
+    };
+    let packet = review::prepare_with_config(&db, request, None, &cfg, || Ok(())).unwrap();
+    assert!(!serde_json::to_string(&packet)
+        .unwrap()
+        .contains("DO_NOT_SERIALIZE"));
+    assert!(packet
+        .evidence
+        .iter()
+        .any(|e| e.text.contains("user_message")));
+    assert!(!review::stale(&db, &packet.snapshots));
+    let output=json!({"summary":"存在验证记录，产物待验收","findings":[{"category":"completion","title":"验证证据","detail":"仅工具成功","confidence":"unknown","evidenceIds":[packet.evidence[0].id],"recommendation":"验收产物","verification":"检查最终状态"}]}).to_string();
+    let packet_id = packet.id.clone();
+    review::save(&db, packet, &output).unwrap();
+    assert!(review::load_packet(&db, &packet_id).is_err());
+    f.append(event(
+        "event_msg",
+        json!({"type":"user_message","message":"补充要求"}),
+        8,
+    ));
+    let history = review::reports(&db, &id).unwrap();
+    assert!(history[0].stale);
+    assert!(history[0]
+        .evidence
+        .iter()
+        .any(|e| e.text.contains("user_message")));
+}
+
+#[test]
+fn review_native_semantics_work_for_buddy_and_harness() {
+    use super::{review, review_rules};
+    let buddy = Fixture::new(vec![
+        buddy_message("u1", "user", "检查"),
+        json!({"type":"message","sessionId":"shared-native-id","id":"a1","parentId":"u1","role":"assistant","timestamp":1789430400000u64,"providerData":{"messageId":"r1"},"content":[{"type":"output_text","text":"完成"}]}),
+        json!({"type":"summary","sessionId":"shared-native-id","summary":"用户要求保持不变"}),
+    ]);
+    let harness = Fixture::new(vec![
+        json!({"type":"session","id":"h","version":1,"cwd":"D:/project"}),
+        harness_event("turn/start", 1, json!({"turn":1})),
+        harness_event("step/start", 2, json!({"turn":1,"step":1})),
+        harness_event(
+            "assistant/attempt",
+            3,
+            json!({"turn":1,"step":1,"attempt":1,"message":{"content":[{"type":"text","text":"timeout"}]}}),
+        ),
+        harness_event(
+            "assistant/message",
+            4,
+            json!({"turn":1,"step":1,"attempt":2,"message":{"content":[{"type":"text","text":"ok"}]}}),
+        ),
+        harness_event("step/end", 5, json!({"turn":1,"step":1})),
+        harness_event("approval/policy", 6, json!({"rules":["ask-before-write"]})),
+    ]);
+    for (fixture, app) in [(&buddy, "workbuddy"), (&harness, "deepseek-harness")] {
+        let mut db = fixture.db();
+        let id = fixture.register_application(&db, app);
+        store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+        let request = TraceReviewRequest {
+            session_id: id,
+            mode: "constraints".into(),
+            ..Default::default()
+        };
+        let rules = review_rules::build(&db, &request).unwrap();
+        if app == "workbuddy" {
+            assert!(rules
+                .native
+                .iter()
+                .any(|n| n.parent_message_id.as_deref() == Some("u1")));
+            assert!(rules
+                .native
+                .iter()
+                .any(|n| n.detail.contains("用户要求保持不变")));
+        } else {
+            assert_eq!(rules.steps.len(), 1);
+            assert_eq!(rules.steps[0].attempts, vec!["1", "2"]);
+            assert_eq!(
+                rules.steps[0].ended_at.unwrap() - rules.steps[0].started_at.unwrap(),
+                3000
+            );
+            assert!(rules
+                .native
+                .iter()
+                .any(|n| n.detail.contains("ask-before-write")));
+        }
+        let packet = review::prepare_with_config(
+            &db,
+            request,
+            None,
+            &crate::llm::LlmSettings {
+                base_url: "http://localhost:9999".into(),
+                model: "test".into(),
+                ..Default::default()
+            },
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(packet.application, app);
+        assert!(!packet.evidence.is_empty());
+    }
+}
+
+#[test]
+fn review_preparation_cancellation_does_not_save_partial_packet() {
+    let f = Fixture::new(start());
+    let mut db = f.db();
+    let id = f.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let result = super::review::prepare_with_config(
+        &db,
+        TraceReviewRequest {
+            session_id: id,
+            mode: "full".into(),
+            ..Default::default()
+        },
+        None,
+        &crate::llm::LlmSettings {
+            base_url: "http://localhost:9999".into(),
+            model: "test".into(),
+            ..Default::default()
+        },
+        || Err("cancelled".into()),
+    );
+    assert_eq!(result.unwrap_err(), "cancelled");
+    assert_eq!(
+        db.query_row("SELECT COUNT(*) FROM trace_review_packets", [], |r| r
+            .get::<_, u64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn review_family_keeps_per_session_evidence_and_excludes_other_applications() {
+    use super::review;
+    let f = Fixture::new(start());
+    let mut db = f.db();
+    let parent = f.register(&db);
+    let mut child_events = start();
+    child_events[0]["payload"]["id"] = json!("child-review");
+    child_events[0]["payload"]["parent_session_id"] = json!("test-session");
+    let child_fixture = Fixture::new(child_events);
+    let child = child_fixture.register(&db);
+    // Explicit metadata as used by the common family model.
+    let mut descriptor = store::session(&db, &child).unwrap();
+    descriptor.parent_id = Some("test-session".into());
+    catalog::register(&db, &descriptor).unwrap();
+    let other = Fixture::new(vec![buddy_message("u", "user", "other-app-private")]);
+    other.register_application(&db, "workbuddy");
+    let relatives = family::build(&mut db, &parent, || Ok(())).unwrap();
+    assert_eq!(relatives.nodes.len(), 2);
+    let packet = review::prepare_with_config(
+        &db,
+        TraceReviewRequest {
+            session_id: parent.clone(),
+            turn_id: Some("a".into()),
+            mode: "collaboration".into(),
+            include_family: true,
+            ..Default::default()
+        },
+        Some(&relatives),
+        &crate::llm::LlmSettings {
+            base_url: "http://localhost:9999".into(),
+            model: "test".into(),
+            ..Default::default()
+        },
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(packet.snapshots.len(), 2);
+    assert!(!packet.relationships.is_empty());
+    assert!(packet.evidence.iter().any(|e| e.session_id == child));
+    assert!(packet.evidence.iter().any(|e| e.session_id == parent));
+    assert!(!serde_json::to_string(&packet)
+        .unwrap()
+        .contains("other-app-private"));
+}
 fn usage(input: u64, cached: u64, output: u64, second: u64) -> Value {
     event(
         "event_msg",
@@ -454,6 +665,58 @@ fn incremental_tokens_do_not_double_count_cumulative_snapshots() {
             .tokens
             .input,
         160
+    );
+}
+
+#[test]
+fn pricing_buckets_preserve_request_context_and_isolate_provider_long_context() {
+    let mut events = start();
+    events.extend([
+        usage(100, 0, 10, 2),
+        usage(200, 0, 20, 3),
+        usage(300000, 0, 30, 4),
+    ]);
+    let f = Fixture::new(events);
+    let mut db = f.db();
+    let id = f.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    db.execute(
+        "UPDATE usage SET data=json_set(data,'$.provider','private') WHERE session=?1 AND line=6",
+        [&id],
+    )
+    .unwrap();
+    let a = analysis::analyze(&db, &id, None).unwrap();
+    let standard = a
+        .summary
+        .models
+        .iter()
+        .find(|m| m.provider == "openai")
+        .unwrap();
+    assert!(!standard.session_long_context);
+    assert_eq!(standard.pricing_buckets.len(), 2);
+    assert_eq!(
+        standard
+            .pricing_buckets
+            .iter()
+            .map(|b| b.tokens.input)
+            .sum::<u64>(),
+        standard.tokens.input
+    );
+    assert!(standard
+        .pricing_buckets
+        .iter()
+        .any(|b| b.context_tokens == Some(100)));
+    assert!(standard
+        .pricing_buckets
+        .iter()
+        .any(|b| b.context_tokens == Some(200)));
+    assert!(
+        a.summary
+            .models
+            .iter()
+            .find(|m| m.provider == "private")
+            .unwrap()
+            .session_long_context
     );
 }
 #[test]
@@ -675,4 +938,261 @@ fn valid_final_record_without_newline_is_indexed_and_growth_rebuilds() {
             .input,
         150
     );
+}
+
+fn buddy_message(id: &str, role: &str, text: &str) -> Value {
+    json!({"type":"message","id":id,"sessionId":"shared-native-id","cwd":"D:/project","timestamp":1789430400000u64,"role":role,"content":[{"type":"input_text","text":text}]})
+}
+fn harness_event(typ: &str, seq: u64, data: Value) -> Value {
+    json!({"type":typ,"seq":seq,"time":1789430400000u64+seq*1000,"data":data})
+}
+#[test]
+fn workbuddy_pairs_native_calls_and_deduplicates_request_usage() {
+    let provider = json!({"model":"custom/model","conversationRequestId":"turn-request","messageId":"request-1","usage":{"inputTokens":100,"outputTokens":20,"inputTokensDetails":[{"cached_tokens":40}],"outputTokensDetails":[{"reasoning_tokens":5}]}});
+    let f = Fixture::new(vec![
+        buddy_message("u1", "user", "inspect"),
+        json!({"type":"function_call","id":"c","sessionId":"shared-native-id","timestamp":1789430401000u64,"name":"read","callId":"call-1","arguments":"{}","providerData":provider}),
+        json!({"type":"function_call_result","timestamp":1789430402000u64,"sessionId":"shared-native-id","name":"read","callId":"call-1","status":"completed","output":[{"type":"input_text","text":"ok"}]}),
+        json!({"type":"message","role":"assistant","id":"a1","sessionId":"shared-native-id","timestamp":1789430403000u64,"providerData":provider,"content":[{"type":"output_text","text":"done"}]}),
+        json!({"type":"message","role":"assistant","id":"a2","sessionId":"shared-native-id","timestamp":1789430404000u64,"providerData":{"conversationRequestId":"turn-request","messageId":"request-2","model":"custom/model","usage":{"inputTokens":30,"outputTokens":5}},"content":[{"type":"output_text","text":"another call"}]}),
+        buddy_message("u2", "user", "next"),
+    ]);
+    let mut db = f.db();
+    let id = f.register_application(&db, "workbuddy");
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let a = analysis::analyze(&db, &id, None).unwrap();
+    assert_eq!(a.session.application, "workbuddy");
+    assert_eq!(a.turns.len(), 2);
+    assert!(a
+        .turns
+        .iter()
+        .all(|t| t.status == "unknown" && t.ended_at.is_none()));
+    assert_eq!(a.summary.usage_points, 2);
+    assert_eq!(a.summary.tokens.input, 130);
+    assert_eq!(a.summary.tokens.cached, 40);
+    assert_eq!(a.summary.tool_count, 1);
+    let call = store::tool_at_line(&db, &id, 2).unwrap();
+    assert_eq!(call.result_line, Some(3));
+    assert_eq!(call.status, "success");
+    assert!(store::evidence(&db, &id, 2, 0)
+        .unwrap()
+        .text
+        .contains("callId"));
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    assert_eq!(
+        analysis::analyze(&db, &id, None)
+            .unwrap()
+            .summary
+            .tokens
+            .input,
+        130
+    );
+}
+#[test]
+fn harness_uses_explicit_turns_and_disjoint_tokens_with_stream_replacement() {
+    let f = Fixture::new(vec![
+        json!({"type":"session","version":0,"id":"shared-native-id","createdAt":1789430400000u64,"cwd":"D:/project"}),
+        harness_event(
+            "request/context",
+            0,
+            json!({"model":"deepseek-v4","provider":"custom"}),
+        ),
+        harness_event("turn/start", 0, json!({"turn":1})),
+        harness_event(
+            "request/context",
+            1,
+            json!({"model":"deepseek-v4","provider":"custom","contextWindow":1000}),
+        ),
+        harness_event(
+            "user/message",
+            2,
+            json!({"content":[{"type":"text","text":"inspect"}]}),
+        ),
+        harness_event(
+            "assistant/chunk",
+            3,
+            json!({"turn":1,"step":1,"chunk":{"type":"usage","usage":{"inputTokens":20,"cacheReadTokens":80,"outputTokens":8}}}),
+        ),
+        harness_event(
+            "assistant/message",
+            4,
+            json!({"turn":1,"step":1,"message":{"role":"assistant","content":[{"type":"text","text":"done"}]},"usage":{"inputTokens":20,"cacheReadTokens":80,"cacheWriteTokens":5,"outputTokens":10,"reasoningTokens":3}}),
+        ),
+        harness_event(
+            "tool/call",
+            5,
+            json!({"turn":1,"step":1,"callId":"c1","name":"read","arguments":"{}"}),
+        ),
+        harness_event(
+            "tool/result",
+            6,
+            json!({"message":{"content":[{"type":"tool-result","toolCallId":"c1","isError":true,"content":[{"type":"text","text":"missing"}]}]}}),
+        ),
+        harness_event(
+            "turn/end",
+            7,
+            json!({"turn":1,"reason":{"kind":"completed"}}),
+        ),
+        harness_event("plugin/unknown", 8, json!({"value":1})),
+    ]);
+    let mut db = f.db();
+    let id = f.register_application(&db, "deepseek-harness");
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let a = analysis::analyze(&db, &id, None).unwrap();
+    assert_eq!(a.turns.len(), 1);
+    assert_eq!(a.turns[0].status, "completed");
+    assert_eq!(a.summary.usage_points, 1);
+    assert_eq!(a.summary.tokens.input, 105);
+    assert_eq!(a.summary.tokens.output, 10);
+    assert_eq!(a.summary.tokens.cached, 80);
+    assert_eq!(a.summary.failed_tools, 1);
+    assert_eq!(a.diagnostics.unknown_events, 1);
+    assert_eq!(a.turns[0].model, "deepseek-v4");
+}
+#[test]
+fn harness_seed_history_is_evidence_without_duplicate_billing() {
+    let f = Fixture::new(vec![
+        json!({"type":"session","version":0,"id":"child","parentSession":"parent","createdAt":1789430400000u64}),
+        harness_event("turn/start", 0, json!({"turn":1})),
+        harness_event(
+            "assistant/message",
+            1,
+            json!({"turn":1,"step":1,"message":{"content":[{"type":"text","text":"inherited"}]},"usage":{"inputTokens":1000,"outputTokens":50}}),
+        ),
+        harness_event("session/end-seed", 2, json!({})),
+        harness_event("turn/start", 3, json!({"turn":2})),
+        harness_event(
+            "assistant/message",
+            4,
+            json!({"turn":2,"step":1,"message":{"content":[{"type":"text","text":"own"}]},"usage":{"inputTokens":10,"outputTokens":5}}),
+        ),
+    ]);
+    let mut db = f.db();
+    let id = f.register_application(&db, "deepseek-harness");
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let a = analysis::analyze(&db, &id, None).unwrap();
+    assert_eq!(a.summary.tokens.input, 10);
+    assert_eq!(a.summary.message_count, 1);
+    assert_eq!(a.turns.len(), 1);
+    assert_eq!(a.session.parent_id.as_deref(), Some("parent"));
+    assert!(store::evidence(&db, &id, 3, 0)
+        .unwrap()
+        .text
+        .contains("inherited"));
+}
+#[test]
+fn concatenated_zstd_frames_refresh_and_retain_original_evidence() {
+    let f = Fixture::new(vec![]);
+    let compressed = f.root.join("session.jsonl.zstd");
+    let events = vec![
+        json!({"type":"session","version":0,"id":"compressed","createdAt":1789430400000u64}),
+        harness_event("turn/start", 0, json!({"turn":1})),
+        harness_event(
+            "user/message",
+            1,
+            json!({"content":[{"type":"text","text":"hello"}]}),
+        ),
+    ];
+    let mut output = File::create(&compressed).unwrap();
+    for event in events {
+        output
+            .write_all(&zstd::stream::encode_all(format!("{event}\n").as_bytes(), 1).unwrap())
+            .unwrap();
+    }
+    drop(output);
+    let mut db = f.db();
+    let d = super::adapters::describe(&compressed, "test", "deepseek-harness", false).unwrap();
+    catalog::register(&db, &d).unwrap();
+    store::index(&mut db, &d.id, |_, _| Ok(())).unwrap();
+    assert_eq!(
+        analysis::analyze(&db, &d.id, None)
+            .unwrap()
+            .summary
+            .message_count,
+        1
+    );
+    assert!(store::evidence(&db, &d.id, 3, 0)
+        .unwrap()
+        .text
+        .contains("hello"));
+    let event = harness_event(
+        "turn/end",
+        2,
+        json!({"turn":1,"reason":{"kind":"completed"}}),
+    );
+    OpenOptions::new()
+        .append(true)
+        .open(&compressed)
+        .unwrap()
+        .write_all(&zstd::stream::encode_all(format!("{event}\n").as_bytes(), 1).unwrap())
+        .unwrap();
+    assert!(store::evidence(&db, &d.id, 3, 0).is_err());
+    store::index(&mut db, &d.id, |_, _| Ok(())).unwrap();
+    assert_eq!(
+        analysis::analyze(&db, &d.id, None).unwrap().turns[0].status,
+        "completed"
+    );
+    assert!(store::evidence(&db, &d.id, 4, 0)
+        .unwrap()
+        .text
+        .contains("turn/end"));
+}
+#[test]
+fn application_sources_and_families_do_not_collide() {
+    let f = Fixture::new(vec![buddy_message("u1", "user", "hello")]);
+    let mut db = f.db();
+    let id = f.register_application(&db, "workbuddy");
+    let mut other = store::session(&db, &id).unwrap();
+    other.id = "other-app".into();
+    other.application = "deepseek-harness".into();
+    other.parent_id = Some(other.native_id.clone());
+    other.native_id = "child".into();
+    catalog::register(&db, &other).unwrap();
+    assert_eq!(
+        family::build(&mut db, &id, || Ok(())).unwrap().nodes.len(),
+        1
+    );
+    let first = catalog::add_source_for(&db, &f.root, "WorkBuddy", "workbuddy").unwrap();
+    let second = catalog::add_source_for(&db, &f.root, "AI4SE", "deepseek-harness").unwrap();
+    assert_ne!(first, second);
+    assert!(super::adapters::describe(&f.path, "test", "deepseek-harness", false).is_err());
+    assert!(catalog::add_source_for(&db, &f.root, "Unknown", "unknown").is_err());
+}
+#[test]
+fn legacy_codex_catalog_rows_remain_readable() {
+    let f = Fixture::new(start());
+    let db = f.db();
+    let id = f.register(&db);
+    db.execute(
+        "UPDATE sessions SET data=json_remove(data,'$.application','$.originalPath') WHERE id=?1",
+        [&id],
+    )
+    .unwrap();
+    assert_eq!(store::session(&db, &id).unwrap().application, "codex");
+}
+
+/// Optional local integration check: prints only counts, never conversation content.
+#[test]
+#[ignore = "requires an explicitly selected local log via LML_TRACE_SMOKE_FILE and LML_TRACE_SMOKE_APP"]
+fn local_application_log_smoke() {
+    let file = PathBuf::from(std::env::var("LML_TRACE_SMOKE_FILE").expect("select a log"));
+    let application = std::env::var("LML_TRACE_SMOKE_APP").expect("select an application");
+    let f = Fixture::new(vec![]);
+    let mut db = f.db();
+    let descriptor = super::adapters::describe(&file, "test", &application, false).unwrap();
+    catalog::register(&db, &descriptor).unwrap();
+    store::index(&mut db, &descriptor.id, |_, _| Ok(())).unwrap();
+    let a = analysis::analyze(&db, &descriptor.id, None).unwrap();
+    assert!(a.summary.event_count > 0);
+    assert!(a.summary.tool_count > 0);
+    assert!(a.summary.usage_points > 0);
+    let starts: u64 = db.query_row("SELECT COUNT(*) FROM events WHERE session=?1 AND kind='lifecycle' AND duplicate=0 AND json_extract(data,'$.eventType')='turn/start'", [&descriptor.id], |r|r.get(0)).unwrap();
+    if application == "deepseek-harness" {
+        println!("explicit_turn_starts={starts}");
+    }
+    assert!(!store::evidence(&db, &descriptor.id, 1, 0)
+        .unwrap()
+        .text
+        .is_empty());
+    println!("app={} turns={} events={} tools={} usage_points={} input={} cached={} output={} unknown_events={}",application,a.turns.len(),a.summary.event_count,a.summary.tool_count,a.summary.usage_points,a.summary.tokens.input,a.summary.tokens.cached,a.summary.tokens.output,a.diagnostics.unknown_events);
 }

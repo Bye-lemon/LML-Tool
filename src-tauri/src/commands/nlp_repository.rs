@@ -126,7 +126,7 @@ fn convert(
     } else {
         "uv".into()
     };
-    let mut command = std::process::Command::new(uv);
+    let mut command = crate::process::hidden_command(uv);
     command
         .args([
             "run",
@@ -147,6 +147,7 @@ fn convert(
         .env("HF_HUB_OFFLINE", "1")
         .env("TRANSFORMERS_OFFLINE", "1");
     super::network_proxy::configure_command(proxy, &mut command)?;
+
     let output = crate::process::run(&mut command, Duration::from_secs(600))
         .map_err(|e| format!("无法运行分词器转换，请检查 uv、Python 包下载网络：{e}"))?;
     if !output.status.success() {

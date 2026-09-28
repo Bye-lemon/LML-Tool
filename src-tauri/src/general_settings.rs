@@ -8,6 +8,10 @@ use crate::mcp;
 use crate::paths::general_config_path;
 use crate::unified_config;
 
+pub(crate) const DEFAULT_MCP_PORT: u16 = 12806;
+pub(crate) const DEFAULT_WEBSTACK_MIRROR_URL: &str =
+    "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneralSettings {
     pub close_behavior: String,
@@ -36,7 +40,7 @@ pub struct GeneralSettings {
 }
 
 fn default_mcp_port() -> u16 {
-    12806
+    DEFAULT_MCP_PORT
 }
 
 fn default_true() -> bool {
@@ -48,8 +52,7 @@ fn default_theme_mode() -> String {
 }
 
 fn default_webstack_mirror_url() -> String {
-    "https://raw.githubusercontent.com/Bye-lemon/Navi/main/exampleSite/data/webstack.yml"
-        .to_string()
+    DEFAULT_WEBSTACK_MIRROR_URL.to_string()
 }
 
 impl Default for GeneralSettings {
@@ -60,7 +63,7 @@ impl Default for GeneralSettings {
             start_minimized: false,
             theme_mode: default_theme_mode(),
             mcp_enabled: false,
-            mcp_port: 12806,
+            mcp_port: DEFAULT_MCP_PORT,
             mcp_tool_ids: None,
             mcp_tools_ec2: true,
             mcp_tools_network: true,

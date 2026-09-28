@@ -1,4 +1,8 @@
 export * from "./storage-api";
+export * from "./llm-benchmark";
+export * from "./project-dependencies";
+export * from "./model-resources";
+export * from "./podman-images";
 import { Channel } from "@tauri-apps/api/core";
 export * from "./development-workbench-api";
 import { invokeCommand as invoke } from "@/lib/command-error";
@@ -13,6 +17,13 @@ export async function setWindowBackdrop(dark: boolean, enabled: boolean): Promis
 }
 
 export interface SystemFontInfo {
+  id?: string;
+  family?: string;
+  faceName?: string;
+  faceIndex?: number;
+  weight?: number;
+  stretch?: number;
+  style?: number;
   name: string;
   path: string;
   fileSize: number;

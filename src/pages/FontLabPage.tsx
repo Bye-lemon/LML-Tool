@@ -192,9 +192,9 @@ export default function FontLabPage() {
       if (active.current) setBusy(false);
     }
   }
-  async function load(slot: FontSlot, file: { buffer: ArrayBuffer; name: string }) {
+  async function load(slot: FontSlot, file: { buffer: ArrayBuffer; name: string }, faceIndex?: number) {
     if (!active.current) return;
-    const info = await getClient().request<FontInfo>({ type: "load", slot, ...file });
+    const info = await getClient().request<FontInfo>({ type: "load", slot, ...file, faceIndex });
     if (active.current) {
       setFonts((current) => ({ ...current, [slot]: info }));
       setFontRevision((revision) => revision + 1);
@@ -239,7 +239,7 @@ export default function FontLabPage() {
               ? await svgToPng(svg, result.adjusted.width, result.adjusted.height)
               : svg;
       const mime = { svg: "image/svg+xml", png: "image/png", json: "application/json", py: "text/x-python" }[kind];
-      if (await saveFontArtifact(`font-layout.${kind}`, content, mime))
+      if ((await saveFontArtifact(`font-layout.${kind}`, content, mime)) && isTauriRuntime())
         notifyOperationSuccess("已导出", `font-layout.${kind}`);
     } catch (e) {
       notifyOperationError("导出失败", e);
@@ -300,9 +300,9 @@ export default function FontLabPage() {
                     onSelect={(font) =>
                       void changeFont(async () => {
                         if (font.fileSize > 64 * 1024 * 1024) throw new Error("该系统字体超过 64 MiB，无法载入");
-                        await load(slot, await readFontPath(font.path));
+                        await load(slot, await readFontPath(font.path), font.faceIndex);
                         if (active.current) {
-                          setSelectedSystem((current) => ({ ...current, [slot]: font.path }));
+                          setSelectedSystem((current) => ({ ...current, [slot]: font.id ?? font.path }));
                           setDemo(false);
                         }
                       })
@@ -325,6 +325,7 @@ export default function FontLabPage() {
                     const info = await getClient().request<FontInfo>({ type: "select", slot, index });
                     if (active.current) {
                       setFonts((f) => ({ ...f, [slot]: info }));
+                      setSelectedSystem((current) => ({ ...current, [slot]: "" }));
                       setFontRevision((revision) => revision + 1);
                     }
                   })

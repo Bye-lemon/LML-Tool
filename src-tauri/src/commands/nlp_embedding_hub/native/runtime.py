@@ -2,6 +2,7 @@
 import datetime
 import json
 import math
+import os
 import pathlib
 import re
 import sys
@@ -81,7 +82,7 @@ def validate_onnx_files(directory, spec):
 
 
 class TransformersEncoder:
-    def __init__(self, directory, spec):
+    def __init__(self, directory, spec, device="CPU"):
         from transformers import AutoTokenizer
         self.spec = spec
         self.tokenizer = AutoTokenizer.from_pretrained(directory, local_files_only=True, trust_remote_code=False)
@@ -91,8 +92,31 @@ class TransformersEncoder:
         if self.kind == "onnx":
             import onnxruntime as ort
             validate_onnx_files(directory, spec)
-            self.model = ort.InferenceSession(str(pathlib.Path(directory) / spec["protocol"]["weightFile"]), providers=["CPUExecutionProvider"])
-            self.runtime = "ONNX Runtime 1.22.1 / CPU"
+            self.model_path = str(pathlib.Path(directory) / spec["protocol"]["weightFile"])
+            self.requested_device = device
+            self.accelerated = False
+            if device != "CPU":
+                try:
+                    import openvino
+                    # Keep the DLL search handle alive for the lifetime of the encoder.
+                    if os.name == "nt":
+                        self.openvino_dlls = os.add_dll_directory(str(pathlib.Path(openvino.__file__).parent / "libs"))
+                    available = openvino.Core().available_devices
+                    if not any(value.split(".")[0] == device for value in available):
+                        raise RuntimeError(f"未检测到 {device}，可用设备：{available}")
+                    if "OpenVINOExecutionProvider" not in ort.get_available_providers():
+                        raise RuntimeError("OpenVINO Execution Provider 不可用")
+                    self.model = ort.InferenceSession(self.model_path, providers=[("OpenVINOExecutionProvider", {"device_type": device}), "CPUExecutionProvider"])
+                    self.model.disable_fallback()
+                    if "OpenVINOExecutionProvider" not in self.model.get_providers():
+                        raise RuntimeError("OpenVINO 初始化失败")
+                    self.accelerated = True
+                    self.runtime = f"ONNX Runtime {ort.__version__} / OpenVINO {device}（兼容算子可由 CPU 执行）"
+                except Exception as error:
+                    self.cpu_fallback(error)
+            else:
+                self.model = ort.InferenceSession(self.model_path, providers=["CPUExecutionProvider"])
+                self.runtime = f"ONNX Runtime {ort.__version__} / CPU"
         else:
             import torch
             from transformers import AutoModel
@@ -102,7 +126,15 @@ class TransformersEncoder:
             if missing or info.get("mismatched_keys") or info.get("error_msgs"):
                 raise ValueError("权重未完整匹配模型架构，拒绝使用随机初始化参数进行实验")
             self.model.eval()
-            self.runtime = "Transformers 4.57.6 / PyTorch 2.8.0 CPU"
+            self.runtime = "Transformers 4.57.6 / PyTorch 2.8.0 CPU" + (f"（请求 {device}；该权重格式仅支持 CPU）" if device != "CPU" else "")
+
+    def cpu_fallback(self, error):
+        import onnxruntime as ort
+        self.model = ort.InferenceSession(self.model_path, providers=["CPUExecutionProvider"])
+        self.accelerated = False
+        reason = str(error)[:500]
+        self.runtime = f"ONNX Runtime {ort.__version__} / CPU（{self.requested_device} 回退：{reason}）"
+        progress(self.runtime)
 
     def tokenize(self, text):
         return self.tokenizer.encode(text, add_special_tokens=True, truncation=False)
@@ -113,7 +145,14 @@ class TransformersEncoder:
         if self.kind == "onnx":
             names = {item.name for item in self.model.get_inputs()}
             feed = {name: value.astype(np.int64) for name, value in tokenized.items() if name in names}
-            outputs = {out.name: value for out, value in zip(self.model.get_outputs(), self.model.run(None, feed))}
+            try:
+                values = self.model.run(None, feed)
+            except Exception as error:
+                if not self.accelerated:
+                    raise
+                self.cpu_fallback(error)
+                values = self.model.run(None, feed)
+            outputs = {out.name: value for out, value in zip(self.model.get_outputs(), values)}
             hidden = outputs.get("last_hidden_state")
             if hidden is None:
                 raise ValueError("ONNX 模型缺少 last_hidden_state 输出")
@@ -134,11 +173,11 @@ class TransformersEncoder:
 
 
 class GgufEncoder:
-    def __init__(self, directory, spec):
+    def __init__(self, directory, spec, device="CPU"):
         from llama_cpp import Llama, LLAMA_POOLING_TYPE_MEAN, LLAMA_POOLING_TYPE_CLS, LLAMA_POOLING_TYPE_LAST
         self.limit = spec["maxTokens"]
         self.model = Llama(model_path=str(pathlib.Path(directory) / spec["protocol"]["weightFile"]), embedding=True, n_ctx=self.limit, n_batch=self.limit, n_ubatch=self.limit, n_gpu_layers=0, pooling_type={"mean": LLAMA_POOLING_TYPE_MEAN, "cls": LLAMA_POOLING_TYPE_CLS, "last": LLAMA_POOLING_TYPE_LAST}[spec["pooling"]], verbose=False)
-        self.runtime = "llama-cpp-python 0.3.35 / GGUF CPU"
+        self.runtime = "llama-cpp-python 0.3.35 / GGUF CPU" + (f"（请求 {device}；GGUF 当前仅支持 CPU）" if device != "CPU" else "")
         if self.model.n_embd() != spec["dimensions"]:
             raise ValueError("GGUF 实际向量维度与登记不一致")
 
@@ -156,7 +195,7 @@ def run(request):
     spec, message = request["spec"], request["message"]
     all_items, left_count, left_prefix, right_prefix = inputs(message, spec)
     progress("加载本机模型…")
-    encoder = (GgufEncoder if spec["protocol"]["backend"] == "gguf" else TransformersEncoder)(request["directory"], spec)
+    encoder = (GgufEncoder if spec["protocol"]["backend"] == "gguf" else TransformersEncoder)(request["directory"], spec, message["config"].get("executionDevice", "CPU"))
     load_ms = (time.perf_counter() - started) * 1000
     token_start = time.perf_counter()
     for prefix in {item["prefix"] for item in all_items}:

@@ -1,3 +1,12 @@
+import { resolvePrices } from "@/lib/agent-trace/price-policy";
+import { useNativeWatch } from "@/hooks/useNativeWatch";
+import {
+  APPLICATIONS,
+  applicationLabel,
+  applicationFilter,
+  loadApplicationFilter,
+  saveApplicationFilter,
+} from "@/lib/agent-trace/applications";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,11 +22,9 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
-  Maximize2,
 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { TaskCenter } from "@/components/layout/TaskCenter";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,10 +40,11 @@ import { TraceOverview } from "@/components/agent-trace/TraceOverview";
 import { TraceTimeline, TraceEvents } from "@/components/agent-trace/TraceTimeline";
 import { TraceTokens } from "@/components/agent-trace/TraceTokens";
 import { TraceDiagnostics } from "@/components/agent-trace/TraceDiagnostics";
+import { TraceReviewSummary } from "@/components/agent-trace/TraceReview";
 import { TraceEvidenceDialog } from "@/components/agent-trace/TraceEvidenceDialog";
 import { TraceAgents } from "@/components/agent-trace/TraceAgents";
-import { loadTraceLibraryOpen, saveTraceLibraryOpen, openTraceWorkbench, traceView } from "@/lib/agent-trace/workbench";
-import "./codex-workbench.css";
+import { loadTraceLibraryOpen, saveTraceLibraryOpen, traceView } from "@/lib/agent-trace/workbench";
+import "./agent-workbench.css";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
 import { traceApi, traceQuery } from "@/lib/agent-trace/api";
 import { costTotal, count, dateTime, duration, percent, statusLabels, usd } from "@/lib/agent-trace/metrics";
@@ -44,10 +52,13 @@ import { TraceReportDialog } from "@/components/agent-trace/TraceReportDialog";
 import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 
-export default function CodexTracePage({ standalone = false }: { standalone?: boolean }) {
+export default function AgentTracePage() {
   const native = isTauriRuntime();
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const [savedApplication] = useState(loadApplicationFilter);
+  const application = applicationFilter(params.get("app") ?? savedApplication);
+  const [directoryApplication, setDirectoryApplication] = useState("codex");
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [source, setSource] = useState("");
@@ -65,7 +76,6 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
       saveTraceLibraryOpen(open);
     }
   }
-  const [openingWindow, setOpeningWindow] = useState(false);
   const libraryToggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!libraryOpen || compactLibrary) return;
@@ -97,6 +107,12 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
   );
   const [busy, setBusy] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<{
+    session: string;
+    turn: string | null;
+    line: number | null;
+    mode: string;
+  } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
   const upload = useRef<AbortController | null>(null);
@@ -115,18 +131,55 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
     retry: false,
     staleTime: Infinity,
   });
-  const sessions = useMemo(() => catalog.data?.sessions ?? [], [catalog.data?.sessions]);
-  const sessionId = params.get("session") || sessions[0]?.id || "";
-  const turnId = params.get("turn") || null;
+  const policy = useQuery({
+    queryKey: traceQuery.pricePolicy,
+    queryFn: traceApi.pricePolicy,
+    enabled: native,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const allSessions = useMemo(() => catalog.data?.sessions ?? [], [catalog.data?.sessions]);
+  const sessions = useMemo(
+    () => allSessions.filter((s) => application === "all" || (s.application || "codex") === application),
+    [allSessions, application],
+  );
+  const sources = useMemo(
+    () => (catalog.data?.sources ?? []).filter((s) => application === "all" || s.application === application),
+    [catalog.data?.sources, application],
+  );
+  const requestedSession = params.get("session");
+  const knownRequested = allSessions.find((s) => s.id === requestedSession);
+  const sessionId =
+    requestedSession && (!knownRequested || application === "all" || knownRequested.application === application)
+      ? requestedSession
+      : sessions[0]?.id || "";
+  const turnId = !requestedSession || requestedSession === sessionId ? params.get("turn") || null : null;
+  const traceWatch = useNativeWatch(
+    "trace",
+    follow && native && !!catalog.data,
+    () => {
+      void client.invalidateQueries({ queryKey: traceQuery.catalog });
+      void client.invalidateQueries({ queryKey: traceQuery.analysis(sessionId, turnId) });
+    },
+    (catalog.data?.sources ?? [])
+      .map((source) => source.path)
+      .sort()
+      .join("\n"),
+  );
   const analysis = useQuery({
     queryKey: traceQuery.analysis(sessionId, turnId),
     queryFn: () => traceApi.analyze(sessionId, turnId),
-    enabled: native && !!sessionId && !busy,
+    enabled: native && !!sessionId && !busy && !!catalog.data && !catalog.isFetching,
     retry: false,
     refetchOnWindowFocus: false,
-    refetchInterval: follow ? 3000 : false,
+    refetchInterval: follow && !traceWatch.ready ? 3000 : false,
   });
   const data = analysis.data;
+  const resolvedPrices = useMemo(
+    () => (prices.data && policy.data ? resolvePrices(prices.data, policy.data, data?.session) : []),
+    [prices.data, policy.data, data?.session],
+  );
+  const pricingReady = prices.isSuccess && policy.isSuccess;
   useEffect(() => {
     setEvidence(null);
     setEvidenceSession(null);
@@ -148,7 +201,7 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
     [sessions, project, source, query],
   );
   const projectList = useMemo(() => [...new Set(sessions.map((s) => s.project).filter(Boolean))].sort(), [sessions]);
-  const cost = data && prices.isSuccess ? costTotal(data.summary, prices.data) : null;
+  const cost = data && pricingReady ? costTotal(data.summary, resolvedPrices) : null;
   function setTab(value: string) {
     setParams(
       (previous) => {
@@ -161,20 +214,24 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
   }
   function selectSession(id: string) {
     if (compactLibrary) setLibraryDrawerOpen(false);
-    setParams({ session: id, tab });
+    setParams({ session: id, tab, app: application });
     setEvidence(null);
     setEvidenceSession(null);
     setTraceFocus(null);
     setFollow(false);
   }
   function selectTurn(id: string | null, nextTab = tab) {
-    setParams(id ? { session: sessionId, turn: id, tab: nextTab } : { session: sessionId, tab: nextTab });
+    setParams(
+      id
+        ? { session: sessionId, turn: id, tab: nextTab, app: application }
+        : { session: sessionId, tab: nextTab, app: application },
+    );
     setEvidence(null);
     setTraceFocus(null);
   }
   function locateTrace(focus: TraceFocus, targetSession = sessionId) {
     if (targetSession !== sessionId) {
-      setParams({ session: targetSession, tab: "timeline" });
+      setParams({ session: targetSession, tab: "timeline", app: application });
       setFollow(false);
     } else {
       setTab("timeline");
@@ -185,7 +242,10 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
     setActionError("");
     setBusy(true);
     try {
-      const id = await traceApi.pick(kind);
+      const id = await traceApi.pick(
+        kind,
+        application === "all" ? (kind === "directory" ? directoryApplication : undefined) : application,
+      );
       if (id) {
         await client.invalidateQueries({ queryKey: traceQuery.catalog });
         if (kind === "file") selectSession(id);
@@ -205,7 +265,12 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
     const controller = new AbortController();
     upload.current = controller;
     try {
-      const id = await traceApi.upload(file, setProgress, controller.signal);
+      const id = await traceApi.upload(
+        file,
+        setProgress,
+        controller.signal,
+        application === "all" ? undefined : application,
+      );
       await client.invalidateQueries({ queryKey: traceQuery.catalog });
       selectSession(id);
     } catch (e) {
@@ -234,10 +299,33 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
           )}
         </div>
       </div>
+      <NativeSelect
+        aria-label="筛选应用"
+        disabled={busy}
+        value={application}
+        onChange={(e) => {
+          const next = applicationFilter(e.target.value);
+          saveApplicationFilter(next);
+          setParams({ app: next, tab });
+          setProject("");
+          setSource("");
+          setQuery("");
+          setPage(0);
+          setFollow(false);
+          setTraceFocus(null);
+        }}
+      >
+        <option value="all">全部应用</option>
+        {APPLICATIONS.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.label}
+          </option>
+        ))}
+      </NativeSelect>
       <FileDropzone
         variant="button"
-        label="导入 Codex 日志"
-        inputLabel="Codex 日志文件"
+        label="导入会话日志"
+        inputLabel="Agent 日志文件"
         accept=".jsonl,.zstd,.zst"
         disabled={!native || busy}
         onNativePick={() => void pick("file")}
@@ -256,7 +344,7 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
       <details className="text-xs">
         <summary className="text-muted-foreground cursor-pointer">来源目录</summary>
         <div className="mt-3 space-y-2">
-          {catalog.data?.sources.map((s) => (
+          {sources.map((s) => (
             <div key={s.id} className="rounded border p-2">
               <p className="font-medium">
                 {s.label} {!s.available && <span className="text-warning">· 未找到</span>}
@@ -264,6 +352,26 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
               <p className="text-muted-foreground mt-1 break-all">{s.path}</p>
             </div>
           ))}
+          {application === "all" && (
+            <div className="space-y-1">
+              <label htmlFor="trace-source-application" className="text-muted-foreground block">
+                目录所属应用
+              </label>
+              <NativeSelect
+                id="trace-source-application"
+                aria-label="目录所属应用"
+                disabled={busy}
+                value={directoryApplication}
+                onChange={(e) => setDirectoryApplication(e.target.value)}
+              >
+                {APPLICATIONS.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
           <Button variant="outline" size="sm" disabled={!native || busy} onClick={() => void pick("directory")}>
             <FolderOpen className="size-3.5" />
             添加会话目录
@@ -310,7 +418,7 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
           }}
         >
           <option value="">全部来源</option>
-          {catalog.data?.sources
+          {sources
             .filter((s) => s.available)
             .map((s) => (
               <option key={s.id} value={s.id}>
@@ -337,6 +445,9 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
                 {s.parentId && <GitBranch className="mr-1 inline size-3" />}
                 {s.title}
               </div>
+              <Badge variant="outline" className="mt-1 text-xs">
+                {applicationLabel(s.application)}
+              </Badge>
               <div className="text-muted-foreground mt-1 truncate text-xs">
                 {s.project.split(/[\\/]/).filter(Boolean).at(-1) || "项目未记录"} · {s.model || "模型待分析"}
               </div>
@@ -387,14 +498,18 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
     </div>
   );
   return (
-    <PageShell wide className="codex-workbench !max-w-none">
+    <PageShell wide className="agent-workbench !max-w-none">
+      {follow && traceWatch.error && (
+        <p role="status" className="text-muted-foreground text-xs">
+          日志变更通知不可用，已改为每 3 秒刷新。
+        </p>
+      )}
       <ToolPageHead
-        title={standalone ? "Codex 工作台" : "Codex 分析"}
+        title="Agent 分析"
         className="trace-page-head"
-        help="只读分析本机 Codex rollout 日志。Turn 为一次执行范围；原始日志中的未记录内容无法恢复。所有解析在本机完成，不调用模型。"
+        help="只读分析 Codex、WorkBuddy、AI4SE 与 DSH 本机会话日志。规则分析在本机完成；LLM 复盘仅在检查证据包并手动启动后发送日志片段。未记录的内容无法恢复。"
         actions={
           <>
-            {standalone && native && <TaskCenter />}
             <Button
               ref={libraryToggle}
               variant="outline"
@@ -406,30 +521,6 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
               {libraryOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
               会话库
             </Button>
-            {!standalone && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!native || openingWindow || busy}
-                onClick={async () => {
-                  setOpeningWindow(true);
-                  setActionError("");
-                  setFollow(false);
-                  try {
-                    const context = new URLSearchParams(params);
-                    if (sessionId) context.set("session", sessionId);
-                    await openTraceWorkbench(context);
-                  } catch (e) {
-                    setActionError(String(e));
-                  } finally {
-                    setOpeningWindow(false);
-                  }
-                }}
-              >
-                <Maximize2 className="size-4" />
-                {openingWindow ? "正在打开…" : "独立工作台"}
-              </Button>
-            )}
             <Button
               variant="outline"
               size="sm"
@@ -442,7 +533,7 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
             <Button
               variant="outline"
               size="sm"
-              disabled={!data || !prices.isSuccess || reportOpen}
+              disabled={!data || !pricingReady || reportOpen}
               onClick={() => {
                 setFollow(false);
                 setReportOpen(true);
@@ -456,7 +547,7 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
       />
       {!native && (
         <p className="text-warning mb-4 rounded-lg border p-4 text-sm">
-          请在 Tauri 桌面应用中使用此工具。浏览器页面无法直接读取本机 Codex 日志。
+          请在 Tauri 桌面应用中使用此工具。浏览器页面无法直接读取本机 Agent 日志。
         </p>
       )}
       {(actionError || catalog.error) && (
@@ -494,12 +585,22 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
             id="trace-session-library"
             hidden={!libraryOpen}
             className="trace-library bg-card min-w-0 space-y-3 rounded-lg border p-3"
-            aria-label="Codex 会话库"
+            aria-label="Agent 会话库"
           >
             {libraryContent}
           </aside>
         )}
-        <section className="trace-main min-w-0 space-y-3" aria-label="Codex Trace 工作区">
+        <section className="trace-main min-w-0 space-y-3" aria-label="Agent Trace 工作区">
+          {selected?.application === "workbuddy" && (
+            <p className="text-muted-foreground text-xs" role="note">
+              WorkBuddy 的 Turn 按用户消息推导；未记录的任务终态保持未知。
+            </p>
+          )}
+          {(selected?.application === "deepseek-harness" || selected?.application === "dsh") && (
+            <p className="text-muted-foreground text-xs" role="note">
+              AI4SE / DSH 使用日志中的 Turn；流式片段和继承历史保留为证据，不重复计入统计。
+            </p>
+          )}
           {selected && (
             <div className="trace-session-head bg-card rounded-lg border p-3">
               <div className="trace-session-identity flex items-start justify-between gap-3">
@@ -509,7 +610,7 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
                   </h2>
                   <p className="text-muted-foreground mt-1 truncate text-xs" title={selected.project}>
                     {selected.project.split(/[\\/]/).filter(Boolean).at(-1) || "项目未记录"} ·{" "}
-                    {selected.model || "模型待分析"} · 本地只读
+                    {selected.model || "模型待分析"} · {applicationLabel(selected.application)} · 本地只读
                   </p>
                 </div>
                 <Button
@@ -635,6 +736,16 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
                   </TabsList>
                 </div>
                 <TabsContent value="overview">
+                  <div className="mb-3">
+                    <TraceReviewSummary
+                      analysis={data}
+                      turnId={turnId}
+                      onOpen={() => {
+                        setReviewTarget({ session: sessionId, turn: turnId, line: null, mode: "completion" });
+                        setTab("diagnostics");
+                      }}
+                    />
+                  </div>
                   <section
                     aria-label="诊断摘要"
                     className="bg-card flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-xs"
@@ -674,10 +785,25 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
                     turnId={turnId}
                     onEvidence={setEvidence}
                     focus={traceFocus?.session === sessionId && traceFocus.turn === turnId ? traceFocus.value : null}
+                    onReview={(line) => {
+                      setReviewTarget({ session: sessionId, turn: turnId, line, mode: "root_cause" });
+                      setTab("diagnostics");
+                    }}
                   />
                 </TabsContent>
                 <TabsContent value="agents">
                   <p className="text-warning mb-3 text-xs">整个已发现家族 · 不受 Turn 筛选影响</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mb-3"
+                    onClick={() => {
+                      setReviewTarget({ session: sessionId, turn: turnId, line: null, mode: "collaboration" });
+                      setTab("diagnostics");
+                    }}
+                  >
+                    复盘 Agent 交接与整合
+                  </Button>
                   <TraceAgents
                     key={sessionId}
                     sessionId={sessionId}
@@ -698,22 +824,37 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
                     onEvidence={setEvidence}
                     onRaw={() => setTab("raw")}
                     onLocate={locateTrace}
+                    reviewFocus={
+                      reviewTarget?.session === sessionId && reviewTarget.turn === turnId ? reviewTarget.line : null
+                    }
+                    reviewMode={
+                      reviewTarget?.session === sessionId && reviewTarget.turn === turnId
+                        ? reviewTarget.mode
+                        : "completion"
+                    }
                   />
                 </TabsContent>
                 <TabsContent value="tokens">
-                  {prices.isSuccess ? (
+                  {pricingReady ? (
                     <TraceTokens
                       key={sessionId + ":" + turnId}
                       analysis={data}
                       turnId={turnId}
-                      prices={prices.data}
+                      prices={resolvedPrices}
                       onEvidence={setEvidence}
                       onLocate={locateTrace}
                     />
                   ) : (
                     <div role="status">
-                      {prices.error ? String(prices.error) : "正在读取价格配置…"}
-                      <Button variant="outline" size="sm" onClick={() => void prices.refetch()}>
+                      {prices.error || policy.error ? String(prices.error || policy.error) : "正在读取价格配置…"}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          void prices.refetch();
+                          void policy.refetch();
+                        }}
+                      >
                         重试
                       </Button>
                     </div>
@@ -743,16 +884,21 @@ export default function CodexTracePage({ standalone = false }: { standalone?: bo
           {!sessionId && !catalog.isFetching && !catalog.error && (
             <div className="bg-card flex min-h-96 flex-col items-center justify-center rounded-xl border p-8 text-center">
               <Workflow className="text-muted-foreground mb-4 size-10" />
-              <h2 className="text-lg font-semibold">选择 Codex 会话</h2>
+              <h2 className="text-lg font-semibold">选择会话</h2>
               <p className="text-muted-foreground mt-2 max-w-md text-sm">
-                扫描本机 sessions 与 archived_sessions，或导入 Codex JSONL / Zstd 日志。
+                在会话库选择应用和来源目录，或导入 JSONL / Zstd 会话日志。
               </p>
             </div>
           )}
         </section>
       </div>
-      {reportOpen && data && prices.isSuccess && (
-        <TraceReportDialog analysis={data} turnId={turnId} prices={prices.data} onClose={() => setReportOpen(false)} />
+      {reportOpen && data && pricingReady && (
+        <TraceReportDialog
+          analysis={data}
+          turnId={turnId}
+          prices={resolvedPrices}
+          onClose={() => setReportOpen(false)}
+        />
       )}
       {evidence != null && sessionId && (
         <TraceEvidenceDialog

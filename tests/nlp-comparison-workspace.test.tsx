@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TokenizerComparison } from "@/components/nlp/TokenizerComparison";
@@ -74,13 +75,13 @@ it("requires two selected models, caps selection at four, and isolates model fai
     model === "org/two" ? Promise.reject(new Error("词表损坏")) : Promise.resolve(result("你好")),
   );
   render(<TokenizerComparison text="你好" cached={cached} special={false} />);
-  fireEvent.click(screen.getByLabelText("org/two"));
+  fireEvent.click(formControl(screen.getByLabelText("org/two")));
   await runDebounce();
   expect(mocks.encode).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("org/two"));
-  fireEvent.click(screen.getByLabelText("org/three"));
-  fireEvent.click(screen.getByLabelText("org/four"));
-  expect(screen.getByLabelText("org/five")).toBeDisabled();
+  fireEvent.click(formControl(screen.getByLabelText("org/two")));
+  fireEvent.click(formControl(screen.getByLabelText("org/three")));
+  fireEvent.click(formControl(screen.getByLabelText("org/four")));
+  expect(formControl(screen.getByLabelText("org/five"))).toBeDisabled();
   await runDebounce();
   expect(mocks.encode).toHaveBeenCalledTimes(4);
   expect(screen.getByRole("alert")).toHaveTextContent("词表损坏");
@@ -200,8 +201,8 @@ it("registers page output without controls and shares exact text through the mod
   expect(page.container.textContent).toBe("");
   const onShared = vi.fn();
   render(<NlpResourceSharePanel onShared={onShared} />);
-  fireEvent.change(screen.getByLabelText("目标工具"), { target: { value: "/nlp/diff" } });
-  fireEvent.change(screen.getByLabelText("输入位置"), { target: { value: "secondary" } });
+  fireEvent.change(formControl(screen.getByLabelText("目标工具")), { target: { value: "/nlp/diff" } });
+  fireEvent.change(formControl(screen.getByLabelText("输入位置")), { target: { value: "secondary" } });
   fireEvent.click(screen.getByRole("button", { name: "共享到文本对比实验室 · B" }));
   expect(target.result.current.text).toBe("各页初始输入");
   expect(target.result.current.secondaryText).toBe("中文\n👋");

@@ -41,16 +41,10 @@ pub fn run_cmd_nvm(_args: &[&str]) -> Result<CmdOutput, String> {
 pub fn where_exe(name: &str) -> Vec<String> {
     #[cfg(windows)]
     {
-        match run_command("where", &[name]) {
-            Ok(out) if out.success => out
-                .stdout
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(str::to_string)
-                .collect(),
-            _ => Vec::new(),
-        }
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let extensions = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+        find_windows_executables(name, &cwd, &path, &extensions)
     }
     #[cfg(not(windows))]
     {
@@ -65,6 +59,56 @@ pub fn where_exe(name: &str) -> Vec<String> {
             _ => Vec::new(),
         }
     }
+}
+
+/// Match current-directory/PATH ordering and PATHEXT without spawning where.exe.
+#[cfg(windows)]
+fn find_windows_executables(
+    name: &str,
+    cwd: &std::path::Path,
+    path: &std::ffi::OsStr,
+    extensions: &str,
+) -> Vec<String> {
+    use std::{collections::HashSet, path::Path};
+    if name.is_empty() || name.contains(['*', '?', '\0']) {
+        return Vec::new();
+    }
+    let requested = Path::new(name);
+    let mut names = vec![requested.to_path_buf()];
+    if requested.extension().is_none() {
+        names.extend(
+            extensions
+                .split(';')
+                .map(str::trim)
+                .filter(|e| e.starts_with('.') && !e.contains(['/', '\\', ':']))
+                .map(|e| Path::new(&format!("{name}{e}")).to_path_buf()),
+        );
+    }
+    let explicit = requested.is_absolute() || requested.components().count() > 1;
+    let mut directories = vec![cwd.to_path_buf()];
+    if !explicit {
+        directories.extend(std::env::split_paths(path).map(|p| {
+            if p.is_absolute() {
+                p
+            } else {
+                cwd.join(p)
+            }
+        }));
+    }
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    for dir in directories {
+        for candidate in &names {
+            let full = dir.join(candidate);
+            if full.is_file() {
+                let text = full.to_string_lossy().into_owned();
+                if seen.insert(text.to_lowercase()) {
+                    found.push(text);
+                }
+            }
+        }
+    }
+    found
 }
 
 pub fn first_line(stdout: &str) -> Option<String> {
@@ -112,5 +156,43 @@ mod tests {
         assert_eq!(parse_semver_loose("3.12.1"), Some((3, 12, 1)));
         assert_eq!(parse_semver_loose("10.0.0-rc1"), Some((10, 0, 0)));
         assert!(parse_semver_loose("invalid").is_none());
+    }
+}
+
+#[cfg(all(test, windows))]
+mod path_tests {
+    use super::*;
+    #[test]
+    fn finds_all_matches_with_pathext_and_deduplicates_paths() {
+        let root = std::env::temp_dir().join(format!(
+            "lml-path-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let a = root.join("中文 tools");
+        let b = root.join("second");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        for p in [a.join("tool.exe"), b.join("tool.cmd")] {
+            std::fs::write(p, b"").unwrap();
+        }
+        let path = std::env::join_paths([&a, &b, &a]).unwrap();
+        let result = find_windows_executables("tool", &root, &path, ".EXE;.CMD");
+        assert_eq!(
+            result,
+            vec![
+                a.join("tool.EXE").to_string_lossy().into_owned(),
+                b.join("tool.CMD").to_string_lossy().into_owned()
+            ]
+        );
+        assert_eq!(
+            find_windows_executables("tool.exe", &root, &path, ".EXE;.CMD").len(),
+            1
+        );
+        assert!(find_windows_executables("missing", &root, &path, ".EXE;.CMD").is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

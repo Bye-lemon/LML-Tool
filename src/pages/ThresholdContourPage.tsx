@@ -177,8 +177,7 @@ export default function ThresholdContourPage() {
         notifyOperationSuccess("轮廓已保存");
       } else {
         const name = `${(fileLabel || "contours").replace(/\.[^.]+$/, "")}-contours.json`;
-        downloadEnvelopeJson(envelope, name);
-        notifyOperationSuccess("已下载", name);
+        await downloadEnvelopeJson(envelope, name);
       }
     } catch (e) {
       notifyOperationError("导出轮廓失败", e);

@@ -7,7 +7,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest & { id: number }>) => {
   try {
     let value;
     if (request.type === "load") {
-      const loaded = loadFont(request.buffer, request.name);
+      const loaded = loadFont(request.buffer, request.name, request.faceIndex);
       fonts[request.slot] = loaded; // commit only after successful validation
       value = loaded.info;
     } else if (request.type === "select") {

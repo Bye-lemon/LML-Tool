@@ -1,6 +1,7 @@
+import { fixturePrice, fixturePriceStatus } from "./agent-trace-pricing";
 // Isolated visual fixture. Synthetic records are never loaded by the product.
 import { MemoryRouter } from "react-router-dom";
-import CodexTracePage from "@/pages/agent-trace/CodexTracePage";
+import AgentTracePage from "@/pages/agent-trace/AgentTracePage";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -16,13 +17,42 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import "@/index.css";
 
 import { analysis, calls, tokens, begin, explorer, insights, family } from "./agent-trace-data";
+import { reviewPacket, reviewReport, reviewRules } from "./agent-trace-review";
+const appSessions = [
+  analysis.session,
+  { ...analysis.session, id: "fixture-2", title: "检查导出报告的边界条件" },
+  {
+    ...analysis.session,
+    application: "workbuddy",
+    id: "buddy",
+    title: "WorkBuddy 会话适配检查",
+    model: "custom/model",
+    provider: "",
+  },
+  {
+    ...analysis.session,
+    application: "deepseek-harness",
+    id: "harness",
+    title: "AI4SE 轨迹检查",
+    model: "deepseek-v4.1-flash",
+    provider: "custom",
+  },
+];
 traceApi.tool = async (_session, line) => calls.find((c) => c.callLine === line)!;
 traceApi.scan = async () => ({
-  sessions: [analysis.session, { ...analysis.session, id: "fixture-2", title: "检查导出报告的边界条件" }],
+  sessions: appSessions,
   sources: [],
   warnings: [],
 });
-traceApi.prices = async () => [];
+traceApi.prices = async () => [fixturePrice];
+traceApi.priceStatus = async () => fixturePriceStatus;
+traceApi.updatePrices = async () => ({ ...fixturePriceStatus, bundled: false });
+traceApi.savePrices = async () => {};
+let pricePolicy = { providerOrder: [], bindings: [] } as Awaited<ReturnType<typeof traceApi.pricePolicy>>;
+traceApi.pricePolicy = async () => pricePolicy;
+traceApi.savePricePolicy = async (value) => {
+  pricePolicy = value;
+};
 traceApi.tools = async (r) => {
   const filtered = calls.filter(
     (c) =>
@@ -83,7 +113,7 @@ traceApi.evidence = async (_id, line) => ({
 traceApi.analyze = async (sessionId) => ({
   ...structuredClone(analysis),
   session: {
-    ...analysis.session,
+    ...(appSessions.find((s) => s.id === sessionId) ?? analysis.session),
     id: sessionId,
     title: sessionId === "fixture-2" ? "检查导出报告的边界条件" : analysis.session.title,
   },
@@ -94,6 +124,65 @@ traceApi.explorer = async (r) => ({
 });
 traceApi.insights = async () => structuredClone(insights);
 traceApi.family = async () => structuredClone(family);
+traceApi.reviewRules = async (request) => ({
+  ...structuredClone(reviewRules),
+  ...(request.sessionId === "harness"
+    ? {
+        availability: ["DSH：显式 Turn，step 与 attempt 保留；权限配置不等于某次调用获批。"],
+        native: [
+          {
+            line: 8,
+            turnId: "a",
+            timestamp: begin,
+            eventType: "step/start",
+            step: "1",
+            attempt: null,
+            requestId: null,
+            messageId: null,
+            parentMessageId: null,
+            detail: '{"turn":1,"step":1}',
+          },
+          {
+            line: 9,
+            turnId: "a",
+            timestamp: begin + 1000,
+            eventType: "assistant/attempt",
+            step: "1",
+            attempt: "2",
+            requestId: null,
+            messageId: null,
+            parentMessageId: null,
+            detail: '{"reason":{"kind":"timeout"}}',
+          },
+        ],
+        steps: [
+          { turnId: "a", step: "1", attempts: ["1", "2"], startedAt: begin, endedAt: begin + 6000, lines: [8, 9] },
+        ],
+      }
+    : request.sessionId === "buddy"
+      ? {
+          availability: ["WorkBuddy：Turn 按用户消息推导，parentId 是消息关系，任务终态未知。"],
+          native: [
+            {
+              line: 6,
+              turnId: "a",
+              timestamp: begin,
+              eventType: "message",
+              step: null,
+              attempt: null,
+              requestId: "request-1",
+              messageId: "response-2",
+              parentMessageId: "user-1",
+              detail: '{"status":"completed"}',
+            },
+          ],
+        }
+      : {}),
+});
+traceApi.reviews = async () => [structuredClone(reviewReport)];
+traceApi.prepareReview = async (request) => ({ ...structuredClone(reviewPacket), request });
+traceApi.runReview = async () => structuredClone(reviewReport);
+traceApi.cancelReview = async () => true;
 const report = renderTraceWorkbook(
   { analysis, explorer, insights, family, previews: [], warnings: [] },
   [],
@@ -102,11 +191,11 @@ const report = renderTraceWorkbook(
 );
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 client.setQueryData(["agent-trace", "catalog"], {
-  sessions: [analysis.session, { ...analysis.session, id: "fixture-2", title: "检查导出报告的边界条件" }],
+  sessions: appSessions,
   sources: [],
   warnings: [],
 });
-client.setQueryData(["agent-trace", "prices"], []);
+client.setQueryData(["agent-trace", "prices"], [fixturePrice]);
 client.setQueryData(["agent-trace", "analysis", "fixture", null], analysis);
 client.setQueryData(["agent-trace", "analysis", "fixture", "a"], analysis);
 for (const turn of [null, "a"]) {
@@ -114,6 +203,11 @@ for (const turn of [null, "a"]) {
     ...structuredClone(analysis),
     session: { ...analysis.session, id: "fixture-2", title: "检查导出报告的边界条件" },
   });
+}
+for (const session of appSessions) {
+  for (const turn of [null, "a"]) {
+    client.setQueryData(["agent-trace", "analysis", session.id, turn], { ...structuredClone(analysis), session });
+  }
 }
 function Preview() {
   const [tab, setTab] = useState("workbench");
@@ -137,7 +231,7 @@ function Preview() {
         </nav>
         {tab === "workbench" && (
           <MemoryRouter initialEntries={["/agent-trace/codex?session=fixture"]}>
-            <CodexTracePage />
+            <AgentTracePage />
           </MemoryRouter>
         )}
         {tab === "overview" && (
@@ -150,7 +244,9 @@ function Preview() {
           />
         )}
         {tab === "timeline" && <TraceTimeline analysis={analysis} turnId={null} onEvidence={setLine} />}
-        {tab === "tokens" && <TraceTokens analysis={analysis} turnId={null} prices={[]} onEvidence={setLine} />}
+        {tab === "tokens" && (
+          <TraceTokens analysis={analysis} turnId={null} prices={[fixturePrice]} onEvidence={setLine} />
+        )}
         {tab === "diagnostics" && (
           <TraceDiagnostics analysis={analysis} turnId={null} onEvidence={setLine} onRaw={() => setTab("timeline")} />
         )}

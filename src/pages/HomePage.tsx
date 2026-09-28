@@ -339,7 +339,7 @@ export default function HomePage() {
           const Icon = mode.kind === "work" ? BriefcaseBusiness : House;
           const last = lastRun.data?.scene_id === mode.id && lastRun.data.state === "succeeded";
           return (
-            <Card key={mode.id} className="interactive-card">
+            <Card key={mode.id}>
               <CardContent className="space-y-4 p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="flex items-center gap-2 text-lg font-semibold">

@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -150,7 +151,7 @@ describe("visual page workspace integration", () => {
       cleaned.image.data,
     );
     expect(screen.getByText("160")).toBeInTheDocument();
-    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(formControl(screen.getByRole("combobox"))).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "彩色叠加" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "minArea数值" }), { target: { value: "120" } });
     fireEvent.blur(screen.getByRole("spinbutton", { name: "minArea数值" }));
@@ -223,13 +224,15 @@ describe("visual page workspace integration", () => {
     saveDraft("image-diff", "imageA", a);
     saveDraft("image-diff", "imageB", b);
     mount(<ImageDiffPage />);
-    expect(screen.getByRole("combobox", { name: "尺寸策略" })).toHaveValue("strict");
+    expect(formControl(screen.getByRole("combobox", { name: "尺寸策略" }))).toHaveValue("strict");
     expect(screen.getByText(/尺寸不一致：A 8×4，B 4×2/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "导出 PNG" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "导出 JSON" })).toBeDisabled();
     expect(getVisualWorkbench("image-diff")!.resources.find((resource) => resource.id === "result")!.image).toBeNull();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "尺寸策略" }), { target: { value: "resize-b" } });
+    fireEvent.change(formControl(screen.getByRole("combobox", { name: "尺寸策略" })), {
+      target: { value: "resize-b" },
+    });
     const workbench = getVisualWorkbench("image-diff")!;
     expect(workbench.params).toMatchObject({ sizePolicy: "resize-b" });
     const output = workbench.resources.find((resource) => resource.id === "result")!.image!;
@@ -242,7 +245,7 @@ describe("visual page workspace integration", () => {
       expect.objectContaining({ params: expect.objectContaining({ sizePolicy: "resize-b" }) }),
     );
 
-    fireEvent.change(screen.getByRole("combobox", { name: "尺寸策略" }), { target: { value: "strict" } });
+    fireEvent.change(formControl(screen.getByRole("combobox", { name: "尺寸策略" })), { target: { value: "strict" } });
     expect(getVisualWorkbench("image-diff")!.resources.find((resource) => resource.id === "result")!.image).toBeNull();
     expect(screen.getByRole("button", { name: "导出 PNG" })).toBeDisabled();
   });

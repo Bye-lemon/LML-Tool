@@ -3,7 +3,7 @@ import type { ToolId } from "@/lib/tools";
 import { MANAGED_ROUTE_ENTRIES, MANAGED_TOOL_ROUTES } from "./managed-tool-routes";
 
 export const ROUTES = {
-  agentTrace: "/agent-trace/codex",
+  agentTrace: "/agent-trace",
   home: "/home",
   nlp: "/nlp",
   nlpEmbedding: "/nlp/embedding",
@@ -15,6 +15,12 @@ export const ROUTES = {
   toolchains: "/toolchains",
   toolchainsDev: "/toolchains/dev",
   toolchainsInstall: "/toolchains/install",
+  projectDependencies: "/toolchains/project-dependencies",
+  podmanImages: "/toolchains/podman",
+  assetCenter: "/assets",
+  modelResources: "/assets",
+  llmBenchmark: "/tools/llm-benchmark",
+  decisionLab: "/tools/decision-lab",
   mirrors: "/mirrors",
   ports: MANAGED_TOOL_ROUTES.ports.path,
   nav: MANAGED_TOOL_ROUTES.nav.path,
@@ -82,8 +88,8 @@ export const TOOL_ROUTE: Record<string, string> = {
 };
 
 const ROUTE_TITLES: Record<string, string> = {
-  "agent-trace": "Agent Trace 分析",
-  "agent-trace/codex": "Codex 分析",
+  "agent-trace": "Agent 分析",
+  "agent-trace/codex": "Agent 分析",
   ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.slice(1), entry.label])),
   home: "Home",
   ec2: "EC2 机器",
@@ -91,6 +97,12 @@ const ROUTE_TITLES: Record<string, string> = {
   toolchains: "工具链",
   "toolchains/dev": "环境诊断",
   "toolchains/install": "工具管理",
+  "toolchains/project-dependencies": "项目依赖",
+  "toolchains/podman": "容器镜像",
+  assets: "资产中心",
+  "tools/model-resources": "资产中心",
+  "tools/llm-benchmark": "接口压测",
+  "tools/decision-lab": "决策模型试验台",
   mirrors: "软件源与下载",
   nlp: "分词实验室",
   "nlp/unicode": "Unicode 检查",
@@ -143,10 +155,14 @@ const ROOT_TOOL_IDS = Object.fromEntries(
 ) as Record<string, ToolId | "settings">;
 
 export function toolIdFromPath(pathname: string): ToolId | "settings" {
+  if (pathname === ROUTES.modelResources || pathname === "/tools/model-resources" || pathname === ROUTES.llmBenchmark)
+    return "toolchains";
   return ROOT_TOOL_IDS[pathname.split("/").find(Boolean) ?? "home"] ?? "home";
 }
 
 export function pathFromToolId(id: string): string {
+  if (id === "model-resources") return ROUTES.assetCenter;
+  if (id === "podman-images") return `${ROUTES.assetCenter}?tab=images`;
   return NAV_ITEM_ROUTES[id] ?? TOOL_ROUTE[id] ?? ROUTES.home;
 }
 

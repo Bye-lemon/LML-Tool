@@ -4,6 +4,10 @@
 
 **本仓库以根目录为主入口**，克隆后从根目录阅读文档与执行开发/构建命令。
 
+## 桌面架构
+
+以 React + Tauri 2 为唯一桌面主线。系统管理由 Rust 直接调用 Windows API、COM/WMI 和注册表；工具链命令保留 Git、npm、uv 等官方入口。实现边界与验证说明见 [Windows 系统接口](docs/windows-system-api.md)。
+
 ## 快速开始
 
 ### 前置要求

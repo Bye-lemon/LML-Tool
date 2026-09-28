@@ -186,7 +186,10 @@ export default function TextDiffPage() {
     try {
       const patch = createTextPatch(text, after);
       if (download) {
-        downloadBlob(new Blob([patch], { type: "text/x-diff;charset=utf-8" }), "text-comparison.patch");
+        if (!(await downloadBlob(new Blob([patch], { type: "text/x-diff;charset=utf-8" }), "text-comparison.patch"))) {
+          setNotice("未保存 Patch：保存已取消或写入失败。");
+          return;
+        }
         setNotice("已导出原始文本的 Unified Patch。");
       } else {
         await navigator.clipboard.writeText(patch);
@@ -231,14 +234,14 @@ export default function TextDiffPage() {
         className="items-start"
       >
         <StaggerList
-          className="grid gap-4 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto lg:pr-1"
+          className="grid gap-4 group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-9rem)] group-data-[layout=horizontal]/workbench:overflow-y-auto group-data-[layout=horizontal]/workbench:pr-1"
           itemClassName="min-w-0"
         >
           <section
             data-focus-region="文本 A"
             aria-label="文本 A 输入区"
             tabIndex={-1}
-            className="bg-card space-y-3 rounded-xl border p-5"
+            className="bg-card space-y-3 rounded-xl border p-3 group-data-[layout=horizontal]/workbench:p-5"
           >
             <Field
               id="diff-before"
@@ -249,7 +252,7 @@ export default function TextDiffPage() {
                 id="diff-before"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
-                className="h-[clamp(8rem,30dvh,36rem)] min-h-24 resize-none font-mono"
+                className="h-[clamp(5rem,12dvh,8rem)] min-h-20 resize-none font-mono group-data-[layout=horizontal]/workbench:h-[clamp(8rem,30dvh,36rem)]"
               />
             </Field>
           </section>
@@ -257,7 +260,7 @@ export default function TextDiffPage() {
             data-focus-region="文本 B"
             aria-label="文本 B 输入区"
             tabIndex={-1}
-            className="bg-card space-y-3 rounded-xl border p-5"
+            className="bg-card space-y-3 rounded-xl border p-3 group-data-[layout=horizontal]/workbench:p-5"
           >
             <Field
               id="diff-after"
@@ -268,7 +271,7 @@ export default function TextDiffPage() {
                 id="diff-after"
                 value={after}
                 onChange={(event) => setAfter(event.target.value)}
-                className="h-[clamp(8rem,30dvh,36rem)] min-h-24 resize-none font-mono"
+                className="h-[clamp(5rem,12dvh,8rem)] min-h-20 resize-none font-mono group-data-[layout=horizontal]/workbench:h-[clamp(8rem,30dvh,36rem)]"
               />
             </Field>
           </section>
@@ -278,7 +281,7 @@ export default function TextDiffPage() {
           onValueChange={(next) => setTab(next as typeof tab)}
           data-focus-region="对比操作"
           tabIndex={-1}
-          className="min-w-0 lg:max-h-[calc(100dvh-9rem)] lg:overflow-y-auto lg:pr-1"
+          className="min-w-0 group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-9rem)] group-data-[layout=horizontal]/workbench:overflow-y-auto group-data-[layout=horizontal]/workbench:pr-1"
           aria-label="对比操作与结果"
         >
           <div className="mb-4 flex flex-wrap justify-end gap-2 border-b pb-3">

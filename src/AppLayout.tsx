@@ -16,6 +16,7 @@ import { ErrorBoundary } from "@/components/layout/ErrorBoundary";
 import { RouteFallbackSkeleton } from "@/components/layout/PageSkeletons";
 import { SkipLink } from "@/components/layout/SkipLink";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useNativeSystemChanges } from "@/hooks/useNativeSystemChanges";
 import { useConfigChangeInvalidation } from "@/hooks/useConfigChangeListener";
 import { useDevelopmentOperationMonitor } from "@/hooks/useDevelopmentWorkbench";
 import { useAppShell } from "@/hooks/useAppShell";
@@ -44,6 +45,7 @@ function StartupReady() {
 function AppLayoutInner() {
   useDevelopmentOperationMonitor();
   useConfigChangeInvalidation();
+  const nativeChangesError = useNativeSystemChanges();
   useStartupNavigation();
   useDesktopDestinations();
   const modals = useModals();
@@ -66,6 +68,11 @@ function AppLayoutInner() {
       <MicaBackdrop />
       <TitleBar />
       <WorkbenchKeyboard />
+      {nativeChangesError && (
+        <p role="status" className="text-muted-foreground px-4 py-1 text-xs">
+          系统变更通知不可用，切回窗口时将刷新系统状态。
+        </p>
+      )}
       <RouteAccessibility />
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <SkipLink />

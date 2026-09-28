@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import userEvent from "@testing-library/user-event";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -17,7 +18,7 @@ afterEach(cleanup);
 
 it("computes true edit distances with explicit units and exposes the actual sequence", async () => {
   render(<TextDiffPage />);
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "ABC" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "ABC" } });
   await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   await screen.findByText("Damerau–Levenshtein");
@@ -27,7 +28,7 @@ it("computes true edit distances with explicit units and exposes the actual sequ
     after: "ABC",
     options: { unit: "codepoint", normalization: "none" },
   });
-  expect(screen.getByLabelText("文本 A 指标序列")).toHaveTextContent('["C","A"]');
+  expect(formControl(screen.getByLabelText("文本 A 指标序列"))).toHaveTextContent('["C","A"]');
   const card = screen.getByText("Damerau–Levenshtein").parentElement!;
   expect(within(card).getByText("2", { exact: true })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "导出指标 JSON" })).toBeEnabled();
@@ -36,16 +37,16 @@ it("computes true edit distances with explicit units and exposes the actual sequ
 it("uses ngram counts for lexical distribution and invalidates reports after parameters change", async () => {
   setNlpText("a a b");
   render(<TextDiffPage />);
-  fireEvent.change(screen.getByLabelText("文本 B"), { target: { value: "a b b" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 B")), { target: { value: "a b b" } });
   await userEvent.click(screen.getByRole("tab", { name: "分布表征" }));
-  fireEvent.change(screen.getByLabelText("指标序列单位"), { target: { value: "word" } });
-  fireEvent.change(screen.getByLabelText("指标词切分方法"), { target: { value: "whitespace" } });
-  fireEvent.change(screen.getByLabelText("分布 n-gram"), { target: { value: "2" } });
+  fireEvent.change(formControl(screen.getByLabelText("指标序列单位")), { target: { value: "word" } });
+  fireEvent.change(formControl(screen.getByLabelText("指标词切分方法")), { target: { value: "whitespace" } });
+  fireEvent.change(formControl(screen.getByLabelText("分布 n-gram")), { target: { value: "2" } });
   fireEvent.click(screen.getByRole("button", { name: "分析分布" }));
   await screen.findByText("差异特征 · 2-gram");
   expect(screen.getByText('["a","a"]')).toBeInTheDocument();
   expect(mocks.run.mock.calls[0][0].options).toMatchObject({ unit: "word", wordTokenizer: "whitespace", ngram: 2 });
-  fireEvent.change(screen.getByLabelText("分布 n-gram"), { target: { value: "1" } });
+  fireEvent.change(formControl(screen.getByLabelText("分布 n-gram")), { target: { value: "1" } });
   expect(screen.queryByText("差异特征 · 2-gram")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "导出指标 JSON" })).toBeDisabled();
 });
@@ -61,7 +62,7 @@ it("aborts changed input and ignores a late worker report", async () => {
   await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   await waitFor(() => expect(pending).toHaveLength(1));
-  fireEvent.change(screen.getByLabelText("文本 A"), { target: { value: "new" } });
+  fireEvent.change(formControl(screen.getByLabelText("文本 A")), { target: { value: "new" } });
   expect(pending[0].signal.aborted).toBe(true);
   await act(async () => pending[0].resolve(computeTextMetrics(pending[0].request)));
   expect(screen.queryByText("Damerau–Levenshtein")).not.toBeInTheDocument();

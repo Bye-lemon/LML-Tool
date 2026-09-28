@@ -8,6 +8,7 @@ use std::time::Duration;
 
 const JSON_LIMIT: usize = 24 * 1024 * 1024;
 const WEIGHTS: [&str; 2] = ["onnx/model_quantized.onnx", "onnx/model_q8.onnx"];
+#[path = "nlp_embedding_hub/native.rs"]
 pub(super) mod native;
 
 #[tauri::command]
@@ -525,10 +526,10 @@ pub async fn nlp_embedding_hub_download(
 ) -> Result<ModelCache, String> {
     download(job, request, on_progress.map(|id| id.channel_on(webview))).await
 }
-async fn download(
+pub(super) async fn download(
     job: u64,
     request: EmbeddingHubRequest,
-    channel: Option<tauri::ipc::Channel<EmbeddingDownload>>,
+    channel: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
 ) -> Result<ModelCache, String> {
     active(job)?;
     revision(&request.revision, true)?;

@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ensureHomePageAgentFromSettings,
   getHomePageAgentPanelVisible,
   isHomePageAgentDisposed,
   setHomePageAgentPanelVisible,
-  setPageAgentToggleBtnRef,
-  syncPageAgentToggleButton,
+  subscribeHomePageAgentPanelVisible,
 } from "@/app/page-agent";
 import { setupTray } from "@/app/tray";
 import { clearWebstackMirrorSyncTimer, setRefreshWebstackMirrorView } from "@/app/webstack";
@@ -26,18 +25,13 @@ export function useAppShell(modals: ModalsApi) {
   const activeTool = toolIdFromPath(location.pathname);
   const [sidebarExpanded, setSidebarExpanded] = useState(loadSidebarExpanded);
   const compactWindow = useMediaQuery("(max-width: 959px)");
-  const [pageAgentActive, setPageAgentActive] = useState(false);
+  const pageAgentActive = useSyncExternalStore(subscribeHomePageAgentPanelVisible, getHomePageAgentPanelVisible);
   const [queryDevtoolsOpen, setQueryDevtoolsOpen] = useState(false);
   const [enabledToolIds, setEnabledToolIds] = useState<Set<string>>(() => {
     const loaded = loadEnabledTools();
     if (loaded !== null) return loaded;
     return new Set(TOOLS.filter((t) => t.id !== "home").map((t) => t.id));
   });
-
-  useEffect(() => {
-    setPageAgentToggleBtnRef(pageAgentBtnRef.current);
-    syncPageAgentToggleButton();
-  }, [sidebarExpanded]);
 
   useEffect(() => {
     const timer = setTimeout(() => setupTray((path) => void navigate(path)).catch(() => {}), 100);
@@ -108,17 +102,14 @@ export function useAppShell(modals: ModalsApi) {
       if (getHomePageAgentPanelVisible()) {
         agent.panel?.hide?.();
         setHomePageAgentPanelVisible(false);
-        setPageAgentActive(false);
       } else {
         agent.panel?.show?.();
         setHomePageAgentPanelVisible(true);
-        setPageAgentActive(true);
       }
     } catch (e) {
       await modals.showAlert("页面自动化", String(e));
     } finally {
       if (btn) btn.disabled = false;
-      syncPageAgentToggleButton();
     }
   }, [modals]);
 

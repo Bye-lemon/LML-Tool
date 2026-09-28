@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { UnicodeDataset } from "@/components/nlp/UnicodeDataset";
@@ -51,7 +52,7 @@ it("keeps dataset analysis across navigation, drills into original text, and lab
   expect(await screen.findByText("规范化影响与碰撞")).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: "检查原文" })[0]);
   expect(inspect).toHaveBeenCalledWith("Ａ");
-  fireEvent.change(screen.getByLabelText("Unicode 检查数据集 1 文本字段"), { target: { value: "id" } });
+  fireEvent.change(formControl(screen.getByLabelText("Unicode 检查数据集 1 文本字段")), { target: { value: "id" } });
   expect(screen.getByText(/当前输入或采样设置已变化/)).toBeInTheDocument();
   await waitFor(() =>
     expect(

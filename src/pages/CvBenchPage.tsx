@@ -230,8 +230,7 @@ export default function CvBenchPage() {
         await api.writeBase64ToFile(bytesToBase64(bytes), finalPath);
         notifyOperationSuccess("已保存", name);
       } else {
-        downloadBytes(bytes, "image/png", name);
-        notifyOperationSuccess("已下载", name);
+        await downloadBytes(bytes, "image/png", name);
       }
     } catch (error) {
       if (!controller.signal.aborted) notifyOperationError("导出失败", error);
@@ -258,14 +257,17 @@ export default function CvBenchPage() {
           onResult: async (item) => {
             const bytes = await imageDataToPngBytes(item.imageData);
             controller.signal.throwIfAborted();
-            downloadBytes(bytes, "image/png", item.filename);
+            if ((await downloadBytes(bytes, "image/png", item.filename)) === false) {
+              throw new Error("文件未保存：保存已取消或写入失败");
+            }
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
           },
         },
       );
       const failures = summary.failures.map((item) => `${item.label}：${item.error}`).join("；");
-      setBatchStatus(`已导出 ${summary.succeeded}/${images.length} 张${failures ? "；失败：" + failures : ""}`);
-      if (!summary.failures.length) notifyOperationSuccess("已导出全部", `${summary.succeeded} 张`);
+      const action = isTauriRuntime() ? "已导出" : "已提交浏览器下载";
+      setBatchStatus(`${action} ${summary.succeeded}/${images.length} 张${failures ? "；失败：" + failures : ""}`);
+      if (!summary.failures.length && isTauriRuntime()) notifyOperationSuccess("已导出全部", `${summary.succeeded} 张`);
     } catch (error) {
       if (controller.signal.aborted) setBatchStatus("已取消批量导出，已完成的文件保留");
       else {
@@ -287,16 +289,14 @@ export default function CvBenchPage() {
         try {
           savePath = await saveDialog({ defaultPath: name, filters: [{ name: "JSON", extensions: ["json"] }] });
         } catch {
-          savePath = null;
+          savePath = await api.pickSaveFileForDecode(name);
         }
-        if (!savePath) savePath = await api.pickSaveFileForDecode(name);
         if (!savePath) return;
         await api.syncFileSaveAllowlist(savePath);
         await api.writeTextToFile(text, savePath);
         notifyOperationSuccess("管线已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        await downloadBytes(new TextEncoder().encode(text), "application/json", name);
       }
     } catch (e) {
       notifyOperationError("保存管线失败", e);

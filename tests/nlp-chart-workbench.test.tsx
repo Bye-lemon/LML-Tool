@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChartWorkbench, chartCsv } from "@/components/nlp/ChartWorkbench";
@@ -26,34 +27,34 @@ function fixture(onSelect = vi.fn()) {
 it("maps zoomed chart selections to original data and retains range and inspector across expansion", () => {
   const select = vi.fn();
   render(fixture(select));
-  fireEvent.change(screen.getByLabelText("测试分布区间起点"), { target: { value: "40" } });
-  fireEvent.change(screen.getByLabelText("测试分布区间终点"), { target: { value: "59" } });
+  fireEvent.change(formControl(screen.getByLabelText("测试分布区间起点")), { target: { value: "40" } });
+  fireEvent.change(formControl(screen.getByLabelText("测试分布区间终点")), { target: { value: "59" } });
   fireEvent.click(screen.getByText("检查第三个可见数据点"));
   expect(select).toHaveBeenLastCalledWith(42);
-  expect(screen.getByLabelText("测试分布检查数据项")).toHaveValue("42");
+  expect(formControl(screen.getByLabelText("测试分布检查数据项"))).toHaveValue("42");
   fireEvent.click(screen.getByRole("button", { name: "展开测试分布" }));
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByLabelText("实际绘制区间")).toHaveTextContent("40–59");
-  expect(within(dialog).getByLabelText("测试分布检查数据项")).toHaveValue("42");
+  expect(formControl(within(dialog).getByLabelText("实际绘制区间"))).toHaveTextContent("40–59");
+  expect(formControl(within(dialog).getByLabelText("测试分布检查数据项"))).toHaveValue("42");
   fireEvent.click(within(dialog).getByRole("button", { name: "放大测试分布区间" }));
   expect(within(dialog).getByText("显示 39–48 / 120 项")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("实际绘制区间")).toHaveTextContent("38–47");
-  expect(screen.getByLabelText("测试分布检查数据项")).toHaveValue("42");
+  expect(formControl(screen.getByLabelText("实际绘制区间"))).toHaveTextContent("38–47");
+  expect(formControl(screen.getByLabelText("测试分布检查数据项"))).toHaveValue("42");
 });
 it("supports series filtering, paginated data inspection, keyboard selectors and full reset", () => {
   const select = vi.fn();
   render(fixture(select));
   fireEvent.click(screen.getByRole("button", { name: "计数" }));
-  expect(screen.getByLabelText("隐藏系列")).toHaveTextContent("count");
+  expect(formControl(screen.getByLabelText("隐藏系列"))).toHaveTextContent("count");
   fireEvent.click(screen.getByRole("button", { name: "数据表" }));
   fireEvent.click(screen.getByRole("button", { name: "下一页" }));
   fireEvent.click(screen.getByRole("button", { name: "第 51 项" }));
   expect(select).toHaveBeenLastCalledWith(50);
   fireEvent.click(screen.getByRole("button", { name: "重置" }));
-  expect(screen.getByLabelText("隐藏系列")).toBeEmptyDOMElement();
-  expect(screen.getByLabelText("测试分布检查数据项")).toHaveValue("");
+  expect(formControl(screen.getByLabelText("隐藏系列"))).toBeEmptyDOMElement();
+  expect(formControl(screen.getByLabelText("测试分布检查数据项"))).toHaveValue("");
   expect(screen.getByRole("button", { name: "第 1 项" })).toBeInTheDocument();
 });
 it("exports raw numeric precision and CSV-safe strings", () => {

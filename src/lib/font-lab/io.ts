@@ -30,7 +30,7 @@ export async function saveFontArtifact(name: string, content: string | Uint8Arra
     await api.syncFileSaveAllowlist(path);
     if (typeof content === "string") await api.writeTextToFile(content, path);
     else await api.writeBase64ToFile(bytesToBase64(content), path);
-  } else downloadBytes(typeof content === "string" ? new TextEncoder().encode(content) : content, mime, name);
+  } else return downloadBytes(typeof content === "string" ? new TextEncoder().encode(content) : content, mime, name);
   return true;
 }
 

@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -208,10 +209,14 @@ function mount(page: React.ReactNode, path: string) {
 }
 
 describe("development maintenance navigation and models", () => {
-  it("has exactly three task-oriented entries and supports Rust and Go management", () => {
+  it("includes project and model operations alongside existing maintenance and Rust/Go management", () => {
     expect(SIDEBAR_NAV_GROUPS.find((group) => group.key === "dev")?.items.map((entry) => entry.label)).toEqual([
       "环境诊断",
       "工具管理",
+      "项目依赖",
+      "容器镜像",
+      "模型资源",
+      "接口压测",
       "软件源与下载",
     ]);
     expect(providersForTool("rustc")[0].id).toBe("rustup");
@@ -232,7 +237,7 @@ describe("development maintenance navigation and models", () => {
       "href",
       "/toolchains/install?tool=python",
     );
-    await userEvent.click(screen.getByRole("combobox", { name: "生态筛选" }));
+    await userEvent.click(formControl(screen.getByRole("combobox", { name: "生态筛选" })));
     await userEvent.click(screen.getByRole("option", { name: "Rust" }));
     expect(screen.getByRole("link", { name: /Cargo|cargo/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Go 可运行/ })).not.toBeInTheDocument();
@@ -264,7 +269,7 @@ describe("management plans", () => {
     expect(screen.getByRole("button", { name: "预览变更" })).toBeEnabled();
     expect(mocks.preview).not.toHaveBeenCalled();
     expect(mocks.start).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("combobox", { name: "安装作用域" }));
+    await userEvent.click(formControl(screen.getByRole("combobox", { name: "安装作用域" })));
     await userEvent.click(screen.getByRole("option", { name: "计算机 · 可能需要管理员权限" }));
     expect(await screen.findByText("计算机范围内未找到匹配的安装记录")).toBeInTheDocument();
     expect(screen.queryByText("WinGet 已登记 · 当前用户")).not.toBeInTheDocument();
@@ -356,7 +361,7 @@ describe("software sources and download diagnostics", () => {
     await userEvent.click(await screen.findByRole("button", { name: "连接测试" }));
     await userEvent.click(await screen.findByRole("button", { name: "测试此地址" }));
     expect(await screen.findByText("访问被拒绝")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("待测地址"), { target: { value: "https://other.example/" } });
+    fireEvent.change(formControl(screen.getByLabelText("待测地址")), { target: { value: "https://other.example/" } });
     expect(screen.getByText(/此结果属于上方记录的历史测试地址/)).toBeInTheDocument();
     expect(mocks.test).toHaveBeenCalledTimes(1);
   });
@@ -375,9 +380,11 @@ describe("software sources and download diagnostics", () => {
   it("selects a Rust mirror without writing or testing, and previews only its distribution address", async () => {
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=rust");
     await userEvent.click(await screen.findByRole("radio", { name: "RsProxy" }));
-    expect(screen.getByLabelText("新地址")).toHaveValue("https://rsproxy.cn");
+    expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("https://rsproxy.cn");
     await userEvent.click(screen.getByRole("button", { name: "连接测试" }));
-    expect(screen.getByLabelText("待测地址")).toHaveValue("https://rsproxy.cn/dist/channel-rust-stable.toml.sha256");
+    expect(formControl(screen.getByLabelText("待测地址"))).toHaveValue(
+      "https://rsproxy.cn/dist/channel-rust-stable.toml.sha256",
+    );
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("link", { name: "RsProxy使用说明" })).toHaveAttribute("href", "https://rsproxy.cn/");
     expect(mocks.test).not.toHaveBeenCalled();
@@ -391,9 +398,11 @@ describe("software sources and download diagnostics", () => {
   it("switches edited preset URLs to custom without discarding the user's address", async () => {
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
     await userEvent.click(await screen.findByRole("radio", { name: "Goproxy.cn" }));
-    fireEvent.change(screen.getByLabelText("新地址"), { target: { value: "https://company.example/go,direct" } });
+    fireEvent.change(formControl(screen.getByLabelText("新地址")), {
+      target: { value: "https://company.example/go,direct" },
+    });
     expect(screen.getByRole("radio", { name: "自定义地址" })).toBeChecked();
-    expect(screen.getByLabelText("新地址")).toHaveValue("https://company.example/go,direct");
+    expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("https://company.example/go,direct");
     expect(screen.queryByRole("link", { name: "Goproxy.cn使用说明" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
     await waitFor(() =>
@@ -405,11 +414,11 @@ describe("software sources and download diagnostics", () => {
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=rust");
     await userEvent.click(await screen.findByRole("radio", { name: "RsProxy" }));
     await userEvent.click(screen.getByRole("button", { name: /Cargo crates.io 索引/ }));
-    expect(screen.getByLabelText("新地址")).toHaveValue("");
+    expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("");
     await userEvent.click(screen.getByRole("radio", { name: "RsProxy" }));
-    expect(screen.getByLabelText("新地址")).toHaveValue("sparse+https://rsproxy.cn/index/");
+    expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("sparse+https://rsproxy.cn/index/");
     await userEvent.click(screen.getByRole("button", { name: "连接测试" }));
-    expect(screen.getByLabelText("待测地址")).toHaveValue("https://rsproxy.cn/index/config.json");
+    expect(formControl(screen.getByLabelText("待测地址"))).toHaveValue("https://rsproxy.cn/index/config.json");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
     await waitFor(() =>
@@ -438,10 +447,10 @@ describe("saved company mirrors", () => {
     const view = mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
     await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "新增镜像" }));
-    expect(screen.getByLabelText("测试地址（可选）")).toHaveValue("");
-    fireEvent.change(screen.getByLabelText("镜像名称"), { target: { value: saved.name } });
-    fireEvent.change(screen.getByLabelText("镜像地址"), { target: { value: saved.value } });
-    fireEvent.change(screen.getByLabelText("备注（可选）"), { target: { value: saved.note } });
+    expect(formControl(screen.getByLabelText("测试地址（可选）"))).toHaveValue("");
+    fireEvent.change(formControl(screen.getByLabelText("镜像名称")), { target: { value: saved.name } });
+    fireEvent.change(formControl(screen.getByLabelText("镜像地址")), { target: { value: saved.value } });
+    fireEvent.change(formControl(screen.getByLabelText("备注（可选）")), { target: { value: saved.note } });
     await userEvent.click(screen.getByRole("button", { name: "保存镜像" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mocks.saveCustom).toHaveBeenCalledWith({
@@ -453,12 +462,12 @@ describe("saved company mirrors", () => {
       id: null,
       expectedRevision: null,
     });
-    expect(screen.getByLabelText("新地址")).toHaveValue(saved.value);
+    expect(formControl(screen.getByLabelText("新地址"))).toHaveValue(saved.value);
     view.unmount();
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
     await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "选择镜像 公司 Go" }));
-    expect(screen.getByLabelText("新地址")).toHaveValue(saved.value);
+    expect(formControl(screen.getByLabelText("新地址"))).toHaveValue(saved.value);
     expect(mocks.configPreview).not.toHaveBeenCalled();
     expect(mocks.apply).not.toHaveBeenCalled();
     expect(mocks.test).not.toHaveBeenCalled();
@@ -469,10 +478,10 @@ describe("saved company mirrors", () => {
     mount(<SourceDownloadsPage />, "/mirrors?ecosystem=go");
     await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "编辑 公司 Go" }));
-    fireEvent.change(screen.getByLabelText("镜像名称"), { target: { value: "公司新源" } });
+    fireEvent.change(formControl(screen.getByLabelText("镜像名称")), { target: { value: "公司新源" } });
     await userEvent.click(screen.getByRole("button", { name: "保存镜像" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("镜像记录已变化");
-    expect(screen.getByLabelText("镜像名称")).toHaveValue("公司新源");
+    expect(formControl(screen.getByLabelText("镜像名称"))).toHaveValue("公司新源");
     expect(mocks.saveCustom).toHaveBeenCalledWith(expect.objectContaining({ id: saved.id, expectedRevision: 1 }));
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
     await userEvent.click(screen.getByRole("button", { name: "刷新镜像" }));
@@ -565,7 +574,7 @@ describe("compact diagnostics and management", () => {
       expect.objectContaining({ provider: "fnm", version: "20.1.0", operation: "uninstall" }),
     );
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "取消" }));
-    await userEvent.click(screen.getByRole("combobox", { name: "管理器" }));
+    await userEvent.click(formControl(screen.getByRole("combobox", { name: "管理器" })));
     await userEvent.click(screen.getByRole("option", { name: "nvm-windows" }));
     expect(screen.queryByRole("group", { name: "版本操作" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
@@ -575,7 +584,7 @@ describe("compact diagnostics and management", () => {
     await userEvent.click(await screen.findByRole("button", { name: /安装实例与检测证据/ }));
     expect(within(await screen.findByRole("dialog")).getByText(/管理来源线索/)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(screen.getByRole("combobox", { name: "生态筛选" }));
+    await userEvent.click(formControl(screen.getByRole("combobox", { name: "生态筛选" })));
     await userEvent.click(screen.getByRole("option", { name: "Rust" }));
     expect(screen.queryByRole("heading", { name: "Go" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Rust" })).toBeInTheDocument();

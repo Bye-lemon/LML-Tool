@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DatasetComparison as PreparedComparison } from "@/components/nlp/DatasetComparison";
@@ -58,7 +59,7 @@ async function runExample() {
 it("replays exact A/B and keeps manual review after remounting the analysis", async () => {
   const first = mount();
   await runExample();
-  fireEvent.change(screen.getByLabelText("复核结论 payment"), { target: { value: "issue" } });
+  fireEvent.change(formControl(screen.getByLabelText("复核结论 payment")), { target: { value: "issue" } });
   fireEvent.click(screen.getByRole("button", { name: "检查配对 payment" }));
   fireEvent.click(screen.getByRole("button", { name: "回放到单样本 A/B" }));
   expect(mocks.replay).toHaveBeenCalledWith(
@@ -67,7 +68,7 @@ it("replays exact A/B and keeps manual review after remounting the analysis", as
   );
   first.unmount();
   mount();
-  expect(screen.getByLabelText("复核结论 payment")).toHaveValue("issue");
+  expect(formControl(screen.getByLabelText("复核结论 payment"))).toHaveValue("issue");
 });
 
 it("exports actual report and failure snapshots and marks old inputs after a threshold edit", async () => {
@@ -78,7 +79,7 @@ it("exports actual report and failure snapshots and marks old inputs after a thr
   expect(report.schema).toBe("nlp-dataset-comparison/v1");
   expect(report.snapshot.a.manifest.inputFiles[0].idField).toBe("id");
   expect(report.pairs.find((pair: { id: string }) => pair.id === "payment").reasons).toContain("数字表面序列变化");
-  fireEvent.change(screen.getByLabelText("编辑比例复核阈值"), { target: { value: "0.9" } });
+  fireEvent.change(formControl(screen.getByLabelText("编辑比例复核阈值")), { target: { value: "0.9" } });
   expect(resource().description).toContain("历史");
   const historical = JSON.parse(resource().getText());
   expect(historical.config.editThreshold).toBe(report.config.editThreshold);
@@ -95,7 +96,7 @@ it("exports actual report and failure snapshots and marks old inputs after a thr
 it("passes whole multiline records to the explicit semantic queue without joining them into fake lines", async () => {
   mount();
   await runExample();
-  fireEvent.click(screen.getByLabelText("选择配对 multiline"));
+  fireEvent.click(formControl(screen.getByLabelText("选择配对 multiline")));
   fireEvent.click(screen.getByRole("button", { name: "逐对语义复核（1/32）" }));
   expect(JSON.parse(screen.getByTestId("semantic-inputs").textContent!)).toEqual({
     left: "第一行：版本 1\n第二行：保留上下文 👋",
@@ -116,8 +117,8 @@ it("rejects a 33rd semantic selection without silently taking a prefix", async (
   await screen.findByLabelText("选择配对 32");
   const checkboxes = screen.getAllByRole("checkbox", { name: /^选择配对 / });
   for (const checkbox of checkboxes) fireEvent.click(checkbox);
-  expect(screen.getByLabelText("选择配对 31")).toBeChecked();
-  expect(screen.getByLabelText("选择配对 32")).not.toBeChecked();
+  expect(formControl(screen.getByLabelText("选择配对 31"))).toBeChecked();
+  expect(formControl(screen.getByLabelText("选择配对 32"))).not.toBeChecked();
   expect(screen.getByRole("alert")).toHaveTextContent("最多 32 对");
   expect(screen.getByRole("button", { name: "逐对语义复核（32/32）" })).toBeEnabled();
 }, 15000);
@@ -136,7 +137,7 @@ it("aborts changed-input work and prevents a late report from becoming current",
   fireEvent.click(screen.getByRole("button", { name: "加载回归示例" }));
   fireEvent.click(screen.getByRole("button", { name: "运行数据集对比" }));
   await waitFor(() => expect(pending).toHaveLength(1));
-  fireEvent.change(screen.getByLabelText("最多扫描记录对"), { target: { value: "1" } });
+  fireEvent.change(formControl(screen.getByLabelText("最多扫描记录对")), { target: { value: "1" } });
   expect(pending[0].signal.aborted).toBe(true);
   const before = getNlpResourceSnapshot()
     .resources.find((item) => item.source === "数据集对比实验报告")
@@ -164,8 +165,8 @@ it("enables JSON syntax regression checks explicitly and publishes per-pair pars
     ]);
   }
   mount();
-  expect(screen.getByLabelText("检查 JSON 有效性")).not.toBeChecked();
-  fireEvent.click(screen.getByLabelText("检查 JSON 有效性"));
+  expect(formControl(screen.getByLabelText("检查 JSON 有效性"))).not.toBeChecked();
+  fireEvent.click(formControl(screen.getByLabelText("检查 JSON 有效性")));
   fireEvent.click(screen.getByRole("button", { name: "运行数据集对比" }));
   await screen.findByText("JSON 从有效变为无效");
   const report = JSON.parse(
@@ -180,7 +181,7 @@ it("enables JSON syntax regression checks explicitly and publishes per-pair pars
 it("collects only document-level embedding snapshots with matching task and result configuration", async () => {
   const view = mount();
   await runExample();
-  fireEvent.click(screen.getByLabelText("选择配对 multiline"));
+  fireEvent.click(formControl(screen.getByLabelText("选择配对 multiline")));
   fireEvent.click(screen.getByRole("button", { name: "逐对语义复核（1/32）" }));
   const left = "第一行：版本 1\n第二行：保留上下文 👋",
     right = "第一行：版本 2\n第二行：保留上下文 👋";

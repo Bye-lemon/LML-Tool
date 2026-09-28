@@ -114,8 +114,7 @@ export default function BlobLabPage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("Blob 列表已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        await downloadBytes(new TextEncoder().encode(text), "application/json", name);
       }
     } catch (e) {
       notifyOperationError("导出失败", e);

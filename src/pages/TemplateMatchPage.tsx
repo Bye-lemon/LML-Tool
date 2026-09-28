@@ -247,8 +247,7 @@ export default function TemplateMatchPage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("结果已保存");
       } else {
-        downloadEnvelopeJson(envelope);
-        notifyOperationSuccess("已下载", "template-match-params.json");
+        await downloadEnvelopeJson(envelope);
       }
     } catch (e) {
       notifyOperationError("保存结果失败", e);

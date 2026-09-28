@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
+#[path = "nlp_retrieval/bm25.rs"]
 mod bm25;
 use bm25::Bm25Params;
 use tantivy::postings::Postings;
@@ -650,7 +651,7 @@ fn explore(
 #[tauri::command]
 pub async fn nlp_retrieval_explore(
     request: RetrievalRequest,
-    on_task: tauri::ipc::Channel<u64>,
+    on_task: crate::progress_channel::HostChannel<u64>,
 ) -> Result<RetrievalResult, TaskError> {
     if request.collection_id.is_some() == request.documents.is_some() {
         return Err(TaskError::invalid_input("请选择一种语料来源。"));

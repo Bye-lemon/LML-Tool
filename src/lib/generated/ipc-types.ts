@@ -13,6 +13,7 @@ export interface TraceTokens {
 
 // Source: src-tauri/src/agent_trace/dto.rs
 export interface TraceSource {
+  application: string;
   id: string;
   label: string;
   path: string;
@@ -21,6 +22,8 @@ export interface TraceSource {
 
 // Source: src-tauri/src/agent_trace/dto.rs
 export interface TraceSession {
+  application: string;
+  originalPath: string | null;
   id: string;
   nativeId: string;
   sourceId: string;
@@ -123,6 +126,7 @@ export interface TraceModelUsage {
   maxContextTokens: number | null;
   contextKnown: boolean;
   sessionLongContext: boolean;
+  pricingBuckets: TracePricingBucket[];
 }
 
 // Source: src-tauri/src/agent_trace/dto.rs
@@ -224,6 +228,54 @@ export interface TracePrice {
   longOutputMultiplier: number;
   source: string;
   checkedAt: string;
+  provider: string;
+  aliases: string[];
+  rates: TracePriceRate[];
+  snapshot: string;
+  warnings: string[];
+  cacheWriteAmbiguous: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePriceRate {
+  kind: string;
+  tier: string;
+  aboveTokens: number;
+  upToTokens: number | null;
+  usdPerMillion: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePriceStatus {
+  source: string;
+  checkedAt: string;
+  snapshot: string;
+  models: number;
+  providers: number;
+  skipped: number;
+  bundled: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePricePolicy {
+  providerOrder: string[];
+  bindings: TracePriceBinding[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePriceBinding {
+  model: string;
+  provider: string;
+  application: string;
+  sourceId: string;
+  targetModel: string;
+  targetProvider: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TracePricingBucket {
+  contextTokens: number | null;
+  tokens: TraceTokens;
 }
 
 // Source: src-tauri/src/agent_trace/dto.rs
@@ -391,6 +443,111 @@ export interface TraceFamily {
   totalSessions: number;
 }
 
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewRequest {
+  sessionId: string;
+  turnId: string | null;
+  mode: string;
+  focusLine: number | null;
+  includeFamily: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewEvidence {
+  id: string;
+  sessionId: string;
+  line: number;
+  turnId: string;
+  kind: string;
+  text: string;
+  truncated: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewFinding {
+  category: string;
+  title: string;
+  detail: string;
+  confidence: string;
+  evidenceIds: string[];
+  recommendation: string;
+  verification: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewNative {
+  line: number;
+  turnId: string;
+  timestamp: number | null;
+  eventType: string;
+  step: string | null;
+  attempt: string | null;
+  requestId: string | null;
+  messageId: string | null;
+  parentMessageId: string | null;
+  detail: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewRules {
+  revision: string;
+  findings: TraceReviewFinding[];
+  native: TraceReviewNative[];
+  steps: TraceReviewStep[];
+  availability: string[];
+  warnings: string[];
+  eventCount: number;
+  toolCount: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewSnapshot {
+  sessionId: string;
+  revision: string;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewPacket {
+  id: string;
+  request: TraceReviewRequest;
+  snapshots: TraceReviewSnapshot[];
+  application: string;
+  endpoint: string;
+  model: string;
+  evidence: TraceReviewEvidence[];
+  rules: TraceReviewFinding[];
+  relationships: TraceAgentEdge[];
+  warnings: string[];
+  omittedEvents: number;
+  estimatedTokens: number;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewReport {
+  id: string;
+  request: TraceReviewRequest;
+  snapshots: TraceReviewSnapshot[];
+  model: string;
+  endpoint: string;
+  createdAt: number;
+  analyzerVersion: string;
+  summary: string;
+  findings: TraceReviewFinding[];
+  evidence: TraceReviewEvidence[];
+  warnings: string[];
+  stale: boolean;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceReviewStep {
+  turnId: string;
+  step: string;
+  attempts: string[];
+  startedAt: number | null;
+  endedAt: number | null;
+  lines: number[];
+}
+
 // Source: src-tauri/src/toolchain/workbench/dto.rs
 export interface WorkbenchInstance {
   path: string;
@@ -556,6 +713,22 @@ export interface WorkbenchCustomSourceRequest {
   note: string;
 }
 
+// Source: src-tauri/src/native_runtime.rs
+export interface ProcessResources {
+  cpuMs: number | null;
+  workingSetBytes: number | null;
+  privateBytes: number | null;
+  readBytes: number | null;
+  writeBytes: number | null;
+}
+
+// Source: src-tauri/src/native_changes.rs
+export interface NativeChange {
+  scope: string;
+  kind: string;
+  message: string | null;
+}
+
 // Source: src-tauri/src/task_manager.rs
 export interface TaskError {
   code: string;
@@ -587,6 +760,19 @@ export interface TaskDiagnosticsStatus {
   droppedEvents: number;
   writeFailures: number;
   error: TaskError | null;
+}
+
+// Source: src-tauri/src/task_manager.rs
+export interface TaskResourceUsage {
+  id: number;
+  cpuMs: number | null;
+  ecoQosUsed: boolean;
+}
+
+// Source: src-tauri/src/task_manager.rs
+export interface TaskResourceReport {
+  process: ProcessResources;
+  tasks: TaskResourceUsage[];
 }
 
 // Source: src-tauri/src/commands/nlp.rs

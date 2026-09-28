@@ -371,9 +371,8 @@ export default function LookScannedPage() {
             filters: [{ name: "PDF", extensions: ["pdf"] }],
           });
         } catch {
-          savePath = null;
+          savePath = await api.pickSaveFileForDecode(filename);
         }
-        if (!savePath) savePath = await api.pickSaveFileForDecode(filename);
         if (!savePath) {
           setStatus("已取消保存");
           return;
@@ -383,9 +382,8 @@ export default function LookScannedPage() {
         notifyOperationSuccess("已保存", filename);
         setStatus(`已保存 · ${filename}`);
       } else {
-        downloadBytes(pdfBytes, "application/pdf", filename);
-        notifyOperationSuccess("已下载", filename);
-        setStatus(`已下载 · ${filename}`);
+        const dispatched = await downloadBytes(pdfBytes, "application/pdf", filename);
+        setStatus(dispatched ? `已提交浏览器下载 · ${filename}` : "下载未提交");
       }
     } catch (e) {
       notifyOperationError("导出失败", e);
@@ -413,9 +411,8 @@ export default function LookScannedPage() {
         notifyOperationSuccess("已保存", filename);
         setStatus(`已保存 · ${filename}`);
       } else {
-        downloadBytes(jpeg, "image/jpeg", filename);
-        notifyOperationSuccess("已下载", filename);
-        setStatus(`已下载 · ${filename}`);
+        const dispatched = await downloadBytes(jpeg, "image/jpeg", filename);
+        setStatus(dispatched ? `已提交浏览器下载 · ${filename}` : "下载未提交");
       }
     } catch (e) {
       notifyOperationError("保存图片失败", e);

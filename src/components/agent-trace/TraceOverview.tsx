@@ -23,8 +23,12 @@ export function TraceOverview({
   const { summary: s, session, turns } = analysis;
   const parts = tokenParts(s.tokens);
   const total = s.tokens.input + s.tokens.output;
-  const parent = session.parentId ? sessions.find((v) => v.nativeId === session.parentId) : undefined;
-  const children = sessions.filter((v) => v.parentId && v.parentId === session.nativeId);
+  const parent = session.parentId
+    ? sessions.find((v) => v.application === session.application && v.nativeId === session.parentId)
+    : undefined;
+  const children = sessions.filter(
+    (v) => v.application === session.application && v.parentId && v.parentId === session.nativeId,
+  );
   return (
     <div className="space-y-4">
       <div className="responsive-panels">
@@ -202,7 +206,7 @@ export function TraceOverview({
             <dt className="text-muted-foreground">项目</dt>
             <dd className="break-all">{session.project || "未记录"}</dd>
             <dt className="text-muted-foreground">来源</dt>
-            <dd className="break-all">{session.path}</dd>
+            <dd className="break-all">{session.originalPath ?? session.path}</dd>
             <dt className="text-muted-foreground">客户端</dt>
             <dd>{session.cliVersion || "版本未知"}</dd>
             <dt className="text-muted-foreground">会话 ID</dt>

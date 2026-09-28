@@ -29,7 +29,7 @@ let homePageAgentRef: PageAgentInstance | null = null;
 let homePageAgentKey = "";
 let homePageAgentUnloadRegistered = false;
 let homePageAgentPanelVisible = false;
-let pageAgentToggleBtnRef: HTMLButtonElement | null = null;
+const panelVisibilityListeners = new Set<() => void>();
 let pageAgentModulePromise: Promise<typeof import("page-agent")> | null = null;
 
 async function loadPageAgentModule() {
@@ -39,17 +39,11 @@ async function loadPageAgentModule() {
   return pageAgentModulePromise;
 }
 
-export function setPageAgentToggleBtnRef(btn: HTMLButtonElement | null): void {
-  pageAgentToggleBtnRef = btn;
-}
-
-export function syncPageAgentToggleButton(): void {
-  const btn = pageAgentToggleBtnRef;
-  if (!btn) return;
-  btn.title = homePageAgentPanelVisible ? "隐藏页面自动化" : "页面自动化";
-  btn.setAttribute("aria-pressed", homePageAgentPanelVisible ? "true" : "false");
-  btn.setAttribute("aria-label", homePageAgentPanelVisible ? "隐藏页面自动化面板" : "显示页面自动化面板");
-  btn.classList.toggle("active", homePageAgentPanelVisible);
+export function subscribeHomePageAgentPanelVisible(listener: () => void): () => void {
+  panelVisibilityListeners.add(listener);
+  return () => {
+    panelVisibilityListeners.delete(listener);
+  };
 }
 
 export function isHomePageAgentDisposed(): boolean {
@@ -61,11 +55,16 @@ export function getHomePageAgentPanelVisible(): boolean {
 }
 
 export function setHomePageAgentPanelVisible(visible: boolean): void {
+  if (homePageAgentPanelVisible === visible) return;
   homePageAgentPanelVisible = visible;
+  panelVisibilityListeners.forEach((listener) => listener());
 }
 
 export function disposeHomePageAgent(): void {
-  if (!homePageAgentRef) return;
+  if (!homePageAgentRef) {
+    setHomePageAgentPanelVisible(false);
+    return;
+  }
   try {
     if (!homePageAgentRef.disposed) {
       homePageAgentRef.panel?.dispose?.();
@@ -76,8 +75,7 @@ export function disposeHomePageAgent(): void {
   }
   homePageAgentRef = null;
   homePageAgentKey = "";
-  homePageAgentPanelVisible = false;
-  syncPageAgentToggleButton();
+  setHomePageAgentPanelVisible(false);
 }
 
 function registerHomePageAgentUnloadOnce(): void {
@@ -140,12 +138,11 @@ export async function ensureHomePageAgentFromSettings(): Promise<
   homePageAgentRef = agent;
   homePageAgentKey = key;
   agent.addEventListener("dispose", () => {
-    homePageAgentPanelVisible = false;
     if (homePageAgentRef === agent) {
       homePageAgentRef = null;
       homePageAgentKey = "";
+      setHomePageAgentPanelVisible(false);
     }
-    syncPageAgentToggleButton();
   });
   return { ok: true, agent };
 }

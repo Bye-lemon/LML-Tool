@@ -234,8 +234,7 @@ export default function ImageDiffPage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("结果已保存");
       } else {
-        downloadEnvelopeJson(envelope);
-        notifyOperationSuccess("已下载", "image-diff-params.json");
+        await downloadEnvelopeJson(envelope);
       }
     } catch (e) {
       notifyOperationError("导出 JSON 失败", e);

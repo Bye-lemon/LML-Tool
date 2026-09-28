@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TokenizerCorpusBenchmark } from "@/components/nlp/TokenizerCorpusBenchmark";
@@ -32,10 +33,10 @@ afterEach(cleanup);
 it("uses the shared dataset field and group selectors and snapshots selected rows", () => {
   dataset();
   render(<TokenizerCorpusBenchmark cached={cached} special />);
-  fireEvent.change(screen.getByLabelText("分词评估数据集 1 文本字段"), { target: { value: "body" } });
-  fireEvent.change(screen.getByLabelText("分词评估数据集 1 分组字段"), { target: { value: "domain" } });
-  fireEvent.change(screen.getByLabelText("最多记录数"), { target: { value: "1" } });
-  fireEvent.change(screen.getByLabelText("上下文预算 Tokens"), { target: { value: "512" } });
+  fireEvent.change(formControl(screen.getByLabelText("分词评估数据集 1 文本字段")), { target: { value: "body" } });
+  fireEvent.change(formControl(screen.getByLabelText("分词评估数据集 1 分组字段")), { target: { value: "domain" } });
+  fireEvent.change(formControl(screen.getByLabelText("最多记录数")), { target: { value: "1" } });
+  fireEvent.change(formControl(screen.getByLabelText("上下文预算 Tokens")), { target: { value: "512" } });
   fireEvent.click(screen.getByRole("button", { name: "开始评估" }));
   expect(mocks.start).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -62,8 +63,8 @@ it("uses the shared dataset field and group selectors and snapshots selected row
 it("excludes disappeared models and preserves shared dataset state after unmount", () => {
   dataset();
   const first = render(<TokenizerCorpusBenchmark cached={cached} special={false} />);
-  fireEvent.change(screen.getByLabelText("最多记录数"), { target: { value: "2" } });
-  fireEvent.click(screen.getByLabelText(/org\/c/));
+  fireEvent.change(formControl(screen.getByLabelText("最多记录数")), { target: { value: "2" } });
+  fireEvent.click(formControl(screen.getByLabelText(/org\/c/)));
   first.unmount();
   render(<TokenizerCorpusBenchmark cached={cached.slice(0, 2)} special={false} />);
   expect(screen.getByText(/缓存模型列表已变化/)).toBeInTheDocument();
@@ -81,7 +82,7 @@ it("excludes disappeared models and preserves shared dataset state after unmount
 it("marks reports stale after changing budget and exposes original and decoded sample", () => {
   dataset();
   const view = render(<TokenizerCorpusBenchmark cached={cached.slice(0, 2)} special={false} />);
-  fireEvent.change(screen.getByLabelText("最多记录数"), { target: { value: "1" } });
+  fireEvent.change(formControl(screen.getByLabelText("最多记录数")), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "开始评估" }));
   const request = mocks.start.mock.calls[0][0] as BenchmarkRequest;
   const summary: BenchmarkSummary = {
@@ -154,9 +155,9 @@ it("marks reports stale after changing budget and exposes original and decoded s
   };
   view.rerender(<TokenizerCorpusBenchmark cached={cached.slice(0, 2)} special={false} />);
   expect(screen.queryByText(/先前任务快照/)).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("上下文预算 Tokens"), { target: { value: "1024" } });
+  fireEvent.change(formControl(screen.getByLabelText("上下文预算 Tokens")), { target: { value: "1024" } });
   expect(screen.getByText(/先前任务快照/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("评估样本视图"), { target: { value: "roundtrip" } });
+  fireEvent.change(formControl(screen.getByLabelText("评估样本视图")), { target: { value: "roundtrip" } });
   fireEvent.click(screen.getByRole("button", { name: /#1 · data.parquet:1/ }));
   expect(screen.getByText("实际解码结果")).toBeInTheDocument();
   expect(screen.getAllByText("[UNK]").length).toBeGreaterThan(0);

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { costRows, tokenParts } from "@/lib/agent-trace/metrics";
 import type { TraceModelUsage } from "@/lib/generated/ipc-types";
+import { fixturePrice } from "./fixtures/agent-trace-pricing";
 
 const usage: TraceModelUsage = {
   model: "gpt-5.3-codex",
@@ -9,12 +10,13 @@ const usage: TraceModelUsage = {
   contextBand: "short",
   contextKnown: true,
   sessionLongContext: false,
+  pricingBuckets: [],
   maxContextTokens: 1000,
   points: 1,
   tokens: { input: 1000, cached: 400, cacheWrite: 0, output: 200, reasoning: 100 },
 };
 it("counts cached input and reasoning as subsets when pricing and charting", () => {
-  expect(costRows([usage], [])[0].usd).toBeCloseTo((600 * 1.75 + 400 * 0.175 + 200 * 14) / 1e6);
+  expect(costRows([usage], [fixturePrice])[0].usd).toBeCloseTo((600 * 1.75 + 400 * 0.175 + 200 * 14) / 1e6);
   expect(tokenParts(usage.tokens).reduce((n, p) => n + p.value, 0)).toBe(1200);
 });
 it("keeps missing prices and inconsistent counters unknown", () => {
@@ -22,7 +24,8 @@ it("keeps missing prices and inconsistent counters unknown", () => {
   expect(costRows([{ ...usage, model: "unknown" }], [])[0].usd).toBeNull();
   expect(costRows([{ ...usage, tokens: { ...usage.tokens, cached: 1001 } }], [])[0].usd).toBeNull();
 });
-it("applies long session pricing for gpt-5.4 and the service tier", () => {
-  const result = costRows([{ ...usage, model: "gpt-5.4", sessionLongContext: true, serviceTier: "priority" }], [])[0];
-  expect(result.usd).toBeCloseTo((((600 * 2.5 + 400 * 0.25) * 2 + 200 * 15 * 1.5) * 2) / 1e6);
+it("does not invent a universal multiplier for an unpriced service tier", () => {
+  const result = costRows([{ ...usage, serviceTier: "priority" }], [fixturePrice])[0];
+  expect(result.usd).toBeNull();
+  expect(result.reason).toContain("服务等级");
 });

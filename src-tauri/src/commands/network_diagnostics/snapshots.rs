@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Section<T> {
@@ -42,9 +41,107 @@ pub struct NetworkDiagnostics {
 }
 
 pub(super) fn read_network() -> Result<NetworkDiagnostics, String> {
-    let json = super::reader::read_json(NETWORK_SCRIPT, Duration::from_secs(8))?;
-    parse_network(&json)
+    #[cfg(windows)]
+    {
+        use crate::network::windows_api::wmi::Wmi;
+        fn section<T>(read: impl FnOnce() -> Result<T, String>) -> Section<T> {
+            match read() {
+                Ok(data) => Section {
+                    data: Some(data),
+                    error: None,
+                },
+                Err(error) => Section {
+                    data: None,
+                    error: Some(error),
+                },
+            }
+        }
+        let adapters = section(|| {
+            let api = Wmi::connect(r"ROOT\StandardCimv2")?;
+            let addresses = api.query("SELECT * FROM MSFT_NetIPAddress")?;
+            api.query("SELECT * FROM MSFT_NetAdapter WHERE Hidden = FALSE")?
+                .iter()
+                .map(|row| {
+                    let index = row.number("InterfaceIndex")?;
+                    let mut ips = Vec::new();
+                    for address in &addresses {
+                        if address.number("InterfaceIndex")? == index {
+                            ips.push(format!(
+                                "{}/{}",
+                                address.string("IPAddress")?,
+                                address.number("PrefixLength")?
+                            ));
+                        }
+                    }
+                    Ok(Adapter {
+                        name: row.string("Name")?,
+                        status: match row.number("InterfaceOperationalStatus")? {
+                            1 => "Up",
+                            2 => "Down",
+                            3 => "Testing",
+                            5 => "Dormant",
+                            6 => "NotPresent",
+                            7 => "LowerLayerDown",
+                            _ => "Unknown",
+                        }
+                        .into(),
+                        description: row.string("InterfaceDescription")?,
+                        addresses: ips,
+                    })
+                })
+                .collect()
+        });
+        let routes = section(|| {
+            Wmi::connect(r"ROOT\StandardCimv2")?.query("SELECT * FROM MSFT_NetRoute WHERE DestinationPrefix = '0.0.0.0/0' OR DestinationPrefix = '::/0'")?.iter().map(|row| Ok(Route { interface: row.string("InterfaceAlias")?, destination: row.string("DestinationPrefix")?, next_hop: row.string("NextHop")?, metric: row.number("RouteMetric")? })).collect()
+        });
+        let dns = section(|| {
+            Wmi::connect(r"ROOT\StandardCimv2")?
+                .query("SELECT * FROM MSFT_DNSClientServerAddress")?
+                .iter()
+                .map(|row| {
+                    Ok(Dns {
+                        interface: row.string("InterfaceAlias")?,
+                        servers: row.strings("ServerAddresses")?,
+                    })
+                })
+                .collect()
+        });
+        let proxy = section(|| {
+            use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+            let key = RegKey::predef(HKEY_CURRENT_USER)
+                .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
+                .map_err(|e| e.to_string())?;
+            fn text(key: &RegKey, name: &str) -> Result<String, String> {
+                match key.get_value(name) {
+                    Ok(value) => Ok(value),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+                    Err(e) => Err(e.to_string()),
+                }
+            }
+            let enabled: u32 = match key.get_value("ProxyEnable") {
+                Ok(v) => v,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+                Err(e) => return Err(e.to_string()),
+            };
+            Ok(Proxy {
+                enabled: enabled == 1,
+                server: text(&key, "ProxyServer")?,
+                bypass: text(&key, "ProxyOverride")?,
+                pac_url: text(&key, "AutoConfigURL")?,
+            })
+        });
+        Ok(NetworkDiagnostics {
+            captured_at: chrono::Utc::now().to_rfc3339(),
+            adapters,
+            routes,
+            dns,
+            proxy,
+        })
+    }
+    #[cfg(not(windows))]
+    Err("仅支持 Windows".into())
 }
+#[cfg(test)]
 fn parse_network(json: &str) -> Result<NetworkDiagnostics, String> {
     let report: NetworkDiagnostics = serde_json::from_str(json.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("诊断状态格式无效：{e}"))?;
@@ -53,32 +150,6 @@ fn parse_network(json: &str) -> Result<NetworkDiagnostics, String> {
     }
     Ok(report)
 }
-
-const NETWORK_SCRIPT: &str = r#"
-function Read-Section([scriptblock]$read) {
- try { @{data=(& $read);error=$null} } catch { @{data=$null;error=$_.Exception.Message} }
-}
-$adapters = Read-Section {
- $addresses = @(Get-NetIPAddress -ErrorAction Stop)
- ,@(Get-NetAdapter -ErrorAction Stop | ForEach-Object {
-  $adapter=$_
-  @{name=$adapter.Name;status=[string]$adapter.Status;description=$adapter.InterfaceDescription;addresses=@($addresses | Where-Object {$_.InterfaceIndex -eq $adapter.ifIndex} | ForEach-Object {"$($_.IPAddress)/$($_.PrefixLength)"})}
- })
-}
-$routes = Read-Section {
- ,@(Get-NetRoute -ErrorAction Stop | Where-Object {$_.DestinationPrefix -in @('0.0.0.0/0','::/0')} | ForEach-Object {
-  @{interface=$_.InterfaceAlias;destination=$_.DestinationPrefix;next_hop=$_.NextHop;metric=[uint32]$_.RouteMetric}
- })
-}
-$dns = Read-Section {
- ,@(Get-DnsClientServerAddress -ErrorAction Stop | ForEach-Object { @{interface=$_.InterfaceAlias;servers=@($_.ServerAddresses)} })
-}
-$proxy = Read-Section {
- $settings=Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction Stop
- @{enabled=($settings.ProxyEnable -eq 1);server=[string]$settings.ProxyServer;bypass=[string]$settings.ProxyOverride;pac_url=[string]$settings.AutoConfigURL}
-}
-@{captured_at=[DateTime]::UtcNow.ToString('o');adapters=$adapters;routes=$routes;dns=$dns;proxy=$proxy} | ConvertTo-Json -Depth 8 -Compress
-"#;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PortObservation {
@@ -97,13 +168,42 @@ pub struct PortMonitorSnapshot {
 }
 
 pub(super) fn read_ports() -> Result<PortMonitorSnapshot, String> {
-    let json = super::reader::read_json(PORT_SCRIPT, Duration::from_secs(8))?;
-    parse_ports(&json)
+    let listeners = crate::native_ports::snapshot()?
+        .into_iter()
+        .map(|row| {
+            let owner_id = row
+                .identity
+                .as_ref()
+                .map(|v| format!("{}:{}", row.pid, v.started));
+            let process_name = row
+                .identity
+                .as_ref()
+                .map(|v| v.name.trim_end_matches(".exe").to_string());
+            let executable_path = row.identity.map(|v| v.path);
+            PortObservation {
+                protocol: row.protocol.into(),
+                address: row.address,
+                port: row.port,
+                pid: row.pid,
+                owner_id,
+                process_name,
+                executable_path,
+            }
+        })
+        .collect();
+    let report = PortMonitorSnapshot {
+        captured_at: chrono::Utc::now().to_rfc3339(),
+        listeners,
+    };
+    validate_ports(report)
 }
+#[cfg(test)]
 fn parse_ports(json: &str) -> Result<PortMonitorSnapshot, String> {
-    let mut snapshot: PortMonitorSnapshot =
-        serde_json::from_str(json.trim_start_matches('\u{feff}'))
-            .map_err(|e| format!("端口采样格式无效：{e}"))?;
+    let snapshot: PortMonitorSnapshot = serde_json::from_str(json.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("端口采样格式无效：{e}"))?;
+    validate_ports(snapshot)
+}
+fn validate_ports(mut snapshot: PortMonitorSnapshot) -> Result<PortMonitorSnapshot, String> {
     if snapshot.listeners.len() > 20_000 {
         return Err("监听端口超过 20,000 条，本次采样未采纳，保留上次基线".into());
     }
@@ -137,36 +237,6 @@ fn parse_ports(json: &str) -> Result<PortMonitorSnapshot, String> {
     }
     Ok(snapshot)
 }
-
-const PORT_SCRIPT: &str = r#"
-function Read-Identities {
- $map=@{}
- Get-Process -ErrorAction Stop | ForEach-Object {
-  $process=$_
-  try {
-   $started=$process.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
-   $path=$process.Path
-   if ($started -and $path) { $map[[string]$process.Id]=@{id=([string]$process.Id+':'+$started);name=$process.ProcessName;path=$path} }
-  } catch {}
- }
- $map
-}
-$before=Read-Identities
-$rows=@()
-$rows+=@(Get-NetTCPConnection -ErrorAction Stop | Where-Object {$_.State -eq 'Listen'} | ForEach-Object { @{protocol='TCP';address=$_.LocalAddress;port=[uint16]$_.LocalPort;pid=[uint32]$_.OwningProcess} })
-$rows+=@(Get-NetUDPEndpoint -ErrorAction Stop | ForEach-Object { @{protocol='UDP';address=$_.LocalAddress;port=[uint16]$_.LocalPort;pid=[uint32]$_.OwningProcess} })
-if ($rows.Count -gt 20000) { throw '监听端口超过 20,000 条，本次采样未采纳' }
-$after=Read-Identities
-$listeners=@($rows | ForEach-Object {
- $row=$_; $old=$before[[string]$row.pid]; $new=$after[[string]$row.pid]
- $row.owner_id=$null; $row.process_name=$null; $row.executable_path=$null
- if ($old -and $new -and $old.id -eq $new.id -and $old.path -eq $new.path) {
-  $row.owner_id=$new.id; $row.process_name=$new.name; $row.executable_path=$new.path
- }
- $row
-})
-@{captured_at=[DateTime]::UtcNow.ToString('o');listeners=$listeners} | ConvertTo-Json -Depth 5 -Compress
-"#;
 
 #[cfg(test)]
 mod tests {

@@ -7,6 +7,7 @@ import type { TraceAnalysis } from "@/lib/generated/ipc-types";
 import { TraceMetric, TracePanel, TracePager } from "./TraceCommon";
 import { Button } from "@/components/ui/button";
 import { TraceInsightsPanel } from "./TraceInsights";
+import { TraceReview } from "./TraceReview";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
 
 export function TraceDiagnostics({
@@ -15,12 +16,16 @@ export function TraceDiagnostics({
   onEvidence,
   onRaw,
   onLocate,
+  reviewFocus,
+  reviewMode,
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
   onEvidence: (line: number) => void;
   onRaw: () => void;
   onLocate?: (focus: TraceFocus) => void;
+  reviewFocus?: number | null;
+  reviewMode?: string;
 }) {
   const s = analysis.summary;
   const d = analysis.diagnostics;
@@ -34,6 +39,13 @@ export function TraceDiagnostics({
   });
   return (
     <div className="space-y-4">
+      <TraceReview
+        key={`${analysis.session.id}:${turnId}:${reviewFocus}:${reviewMode}`}
+        analysis={analysis}
+        turnId={turnId}
+        initialFocus={reviewFocus}
+        initialMode={reviewMode}
+      />
       <TraceInsightsPanel
         analysis={analysis}
         turnId={turnId}

@@ -1,8 +1,6 @@
 //! Read-only diagnostics and explicitly requested probes. Tests use injected executors.
 #[path = "network_diagnostics/probe.rs"]
 mod probe;
-#[path = "network_diagnostics/reader.rs"]
-mod reader;
 #[path = "network_diagnostics/snapshots.rs"]
 mod snapshots;
 

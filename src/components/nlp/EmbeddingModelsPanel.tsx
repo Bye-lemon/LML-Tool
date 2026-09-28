@@ -21,8 +21,12 @@ import {
 } from "@/lib/nlp-embedding-models";
 import { Download, RefreshCw, Trash2 } from "lucide-react";
 import { EmbeddingHubDialog } from "./EmbeddingHubDialog";
+import { useState } from "react";
+import { Progress } from "@/components/ui/progress";
+import { useEmbeddingLabTask } from "@/lib/nlp-embedding-experiments";
 
 interface EmbeddingModelsPanelProps {
+  assetMode?: boolean;
   cache: ReturnType<typeof useEmbeddingModels>;
   source: EmbeddingConfig["source"];
   effectiveModel: string;
@@ -35,6 +39,7 @@ interface EmbeddingModelsPanelProps {
 }
 
 export function EmbeddingModelsPanel({
+  assetMode = false,
   cache,
   source,
   effectiveModel,
@@ -46,6 +51,8 @@ export function EmbeddingModelsPanel({
   onDelete,
 }: EmbeddingModelsPanelProps) {
   const session = useEmbeddingSession();
+  const task = useEmbeddingLabTask();
+  const [activeModel, setActiveModel] = useState("");
   const models = getEmbeddingModelOptions(cache.models);
   const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
   return (
@@ -169,7 +176,7 @@ export function EmbeddingModelsPanel({
                     : "适用于英语语料，不添加任务前缀。"}
               </p>
               <div className="flex flex-wrap gap-2">
-                {entry?.ready && (
+                {entry?.ready && !assetMode && (
                   <Button
                     size="sm"
                     variant={effectiveModel === m.id ? "secondary" : "outline"}
@@ -183,6 +190,7 @@ export function EmbeddingModelsPanel({
                 <Button
                   disabled={!desktop || locked || cache.loading}
                   onClick={() => {
+                    setActiveModel(m.id);
                     void run(async (signal) => {
                       if (m.local) await verifyEmbeddingModel(m.id, signal, onProgress);
                       else await downloadEmbeddingModel(m.id, source, signal, onProgress);
@@ -211,6 +219,20 @@ export function EmbeddingModelsPanel({
                   <Trash2 className="size-4" />
                   删除缓存
                 </Button>
+              </div>
+              <div className="min-h-10 space-y-1 text-xs" aria-live="polite">
+                {activeModel === m.id && (
+                  <>
+                    <p className={task.error ? "text-destructive" : "text-muted-foreground"}>
+                      {task.error || task.detail}
+                    </p>
+                    <Progress
+                      aria-label={`${m.label} 缓存进度`}
+                      value={task.running ? task.progress : entry?.ready ? 1 : 0}
+                      max={1}
+                    />
+                  </>
+                )}
               </div>
               <details className="text-muted-foreground text-xs">
                 <summary className="cursor-pointer">版本与缓存文件</summary>

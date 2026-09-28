@@ -14,7 +14,7 @@ pub const MAX_LINE_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_SOURCE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 pub fn root() -> PathBuf {
-    crate::paths::config_dir().join("agent-trace")
+    crate::paths::agent_trace_dir()
 }
 pub fn open() -> Result<Connection, String> {
     open_at(&root())
@@ -25,6 +25,7 @@ pub fn open_at(root: &Path) -> Result<Connection, String> {
     db.busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|e| e.to_string())?;
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+      CREATE TABLE IF NOT EXISTS source_applications(source TEXT PRIMARY KEY,application TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,path TEXT NOT NULL,label TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,source TEXT NOT NULL,path TEXT NOT NULL,data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS checkpoints(session TEXT PRIMARY KEY,data TEXT NOT NULL);
@@ -127,7 +128,9 @@ pub fn index(
     id: &str,
     progress: impl Fn(u64, u64) -> Result<(), String>,
 ) -> Result<ParserState, String> {
-    let descriptor = session(db, id)?;
+    let mut descriptor = session(db, id)?;
+    let previous_path = descriptor.path.clone();
+    super::adapters::materialize(db, &mut descriptor, || progress(0, 1))?;
     let path = Path::new(&descriptor.path);
     let canonical = path
         .canonicalize()
@@ -148,6 +151,8 @@ pub fn index(
         && !(meta.len() == state.file_size && modified(&meta) != state.modified);
     if compatible && state.offset == meta.len() && state.modified == modified(&meta) {
         progress(state.offset, meta.len())?;
+        super::catalog::register(db, &descriptor)?;
+        super::adapters::retire_snapshot(db, &previous_path, &descriptor);
         return Ok(state);
     }
     let tx = db.transaction().map_err(|e| e.to_string())?;
@@ -213,7 +218,15 @@ pub fn index(
                 match serde_json::from_slice::<serde_json::Value>(content) {
                     Ok(value) => {
                         let offset = state.offset;
-                        parser::consume(&tx, id, &mut state, &value, line, offset, length)?;
+                        super::adapters::consume(
+                            &tx,
+                            &descriptor,
+                            &mut state,
+                            &value,
+                            line,
+                            offset,
+                            length,
+                        )?;
                         tx.execute(
                             "UPDATE events SET hash=?3 WHERE session=?1 AND line=?2",
                             params![id, line, parser::digest(&bytes)],
@@ -239,11 +252,8 @@ pub fn index(
         state.offset += length;
         state.line = line;
     }
-    if !state.saw_codex {
-        return Err(
-            "未识别到 Codex rollout 事件。支持 session_meta / turn_context / response_item 格式"
-                .into(),
-        );
+    if !state.recognized_application {
+        return Err("未识别到所选应用的会话事件，请检查日志格式".into());
     }
     let mut file = reader.into_inner();
     let length = state.offset.min(4096);
@@ -257,7 +267,9 @@ pub fn index(
     state.diagnostics.pending_bytes = meta.len().saturating_sub(state.offset);
     tx.execute("INSERT INTO checkpoints(session,data) VALUES(?1,?2) ON CONFLICT(session) DO UPDATE SET data=excluded.data",params![id,serde_json::to_string(&state).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     progress(state.offset, meta.len())?;
+    super::catalog::register(&tx, &descriptor)?;
     tx.commit().map_err(|e| e.to_string())?;
+    super::adapters::retire_snapshot(db, &previous_path, &descriptor);
     Ok(state)
 }
 fn insert_bad_line(
@@ -291,6 +303,26 @@ pub fn evidence(
 ) -> Result<TraceEvidence, String> {
     let descriptor = session(db, id)?;
     let state = checkpoint(db, id)?;
+    if let Some(original) = &descriptor.original_path {
+        let original = Path::new(original);
+        if original.canonicalize().map_err(|e| e.to_string())? != original {
+            return Err("来源路径已改变，请重新扫描".into());
+        }
+        let meta = original.metadata().map_err(|e| e.to_string())?;
+        let stamp = parser::digest(format!(
+            "{}:{}:{}",
+            descriptor.id,
+            meta.len(),
+            modified(&meta)
+        ));
+        if Path::new(&descriptor.path)
+            .file_stem()
+            .and_then(|v| v.to_str())
+            != Some(stamp.as_str())
+        {
+            return Err("压缩来源已更新，请刷新后查看原始证据".into());
+        }
+    }
     let (offset, length, hash): (u64, u64, String) = db
         .query_row(
             "SELECT offset,bytes,hash FROM events WHERE session=?1 AND line=?2",

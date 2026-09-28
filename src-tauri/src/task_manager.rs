@@ -1,5 +1,6 @@
 //! Process-wide bounded CPU work. Cancellation is cooperative: an opaque parser,
 //! tokenizer call or eigensolver keeps its worker until the next checkpoint.
+use crate::native_runtime::ProcessResources;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -101,6 +102,7 @@ pub struct TaskDiagnosticsStatus {
 }
 
 struct Record {
+    resources: Option<crate::native_runtime::WorkerResources>,
     snapshot: TaskSnapshot,
     cancel: Arc<AtomicBool>,
 }
@@ -142,6 +144,7 @@ impl TaskContext {
         &self.cancel
     }
     pub fn checkpoint(&self) -> Result<(), TaskError> {
+        crate::native_runtime::refresh_qos();
         if self.cancel.load(Ordering::Acquire) {
             Err(TaskError::cancelled())
         } else {
@@ -240,6 +243,7 @@ impl TaskManager {
             registry.records.insert(
                 snapshot.id,
                 Record {
+                    resources: None,
                     snapshot: snapshot.clone(),
                     cancel: cancel.clone(),
                 },
@@ -259,10 +263,22 @@ impl TaskManager {
         let manager = self.clone();
         self.pool.spawn(move || {
             let result = if manager.start(&context) {
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let execution =
+                    crate::native_runtime::Execution::begin(kind != TaskKind::TokenizerBenchmark);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     operation(context.clone())
                 }))
-                .unwrap_or_else(|_| Err(TaskError::internal()))
+                .unwrap_or_else(|_| Err(TaskError::internal()));
+                if let Some(record) = manager
+                    .registry
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .records
+                    .get_mut(&id)
+                {
+                    record.resources = Some(execution.resources());
+                }
+                result
             } else {
                 Err(TaskError::cancelled())
             };
@@ -468,13 +484,47 @@ pub fn task_diagnostics_status() -> TaskDiagnosticsStatus {
     diagnostics::status()
 }
 
-type Subscribers = BTreeMap<u64, tauri::ipc::Channel<Vec<TaskSnapshot>>>;
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskResourceUsage {
+    pub id: u64,
+    pub cpu_ms: Option<u64>,
+    pub eco_qos_used: bool,
+}
+#[derive(Serialize)]
+pub struct TaskResourceReport {
+    pub process: ProcessResources,
+    pub tasks: Vec<TaskResourceUsage>,
+}
+#[tauri::command]
+pub fn task_resource_report() -> Result<TaskResourceReport, TaskError> {
+    let process = crate::native_runtime::process_resources();
+    let tasks = manager()?
+        .registry
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .records
+        .iter()
+        .filter_map(|(id, record)| {
+            record.resources.as_ref().map(|v| TaskResourceUsage {
+                id: *id,
+                cpu_ms: v.cpu_ms,
+                eco_qos_used: v.eco_qos_used,
+            })
+        })
+        .collect();
+    Ok(TaskResourceReport { process, tasks })
+}
+
+type Subscribers = BTreeMap<u64, crate::progress_channel::HostChannel<Vec<TaskSnapshot>>>;
 fn subscribers() -> &'static Mutex<Subscribers> {
     static SUBSCRIBERS: OnceLock<Mutex<Subscribers>> = OnceLock::new();
     SUBSCRIBERS.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 #[tauri::command]
-pub fn task_subscribe(on_update: tauri::ipc::Channel<Vec<TaskSnapshot>>) -> Result<u64, TaskError> {
+pub fn task_subscribe(
+    on_update: crate::progress_channel::HostChannel<Vec<TaskSnapshot>>,
+) -> Result<u64, TaskError> {
     static SEQUENCE: AtomicU64 = AtomicU64::new(1);
     let manager = manager()?;
     let mut subscribers = subscribers().lock().unwrap_or_else(|p| p.into_inner());

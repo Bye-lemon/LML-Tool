@@ -29,7 +29,7 @@ export function SystemFontPicker({
       ),
     [fonts, query],
   );
-  const current = fonts.find((font) => font.path === selected);
+  const current = fonts.find((font) => (font.id ?? font.path) === selected);
   const label = slot === "cjk" ? "CJK 系统字体" : "西文系统字体";
   return (
     <div className="space-y-2 rounded-md border p-3">
@@ -50,7 +50,7 @@ export function SystemFontPicker({
         value={selected}
         disabled={!desktop || disabled || fonts.length === 0}
         onChange={(e) => {
-          const font = fonts.find((f) => f.path === e.target.value);
+          const font = fonts.find((f) => (f.id ?? f.path) === e.target.value);
           if (font) onSelect(font);
         }}
         className="bg-background w-full min-w-0 rounded-md border p-2 text-xs"
@@ -60,10 +60,10 @@ export function SystemFontPicker({
           {desktop ? `选择已安装字体（${matches.length} 项）` : "系统字体选择仅在 Windows 桌面应用可用"}
         </NativeSelectOption>
         {current && !matches.includes(current) && (
-          <NativeSelectOption value={current.path}>{current.name}（已选）</NativeSelectOption>
+          <NativeSelectOption value={current.id ?? current.path}>{current.name}（已选）</NativeSelectOption>
         )}
         {matches.map((font) => (
-          <NativeSelectOption key={font.path} value={font.path}>
+          <NativeSelectOption key={font.id ?? font.path} value={font.id ?? font.path}>
             {font.name}
             {font.scope === "user" ? " · 用户安装" : ""}
             {/\.[ot]tc$/i.test(font.path) ? " · 集合" : ""}

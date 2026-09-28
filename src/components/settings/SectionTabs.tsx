@@ -7,6 +7,7 @@ export function SectionTabs({ items }: { items: { id: string; label: string; con
   const active = items.some((item) => item.id === params.get("tab")) ? params.get("tab")! : items[0].id;
   return (
     <Tabs
+      activationMode="manual"
       value={active}
       onValueChange={(tab) =>
         setParams((previous) => {

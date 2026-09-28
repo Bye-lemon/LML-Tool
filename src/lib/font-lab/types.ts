@@ -116,7 +116,7 @@ export interface LabResult {
   references: Record<FontSlot, Bounds | null>;
 }
 export type WorkerRequest =
-  | { type: "load"; slot: FontSlot; buffer: ArrayBuffer; name: string }
+  | { type: "load"; slot: FontSlot; buffer: ArrayBuffer; name: string; faceIndex?: number }
   | { type: "select"; slot: FontSlot; index: number }
   | { type: "layout"; params: LabParams };
 export type WorkerValue = FontInfo | LabResult;

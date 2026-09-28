@@ -22,6 +22,7 @@ pub fn build(
         })
         .collect::<Result<Vec<_>, _>>()?
     };
+    sessions.retain(|s| s.application == current.application);
     // Native IDs may be repeated by imports. Prefer the selected copy, then the
     // most recently discovered original; never add their usage twice.
     sessions.sort_by(|a, b| {

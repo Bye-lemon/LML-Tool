@@ -6,8 +6,8 @@ use crate::ports::{
 };
 
 #[tauri::command]
-pub fn list_port_listeners_cmd() -> Result<Vec<PortListenerDto>, String> {
-    list_listeners()
+pub async fn list_port_listeners_cmd() -> Result<Vec<PortListenerDto>, String> {
+    crate::blocking::run(list_listeners).await?
 }
 
 #[tauri::command]

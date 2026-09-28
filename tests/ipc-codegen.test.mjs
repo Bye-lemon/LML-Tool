@@ -22,6 +22,14 @@ describe("limited Rust IPC DTO generator", () => {
       'export interface Progress {\n  "downloadedBytes": number;\n  "total": number | null;\n  "active": boolean;\n}',
     );
   });
+  it("preserves required output fields when serde supplies deserialization defaults", () => {
+    const result = parseDto(
+      '#[derive(Serialize)] pub struct Legacy { #[serde(default = "default_application")] application: String, #[serde(default)] original_path: Option<String> }',
+      "Legacy",
+    );
+    expect(result).toContain('"application": string;');
+    expect(result).toContain('"original_path": string | null;');
+  });
   it("matches serde unit-variant snake_case including adjacent capitals", () => {
     expect(
       parseDto(

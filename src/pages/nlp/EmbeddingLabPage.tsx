@@ -4,7 +4,6 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmbeddingBuildPanel } from "@/components/nlp/EmbeddingBuildPanel";
 import { EmbeddingLabelDiagnostics } from "@/components/nlp/EmbeddingLabelDiagnostics";
 import { MetricHeading } from "@/components/nlp/EmbeddingMetricHelp";
-import { EmbeddingModelsPanel } from "@/components/nlp/EmbeddingModelsPanel";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { RetrievalExplorer } from "@/components/nlp/RetrievalExplorer";
 import { Metric, VectorAnalysisCharts, VectorNeighborhoodTable, VectorProjection } from "@/components/nlp/VectorCharts";
@@ -12,7 +11,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
-  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -51,13 +49,7 @@ import {
   useEmbeddingLabTask,
   type LabDraft,
 } from "@/lib/nlp-embedding-experiments";
-import {
-  getEmbeddingModelOptions,
-  removeEmbeddingModel,
-  useEmbeddingModels,
-  useEmbeddingOwner,
-  type EmbeddingCache,
-} from "@/lib/nlp-embedding-models";
+import { getEmbeddingModelOptions, useEmbeddingModels, useEmbeddingOwner } from "@/lib/nlp-embedding-models";
 import { useNlpResource } from "@/lib/nlp-resources";
 import {
   exportVectorJson,
@@ -77,7 +69,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 type Tab = LabDraft["tab"];
 const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
 const tabs: { value: Tab; label: string }[] = [
-  { value: "build", label: "模型与建库" },
+  { value: "build", label: "向量建库" },
   { value: "analysis", label: "向量库分析" },
   { value: "search", label: "检索探索" },
 ];
@@ -89,9 +81,8 @@ export default function EmbeddingLabPage() {
   const owner = useEmbeddingOwner();
   const journal = useEmbeddingExperiments();
   const task = useEmbeddingLabTask();
-  const { tab, source, model, format, name, filename, truncation, collectionId, groupField } = journal.data.draft;
+  const { tab, model, format, name, filename, truncation, collectionId, groupField } = journal.data.draft;
   const setTab = (value: Tab) => setLabDraft("tab", value);
-  const setModel = (value: string) => setLabDraft("model", value);
   const setFormat = (value: "lines" | "jsonl") => setLabDraft("format", value);
   const setName = (value: string) => setLabDraft("name", value);
   const setFilename = (value: string) => setLabDraft("filename", value);
@@ -105,9 +96,7 @@ export default function EmbeddingLabPage() {
     setCommitting = setLabTaskCommitting;
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [error, setError] = useState("");
-  const [deletePlan, setDeletePlan] = useState<{ model: EmbeddingCache } | { collection: VectorCollection } | null>(
-    null,
-  );
+  const [deletePlan, setDeletePlan] = useState<{ collection: VectorCollection } | null>(null);
   const mounted = useRef(true);
   const pendingLocate = useRef<{ id: string; line: number } | null>(null);
   const draftRestored = useRef(false);
@@ -278,22 +267,17 @@ export default function EmbeddingLabPage() {
     setDeletePlan(null);
     void run(async () => {
       setCommitting(true);
-      if ("model" in plan) {
-        await removeEmbeddingModel(plan.model);
-        setDetail("模型缓存已删除");
-      } else {
-        await invoke("nlp_vector_remove", { id: plan.collection.id, expectedCount: plan.collection.count });
-        invalidateVectorAnalysis(plan.collection.id);
-        updateEmbeddingExperiments((data) => ({
-          ...data,
-          reports: Object.fromEntries(
-            Object.entries(data.reports).filter(([, value]) => value.collection.id !== plan.collection.id),
-          ),
-          searches: data.searches.filter((value) => value.collection.id !== plan.collection.id),
-        }));
-        await refreshCollections();
-        setDetail("向量库已删除");
-      }
+      await invoke("nlp_vector_remove", { id: plan.collection.id, expectedCount: plan.collection.count });
+      invalidateVectorAnalysis(plan.collection.id);
+      updateEmbeddingExperiments((data) => ({
+        ...data,
+        reports: Object.fromEntries(
+          Object.entries(data.reports).filter(([, value]) => value.collection.id !== plan.collection.id),
+        ),
+        searches: data.searches.filter((value) => value.collection.id !== plan.collection.id),
+      }));
+      await refreshCollections();
+      setDetail("向量库已删除");
     });
   }
   return (
@@ -356,7 +340,7 @@ export default function EmbeddingLabPage() {
       )}
       {(tab === "models" || tab === "build") && (
         <div className="embedding-setup-workspace">
-          <div className="embedding-setup-grid">
+          <div className="space-y-4">
             <EmbeddingBuildPanel
               draft={journal.data.draft}
               text={text}
@@ -368,17 +352,6 @@ export default function EmbeddingLabPage() {
               onTextChange={setText}
               onImport={importFile}
               onBuild={build}
-            />
-            <EmbeddingModelsPanel
-              cache={cache}
-              source={source}
-              effectiveModel={effectiveModel}
-              desktop={desktop}
-              locked={locked}
-              onSourceChange={(value) => setLabDraft("source", value)}
-              onModelChange={setModel}
-              onError={setError}
-              onDelete={(model) => setDeletePlan({ model })}
             />
           </div>
         </div>
@@ -743,24 +716,12 @@ export default function EmbeddingLabPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除影响范围</AlertDialogTitle>
             <AlertDialogDescription>
-              {deletePlan && "model" in deletePlan
-                ? `删除 ${deletePlan.model.model} 的 ${deletePlan.model.files.length} 个缓存文件，共 ${(deletePlan.model.bytes / 1048576).toFixed(1)} MiB。现有向量库保留；再次计算 Query 或文本对比前需要重新下载模型。`
-                : deletePlan && "collection" in deletePlan
-                  ? `删除向量库「${deletePlan.collection.name}」及其 ${deletePlan.collection.count} 条文本、标签和向量，无法撤销。模型缓存保留。`
-                  : ""}
+              {deletePlan
+                ? `删除向量库「${deletePlan.collection.name}」及其 ${deletePlan.collection.count} 条文本、标签和向量，无法撤销。模型缓存保留。`
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogBody>
-            {deletePlan && "model" in deletePlan && (
-              <ul className="max-h-48 space-y-1 overflow-auto text-xs">
-                {deletePlan.model.files.map((file) => (
-                  <li key={file} className="break-all">
-                    {file}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </AlertDialogBody>
+
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction disabled={locked} onClick={confirmDelete}>

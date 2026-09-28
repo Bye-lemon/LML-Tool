@@ -4,7 +4,6 @@ import { useEc2Tracking } from "@/hooks/useEc2Tracking";
 import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, ServerCrash, Info } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
-import { LoadingOverlay } from "@/components/layout/motion";
 import { TablePageSkeleton, TableRowsSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -251,7 +250,6 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
         <EmptyState title="该租户下暂无实例" description="当前租户未配置任何机器。" />
       ) : instances.length > 0 ? (
         <Card className="relative overflow-hidden">
-          <LoadingOverlay show={instancesFetching && instances.length > 0} label="刷新列表…" />
           <CardContent className="p-0">
             <Ec2InstanceTable
               instances={instances}

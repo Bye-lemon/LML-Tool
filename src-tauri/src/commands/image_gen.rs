@@ -59,7 +59,7 @@ fn validate_shared_png(bytes: &[u8]) -> Result<(), String> {
     if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 64 * 1024 * 1024 {
         return Err("共享图片尺寸超出处理限制".into());
     }
-    tauri::image::Image::from_bytes(bytes).map_err(|_| "共享 PNG 图片无法解码".to_string())?;
+    image::load_from_memory(bytes).map_err(|_| "共享 PNG 图片无法解码".to_string())?;
     Ok(())
 }
 

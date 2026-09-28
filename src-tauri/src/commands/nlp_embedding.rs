@@ -14,12 +14,7 @@ static EPOCH: AtomicU64 = AtomicU64::new(0);
 static PROGRESS: Mutex<Option<EmbeddingDownload>> = Mutex::new(None);
 #[cfg(test)]
 pub(super) static TEST_EPOCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-pub(super) const FILES: [&str; 4] = [
-    "config.json",
-    "tokenizer.json",
-    "tokenizer_config.json",
-    "onnx/model_quantized.onnx",
-];
+pub(super) use super::nlp_cache::EMBEDDING_FILES as FILES;
 const MAX_BYTES: usize = 160 * 1024 * 1024;
 
 #[derive(Clone, Serialize)]
@@ -130,14 +125,14 @@ pub async fn nlp_embedding_file(
     .await
 }
 
-async fn embedding_file_impl(
+pub(super) async fn embedding_file_impl(
     job: u64,
     model: String,
     source: String,
     file: String,
     offline: bool,
-    on_progress: Option<tauri::ipc::Channel<EmbeddingDownload>>,
-) -> Result<tauri::ipc::Response, String> {
+    on_progress: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
+) -> Result<crate::progress_channel::BinaryResponse, String> {
     let mut channel = crate::progress_channel::ProgressChannel::new(on_progress);
     active(job)?;
     let spec = super::nlp_embedding_registry::model_spec(&model)?;
@@ -179,7 +174,7 @@ async fn embedding_file_impl(
         24 * 1024 * 1024
     };
     if let Some(data) = read_cached_file(&path, &checksum, limit)? {
-        return Ok(tauri::ipc::Response::new(data));
+        return Ok(crate::progress_channel::BinaryResponse::new(data));
     }
     if offline || spec.local {
         return Err("embedding 缓存缺失或校验失败，请先在 Embedding 实验室下载或修复模型".into());
@@ -241,7 +236,7 @@ async fn embedding_file_impl(
     fs::write(&temp, &data).map_err(|e| e.to_string())?;
     fs::rename(&temp, &path).map_err(|e| e.to_string())?;
     fs::write(checksum, format!("{:x}", Sha256::digest(&data))).map_err(|e| e.to_string())?;
-    Ok(tauri::ipc::Response::new(data))
+    Ok(crate::progress_channel::BinaryResponse::new(data))
 }
 
 #[cfg(test)]

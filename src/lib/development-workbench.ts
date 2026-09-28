@@ -100,5 +100,5 @@ export function defaultProvider(tool: WorkbenchTool, tools: WorkbenchTool[]) {
 
 export function downloadDevelopmentReport(name: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
-  downloadBlob(blob, name);
+  return downloadBlob(blob, name);
 }

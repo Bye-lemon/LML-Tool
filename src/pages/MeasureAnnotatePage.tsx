@@ -416,8 +416,7 @@ export default function MeasureAnnotatePage() {
         await api.writeTextToFile(text, finalPath);
         notifyOperationSuccess("标注已保存");
       } else {
-        downloadBytes(new TextEncoder().encode(text), "application/json", name);
-        notifyOperationSuccess("已下载", name);
+        await downloadBytes(new TextEncoder().encode(text), "application/json", name);
       }
     } catch (e) {
       notifyOperationError("保存标注失败", e);

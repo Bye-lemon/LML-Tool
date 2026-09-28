@@ -187,6 +187,14 @@ fn read_package_file(root: &Path, name: &str, limit: u64) -> Result<Vec<u8>, Str
 pub(super) type PackageFiles = Vec<(String, Vec<u8>)>;
 
 fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
+    validate_package_checked(root, &|| Ok(()))
+}
+
+fn validate_package_checked(
+    root: &Path,
+    checkpoint: &impl Fn() -> Result<(), String>,
+) -> Result<(ModelSpec, PackageFiles), String> {
+    checkpoint()?;
     regular(root)?;
     regular(&root.join("onnx"))?;
     let manifest: ImportManifest =
@@ -194,6 +202,7 @@ fn validate_package(root: &Path) -> Result<(ModelSpec, PackageFiles), String> {
             .map_err(|e| format!("embedding-model.json 无效：{e}"))?;
     let mut files = Vec::new();
     for name in FILES {
+        checkpoint()?;
         let bytes = read_package_file(
             root,
             name,
@@ -330,7 +339,9 @@ pub(super) fn validate_package_files(
     validate_spec(&spec)?;
     Ok((spec, files))
 }
-fn import_package(root: &Path) -> Result<super::nlp_embedding_cache::ModelCache, String> {
+pub(super) fn import_package(
+    root: &Path,
+) -> Result<super::nlp_embedding_cache::ModelCache, String> {
     let (spec, files) = validate_package(root)?;
     register_package(spec, files, || Ok(()))
 }
@@ -349,7 +360,14 @@ pub(super) fn register_package(
     for (name, bytes) in files {
         checkpoint()?;
         let path = directory.join(&name);
-        let checksum = path.with_extension("sha256");
+        let checksum = if super::nlp_embedding_hub::native::is_native(&spec) {
+            path.with_file_name(format!(
+                "{}.sha256",
+                path.file_name().unwrap_or_default().to_string_lossy()
+            ))
+        } else {
+            path.with_extension("sha256")
+        };
         regular(&path)?;
         regular(&checksum)?;
         fs::write(&path, &bytes).map_err(|e| e.to_string())?;

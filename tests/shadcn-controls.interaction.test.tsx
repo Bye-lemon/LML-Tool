@@ -23,7 +23,7 @@ it("exposes fractional task progress and the original maximum to assistive techn
   expect(progress).toHaveAttribute("data-state", "indeterminate");
 });
 
-it("preserves native empty selection, disabled options and form events", async () => {
+it("preserves empty selection, disabled options and change events in the Fluent popup", async () => {
   const change = vi.fn();
   render(
     <label>
@@ -38,12 +38,14 @@ it("preserves native empty selection, disabled options and form events", async (
     </label>,
   );
   const control = screen.getByRole("combobox", { name: "字体" });
-  expect(control).toHaveValue("");
-  await userEvent.selectOptions(control, "unavailable");
+  expect(control).toHaveTextContent("请选择");
+  await userEvent.click(control);
+  expect(screen.getByRole("option", { name: "不可用" })).toHaveAttribute("data-disabled");
   expect(change).not.toHaveBeenCalled();
-  await userEvent.selectOptions(control, "font-path");
+  await userEvent.click(screen.getByRole("option", { name: "已安装字体" }));
   expect(change).toHaveBeenLastCalledWith("font-path");
-  await userEvent.selectOptions(control, "");
+  await userEvent.click(control);
+  await userEvent.click(screen.getByRole("option", { name: "请选择" }));
   expect(change).toHaveBeenLastCalledWith("");
 });
 
@@ -93,4 +95,37 @@ it("keeps a required mode selected when reactivated and supports roving keyboard
   expect(first).toHaveAttribute("aria-checked", "true");
   await userEvent.keyboard("{ArrowRight} ");
   expect(screen.getByRole("radio", { name: "第二种" })).toHaveAttribute("aria-checked", "true");
+});
+
+it("supports keyboard selection, Escape focus return, and native form reset", async () => {
+  const user = userEvent.setup();
+  const view = render(
+    <form aria-label="筛选表单">
+      <label htmlFor="filter-keyboard">筛选</label>
+      <NativeSelect id="filter-keyboard" name="filter" defaultValue="">
+        <option value="">全部</option>
+        <optgroup label="状态">
+          <option value="disabled" disabled>
+            不可用
+          </option>
+          <option value="active">进行中</option>
+        </optgroup>
+      </NativeSelect>
+      <button type="reset">重置</button>
+    </form>,
+  );
+  const control = screen.getByRole("combobox", { name: "筛选" });
+  control.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("listbox")).toBeVisible();
+  await user.keyboard("{End}{Enter}");
+  expect(control).toHaveTextContent("进行中");
+  expect(new FormData(view.container.querySelector("form")!).get("filter")).toBe("active");
+  await user.click(control);
+  await user.keyboard("{Escape}");
+  expect(control).toHaveFocus();
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "重置" }));
+  expect(control).toHaveTextContent("全部");
+  expect(new FormData(view.container.querySelector("form")!).get("filter")).toBe("");
 });

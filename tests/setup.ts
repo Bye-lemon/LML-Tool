@@ -57,3 +57,11 @@ if (typeof globalThis.ImageData === "undefined") {
   (globalThis as unknown as { ImageData: typeof ImageData }).ImageData =
     ImageDataPolyfill as unknown as typeof ImageData;
 }
+
+// Pointer capture and scrolling are browser APIs used by Radix Select.
+if (typeof HTMLElement !== "undefined") {
+  if (!HTMLElement.prototype.hasPointerCapture) HTMLElement.prototype.hasPointerCapture = () => false;
+  if (!HTMLElement.prototype.setPointerCapture) HTMLElement.prototype.setPointerCapture = () => {};
+  if (!HTMLElement.prototype.releasePointerCapture) HTMLElement.prototype.releasePointerCapture = () => {};
+  if (!HTMLElement.prototype.scrollIntoView) HTMLElement.prototype.scrollIntoView = () => {};
+}

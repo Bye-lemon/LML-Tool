@@ -34,5 +34,5 @@ export function tokenizerReport(
 }
 
 export function downloadNlpJson(filename: string, data: unknown) {
-  downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), filename);
+  return downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), filename);
 }

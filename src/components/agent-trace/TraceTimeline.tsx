@@ -32,15 +32,17 @@ export function TraceTimeline({
   turnId,
   onEvidence,
   focus,
+  onReview,
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
   onEvidence: (line: number) => void;
   focus?: TraceFocus | null;
+  onReview?: (line: number) => void;
 }) {
   return (
     <div className="space-y-3">
-      <TraceExplorer analysis={analysis} turnId={turnId} focus={focus} onEvidence={onEvidence} />
+      <TraceExplorer analysis={analysis} turnId={turnId} focus={focus} onEvidence={onEvidence} onReview={onReview} />
       <div className="responsive-panels items-start">
         <TraceWorkspaceSection title="工具明细">
           <ToolsTimeline

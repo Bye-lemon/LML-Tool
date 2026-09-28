@@ -8,7 +8,7 @@ pub(crate) async fn infer(
     job: u64,
     model: String,
     message: Value,
-    channel: Option<tauri::ipc::Channel<Value>>,
+    channel: Option<crate::progress_channel::HostChannel<Value>>,
 ) -> Result<Value, String> {
     active(job)?;
     let lock = crate::commands::nlp::DOWNLOAD.lock();
@@ -23,6 +23,7 @@ pub(crate) async fn infer(
     let signal = cancelled.clone();
     let mut task =
         tauri::async_runtime::spawn_blocking(move || run(spec, message, &signal, channel));
+
     loop {
         tokio::select! {
             result = &mut task => { active(job)?; return result.map_err(|e| e.to_string())?; },
@@ -37,7 +38,7 @@ fn run(
     spec: ModelSpec,
     message: Value,
     cancelled: &AtomicBool,
-    channel: Option<tauri::ipc::Channel<Value>>,
+    channel: Option<crate::progress_channel::HostChannel<Value>>,
 ) -> Result<Value, String> {
     let model_dir = crate::commands::nlp_embedding_cache::directory_for(&spec)?;
     let cache = crate::commands::nlp_embedding_cache::inspect(&spec.id, false)?;
@@ -80,7 +81,7 @@ fn run(
     let local_uv = dirs::home_dir()
         .unwrap_or_default()
         .join(".local/bin/uv.exe");
-    let mut command = std::process::Command::new(if local_uv.is_file() {
+    let mut command = crate::process::hidden_command(if local_uv.is_file() {
         local_uv
     } else {
         "uv".into()
@@ -90,16 +91,29 @@ fn run(
         command.arg("--offline");
     }
     let kind = spec.protocol["backend"].as_str().ok_or("未登记运行时")?;
+    let device = message["config"]["executionDevice"]
+        .as_str()
+        .unwrap_or("CPU");
+    if !matches!(device, "CPU" | "GPU" | "NPU") {
+        return Err("无效的推理设备".into());
+    }
     match kind {
         "gguf" => {
             command.args(["--with", "llama-cpp-python==0.3.35"]);
         }
         "onnx" => {
+            if device != "CPU" {
+                command.args(["--with", "openvino==2025.4.1"]);
+            }
             command.args([
                 "--with",
                 "transformers==4.57.6",
                 "--with",
-                "onnxruntime==1.22.1",
+                if device == "CPU" {
+                    "onnxruntime==1.22.1"
+                } else {
+                    "onnxruntime-openvino==1.24.1"
+                },
                 "--with",
                 "onnx==1.19.1",
                 "--with",

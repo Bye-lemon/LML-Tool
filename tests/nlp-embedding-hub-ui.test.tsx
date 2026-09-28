@@ -1,3 +1,4 @@
+import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -36,10 +37,10 @@ afterEach(cleanup);
 
 async function openAndCheck() {
   await userEvent.setup().click(screen.getByRole("button", { name: "从 Hugging Face 添加" }));
-  fireEvent.change(screen.getByLabelText("HF 模型仓库"), {
+  fireEvent.change(formControl(screen.getByLabelText("HF 模型仓库")), {
     target: { value: "https://huggingface.co/team/custom-model" },
   });
-  fireEvent.change(screen.getByLabelText("HF 模型版本"), { target: { value: "release-v1" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF 模型版本")), { target: { value: "release-v1" } });
   fireEvent.click(screen.getByRole("button", { name: "检查仓库" }));
   await screen.findByLabelText("HF Pooling");
   await waitFor(() => expect(screen.getByRole("button", { name: "检查仓库" })).toBeEnabled());
@@ -57,7 +58,7 @@ it("keeps the form collapsed and downloads the inspected commit with exact prefi
     expect.any(Function),
     "",
   );
-  expect(screen.getByLabelText("HF Query 前缀")).toHaveValue("query: ");
+  expect(formControl(screen.getByLabelText("HF Query 前缀"))).toHaveValue("query: ");
   fireEvent.click(screen.getByRole("button", { name: "下载并验证" }));
   await waitFor(() =>
     expect(mocks.download).toHaveBeenCalledWith(
@@ -83,13 +84,13 @@ it("requires an explicit pooling choice when unavailable and bounds the selected
   render(<EmbeddingHubDialog disabled={false} source="hf-mirror" />);
   await openAndCheck();
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("HF Pooling"), { target: { value: "cls" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF Pooling")), { target: { value: "cls" } });
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeEnabled();
-  fireEvent.change(screen.getByLabelText("HF Token 上限"), { target: { value: "257" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF Token 上限")), { target: { value: "257" } });
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("HF Token 上限"), { target: { value: "128" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF Token 上限")), { target: { value: "128" } });
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeEnabled();
-  fireEvent.change(screen.getByLabelText("HF 模型仓库"), { target: { value: "team/other" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF 模型仓库")), { target: { value: "team/other" } });
   expect(screen.queryByLabelText("HF Pooling")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeDisabled();
 });
@@ -104,9 +105,9 @@ it("allows large GGUF weights and last pooling and invalidates a changed weight 
   });
   render(<EmbeddingHubDialog disabled={false} source="huggingface" />);
   await openAndCheck();
-  expect(screen.getByLabelText("HF Pooling")).toHaveValue("last");
+  expect(formControl(screen.getByLabelText("HF Pooling"))).toHaveValue("last");
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeEnabled();
-  fireEvent.change(screen.getByLabelText("HF 权重文件"), { target: { value: "model-q4.gguf" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF 权重文件")), { target: { value: "model-q4.gguf" } });
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "检查仓库" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "下载并验证" })).toBeEnabled());
@@ -138,12 +139,12 @@ it("cancels an in-flight inspection without enabling download", async () => {
   );
   render(<EmbeddingHubDialog disabled={false} source="huggingface" />);
   fireEvent.click(screen.getByRole("button", { name: "从 Hugging Face 添加" }));
-  fireEvent.change(screen.getByLabelText("HF 模型仓库"), { target: { value: "team/custom" } });
+  fireEvent.change(formControl(screen.getByLabelText("HF 模型仓库")), { target: { value: "team/custom" } });
   fireEvent.click(screen.getByRole("button", { name: "检查仓库" }));
   await waitFor(() => expect(mocks.inspect).toHaveBeenCalledOnce());
-  expect(screen.getByLabelText("HF 模型仓库")).toBeDisabled();
+  expect(formControl(screen.getByLabelText("HF 模型仓库"))).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "取消任务" }));
-  await waitFor(() => expect(screen.getByLabelText("HF 模型仓库")).toBeEnabled());
+  await waitFor(() => expect(formControl(screen.getByLabelText("HF 模型仓库"))).toBeEnabled());
   expect(screen.getByRole("button", { name: "下载并验证" })).toBeDisabled();
   expect(screen.getByRole("status")).toHaveTextContent("已取消");
 });

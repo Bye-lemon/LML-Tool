@@ -209,7 +209,7 @@ export async function saveTraceWorkbook(
   options: TraceReportOptions,
 ): Promise<boolean> {
   const path = await save({
-    defaultPath: `codex-trace-workbook-${new Date().toISOString().slice(0, 10)}.html`,
+    defaultPath: `agent-trace-workbook-${new Date().toISOString().slice(0, 10)}.html`,
     filters: [{ name: "离线交互轨迹报告", extensions: ["html"] }],
   });
   if (!path) return false;

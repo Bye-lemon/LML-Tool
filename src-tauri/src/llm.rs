@@ -68,7 +68,7 @@ pub fn save_settings(cfg: &LlmSettings) -> Result<(), String> {
     unified_config::write_section("llm.toml", &snippet)
 }
 
-fn normalize_openai_url(raw: &str) -> Result<String, String> {
+pub(crate) fn normalize_openai_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("base_url 不能为空".to_string());
