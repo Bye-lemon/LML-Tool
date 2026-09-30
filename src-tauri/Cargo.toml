@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "3.0.7"
+version = "3.0.8"
 authors = ["Li Yingping"]
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
@@ -38,7 +38,7 @@ debug = 0
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2.12", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
@@ -139,3 +139,8 @@ keyring = { version = "3", features = ["sync-secret-service"] }
 [[bin]]
 name = "lml-tool"
 path = "src/bin/lml-tool.rs"
+
+# GTK 0.18 requires GLib 0.18. Backport the upstream VariantStrIter safety fix.
+# See vendor/glib/LML-PATCH.md for source, license, and removal conditions.
+[patch.crates-io]
+glib = { path = "vendor/glib" }

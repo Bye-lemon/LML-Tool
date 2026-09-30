@@ -4,7 +4,7 @@
 
 | 依赖                          | 本轮版本                            | 影响范围                             |
 | ----------------------------- | ----------------------------------- | ------------------------------------ |
-| Tauri                         | Rust 2.11.5、API 2.11.1、CLI 2.11.4 | Windows 宿主、IPC、构建              |
+| Tauri                         | Rust 2.12.0、API 2.12.0、CLI 2.12.0 | Windows 宿主、IPC、构建              |
 | Vite / React 插件             | 8.3.1 / 6.1.1                       | Rolldown 打包、Oxc JSX、HMR          |
 | Vitest / coverage-v8          | 5.0.2 / 5.0.2                       | 单元与组件回归、覆盖率               |
 | TypeScript                    | 6.0.3                               | 类型检查与编译配置                   |
@@ -14,6 +14,9 @@
 | Recharts                      | 3.10.1                              | 图表事件、Tooltip 类型、键盘可访问性 |
 
 ## 工具链与构建
+
+- 2026-09-30 将 Tauri 稳定组件更新至 2.12.0；Wry 为 0.57.0，WebView2 COM 为 0.39.1。GTK 3 的上游依赖约束仍为 `glib ^0.18`，因此通过 `src-tauri/vendor/glib` 回移官方 `VariantStrIter` 安全补丁，保留真实的 0.18.5 版本与 MIT 许可证。补丁来源、兼容约束及移除条件见 [GLib 补丁记录](../src-tauri/vendor/glib/LML-PATCH.md)。GTK / GLib 不参与 Windows 目标编译。
+- npm 默认源及锁文件中的 tarball 地址统一使用 `https://registry.npmmirror.com`；安全审计使用 npm 官方源。锁文件保留完整性哈希，不能只改下载地址而跳过内容核对。
 
 - Node.js 最低版本为 22.12.0，见 `package.json` 的 `engines`。Vitest 5 与 Babel 集成插件都要求此版本；开发和 CI 应使用符合要求的 Node.js。
 - Vite 8 使用 `build.rolldownOptions.output.codeSplitting` 配置 vendor 分包，避免继续增加已弃用的 `rollupOptions` / `manualChunks` 配置。未匹配 vendor 组的模块仍由 Rolldown 自动分包，路由继续按动态 import 加载。

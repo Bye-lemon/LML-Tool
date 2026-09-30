@@ -46,7 +46,7 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: NPM audit
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=high --registry=https://registry.npmjs.org
 
   rust-windows:
     name: Rust tests (Windows)
