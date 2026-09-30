@@ -1,6 +1,6 @@
 # 资产中心：容器镜像
 
-入口为资产中心 → 容器镜像（`/assets?tab=images`）。使用 HTTP Registry V2 将公开镜像保存为 OCI archive，不需要本机容器服务；Podman 原生检测、拉取和导出界面及 IPC 已移除。
+入口为资产中心 → 容器镜像（`/assets/images`）。使用 HTTP Registry V2 将公开镜像保存为 OCI archive，不需要本机容器服务；Podman 原生检测、拉取和导出界面及 IPC 已移除。
 
 ## 直接下载
 

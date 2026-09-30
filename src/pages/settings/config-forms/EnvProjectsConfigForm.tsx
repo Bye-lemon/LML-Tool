@@ -11,29 +11,35 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { forwardRef, useRef, useState } from "react";
-import { useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
 import { envProjectsFormSchema, type EnvProjectsFormValues } from "./schemas";
 import { createEmptyEnvProjectDef, parseEnvProjectsFormData, serializeEnvProjectsForm } from "./serialize";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
-function createRowKey() {
-  return globalThis.crypto?.randomUUID?.() ?? `row-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
 function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProjectsFormValues>; projectIndex: number }) {
   const { getValues, setValue } = form;
-  const rowKeysRef = useRef<string[]>([]);
   const focusedVar = useRef<{ name: string; secret: boolean } | null>(null);
   const reduceMotion = useWindowsReducedMotion();
 
-  const vars = form.watch(`projects.${projectIndex}.vars`) ?? [];
-  const secretVars = form.watch(`projects.${projectIndex}.secretVars`) ?? [];
-
-  const rowKeys = rowKeysRef.current;
-  while (rowKeys.length < vars.length) rowKeys.push(createRowKey());
-  while (rowKeys.length > vars.length) rowKeys.pop();
+  const vars = useWatch({ control: form.control, name: `projects.${projectIndex}.vars` }) ?? [];
+  const secretVars = useWatch({ control: form.control, name: `projects.${projectIndex}.secretVars` }) ?? [];
+  const [rowIdentity, setRowIdentity] = useState(() => ({
+    keys: vars.map((_, index) => index),
+    next: vars.length,
+  }));
+  const rowKeys = rowIdentity.keys;
+  if (rowKeys.length !== vars.length) {
+    const added = Math.max(0, vars.length - rowKeys.length);
+    setRowIdentity({
+      keys: [
+        ...rowKeys.slice(0, vars.length),
+        ...Array.from({ length: added }, (_, index) => rowIdentity.next + index),
+      ],
+      next: rowIdentity.next + added,
+    });
+  }
 
   const setVarValue = (varIndex: number, value: string) => {
     setValue(`projects.${projectIndex}.vars.${varIndex}`, value, { shouldDirty: true });
@@ -64,7 +70,7 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
     const removed = vars[varIndex]?.trim().toUpperCase() ?? "";
     const nextSecrets = (getValues(`projects.${projectIndex}.secretVars`) ?? []).filter((v) => v !== removed);
     const nextVars = vars.filter((_, i) => i !== varIndex);
-    rowKeysRef.current = rowKeysRef.current.filter((_, i) => i !== varIndex);
+    setRowIdentity((previous) => ({ ...previous, keys: previous.keys.filter((_, i) => i !== varIndex) }));
     setValue(`projects.${projectIndex}.vars`, nextVars, { shouldDirty: true });
     setValue(
       `projects.${projectIndex}.originalVars`,
@@ -176,7 +182,6 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
         variant="outline"
         size="sm"
         onClick={() => {
-          rowKeysRef.current.push(createRowKey());
           setValue(`projects.${projectIndex}.vars`, [...vars, ""], { shouldDirty: true });
           setValue(
             `projects.${projectIndex}.originalVars`,
@@ -248,6 +253,7 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
   });
 
   const [activeTab, setActiveTab] = useState("0");
+  const projects = useWatch({ control: form.control, name: "projects" });
 
   useValidatedConfigFormRef(ref, form, envProjectsFormSchema, (data) => serializeEnvProjectsForm(data.projects));
 
@@ -280,8 +286,8 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="flex h-auto flex-wrap justify-start gap-1">
               {fields.map((project, pi) => {
-                const label = form.watch(`projects.${pi}.label`);
-                const id = form.watch(`projects.${pi}.id`);
+                const label = projects[pi]?.label;
+                const id = projects[pi]?.id;
                 return (
                   <TabsTrigger key={project.key} value={String(pi)} className="text-xs sm:text-sm">
                     {label?.trim() || id || "未命名"}

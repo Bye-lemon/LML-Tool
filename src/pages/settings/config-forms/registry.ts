@@ -13,15 +13,14 @@ const REACT_CONFIG_FORMS: Record<string, () => Promise<{ default: ConfigFormComp
   "image-gen": () => import("./ImageGenConfigForm").then((m) => ({ default: m.ImageGenConfigForm })),
 };
 
-const lazyForms: Record<string, ConfigFormComponent> = {};
+export const REACT_CONFIG_FORM_COMPONENTS: Record<string, ConfigFormComponent> = Object.fromEntries(
+  Object.entries(REACT_CONFIG_FORMS).map(([id, loader]) => [id, lazy(loader)]),
+);
 
 function getLazyForm(featureId: string): ConfigFormComponent | null {
   const loader = REACT_CONFIG_FORMS[featureId];
   if (!loader) return null;
-  if (!lazyForms[featureId]) {
-    lazyForms[featureId] = lazy(loader);
-  }
-  return lazyForms[featureId];
+  return REACT_CONFIG_FORM_COMPONENTS[featureId];
 }
 
 export function getReactConfigForm(featureId: string): ConfigFormComponent | null {

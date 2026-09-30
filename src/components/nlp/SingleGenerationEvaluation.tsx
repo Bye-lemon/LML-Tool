@@ -18,10 +18,14 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const key = JSON.stringify([candidate, reference, settings]);
-  useEffect(() => {
-    controller.current?.abort();
+  const [previousKey, setPreviousKey] = useState(key);
+  if (previousKey !== key) {
+    setPreviousKey(key);
     setBusy(false);
     setError("");
+  }
+  useEffect(() => {
+    controller.current?.abort();
     return () => controller.current?.abort();
   }, [key]);
   async function run() {

@@ -1,5 +1,13 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +54,7 @@ export function UnicodeDataset({
               ? row.changed.length
               : !!row.flags[filter]),
     ) ?? [];
+  const distributionRows = report?.distribution.filter((entry) => !onlyFeatures || entry.flags.length) ?? [];
   const flags = [...new Set(report?.rows.flatMap((row) => Object.keys(row.flags)) ?? [])];
   return (
     <div className="space-y-5">
@@ -170,12 +179,16 @@ export function UnicodeDataset({
                 ))}
               </NativeSelect>
             </div>
-            <div className="max-h-[32rem] overflow-auto">
-              <Table unwrapped className="w-full text-left text-xs">
+            <TableScrollRegion
+              label="Unicode 逐条诊断列表，可滚动查看"
+              focusable={rows.length > 0}
+              className="max-h-[32rem]"
+            >
+              <Table unwrapped aria-label="Unicode 逐条诊断" className="w-full text-left text-xs">
                 <TableHeader>
                   <TableRow>
                     {["来源 / ID", "码点 / 字节", "特征与位置（UTF-16）", "规范化变化", "复核"].map((title) => (
-                      <TableHead key={title} className="border-b p-2 font-medium">
+                      <TableHead key={title} scope="col" className="border-b p-2 font-medium">
                         {title}
                       </TableHead>
                     ))}
@@ -184,12 +197,15 @@ export function UnicodeDataset({
                 <TableBody>
                   {rows.slice(0, limit).map((row) => (
                     <TableRow key={row.record.key}>
-                      <TableCell className="max-w-48 border-b p-2 break-all">
+                      <TableHead
+                        scope="row"
+                        className="text-foreground h-auto max-w-48 border-b p-2 font-normal break-all"
+                      >
                         {row.record.file}:{row.record.line}
                         <p className="text-muted-foreground">
                           {row.record.id ?? "无 ID"} · {row.record.group ?? "未分组"}
                         </p>
-                      </TableCell>
+                      </TableHead>
                       <TableCell className="border-b p-2 font-mono">
                         {row.status === "ok" ? `${row.characters} / ${row.bytes}` : "—"}
                       </TableCell>
@@ -230,7 +246,7 @@ export function UnicodeDataset({
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableScrollRegion>
             {rows.length > limit && (
               <Button variant="outline" size="sm" onClick={() => setLimit(limit + 50)}>
                 再显示 50 条
@@ -245,34 +261,38 @@ export function UnicodeDataset({
                 仅显示特征字符
               </label>
             </div>
-            <div className="max-h-72 overflow-auto">
-              <Table unwrapped className="w-full text-left text-xs">
+            <TableScrollRegion
+              label="Unicode 字符分布列表，可滚动查看"
+              focusable={distributionRows.length > 0}
+              className="max-h-72"
+            >
+              <Table unwrapped aria-label="Unicode 字符分布" className="w-full text-left text-xs">
                 <TableHeader>
                   <TableRow>
                     {["字符", "码点", "出现次数", "涉及记录", "特征"].map((title) => (
-                      <TableHead key={title} className="border-b p-2 font-medium">
+                      <TableHead key={title} scope="col" className="border-b p-2 font-medium">
                         {title}
                       </TableHead>
                     ))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {report.distribution
-                    .filter((entry) => !onlyFeatures || entry.flags.length)
-                    .map((entry) => (
-                      <TableRow key={entry.character}>
-                        <TableCell className="border-b p-2 font-mono">{visibleCharacter(entry.character)}</TableCell>
-                        <TableCell className="border-b p-2 font-mono">
-                          U+{entry.character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}
-                        </TableCell>
-                        <TableCell className="border-b p-2">{entry.count}</TableCell>
-                        <TableCell className="border-b p-2">{entry.documents}</TableCell>
-                        <TableCell className="border-b p-2">{entry.flags.join(" · ") || "—"}</TableCell>
-                      </TableRow>
-                    ))}
+                  {distributionRows.map((entry) => (
+                    <TableRow key={entry.character}>
+                      <TableHead scope="row" className="text-foreground h-auto border-b p-2 font-mono font-normal">
+                        {visibleCharacter(entry.character)}
+                      </TableHead>
+                      <TableCell className="border-b p-2 font-mono">
+                        U+{entry.character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}
+                      </TableCell>
+                      <TableCell className="border-b p-2">{entry.count}</TableCell>
+                      <TableCell className="border-b p-2">{entry.documents}</TableCell>
+                      <TableCell className="border-b p-2">{entry.flags.join(" · ") || "—"}</TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableScrollRegion>
           </section>
         </>
       )}

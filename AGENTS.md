@@ -4,7 +4,7 @@
 
 ## 产品范围
 
-- **Windows Only** 桌面端（Tauri 2 + React 19 + Vite 6），唯一桌面主线。系统管理优先 Rust 直接调用 Windows API / COM / 注册表，不使用系统命令文本解析；Git、npm、uv 等工具链按用途保留。
+- **Windows Only** 桌面端（Tauri 2 + React 19.3 + Vite 8 + TypeScript 6），唯一桌面主线。系统管理优先 Rust 直接调用 Windows API / COM / 注册表，不使用系统命令文本解析；Git、npm、uv 等工具链按用途保留。
 - 配置目录：`%USERPROFILE%\.lml-tool\`
 - 设计：原生 Mica + 全套 Windows 11 Fluent 视觉与交互，深浅主题、系统强调色与高对比度使用 Windows 语义，见 [docs/design-spec.md](docs/design-spec.md) §4.1、§9
 
@@ -16,6 +16,7 @@ npm run tauri:dev
 npm run build
 npm run typecheck
 npm run lint:ci
+npm run lint:compiler
 npm run format:check
 npm test
 cd src-tauri; cargo test --lib
@@ -31,15 +32,17 @@ cd src-tauri; cargo test --lib
 
 ## 架构要点
 
-| 层 | 路径 |
-|----|------|
-| 应用壳 | `src/AppLayout.tsx`、`src/components/layout/TitleBar.tsx` |
-| 路由 | `src/main.tsx`（HashRouter） |
-| Tauri 封装 | `src/lib/tauri-commands.ts` |
-| Rust 命令 | `src-tauri/src/commands/` |
-| 设计 token | `src/index.css`、`src/lib/motion-tokens.ts` |
+| 层         | 路径                                                      |
+| ---------- | --------------------------------------------------------- |
+| 应用壳     | `src/AppLayout.tsx`、`src/components/layout/TitleBar.tsx` |
+| 路由       | `src/main.tsx`（HashRouter）                              |
+| Tauri 封装 | `src/lib/tauri-commands.ts`                               |
+| Rust 命令  | `src-tauri/src/commands/`                                 |
+| 设计 token | `src/index.css`、`src/lib/motion-tokens.ts`               |
 
 ## 约定
+
+- React Compiler 1.0 覆盖所有 `src` 中的 TS/TSX；构建与推荐 lint 共用 `scripts/react-compiler-scope.mjs`。派生值直接计算，输入变化的状态重置使用有条件的当前组件状态调整；Effect 负责外部同步与取消。React Hook Form 使用 `useWatch`；TanStack Virtual 的可变实例通过 `useVirtualizerSnapshot` 读取快照。不要扩大 `use no memo` 或批量删除已有手工 memoization，见 [依赖迁移约定](docs/dependency-migration.md)。
 
 - NLP 页面不重复提供侧栏已有的纯跳转入口，不提供示例按钮、内置演示数据或预填演示文本；格式提示用字段约束说明。带当前数据的回放、定位、传递操作按实际功能保留。
 - 分词实验室保留一个侧栏入口，内部为分词可视化、分词器对比两个 Tab；Tokenizer 与 Embedding 模型管理统一放在资产中心的模型仓库，实验只选择缓存。NLP 文本共享属于传递数据的操作，应保留可见入口和快捷键，资源归属随页面 scope 更新。
@@ -60,9 +63,9 @@ cd src-tauri; cargo test --lib
 - 文件导入统一使用 `FileDropzone`（项目 shadcn `Button` + `Input` 组合），隐藏原生文件输入；点击、键盘和拖拽复用相同校验与导入回调。统一格式限制、单/多文件规则、忙碌禁用和同文件重选；原生 Tauri 文件选择的路径授权流程必须保留。主窗口 `dragDropEnabled: false` 使 Windows HTML5 文件拖拽可用；禁止恢复绕过组件校验的全窗口路径拖拽监听。
 - 路径型原生附件入口不能把浏览器文件名当作磁盘路径；没有可用拖拽路径时不可宣称支持拖拽。新增同类控件或文案时横向检查其他使用位置。
 
-
 ## 文档
 
 - [README.md](README.md) — 安装与 CLI
 - [docs/desktop-development.md](docs/desktop-development.md) — 扩展新功能
+- [docs/dependency-migration.md](docs/dependency-migration.md) — 工具链升级与 React Compiler 增量接入
 - [docs/design-spec.md](docs/design-spec.md) — UI/动效/平台

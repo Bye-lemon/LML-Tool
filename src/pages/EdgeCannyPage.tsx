@@ -173,32 +173,40 @@ export default function EdgeCannyPage() {
                 onChange={(t2) => patch({ t2: Math.max(t2, params.t1) })}
               />
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div role="group" aria-label="梯度范数" className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">L2 梯度</Label>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
+                aria-label="L2 梯度"
+                aria-pressed={params.l2gradient}
                 onClick={() => patch({ l2gradient: !params.l2gradient })}
               >
                 {params.l2gradient ? "L2" : "L1"}
               </Button>
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div role="group" aria-label="Sobel 预览" className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">Sobel 预览</Label>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
                 disabled={!source}
+                aria-label="Sobel 梯度预览"
+                aria-pressed={showSobel}
                 onClick={() => setShowSobel((v) => !v)}
               >
                 {showSobel ? "Sobel 开" : "Sobel 关"}
               </Button>
             </div>
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -211,6 +219,7 @@ export default function EdgeCannyPage() {
               loading={computing && !!source && !showSobel}
               before={source}
               after={after}
+              canvasLabel={showSobel ? "Sobel 边缘对比" : "Canny 边缘检测对比"}
               mode={compareMode}
               onModeChange={setCompareMode}
               emptyText={showSobel ? "加载图片后显示 Sobel 对比" : "加载图片后显示边缘对比"}

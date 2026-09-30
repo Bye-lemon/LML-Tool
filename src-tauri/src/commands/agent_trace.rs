@@ -287,9 +287,9 @@ fn imported(path: &Path, name: &str, application: Option<&str>) -> Result<String
     if matches.len() > 1 {
         return Err("此日志格式同时匹配 AI4SE 与 DSH。请先在会话库选择应用，再导入文件。".into());
     }
-    let descriptor = matches.pop().ok_or(
-        "日志格式与所选应用不匹配，或文件无法读取。支持 Codex、WorkBuddy、AI4SE、DSH。",
-    )?;
+    let descriptor = matches
+        .pop()
+        .ok_or("日志格式与所选应用不匹配，或文件无法读取。支持 Codex、WorkBuddy、AI4SE、DSH。")?;
     let id = descriptor.id.clone();
     catalog::register(&store::open()?, &descriptor)?;
     Ok(id)

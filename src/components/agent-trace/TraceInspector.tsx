@@ -119,7 +119,7 @@ export function TraceInspector({
                       aria-label={item.label}
                       tabIndex={0}
                       role="region"
-                      className="bg-background max-h-96 overflow-auto rounded border p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+                      className="focus-windows bg-background max-h-96 overflow-auto rounded border p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
                     >
                       {item.text}
                     </pre>

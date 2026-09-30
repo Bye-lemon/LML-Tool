@@ -34,10 +34,10 @@ const CommandPalette = lazy(() =>
   import("@/components/layout/CommandPalette").then((m) => ({ default: m.CommandPalette })),
 );
 
-function StartupReady() {
+function StartupShellReady() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname !== "/") document.dispatchEvent(new Event("lml-startup-ready"));
+    if (pathname !== "/") document.dispatchEvent(new Event("lml-startup-shell-ready"));
   }, [pathname]);
   return null;
 }
@@ -55,9 +55,7 @@ function AppLayoutInner() {
   const resourceSharingAvailable = pathname === "/nlp" || pathname.startsWith("/nlp/") || !!visualToolAtPath(pathname);
   const [commandPaletteMounted, setCommandPaletteMounted] = useState(false);
 
-  useEffect(() => {
-    if (shell.commandOpen) setCommandPaletteMounted(true);
-  }, [shell.commandOpen]);
+  if (shell.commandOpen && !commandPaletteMounted) setCommandPaletteMounted(true);
 
   useEffect(() => {
     document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "导航已就绪，加载工具界面" }));
@@ -115,6 +113,7 @@ function AppLayoutInner() {
           className="app-content min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
         >
           <WorkspaceRecovery />
+          <StartupShellReady />
           <ErrorBoundary onError={() => document.dispatchEvent(new Event("lml-startup-error"))}>
             <Suspense fallback={<RouteFallbackSkeleton />}>
               <PageTransition>
@@ -125,7 +124,6 @@ function AppLayoutInner() {
                     onOpenTool: shell.switchTool,
                   }}
                 />
-                <StartupReady />
               </PageTransition>
             </Suspense>
           </ErrorBoundary>

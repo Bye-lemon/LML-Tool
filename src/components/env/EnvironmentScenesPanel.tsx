@@ -105,10 +105,14 @@ export default function EnvironmentScenesPanel({
   const lock = useRef(false);
   const version = useRef(0);
   const mounted = useRef(true);
+  const [request, setRequest] = useState({ reload, modeId, modeName });
+  if (request.reload !== reload || request.modeId !== modeId || request.modeName !== modeName) {
+    setRequest({ reload, modeId, modeName });
+    setReady(false);
+  }
   useEffect(() => {
     mounted.current = true;
     let disposed = false;
-    setReady(false);
     Promise.all([
       sceneApi.list(),
       loadEnvConfig<EnvConfig>(),

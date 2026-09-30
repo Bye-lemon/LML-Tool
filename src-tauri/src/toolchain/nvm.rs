@@ -212,12 +212,12 @@ pub fn nvm_use(
             return Err("未检测到 nvm-windows".to_string());
         }
 
-        let ver = version.trim().trim_start_matches('v');
-        if parse_semver_loose(ver).is_none() {
+        let Some((major, minor, patch)) = super::detect::parse_semver_command(version) else {
             return Err(format!("无效的 Node 版本号: {version}"));
-        }
+        };
+        let ver = format!("{major}.{minor}.{patch}");
 
-        let out = run_cmd_nvm(&["use", ver])?;
+        let out = run_cmd_nvm(&["use", &ver])?;
         let success = out.success;
         let message = if success {
             format!(

@@ -6,6 +6,7 @@ import { parseTextCorpus } from "@/lib/nlp-corpus";
 import {
   buildDatasetManifest,
   selectDatasetRecords,
+  defaultDatasetTextField,
   setDatasetFiles,
   useNlpDataset,
   importDatasetFiles,
@@ -33,6 +34,23 @@ const source = () => [
   ),
 ];
 describe("shared dataset sampling and provenance", () => {
+  it("defaults dataset text to a named text column or a non-ID field", () => {
+    expect(defaultDatasetTextField(["id", "candidate", "reference"])).toBe("candidate");
+    expect(defaultDatasetTextField(["record_id", "Text", "group"])).toBe("Text");
+    expect(defaultDatasetTextField(["id", "_id", "payload"])).toBe("payload");
+    expect(defaultDatasetTextField([])).toBe("text");
+  });
+  it("keeps ID-first file imports mapped to their text column", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const contents = "id,candidate,reference\n1,alpha,alpha\n2,beta,BETA";
+    mocks.read.mockResolvedValueOnce(parseTextCorpus("pairs.csv", contents));
+    const view = renderHook(() => useNlpDataset("id-first-file-import"));
+    await act(async () => {
+      await importDatasetFiles("id-first-file-import", [new NodeFile([contents], "pairs.csv") as unknown as File]);
+    });
+    expect(view.result.current.files[0]).toMatchObject({ field: "candidate", idField: "id" });
+    expect(view.result.current.records.map((row) => row.text)).toEqual(["alpha", "beta"]);
+  });
   it("replays seeded random records and retains source coordinates and invalid rows", () => {
     const files = source();
     const config = { strategy: "random" as const, limit: 10, seed: 42 };

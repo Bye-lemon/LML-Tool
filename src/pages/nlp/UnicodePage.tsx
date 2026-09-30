@@ -1,5 +1,13 @@
 import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { useMemo, useRef, useState } from "react";
@@ -23,6 +31,8 @@ import { TextTransfer } from "@/components/nlp/TextTransfer";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import {
   inspectUnicode,
+  indexUnicodeEntries,
+  filterUnicodeEntries,
   visibleCharacter,
   representUnicode,
   type NormalizationForm,
@@ -42,15 +52,9 @@ export default function UnicodePage() {
   const tooLong = text.length > 64000;
   const analysis = useMemo(() => inspectUnicode(tooLong ? "" : text), [text, tooLong]);
   const normalized = useMemo(() => (tooLong ? "" : text.normalize(form)), [text, form, tooLong]);
-  const entries = analysis.entries.filter(
-    (entry) =>
-      (!flagged || entry.flags.length > 0) &&
-      (!query ||
-        [entry.character, entry.codepoint, entry.utf16, visibleCharacter(entry.character), ...entry.flags]
-          .join(" ")
-          .toLowerCase()
-          .includes(query.toLowerCase())),
-  );
+  const searchIndex = useMemo(() => indexUnicodeEntries(analysis.entries), [analysis.entries]);
+  const entries = useMemo(() => filterUnicodeEntries(searchIndex, query, flagged), [searchIndex, query, flagged]);
+  const flaggedCount = useMemo(() => analysis.entries.filter((entry) => entry.flags.length).length, [analysis.entries]);
   const encoded = useMemo(() => representUnicode(tooLong ? "" : text, representation), [text, representation, tooLong]);
   return (
     <PageShell>
@@ -133,15 +137,18 @@ export default function UnicodePage() {
                 }}
               />
               <p className="text-muted-foreground text-xs">
-                显示 {entries.length} / {analysis.entries.length} 个码点 ·{" "}
-                {analysis.entries.filter((entry) => entry.flags.length).length} 个带特征标记的字符
+                显示 {entries.length} / {analysis.entries.length} 个码点 · {flaggedCount} 个带特征标记的字符
               </p>
-              <div className="max-h-[48dvh] overflow-auto rounded-md border">
-                <Table unwrapped className="w-full text-left text-sm">
+              <TableScrollRegion
+                label="Unicode 字符明细，可键盘滚动"
+                className="max-h-[48dvh] rounded-md border"
+                focusable={entries.length > 0}
+              >
+                <Table unwrapped aria-label="Unicode 字符明细" className="w-full text-left text-sm">
                   <TableHeader className="fluent-toolbar text-muted-foreground sticky top-0">
                     <TableRow>
                       {["位置 / 字素簇", "字符", "码点", "UTF-16", "UTF-8", "特征"].map((label) => (
-                        <TableHead key={label} className="border-b px-3 py-2 font-medium">
+                        <TableHead key={label} scope="col" className="border-b px-3 py-2 font-medium">
                           {label}
                         </TableHead>
                       ))}
@@ -150,9 +157,9 @@ export default function UnicodePage() {
                   <TableBody>
                     {entries.slice(0, limit).map((entry) => (
                       <TableRow key={entry.offset} className="border-b last:border-0">
-                        <TableCell className="px-3 py-2">
+                        <TableHead scope="row" className="h-auto px-3 py-2 font-normal">
                           {entry.offset} / {entry.grapheme}
-                        </TableCell>
+                        </TableHead>
                         <TableCell className="max-w-48 px-3 py-2 font-mono break-all">
                           <Button
                             variant="ghost"
@@ -179,7 +186,7 @@ export default function UnicodePage() {
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </TableScrollRegion>
               {entries.length === 0 && (
                 <p className="text-muted-foreground text-sm">
                   {text ? "没有符合条件的字符。" : "输入文本后查看字符明细。"}

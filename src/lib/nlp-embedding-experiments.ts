@@ -26,6 +26,7 @@ export type LabDraft = {
   tab: "models" | "build" | "analysis" | "search" | "evaluation";
   source: "hf-mirror" | "huggingface";
   model: string;
+  executionDevice: "CPU" | "GPU";
   format: "lines" | "jsonl";
   name: string;
   filename: string;
@@ -64,6 +65,7 @@ const initialData = (): ExperimentData => ({
     tab: "models",
     source: "hf-mirror",
     model: "",
+    executionDevice: "CPU",
     format: "lines",
     name: "",
     filename: "",

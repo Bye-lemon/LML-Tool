@@ -146,6 +146,24 @@ pub fn parse_semver_loose(raw: &str) -> Option<(u32, u32, u32)> {
     Some((major, minor, patch))
 }
 
+/// Parse the complete user-supplied version used by `cmd.exe`; never accept a
+/// valid numeric prefix followed by shell metacharacters or other suffixes.
+pub fn parse_semver_command(raw: &str) -> Option<(u32, u32, u32)> {
+    let s = raw.trim().strip_prefix('v').unwrap_or(raw.trim());
+    let parts: Vec<_> = s.split('.').collect();
+    if !(1..=3).contains(&parts.len())
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let major = parts[0].parse().ok()?;
+    let minor = parts.get(1).map_or(Some(0), |part| part.parse().ok())?;
+    let patch = parts.get(2).map_or(Some(0), |part| part.parse().ok())?;
+    Some((major, minor, patch))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,6 +174,16 @@ mod tests {
         assert_eq!(parse_semver_loose("3.12.1"), Some((3, 12, 1)));
         assert_eq!(parse_semver_loose("10.0.0-rc1"), Some((10, 0, 0)));
         assert!(parse_semver_loose("invalid").is_none());
+    }
+
+    #[test]
+    fn command_semver_rejects_suffixes_and_canonicalizes_supported_forms() {
+        assert_eq!(parse_semver_command("v20.11.0"), Some((20, 11, 0)));
+        assert_eq!(parse_semver_command("22.11"), Some((22, 11, 0)));
+        assert_eq!(parse_semver_command("18"), Some((18, 0, 0)));
+        for value in ["20.1.2&whoami", "20.1.2.4", "20.1.-2", "20.1.2\nwhoami"] {
+            assert_eq!(parse_semver_command(value), None, "{value}");
+        }
     }
 }
 

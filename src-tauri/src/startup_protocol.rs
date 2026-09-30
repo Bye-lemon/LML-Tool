@@ -56,6 +56,7 @@ pub fn normalize_route(raw: &str) -> Option<String> {
     let root = route.split('/').next()?;
     if ![
         "home",
+        "assets",
         "settings",
         "nlp",
         "ec2",
@@ -113,6 +114,13 @@ mod tests {
                 Ok(Some("/settings/general".into()))
             );
         }
+        assert_eq!(
+            parse_protocol_launch(&args(&[
+                "--open-protocol",
+                "lml-tool://open/assets/materials"
+            ])),
+            Ok(Some("/assets/materials".into()))
+        );
     }
 
     #[test]

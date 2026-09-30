@@ -1,3 +1,5 @@
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -9,9 +11,7 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { readPathBytes } from "@/lib/native-file-io";
 import * as api from "@/lib/tauri-commands";
 import {
   buildTemplateMatchOpenCvScript,
@@ -31,14 +31,7 @@ import { isTauriRuntime } from "@/lib/tools";
 import { savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import {
-  basenameFromPath,
-  classifyImageName,
-  decodeImageBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -65,13 +58,19 @@ export default function TemplateMatchPage() {
   const [status, setStatus] = useVisualState("template-match", "status", "");
 
   const scales = useMemo(() => defaultTemplateMatchScales(), []);
+  const templateTooLarge = !!haystack && !!needle && (needle.width > haystack.width || needle.height > haystack.height);
+  const canMatch = !!haystack && !!needle && !templateTooLarge;
 
-  const matchResult = useMemo((): MatchTemplateResult | MultiscaleMatchResult | null => {
-    if (!haystack || !needle) return null;
-    if (needle.width > haystack.width || needle.height > haystack.height) return null;
-    if (multiscale) return matchTemplateMultiscale(haystack, needle, method, scales);
-    return matchTemplate(haystack, needle, method);
-  }, [haystack, needle, method, multiscale, scales]);
+  const { result: matchResult, computing } = useDeferredImagePreview(
+    (): MatchTemplateResult | MultiscaleMatchResult | null => {
+      if (!haystack || !needle) return null;
+      if (templateTooLarge) return null;
+      if (multiscale) return matchTemplateMultiscale(haystack, needle, method, scales);
+      return matchTemplate(haystack, needle, method);
+    },
+    [haystack, needle, method, multiscale, scales, templateTooLarge],
+    { enabled: canMatch },
+  );
 
   const matchedNeedleSize = useMemo(() => {
     if (!needle || !matchResult) return null;
@@ -105,8 +104,12 @@ export default function TemplateMatchPage() {
       setStatus("");
       return;
     }
-    if (needle.width > haystack.width || needle.height > haystack.height) {
+    if (templateTooLarge) {
       setStatus("模板尺寸不能大于主图");
+      return;
+    }
+    if (computing) {
+      setStatus("正在计算模板匹配…");
       return;
     }
     if (!matchResult) {
@@ -118,7 +121,7 @@ export default function TemplateMatchPage() {
     setStatus(
       `最佳位置 (${matchResult.bestX}, ${matchResult.bestY}) · 分数 ${formatScore(method, matchResult.bestScore)}${scaleText}`,
     );
-  }, [haystack, needle, matchResult, matchedNeedleSize, method, setStatus]);
+  }, [haystack, needle, matchResult, matchedNeedleSize, method, computing, templateTooLarge, setStatus]);
 
   useVisualWorkbench({
     toolId: "template-match",
@@ -129,6 +132,7 @@ export default function TemplateMatchPage() {
         label: "搜索图",
         accept: ["image", "binary-mask", "alpha-mask"],
         receive: (asset) => {
+          hayInput.cancelLoad();
           setHaystack(asset.image);
           setHayLabel(asset.label);
         },
@@ -138,6 +142,7 @@ export default function TemplateMatchPage() {
         label: "模板图",
         accept: ["image", "binary-mask", "alpha-mask"],
         receive: (asset) => {
+          needleInput.cancelLoad();
           setNeedle(asset.image);
           setNeedleLabel(asset.label);
         },
@@ -151,8 +156,9 @@ export default function TemplateMatchPage() {
   });
 
   const loadHayBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setHaystack(decoded.imageData);
       setHayLabel(name);
     },
@@ -160,60 +166,29 @@ export default function TemplateMatchPage() {
   );
 
   const loadNeedleBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setNeedle(decoded.imageData);
       setNeedleLabel(name);
     },
     [setNeedle, setNeedleLabel],
   );
 
-  const loadFiles = useCallback(
-    async (fileList: FileList | File[], target: "hay" | "needle") => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (target === "hay") await loadHayBytes(bytes, file.name);
-        else await loadNeedleBytes(bytes, file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
-    [loadHayBytes, loadNeedleBytes],
-  );
-
-  const pickNative = useCallback(
-    async (target: "hay" | "needle") => {
-      if (!isTauriRuntime()) return;
-      try {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        const bytes = await readPathBytes(path);
-        const name = basenameFromPath(path);
-        if (target === "hay") await loadHayBytes(bytes, name);
-        else await loadNeedleBytes(bytes, name);
-      } catch (e) {
-        notifyOperationError("打开失败", e);
-      }
-    },
-    [loadHayBytes, loadNeedleBytes],
-  );
+  const hayInput = useVisualFileInput(loadHayBytes);
+  const needleInput = useVisualFileInput(loadNeedleBytes);
+  const loadFiles = (files: FileList | File[], target: "hay" | "needle") =>
+    (target === "hay" ? hayInput : needleInput).loadFiles(files);
+  const pickNative = (target: "hay" | "needle") => (target === "hay" ? hayInput : needleInput).pickNative();
 
   const clearAll = useCallback(() => {
+    hayInput.cancelLoad();
+    needleInput.cancelLoad();
     setHaystack(null);
     setNeedle(null);
     setHayLabel(null);
     setNeedleLabel(null);
-  }, [setHayLabel, setHaystack, setNeedle, setNeedleLabel]);
+  }, [hayInput, needleInput, setHayLabel, setHaystack, setNeedle, setNeedleLabel]);
 
   const exportHeatmap = useCallback(async () => {
     if (!heatmap) return;
@@ -298,6 +273,7 @@ export default function TemplateMatchPage() {
                 active={hayDropActive}
                 hasImage={!!haystack}
                 label={hayLabel}
+                imageLabel="主图"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("hay")}
                 onDragState={setHayDropActive}
@@ -310,6 +286,7 @@ export default function TemplateMatchPage() {
                 active={needleDropActive}
                 hasImage={!!needle}
                 label={needleLabel}
+                imageLabel="模板"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("needle")}
                 onDragState={setNeedleDropActive}
@@ -318,9 +295,11 @@ export default function TemplateMatchPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label className="text-muted-foreground text-xs">匹配方法</Label>
+              <Label htmlFor="template-match-method" className="text-muted-foreground text-xs">
+                匹配方法
+              </Label>
               <Select value={method} onValueChange={(v) => setMethod(v as TemplateMatchMethod)}>
-                <SelectTrigger className="h-9">
+                <SelectTrigger id="template-match-method" className="h-9">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -339,7 +318,8 @@ export default function TemplateMatchPage() {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
+                aria-pressed={multiscale}
                 onClick={() => setMultiscale((v) => !v)}
               >
                 {multiscale ? "已启用" : "关闭"}
@@ -352,7 +332,8 @@ export default function TemplateMatchPage() {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
+                aria-pressed={previewMode === "heatmap"}
                 onClick={() => setPreviewMode((m) => (m === "overlay" ? "heatmap" : "overlay"))}
               >
                 {previewMode === "overlay" ? "主图 + 框" : "热力图"}
@@ -374,7 +355,11 @@ export default function TemplateMatchPage() {
               </div>
             ) : null}
 
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -385,7 +370,15 @@ export default function TemplateMatchPage() {
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualCanvasPreview
               imageData={preview}
-              emptyText={haystack && needle ? "正在计算匹配…" : "加载主图与模板后显示预览"}
+              canvasLabel={previewMode === "heatmap" ? "模板匹配热力图" : "模板匹配位置叠加结果"}
+              loading={computing}
+              emptyText={
+                !haystack || !needle
+                  ? "加载主图与模板后显示预览"
+                  : templateTooLarge
+                    ? "模板大于主图，无法计算匹配结果"
+                    : "无法生成匹配预览"
+              }
             />
           </CardContent>
         </Card>

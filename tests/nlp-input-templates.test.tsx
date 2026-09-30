@@ -52,6 +52,12 @@ it("opens download links by keyboard separately from file picking and restores f
   const trigger = screen.getByRole("button", { name: "数据集模板与格式说明" });
   trigger.focus();
   await user.keyboard("{Enter}");
+  expect(screen.getByRole("dialog", { name: "数据集输入模板" })).toHaveClass(
+    "max-h-[var(--radix-popover-content-available-height)]",
+    "overflow-y-auto",
+  );
+  await user.tab();
+  expect(screen.getByRole("link", { name: inputTemplates.dataset[0].label })).toHaveFocus();
   for (const template of inputTemplates.dataset) {
     const link = screen.getByRole("link", { name: template.label });
     expect(link).toHaveAttribute("download", template.filename);

@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded font preview and metrics table need keyboard scroll targets. */
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -51,7 +52,11 @@ function NumberControl({
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  const [previousValue, setPreviousValue] = useState(value);
+  if (previousValue !== value) {
+    setPreviousValue(value);
+    setDraft(String(value));
+  }
   return (
     <label className="block space-y-2">
       <span className="flex items-center justify-between gap-3 text-xs">
@@ -60,7 +65,7 @@ function NumberControl({
           <Input
             aria-label={label}
             type="number"
-            className="h-7 w-20 font-mono text-xs"
+            className="h-8 w-20 font-mono text-xs"
             min={min}
             max={max}
             step={step}
@@ -109,22 +114,25 @@ export default function FontLabPage() {
   const [compare, setCompare] = useState(true);
   const [demo, setDemo] = useState(false);
   const [systemFonts, setSystemFonts] = useState<SystemFontInfo[]>([]);
-  const [systemLoading, setSystemLoading] = useState(false);
+  const [systemLoading, setSystemLoading] = useState(() => isTauriRuntime());
   const [systemError, setSystemError] = useState("");
   const [selectedSystem, setSelectedSystem] = useState({ cjk: "", latin: "" });
   const desktop = isTauriRuntime();
-  const refreshSystemFonts = useCallback(async () => {
+  const refreshSystemFonts = useCallback(() => {
     if (!isTauriRuntime()) return;
-    setSystemLoading(true);
-    setSystemError("");
-    try {
-      const available = await listSystemFonts();
-      if (active.current) setSystemFonts(available);
-    } catch (e) {
-      if (active.current) setSystemError(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (active.current) setSystemLoading(false);
-    }
+    return listSystemFonts()
+      .then((available) => {
+        if (active.current) {
+          setSystemFonts(available);
+          setSystemError("");
+        }
+      })
+      .catch((e: unknown) => {
+        if (active.current) setSystemError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (active.current) setSystemLoading(false);
+      });
   }, []);
   useEffect(() => {
     void refreshSystemFonts();
@@ -255,7 +263,14 @@ export default function FontLabPage() {
         actions={
           <>
             {desktop && (
-              <Button variant="outline" disabled={systemLoading || busy} onClick={() => void refreshSystemFonts()}>
+              <Button
+                variant="outline"
+                disabled={systemLoading || busy}
+                onClick={() => {
+                  setSystemLoading(true);
+                  void refreshSystemFonts();
+                }}
+              >
                 {systemLoading ? "读取系统字体…" : `刷新系统字体 · ${systemFonts.length}`}
               </Button>
             )}
@@ -270,6 +285,11 @@ export default function FontLabPage() {
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
+      )}
+      {(busy || exporting) && (
+        <p role="status" className="text-muted-foreground text-sm" aria-live="polite">
+          {busy ? "正在读取字体并更新排版…" : "正在生成导出文件…"}
+        </p>
       )}
       <Tabs defaultValue="inputs">
         <TabsList aria-label="字体实验步骤">
@@ -471,12 +491,17 @@ export default function FontLabPage() {
                   <summary className="cursor-pointer text-sm font-medium">
                     分段度量 · {result.adjusted.runs.length} 段
                   </summary>
-                  <div className="mt-3 max-h-72 overflow-auto">
-                    <Table unwrapped className="w-full text-left text-xs">
+                  <div
+                    role="region"
+                    aria-label="字体分段度量表，可键盘滚动"
+                    tabIndex={0}
+                    className="focus-windows mt-3 max-h-72 overflow-auto"
+                  >
+                    <Table unwrapped aria-label="字体排版分段度量" className="w-full text-left text-xs">
                       <TableHeader className="text-muted-foreground">
                         <TableRow>
                           {["文本／字形数", "字体", "推进宽 px", "基线 y", "字面高度 px"].map((title) => (
-                            <TableHead className="pb-2 font-normal" key={title}>
+                            <TableHead scope="col" className="pb-2 font-normal" key={title}>
                               {title}
                             </TableHead>
                           ))}

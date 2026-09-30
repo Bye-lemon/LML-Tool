@@ -3,7 +3,15 @@ import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp, type EmbeddingMetricKey } from "@/lib/nlp-embedding-metric-help";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { MetricHeading } from "./EmbeddingMetricHelp";
-import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 
 export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) {
   const cosine = report.global.cosine;
@@ -42,15 +50,15 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
   return (
     <details className="bg-card rounded-xl border p-4">
       <summary className="cursor-pointer text-sm font-medium">分布分位数、谱集中度与低密度统计</summary>
-      <div className="mt-3 max-h-80 overflow-auto">
-        <Table aria-label="扩展向量统计">
+      <TableScrollRegion label="扩展向量统计，可键盘滚动" className="mt-3 max-h-80">
+        <Table unwrapped aria-label="扩展向量统计">
           <TableColumns labels={["指标", "当前值"]} />
           <TableBody>
             {metrics.map((item) => (
               <TableRow key={item.label}>
-                <TableCell>
+                <TableHead scope="row" className="h-auto font-normal">
                   <MetricHeading metric={item.metric}>{item.label}</MetricHeading>
-                </TableCell>
+                </TableHead>
                 <TableCell className="font-mono tabular-nums">
                   {item.value == null
                     ? "不适用"
@@ -64,7 +72,7 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScrollRegion>
     </details>
   );
 }

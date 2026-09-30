@@ -1,8 +1,9 @@
 export type NormalizationForm = "NFC" | "NFD" | "NFKC" | "NFKD";
 export type UnicodeRepresentation = "codepoints" | "js" | "utf8" | "utf16";
+const utf8Encoder = new TextEncoder();
 export function representUnicode(text: string, format: UnicodeRepresentation): string {
   if (format === "utf8")
-    return Array.from(new TextEncoder().encode(text), (b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+    return Array.from(utf8Encoder.encode(text), (b) => b.toString(16).toUpperCase().padStart(2, "0")).join(" ");
   if (format === "utf16")
     return Array.from({ length: text.length }, (_, i) =>
       text.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0"),
@@ -24,6 +25,22 @@ export interface UnicodeEntry {
   utf8: string;
   grapheme: number;
   flags: string[];
+}
+
+/** Build once per analysis so each search only compares prepared strings. */
+export function indexUnicodeEntries(entries: UnicodeEntry[]) {
+  return entries.map((entry) => ({
+    entry,
+    search: [entry.character, entry.codepoint, entry.utf16, visibleCharacter(entry.character), ...entry.flags]
+      .join(" ")
+      .toLowerCase(),
+  }));
+}
+export function filterUnicodeEntries(index: ReturnType<typeof indexUnicodeEntries>, query: string, flagged: boolean) {
+  const search = query.toLowerCase();
+  return index
+    .filter(({ entry, search: value }) => (!flagged || entry.flags.length > 0) && (!search || value.includes(search)))
+    .map(({ entry }) => entry);
 }
 
 const NAMES: Record<string, string> = {
@@ -73,12 +90,12 @@ export function inspectUnicode(text: string): { entries: UnicodeEntry[]; graphem
       utf16: Array.from({ length: character.length }, (_, i) =>
         character.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0"),
       ).join(" "),
-      utf8: Array.from(new TextEncoder().encode(character), (byte) =>
-        byte.toString(16).toUpperCase().padStart(2, "0"),
-      ).join(" "),
+      utf8: Array.from(utf8Encoder.encode(character), (byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join(
+        " ",
+      ),
     };
     offset += character.length;
     return entry;
   });
-  return { entries, graphemes: segments.length, bytes: new TextEncoder().encode(text).length };
+  return { entries, graphemes: segments.length, bytes: utf8Encoder.encode(text).length };
 }

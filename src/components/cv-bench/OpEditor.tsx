@@ -7,24 +7,104 @@ import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import type { CvOp } from "@/lib/cv-bench";
 import { OP_LABELS } from "@/lib/cv-bench/editor-model";
 import type { HsvRange } from "@/lib/hsv-threshold";
-import { Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 
-export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: CvOp) => void; onRemove: () => void }) {
+export function OpEditor({
+  op,
+  onChange,
+  onRemove,
+  onMoveUp,
+  onMoveDown,
+  moveUpDisabled,
+  moveDownDisabled,
+}: {
+  op: CvOp;
+  onChange: (op: CvOp) => void;
+  onRemove: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  moveUpDisabled: boolean;
+  moveDownDisabled: boolean;
+}) {
+  const moveUpRef = useRef<HTMLButtonElement>(null);
+  const moveDownRef = useRef<HTMLButtonElement>(null);
+  const enableRef = useRef<HTMLButtonElement>(null);
+  const focusFrame = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
+    },
+    [],
+  );
+  const moveWithFocus = (direction: "up" | "down", trigger: HTMLButtonElement) => {
+    if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
+    if (direction === "up") onMoveUp();
+    else onMoveDown();
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = null;
+      if (!trigger.isConnected || trigger.closest("[inert]")) return;
+      if (document.activeElement !== trigger && document.activeElement !== document.body) return;
+      const opposite = direction === "up" ? moveDownRef.current : moveUpRef.current;
+      const target = !trigger.disabled ? trigger : opposite && !opposite.disabled ? opposite : enableRef.current;
+      if (!target || target.disabled) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+    });
+  };
   const patchRange = (partial: Partial<HsvRange>) => {
     if (op.type !== "hsvInRange") return;
     onChange({ ...op, range: { ...op.range, ...partial } });
   };
 
   return (
-    <div className="border-border/60 rounded-md border p-3">
+    <div role="group" aria-label={`算子 ${OP_LABELS[op.type]}`} className="border-border/60 rounded-md border p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Switch checked={op.enabled} onCheckedChange={(enabled) => onChange({ ...op, enabled })} />
+          <Switch
+            ref={enableRef}
+            aria-label={`启用 ${OP_LABELS[op.type]}`}
+            checked={op.enabled}
+            onCheckedChange={(enabled) => onChange({ ...op, enabled })}
+          />
           <span className="text-sm font-medium">{OP_LABELS[op.type]}</span>
         </div>
-        <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={onRemove} aria-label="删除">
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            ref={moveUpRef}
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-8 w-8 p-0"
+            onClick={(event) => moveWithFocus("up", event.currentTarget)}
+            disabled={moveUpDisabled}
+            aria-label={`上移 ${OP_LABELS[op.type]}`}
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            ref={moveDownRef}
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-8 w-8 p-0"
+            onClick={(event) => moveWithFocus("down", event.currentTarget)}
+            disabled={moveDownDisabled}
+            aria-label={`下移 ${OP_LABELS[op.type]}`}
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-8 w-8 p-0"
+            onClick={onRemove}
+            aria-label={`删除 ${OP_LABELS[op.type]}`}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       </div>
       {op.type === "crop" ? (
         <div className="flex flex-col gap-1.5">
@@ -117,7 +197,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">运算</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.morph}
               onChange={(e) => onChange({ ...op, morph: e.target.value as typeof op.morph })}
             >
@@ -133,7 +213,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">核形</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.shape}
               onChange={(e) => onChange({ ...op, shape: e.target.value as typeof op.shape })}
             >
@@ -168,7 +248,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">类型</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.kind}
               onChange={(e) => onChange({ ...op, kind: e.target.value as typeof op.kind })}
             >
@@ -240,7 +320,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">模式</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.mode}
               onChange={(e) => onChange({ ...op, mode: e.target.value as typeof op.mode })}
             >
@@ -276,7 +356,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">插值</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.interp}
               onChange={(e) => onChange({ ...op, interp: e.target.value as typeof op.interp })}
             >
@@ -291,7 +371,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">模式</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.mode}
               onChange={(e) => onChange({ ...op, mode: e.target.value as typeof op.mode })}
             >
@@ -367,7 +447,7 @@ export function OpEditor({ op, onChange, onRemove }: { op: CvOp; onChange: (op: 
           <label className="grid grid-cols-[5rem_1fr] items-center gap-2">
             <span className="text-muted-foreground text-xs">模式</span>
             <NativeSelect
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="border-input bg-background h-8 rounded-md border px-2 text-xs"
               value={op.mode}
               onChange={(e) =>
                 onChange({

@@ -142,6 +142,7 @@ pub fn start_llm_benchmark(mut config: BenchmarkConfig, api_key: String) -> Resu
     if api_key.len() > 8192 || api_key.contains(['\r', '\n']) {
         return Err("API Key 无效".into());
     }
+    crate::llm::validate_api_key_transport(&config.endpoint, &api_key)?;
     let mut guard = runs().lock().map_err(|_| "任务锁异常")?;
     if guard.values().any(|a| a.run.state == "running") {
         return Err("已有压测正在运行".into());

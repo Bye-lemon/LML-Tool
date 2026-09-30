@@ -18,7 +18,13 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
     key: "assets",
     title: "资产中心",
-    items: [{ id: "assets", toolId: "toolchains", label: "资产中心", path: "/assets" }],
+    keepGroup: true,
+    items: [
+      { id: "assets-models", toolId: "toolchains", label: "模型仓库", path: "/assets/models" },
+      { id: "assets-images", toolId: "toolchains", label: "容器镜像", path: "/assets/images" },
+      { id: "assets-store", toolId: "toolchains", label: "商店软件", path: "/assets/store" },
+      { id: "assets-materials", toolId: "toolchains", label: "素材搜索", path: "/assets/materials" },
+    ],
   },
   {
     key: "agent-trace",
@@ -47,7 +53,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     items: [
       { id: "toolchains-dev", toolId: "toolchains", label: "环境诊断", path: "/toolchains/dev" },
       { id: "toolchains-install", toolId: "toolchains", label: "工具管理", path: "/toolchains/install" },
-      { id: "project-dependencies", toolId: "toolchains", label: "项目依赖", path: "/toolchains/project-dependencies" },
+      { id: "dll-dependencies", toolId: "toolchains", label: "DLL 依赖分析", path: "/toolchains/dll-dependencies" },
       { id: "llm-benchmark", toolId: "toolchains", label: "接口压测", path: "/tools/llm-benchmark" },
       { id: "decision-lab", toolId: "toolchains", label: "决策模型试验台", path: "/tools/decision-lab" },
       { id: "mirrors", toolId: "mirrors", label: "软件源与下载", path: "/mirrors" },
@@ -59,6 +65,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     items: [
       { id: "nav", toolId: "nav", label: "网页导航", path: "/nav" },
       { id: "pdf-viewer", toolId: "pdf-viewer", label: "PDF 注释查看器", path: "/pdf-viewer" },
+      { id: "parquet-viewer", toolId: "parquet-viewer", label: "Parquet 查看器", path: "/parquet-viewer" },
       { id: "file-base64", toolId: "file-base64", label: "Base64 编解码", path: "/file-base64" },
       { id: "code-stats", toolId: "code-stats", label: "代码量统计", path: "/code-stats" },
       { id: "image-gen", toolId: "image-gen", label: "GPT-Image 生图", path: "/image-gen" },

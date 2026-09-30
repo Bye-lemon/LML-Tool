@@ -23,7 +23,10 @@ fn validate_endpoint(endpoint: &str) -> Result<reqwest::Url, String> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err("接口须为完整 HTTP(S) 地址，不得包含凭据、查询参数或片段".into());
+        return Err(
+            "带 API Key 的接口须使用 HTTPS（localhost 可用 HTTP），且不得包含凭据、查询参数或片段"
+                .into(),
+        );
     }
     Ok(url)
 }
@@ -41,6 +44,9 @@ pub async fn run_decision_experiment(
     }
     if api_key.len() > 8192 || api_key.chars().any(char::is_control) {
         return Err("API Key 格式无效".into());
+    }
+    if !api_key.trim().is_empty() && !crate::bounded_http::credential_url_is_transport_safe(&url) {
+        return Err("带 API Key 的接口须使用 HTTPS（localhost 可用 HTTP）".into());
     }
     let body = serde_json::to_vec(&payload).map_err(|_| "请求序列化失败")?;
     if body.len() > MAX_BYTES {

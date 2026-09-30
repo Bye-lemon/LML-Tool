@@ -1,10 +1,43 @@
 import { formControl } from "./helpers/form-control";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { EmbeddingMultiscaleProfile } from "@/components/nlp/EmbeddingMultiscaleProfile";
 import { row, report } from "./fixtures/embedding-multiscale-data";
 
 afterEach(cleanup);
+
+it("exposes bounded multiscale statistics and source rows as separate keyboard scroll regions", () => {
+  render(<EmbeddingMultiscaleProfile report={report} />);
+  for (const label of ["多 K 当前统计", "多 K 语料明细"]) {
+    const table = screen.getByRole("table", { name: label });
+    const region = screen.getByRole("region", { name: `${label}，可键盘滚动` });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toHaveClass("focus-windows", "overflow-auto");
+    expect(table.parentElement).toBe(region);
+    expect(within(table).getAllByRole("rowheader").length).toBeGreaterThan(0);
+    region.focus();
+    expect(region).toHaveFocus();
+  }
+});
+
+it("retains navigation focus at the endpoints of the multiscale source rows", async () => {
+  const dense = {
+    ...report,
+    multiscaleProfile: {
+      ...report.multiscaleProfile!,
+      rows: [{ ...row, anchors: Array.from({ length: 21 }, (_, i) => ({ ...row.anchors[0], line: i + 1 })) }],
+    },
+  };
+  render(<EmbeddingMultiscaleProfile report={dense} />);
+  const next = screen.getByRole("button", { name: "下一页" });
+  next.focus();
+  fireEvent.click(next);
+  const previous = screen.getByRole("button", { name: "上一页" });
+  await waitFor(() => expect(previous).toHaveFocus());
+  expect(screen.getByRole("table", { name: "多 K 语料明细" })).toHaveTextContent("21");
+  fireEvent.click(previous);
+  await waitFor(() => expect(next).toHaveFocus());
+});
 it("switches K statistics and maps tail and hub selections to original source lines", () => {
   const select = vi.fn();
   render(<EmbeddingMultiscaleProfile report={report} onSelectLines={select} />);

@@ -43,6 +43,29 @@ export interface DatasetManifest {
 }
 export const DATASET_LIMIT = 5000;
 export const DATASET_PARSED_BYTES = 32 * 1024 * 1024;
+const PREFERRED_TEXT_FIELDS = [
+  "text",
+  "content",
+  "body",
+  "sentence",
+  "prompt",
+  "input",
+  "candidate",
+  "prediction",
+  "response",
+  "reference",
+  "completion",
+  "output",
+  "document",
+] as const;
+const ID_FIELD_PATTERN = /^(?:_?id|record[ _-]?id|row[ _-]?id|uuid)$/i;
+export function defaultDatasetTextField(fields: readonly string[]): string {
+  for (const preferred of PREFERRED_TEXT_FIELDS) {
+    const match = fields.find((field) => field.trim().toLowerCase() === preferred);
+    if (match) return match;
+  }
+  return fields.find((field) => field.trim() && !ID_FIELD_PATTERN.test(field.trim())) ?? fields[0] ?? "text";
+}
 export const jsonDataset = (value: unknown) =>
   JSON.stringify(value, (_key, item: unknown) => (typeof item === "bigint" ? item.toString() : item));
 
@@ -215,7 +238,7 @@ export async function importDatasetFiles(scope: string, files: File[]) {
       if (controller.signal.aborted) throw new Error("导入已取消");
       additions.push({
         data,
-        field: data.fields.includes("text") ? "text" : (data.fields[0] ?? "text"),
+        field: defaultDatasetTextField(data.fields),
         idField: data.fields.includes("id") ? "id" : "",
         groupField: "",
         sha256: Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join(""),

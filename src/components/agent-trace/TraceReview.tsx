@@ -75,11 +75,13 @@ export function TraceReview({
   turnId,
   initialFocus = null,
   initialMode = "completion",
+  sessionLabels,
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
   initialFocus?: number | null;
   initialMode?: string;
+  sessionLabels?: ReadonlyMap<string, string>;
 }) {
   const [mode, setMode] = useState(initialMode);
   const [family, setFamily] = useState(initialMode === "collaboration");
@@ -189,7 +191,7 @@ export function TraceReview({
               key={id}
               size="sm"
               variant="ghost"
-              className="h-7 text-xs"
+              className="h-8 text-xs"
               onClick={() => openEvidence(id, evidence)}
             >
               {evidence && parseEvidenceId(id)?.sessionId !== analysis.session.id ? "关联会话 · " : ""}L
@@ -553,7 +555,15 @@ export function TraceReview({
         </TracePanel>
       </div>
       {source && (
-        <TraceEvidenceDialog key={`${source.sessionId}:${source.line}`} {...source} onClose={() => setSource(null)} />
+        <TraceEvidenceDialog
+          key={`${source.sessionId}:${source.line}`}
+          {...source}
+          sessionLabel={
+            sessionLabels?.get(source.sessionId) ??
+            (source.sessionId === analysis.session.id ? analysis.session.title : undefined)
+          }
+          onClose={() => setSource(null)}
+        />
       )}
       {snapshot && (
         <Dialog

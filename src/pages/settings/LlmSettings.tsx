@@ -23,16 +23,20 @@ export default function LlmSettings() {
   const query = useLlmSettingsQuery();
   const save = useSaveLlmSettingsMutation();
   const test = useLlmTestMutation();
-  const [savedApiKey, setSavedApiKey] = useState("");
+  const [savedApiKey, setSavedApiKey] = useState(() => (query.data ? llmDataToFormFields(query.data).api_key : ""));
+  const [previousData, setPreviousData] = useState(query.data);
   const form = useForm<LlmFormValues>({
     resolver: zodResolver(llmFormSchema),
     defaultValues: { base_url: "", api_key: "", model: "" },
   });
+  if (previousData !== query.data) {
+    setPreviousData(query.data);
+    if (query.data && !form.formState.isDirty) setSavedApiKey(llmDataToFormFields(query.data).api_key);
+  }
   useEffect(() => {
     if (!query.data || form.formState.isDirty) return;
     const values = llmDataToFormFields(query.data);
     form.reset(values);
-    setSavedApiKey(values.api_key);
   }, [query.data, form]);
   useUnsavedChanges(form.formState.isDirty);
   const llmTesting = test.isPending;
@@ -85,7 +89,12 @@ export default function LlmSettings() {
                 <FormItem>
                   <FormLabel>API Key</FormLabel>
                   <FormControl>
-                    <SecretInput value={field.value} placeholder="sk-..." onChange={field.onChange} />
+                    <SecretInput
+                      fieldLabel="API Key"
+                      value={field.value}
+                      placeholder="sk-..."
+                      onChange={field.onChange}
+                    />
                   </FormControl>
                   <p className="text-muted-foreground text-xs">
                     {savedApiKey ? `已保存 ${llmMaskKey(savedApiKey)}` : "未配置"}

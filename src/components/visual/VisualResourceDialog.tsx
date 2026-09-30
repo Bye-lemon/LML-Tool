@@ -34,6 +34,8 @@ import {
 } from "@/lib/visual/workbenches";
 
 const KIND_LABELS = { image: "图像", "binary-mask": "二值掩码", "alpha-mask": "透明度蒙版" };
+const subscribeWhenClosed = () => () => {};
+const closedSnapshot = () => 0;
 const NlpResourceSharePanel = lazy(() =>
   import("@/components/nlp/NlpResourceSharePanel").then((module) => ({ default: module.NlpResourceSharePanel })),
 );
@@ -76,11 +78,15 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
   }, []);
   const previousFocus = useRef<HTMLElement | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
-  useSyncExternalStore(subscribeVisualWorkspace, getVisualRevision, getVisualRevision);
-  const workbench = toolId ? getVisualWorkbench(toolId) : undefined;
+  useSyncExternalStore(
+    open ? subscribeVisualWorkspace : subscribeWhenClosed,
+    open ? getVisualRevision : closedSnapshot,
+    closedSnapshot,
+  );
+  const workbench = open && toolId ? getVisualWorkbench(toolId) : undefined;
   const current =
     workbench?.resources.filter((resource) => resource.image || resource.preview || resource.prepare) ?? [];
-  const history = listVisualAssets();
+  const history = open && tab === "history" ? listVisualAssets() : [];
   const items: (VisualResource | VisualAsset)[] = tab === "current" ? current : history;
   const selected =
     items.find((item) => item.id === selectedId) ?? items.find((item) => item.id === "result") ?? items[0];
@@ -121,10 +127,16 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [toolId, isNlp, open, cancelPreparation]);
-  useEffect(() => {
+  const [previousPath, setPreviousPath] = useState(pathname);
+  if (previousPath !== pathname) {
+    setPreviousPath(pathname);
     setOpen(false);
-    cancelPreparation();
-  }, [pathname, cancelPreparation]);
+    setBusy(false);
+  }
+  useEffect(() => {
+    abort.current?.abort();
+    abort.current = null;
+  }, [pathname]);
   useEffect(() => () => abort.current?.abort(), []);
   const share = async (target: VisualDestination) => {
     if (!selected || !toolId || busy) return;

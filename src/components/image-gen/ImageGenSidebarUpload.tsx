@@ -56,7 +56,7 @@ function UploadThumb({ path, onRemove, disabled }: ThumbProps) {
         type="button"
         variant="ghost"
         size="icon"
-        className="press-feedback h-7 w-7 shrink-0"
+        className="press-feedback h-8 w-8 shrink-0"
         disabled={disabled}
         onClick={onRemove}
         title="移除"
@@ -131,7 +131,7 @@ export function ImageGenSidebarUpload({ label, paths, onPathsChange, disabled }:
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 w-full text-xs"
+            className="h-8 w-full text-xs"
             disabled={disabled}
             onClick={() => onPathsChange([])}
           >

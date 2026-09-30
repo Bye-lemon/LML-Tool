@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Download, Eye, Upload } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -35,7 +35,9 @@ export default function ConfigBackupSettings() {
   const previewBackup = usePreviewConfigBackupMutation();
   const importBackup = useImportConfigBackupMutation();
 
-  const [exportSections, setExportSections] = useState<Set<string>>(new Set());
+  const [exportSections, setExportSections] = useState<Set<string>>(
+    () => new Set(sections.map((section) => section.id)),
+  );
   const [importSections, setImportSections] = useState<Set<string>>(new Set());
   const [exportPassword, setExportPassword] = useState("");
   const [exportPasswordConfirm, setExportPasswordConfirm] = useState("");
@@ -46,11 +48,14 @@ export default function ConfigBackupSettings() {
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
-  useEffect(() => {
+  const sectionKey = sections.map((section) => section.id).join("\0");
+  const [previousSections, setPreviousSections] = useState(sectionKey);
+  if (previousSections !== sectionKey) {
+    setPreviousSections(sectionKey);
     if (sections.length > 0) {
       setExportSections(new Set(sections.map((r) => r.id)));
     }
-  }, [sections]);
+  }
 
   const exportReady = useMemo(
     () => exportSections.size > 0 && exportPassword.length > 0 && exportPassword === exportPasswordConfirm,
@@ -137,6 +142,8 @@ export default function ConfigBackupSettings() {
       toast.error("请选择备份文件并输入密码");
       return;
     }
+    setPreview(null);
+    setImportSections(new Set());
     try {
       const data = await previewBackup.mutateAsync({ path: importPath, password: importPassword });
       setPreview(data);
@@ -261,7 +268,12 @@ export default function ConfigBackupSettings() {
               <Label>备份文件</Label>
               <Input readOnly value={importPath} placeholder="尚未选择文件" />
             </div>
-            <Button type="button" variant="outline" onClick={() => void handlePickImportFile()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={previewBackup.isPending || importBackup.isPending}
+              onClick={() => void handlePickImportFile()}
+            >
               选择文件
             </Button>
           </div>
@@ -272,7 +284,12 @@ export default function ConfigBackupSettings() {
               type="password"
               autoComplete="current-password"
               value={importPassword}
-              onChange={(e) => setImportPassword(e.target.value)}
+              disabled={previewBackup.isPending || importBackup.isPending}
+              onChange={(e) => {
+                setImportPassword(e.target.value);
+                setPreview(null);
+                setImportSections(new Set());
+              }}
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -309,6 +326,7 @@ export default function ConfigBackupSettings() {
                         <label className="flex items-center gap-2 font-medium">
                           <Checkbox
                             checked={importSections.has(s.id)}
+                            disabled={importBackup.isPending}
                             onCheckedChange={(checked) => toggleImportSection(s.id, checked === true)}
                             aria-label={s.label}
                           />
@@ -329,6 +347,7 @@ export default function ConfigBackupSettings() {
                 name="import-mode"
                 aria-label="导入模式"
                 value={importMode}
+                disabled={importBackup.isPending}
                 onChange={setImportMode}
                 options={[
                   {
@@ -345,11 +364,11 @@ export default function ConfigBackupSettings() {
               />
               <Button
                 type="button"
-                disabled={importSections.size === 0 || importBackup.isPending}
+                disabled={!preview || importSections.size === 0 || previewBackup.isPending || importBackup.isPending}
                 onClick={() => void handleImport()}
               >
                 {importBackup.isPending ? <Spinner size="sm" className="mr-2" /> : <Upload className="mr-2 h-4 w-4" />}
-                {importBackup.isPending ? "导入中…" : "确认导入"}
+                {importBackup.isPending ? "导入中…" : importMode === "replace" ? "确认覆盖导入" : "确认合并导入"}
               </Button>
               {importBackup.isPending ? (
                 <p className="text-muted-foreground text-sm" role="status" aria-live="polite">

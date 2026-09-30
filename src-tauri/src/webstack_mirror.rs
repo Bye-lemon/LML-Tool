@@ -211,7 +211,11 @@ pub async fn sync_webstack_mirror_from_url(
                     resp.status().canonical_reason().unwrap_or("")
                 ))
             } else {
-                resp.text().await.map_err(|e| e.to_string())
+                match crate::bounded_http::read_limited(resp, 4 * 1024 * 1024).await {
+                    Ok(bytes) => String::from_utf8(bytes)
+                        .map_err(|e| format!("镜像 YAML 不是有效 UTF-8: {e}")),
+                    Err(error) => Err(error),
+                }
             }
         }
         Err(e) => Err(e.to_string()),
@@ -404,7 +408,9 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
         return image_data_url(&bytes, &ext);
     }
 
-    let client = reqwest::Client::builder()
+    let addresses = crate::bounded_http::resolve_public_addresses(&parsed).await?;
+    let client = crate::bounded_http::pin_host(reqwest::Client::builder(), &parsed, &addresses)
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(25))
         .user_agent("lml-tool-desktop/0.1 (webstack logo)")
         .build()
@@ -424,19 +430,16 @@ pub async fn cache_webstack_logo_url(url: &str) -> Result<String, String> {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_BYTES {
-        return Err("Logo 超过 512KB，已跳过".to_string());
-    }
+    let bytes = crate::bounded_http::read_limited(resp, MAX_BYTES).await?;
 
     let ext = ext_from_content_type(ct.as_str())
         .or_else(|| ext_from_url_path(parsed.path()))
-        .or_else(|| ext_from_bytes(bytes.as_ref()))
+        .or_else(|| ext_from_bytes(&bytes))
         .ok_or_else(|| "Logo 格式无法识别，已跳过缓存".to_string())?;
 
     let path = dir.join(format!("{}{}", key, ext));
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-    image_data_url(bytes.as_ref(), ext)
+    image_data_url(&bytes, ext)
 }
 
 #[cfg(test)]

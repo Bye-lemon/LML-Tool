@@ -4,6 +4,8 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { SCAN_PARAM_LIMITS, SCAN_PRESETS, type ScanParams, type ScanPresetId } from "@/lib/look-scanned";
+import { useActionFocusRecovery } from "@/hooks/useActionFocusRecovery";
+import { useRef } from "react";
 
 interface LookScannedParamsFormProps {
   params: ScanParams;
@@ -22,10 +24,17 @@ export function LookScannedParamsForm({
   onApplyPreset,
   disabled,
 }: LookScannedParamsFormProps) {
-  const patch = (partial: Partial<ScanParams>) => onParamsChange({ ...params, ...partial });
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const recoverFocus = useActionFocusRecovery(disabled);
+  const changeParams = (action: () => void) => {
+    const active = document.activeElement;
+    const origin = active instanceof HTMLElement && controlsRef.current?.contains(active) ? active : null;
+    recoverFocus(origin, action);
+  };
+  const patch = (partial: Partial<ScanParams>) => changeParams(() => onParamsChange({ ...params, ...partial }));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={controlsRef} className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
         {(Object.keys(SCAN_PRESETS) as ScanPresetId[]).map((id) => (
           <Button
@@ -33,9 +42,9 @@ export function LookScannedParamsForm({
             type="button"
             size="sm"
             variant="outline"
-            className="h-7"
+            className="h-8"
             disabled={disabled}
-            onClick={() => onApplyPreset(id)}
+            onClick={() => changeParams(() => onApplyPreset(id))}
           >
             {SCAN_PRESETS[id].label}
           </Button>

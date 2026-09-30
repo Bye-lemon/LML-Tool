@@ -7,6 +7,7 @@ import ImageResizePage from "@/pages/ImageResizePage";
 import ImageReshapePage from "@/pages/ImageReshapePage";
 import AffineWarpPage from "@/pages/AffineWarpPage";
 import PerspectiveWarpPage from "@/pages/PerspectiveWarpPage";
+import MeasureAnnotatePage from "@/pages/MeasureAnnotatePage";
 import { defaultImageResizeParams } from "@/lib/image-resize";
 import { defaultImageReshapeParams } from "@/lib/image-reshape";
 import { defaultAffineWarpParams } from "@/lib/affine-warp";
@@ -105,6 +106,51 @@ describe("geometry page mask transfer", () => {
     vi.unstubAllGlobals();
   });
 
+  it("commits reshape dimensions using the processing limit and preserves full output", async () => {
+    const tool = "image-reshape";
+    save(tool, "source", fixture());
+    save(tool, "params", { ...defaultImageReshapeParams(), width: 4, height: 4 });
+    mount(<ImageReshapePage />);
+    const width = screen.getByRole("spinbutton", { name: "宽度（像素）数值" });
+    expect(width).toHaveAttribute("max", "8192");
+    expect(screen.getByRole("spinbutton", { name: "高度（像素）数值" })).toHaveAttribute("max", "8192");
+    width.focus();
+    fireEvent.change(width, { target: { value: "4096" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+    expect(width).toHaveValue(4096);
+    expect(width).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("4096×4"));
+    let output!: Awaited<ReturnType<typeof materializeVisualResource>>;
+    await act(async () => {
+      output = await materializeVisualResource(tool, "result", new AbortController().signal);
+    });
+    expect([output.image.width, output.image.height]).toEqual([4096, 4]);
+    fireEvent.change(width, { target: { value: "9000" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+    expect(width).toHaveValue(8192);
+    await act(async () => {
+      output = await materializeVisualResource(tool, "result", new AbortController().signal);
+    });
+    expect([output.image.width, output.image.height]).toEqual([8192, 4]);
+  });
+
+  it("disables reshape image export when reinterpret dimensions do not preserve pixel count", async () => {
+    const tool = "image-reshape";
+    save(tool, "source", fixture());
+    save(tool, "params", { ...defaultImageReshapeParams(), mode: "reinterpret", width: 5, height: 4 });
+    mount(<ImageReshapePage />);
+    expect(screen.getByRole("status")).toHaveTextContent("reinterpret 要求宽×高=16（当前 20）");
+    expect(screen.getByRole("button", { name: "导出 PNG" })).toBeDisabled();
+    expect(getVisualWorkbench(tool)!.resources.find((item) => item.id === "result")!.preview).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "建议近方形尺寸" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "导出 PNG" })).toBeEnabled());
+    let output!: Awaited<ReturnType<typeof materializeVisualResource>>;
+    await act(async () => {
+      output = await materializeVisualResource(tool, "result", new AbortController().signal);
+    });
+    expect([output.image.width, output.image.height]).toEqual([4, 4]);
+  });
+
   it.each([
     [
       "image-resize",
@@ -131,7 +177,7 @@ describe("geometry page mask transfer", () => {
         save(tool, "outH", 9);
       }
       mount(page);
-      const interpolation = formControl(screen.getByRole("combobox", { name: "插值" }));
+      const interpolation = formControl(screen.getByRole("combobox", { name: /插值/ }));
       expect(interpolation).toBeDisabled();
       expect(interpolation).toHaveValue("nearest");
       expect(getVisualWorkbench(tool)!.params).toMatchObject({ interp: "nearest" });
@@ -182,5 +228,85 @@ describe("geometry page mask transfer", () => {
     });
     expect(screen.getByRole("slider", { name: "填 R" })).not.toHaveAttribute("aria-disabled", "true");
     expect(getVisualWorkbench(tool)!.params).toMatchObject({ fillR: 40, fillG: 80, fillB: 120 });
+  });
+
+  it("allows keyboard editing perspective corner coordinates within the source image", () => {
+    const tool = "perspective-warp";
+    save(tool, "source", fixture());
+    save(tool, "sourceKind", "image");
+    save(tool, "points", defaultInsetQuad(4, 4));
+    mount(<PerspectiveWarpPage />);
+
+    const x = screen.getByRole("spinbutton", { name: "左上角点 X 坐标" });
+    x.focus();
+    fireEvent.change(x, { target: { value: "99" } });
+    fireEvent.keyDown(x, { key: "Enter" });
+
+    expect((getVisualWorkbench(tool)!.params as { points: { x: number }[] }).points[0]).toMatchObject({ x: 4 });
+    expect(x).toHaveValue(4);
+    expect(x).toHaveFocus();
+    expect(screen.getByRole("group", { name: "右下角点坐标" })).toBeInTheDocument();
+  });
+
+  it("announces invalid perspective corners and recovers preview export after resetting", () => {
+    const tool = "perspective-warp";
+    save(tool, "source", fixture());
+    save(tool, "sourceKind", "image");
+    save(tool, "points", defaultInsetQuad(4, 4));
+    save(tool, "outW", 7);
+    save(tool, "outH", 9);
+    mount(<PerspectiveWarpPage />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("已矫正 · 输出 7×9");
+    expect(screen.getByRole("button", { name: "导出 PNG" })).toBeEnabled();
+
+    for (const corner of ["左上", "右上", "右下", "左下"]) {
+      const y = screen.getByRole("spinbutton", { name: `${corner}角点 Y 坐标` });
+      y.focus();
+      fireEvent.change(y, { target: { value: "0" } });
+      fireEvent.keyDown(y, { key: "Enter" });
+      expect(y).toHaveFocus();
+    }
+    expect(screen.getByRole("status")).toHaveTextContent("四边形面积过小");
+    expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "true");
+    expect(screen.getByRole("button", { name: "导出 PNG" })).toBeDisabled();
+    expect(getVisualWorkbench(tool)!.resources.find((resource) => resource.id === "result")!.image).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重置角点" }));
+    expect(screen.getByRole("status")).toHaveTextContent("已矫正");
+    expect(screen.getByRole("button", { name: "导出 PNG" })).toBeEnabled();
+    expect(getVisualWorkbench(tool)!.resources.find((resource) => resource.id === "result")!.image).toBeInstanceOf(
+      ImageData,
+    );
+  });
+
+  it("allows keyboard entry of measurement points in source-image coordinates", async () => {
+    const tool = "measure-annotate";
+    save(tool, "source", fixture());
+    save(tool, "sourceKind", "image");
+    mount(<MeasureAnnotatePage />);
+
+    const x = screen.getByRole("spinbutton", { name: "X" });
+    const y = screen.getByRole("spinbutton", { name: "Y" });
+    fireEvent.change(x, { target: { value: "0" } });
+    fireEvent.change(y, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "添加点" }));
+
+    fireEvent.change(x, { target: { value: "3" } });
+    fireEvent.change(y, { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "添加点" }));
+
+    const params = getVisualWorkbench(tool)!.params as {
+      annotations: { kind: string; points: { x: number; y: number }[] }[];
+    };
+    expect(params.annotations).toHaveLength(1);
+    expect(params.annotations[0]).toMatchObject({
+      kind: "distance",
+      points: [
+        { x: 0, y: 0 },
+        { x: 3, y: 4 },
+      ],
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("已选 0/2");
   });
 });

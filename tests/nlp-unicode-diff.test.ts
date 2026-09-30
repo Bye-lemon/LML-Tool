@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { inspectUnicode, visibleCharacter } from "@/lib/nlp-unicode";
+import { inspectUnicode, visibleCharacter, indexUnicodeEntries, filterUnicodeEntries } from "@/lib/nlp-unicode";
 import { compareText, type DiffGranularity } from "@/lib/nlp-diff";
 
 describe("Unicode inspection", () => {
+  it("searches a reusable index by character, encoding and feature flags without changing offsets", () => {
+    const analysis = inspectUnicode("A\u200bＡe\u0301👋");
+    const index = indexUnicodeEntries(analysis.entries);
+    expect(filterUnicodeEntries(index, "u+200b", false)).toEqual([analysis.entries[1]]);
+    expect(filterUnicodeEntries(index, "零宽", true)).toEqual([analysis.entries[1]]);
+    expect(filterUnicodeEntries(index, "全角", true)).toEqual([analysis.entries[2]]);
+    expect(filterUnicodeEntries(index, "D83D DC4B", false)).toEqual([analysis.entries[5]]);
+    expect(filterUnicodeEntries(index, "", false)).toEqual(analysis.entries);
+    expect(filterUnicodeEntries(index, "A", true)).not.toContain(analysis.entries[0]);
+  });
   it("tracks codepoints, UTF16 offsets, UTF8 bytes and combined graphemes", () => {
     const result = inspectUnicode("中👋e\u0301");
     expect(result.graphemes).toBe(3);

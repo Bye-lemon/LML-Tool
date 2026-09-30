@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Named table scroll regions need focus for keyboard scrolling. */
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +9,31 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
   },
 );
 Table.displayName = "Table";
+
+interface TableScrollRegionProps extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "role" | "aria-label" | "tabIndex"
+> {
+  label: string;
+  axis?: "horizontal" | "both";
+  focusable?: boolean;
+}
+
+const TableScrollRegion = React.forwardRef<HTMLDivElement, TableScrollRegionProps>(
+  ({ label, axis = "both", focusable = true, className, children, ...props }, ref) => (
+    <div
+      {...props}
+      ref={ref}
+      role="region"
+      aria-label={label}
+      tabIndex={focusable ? 0 : undefined}
+      className={cn("focus-windows max-w-full", axis === "horizontal" ? "overflow-x-auto" : "overflow-auto", className)}
+    >
+      {children}
+    </div>
+  ),
+);
+TableScrollRegion.displayName = "TableScrollRegion";
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, ...props }, ref) => (
@@ -89,4 +115,4 @@ function TableColumns({
   );
 }
 
-export { Table, TableHeader, TableColumns, TableBody, TableRow, TableHead, TableCell, TableCaption };
+export { Table, TableScrollRegion, TableHeader, TableColumns, TableBody, TableRow, TableHead, TableCell, TableCaption };

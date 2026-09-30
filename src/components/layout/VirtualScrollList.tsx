@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizerSnapshot } from "@/hooks/useVirtualizerSnapshot";
 import { StaggerListCss } from "@/components/layout/motion";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +32,7 @@ export function VirtualScrollList<T>({
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualize = items.length > VIRTUAL_LIST_THRESHOLD;
 
-  const virtualizer = useVirtualizer({
+  const virtualizer = useVirtualizerSnapshot({
     count: items.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => estimateSize,
@@ -40,7 +40,7 @@ export function VirtualScrollList<T>({
     overscan: 8,
     enabled: virtualize,
   });
-  const virtualItems = virtualizer.getVirtualItems();
+  const virtualItems = virtualizer.virtualItems;
   const rangeKey = virtualItems.map((row) => row.index).join(",");
   useEffect(() => {
     onItemsRendered?.();
@@ -84,7 +84,7 @@ export function VirtualScrollList<T>({
 
   return (
     <div ref={parentRef} className={cn("overflow-auto", scrollClassName ?? "max-h-[min(70dvh,720px)]")}>
-      <div className={cn("relative w-full", className)} style={{ height: virtualizer.getTotalSize() }}>
+      <div className={cn("relative w-full", className)} style={{ height: virtualizer.totalSize }}>
         {virtualItems.map((virtualRow) => {
           const item = items[virtualRow.index];
           return (

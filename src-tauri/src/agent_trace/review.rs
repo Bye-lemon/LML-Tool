@@ -102,6 +102,7 @@ pub fn prepare_with_config(
         return Err("请先在设置中配置 LLM 模型".into());
     }
     let endpoint = llm::normalize_openai_url(&cfg.base_url)?;
+    llm::validate_api_key_transport(&endpoint, &cfg.api_key)?;
     let url = reqwest::Url::parse(&endpoint).map_err(|_| "LLM 服务地址无效")?;
     if !["http", "https"].contains(&url.scheme())
         || !url.username().is_empty()
@@ -375,6 +376,7 @@ pub async fn invoke(packet: &TraceReviewPacket, cfg: &LlmSettings) -> Result<Str
     if cfg.model != packet.model || llm::normalize_openai_url(&cfg.base_url)? != packet.endpoint {
         return Err("LLM 配置已变化，请重新准备证据包".into());
     }
+    llm::validate_api_key_transport(&packet.endpoint, &cfg.api_key)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(180))
         .connect_timeout(Duration::from_secs(20))

@@ -13,6 +13,12 @@ function statusVariant(status?: string | null) {
   return "secondary" as const;
 }
 
+function statusLabel(status?: string | null) {
+  if (status === "ok") return "成功";
+  if (status === "error") return "失败";
+  return "状态未知";
+}
+
 export default function ActivityLogSettings() {
   const { data, isLoading, isError, error, refetch, isFetching } = useOperationLogsQuery(150);
 
@@ -52,8 +58,11 @@ export default function ActivityLogSettings() {
                   <p className="text-muted-foreground font-mono text-xs">{entry.kind}</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                  {entry.status && <Badge variant={statusVariant(entry.status)}>{entry.status}</Badge>}
-                  <time className="text-muted-foreground text-xs tabular-nums">
+                  {entry.status && <Badge variant={statusVariant(entry.status)}>{statusLabel(entry.status)}</Badge>}
+                  <time
+                    dateTime={new Date(entry.ts * 1000).toISOString()}
+                    className="text-muted-foreground text-xs tabular-nums"
+                  >
                     {new Date(entry.ts * 1000).toLocaleString()}
                   </time>
                 </div>

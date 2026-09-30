@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -96,7 +97,7 @@ export function DecisionQuestionEditor({
             variant={q.type === t.type ? "default" : "outline"}
             disabled={disabled}
             aria-pressed={q.type === t.type}
-            className="h-9 min-w-0 gap-1.5 px-2"
+            className="h-auto min-h-9 min-w-0 flex-wrap gap-x-1.5 gap-y-0 px-2 py-1"
             onClick={() => q.type !== t.type && changeType(t.type)}
           >
             <span>{t.title}</span>
@@ -150,7 +151,7 @@ export function DecisionQuestionEditor({
         ) : (
           form &&
           (q.type === "noul" ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 @min-[32rem]/question:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor={`${prefix}-yes`}>什么情况算“是”？</Label>
                 <Textarea
@@ -176,12 +177,29 @@ export function DecisionQuestionEditor({
             <>
               <StaggerList className="space-y-2">
                 {form.rows.map((row, rowIndex) => (
-                  <div key={row.id} className="bg-muted/30 grid gap-2 rounded-md border p-2 sm:grid-cols-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-                      <span className="text-sm font-medium">
-                        {q.type === "score" ? `等级 ${rowIndex}` : `选项 ${rowIndex + 1}`}
-                      </span>
-                      <div className="flex gap-1">
+                  <div key={row.id} className="bg-muted/20 space-y-2 rounded-md border p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {q.type === "choice" ? (
+                        <>
+                          <Label htmlFor={`${prefix}-name-${rowIndex}`} className="w-24 shrink-0 text-xs">
+                            选项 {rowIndex + 1} 名称
+                          </Label>
+                          <Input
+                            id={`${prefix}-name-${rowIndex}`}
+                            className="min-w-24 flex-1 font-mono"
+                            value={row.name}
+                            onChange={(e) =>
+                              updateForm({
+                                ...form,
+                                rows: form.rows.map((r, i) => (i === rowIndex ? { ...r, name: e.target.value } : r)),
+                              })
+                            }
+                          />
+                        </>
+                      ) : (
+                        <span className="text-sm font-medium">等级 {rowIndex}</span>
+                      )}
+                      <div className="ml-auto flex shrink-0 gap-1">
                         {q.type === "score" && (
                           <>
                             <Button
@@ -205,38 +223,23 @@ export function DecisionQuestionEditor({
                           </>
                         )}
                         <Button
-                          size="sm"
+                          size="icon"
                           variant="ghost"
                           disabled={disabled || form.rows.length <= (q.type === "score" ? 2 : 1)}
                           aria-label={`移除${q.type === "score" ? "等级" : "选项"} ${q.type === "score" ? rowIndex : rowIndex + 1}`}
                           onClick={() => updateForm({ ...form, rows: form.rows.filter((_, i) => i !== rowIndex) })}
                         >
-                          移除
+                          <Trash2 className="size-4" />
                         </Button>
                       </div>
                     </div>
-                    {q.type === "choice" && (
-                      <div className="space-y-1">
-                        <Label htmlFor={`${prefix}-name-${rowIndex}`}>选项 {rowIndex + 1} 名称</Label>
-                        <Input
-                          id={`${prefix}-name-${rowIndex}`}
-                          value={row.name}
-                          onChange={(e) =>
-                            updateForm({
-                              ...form,
-                              rows: form.rows.map((r, i) => (i === rowIndex ? { ...r, name: e.target.value } : r)),
-                            })
-                          }
-                        />
-                      </div>
-                    )}
-                    <div className={q.type === "score" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
-                      <Label htmlFor={`${prefix}-description-${rowIndex}`}>
+                    <div className="space-y-1">
+                      <Label htmlFor={`${prefix}-description-${rowIndex}`} className="text-xs">
                         {q.type === "choice" ? `选项 ${rowIndex + 1} 说明（可选）` : `等级 ${rowIndex} 判定说明`}
                       </Label>
                       <Textarea
-                        rows={2}
-                        className="min-h-14"
+                        rows={3}
+                        className="min-h-20 resize-y"
                         id={`${prefix}-description-${rowIndex}`}
                         value={row.description}
                         onChange={(e) =>

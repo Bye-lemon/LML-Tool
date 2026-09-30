@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -214,6 +214,50 @@ it("cancels the active run rather than the selected historical result", async ()
   fireEvent.click(await screen.findByRole("button", { name: "停止测试" }));
   await waitFor(() => expect(api.cancel).toHaveBeenCalledWith("active-run"));
   expect(screen.getByRole("button", { name: "开始测试" })).toBeDisabled();
+});
+
+it("exposes benchmark summary and request tables with stable semantics", async () => {
+  const user = userEvent.setup();
+  api.list.mockResolvedValue([run([sample()])]);
+  mount();
+  await user.click(await screen.findByRole("tab", { name: "运行结果" }));
+
+  const summary = screen.getByRole("table", { name: "并发档位测试结果" });
+  const summaryRegion = screen.getByRole("region", { name: "并发档位测试结果，可横向滚动" });
+  expect(summaryRegion).toHaveAttribute("tabindex", "0");
+  expect(summaryRegion).toHaveClass("focus-windows", "overflow-x-auto");
+  expect(within(summaryRegion).getByRole("table", { name: "并发档位测试结果" })).toBe(summary);
+  expect(within(summary).getAllByRole("columnheader")).toHaveLength(10);
+  expect(
+    within(summary)
+      .getAllByRole("columnheader")
+      .every((header) => header.getAttribute("scope") === "col"),
+  ).toBe(true);
+  expect(within(summary).getByRole("rowheader", { name: "1" })).toBeInTheDocument();
+
+  await user.click(screen.getByText("逐请求记录（1）"));
+  const requests = screen.getByRole("table", { name: "逐请求性能明细（最近 200 条）" });
+  const requestRegion = screen.getByRole("region", { name: "逐请求性能明细，可横向和纵向滚动" });
+  expect(requestRegion).toHaveAttribute("tabindex", "0");
+  expect(requestRegion).toHaveClass("focus-windows", "overflow-auto", "max-h-96");
+  expect(within(requestRegion).getByRole("table", { name: "逐请求性能明细（最近 200 条）" })).toBe(requests);
+  expect(within(requests).getAllByRole("columnheader")).toHaveLength(10);
+  expect(
+    within(requests)
+      .getAllByRole("columnheader")
+      .every((header) => header.getAttribute("scope") === "col"),
+  ).toBe(true);
+  expect(within(requests).getByRole("rowheader", { name: "1/1" })).toBeInTheDocument();
+  expect(requests).toHaveClass("min-w-[1000px]");
+});
+
+it("keeps the empty request table out of the tab order", async () => {
+  api.list.mockResolvedValue([run()]);
+  const user = userEvent.setup();
+  mount();
+  await user.click(await screen.findByRole("tab", { name: "运行结果" }));
+  await user.click(screen.getByText("逐请求记录（0）"));
+  expect(screen.getByRole("region", { name: "逐请求性能明细，可横向和纵向滚动" })).not.toHaveAttribute("tabindex");
 });
 
 it("builds distributions only from successful formal requests and bounds trends without zero-filling gaps", () => {

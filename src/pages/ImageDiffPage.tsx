@@ -1,3 +1,4 @@
+import { useVisualFileInput } from "@/hooks/useVisualFileInput";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -10,7 +11,6 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   absDiff,
@@ -26,20 +26,12 @@ import {
   type ImageDiffParams,
   type ImageDiffSizePolicy,
 } from "@/lib/image-diff";
-import { readPathBytes } from "@/lib/native-file-io";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import {
-  basenameFromPath,
-  classifyImageName,
-  decodeImageBytes,
-  imageDataToPngBytes,
-  VISUAL_IMAGE_EXTENSIONS,
-} from "@/lib/visual/image-io";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { Download, FileCode, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -126,6 +118,7 @@ export default function ImageDiffPage() {
         label: "基准图 A",
         accept: ["image", "binary-mask", "alpha-mask"],
         receive: (asset) => {
+          inputA.cancelLoad();
           setImageA(asset.image);
           setLabelA(asset.label);
         },
@@ -135,6 +128,7 @@ export default function ImageDiffPage() {
         label: "待比较图 B",
         accept: ["image", "binary-mask", "alpha-mask"],
         receive: (asset) => {
+          inputB.cancelLoad();
           setImageB(asset.image);
           setLabelB(asset.label);
         },
@@ -153,8 +147,9 @@ export default function ImageDiffPage() {
   });
 
   const loadBytes = useCallback(
-    async (slot: Slot, bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (slot: Slot, bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       if (slot === "a") {
         setImageA(decoded.imageData);
         setLabelA(name);
@@ -166,42 +161,22 @@ export default function ImageDiffPage() {
     [setImageA, setImageB, setLabelA, setLabelB],
   );
 
-  const loadFiles = useCallback(
-    async (slot: Slot, fileList: FileList | File[]) => {
-      const file = Array.from(fileList)[0];
-      if (!file) return;
-      if (!classifyImageName(file.name)) {
-        notifyOperationError("不支持的文件", "请选择图片");
-        return;
-      }
-      try {
-        await loadBytes(slot, new Uint8Array(await file.arrayBuffer()), file.name);
-      } catch (e) {
-        notifyOperationError("加载失败", e);
-      }
-    },
+  const loadA = useCallback(
+    (bytes: Uint8Array, name: string, signal: AbortSignal) => loadBytes("a", bytes, name, signal),
     [loadBytes],
   );
-
-  const pickNative = useCallback(
-    async (slot: Slot) => {
-      if (!isTauriRuntime()) return;
-      try {
-        const picked = await openDialog({
-          multiple: false,
-          filters: [{ name: "图片", extensions: [...VISUAL_IMAGE_EXTENSIONS] }],
-        });
-        if (!picked) return;
-        const path = resolvePath(picked);
-        await loadBytes(slot, await readPathBytes(path), basenameFromPath(path));
-      } catch (e) {
-        notifyOperationError("打开失败", e);
-      }
-    },
+  const loadB = useCallback(
+    (bytes: Uint8Array, name: string, signal: AbortSignal) => loadBytes("b", bytes, name, signal),
     [loadBytes],
   );
+  const inputA = useVisualFileInput(loadA);
+  const inputB = useVisualFileInput(loadB);
+  const loadFiles = (slot: Slot, files: FileList | File[]) => (slot === "a" ? inputA : inputB).loadFiles(files);
+  const pickNative = (slot: Slot) => (slot === "a" ? inputA : inputB).pickNative();
 
   const clearAll = () => {
+    inputA.cancelLoad();
+    inputB.cancelLoad();
     setImageA(null);
     setImageB(null);
     setLabelA(null);
@@ -286,6 +261,7 @@ export default function ImageDiffPage() {
                 active={dropA}
                 hasImage={!!imageA}
                 label={labelA}
+                imageLabel="图 A"
                 hint="基准尺寸"
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("a")}
@@ -300,6 +276,7 @@ export default function ImageDiffPage() {
                 active={dropB}
                 hasImage={!!imageB}
                 label={labelB}
+                imageLabel="图 B"
                 hint={sizePolicy === "strict" ? "与图 A 保持同尺寸" : "比较时按最近邻缩放至图 A 尺寸"}
                 useNativePicker={isTauriRuntime()}
                 onNativePick={() => void pickNative("b")}
@@ -353,7 +330,11 @@ export default function ImageDiffPage() {
               </div>
             ) : null}
 
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -364,7 +345,12 @@ export default function ImageDiffPage() {
                 <CardTitle className="text-base">图 A</CardTitle>
               </CardHeader>
               <CardContent>
-                <VisualCanvasPreview imageData={imageA} className="min-h-[10rem]" emptyText="未加载" />
+                <VisualCanvasPreview
+                  imageData={imageA}
+                  canvasLabel="图 A 基准图像"
+                  className="min-h-[10rem]"
+                  emptyText="未加载"
+                />
               </CardContent>
             </Card>
             <Card>
@@ -372,7 +358,12 @@ export default function ImageDiffPage() {
                 <CardTitle className="text-base">图 B</CardTitle>
               </CardHeader>
               <CardContent>
-                <VisualCanvasPreview imageData={imageB} className="min-h-[10rem]" emptyText="未加载" />
+                <VisualCanvasPreview
+                  imageData={imageB}
+                  canvasLabel="图 B 待比较图像"
+                  className="min-h-[10rem]"
+                  emptyText="未加载"
+                />
               </CardContent>
             </Card>
           </div>
@@ -384,7 +375,11 @@ export default function ImageDiffPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={preview} emptyText={comparison.error ?? "加载两张图后显示对比结果"} />
+              <VisualCanvasPreview
+                imageData={preview}
+                canvasLabel={params.mode === "threshold" ? "差异阈值掩码" : "图像差异结果"}
+                emptyText={comparison.error ?? "加载两张图后显示对比结果"}
+              />
             </CardContent>
           </Card>
         </div>

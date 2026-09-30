@@ -12,6 +12,30 @@ afterEach(() => {
 });
 
 describe("visual preview request lifecycle", () => {
+  it("starts a fresh request after disabling and re-enabling the same image", async () => {
+    const jobs: Array<(result: VisualPipelineResult) => void> = [];
+    processing.run.mockImplementation(
+      () =>
+        new Promise<VisualPipelineResult>((resolve) => {
+          jobs.push(resolve);
+        }),
+    );
+    const image = new ImageData(1, 1);
+    const pipeline: CvPipeline = { version: 1, ops: [] };
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useVisualPipelinePreview(image, pipeline, { enabled, debounceMs: 0 }),
+      { initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(jobs).toHaveLength(1));
+    act(() => jobs[0]({ image, preview: image, steps: [] }));
+    await waitFor(() => expect(result.current.result).toBe(image));
+    rerender({ enabled: false });
+    expect(result.current.result).toBeNull();
+    rerender({ enabled: true });
+    expect(result.current.result).toBeNull();
+    expect(result.current.computing).toBe(true);
+    await waitFor(() => expect(jobs).toHaveLength(2));
+  });
   it("hides a previous result immediately and aborts an obsolete Worker request", async () => {
     const jobs: Array<{ signal: AbortSignal; resolve: (result: VisualPipelineResult) => void }> = [];
     processing.run.mockImplementation(

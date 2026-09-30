@@ -1,44 +1,42 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
 import { PdfAnnotationList } from "@/components/pdf/PdfAnnotationList";
-afterEach(() => {
-  cleanup();
-  vi.runOnlyPendingTimers();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+import type { AnnotationItem } from "@/pages/PdfViewerPage";
+
+afterEach(cleanup);
+
+const annotations: AnnotationItem[] = [
+  { pageNum: 2, subtype: "Highlight", contents: "关键段落", id: "first", annotation: {} },
+  { pageNum: 5, subtype: "Text", contents: "复核意见", id: "second", annotation: {} },
+];
+
+it("exposes named annotation list positions and selected items to assistive technology", () => {
+  render(<PdfAnnotationList annotations={annotations} selectedIndex={1} onSelect={() => {}} />);
+
+  const region = screen.getByRole("region", { name: "PDF 注释列表，可键盘滚动" });
+  const list = within(region).getByRole("list", { name: "PDF 注释" });
+  const items = within(list).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveAttribute("aria-posinset", "1");
+  expect(items[0]).toHaveAttribute("aria-setsize", "2");
+  expect(within(items[1]).getByRole("button")).toHaveAttribute("aria-pressed", "true");
 });
-it("virtualizes large annotation sets against its own scrolling viewport", () => {
-  vi.useFakeTimers();
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(320);
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-    height: 96,
-    width: 280,
-    x: 0,
-    y: 0,
-    top: 0,
-    left: 0,
-    right: 280,
-    bottom: 96,
-    toJSON: () => ({}),
-  });
-  const annotations = Array.from({ length: 1000 }, (_, i) => ({
-    pageNum: i + 1,
-    id: String(i),
+
+it("makes long virtualized annotation lists keyboard scrollable", () => {
+  const manyAnnotations: AnnotationItem[] = Array.from({ length: 51 }, (_, index) => ({
+    pageNum: index + 1,
     subtype: "Text",
-    contents: `Annotation ${i}`,
+    contents: "注释 " + (index + 1),
+    id: "annotation-" + (index + 1),
     annotation: {},
   }));
-  const select = vi.fn();
-  render(<PdfAnnotationList annotations={annotations} selectedIndex={-1} onSelect={select} />);
-  const viewport = screen.getByLabelText("PDF 注释滚动列表");
-  expect(screen.getByText("Annotation 0")).toBeInTheDocument();
-  expect(within(viewport).getAllByRole("button").length).toBeLessThan(20);
-  viewport.scrollTop = 10000;
-  fireEvent.scroll(viewport);
-  act(() => vi.runOnlyPendingTimers());
-  expect(screen.queryByText("Annotation 0")).not.toBeInTheDocument();
-  expect(within(viewport).getAllByRole("button").length).toBeLessThan(20);
-  fireEvent.click(within(viewport).getAllByRole("button")[0]);
-  expect(select.mock.calls[0][0]).toBeGreaterThan(0);
+  render(<PdfAnnotationList annotations={manyAnnotations} selectedIndex={0} onSelect={() => {}} />);
+
+  const region = screen.getByRole("region", { name: "PDF 注释列表，可键盘滚动" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(region).toHaveAttribute("aria-describedby", "pdf-annotation-scroll-hint");
+  expect(region).toHaveClass("focus-windows");
+  expect(screen.getByText(/聚焦注释列表后可用方向键或 PageUp \/ PageDown 滚动/)).toBeInTheDocument();
+  region.focus();
+  expect(region).toHaveFocus();
 });

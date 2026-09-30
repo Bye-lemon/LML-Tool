@@ -17,6 +17,7 @@ macro_rules! tool_catalog {
     ($($ids:ident: ($category:literal, $label:literal) => [
         $(($id:literal, $name:literal, $description:literal)),* $(,)?
     ]),* $(,)?) => {
+        #[cfg(test)]
         pub const ALL_MCP_TOOL_IDS: &[&str] = &[$($($id),*),*];
         const SPECS: &[ToolSpec] = &[$($(ToolSpec {
             id: $id,

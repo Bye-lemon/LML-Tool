@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useEc2Tracking } from "@/hooks/useEc2Tracking";
-import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, ServerCrash, Info } from "lucide-react";
+import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, Search, ServerCrash, Info } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { TablePageSkeleton, TableRowsSkeleton } from "@/components/layout/PageSkeletons";
@@ -11,6 +11,8 @@ import { Ec2InstanceTable } from "@/components/ec2/Ec2InstanceTable";
 import { StatusBadge } from "@/components/layout/StatusBadge";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -44,6 +46,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   const rebootMutation = useEc2RebootMutation();
   const { data: tenants, isLoading: tenantsLoading, error: tenantsError } = useEc2Tenants();
   const [selectedTenantId, setSelectedTenantId] = useState("");
+  const [instanceQuery, setInstanceQuery] = useState("");
   const tracked = useEc2Tracking(selectedTenantId);
   const [rebootAccepted, setRebootAccepted] = useState<{ tenantId: string; instanceId: string } | null>(null);
   const {
@@ -53,14 +56,25 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
     error: instancesError,
     refetch: refetchInstances,
   } = useEc2Instances(selectedTenantId);
+  const visibleInstances = useMemo(() => {
+    const query = instanceQuery.trim().toLowerCase();
+    if (!query) return instances;
+    return instances.filter((instance) =>
+      [instance.alias, instance.id, instance.type, instance.state, instance.ip].some((value) =>
+        value.toLowerCase().includes(query),
+      ),
+    );
+  }, [instances, instanceQuery]);
   const [actionKey, setActionKey] = useState<string | null>(null);
   const alwaysShowActions = getAlwaysShowTableActions();
 
-  useEffect(() => {
-    if (tenants && !tenants.some((tenant) => tenant.tenant_id === selectedTenantId)) {
-      setSelectedTenantId(tenants[0]?.tenant_id ?? "");
+  if (tenants && !tenants.some((tenant) => tenant.tenant_id === selectedTenantId)) {
+    const next = tenants[0]?.tenant_id ?? "";
+    if (next !== selectedTenantId) {
+      setSelectedTenantId(next);
+      setInstanceQuery("");
     }
-  }, [tenants, selectedTenantId]);
+  }
 
   const withAction = async (key: string, fn: () => Promise<void>) => {
     setActionKey(key);
@@ -173,7 +187,13 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
 
   const actions = (
     <>
-      <Select value={selectedTenantId} onValueChange={setSelectedTenantId}>
+      <Select
+        value={selectedTenantId}
+        onValueChange={(tenantId) => {
+          setSelectedTenantId(tenantId);
+          setInstanceQuery("");
+        }}
+      >
         <SelectTrigger className="w-[220px]" aria-label="选择租户">
           <SelectValue />
         </SelectTrigger>
@@ -251,93 +271,119 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       ) : instances.length > 0 ? (
         <Card className="relative overflow-hidden">
           <CardContent className="p-0">
-            <Ec2InstanceTable
-              instances={instances}
-              renderStatus={(row) => <StatusBadge state={safeState(row.state)} />}
-              renderActions={(row) => {
-                const isRunning = row.state === "running";
-                const isStopped = row.state === "stopped";
-                const isStopping = row.state === "stopping";
-                return (
-                  <div
-                    className={cn(
-                      "inline-flex items-center justify-center gap-1.5 transition-opacity duration-200",
-                      alwaysShowActions || actionKey
-                        ? "opacity-100"
-                        : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
-                    )}
-                  >
-                    {isStopped && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-8 shrink-0 px-2.5"
-                        disabled={!!actionKey || !!listError}
-                        onClick={() => handleStart(selectedTenantId, row.id)}
-                      >
-                        {busy(row.id, "start") ? <Spinner size="xs" /> : <Power className="h-3.5 w-3.5" />}
-                        开机
-                      </Button>
-                    )}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+            <div className="flex flex-wrap items-end justify-between gap-3 p-3">
+              <div className="max-w-xl min-w-[14rem] flex-1 space-y-1.5">
+                <Label htmlFor="ec2-instance-search">搜索实例</Label>
+                <div className="relative">
+                  <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4" />
+                  <Input
+                    id="ec2-instance-search"
+                    value={instanceQuery}
+                    onChange={(event) => setInstanceQuery(event.target.value)}
+                    placeholder="按别名、实例 ID、类型、状态或 IP 搜索…"
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+              <span role="status" className="text-muted-foreground pb-2 text-xs">
+                显示 {visibleInstances.length} / {instances.length} 台
+              </span>
+            </div>
+            {visibleInstances.length === 0 ? (
+              <EmptyState
+                title="没有匹配的实例"
+                description="尝试搜索别名、实例 ID、类型、状态或 IP。"
+                className="mx-4 my-5"
+              />
+            ) : (
+              <Ec2InstanceTable
+                instances={visibleInstances}
+                renderStatus={(row) => <StatusBadge state={safeState(row.state)} />}
+                renderActions={(row) => {
+                  const isRunning = row.state === "running";
+                  const isStopped = row.state === "stopped";
+                  const isStopping = row.state === "stopping";
+                  return (
+                    <div
+                      className={cn(
+                        "inline-flex items-center justify-center gap-1.5 transition-opacity duration-200",
+                        alwaysShowActions || actionKey
+                          ? "opacity-100"
+                          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+                      )}
+                    >
+                      {isStopped && (
                         <Button
                           type="button"
-                          variant="outline"
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
+                          size="sm"
+                          className="h-8 shrink-0 px-2.5"
                           disabled={!!actionKey || !!listError}
-                          aria-label="更多操作"
+                          onClick={() => handleStart(selectedTenantId, row.id)}
                         >
-                          {actionKey?.startsWith(`${row.id}:`) ? (
-                            <Spinner size="xs" />
-                          ) : (
-                            <MoreHorizontal className="h-4 w-4" />
-                          )}
+                          {busy(row.id, "start") ? <Spinner size="xs" /> : <Power className="h-3.5 w-3.5" />}
+                          开机
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="center">
-                        <DropdownMenuItem onClick={() => handleDetail(selectedTenantId, row.id)}>
-                          <Info className="h-4 w-4" />
-                          查看详情
-                        </DropdownMenuItem>
-                        {isRunning && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => handleStop(selectedTenantId, row.id, row.alias, false)}>
-                              <PowerOff className="h-4 w-4" />
-                              关机
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleReboot(selectedTenantId, row.id, row.alias)}>
-                              <RotateCw className="h-4 w-4" />
-                              重启
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
-                            >
-                              强制关机
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                        {isStopping && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
-                            >
-                              强制关机
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                );
-              }}
-            />
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            disabled={!!actionKey || !!listError}
+                            aria-label="更多操作"
+                          >
+                            {actionKey?.startsWith(`${row.id}:`) ? (
+                              <Spinner size="xs" />
+                            ) : (
+                              <MoreHorizontal className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="center">
+                          <DropdownMenuItem onClick={() => handleDetail(selectedTenantId, row.id)}>
+                            <Info className="h-4 w-4" />
+                            查看详情
+                          </DropdownMenuItem>
+                          {isRunning && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => handleStop(selectedTenantId, row.id, row.alias, false)}>
+                                <PowerOff className="h-4 w-4" />
+                                关机
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleReboot(selectedTenantId, row.id, row.alias)}>
+                                <RotateCw className="h-4 w-4" />
+                                重启
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
+                              >
+                                强制关机
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {isStopping && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => handleStop(selectedTenantId, row.id, row.alias, true)}
+                              >
+                                强制关机
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  );
+                }}
+              />
+            )}
           </CardContent>
         </Card>
       ) : null}

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
@@ -31,11 +32,71 @@ import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
 import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
 import { Download, FileCode, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 const PERSPECTIVE_WARP_TOOL_ID = "perspective-warp";
 
 const HANDLE_LABELS = ["左上", "右上", "右下", "左下"] as const;
+
+function PointCoordinateInput({
+  corner,
+  axis,
+  value,
+  max,
+  onCommit,
+}: {
+  corner: (typeof HANDLE_LABELS)[number];
+  axis: "X" | "Y";
+  value: number;
+  max: number;
+  onCommit: (value: number) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(() => String(Math.round(value)));
+
+  const [previousValue, setPreviousValue] = useState(value);
+  if (previousValue !== value) {
+    setPreviousValue(value);
+    setDraft(String(Math.round(value)));
+  }
+
+  const commit = () => {
+    const parsed = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(parsed)) {
+      setDraft(String(Math.round(value)));
+      return;
+    }
+    const next = Math.round(Math.max(0, Math.min(max, parsed)));
+    setDraft(String(next));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <div className="min-w-0 space-y-1">
+      <Label htmlFor={id} className="text-muted-foreground text-[10px]">
+        {axis}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        min={0}
+        max={max}
+        step={1}
+        inputMode="numeric"
+        aria-label={`${corner}角点 ${axis} 坐标`}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          commit();
+        }}
+        className="h-8 px-2 text-xs tabular-nums"
+      />
+    </div>
+  );
+}
 
 function fitContain(imgW: number, imgH: number, boxW: number, boxH: number) {
   const scale = Math.min(boxW / imgW, boxH / imgH, 1);
@@ -182,6 +243,8 @@ function SourceQuadCanvas({
         <canvas
           ref={canvasRef}
           className="border-border/60 bg-muted/15 block h-full max-h-full w-full max-w-full cursor-crosshair rounded-lg border shadow-sm"
+          role="img"
+          aria-label="源图与透视区域预览；下方角点坐标可用键盘调整"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -189,13 +252,29 @@ function SourceQuadCanvas({
         />
       </div>
       <p className="text-muted-foreground mt-2 shrink-0 text-xs">
-        拖拽四角手柄调整透视区域（顺序：左上 → 右上 → 右下 → 左下）
+        可拖拽四角手柄或编辑坐标调整透视区域（源图像素；顺序：左上 → 右上 → 右下 → 左下）
       </p>
-      <div className="mt-1 flex shrink-0 flex-wrap gap-2">
+      <div className="responsive-cards mt-2 shrink-0 gap-2" aria-label="透视区域角点坐标">
         {HANDLE_LABELS.map((label, i) => (
-          <span key={label} className="text-muted-foreground text-[10px] tabular-nums">
-            {label}: {Math.round(points[i]!.x)},{Math.round(points[i]!.y)}
-          </span>
+          <div key={label} role="group" aria-label={`${label}角点坐标`} className="min-w-0 rounded-md border p-2">
+            <p className="mb-1 text-xs font-medium">{label}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <PointCoordinateInput
+                corner={label}
+                axis="X"
+                value={points[i]!.x}
+                max={imageData.width}
+                onCommit={(x) => onPointsChange(points.map((point, index) => (index === i ? { ...point, x } : point)))}
+              />
+              <PointCoordinateInput
+                corner={label}
+                axis="Y"
+                value={points[i]!.y}
+                max={imageData.height}
+                onCommit={(y) => onPointsChange(points.map((point, index) => (index === i ? { ...point, y } : point)))}
+              />
+            </div>
+          </div>
         ))}
       </div>
     </div>
@@ -245,6 +324,7 @@ export default function PerspectiveWarpPage() {
         label: "输入图像",
         accept: ["image", "binary-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setSourceKind(asset.kind);
           setFileLabel(asset.label);
@@ -277,8 +357,9 @@ export default function PerspectiveWarpPage() {
   }, [source, points, outW, outH, warped, setStatus]);
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       const quad = defaultInsetQuad(decoded.imageData.width, decoded.imageData.height);
       const size = defaultOutputSize(quad);
       setSource(decoded.imageData);
@@ -292,7 +373,7 @@ export default function PerspectiveWarpPage() {
     [setFileLabel, setOutH, setOutW, setPoints, setSource, setSourceKind, setStatus],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const resetQuad = useCallback(() => {
     if (!source) return;
@@ -339,7 +420,16 @@ export default function PerspectiveWarpPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <VisualHubToolbar>
-        <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!source}
+          onClick={() => {
+            cancelLoad();
+            setSource(null);
+          }}
+        >
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
@@ -425,7 +515,11 @@ export default function PerspectiveWarpPage() {
                 </p>
               )}
             </div>
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-atomic="true" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -438,7 +532,11 @@ export default function PerspectiveWarpPage() {
               {source ? (
                 <SourceQuadCanvas imageData={source} points={points} onPointsChange={setPoints} />
               ) : (
-                <VisualCanvasPreview imageData={null} emptyText="加载图片后在此调整四角" />
+                <VisualCanvasPreview
+                  imageData={null}
+                  canvasLabel="透视校正输入图像"
+                  emptyText="加载图片后在此调整四角"
+                />
               )}
             </CardContent>
           </Card>
@@ -448,7 +546,7 @@ export default function PerspectiveWarpPage() {
               <CardTitle className="text-base">矫正预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={warped} emptyText="调整角点后显示矫正结果" />
+              <VisualCanvasPreview imageData={warped} canvasLabel="透视校正结果" emptyText="调整角点后显示矫正结果" />
             </CardContent>
           </Card>
         </div>

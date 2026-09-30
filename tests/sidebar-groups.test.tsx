@@ -7,6 +7,44 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 afterEach(cleanup);
 
+it("keeps collapsed group links keyboard reachable in the bounded flyout", async () => {
+  const user = userEvent.setup();
+  const router = createMemoryRouter(
+    [
+      {
+        path: "*",
+        element: (
+          <TooltipProvider>
+            <AppSidebar
+              expanded={false}
+              enabledToolIds={new Set(["file-base64", "code-stats"])}
+              settingsActive={false}
+              pageAgentActive={false}
+              onToggleExpand={() => {}}
+              onTogglePageAgent={() => {}}
+            />
+          </TooltipProvider>
+        ),
+      },
+    ],
+    { initialEntries: ["/file-base64"] },
+  );
+  render(<RouterProvider router={router} />);
+  const trigger = screen.getByRole("button", { name: "工具" });
+  await user.click(trigger);
+  expect(screen.getByRole("dialog")).toHaveClass(
+    "max-h-[var(--radix-popover-content-available-height)]",
+    "overflow-y-auto",
+  );
+  await user.tab();
+  expect(screen.getByRole("link", { name: "Base64 编解码" })).toHaveFocus();
+  await user.tab();
+  expect(screen.getByRole("link", { name: "代码量统计" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+});
+
 it("lets the current group collapse and expands it on navigation to another child", async () => {
   const router = createMemoryRouter(
     [

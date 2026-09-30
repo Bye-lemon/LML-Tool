@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import { count } from "@/lib/agent-trace/metrics";
 
 export function TraceMetric({
@@ -66,6 +67,7 @@ export function TracePager({
   onChange: (offset: number) => void;
   busy?: boolean;
 }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus(busy);
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs">
       <span className="text-muted-foreground" aria-live="polite">
@@ -73,21 +75,23 @@ export function TracePager({
       </span>
       <div className="flex gap-2">
         <Button
+          ref={previousRef}
           aria-label="上一页"
           variant="outline"
           size="sm"
           disabled={busy || offset === 0}
-          onClick={() => onChange(Math.max(0, offset - size))}
+          onClick={(e) => navigate("previous", e.currentTarget, () => onChange(Math.max(0, offset - size)))}
         >
           <ChevronLeft className="size-4" />
           上一页
         </Button>
         <Button
+          ref={nextRef}
           aria-label="下一页"
           variant="outline"
           size="sm"
           disabled={busy || offset + size >= total}
-          onClick={() => onChange(offset + size)}
+          onClick={(e) => navigate("next", e.currentTarget, () => onChange(offset + size))}
         >
           下一页
           <ChevronRight className="size-4" />

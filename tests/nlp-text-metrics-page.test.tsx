@@ -22,6 +22,9 @@ it("computes true edit distances with explicit units and exposes the actual sequ
   await userEvent.click(screen.getByRole("tab", { name: "距离度量" }));
   fireEvent.click(screen.getByRole("button", { name: "计算距离" }));
   await screen.findByText("Damerau–Levenshtein");
+  const inputRegion = screen.getByRole("region", { name: "输入表征统计，可横向滚动" });
+  expect(inputRegion).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("table", { name: "输入表征统计" }).parentElement).toBe(inputRegion);
   expect(mocks.run.mock.calls[0][0]).toMatchObject({
     mode: "distance",
     before: "CA",
@@ -45,6 +48,15 @@ it("uses ngram counts for lexical distribution and invalidates reports after par
   fireEvent.click(screen.getByRole("button", { name: "分析分布" }));
   await screen.findByText("差异特征 · 2-gram");
   expect(screen.getByText('["a","a"]')).toBeInTheDocument();
+  const featureRegion = screen.getByRole("region", { name: "分布差异特征表，可键盘滚动" });
+  expect(featureRegion).toHaveAttribute("tabindex", "0");
+  expect(featureRegion).toHaveClass("focus-windows");
+  const featureTable = within(featureRegion).getByRole("table", { name: "分布差异特征与统计值" });
+  const featureHeaders = within(featureTable).getAllByRole("columnheader");
+  expect(featureHeaders).toHaveLength(7);
+  expect(featureHeaders.every((header) => header.getAttribute("scope") === "col")).toBe(true);
+  featureRegion.focus();
+  expect(featureRegion).toHaveFocus();
   expect(mocks.run.mock.calls[0][0].options).toMatchObject({ unit: "word", wordTokenizer: "whitespace", ngram: 2 });
   fireEvent.change(formControl(screen.getByLabelText("分布 n-gram")), { target: { value: "1" } });
   expect(screen.queryByText("差异特征 · 2-gram")).not.toBeInTheDocument();

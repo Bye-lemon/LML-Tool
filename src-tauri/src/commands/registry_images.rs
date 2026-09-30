@@ -1,6 +1,6 @@
 //! Public Registry V2 -> verified, single-platform OCI archive. No container daemon.
 use super::PodmanOutput;
-use reqwest::{header, Client, Response, Url};
+use reqwest::{header, Response, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -281,7 +281,7 @@ fn bearer_challenge(value: &str) -> Result<HashMap<String, String>, String> {
 }
 
 struct RegistryClient {
-    client: Client,
+    proxy_settings: crate::commands::network_proxy::NetworkProxySettings,
     base: Url,
     repository: String,
     token: Option<String>,
@@ -313,8 +313,24 @@ impl RegistryClient {
     ) -> Result<Response, String> {
         for redirect in 0..=5 {
             self.validate_url(&url)?;
-            let mut req = self
-                .client
+            #[cfg(test)]
+            let addresses = if self.allow_http && url.host_str() == Some("127.0.0.1") {
+                Vec::new()
+            } else {
+                crate::bounded_http::resolve_public_addresses(&url).await?
+            };
+            #[cfg(not(test))]
+            let addresses = crate::bounded_http::resolve_public_addresses(&url).await?;
+
+            let mut builder = crate::commands::network_proxy::builder_for(&self.proxy_settings)?
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(90));
+            if !addresses.is_empty() {
+                builder = crate::bounded_http::pin_host(builder, &url, &addresses);
+            }
+            let client = builder.build().map_err(|_| "无法建立下载客户端")?;
+            let mut req = client
                 .get(url.clone())
                 .header(header::ACCEPT_ENCODING, "identity");
             if let Some(accept) = accept {
@@ -680,18 +696,11 @@ pub(super) async fn download(
     cancel: Arc<AtomicBool>,
     output: Channel<PodmanOutput>,
 ) -> Result<String, String> {
-    let client = crate::commands::network_proxy::builder_for(
-        &crate::commands::network_proxy::get_network_proxy()?,
-    )?
-    .redirect(reqwest::redirect::Policy::none())
-    .connect_timeout(Duration::from_secs(15))
-    .read_timeout(Duration::from_secs(90))
-    .build()
-    .map_err(|_| "无法建立下载客户端")?;
+    let proxy_settings = crate::commands::network_proxy::get_network_proxy()?;
     let base =
         Url::parse(&format!("https://{}", reference.registry)).map_err(|_| "Registry 地址无效")?;
     let mut registry = RegistryClient {
-        client,
+        proxy_settings,
         base,
         repository: reference.repository.clone(),
         token: None,
@@ -1095,13 +1104,10 @@ mod tests {
     }
     fn registry(server: &Server, cancel: Arc<AtomicBool>) -> RegistryClient {
         RegistryClient {
-            client: Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(Duration::from_secs(2))
-                .read_timeout(Duration::from_secs(3))
-                .build()
-                .unwrap(),
+            proxy_settings: crate::commands::network_proxy::NetworkProxySettings {
+                mode: crate::commands::network_proxy::ProxyMode::Direct,
+                address: String::new(),
+            },
             base: server.base.clone(),
             repository: "library/test".into(),
             token: None,

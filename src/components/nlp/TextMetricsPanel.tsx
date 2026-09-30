@@ -2,7 +2,16 @@ import { StaggerList } from "@/components/layout/motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { TableColumns, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { downloadBlob } from "@/lib/browser-download";
 import { useNlpResource } from "@/lib/nlp-resources";
 import {
@@ -13,6 +22,7 @@ import {
 } from "@/lib/nlp-text-metrics";
 import { runTextMetrics } from "@/lib/nlp-text-metrics-client";
 import { Download, Play, Square } from "lucide-react";
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded feature table needs a keyboard scroll target. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const metricNumber = (value: number | null | undefined, digits = 4) =>
@@ -66,13 +76,22 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
   }, []);
   const setOption = <K extends keyof TextMetricOptions>(key: K, value: TextMetricOptions[K]) =>
     setOptions((previous) => ({ ...previous, [key]: value }));
-  useEffect(() => {
-    invalidateTask();
+  const [previousInput, setPreviousInput] = useState({ before, after, options, mode });
+  if (
+    previousInput.before !== before ||
+    previousInput.after !== after ||
+    previousInput.options !== options ||
+    previousInput.mode !== mode
+  ) {
+    setPreviousInput({ before, after, options, mode });
     setReport(null);
     setRunning(false);
     setError("");
     setStatus("");
     setVisible(50);
+  }
+  useEffect(() => {
+    invalidateTask();
     return invalidateTask;
   }, [before, after, options, mode, invalidateTask]);
   const run = async () => {
@@ -293,8 +312,8 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
             <h3 className="text-sm font-medium">输入表征 · {unitNames[report.parameters.unit]}</h3>
             <span className="text-muted-foreground font-mono text-xs">{report.elapsedMs.toFixed(1)} ms</span>
           </div>
-          <div className="overflow-x-auto">
-            <Table unwrapped className="w-full text-left text-xs">
+          <TableScrollRegion label="输入表征统计，可横向滚动" axis="horizontal">
+            <Table unwrapped aria-label="输入表征统计" className="w-full text-left text-xs">
               <TableColumns
                 className="text-muted-foreground"
                 headClassName="p-2 font-medium"
@@ -303,7 +322,9 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
               <TableBody>
                 {(["before", "after"] as const).map((side) => (
                   <TableRow key={side} className="border-t">
-                    <TableHead className="p-2 font-medium">{side === "before" ? "文本 A" : "文本 B"}</TableHead>
+                    <TableHead scope="row" className="h-auto p-2 font-medium">
+                      {side === "before" ? "文本 A" : "文本 B"}
+                    </TableHead>
                     <TableCell className="p-2 font-mono">{report.input[side].sourceCodepoints}</TableCell>
                     <TableCell className="p-2 font-mono">{report.input[side].units.length}</TableCell>
                     <TableCell className="p-2 font-mono">{report.input[side].uniqueUnits}</TableCell>
@@ -312,7 +333,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableScrollRegion>
           <details className="rounded-lg border p-3">
             <summary className="cursor-pointer text-xs font-medium">检查实际预处理序列</summary>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -458,12 +479,17 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
                   <NativeSelectOption value="frequency">两侧总频次</NativeSelectOption>
                 </NativeSelect>
               </div>
-              <div className="max-h-[60dvh] overflow-auto rounded-lg border">
-                <Table unwrapped className="w-full text-left text-xs">
+              <div
+                role="region"
+                aria-label="分布差异特征表，可键盘滚动"
+                tabIndex={0}
+                className="focus-windows max-h-[60dvh] overflow-auto rounded-lg border"
+              >
+                <Table unwrapped aria-label="分布差异特征与统计值" className="w-full text-left text-xs">
                   <TableHeader className="fluent-toolbar sticky top-0">
                     <TableRow>
                       {["特征单位数组", "A 频次", "B 频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
-                        <TableHead key={label} className="p-3 font-medium whitespace-nowrap">
+                        <TableHead key={label} scope="col" className="p-3 font-medium whitespace-nowrap">
                           {label}
                         </TableHead>
                       ))}

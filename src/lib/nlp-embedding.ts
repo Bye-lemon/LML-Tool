@@ -1,7 +1,7 @@
 export const EMBEDDING_PROTOCOL = {
   version: 1,
-  transformers: "3.8.1",
-  onnxruntime: "1.22.0-dev.20250409-89f8206ba4",
+  transformers: "4.3.0",
+  onnxruntime: "1.31.0-dev.20260914-8d85527a0",
   dtype: "q8",
   normalized: true,
   batchSize: 1,
@@ -33,7 +33,7 @@ export type EmbeddingModel = {
         weightFile: string;
         normalized: true;
         device: "cpu";
-        batchSize: 1;
+        batchSize: number;
         truncationSide: "right";
         transformers?: never;
         onnxruntime?: never;
@@ -87,6 +87,7 @@ export type EmbeddingConfig = {
   units: "document" | "lines";
   allowTruncation: boolean;
   offline: boolean;
+  executionDevice?: "CPU" | "GPU";
 };
 export type EmbeddingUnit = {
   inferenceMs?: number;
@@ -108,7 +109,7 @@ export type EmbeddingResult = {
   pooling: "mean" | "cls" | "last";
   normalized: true;
   dimensions: number;
-  batchSize: 1;
+  batchSize: number;
   effectiveMaxTokens: number;
   truncationSide: "right";
   leftPrefix: string;

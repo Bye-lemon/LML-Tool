@@ -8,7 +8,7 @@ import { isVarSecret, newProfileId } from "@/lib/envProjects";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { forwardRef, useState } from "react";
-import { useFieldArray, useForm, type Control, type UseFormReturn } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, type Control, type UseFormReturn } from "react-hook-form";
 import { ConfigFormSection } from "./ConfigFormSection";
 import { envFormSchema, type EnvFormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
@@ -43,7 +43,12 @@ function EnvProfileFields({
                 <FormLabel>{varName}</FormLabel>
                 <FormControl>
                   {secret ? (
-                    <SecretInput value={field.value ?? ""} placeholder="留空=应用时清除" onChange={field.onChange} />
+                    <SecretInput
+                      fieldLabel={varName}
+                      value={field.value ?? ""}
+                      placeholder="留空=应用时清除"
+                      onChange={field.onChange}
+                    />
                   ) : (
                     <Input
                       value={field.value ?? ""}
@@ -72,12 +77,12 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
     keyName: "key",
   });
 
-  const vars = (form.watch(`projects.${projectIndex}.vars`) ?? []).filter(Boolean);
-  const secretVars = form.watch(`projects.${projectIndex}.secretVars`) ?? [];
-  const label = form.watch(`projects.${projectIndex}.label`);
-  const projectId = form.watch(`projects.${projectIndex}.id`);
-
-  const profiles = form.watch(`projects.${projectIndex}.profiles`) ?? [];
+  const project = useWatch({ control, name: `projects.${projectIndex}` });
+  const vars = (project?.vars ?? []).filter(Boolean);
+  const secretVars = project?.secretVars ?? [];
+  const label = project?.label;
+  const projectId = project?.id;
+  const profiles = project?.profiles ?? [];
   const profileIdOptions = [...new Set(profiles.map((p) => p.id?.trim()).filter(Boolean))];
 
   const addProfile = () => {
@@ -85,7 +90,7 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
     const existingIds = profiles.map((p) => p.id);
     const id = newProfileId("env_", existingIds);
     const values = Object.fromEntries(vars.map((v) => [v, ""]));
-    append({ key: `profile-${Date.now()}`, id, name: "", values });
+    append({ key: `profile-${id}`, id, name: "", values });
   };
 
   return (
@@ -214,6 +219,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   });
 
   const { fields } = useFieldArray({ control: form.control, name: "projects", keyName: "key" });
+  const projects = useWatch({ control: form.control, name: "projects" });
 
   const [activeTab, setActiveTab] = useState(fields[0]?.id ?? "");
 
@@ -239,8 +245,8 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
         <Tabs value={tabValue} onValueChange={setActiveTab}>
           <TabsList className="flex h-auto flex-wrap justify-start gap-1">
             {fields.map((project, pi) => {
-              const label = form.watch(`projects.${pi}.label`);
-              const id = form.watch(`projects.${pi}.id`);
+              const label = projects[pi]?.label;
+              const id = projects[pi]?.id ?? project.id;
               return (
                 <TabsTrigger key={project.key} value={id} className="text-xs sm:text-sm">
                   {label || id}
@@ -249,7 +255,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
             })}
           </TabsList>
           {fields.map((project, pi) => {
-            const id = form.watch(`projects.${pi}.id`);
+            const id = projects[pi]?.id ?? project.id;
             return (
               <TabsContent key={project.key} value={id} className="mt-4">
                 <EnvProjectProfiles form={form} projectIndex={pi} />

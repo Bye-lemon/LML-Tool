@@ -4,11 +4,13 @@ use args::*;
 use clap::Parser;
 use serde::Serialize;
 
-fn resolve_backup_password(password: Option<String>) -> Result<String, String> {
-    let pw = password.filter(|s| !s.is_empty()).ok_or_else(|| {
-        "请通过 --password 或环境变量 LML_BACKUP_PASSWORD 提供备份密码".to_string()
-    })?;
-    Ok(pw)
+fn resolve_backup_password() -> Result<String, String> {
+    std::env::var("LML_BACKUP_PASSWORD")
+        .ok()
+        .filter(|password| !password.is_empty())
+        .ok_or_else(|| {
+            "请通过环境变量 LML_BACKUP_PASSWORD 提供备份密码；密码不再接受命令行参数".to_string()
+        })
 }
 
 #[derive(Serialize)]
@@ -378,12 +380,8 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     let msg = crate::cli_init_config_dir()?;
                     print_message(json, msg);
                 }
-                ConfigSubcommand::Export {
-                    path,
-                    password,
-                    sections,
-                } => {
-                    let pw = resolve_backup_password(password)?;
+                ConfigSubcommand::Export { path, sections } => {
+                    let pw = resolve_backup_password()?;
                     let ids = if sections.is_empty() {
                         crate::cli_all_backup_section_ids()
                     } else {
@@ -392,8 +390,8 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     crate::cli_export_config_backup(&path, &pw, &ids)?;
                     print_message(json, format!("已导出备份到 {path}"));
                 }
-                ConfigSubcommand::Preview { path, password } => {
-                    let pw = resolve_backup_password(password)?;
+                ConfigSubcommand::Preview { path } => {
+                    let pw = resolve_backup_password()?;
                     let preview = crate::cli_preview_config_backup(&path, &pw)?;
                     if json {
                         print_json(&preview);
@@ -420,11 +418,10 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 ConfigSubcommand::Import {
                     path,
-                    password,
                     mode,
                     sections,
                 } => {
-                    let pw = resolve_backup_password(password)?;
+                    let pw = resolve_backup_password()?;
                     let result = crate::cli_import_config_backup(&path, &pw, &mode, &sections)?;
                     if json {
                         print_json(&result);

@@ -3,7 +3,15 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadBlob } from "@/lib/browser-download";
 import { jsonDataset, type DatasetManifest, type useNlpDataset } from "@/lib/nlp-dataset";
@@ -23,6 +31,7 @@ import { useNlpResource } from "@/lib/nlp-resources";
 import { Download, Play, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmbeddingComparison } from "./EmbeddingComparison";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 // Keep successful evidence and its settings while visiting the single-sample inspector.
 let retainedReport: DatasetComparisonReport | null = null;
@@ -56,6 +65,7 @@ export function DatasetComparison({
   prepared: { a: ReturnType<typeof useNlpDataset>; b: ReturnType<typeof useNlpDataset> };
 }) {
   const { a, b } = prepared;
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [config, setConfig] = useState<DatasetComparisonConfig>(() => retainedConfig);
   const [report, setReport] = useState<DatasetComparisonReport | null>(() => retainedReport);
   const [running, setRunning] = useState(false),
@@ -95,35 +105,42 @@ export function DatasetComparison({
   useEffect(() => {
     retainedSemanticRuns = semanticRuns;
   }, [semanticRuns]);
-  useEffect(() => {
-    invalidateTask();
+  const [previousSignature, setPreviousSignature] = useState(signature);
+  if (previousSignature !== signature) {
+    setPreviousSignature(signature);
     setRunning(false);
     setSelected(new Set());
     setQueue([]);
     setError("");
+  }
+  useEffect(() => {
+    invalidateTask();
     return invalidateTask;
   }, [signature, invalidateTask]);
-  useEffect(() => {
+  const [previousFilter, setPreviousFilter] = useState({ filter, search, report });
+  if (previousFilter.filter !== filter || previousFilter.search !== search || previousFilter.report !== report) {
+    setPreviousFilter({ filter, search, report });
     setPage(0);
-  }, [filter, search, report]);
+  }
   const activePair = queue[queueIndex];
-  useEffect(() => {
-    if (
-      !activePair ||
-      embedding.status !== "done" ||
-      !embedding.result ||
-      embedding.input?.left !== activePair.before.text ||
-      embedding.input.right !== activePair.after.text ||
-      embedding.input.config.units !== "document" ||
-      embedding.result.config.units !== "document" ||
-      JSON.stringify(embedding.input.config) !== JSON.stringify(embedding.result.config)
-    )
-      return;
+  const [capturedResult, setCapturedResult] = useState<{ id: string; result: typeof embedding.result } | null>(null);
+  if (
+    activePair &&
+    embedding.status === "done" &&
+    embedding.result &&
+    embedding.input?.left === activePair.before.text &&
+    embedding.input.right === activePair.after.text &&
+    embedding.input.config.units === "document" &&
+    embedding.result.config.units === "document" &&
+    JSON.stringify(embedding.input.config) === JSON.stringify(embedding.result.config) &&
+    (capturedResult?.id !== activePair.id || capturedResult.result !== embedding.result)
+  ) {
+    setCapturedResult({ id: activePair.id, result: embedding.result });
     setSemanticRuns((previous) => ({
       ...previous,
       [activePair.id]: { pair: activePair, input: embedding.input, result: embedding.result },
     }));
-  }, [activePair, embedding]);
+  }
   const getReport = useCallback(
     () =>
       report
@@ -528,12 +545,17 @@ export function DatasetComparison({
               />
               <span className="text-muted-foreground self-center text-xs">{visiblePairs.length} 对 · 每页 50 条</span>
             </div>
-            <div className="overflow-auto">
-              <Table unwrapped className="w-full text-left text-xs">
+            <TableScrollRegion
+              label="逐行配对结果，可横向滚动"
+              axis="horizontal"
+              focusable={visiblePairs.length > 0}
+              className="rounded-md border"
+            >
+              <Table unwrapped aria-label="逐行配对复核结果" className="w-full text-left text-xs">
                 <TableHeader>
                   <TableRow>
                     {["选择 / 来源行", "状态 / 线索", "编辑距离", "编辑比例", "人工复核", "查看"].map((label) => (
-                      <TableHead key={label} className="border-b p-2 font-medium whitespace-nowrap">
+                      <TableHead key={label} scope="col" className="border-b p-2 font-medium whitespace-nowrap">
                         {label}
                       </TableHead>
                     ))}
@@ -542,7 +564,7 @@ export function DatasetComparison({
                 <TableBody>
                   {visiblePairs.slice(page * 50, page * 50 + 50).map((pair) => (
                     <TableRow key={pair.id} className="border-b last:border-b-0">
-                      <TableCell className="max-w-48 p-2 break-all">
+                      <TableHead scope="row" className="h-auto max-w-48 p-2 text-left align-top font-normal break-all">
                         <label className="flex items-center gap-2">
                           <Checkbox
                             aria-label={`选择配对 ${pair.id}`}
@@ -551,7 +573,7 @@ export function DatasetComparison({
                           />
                           <span className="font-mono">{sourceLabels.get(pair.beforeKey) ?? pair.id}</span>
                         </label>
-                      </TableCell>
+                      </TableHead>
                       <TableCell className="max-w-80 p-2">
                         <span>{statuses[pair.status]}</span>
                         <p className="text-muted-foreground mt-1">
@@ -596,7 +618,7 @@ export function DatasetComparison({
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableScrollRegion>
             {!report.pairs.length && (
               <p className="text-muted-foreground text-sm">
                 没有可唯一配对的 ID；请在两侧指定 ID 字段。仍可查看重复候选与新增、缺失记录。
@@ -604,7 +626,13 @@ export function DatasetComparison({
             )}
             {visiblePairs.length > 50 && (
               <div className="flex items-center justify-end gap-2">
-                <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((value) => value - 1)}>
+                <Button
+                  ref={previousRef}
+                  size="sm"
+                  variant="outline"
+                  disabled={page === 0}
+                  onClick={(e) => navigate("previous", e.currentTarget, () => setPage((value) => value - 1))}
+                >
                   上一页
                 </Button>
                 <span className="text-xs">
@@ -614,7 +642,8 @@ export function DatasetComparison({
                   size="sm"
                   variant="outline"
                   disabled={(page + 1) * 50 >= visiblePairs.length}
-                  onClick={() => setPage((value) => value + 1)}
+                  ref={nextRef}
+                  onClick={(e) => navigate("next", e.currentTarget, () => setPage((value) => value + 1))}
                 >
                   下一页
                 </Button>
@@ -757,12 +786,17 @@ export function DatasetComparison({
                 ))}
               </div>
             </details>
-            <div className="overflow-auto">
-              <Table unwrapped className="w-full text-left text-xs">
+            <TableScrollRegion
+              label="近重复候选结果，可横向滚动"
+              axis="horizontal"
+              focusable={report.nearDuplicates.length > 0}
+              className="rounded-md border"
+            >
+              <Table unwrapped aria-label="近重复候选结果" className="w-full text-left text-xs">
                 <TableHeader>
                   <TableRow>
                     {["候选记录", "Jaccard", "共同 n-gram 证据", "回放"].map((label) => (
-                      <TableHead key={label} className="border-b p-2 font-medium">
+                      <TableHead key={label} scope="col" className="border-b p-2 font-medium">
                         {label}
                       </TableHead>
                     ))}
@@ -771,11 +805,11 @@ export function DatasetComparison({
                 <TableBody>
                   {report.nearDuplicates.slice(0, duplicateLimit).map((candidate, index) => (
                     <TableRow key={index} className="border-b">
-                      <TableCell className="p-2 break-all">
+                      <TableHead scope="row" className="h-auto p-2 text-left align-top font-normal break-all">
                         {candidate.left.side.toUpperCase()}:{candidate.left.file}:{candidate.left.line}
                         <br />
                         {candidate.right.side.toUpperCase()}:{candidate.right.file}:{candidate.right.line}
-                      </TableCell>
+                      </TableHead>
                       <TableCell className="p-2 font-mono">
                         {ratio(candidate.jaccard)}
                         <p className="text-muted-foreground">
@@ -798,7 +832,7 @@ export function DatasetComparison({
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableScrollRegion>
             {!report.nearDuplicates.length && (
               <p className="text-muted-foreground text-xs">
                 在已检查范围与当前阈值下没有近重复候选；这不证明数据集中不存在近重复。
@@ -851,20 +885,31 @@ function IdIssues({ report }: { report: DatasetComparisonReport }) {
         新增/缺失按采样后 ID 集合判断，不表示原始文件全量变化。重复 ID 与一侧独有情况可能同时发生。显示前 100
         项，完整记录保留在报告。
       </p>
-      <div className="max-h-72 overflow-auto">
-        <Table unwrapped className="w-full text-left text-xs">
+      <TableScrollRegion label="ID 完整性明细，可键盘滚动" className="max-h-72">
+        <Table unwrapped aria-label="ID 完整性明细" className="w-full text-left text-xs">
+          <TableHeader>
+            <TableRow>
+              {["问题", "来源位置", "ID", "说明"].map((label) => (
+                <TableHead key={label} scope="col" className="p-2">
+                  {label}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
           <TableBody>
             {entries.slice(0, 100).map((entry, index) => (
               <TableRow key={index} className="border-t">
                 <TableCell className="p-2">{entry.kind}</TableCell>
-                <TableCell className="p-2 break-all">{entry.location}</TableCell>
+                <TableHead scope="row" className="h-auto p-2 font-normal break-all">
+                  {entry.location}
+                </TableHead>
                 <TableCell className="p-2 font-mono break-all">{entry.value}</TableCell>
                 <TableCell className="p-2">{entry.detail}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScrollRegion>
     </details>
   );
 }

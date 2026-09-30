@@ -134,7 +134,6 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                       control={form.control}
                       name={`profiles.${index}.gateway`}
                       label="网关"
-                      itemClassName="col-span-full"
                       placeholder="192.168.1.1"
                     />
                   </>

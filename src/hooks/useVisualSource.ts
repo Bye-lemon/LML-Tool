@@ -7,22 +7,30 @@ import { useVisualState } from "./useVisualWorkbench";
 
 /** Single-image source state shared by file imports and workspace transfers. */
 export function useVisualSource(toolId: string) {
-  const [source, setSource] = useVisualState<ImageData | null>(toolId, "source", null);
+  const [source, storeSource] = useVisualState<ImageData | null>(toolId, "source", null);
   const [fileLabel, setFileLabel] = useVisualState<string | null>(toolId, "fileLabel", null);
   const [sourceKind, setSourceKind] = useVisualState<VisualResourceKind>(toolId, "sourceKind", "image");
   const [status, setStatus] = useVisualState(toolId, "status", "");
   const [dropActive, setDropActive] = useState(false);
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const { imageData } = await decodeImageBytes(bytes, name);
-      setSource(imageData);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const { imageData } = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
+      storeSource(imageData);
       setSourceKind("image");
       setFileLabel(name);
       setStatus(`已加载 · ${name} · ${imageData.width}×${imageData.height}`);
     },
-    [setSource, setSourceKind, setFileLabel, setStatus],
+    [storeSource, setSourceKind, setFileLabel, setStatus],
   );
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
+  const setSource = useCallback(
+    (next: ImageData | null) => {
+      cancelLoad();
+      storeSource(next);
+    },
+    [cancelLoad, storeSource],
+  );
   const input: VisualInput = {
     id: "source",
     label: "输入图像",

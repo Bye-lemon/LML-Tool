@@ -14,9 +14,18 @@ import {
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/tooltip";
-import { Table, TableBody, TableCell, TableColumns, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumns,
+  TableHead,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { ChartWorkbench } from "./ChartWorkbench";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 const fmt = (v: number | null | undefined) => (v == null ? "不适用" : v.toFixed(4));
 const pct = (v: number | null) => (v == null ? "不适用" : `${(v * 100).toFixed(2)}%`);
@@ -45,6 +54,7 @@ export function EmbeddingMultiscaleProfile({
   report: VectorAnalysis;
   onSelectLines?: (lines: number[]) => void;
 }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [selectedK, setK] = useState(report.k);
   const [view, setView] = useState<View>("density");
   const [page, setPage] = useState(0);
@@ -231,19 +241,21 @@ export function EmbeddingMultiscaleProfile({
           为均值减三倍标准差，MAD 为中位数减 3.5×1.4826×MAD。归一化熵只使用已有标签，缺失值不作为类别。
         </HelpTooltip>
       </div>
-      <div className="max-h-80 overflow-auto">
-        <Table aria-label="多 K 当前统计">
+      <TableScrollRegion label="多 K 当前统计，可键盘滚动" className="max-h-80">
+        <Table unwrapped aria-label="多 K 当前统计">
           <TableColumns labels={["指标", "当前值"]} />
           <TableBody>
             {metrics.map(([label, value]) => (
               <TableRow key={label}>
-                <TableCell>{label}</TableCell>
+                <TableHead scope="row" className="h-auto font-normal">
+                  {label}
+                </TableHead>
                 <TableCell className="font-mono">{value}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScrollRegion>
       <p className="text-muted-foreground text-xs">
         {profile.ciUnavailableReason
           ? `置信区间不适用：${profile.ciUnavailableReason}。`
@@ -277,14 +289,21 @@ export function EmbeddingMultiscaleProfile({
         <span className="text-xs">
           {reviewRows.length} 条 · 第 {currentPage + 1} / {lastPage + 1} 页
         </span>
-        <Button size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
+        <Button
+          ref={previousRef}
+          size="sm"
+          variant="outline"
+          disabled={currentPage === 0}
+          onClick={(e) => navigate("previous", e.currentTarget, () => setPage(currentPage - 1))}
+        >
           上一页
         </Button>
         <Button
+          ref={nextRef}
           size="sm"
           variant="outline"
           disabled={currentPage === lastPage}
-          onClick={() => setPage(currentPage + 1)}
+          onClick={(e) => navigate("next", e.currentTarget, () => setPage(currentPage + 1))}
         >
           下一页
         </Button>
@@ -295,13 +314,13 @@ export function EmbeddingMultiscaleProfile({
         )}
       </div>
       {review === "mad" && row.madRate == null && <p className="text-sm">MAD 为零，稳健异常不适用。</p>}
-      <div className="max-h-72 overflow-auto">
-        <Table aria-label="多 K 语料明细">
+      <TableScrollRegion label="多 K 语料明细，可键盘滚动" className="max-h-72" focusable={reviewRows.length > 0}>
+        <Table unwrapped aria-label="多 K 语料明细">
           <TableColumns labels={["源行", review === "hubs" ? "引用次数" : "密度"]} />
           <TableBody>
             {reviewRows.slice(currentPage * 20, currentPage * 20 + 20).map((r) => (
               <TableRow key={r.line}>
-                <TableCell>
+                <TableHead scope="row" className="h-auto font-normal">
                   {onSelectLines ? (
                     <Button size="sm" variant="ghost" onClick={() => onSelectLines([r.line])}>
                       源行 {r.line}
@@ -309,13 +328,13 @@ export function EmbeddingMultiscaleProfile({
                   ) : (
                     r.line
                   )}
-                </TableCell>
+                </TableHead>
                 <TableCell>{review === "hubs" ? r.value : fmt(r.value)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScrollRegion>
     </section>
   );
 }

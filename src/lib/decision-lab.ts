@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { invokeModelToolchain } from "./model-toolchain-command";
 import { writeCriteriaForm, type CriteriaForm } from "./decision-criteria";
+import { buildStateFields, newStateField, type DecisionStateField } from "./decision-state";
 
 export type QuestionType = "choice" | "score" | "noul";
 export interface DecisionQuestion {
@@ -20,6 +21,7 @@ export interface DecisionDraft {
   model: string;
   state: string;
   structuredState: boolean;
+  stateFields?: DecisionStateField[];
   timeoutSeconds: number;
   questions: DecisionQuestion[];
 }
@@ -97,8 +99,12 @@ export function buildDecisionPayload(draft: DecisionDraft): Record<string, unkno
   if (!draft.model.trim() || draft.model.length > 512) throw new Error("模型 ID 必填，最多 512 个字符。");
   if (!Number.isInteger(draft.timeoutSeconds) || draft.timeoutSeconds < 1 || draft.timeoutSeconds > 300)
     throw new Error("超时须为 1–300 秒的整数。");
-  if (!draft.state.trim()) throw new Error("请填写状态。 ");
-  const state = draft.structuredState ? parse(draft.state, "状态") : draft.state;
+  if (!draft.stateFields && !draft.state.trim()) throw new Error("请填写状态。");
+  const state = draft.stateFields
+    ? buildStateFields(draft.stateFields)
+    : draft.structuredState
+      ? parse(draft.state, "状态")
+      : draft.state;
   if (!description(state)) throw new Error("状态必须为字符串、对象或数组。");
   if (!draft.questions.length || draft.questions.length > 100) throw new Error("每次实验支持 1–100 个问题。");
   const questions: Record<string, unknown> = Object.create(null);
@@ -178,6 +184,7 @@ export const initialDecisionDraft = (): DecisionDraft => ({
   model: "jev-latest",
   state: "",
   structuredState: false,
+  stateFields: [newStateField()],
   timeoutSeconds: 60,
   questions: [emptyQuestion()],
 });
@@ -212,7 +219,7 @@ let session: LabState = {
   selected: null,
   busy: false,
   error: null,
-  update: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
+  update: (patch) => set((s) => ({ draft: { ...s.draft, ...patch }, error: null })),
   run: async () => {
     if (get().busy) return;
     const draft = structuredClone(get().draft);

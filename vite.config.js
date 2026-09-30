@@ -1,14 +1,20 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { fileURLToPath } from "url";
 import { browserDependencies } from "./scripts/browser-dependencies.mjs";
+import { REACT_COMPILER_FILES } from "./scripts/react-compiler-scope.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const reactCompiler = reactCompilerPreset();
+reactCompiler.rolldown.filter.id = {
+  include: REACT_COMPILER_FILES.map((file) => `**/${file}`),
+};
+
 function vendorChunk(id) {
-  if (!id.includes("node_modules")) return undefined;
   if (id.includes("pdfjs-dist")) return "pdf";
   if (id.includes("page-agent") || id.includes("@page-agent")) return "page-agent";
   if (
@@ -26,13 +32,15 @@ function vendorChunk(id) {
   if (id.includes("zod")) return "zod";
   if (id.includes("@radix-ui")) return "radix";
   if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/")) return "react";
-  return undefined;
+  return null;
 }
 
 export default defineConfig(({ mode }) => ({
   base: "./",
-  plugins: [browserDependencies(), react(), tailwindcss()],
+  plugins: [browserDependencies(), react(), babel({ presets: [reactCompiler] }), tailwindcss()],
   worker: { format: "es" },
+  // Ignore standalone previews and exported HTML when discovering app dependencies.
+  optimizeDeps: { entries: ["index.html"] },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -63,10 +71,17 @@ export default defineConfig(({ mode }) => ({
     target: "esnext",
     minify: true,
     sourcemap: mode !== "production",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: vendorChunk,
-        onlyExplicitManualChunks: false,
+        codeSplitting: {
+          groups: [
+            {
+              test: /node_modules/,
+              debugName: "vendor",
+              name: vendorChunk,
+            },
+          ],
+        },
       },
     },
   },

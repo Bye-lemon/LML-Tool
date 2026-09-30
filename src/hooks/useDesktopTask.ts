@@ -12,7 +12,7 @@ export function useDesktopTask(busy: boolean, progress?: number, error = false, 
     const timer = error && !busy ? setTimeout(() => setDesktopTask(id, null), 5000) : undefined;
     return () => {
       clearTimeout(timer);
-      setDesktopTask(id, null);
     };
   }, [id, busy, progress, error, paused]);
+  useEffect(() => () => setDesktopTask(id, null), [id]);
 }

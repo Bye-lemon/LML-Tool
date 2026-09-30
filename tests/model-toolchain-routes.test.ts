@@ -4,8 +4,10 @@ import { getVisibleNavGroups } from "@/lib/nav-groups";
 
 describe("model toolchain navigation", () => {
   it.each([
-    ["project-dependencies", "/toolchains/project-dependencies", "项目依赖"],
-    ["assets", "/assets", "资产中心"],
+    ["assets-models", "/assets/models", "模型仓库"],
+    ["assets-images", "/assets/images", "容器镜像"],
+    ["assets-store", "/assets/store", "商店软件"],
+    ["assets-materials", "/assets/materials", "素材搜索"],
     ["llm-benchmark", "/tools/llm-benchmark", "接口压测"],
   ])("resolves %s to an enabled toolchain page", (id, path, title) => {
     expect(pathFromToolId(id)).toBe(path);
@@ -25,9 +27,9 @@ describe("model toolchain navigation", () => {
 });
 
 it("keeps old model and image shortcuts pointing at the single asset entry", () => {
-  expect(pathFromToolId("model-resources")).toBe("/assets");
-  expect(pathFromToolId("podman-images")).toBe("/assets?tab=images");
+  expect(pathFromToolId("model-resources")).toBe("/assets/models");
+  expect(pathFromToolId("podman-images")).toBe("/assets/images");
   const items = getVisibleNavGroups(new Set(["toolchains"])).flatMap((g) => g.items);
-  expect(items.filter((i) => i.id === "assets")).toHaveLength(1);
+  expect(items.filter((i) => i.id.startsWith("assets-"))).toHaveLength(4);
   expect(items.some((i) => ["model-resources", "podman-images"].includes(i.id))).toBe(false);
 });

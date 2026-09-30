@@ -8,6 +8,18 @@ import { setNlpText, transferNlpText } from "@/lib/nlp-workspace";
 beforeEach(() => setNlpText("Ａe\u0301"));
 afterEach(cleanup);
 
+it("makes Unicode character details directly reachable for keyboard scrolling", () => {
+  render(<UnicodePage />);
+  const region = screen.getByRole("region", { name: "Unicode 字符明细，可键盘滚动" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(region).toHaveClass("focus-windows", "overflow-auto");
+  expect(screen.getByRole("table", { name: "Unicode 字符明细" }).parentElement).toBe(region);
+  region.focus();
+  expect(region).toHaveFocus();
+  fireEvent.change(formControl(screen.getByLabelText("搜索字符或码点")), { target: { value: "U+ZZZZ" } });
+  expect(region).not.toHaveAttribute("tabindex");
+});
+
 it("keeps oversized input without displaying fabricated Unicode results", () => {
   render(<UnicodePage />);
   fireEvent.change(formControl(screen.getByLabelText("输入文本")), { target: { value: "a".repeat(64001) } });

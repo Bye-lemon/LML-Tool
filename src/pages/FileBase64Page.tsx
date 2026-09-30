@@ -605,7 +605,9 @@ export default function FileBase64Page() {
                       }
                     }}
                   />
+                  <Label htmlFor="b64-decode-input">Base64 内容</Label>
                   <Textarea
+                    id="b64-decode-input"
                     value={decodeInput}
                     onChange={(e) => {
                       setDecodeInput(e.target.value);
@@ -647,6 +649,7 @@ export default function FileBase64Page() {
                     <div className="flex justify-between gap-4">
                       <dt className="text-muted-foreground">状态</dt>
                       <dd
+                        role="status"
                         className={cn(
                           "text-right",
                           decodePreview?.valid && "text-success",

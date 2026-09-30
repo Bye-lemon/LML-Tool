@@ -1,0 +1,172 @@
+import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
+import type { ExplorationReport, RetrievalResult } from "@/lib/nlp-retrieval-explorer";
+import { parameterGrid } from "@/lib/nlp-retrieval-diagnostics";
+import { report as multiscaleReport } from "./embedding-multiscale-data";
+
+const stats = { mean: 0.5, std: 0.1, min: 0.1, max: 0.9, p01: 0.1, p50: 0.5, p95: 0.9 };
+export const vectorReport: VectorAnalysis = {
+  ...multiscaleReport,
+  multiscaleProfile: {
+    ...multiscaleReport.multiscaleProfile!,
+    rows: multiscaleReport.multiscaleProfile!.rows.map((row) => ({
+      ...row,
+      anchors: Array.from({ length: 30 }, (_, index) => ({
+        line: index + 1,
+        density: index / 30,
+        p005: index === 0,
+        p01: index === 0,
+        threeSigma: false,
+        mad: false,
+      })),
+      hubs: Array.from({ length: 30 }, (_, index) => ({ line: index + 1, count: 30 - index })),
+    })),
+  },
+  collection: {
+    id: "table-fixture",
+    name: "合成向量库",
+    count: 30,
+    dimensions: 2,
+    model: "fixture",
+    revision: "fixture",
+    createdAt: "fixture",
+    source: "fixture",
+    truncated: 0,
+  },
+  sampleCount: 30,
+  seed: 1,
+  pairCount: 30,
+  k: 5,
+  analysisMs: 1,
+  warnings: [],
+  quality: { duplicateTexts: 0, duplicateVectors: 0, norms: stats, labeled: 30 },
+  global: {
+    cosine: stats,
+    cosineHistogram: [],
+    spectrum: [{ pc: 1, ratio: 0.7, cumulative: 0.7 }],
+    pc1: 0.7,
+    d90: 2,
+    d95: 2,
+    d99: 2,
+    effectiveRank: 2,
+    isotropy: 0.5,
+  },
+  local: {
+    density: stats,
+    densityHistogram: [],
+    hubHistogram: [],
+    lorenz: [],
+    gini: 0.1,
+    top1Share: 0.1,
+    outlierThreshold: 0.1,
+    outlierRate: 0.1,
+    threeSigmaRate: 0,
+  },
+  structure: {
+    ...multiscaleReport.structure,
+    intra: stats,
+    inter: stats,
+    intraPairs: 10,
+    interPairs: 10,
+    gap: 0.1,
+    intraHistogram: [],
+    interHistogram: [],
+  },
+  projection: {
+    method: "PCA",
+    center: [0, 0],
+    components: [
+      [1, 0],
+      [0, 1],
+    ],
+    explained: 1,
+    points: Array.from({ length: 30 }, (_, index) => ({
+      line: index + 1,
+      text: `源行 ${index + 1} 的合成语料，用于核查滚动和定位。`,
+      label: `分组-${index % 3}`,
+      x: index,
+      y: index,
+      density: index / 30,
+      hub: 30 - index,
+      outlier: false,
+    })),
+  },
+};
+
+export const retrievalDocuments = Array.from({ length: 30 }, (_, index) => ({
+  id: `document-${String(index + 1).padStart(2, "0")}`,
+  line: index + 1,
+  text: `文档 ${index + 1} 的合成检索语料，保留排名、评分、词频和标注行为。`,
+  label: "合成类别",
+}));
+const sets = parameterGrid({ k1: 1.2, b: 0.75 }, [60], true, "0,2", "0,1");
+export const retrievalVariants: Record<string, RetrievalResult> = Object.fromEntries(
+  sets.map((set, index) => [
+    set.id,
+    {
+      engine: "fixture",
+      bm25: set.bm25,
+      corpusFingerprint: "fixture",
+      indexFingerprint: "fixture",
+      documents: 30,
+      searched: 30,
+      averageLength: 20,
+      queryTerms: [{ term: "连接", documentFrequency: 30, idf: 0.1 }],
+      indexCacheHit: true,
+      indexMs: 0,
+      lexicalMs: 1,
+      denseMs: 1,
+      fusionMs: 1,
+      totalMs: 3,
+      truncatedDocuments: 0,
+      hits: retrievalDocuments.map((doc, i) => ({
+        ...doc,
+        bm25Score: 1 - i / 30,
+        denseScore: i / 30,
+        rrfScore: 0.1,
+        bm25Rank: index === 0 ? i + 1 : 30 - i,
+        denseRank: 30 - i,
+        hybridRank: i + 1,
+        documentLength: 20 + i,
+        terms: Array.from({ length: 20 }, (_, term) => ({
+          term: `term-${term + 1}`,
+          frequency: term + 1,
+          score: 0.1 + term / 100,
+        })),
+        explanation: { documentLength: 20 + i },
+      })),
+    } satisfies RetrievalResult,
+  ]),
+);
+export const retrievalReport: ExplorationReport = {
+  schema: "lml-retrieval-exploration",
+  version: 1,
+  createdAt: "fixture",
+  inputKey: "fixture",
+  source: "合成数据",
+  collectionId: null,
+  documents: retrievalDocuments,
+  parameterSets: sets,
+  config: {
+    collectionId: null,
+    model: null,
+    revision: null,
+    fingerprint: null,
+    topK: 20,
+    candidateK: 30,
+    rrfConstant: 60,
+    bm25: sets[0].bm25,
+    filter: null,
+    lexical: { lowercase: true, stopWords: [], dictionary: [] },
+  },
+  queries: Array.from({ length: 30 }, (_, index) => ({
+    id: `query-${index + 1}`,
+    text: `合成 Query ${index + 1}`,
+    category: "合成类别",
+    relevance: { "document-01": 3 },
+    result: retrievalVariants[sets[0].id],
+    variants: retrievalVariants,
+    inferenceMs: 1,
+    queryTruncated: false,
+  })),
+};
+export const retrievalActive = sets[1].id;

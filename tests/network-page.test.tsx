@@ -1,4 +1,5 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import NetworkPage from "@/pages/net/NetworkPage";
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
   query: vi.fn(),
+  listeners: new Set<() => void>(),
 }));
 vi.mock("@/lib/tauri-commands", () => ({ previewNetworkProfile: mocks.preview }));
 vi.mock("@/lib/feedback", () => ({
@@ -18,7 +20,16 @@ vi.mock("@/lib/feedback", () => ({
   queryErrorDescription: (error: unknown) => String(error),
 }));
 vi.mock("@/hooks/useMutations", () => ({ useApplyNetworkProfileMutation: () => ({ mutateAsync: mocks.apply }) }));
-vi.mock("@/hooks/useQueries", () => ({ useNetworkBundleQuery: mocks.query }));
+vi.mock("@/hooks/useQueries", () => ({
+  useNetworkBundleQuery: () =>
+    useSyncExternalStore(
+      (listener) => {
+        mocks.listeners.add(listener);
+        return () => mocks.listeners.delete(listener);
+      },
+      () => mocks.query(),
+    ),
+}));
 
 const target = {
   profile_id: "mock-profile",
@@ -139,6 +150,7 @@ it("shows selected interface details, then clears stale actual values after refr
   await userEvent.click(screen.getByRole("option", { name: "Mock Ethernet" }));
   expect(screen.getByText("192.0.2.44/24")).toBeInTheDocument();
   mocks.query.mockReturnValue({ data, isLoading: false, error: new Error("mock refresh denied"), refetch: vi.fn() });
+  act(() => mocks.listeners.forEach((listener) => listener()));
   view.rerender(
     <MemoryRouter>
       <NetworkPage />

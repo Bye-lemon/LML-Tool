@@ -113,7 +113,7 @@ pub(super) async fn handle_tools_call(
         }
         "proxy_list_profiles" => {
             let path = proxy_config_path();
-            let cfg = proxy::load_proxy_config(&path).map_err(|e| e.to_string())?;
+            let cfg = proxy::proxy_config_for_mcp(&path).map_err(|e| e.to_string())?;
             Ok(serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}".to_string()))
         }
         "proxy_apply" => {

@@ -1,5 +1,5 @@
 import { formControl } from "./helpers/form-control";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { UnicodeDataset } from "@/components/nlp/UnicodeDataset";
 import { setDatasetFiles } from "@/lib/nlp-dataset";
@@ -50,6 +50,21 @@ it("keeps dataset analysis across navigation, drills into original text, and lab
   });
   render(tree);
   expect(await screen.findByText("规范化影响与碰撞")).toBeInTheDocument();
+  const detailRegion = screen.getByRole("region", { name: "Unicode 逐条诊断列表，可滚动查看" });
+  const detailTable = within(detailRegion).getByRole("table", { name: "Unicode 逐条诊断" });
+  expect(detailRegion).toHaveAttribute("tabindex", "0");
+  expect(detailRegion).toHaveClass("max-h-[32rem]", "focus-windows");
+  expect(
+    within(detailTable)
+      .getAllByRole("columnheader")
+      .every((cell) => cell.getAttribute("scope") === "col"),
+  ).toBe(true);
+  expect(within(detailTable).getAllByRole("rowheader")).toHaveLength(2);
+  const distributionRegion = screen.getByRole("region", { name: "Unicode 字符分布列表，可滚动查看" });
+  const distributionTable = within(distributionRegion).getByRole("table", { name: "Unicode 字符分布" });
+  expect(distributionRegion).toHaveAttribute("tabindex", "0");
+  expect(within(distributionTable).getAllByRole("columnheader")).toHaveLength(5);
+  expect(within(distributionTable).getAllByRole("rowheader").length).toBeGreaterThan(0);
   fireEvent.click(screen.getAllByRole("button", { name: "检查原文" })[0]);
   expect(inspect).toHaveBeenCalledWith("Ａ");
   fireEvent.change(formControl(screen.getByLabelText("Unicode 检查数据集 1 文本字段")), { target: { value: "id" } });

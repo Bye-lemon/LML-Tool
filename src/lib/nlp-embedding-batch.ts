@@ -18,6 +18,7 @@ export async function encodeEmbeddingBatch(
   allowTruncation: boolean,
   signal: AbortSignal,
   progress: (detail: string, completed?: number, total?: number) => void,
+  executionDevice: "CPU" | "GPU" = "CPU",
 ): Promise<EncodedBatch> {
   if (!isTauri()) throw new Error("请在 Windows 桌面应用中使用本地模型推理与向量库。");
   signal.throwIfAborted();
@@ -39,7 +40,7 @@ export async function encodeEmbeddingBatch(
         type: "encode",
         items,
         role,
-        config: { model, source: "hf-mirror", mode: "retrieval", units: "lines", allowTruncation, offline: true },
+        config: { model, source: "hf-mirror", mode: "retrieval", units: "lines", allowTruncation, offline: true, executionDevice },
       },
     });
   } finally {

@@ -261,16 +261,15 @@ export default function ImageGenPage() {
     }
   }, [serviceId, services, servicesData, servicesLoading, servicesError, setServiceId]);
 
+  const [previousEditImage, setPreviousEditImage] = useState(editImagePaths[0]);
+  if (previousEditImage !== editImagePaths[0]) {
+    setPreviousEditImage(editImagePaths[0]);
+    setSourceImageSrc(null);
+  }
   useEffect(() => {
     let cancelled = false;
-
     const first = editImagePaths[0];
-
-    if (!first) {
-      setSourceImageSrc(null);
-
-      return;
-    }
+    if (!first) return;
 
     void syncFileReadAllowlist(first)
       .then(() => encodeFileAsBase64(first, true))
@@ -292,16 +291,15 @@ export default function ImageGenPage() {
     };
   }, [editImagePaths]);
 
+  const [previousReferenceImage, setPreviousReferenceImage] = useState(referenceImagePaths[0]);
+  if (previousReferenceImage !== referenceImagePaths[0]) {
+    setPreviousReferenceImage(referenceImagePaths[0]);
+    setReferencePreviewSrc(null);
+  }
   useEffect(() => {
     let cancelled = false;
-
     const first = referenceImagePaths[0];
-
-    if (!first) {
-      setReferencePreviewSrc(null);
-
-      return;
-    }
+    if (!first) return;
 
     void syncFileReadAllowlist(first)
       .then(() => encodeFileAsBase64(first, true))

@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded history region is focusable for keyboard scrolling. */
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
@@ -92,23 +93,30 @@ export function PortMonitorPanel() {
               : "开始监测后记录后续变化；初始监听不会被标记为新增。"}
           </p>
         ) : (
-          <ol className="max-h-[32rem] space-y-2 overflow-auto">
-            {state.events.map((event) => (
-              <li key={event.id} className="space-y-1 rounded-md border p-3 text-sm">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <p className="font-medium">
-                    {event.kind === "added" ? "新增监听" : event.kind === "removed" ? "移除监听" : "归属变化"} ·{" "}
-                    <span className="font-mono">{event.endpoint}</span>
-                  </p>
-                  <time className="text-muted-foreground text-xs">
-                    {new Date(event.at).toLocaleTimeString("zh-CN")}
-                  </time>
-                </div>
-                {event.before.length > 0 && <p className="break-all">此前：{owners(event.before)}</p>}
-                {event.after.length > 0 && <p className="break-all">现在：{owners(event.after)}</p>}
-              </li>
-            ))}
-          </ol>
+          <div
+            role="region"
+            aria-label="端口变化记录，可键盘滚动"
+            tabIndex={0}
+            className="focus-windows max-h-[32rem] overflow-auto"
+          >
+            <ol className="space-y-2">
+              {state.events.map((event) => (
+                <li key={event.id} className="space-y-1 rounded-md border p-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <p className="font-medium">
+                      {event.kind === "added" ? "新增监听" : event.kind === "removed" ? "移除监听" : "归属变化"} ·{" "}
+                      <span className="font-mono">{event.endpoint}</span>
+                    </p>
+                    <time className="text-muted-foreground text-xs">
+                      {new Date(event.at).toLocaleTimeString("zh-CN")}
+                    </time>
+                  </div>
+                  {event.before.length > 0 && <p className="break-all">此前：{owners(event.before)}</p>}
+                  {event.after.length > 0 && <p className="break-all">现在：{owners(event.after)}</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
         )}
       </section>
     </div>

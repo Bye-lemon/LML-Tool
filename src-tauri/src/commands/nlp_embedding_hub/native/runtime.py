@@ -176,8 +176,13 @@ class GgufEncoder:
     def __init__(self, directory, spec, device="CPU"):
         from llama_cpp import Llama, LLAMA_POOLING_TYPE_MEAN, LLAMA_POOLING_TYPE_CLS, LLAMA_POOLING_TYPE_LAST
         self.limit = spec["maxTokens"]
-        self.model = Llama(model_path=str(pathlib.Path(directory) / spec["protocol"]["weightFile"]), embedding=True, n_ctx=self.limit, n_batch=self.limit, n_ubatch=self.limit, n_gpu_layers=0, pooling_type={"mean": LLAMA_POOLING_TYPE_MEAN, "cls": LLAMA_POOLING_TYPE_CLS, "last": LLAMA_POOLING_TYPE_LAST}[spec["pooling"]], verbose=False)
-        self.runtime = "llama-cpp-python 0.3.35 / GGUF CPU" + (f"（请求 {device}；GGUF 当前仅支持 CPU）" if device != "CPU" else "")
+        if device not in ("CPU", "GPU"):
+            raise ValueError("GGUF 本机推理目前支持 CPU 或 Vulkan GPU")
+        self.device = device
+        self.max_batch_items = 32
+        self.last_batch_size = 1
+        self.model = Llama(model_path=str(pathlib.Path(directory) / spec["protocol"]["weightFile"]), embedding=True, n_ctx=self.limit, n_batch=self.limit, n_ubatch=min(self.limit, 512), n_gpu_layers=-1 if device == "GPU" else 0, pooling_type={"mean": LLAMA_POOLING_TYPE_MEAN, "cls": LLAMA_POOLING_TYPE_CLS, "last": LLAMA_POOLING_TYPE_LAST}[spec["pooling"]], verbose=False)
+        self.runtime = f"llama-cpp-python 0.3.35 / GGUF {'Vulkan GPU' if device == 'GPU' else 'CPU'}"
         if self.model.n_embd() != spec["dimensions"]:
             raise ValueError("GGUF 实际向量维度与登记不一致")
 
@@ -188,6 +193,34 @@ class GgufEncoder:
         ids = self.tokenize(text)[:self.limit]
         vector = self.model.embed(text, normalize=False, truncate=True)
         return ids, self.model.detokenize(ids).decode("utf-8", errors="replace"), vector
+
+    def encode_many(self, texts, token_lengths):
+        batches = []
+        current = []
+        current_tokens = 0
+        for index, (text, token_count) in enumerate(zip(texts, token_lengths)):
+            if current and (len(current) >= self.max_batch_items or current_tokens + token_count > self.limit):
+                batches.append(current)
+                current = []
+                current_tokens = 0
+            current.append(index)
+            current_tokens += min(token_count, self.limit)
+        if current:
+            batches.append(current)
+
+        results = [None] * len(texts)
+        for batch in batches:
+            self.last_batch_size = max(self.last_batch_size, len(batch))
+            inference_start = time.perf_counter()
+            vectors = self.model.embed([texts[index] for index in batch], normalize=False, truncate=True)
+            elapsed_ms = (time.perf_counter() - inference_start) * 1000
+            if len(vectors) != len(batch):
+                raise ValueError("GGUF 批量推理返回条数与输入不一致")
+            for index, vector in zip(batch, vectors):
+                ids = self.tokenize(texts[index])[:self.limit]
+                results[index] = (ids, self.model.detokenize(ids).decode("utf-8", errors="replace"), vector, elapsed_ms / len(batch))
+            progress(f"GGUF 批量完成 {sum(1 for value in results if value is not None)} / {len(texts)} 条", sum(1 for value in results if value is not None), len(texts))
+        return results
 
 
 def run(request):
@@ -207,12 +240,19 @@ def run(request):
             raise ValueError(f"源行 {item['index'] + 1} 为 {count} Tokens，超过模型预算 {encoder.limit}；请缩小输入或显式允许截断")
     tokenize_ms = (time.perf_counter() - token_start) * 1000
     infer_start = time.perf_counter()
+    encoded_inputs = [item["prefix"] + item["text"] for item in all_items]
     units = []
-    for item, count in zip(all_items, lengths):
-        unit_start = time.perf_counter()
-        ids, encoded_text, vector = encoder.encode(item["prefix"] + item["text"])
-        units.append(dict(text=item["text"], index=item["index"], tokens=count, usedTokens=len(ids), inputIds=ids, encodedText=encoded_text, vector=normalize(vector, spec["dimensions"]), inferenceMs=(time.perf_counter()-unit_start)*1000))
-        progress(f"已编码 {len(units)} / {len(all_items)} 条", len(units), len(all_items))
+    if isinstance(encoder, GgufEncoder):
+        encoded_rows = encoder.encode_many(encoded_inputs, lengths)
+        for item, count, encoded in zip(all_items, lengths, encoded_rows):
+            ids, encoded_text, vector, item_inference_ms = encoded
+            units.append(dict(text=item["text"], index=item["index"], tokens=count, usedTokens=len(ids), inputIds=ids, encodedText=encoded_text, vector=normalize(vector, spec["dimensions"]), inferenceMs=item_inference_ms))
+    else:
+        for item, count, encoded_input in zip(all_items, lengths, encoded_inputs):
+            unit_start = time.perf_counter()
+            ids, encoded_text, vector = encoder.encode(encoded_input)
+            units.append(dict(text=item["text"], index=item["index"], tokens=count, usedTokens=len(ids), inputIds=ids, encodedText=encoded_text, vector=normalize(vector, spec["dimensions"]), inferenceMs=(time.perf_counter()-unit_start)*1000))
+            progress(f"已编码 {len(units)} / {len(all_items)} 条", len(units), len(all_items))
     inference_ms = (time.perf_counter() - infer_start) * 1000
     result = dict(revision=spec["revision"], inferenceMs=inference_ms, fingerprint=spec["fingerprint"], modelSpec=spec, runtime=encoder.runtime, timings=dict(cacheMs=0, loadMs=load_ms, tokenizeMs=tokenize_ms, inferenceMs=inference_ms, totalMs=(time.perf_counter()-started)*1000, warm=False))
     if message["type"] == "encode":
@@ -221,7 +261,7 @@ def run(request):
         left, right = units[:left_count], units[left_count:]
         matrix = [[max(-1, min(1, sum(a*b for a, b in zip(x["vector"], y["vector"])))) for y in right] for x in left]
         kind = spec["protocol"]["backend"]
-        result.update(schemaVersion=1, config=message["config"], dtype="float32" if kind in ("pytorch", "safetensors") else "model-native", weightFormat=kind, pooling=spec["pooling"], normalized=True, dimensions=spec["dimensions"], batchSize=1, effectiveMaxTokens=encoder.limit, truncationSide="right", leftPrefix=left_prefix, rightPrefix=right_prefix, left=left, right=right, matrix=matrix, createdAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        result.update(schemaVersion=1, config=message["config"], dtype="float32" if kind in ("pytorch", "safetensors") else "model-native", weightFormat=kind, pooling=spec["pooling"], normalized=True, dimensions=spec["dimensions"], batchSize=encoder.last_batch_size if isinstance(encoder, GgufEncoder) else 1, effectiveMaxTokens=encoder.limit, truncationSide="right", leftPrefix=left_prefix, rightPrefix=right_prefix, left=left, right=right, matrix=matrix, createdAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
     return result
 
 

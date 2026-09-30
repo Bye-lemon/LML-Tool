@@ -24,6 +24,8 @@ interface RadioOptionGroupProps<T extends string> {
 
   onChange: (value: T) => void;
 
+  disabled?: boolean;
+
   "aria-label"?: string;
 }
 
@@ -36,12 +38,15 @@ export function RadioOptionGroup<T extends string>({
 
   onChange,
 
+  disabled = false,
+
   "aria-label": ariaLabel,
 }: RadioOptionGroupProps<T>) {
   return (
     <RadioGroup
       value={value}
       onValueChange={(v) => onChange(v as T)}
+      disabled={disabled}
       aria-label={ariaLabel}
       className={cn("gap-2", className)}
     >
@@ -53,9 +58,10 @@ export function RadioOptionGroup<T extends string>({
             key={opt.value}
             htmlFor={`${name}-${opt.value}`}
             className={cn(
-              "border-border bg-control text-foreground hover:bg-control-hover flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+              "border-border bg-control text-foreground hover:bg-control-hover flex items-start gap-3 rounded-lg border p-3 transition-colors",
 
               selected && "border-primary bg-[var(--selected)]",
+              disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
             )}
           >
             <RadioGroupItem value={opt.value} id={`${name}-${opt.value}`} className="mt-0.5" />

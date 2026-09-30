@@ -11,6 +11,7 @@ import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { VisualRecipeActions } from "@/components/visual/VisualRecipeActions";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useVisualFileInput } from "@/hooks/useVisualFileInput";
+import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
 import { useVisualJsonImport } from "@/hooks/useVisualJsonImport";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import {
@@ -50,16 +51,20 @@ export default function AffineWarpPage() {
     [binaryMask, params],
   );
 
-  const result = useMemo(() => {
-    if (!source) return null;
-    const err = validateAffineWarpParams(effectiveParams);
-    if (err) return null;
-    try {
-      return runAffineWarp(source, effectiveParams);
-    } catch {
-      return null;
-    }
-  }, [source, effectiveParams]);
+  const { result, computing } = useDeferredImagePreview(
+    () => {
+      if (!source) return null;
+      const err = validateAffineWarpParams(effectiveParams);
+      if (err) return null;
+      try {
+        return runAffineWarp(source, effectiveParams);
+      } catch {
+        return null;
+      }
+    },
+    [source, effectiveParams],
+    { enabled: !!source && !validateAffineWarpParams(effectiveParams) },
+  );
 
   const matrixText = result ? formatAffineMatrix(result.matrix) : null;
 
@@ -71,6 +76,7 @@ export default function AffineWarpPage() {
         label: "输入图像",
         accept: ["image", "binary-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setSourceKind(asset.kind);
           setFileLabel(asset.label);
@@ -95,19 +101,22 @@ export default function AffineWarpPage() {
       setStatus("");
       return;
     }
-    if (result) {
+    if (computing) {
+      setStatus("正在计算仿射变换…");
+    } else if (result) {
       const mode = params.outputMode ?? "fit";
       setStatus(`已变换 · ${result.outW}×${result.outH} · ${mode === "fit" ? "适应包围盒" : "固定尺寸"}`);
     } else {
       setStatus("无法生成预览");
     }
-  }, [params, effectiveParams, source, result, setStatus]);
+  }, [params, effectiveParams, source, result, computing, setStatus]);
 
   const patch = (partial: Partial<AffineWarpParams>) => setParams((p) => ({ ...p, ...partial }));
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setSource(decoded.imageData);
       setSourceKind("image");
       setFileLabel(name);
@@ -121,7 +130,7 @@ export default function AffineWarpPage() {
     [setFileLabel, setParams, setSource, setSourceKind, setStatus],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const resetParams = useCallback(() => {
     setParams(defaultAffineWarpParams());
@@ -189,7 +198,16 @@ export default function AffineWarpPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <VisualHubToolbar>
-        <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!source}
+          onClick={() => {
+            cancelLoad();
+            setSource(null);
+          }}
+        >
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
@@ -269,12 +287,13 @@ export default function AffineWarpPage() {
                 onChange={(shearX) => patch({ shearX })}
               />
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-label="翻转" className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant={params.flipH ? "default" : "outline"}
-                className="h-7"
+                className="h-8"
+                aria-pressed={params.flipH}
                 onClick={() => patch({ flipH: !params.flipH })}
               >
                 水平翻转
@@ -283,7 +302,8 @@ export default function AffineWarpPage() {
                 type="button"
                 size="sm"
                 variant={params.flipV ? "default" : "outline"}
-                className="h-7"
+                className="h-8"
+                aria-pressed={params.flipV}
                 onClick={() => patch({ flipV: !params.flipV })}
               >
                 垂直翻转
@@ -291,12 +311,13 @@ export default function AffineWarpPage() {
             </div>
             <div className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">输出尺寸</Label>
-              <div className="flex gap-1.5">
+              <div role="group" aria-label="输出尺寸模式" className="flex flex-wrap gap-1.5">
                 <Button
                   type="button"
                   size="sm"
                   variant={mode === "fit" ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
+                  aria-pressed={mode === "fit"}
                   onClick={() => patch({ outputMode: "fit" })}
                 >
                   适应 (fit)
@@ -305,7 +326,8 @@ export default function AffineWarpPage() {
                   type="button"
                   size="sm"
                   variant={mode === "fixed" ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
+                  aria-pressed={mode === "fixed"}
                   onClick={() =>
                     patch({
                       outputMode: "fixed",
@@ -324,16 +346,16 @@ export default function AffineWarpPage() {
                   label="宽度"
                   hint="固定输出画布宽度。调大→水平画布更宽；调小→可能裁掉左右内容。"
                   value={params.outW ?? source?.width ?? 512}
-                  min={64}
-                  max={4096}
+                  min={L.outSize.min}
+                  max={L.outSize.max}
                   onChange={(outW) => patch({ outW })}
                 />
                 <VisualParamRow
                   label="高度"
                   hint="固定输出画布高度。调大→垂直画布更高；调小→可能裁掉上下内容。"
                   value={params.outH ?? source?.height ?? 512}
-                  min={64}
-                  max={4096}
+                  min={L.outSize.min}
+                  max={L.outSize.max}
                   onChange={(outH) => patch({ outH })}
                 />
               </div>
@@ -366,7 +388,11 @@ export default function AffineWarpPage() {
                 </p>
               )}
             </div>
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -376,7 +402,7 @@ export default function AffineWarpPage() {
               <CardTitle className="text-base">原图</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={source} emptyText="加载图片后显示原图" />
+              <VisualCanvasPreview imageData={source} canvasLabel="仿射变换输入图像" emptyText="加载图片后显示原图" />
             </CardContent>
           </Card>
 
@@ -385,7 +411,11 @@ export default function AffineWarpPage() {
               <CardTitle className="text-base">变换预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
-              <VisualCanvasPreview imageData={result?.image ?? null} emptyText="调整参数后显示变换结果" />
+              <VisualCanvasPreview
+                imageData={result?.image ?? null}
+                canvasLabel="仿射变换结果"
+                emptyText="调整参数后显示变换结果"
+              />
             </CardContent>
           </Card>
         </div>

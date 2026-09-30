@@ -1,5 +1,5 @@
 import { formControl } from "./helpers/form-control";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DatasetComparison as PreparedComparison } from "@/components/nlp/DatasetComparison";
 import { setDatasetFiles, useNlpDataset } from "@/lib/nlp-dataset";
@@ -56,9 +56,54 @@ async function runExample() {
   await waitFor(() => expect(screen.getByRole("button", { name: "运行数据集对比" })).toBeEnabled());
 }
 
+it("keeps paired result navigation focused at each pagination endpoint", async () => {
+  const rows = Array.from({ length: 51 }, (_, i) => JSON.stringify({ id: `row-${i}`, text: `row-${i}` })).join("\n");
+  for (const side of ["a", "b"])
+    setDatasetFiles(`/nlp/diff/${side}`, [
+      { data: parseTextCorpus(`${side}.jsonl`, rows), field: "text", idField: "id", groupField: "" },
+    ]);
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "运行数据集对比" }));
+  const next = await screen.findByRole("button", { name: "下一页" });
+  next.focus();
+  fireEvent.click(next);
+  const previous = screen.getByRole("button", { name: "上一页" });
+  await waitFor(() => expect(previous).toHaveFocus());
+  fireEvent.click(previous);
+  await waitFor(() => expect(next).toHaveFocus());
+});
+
 it("replays exact A/B and keeps manual review after remounting the analysis", async () => {
   const first = mount();
   await runExample();
+  const pairRegion = screen.getByRole("region", { name: "逐行配对结果，可横向滚动" });
+  expect(pairRegion).toHaveAttribute("tabindex", "0");
+  expect(pairRegion).toHaveClass("focus-windows", "overflow-x-auto");
+  const pairTable = screen.getByRole("table", { name: "逐行配对复核结果" });
+  expect(pairRegion.contains(pairTable)).toBe(true);
+  expect(within(pairTable).getAllByRole("columnheader")).toHaveLength(6);
+  expect(
+    within(pairTable)
+      .getAllByRole("columnheader")
+      .every((header) => header.getAttribute("scope") === "col"),
+  ).toBe(true);
+  expect(within(pairTable).getByRole("rowheader", { name: /regression-a\.jsonl:1/ })).toBeInTheDocument();
+
+  const duplicateTable = screen.getByRole("table", { name: "近重复候选结果" });
+  expect(within(duplicateTable).getAllByRole("columnheader")).toHaveLength(4);
+  expect(
+    within(duplicateTable)
+      .getAllByRole("columnheader")
+      .every((header) => header.getAttribute("scope") === "col"),
+  ).toBe(true);
+  fireEvent.click(screen.getByText(/^ID 完整性明细（/));
+  const idRegion = screen.getByRole("region", { name: "ID 完整性明细，可键盘滚动" });
+  expect(idRegion).toHaveAttribute("tabindex", "0");
+  const idTable = screen.getByRole("table", { name: "ID 完整性明细" });
+  expect(idTable.parentElement).toBe(idRegion);
+  expect(within(idTable).getAllByRole("columnheader")).toHaveLength(4);
+  expect(within(idTable).getAllByRole("rowheader").length).toBeGreaterThan(0);
+
   fireEvent.change(formControl(screen.getByLabelText("复核结论 payment")), { target: { value: "issue" } });
   fireEvent.click(screen.getByRole("button", { name: "检查配对 payment" }));
   fireEvent.click(screen.getByRole("button", { name: "回放到单样本 A/B" }));

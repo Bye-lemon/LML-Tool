@@ -4,6 +4,7 @@ mod app_updates;
 mod audit;
 mod backup;
 mod blocking;
+mod bounded_http;
 mod code_stats;
 mod commands;
 mod config;
@@ -101,6 +102,26 @@ pub fn run() {
         .manage(FileSaveAllowlist::default())
         .manage(app_updates::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
+            commands::store_query,
+            commands::materials_search,
+            commands::materials_cancel,
+            commands::materials_export,
+            commands::materials_copy_svg,
+            commands::materials_copy_png,
+            commands::materials_logos_search,
+            commands::materials_logos_prepare,
+            commands::materials_logos_download,
+            commands::materials_logos_copy_png,
+            commands::materials_images_search,
+            commands::materials_images_export,
+            commands::materials_images_source_status,
+            commands::materials_images_set_access_key,
+            commands::materials_images_remove_access_key,
+            commands::store_favorites,
+            commands::store_favorite_add,
+            commands::store_favorite_check,
+            commands::store_favorite_ack,
+            commands::store_favorite_remove,
             commands::storage_report,
             commands::preview_storage_migration,
             commands::schedule_storage_migration,
@@ -223,6 +244,7 @@ pub fn run() {
             commands::load_network_config,
             commands::list_network_interfaces,
             commands::get_network_interface_details,
+            commands::get_public_ip_info,
             commands::apply_network_profile,
             commands::preview_network_profile,
             commands::is_process_elevated,
@@ -292,11 +314,8 @@ pub fn run() {
             commands::run_decision_experiment,
             commands::cancel_llm_benchmark,
             commands::list_llm_benchmarks,
-            commands::scan_project_dependencies,
-            commands::preview_project_dependencies,
-            commands::start_project_dependencies,
-            commands::list_project_dependency_operations,
-            commands::cancel_project_dependency_operation,
+            commands::analyze_pe_dependencies,
+            commands::inspect_pe_image,
             commands::model_resources::model_resources,
             commands::cancel_podman_operation,
             commands::download_registry_image,

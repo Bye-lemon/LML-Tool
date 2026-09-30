@@ -1,4 +1,5 @@
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded migration file list needs a keyboard scroll target before changing cache location. */
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Info } from "lucide-react";
@@ -146,11 +147,24 @@ export default function NlpCacheSettings() {
           <p className="text-sm">
             {plan.files.length} 个文件 · {(plan.bytes / 1048576).toFixed(2)} MiB
           </p>
-          <div className="max-h-56 overflow-auto font-mono text-xs break-all">
-            {plan.files.length
-              ? plan.files.map((file) => <p key={file}>{file}</p>)
-              : "没有现有缓存，仅切换后续缓存位置。"}
-          </div>
+          {plan.files.length ? (
+            <div
+              role="region"
+              aria-label="NLP 缓存迁移文件清单，可键盘滚动"
+              tabIndex={0}
+              className="focus-windows max-h-56 overflow-auto"
+            >
+              <ul className="space-y-1 font-mono text-xs break-all">
+                {plan.files.map((file) => (
+                  <li key={file}>{file}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p role="status" className="text-muted-foreground text-sm">
+              没有现有缓存，仅切换后续缓存位置。
+            </p>
+          )}
           <Button
             disabled={busy}
             onClick={() =>

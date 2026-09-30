@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded deletion preview is focusable for keyboard scrolling before confirmation. */
 import { useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { EmbeddingModelsPanel } from "./EmbeddingModelsPanel";
@@ -72,11 +73,18 @@ export function EmbeddingAssets() {
               MiB。保留向量库；再次推理前需要重新下载。
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ul className="max-h-60 overflow-auto text-xs break-all">
-            {plan?.files.map((file) => (
-              <li key={file}>{file}</li>
-            ))}
-          </ul>
+          <div
+            role="region"
+            aria-label="将删除的 Embedding 缓存文件，可键盘滚动"
+            tabIndex={0}
+            className="focus-windows max-h-60 overflow-auto"
+          >
+            <ul className="text-xs break-all">
+              {plan?.files.map((file) => (
+                <li key={file}>{file}</li>
+              ))}
+            </ul>
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction

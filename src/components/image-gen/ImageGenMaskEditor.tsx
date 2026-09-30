@@ -92,9 +92,13 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
 
     const naturalWidth = image?.naturalWidth ?? 0;
     const naturalHeight = image?.naturalHeight ?? 0;
+    const [previousImageSrc, setPreviousImageSrc] = useState(imageSrc);
+    if (previousImageSrc !== imageSrc) {
+      setPreviousImageSrc(imageSrc);
+      setActiveStroke(null);
+    }
 
     useEffect(() => {
-      setActiveStroke(null);
       isDrawing.current = false;
     }, [imageSrc]);
 
@@ -179,7 +183,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
               type="button"
               variant={tool === "brush" ? "secondary" : "ghost"}
               size="sm"
-              className="h-7 rounded-full px-2.5"
+              className="h-8 rounded-full px-2.5"
               onClick={() => setTool("brush")}
               title="画笔"
             >
@@ -189,7 +193,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
               type="button"
               variant={tool === "eraser" ? "secondary" : "ghost"}
               size="sm"
-              className="h-7 rounded-full px-2.5"
+              className="h-8 rounded-full px-2.5"
               onClick={() => setTool("eraser")}
               title="橡皮"
             >
@@ -212,7 +216,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7"
+            className="h-8"
             onClick={() => {
               onStrokesChange([]);
               setActiveStroke(null);
@@ -226,7 +230,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7"
+            className="h-8"
             onClick={() => setShowOverlay((v) => !v)}
             title={showOverlay ? "隐藏蒙版" : "显示蒙版"}
           >

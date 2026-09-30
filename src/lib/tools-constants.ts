@@ -37,6 +37,7 @@ export type ToolId =
   | "ports"
   | "nav"
   | "pdf-viewer"
+  | "parquet-viewer"
   | "nlp"
   | "file-base64"
   | "code-stats"
@@ -73,161 +74,163 @@ export const TOOLS: ToolDef[] = [
     id: "agent-trace",
     label: "Agent 分析",
     tags: ["Codex", "WorkBuddy", "AI4SE", "DSH", "Trace", "Token", "开发"],
-    desc: "多应用会话轨迹、工具调用、上下文与 Token 成本分析",
+    desc: "查看会话记录、工具调用、Token 用量和估算费用",
   },
   {
     id: "font-lab",
     label: "字体排版实验室",
     tags: ["视觉", "字体", "CJK", "Typography", "Pillow", "OpenCV"],
-    desc: "字体字符覆盖与度量、CJK 西文混排对齐、字面预览与 Pillow 脚本导出",
+    desc: "查看字体字符覆盖和度量，检查中西文混排，并导出预览或 Pillow 脚本",
   },
   {
     id: "nlp",
     label: "NLP 工具箱",
     tags: ["NLP", "AI", "Tokenizer", "Embedding", "向量检索", "Unicode", "Parquet", "Regex"],
-    desc: "单样本与数据集分析：分词效率、文本回归与重叠、模式评测、Unicode 诊断",
+    desc: "比较分词结果、评测文本生成、检查 Unicode 和向量检索数据",
   },
   { id: "home", label: "Home" },
 
-  { id: "ec2", label: "EC2 机器", tags: ["云服务", "AWS"], desc: "管理 EC2 实例开关机、重启与状态" },
+  { id: "ec2", label: "EC2 机器", tags: ["云服务", "AWS"], desc: "查看 EC2 实例状态，并执行开机、关机和重启" },
 
   {
     id: "net",
     label: "网络",
     tags: ["系统", "网络"],
-    desc: "本地系统代理与网卡 IP 配置（DHCP / 静态）",
+    desc: "设置 Windows 系统代理和网卡 IP 地址",
   },
 
   {
     id: "env",
     label: "环境变量",
     tags: ["开发", "系统"],
-    desc: "管理 NPM/PIP/UV/Rustup/OpenAI 等用户级环境变量 profile",
+    desc: "管理 NPM、PIP、UV、Rustup、OpenAI 等用户环境变量",
   },
 
   {
     id: "toolchains",
     label: "工具链",
     tags: ["开发", "Node", "Python", "Bun", "Git", "Rust", "Go"],
-    desc: "开发环境诊断、安装实例与版本管理，操作预览、执行日志和结果验证",
+    desc: "检查开发工具的路径和版本，并管理安装实例",
   },
 
   {
     id: "mirrors",
     label: "软件源与下载",
     tags: ["开发", "镜像"],
-    desc: "软件源溯源、下载地址测试、单层配置预览与备份恢复",
+    desc: "检查软件下载源和地址，并预览或恢复相关设置",
   },
 
   {
     id: "ports",
     label: "端口管理",
     tags: ["系统", "网络"],
-    desc: "查看本地监听端口、按端口查询占用、结束占用进程",
+    desc: "查看监听端口和占用进程，结束占用端口的进程",
   },
 
-  { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "分组管理常用链接，一键打开" },
+  { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "按分组管理常用网址，点击即可打开" },
 
-  { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 中的注释与批注" },
+  { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 注释和批注" },
 
-  { id: "file-base64", label: "Base64 编解码", tags: ["编码", "工具"], desc: "文件与 Base64 互转，可选 MIME 前缀" },
+  { id: "parquet-viewer", label: "Parquet 查看器", tags: ["数据", "Parquet", "列式存储"], desc: "查看 Parquet 文件布局、Schema、行组和数据记录" },
+
+  { id: "file-base64", label: "Base64 编解码", tags: ["编码", "工具"], desc: "在文件和 Base64 文本间转换，可设置 MIME 前缀" },
 
   {
     id: "code-stats",
     label: "代码量统计",
     tags: ["开发", "代码", "tokei", "统计"],
-    desc: "按语言与文件统计代码、注释和空白行，查看分布图与明细表",
+    desc: "按语言和文件查看代码、注释及空白行统计",
   },
 
   {
     id: "image-gen",
     label: "GPT-Image 生图",
     tags: ["AI", "图片"],
-    desc: "调用 GPT-Image-2 生成或编辑图片，支持多服务与批量下载",
+    desc: "使用 GPT-Image-2 生成或编辑图片，并批量下载结果",
   },
 
   {
     id: "look-scanned",
     label: "扫描件效果",
     tags: ["视觉", "PDF", "图片"],
-    desc: "把 PDF 或图片做成扫描件外观：倾斜、噪点、纸色、模糊等",
+    desc: "调整 PDF 或图片的倾斜、纸色、噪点和模糊效果",
   },
 
   {
     id: "color-lab",
     label: "色彩实验室",
     tags: ["视觉", "图片", "颜色"],
-    desc: "HSV 阈值与 RGB/HSV/Lab 通道、CLAHE/伽马等色彩光照调参",
+    desc: "调整 HSV 阈值、色彩通道和光照效果",
   },
 
   {
     id: "analytics-lab",
     label: "分析学实验室",
     tags: ["视觉", "图片", "分析"],
-    desc: "直方图、统计、剖面、ROI、色彩、频域与质量分析",
+    desc: "查看图像直方图、像素剖面、ROI、频域和质量指标",
   },
 
   {
     id: "segment-lab",
     label: "分割与边缘",
     tags: ["视觉", "图片", "分割"],
-    desc: "阈值轮廓、Canny 边缘与 Hough 直线/圆检测",
+    desc: "用阈值、Canny 和 Hough 检测轮廓、边缘、直线和圆",
   },
 
   {
     id: "geom-lab",
     label: "几何变换",
     tags: ["视觉", "图片", "几何"],
-    desc: "Resize / Reshape / 仿射 / 透视矫正",
+    desc: "缩放、重塑、仿射变换和透视校正图像",
   },
 
   {
     id: "morphology",
     label: "形态学实验室",
     tags: ["视觉", "图片", "OpenCV"],
-    desc: "腐蚀/膨胀/开闭/梯度/顶帽等形态学调参与导出",
+    desc: "调整腐蚀、膨胀、开闭运算、形态学梯度和顶帽效果",
   },
 
   {
     id: "filter-lab",
     label: "滤波实验室",
     tags: ["视觉", "图片", "滤波"],
-    desc: "盒式/高斯/中值/双边/锐化滤波对比预览",
+    desc: "比较盒式、高斯、中值、双边和锐化滤波结果",
   },
 
   {
     id: "detect-lab",
     label: "检测测量",
     tags: ["视觉", "图片", "测量"],
-    desc: "连通域 Blob 过滤与像素比例测量标注",
+    desc: "筛选连通区域，并标注像素比例和尺寸",
   },
 
   {
     id: "template-match",
     label: "模板匹配",
     tags: ["视觉", "图片", "匹配"],
-    desc: "归一化模板匹配、多尺度与热力图",
+    desc: "用模板查找图像区域，查看多尺度结果和匹配热力图",
   },
 
   {
     id: "image-diff",
     label: "图像差分",
     tags: ["视觉", "图片", "比对"],
-    desc: "绝对差分、阈值掩码与 SSIM 质量图",
+    desc: "比较两张图像的像素差异、阈值掩码和 SSIM",
   },
 
   {
     id: "webcam-capture",
     label: "摄像头实况",
     tags: ["视觉", "图片", "采集"],
-    desc: "摄像头预览、冻结帧与 PNG 导出",
+    desc: "预览摄像头画面，冻结帧并导出 PNG",
   },
 
   {
     id: "cv-bench",
     label: "图像调试台",
     tags: ["视觉", "图片", "OpenCV"],
-    desc: "多图浏览与白名单算子管线：HSV、形态学、距离变换等",
+    desc: "浏览多张图像，组合 HSV、形态学和距离变换等算子",
   },
 ];
 

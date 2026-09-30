@@ -24,13 +24,6 @@ pub struct EmbeddingDownload {
     pub downloaded: usize,
     pub total: Option<u64>,
 }
-pub(super) fn revision(model: &str) -> Result<&'static str, String> {
-    match model {
-        "Xenova/multilingual-e5-small" => Ok("761b726dd34fb83930e26aab4e9ac3899aa1fa78"),
-        "Xenova/all-MiniLM-L6-v2" => Ok("751bff37182d3f1213fa05d7196b954e230abad9"),
-        _ => Err("未支持的 embedding 模型".into()),
-    }
-}
 pub(super) fn active(job: u64) -> Result<(), String> {
     if job == 0 || EPOCH.load(Ordering::SeqCst) != job {
         Err("embedding 任务已取消".into())
@@ -243,17 +236,7 @@ pub(super) async fn embedding_file_impl(
 mod tests {
     use super::*;
     #[test]
-    fn only_known_models_and_commits_are_selected() {
-        assert_eq!(
-            revision("Xenova/multilingual-e5-small").unwrap(),
-            "761b726dd34fb83930e26aab4e9ac3899aa1fa78"
-        );
-        assert_eq!(
-            revision("Xenova/all-MiniLM-L6-v2").unwrap(),
-            "751bff37182d3f1213fa05d7196b954e230abad9"
-        );
-        assert!(revision("../private").is_err());
-        assert!(revision("Xenova/multilingual-e5-small/resolve/main").is_err());
+    fn only_registered_model_files_are_selected() {
         assert!(!FILES.contains(&"../../secret"));
         assert_eq!(
             FILES,

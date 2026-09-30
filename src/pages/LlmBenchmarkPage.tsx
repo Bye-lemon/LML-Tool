@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { TableScrollRegion } from "@/components/ui/table";
 import {
   ResponsiveContainer,
   LineChart,
@@ -207,8 +208,8 @@ function Results({ run }: { run: BenchmarkRun }) {
         预热不计入统计；成功请求的耗时采用最近秩分位数。Token 仅使用服务 usage；任一成功请求缺失 usage 时整档 Token
         吞吐不估算。吞吐在档位结束后显示。
       </p>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[1050px] text-left text-sm whitespace-nowrap">
+      <TableScrollRegion label="并发档位测试结果，可横向滚动" axis="horizontal" className="rounded-lg border">
+        <table aria-label="并发档位测试结果" className="w-full min-w-[1050px] text-left text-sm whitespace-nowrap">
           <thead>
             <tr>
               {[
@@ -223,7 +224,7 @@ function Results({ run }: { run: BenchmarkRun }) {
                 "成功请求/s",
                 "usage 样本/成功",
               ].map((t) => (
-                <th key={t} className="p-2">
+                <th key={t} scope="col" className="p-2">
                   {t}
                 </th>
               ))}
@@ -232,7 +233,9 @@ function Results({ run }: { run: BenchmarkRun }) {
           <tbody>
             {summary.map((s) => (
               <tr key={s.concurrency} className="border-t">
-                <td className="p-2">{s.concurrency}</td>
+                <th scope="row" className="p-2 text-left font-medium">
+                  {s.concurrency}
+                </th>
                 <td className="p-2">
                   {s.attempted}/{run.config.requests}
                 </td>
@@ -264,7 +267,7 @@ function Results({ run }: { run: BenchmarkRun }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScrollRegion>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <BenchmarkChart
           title="完整请求延迟分位数"
@@ -365,8 +368,15 @@ function Results({ run }: { run: BenchmarkRun }) {
         {run.samples.length > 200 && (
           <p className="text-muted-foreground mt-2">页面仅显示最近 200 条；导出包含本次运行的完整记录。</p>
         )}
-        <div className="mt-2 max-h-96 overflow-auto">
-          <table className="w-full text-left">
+        <TableScrollRegion
+          label="逐请求性能明细，可横向和纵向滚动"
+          className="mt-2 max-h-96 rounded-md border"
+          focusable={run.samples.length > 0}
+        >
+          <table
+            aria-label="逐请求性能明细（最近 200 条）"
+            className="w-full min-w-[1000px] text-left whitespace-nowrap"
+          >
             <thead>
               <tr>
                 {[
@@ -381,7 +391,7 @@ function Results({ run }: { run: BenchmarkRun }) {
                   "请求字符/s",
                   "错误",
                 ].map((t) => (
-                  <th key={t} className="p-2">
+                  <th key={t} scope="col" className="p-2">
                     {t}
                   </th>
                 ))}
@@ -390,9 +400,9 @@ function Results({ run }: { run: BenchmarkRun }) {
             <tbody>
               {run.samples.slice(-200).map((s, i) => (
                 <tr key={i} className="border-t">
-                  <td className="p-2">
+                  <th scope="row" className="p-2 text-left font-medium">
                     {s.warmup ? "预热" : s.concurrency}/{s.index + 1}
-                  </td>
+                  </th>
                   <td className="p-2">{statusLabels[s.status]}</td>
                   <td className="p-2">{number(s.queueMs)}</td>
                   <td className="p-2">
@@ -407,12 +417,12 @@ function Results({ run }: { run: BenchmarkRun }) {
                   <td className="p-2">{s.outputTokens ?? "未返回"}</td>
                   <td className="p-2">{number(benchmarkSampleRates(s).tokensPerSecond)}</td>
                   <td className="p-2">{number(benchmarkSampleRates(s).charactersPerSecond)}</td>
-                  <td className="p-2">{s.error ?? "—"}</td>
+                  <td className="max-w-72 p-2 break-words whitespace-normal">{s.error ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScrollRegion>
       </details>
     </div>
   );

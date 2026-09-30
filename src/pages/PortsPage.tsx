@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded port list is focusable for keyboard scrolling. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, Skull } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -19,6 +20,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,7 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableHeader } from "@/components/ui/table";
+import { Table, TableBody, TableHead, TableHeader, TableScrollRegion } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PortMonitorPanel } from "@/components/ports/PortMonitorPanel";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -103,7 +105,13 @@ function riskBadge(level: PortListenerDto["risk_level"], reason: string | null |
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="inline-flex cursor-help">{badge}</span>
+          <button
+            type="button"
+            aria-label={`风险原因：${label}`}
+            className="focus-windows inline-flex cursor-help rounded-sm border-0 bg-transparent p-0"
+          >
+            {badge}
+          </button>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">{reason}</TooltipContent>
       </Tooltip>
@@ -163,13 +171,20 @@ function KillProcessDialog({
             </div>
             <div className="space-y-1">
               <p>此进程当前占用的全部监听端口：</p>
-              <ul className="max-h-32 overflow-auto font-mono text-xs">
-                {preview?.listeners.map((row) => (
-                  <li key={`${row.protocol}:${row.local_address}:${row.port}`}>
-                    {row.protocol} {row.local_address}:{row.port}
-                  </li>
-                ))}
-              </ul>
+              <div
+                role="region"
+                aria-label="此进程占用的监听端口，可键盘滚动"
+                tabIndex={0}
+                className="focus-windows max-h-32 overflow-auto"
+              >
+                <ul className="font-mono text-xs">
+                  {preview?.listeners.map((row) => (
+                    <li key={`${row.protocol}:${row.local_address}:${row.port}`}>
+                      {row.protocol} {row.local_address}:{row.port}
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <p className="text-muted-foreground text-xs">
                 确认在 60
                 秒内有效；端口或进程身份变化后需要重新预览。普通退出仅请求关闭程序窗口，无窗口的服务请先在所属终端停止。
@@ -203,6 +218,7 @@ function KillProcessDialog({
 }
 
 function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [filterText, setFilterText] = useState("");
   const [protocolFilter, setProtocolFilter] = useState<ProtocolFilter>("all");
   const [page, setPage] = useState(1);
@@ -263,13 +279,12 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
 
-  useEffect(() => {
+  const [previousFilters, setPreviousFilters] = useState({ filterText, protocolFilter });
+  if (previousFilters.filterText !== filterText || previousFilters.protocolFilter !== protocolFilter) {
+    setPreviousFilters({ filterText, protocolFilter });
     setPage(1);
-  }, [filterText, protocolFilter]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  }
+  if (page > totalPages) setPage(totalPages);
 
   const pageRows = useMemo(() => {
     const start = (safePage - 1) * PAGE_SIZE;
@@ -431,25 +446,29 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
           footer={
             filtered.length > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>
+                <span role="status" aria-live="polite" aria-atomic="true">
                   共 {filtered.length} 条{protocolFilter !== "all" ? `（${protocolFilter}）` : ""}
                   ，第 {safePage} / {totalPages} 页
                 </span>
                 <div className="flex items-center gap-1">
                   <Button
+                    ref={previousRef}
                     variant="outline"
                     size="sm"
                     disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    onClick={(e) => navigate("previous", e.currentTarget, () => setPage((p) => Math.max(1, p - 1)))}
                   >
                     <ChevronLeft className="size-4" />
                     上一页
                   </Button>
                   <Button
+                    ref={nextRef}
                     variant="outline"
                     size="sm"
                     disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    onClick={(e) =>
+                      navigate("next", e.currentTarget, () => setPage((p) => Math.min(totalPages, p + 1)))
+                    }
                   >
                     下一页
                     <ChevronRight className="size-4" />
@@ -469,76 +488,82 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                 }
               />
             ) : (
-              <Table>
-                <TableHeader>
-                  <DataTableHeaderRow>
-                    <DataTableHead align="left">协议</DataTableHead>
-                    <DataTableHead align="left">地址</DataTableHead>
-                    <DataTableHead>端口</DataTableHead>
-                    <DataTableHead>服务</DataTableHead>
-                    <DataTableHead>风险</DataTableHead>
-                    <DataTableHead>PID</DataTableHead>
-                    <DataTableHead>进程名</DataTableHead>
-                    <DataTableHead align="right">操作</DataTableHead>
-                  </DataTableHeaderRow>
-                </TableHeader>
-                <TableBody>
-                  {pageRows.map((row, rowIndex) => {
-                    const isMcp = row.port === mcpPort || row.category === "mcp";
-                    const rowKey = `${row.protocol}-${row.local_address}-${row.port}-${row.pid}`;
-                    const rowVariant =
-                      row.risk_level === "critical" ? "critical" : row.risk_level === "warning" ? "warning" : "default";
-                    return (
-                      <DataTableRow key={rowKey} variant={rowVariant} staggerIndex={rowIndex}>
-                        <DataTableCell align="left" className="font-mono text-xs">
-                          {row.protocol}
-                        </DataTableCell>
-                        <DataTableCell align="left" className="font-mono text-xs">
-                          {row.local_address}
-                        </DataTableCell>
-                        <DataTableCell className="font-mono text-xs">
-                          <span className="inline-flex items-center justify-center gap-1.5">
-                            {row.port}
-                            {isMcp && (
-                              <Badge variant="secondary" className="text-[10px]">
-                                MCP
-                              </Badge>
+              <TableScrollRegion label="端口监听列表，可横向滚动" axis="horizontal">
+                <Table unwrapped aria-label="端口监听列表">
+                  <TableHeader>
+                    <DataTableHeaderRow>
+                      <DataTableHead align="left">协议</DataTableHead>
+                      <DataTableHead align="left">地址</DataTableHead>
+                      <DataTableHead>端口</DataTableHead>
+                      <DataTableHead>服务</DataTableHead>
+                      <DataTableHead>风险</DataTableHead>
+                      <DataTableHead>PID</DataTableHead>
+                      <DataTableHead>进程名</DataTableHead>
+                      <DataTableHead align="right">操作</DataTableHead>
+                    </DataTableHeaderRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pageRows.map((row, rowIndex) => {
+                      const isMcp = row.port === mcpPort || row.category === "mcp";
+                      const rowKey = `${row.protocol}-${row.local_address}-${row.port}-${row.pid}`;
+                      const rowVariant =
+                        row.risk_level === "critical"
+                          ? "critical"
+                          : row.risk_level === "warning"
+                            ? "warning"
+                            : "default";
+                      return (
+                        <DataTableRow key={rowKey} variant={rowVariant} staggerIndex={rowIndex}>
+                          <DataTableCell align="left" className="font-mono text-xs">
+                            {row.protocol}
+                          </DataTableCell>
+                          <DataTableCell align="left" className="font-mono text-xs">
+                            {row.local_address}
+                          </DataTableCell>
+                          <TableHead scope="row" className="px-3 py-2 text-center font-mono text-xs">
+                            <span className="inline-flex items-center justify-center gap-1.5">
+                              {row.port}
+                              {isMcp && (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  MCP
+                                </Badge>
+                              )}
+                            </span>
+                          </TableHead>
+                          <DataTableCell className="text-xs">
+                            <span className="inline-flex flex-wrap items-center justify-center gap-1">
+                              {row.service_name && <span className="font-mono">{row.service_name}</span>}
+                              {categoryBadge(row.category)}
+                            </span>
+                          </DataTableCell>
+                          <DataTableCell className="text-xs">
+                            {riskBadge(row.risk_level, row.risk_reason)}
+                            {row.risk_reason && row.risk_level !== "critical" && row.risk_level !== "warning" && (
+                              <span className="text-muted-foreground ml-1 text-[10px]">{row.risk_reason}</span>
                             )}
-                          </span>
-                        </DataTableCell>
-                        <DataTableCell className="text-xs">
-                          <span className="inline-flex flex-wrap items-center justify-center gap-1">
-                            {row.service_name && <span className="font-mono">{row.service_name}</span>}
-                            {categoryBadge(row.category)}
-                          </span>
-                        </DataTableCell>
-                        <DataTableCell className="text-xs">
-                          {riskBadge(row.risk_level, row.risk_reason)}
-                          {row.risk_reason && row.risk_level !== "critical" && row.risk_level !== "warning" && (
-                            <span className="text-muted-foreground ml-1 text-[10px]">{row.risk_reason}</span>
-                          )}
-                        </DataTableCell>
-                        <DataTableCell className="font-mono text-xs">{row.pid}</DataTableCell>
-                        <DataTableCell align="left" className="font-mono text-xs">
-                          {row.process_name}
-                        </DataTableCell>
-                        <DataTableCell align="right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            disabled={row.pid < 100 || killMutation.isPending || previewing}
-                            onClick={() => void handlePreviewKill(row)}
-                          >
-                            <Skull className="mr-1 size-3.5" />
-                            结束进程
-                          </Button>
-                        </DataTableCell>
-                      </DataTableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                          </DataTableCell>
+                          <DataTableCell className="font-mono text-xs">{row.pid}</DataTableCell>
+                          <DataTableCell align="left" className="font-mono text-xs">
+                            {row.process_name}
+                          </DataTableCell>
+                          <DataTableCell align="right">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              disabled={row.pid < 100 || killMutation.isPending || previewing}
+                              onClick={() => void handlePreviewKill(row)}
+                            >
+                              <Skull className="mr-1 size-3.5" />
+                              结束进程
+                            </Button>
+                          </DataTableCell>
+                        </DataTableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableScrollRegion>
             )}
           </div>
         </DataTableCard>

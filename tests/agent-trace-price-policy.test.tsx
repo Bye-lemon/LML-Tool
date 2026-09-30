@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TracePricePolicySettings } from "@/components/agent-trace/TracePricePolicySettings";
@@ -50,6 +50,10 @@ it("persists provider preference and preserves existing bindings", async () => {
   show();
   const user = userEvent.setup();
   await user.click(await screen.findByText("自动匹配优先级与已有绑定"));
+  const bindingsRegion = screen.getByRole("region", { name: "目录价目绑定列表，可键盘滚动" });
+  expect(bindingsRegion).toHaveAttribute("tabindex", "0");
+  expect(bindingsRegion).toHaveClass("focus-windows", "overflow-auto", "max-h-48");
+  expect(within(bindingsRegion).getByRole("listitem")).toHaveTextContent("所有应用 · p / m → p / m");
   await user.type(screen.getByRole("textbox", { name: "供应商优先级" }), "OpenAI, anthropic");
   await user.click(screen.getByRole("button", { name: "保存供应商优先级" }));
   await waitFor(() => expect(save.mock.calls[0]?.[0]).toEqual({ providerOrder: ["openai", "anthropic"], bindings }));

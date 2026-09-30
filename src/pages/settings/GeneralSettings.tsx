@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { toast } from "@/lib/toast";
@@ -53,7 +53,7 @@ export default function GeneralSettings() {
 
   const loading = generalLoading;
   const saving = form.formState.isSubmitting || updateGeneral.isPending || syncAutostart.isPending;
-  const autostartEnabled = form.watch("autostartEnabled");
+  const autostartEnabled = useWatch({ control: form.control, name: "autostartEnabled" });
   useUnsavedChanges(form.formState.isDirty);
 
   useEffect(() => {
@@ -68,9 +68,17 @@ export default function GeneralSettings() {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    let active = true;
     void isAutostartEnabled()
-      .then(setActualAutostart)
-      .catch(() => setActualAutostart(null));
+      .then((enabled) => {
+        if (active) setActualAutostart(enabled);
+      })
+      .catch(() => {
+        if (active) setActualAutostart(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [generalData]);
 
   const handleSave = form.handleSubmit(async (values) => {

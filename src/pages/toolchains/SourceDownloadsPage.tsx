@@ -47,13 +47,14 @@ function SourceDetail({
   const [scope, setScope] = useState(["rustup", "go"].includes(source.id) ? "env" : "file");
   const [busy, setBusy] = useState<"test" | "preview" | null>(null);
   const [error, setError] = useState("");
+  const [testError, setTestError] = useState("");
   async function test() {
     setBusy("test");
-    setError("");
+    setTestError("");
     try {
       setResult(await api.testDevelopmentDownload(url.trim()));
     } catch (error) {
-      setError(String(error));
+      setTestError(String(error));
     } finally {
       setBusy(null);
     }
@@ -131,6 +132,7 @@ function SourceDetail({
               onSelect={(preset) => {
                 setPresetId(preset?.id ?? "custom");
                 setError("");
+                setTestError("");
                 if (preset) {
                   setValue(preset.value);
                   setUrl(preset.testUrl);
@@ -153,6 +155,7 @@ function SourceDetail({
                   setValue(item.value);
                   setUrl(item.testUrl ?? "");
                   setError("");
+                  setTestError("");
                 }}
               />
             ) : (
@@ -187,6 +190,7 @@ function SourceDetail({
                 setValue(event.target.value);
                 setPresetId("custom");
                 setUrl("");
+                setTestError("");
               }}
               disabled={!!busy}
               className="font-mono text-xs"
@@ -201,7 +205,14 @@ function SourceDetail({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={!!busy} onClick={() => setPanel("test")}>
+          <Button
+            variant="outline"
+            disabled={!!busy}
+            onClick={() => {
+              setTestError("");
+              setPanel("test");
+            }}
+          >
             <Globe className="h-4 w-4" />
             连接测试
           </Button>
@@ -214,7 +225,10 @@ function SourceDetail({
         open={panel === "test"}
         busy={busy === "test"}
         onOpenChange={(open) => {
-          if (!open) setPanel(null);
+          if (!open) {
+            setPanel(null);
+            setTestError("");
+          }
         }}
       >
         <DialogContent>
@@ -228,7 +242,10 @@ function SourceDetail({
               <Input
                 id="development-test-url"
                 value={url}
-                onChange={(event) => setUrl(event.target.value)}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setTestError("");
+                }}
                 disabled={!!busy}
                 className="font-mono text-xs"
               />
@@ -258,9 +275,9 @@ function SourceDetail({
                 )}
               </div>
             )}
-            {error && (
+            {testError && (
               <p role="alert" className="text-destructive text-sm">
-                {error}
+                {testError}
               </p>
             )}
           </DialogBody>

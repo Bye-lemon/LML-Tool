@@ -3,11 +3,26 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import PdfViewerPage from "@/pages/PdfViewerPage";
 
-const native = vi.hoisted(() => ({ invoke: vi.fn(), alert: vi.fn(), getDocument: vi.fn(), open: vi.fn() }));
+const native = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  alert: vi.fn(),
+  getDocument: vi.fn(),
+  open: vi.fn(),
+  runtime: vi.fn(),
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: native.open }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
-vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => true }));
-vi.mock("@/lib/pdfjs", () => ({ loadPdfJs: async () => ({ getDocument: native.getDocument }) }));
+vi.mock("@/lib/tools", () => ({ isTauriRuntime: native.runtime }));
+vi.mock("@/lib/pdfjs", () => ({
+  loadPdfJs: async () => ({ getDocument: native.getDocument }),
+  MAX_PDF_INPUT_BYTES: 64 * 1024 * 1024,
+  MAX_PDF_INDEXED_PAGES: 1000,
+  MAX_PDF_INDEXED_ANNOTATIONS: 20_000,
+  MAX_PDF_ANNOTATION_TEXT_CHARS: 8_192,
+  validatePdfInputSize: (size: number) => {
+    if (!Number.isFinite(size) || size < 0 || size > 64 * 1024 * 1024) throw new Error("PDF 文件不能超过 64 MiB");
+  },
+}));
 vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showAlert: native.alert }) }));
 vi.mock("@/components/layout/PageShell", () => ({
   PageShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -18,11 +33,116 @@ vi.mock("@/components/ui/scroll-area", () => ({
 }));
 
 beforeEach(() => {
+  native.runtime.mockReset().mockReturnValue(true);
   native.invoke.mockReset();
   native.open.mockReset().mockResolvedValue(null);
   native.getDocument.mockReset();
   native.alert.mockReset().mockResolvedValue(undefined);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
+it("imports a browser file through the shared picker without native IPC", async () => {
+  native.runtime.mockReturnValue(false);
+  const task = {
+    destroy: vi.fn().mockResolvedValue(undefined),
+    promise: Promise.resolve({
+      numPages: 1,
+      getPage: async () => ({
+        getAnnotations: async () => [],
+        getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+      }),
+    }),
+  };
+  native.getDocument.mockReturnValue(task);
+  const file = Object.assign(new File(["pdf"], "browser.pdf", { type: "application/pdf" }), {
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+  const view = render(<PdfViewerPage />);
+  const input = screen.getByLabelText("选择 PDF", { selector: "input" }) as HTMLInputElement;
+  const pick = vi.spyOn(input, "click");
+  fireEvent.click(screen.getByRole("button", { name: "选择 PDF" }));
+  expect(pick).toHaveBeenCalledOnce();
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(await screen.findByText("1 / 1")).toBeInTheDocument();
+  const pageRegion = screen.getByRole("region", { name: "PDF 页面滚动区域" });
+  expect(pageRegion).toHaveAttribute("tabindex", "0");
+  expect(pageRegion).toHaveClass("focus-windows");
+  expect(native.getDocument).toHaveBeenCalledWith({ data: new Uint8Array([1, 2, 3]) });
+  expect(native.invoke).not.toHaveBeenCalled();
+  expect(native.alert).not.toHaveBeenCalled();
+  view.unmount();
+  expect(task.destroy).toHaveBeenCalledOnce();
+});
+
+it("keeps focus in the PDF pager at the first and last document pages", async () => {
+  native.runtime.mockReturnValue(false);
+  native.getDocument.mockReturnValue({
+    destroy: vi.fn().mockResolvedValue(undefined),
+    promise: Promise.resolve({
+      numPages: 2,
+      getPage: async () => ({
+        getAnnotations: async () => [],
+        getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+      }),
+    }),
+  });
+  render(<PdfViewerPage />);
+  const file = Object.assign(new File(["pdf"], "two-pages.pdf", { type: "application/pdf" }), {
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+  fireEvent.change(screen.getByLabelText("选择 PDF", { selector: "input" }), { target: { files: [file] } });
+  await screen.findByText("1 / 2");
+  const next = screen.getByRole("button", { name: "下一页" });
+  next.focus();
+  fireEvent.click(next);
+  expect(screen.getByText("2 / 2")).toBeInTheDocument();
+  const previous = screen.getByRole("button", { name: "上一页" });
+  await waitFor(() => expect(previous).toHaveFocus());
+  fireEvent.click(previous);
+  await waitFor(() => expect(next).toHaveFocus());
+  expect(native.invoke).not.toHaveBeenCalled();
+});
+
+it("rejects an oversized browser file before reading it into memory", async () => {
+  native.runtime.mockReturnValue(false);
+  const file = Object.assign(new File(["pdf"], "oversized.pdf", { type: "application/pdf" }), {
+    arrayBuffer: vi.fn(),
+  });
+  Object.defineProperty(file, "size", { value: 64 * 1024 * 1024 + 1 });
+  render(<PdfViewerPage />);
+  const input = screen.getByLabelText("选择 PDF", { selector: "input" }) as HTMLInputElement;
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() => expect(native.alert).toHaveBeenCalledWith("拖拽加载失败", expect.stringContaining("64 MiB")));
+  expect(file.arrayBuffer).not.toHaveBeenCalled();
+  expect(native.getDocument).not.toHaveBeenCalled();
+});
+
+it("stops indexing before copying annotations beyond the document limit", async () => {
+  const getAnnotations = vi
+    .fn()
+    .mockResolvedValue(
+      Array.from({ length: 20_001 }, (_, index) => ({ id: String(index), subtype: "Text", contents: "note" })),
+    );
+  const getPage = vi.fn().mockResolvedValue({
+    getAnnotations,
+    getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+  });
+  native.getDocument.mockReturnValue({
+    destroy: vi.fn().mockResolvedValue(undefined),
+    promise: Promise.resolve({
+      numPages: 1,
+      getPage,
+    }),
+  });
+  native.invoke.mockImplementation(async (command: string) => {
+    if (command === "consume_startup_pdf") return "C:\\files\\many-annotations.pdf";
+    if (command === "read_file_as_base64") return btoa("bounded input");
+    return undefined;
+  });
+  render(<PdfViewerPage />);
+  await waitFor(() => expect(getAnnotations).toHaveBeenCalledOnce());
+  expect(screen.getByRole("alert")).toHaveTextContent("注释数量超过 20000 条");
+  expect(screen.queryByText("note")).not.toBeInTheDocument();
 });
 afterEach(() => {
   cleanup();
@@ -42,9 +162,9 @@ it("reads PDF.js annotation string objects and preserves legacy annotation text"
     { id: "legacy-title", subtype: "Text", title: "Legacy PDF author" },
   ];
   native.getDocument.mockReturnValue({
+    destroy: vi.fn().mockResolvedValue(undefined),
     promise: Promise.resolve({
       numPages: 1,
-      destroy: vi.fn().mockResolvedValue(undefined),
       getPage: vi.fn().mockResolvedValue({
         getAnnotations: async () => annotations,
         getViewport: () => ({ width: 100, height: 100, scale: 1 }),
@@ -59,6 +179,9 @@ it("reads PDF.js annotation string objects and preserves legacy annotation text"
   render(<PdfViewerPage />);
   for (const text of ["Current PDF.js body", "Legacy PDF body", "Current PDF.js author", "Legacy PDF author"])
     expect(await screen.findByText(text)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Current PDF\.js body/ }));
+  expect(screen.getByRole("region", { name: "PDF 注释内容滚动区域" })).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("region", { name: "PDF 注释属性滚动区域" })).toHaveAttribute("tabindex", "0");
   expect(screen.queryByText("Stale body")).not.toBeInTheDocument();
   expect(native.alert).not.toHaveBeenCalled();
 });
@@ -71,13 +194,13 @@ it("keeps the newest Explorer-opened PDF when an earlier disk read finishes late
   const paths = ["C:\\files\\earlier.pdf", "C:\\files\\latest.pdf"];
   const latest = {
     numPages: 2,
-    destroy: vi.fn().mockResolvedValue(undefined),
     getPage: vi.fn().mockResolvedValue({
       getAnnotations: async () => [],
       getViewport: () => ({ width: 100, height: 100, scale: 1 }),
     }),
   };
-  native.getDocument.mockReturnValue({ promise: Promise.resolve(latest) });
+  const latestTask = { promise: Promise.resolve(latest), destroy: vi.fn().mockResolvedValue(undefined) };
+  native.getDocument.mockReturnValue(latestTask);
   native.invoke.mockImplementation(async (command: string, args?: { path: string }) => {
     if (command === "consume_startup_pdf") return paths.shift() ?? null;
     if (command === "read_file_as_base64") return args?.path.endsWith("earlier.pdf") ? earlier : btoa("latest");
@@ -95,7 +218,7 @@ it("keeps the newest Explorer-opened PDF when an earlier disk read finishes late
   expect(native.invoke).toHaveBeenLastCalledWith("reveal_in_explorer", { path: "C:\\files\\latest.pdf" });
   expect(native.alert).not.toHaveBeenCalled();
   view.unmount();
-  expect(latest.destroy).toHaveBeenCalledOnce();
+  expect(latestTask.destroy).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -105,32 +228,52 @@ it.each([
   { scale: 1.2, rotation: 90, converted: [60, 12, 96, 36] },
   { scale: 1.2, rotation: 180, converted: [708, 60, 684, 96] },
   { scale: 1.2, rotation: 270, converted: [900, 708, 864, 684] },
-])("uses viewport coordinates exactly once at $scale / rotation $rotation", async ({ scale, converted }) => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
-  const rect = [10, 50, 30, 80];
-  const convert = vi.fn().mockReturnValue(converted);
-  const page = {
-    getAnnotations: async () => [{ id: "highlight", subtype: "Highlight", contents: "Coordinate annotation", rect }],
-    getViewport: () => ({ width: 600 * scale, height: 800 * scale, scale, convertToViewportRectangle: convert }),
-    render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
-  };
-  native.getDocument.mockReturnValue({
-    promise: Promise.resolve({ numPages: 1, getPage: async () => page, destroy: vi.fn().mockResolvedValue(undefined) }),
-  });
-  native.invoke.mockImplementation(async (command: string) =>
-    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
-  );
-  const view = render(<PdfViewerPage />);
-  await waitFor(() => expect(convert).toHaveBeenCalledWith(rect));
-  const highlight = view.container.querySelector<HTMLElement>(".box-border");
-  expect(highlight).toHaveStyle({
-    left: `${Math.min(converted[0], converted[2])}px`,
-    top: `${Math.min(converted[1], converted[3])}px`,
-    width: `${Math.abs(converted[2] - converted[0])}px`,
-    height: `${Math.abs(converted[3] - converted[1])}px`,
-  });
-  expect(native.alert).not.toHaveBeenCalled();
-});
+])(
+  "maps annotation rectangles to viewport coordinates at $scale / rotation $rotation",
+  async ({ scale, rotation, converted }) => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+    const rect = [10, 50, 30, 80];
+    const convert = vi.fn((x: number, y: number) => {
+      switch (rotation) {
+        case 90:
+          return [y * scale, x * scale];
+        case 180:
+          return [(600 - x) * scale, y * scale];
+        case 270:
+          return [(800 - y) * scale, (600 - x) * scale];
+        default:
+          return [x * scale, (800 - y) * scale];
+      }
+    });
+    const page = {
+      getAnnotations: async () => [{ id: "highlight", subtype: "Highlight", contents: "Coordinate annotation", rect }],
+      getViewport: () => ({
+        width: 600 * scale,
+        height: 800 * scale,
+        scale,
+        convertToViewportPoint: convert,
+      }),
+      render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+    };
+    native.getDocument.mockReturnValue({
+      destroy: vi.fn().mockResolvedValue(undefined),
+      promise: Promise.resolve({ numPages: 1, getPage: async () => page }),
+    });
+    native.invoke.mockImplementation(async (command: string) =>
+      command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
+    );
+    const view = render(<PdfViewerPage />);
+    await waitFor(() => expect(convert).toHaveBeenCalledWith(rect[0], rect[1]));
+    const highlight = view.container.querySelector<HTMLElement>(".box-border");
+    expect(highlight).toHaveStyle({
+      left: `${Math.min(converted[0], converted[2])}px`,
+      top: `${Math.min(converted[1], converted[3])}px`,
+      width: `${Math.abs(converted[2] - converted[0])}px`,
+      height: `${Math.abs(converted[3] - converted[1])}px`,
+    });
+    expect(native.alert).not.toHaveBeenCalled();
+  },
+);
 
 it("reports unreadable PDFs without constructing a document", async () => {
   native.invoke.mockImplementation(async (command: string) => {
@@ -185,9 +328,9 @@ it("reads only after the native picker has granted the selected PDF", async () =
     return null;
   });
   native.getDocument.mockReturnValue({
+    destroy: vi.fn().mockResolvedValue(undefined),
     promise: Promise.resolve({
       numPages: 1,
-      destroy: async () => {},
       getPage: async () => ({
         getAnnotations: async () => [],
         getViewport: () => ({ width: 100, height: 100, scale: 1 }),
@@ -210,8 +353,9 @@ it("shows the first page while annotations are pending and cancels indexing when
   const getPage = vi
     .fn()
     .mockResolvedValue({ getAnnotations, getViewport: () => ({ width: 100, height: 100, scale: 1 }) });
-  const doc = { numPages: 10, getPage, destroy: vi.fn().mockResolvedValue(undefined) };
-  native.getDocument.mockReturnValue({ promise: Promise.resolve(doc) });
+  const doc = { numPages: 10, getPage };
+  const task = { promise: Promise.resolve(doc), destroy: vi.fn().mockResolvedValue(undefined) };
+  native.getDocument.mockReturnValue(task);
   native.invoke.mockImplementation(async (command: string) =>
     command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
   );
@@ -223,7 +367,7 @@ it("shows the first page while annotations are pending and cancels indexing when
   await act(async () => finish([{ id: "late", subtype: "Text", contents: "Late annotation" }]));
   expect(screen.queryByText("Late annotation")).not.toBeInTheDocument();
   expect(getPage.mock.calls.every(([page]) => page === 1)).toBe(true);
-  expect(doc.destroy).toHaveBeenCalledOnce();
+  expect(task.destroy).toHaveBeenCalledOnce();
 });
 
 it("retains the PDF and scanned annotations if indexing a later page fails", async () => {
@@ -235,7 +379,8 @@ it("retains the PDF and scanned annotations if indexing a later page fails", asy
     },
   }));
   native.getDocument.mockReturnValue({
-    promise: Promise.resolve({ numPages: 3, getPage, destroy: vi.fn().mockResolvedValue(undefined) }),
+    destroy: vi.fn().mockResolvedValue(undefined),
+    promise: Promise.resolve({ numPages: 3, getPage }),
   });
   native.invoke.mockImplementation(async (command: string) =>
     command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
@@ -257,4 +402,70 @@ it("destroys a failed PDF loading task instead of retaining its worker", async (
     expect(native.alert).toHaveBeenCalledWith("加载失败", expect.stringContaining("mock malformed PDF")),
   );
   await waitFor(() => expect(destroy).toHaveBeenCalledOnce());
+});
+
+it("waits for the previous worker to be destroyed before opening the next PDF", async () => {
+  let finishCleanup!: () => void;
+  const cleanup = new Promise<void>((resolve) => {
+    finishCleanup = resolve;
+  });
+  const getPage = async () => ({
+    getAnnotations: async () => [],
+    getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+  });
+  const first = { promise: Promise.resolve({ numPages: 1, getPage }), destroy: vi.fn(() => cleanup) };
+  const next = { promise: Promise.resolve({ numPages: 2, getPage }), destroy: vi.fn().mockResolvedValue(undefined) };
+  native.getDocument.mockReturnValueOnce(first).mockReturnValueOnce(next);
+  const paths = ["C:\\first.pdf", "C:\\next.pdf"];
+  native.invoke.mockImplementation(async (command: string) => {
+    if (command === "consume_startup_pdf") return paths.shift() ?? null;
+    if (command === "read_file_as_base64") return btoa("pdf");
+    return undefined;
+  });
+  const view = render(<PdfViewerPage />);
+  expect(await screen.findByText("1 / 1")).toBeInTheDocument();
+  act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
+  await waitFor(() => expect(first.destroy).toHaveBeenCalledOnce());
+  expect(native.getDocument).toHaveBeenCalledOnce();
+  await act(async () => finishCleanup());
+  expect(await screen.findByText("1 / 2")).toBeInTheDocument();
+  view.unmount();
+  expect(first.destroy).toHaveBeenCalledOnce();
+  expect(next.destroy).toHaveBeenCalledOnce();
+  expect(native.alert).not.toHaveBeenCalled();
+});
+
+it("keeps only the latest open request while the previous worker is being destroyed", async () => {
+  let finishCleanup!: () => void;
+  const cleanupPromise = new Promise<void>((resolve) => {
+    finishCleanup = resolve;
+  });
+  const getPage = async () => ({
+    getAnnotations: async () => [],
+    getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+  });
+  const first = { promise: Promise.resolve({ numPages: 1, getPage }), destroy: vi.fn(() => cleanupPromise) };
+  const latest = { promise: Promise.resolve({ numPages: 3, getPage }), destroy: vi.fn().mockResolvedValue(undefined) };
+  native.getDocument.mockReturnValueOnce(first).mockReturnValueOnce(latest);
+  const paths = ["C:\\first.pdf", "C:\\superseded.pdf", "C:\\latest.pdf"];
+  native.invoke.mockImplementation(async (command: string) => {
+    if (command === "consume_startup_pdf") return paths.shift() ?? null;
+    if (command === "read_file_as_base64") return btoa("pdf");
+    return undefined;
+  });
+  const view = render(<PdfViewerPage />);
+  expect(await screen.findByText("1 / 1")).toBeInTheDocument();
+  act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
+  await waitFor(() => expect(first.destroy).toHaveBeenCalledOnce());
+  expect(screen.queryByText("1 / 1")).not.toBeInTheDocument();
+  act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
+  await waitFor(() => expect(paths).toHaveLength(0));
+  expect(native.getDocument).toHaveBeenCalledOnce();
+  await act(async () => finishCleanup());
+  expect(await screen.findByText("1 / 3")).toBeInTheDocument();
+  expect(native.getDocument).toHaveBeenCalledTimes(2);
+  view.unmount();
+  expect(first.destroy).toHaveBeenCalledOnce();
+  expect(latest.destroy).toHaveBeenCalledOnce();
+  expect(native.alert).not.toHaveBeenCalled();
 });

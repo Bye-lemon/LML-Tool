@@ -4,5 +4,5 @@ mod protocol;
 mod server;
 mod tools;
 
-pub use catalog::{ec2_tool_ids, network_tool_ids, proxy_tool_ids, ALL_MCP_TOOL_IDS};
+pub use catalog::{ec2_tool_ids, network_tool_ids, proxy_tool_ids};
 pub use server::run_server;

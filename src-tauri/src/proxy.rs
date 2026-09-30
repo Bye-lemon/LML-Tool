@@ -275,6 +275,30 @@ pub fn load_proxy_config(
     })
 }
 
+pub fn proxy_config_for_mcp(
+    path: &Path,
+) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+    let mut config = load_proxy_config(path)?;
+    for profile in &mut config.server_profiles {
+        profile.server = redact_proxy_credentials(&profile.server);
+    }
+    Ok(serde_json::to_value(config)?)
+}
+
+fn redact_proxy_credentials(server: &str) -> String {
+    if let Ok(mut url) = reqwest::Url::parse(server) {
+        if !url.username().is_empty() || url.password().is_some() {
+            let _ = url.set_username("");
+            let _ = url.set_password(None);
+            return url.to_string();
+        }
+    }
+    server
+        .rsplit_once('@')
+        .map(|(_, host)| host.to_string())
+        .unwrap_or_else(|| server.to_string())
+}
+
 #[cfg(target_os = "windows")]
 fn set_proxy_registry(
     enable: bool,
@@ -603,5 +627,14 @@ bypass_local = false
             bypass: legacy.bypass.clone(),
         });
         assert!(entries.iter().any(|e| e.pattern == "localhost"));
+    }
+
+    #[test]
+    fn mcp_proxy_listing_redacts_url_credentials() {
+        assert_eq!(
+            redact_proxy_credentials("http://alice:secret@proxy.example:8080"),
+            "http://proxy.example:8080/"
+        );
+        assert_eq!(redact_proxy_credentials("127.0.0.1:7890"), "127.0.0.1:7890");
     }
 }

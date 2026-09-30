@@ -270,6 +270,7 @@ export function DataTableHead({
 }) {
   return (
     <TableHead
+      scope="col"
       className={cn(
         dataTableLayout.head,
 

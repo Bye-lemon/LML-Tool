@@ -4,6 +4,7 @@ mod crypto;
 mod sections;
 
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use chrono::Utc;
@@ -14,6 +15,8 @@ use toml::Value;
 use crate::unified_config;
 
 pub use sections::{all_section_ids, section_label, SECTIONS};
+
+const MAX_BACKUP_FILE_BYTES: u64 = 6 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -177,10 +180,35 @@ pub fn import_backup_from_path(
     })
 }
 
-fn decrypt_payload(path: &Path, password: &str) -> Result<ConfigBackupPayload, String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("读取备份文件失败: {e}"))?;
-    let envelope: ConfigBackupEnvelope =
-        serde_json::from_str(&raw).map_err(|e| format!("备份文件格式无效: {e}"))?;
+fn read_backup_envelope(path: &Path) -> Result<ConfigBackupEnvelope, String> {
+    let file = fs::File::open(path).map_err(|e| format!("读取备份文件失败: {e}"))?;
+    let length = file
+        .metadata()
+        .map_err(|e| format!("读取备份文件信息失败: {e}"))?
+        .len();
+    if length > MAX_BACKUP_FILE_BYTES {
+        return Err(format!(
+            "备份文件超过 {} MiB 上限",
+            MAX_BACKUP_FILE_BYTES / 1024 / 1024
+        ));
+    }
+    let mut raw = String::with_capacity(length as usize);
+    file.take(MAX_BACKUP_FILE_BYTES + 1)
+        .read_to_string(&mut raw)
+        .map_err(|e| format!("读取备份文件失败: {e}"))?;
+    if raw.len() as u64 > MAX_BACKUP_FILE_BYTES {
+        return Err(format!(
+            "备份文件超过 {} MiB 上限",
+            MAX_BACKUP_FILE_BYTES / 1024 / 1024
+        ));
+    }
+    serde_json::from_str(&raw).map_err(|e| format!("备份文件格式无效: {e}"))
+}
+
+fn decrypt_envelope(
+    envelope: &ConfigBackupEnvelope,
+    password: &str,
+) -> Result<ConfigBackupPayload, String> {
     if envelope.format != sections::FORMAT {
         return Err(format!(
             "不支持的备份格式: {}（期望 {}）",
@@ -204,6 +232,10 @@ fn decrypt_payload(path: &Path, password: &str) -> Result<ConfigBackupPayload, S
     let payload: ConfigBackupPayload =
         serde_json::from_slice(&plaintext).map_err(|e| format!("备份内容解析失败: {e}"))?;
     Ok(payload)
+}
+
+fn decrypt_payload(path: &Path, password: &str) -> Result<ConfigBackupPayload, String> {
+    decrypt_envelope(&read_backup_envelope(path)?, password)
 }
 
 fn selected_root_keys(root: &Value, ids: &[String]) -> Vec<String> {
@@ -282,10 +314,8 @@ fn build_preview_from_envelope(
 }
 
 pub fn preview_backup_envelope(path: &Path, password: &str) -> Result<ConfigBackupPreview, String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("读取备份文件失败: {e}"))?;
-    let envelope: ConfigBackupEnvelope =
-        serde_json::from_str(&raw).map_err(|e| format!("备份文件格式无效: {e}"))?;
-    let payload = decrypt_payload(path, password)?;
+    let envelope = read_backup_envelope(path)?;
+    let payload = decrypt_envelope(&envelope, password)?;
     Ok(build_preview_from_envelope(&envelope, &payload))
 }
 

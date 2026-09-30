@@ -2,6 +2,208 @@
 // Supported DTO subset only; unknown Rust/serde patterns fail generation.
 // Rust integers serialize as JS numbers: keep identifiers/counts <= Number.MAX_SAFE_INTEGER.
 
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialRef {
+  collection: string;
+  revision: string;
+  name: string;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialItem {
+  asset: MaterialRef;
+  version: string;
+  svg: string;
+  width: number;
+  height: number;
+  style: string;
+  license: string;
+  sourceUrl: string;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialCollection {
+  id: string;
+  name: string;
+  license: string;
+  licenseUrl: string;
+  sourceUrl: string;
+  version: string | null;
+  count: number;
+  cachedAt: string | null;
+  error: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialSearchRequest {
+  query: string;
+  collection: string;
+  style: string;
+  offset: number;
+  limit: number;
+  offline: boolean;
+  refresh: boolean;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialSearchResult {
+  items: MaterialItem[];
+  total: number;
+  offset: number;
+  expandedQueries: string[];
+  collections: MaterialCollection[];
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialExportRequest {
+  items: MaterialRef[];
+  format: string;
+  size: number;
+  color: string;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialProgress {
+  key: string;
+  status: string;
+  completed: number;
+  total: number;
+  error: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialExportResult {
+  path: string;
+  files: number;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialImageSearchRequest {
+  query: string;
+  orientation: string;
+  orderBy: string;
+  minLongEdge: number;
+  page: number;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialImage {
+  id: string;
+  title: string;
+  creator: string | null;
+  creatorUrl: string | null;
+  sourceUrl: string | null;
+  originalUrl: string | null;
+  thumbnailUrl: string;
+  previewUrl: string;
+  provider: string;
+  source: string;
+  width: number | null;
+  height: number | null;
+  license: string;
+  licenseVersion: string;
+  licenseUrl: string | null;
+  attribution: string;
+  retrievedAt: string;
+  downloadAllowed: boolean;
+  restriction: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialImageSearchResult {
+  items: MaterialImage[];
+  page: number;
+  pageCount: number;
+  resultCount: number;
+  filteredCount: number;
+  searchQuery: string;
+  cached: boolean;
+  retrievedAt: string;
+  remainingRequests: number | null;
+  requestLimit: number | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialImageExportRequest {
+  items: MaterialImageRef[];
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialImageRef {
+  id: string;
+  license: string;
+  licenseVersion: string;
+  licenseUrl: string;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialImageProgress {
+  key: string;
+  status: string;
+  bytes: number;
+  totalBytes: number | null;
+  error: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialLogoRef {
+  source: string;
+  revision: string;
+  id: string;
+  contentHash: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialLogo {
+  asset: MaterialLogoRef;
+  name: string;
+  variant: string;
+  theme: string;
+  previewUrl: string;
+  brandUrl: string | null;
+  guidelinesUrl: string | null;
+  integrity: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialLogoSource {
+  id: string;
+  name: string;
+  url: string;
+  license: string;
+  licenseUrl: string;
+  count: number;
+  excludedCount: number;
+  cachedAt: string | null;
+  error: string | null;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialLogoSearchRequest {
+  query: string;
+  source: string;
+  theme: string;
+  offset: number;
+  limit: number;
+  refresh: boolean;
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialLogoSearchResult {
+  items: MaterialLogo[];
+  total: number;
+  offset: number;
+  sources: MaterialLogoSource[];
+}
+
+// Source: src-tauri/src/commands/materials/dto.rs
+export interface MaterialLogoPrepared {
+  asset: MaterialLogoRef;
+  svg: string;
+  width: number;
+  height: number;
+}
+
 // Source: src-tauri/src/agent_trace/dto.rs
 export interface TraceTokens {
   input: number;

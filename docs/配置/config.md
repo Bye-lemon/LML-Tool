@@ -101,17 +101,19 @@ active = "npmmirror"
 - **设置 → 备份与恢复**：图形界面导出 / 预览 / 导入。
 - **CLI**：
 
-```bash
-# 导出（密码可用环境变量 LML_BACKUP_PASSWORD）
-lml-tool config export --path ./backup.lml-backup --password 'your-password'
+```powershell
+# 备份密码必须通过环境变量传入，避免出现在进程命令行中
+$env:LML_BACKUP_PASSWORD = 'your-password'
+lml-tool config export --path ./backup.lml-backup
 lml-tool config export --path ./backup.lml-backup --sections llm,general
 
 # 预览
-lml-tool config preview --path ./backup.lml-backup --password 'your-password'
+lml-tool config preview --path ./backup.lml-backup
 
 # 导入（默认 merge：按段覆盖；replace：仅保留所选段）
-lml-tool config import --path ./backup.lml-backup --password 'your-password'
+lml-tool config import --path ./backup.lml-backup
 lml-tool config import --path ./backup.lml-backup --mode replace --sections llm
+Remove-Item Env:LML_BACKUP_PASSWORD
 ```
 
 | 项         | 说明                                                                 |

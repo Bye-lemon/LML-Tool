@@ -53,6 +53,7 @@ export default function ImageReshapePage() {
     () => (binaryMask ? { ...params, fillR: 0, fillG: 0, fillB: 0 } : params),
     [binaryMask, params],
   );
+  const paramError = validateImageReshapeParams(effectiveParams, source ? source.width * source.height : undefined);
 
   const pipeline = useMemo<CvPipeline>(
     () => ({ version: 1, ops: [{ id: "reshape", type: "reshape", enabled: true, ...effectiveParams }] }),
@@ -64,7 +65,7 @@ export default function ImageReshapePage() {
     computing,
     error: processingError,
   } = useVisualPipelinePreview(source, pipeline, {
-    enabled: !validateImageReshapeParams(effectiveParams, source ? source.width * source.height : undefined),
+    enabled: !paramError,
   });
 
   useVisualWorkbench({
@@ -75,6 +76,7 @@ export default function ImageReshapePage() {
         label: "输入图像",
         accept: ["image", "binary-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setSourceKind(asset.kind);
           setFileLabel(asset.label);
@@ -89,9 +91,10 @@ export default function ImageReshapePage() {
         label: "画布结果",
         kind: binaryMask ? "binary-mask" : "image",
         preview: result,
-        prepare: source
-          ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
-          : undefined,
+        prepare:
+          source && !paramError
+            ? async (signal) => fullResult ?? (await processVisualPipeline(source, pipeline, { signal })).image
+            : undefined,
       },
     ],
     params: effectiveParams,
@@ -115,8 +118,9 @@ export default function ImageReshapePage() {
   const patch = (partial: Partial<ImageReshapeParams>) => setParams((p) => ({ ...p, ...partial }));
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setSource(decoded.imageData);
       setSourceKind("image");
       setFileLabel(name);
@@ -130,7 +134,7 @@ export default function ImageReshapePage() {
     [setFileLabel, setParams, setSource, setSourceKind, setStatus],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const suggestReinterpret = useCallback(() => {
     if (!source) return;
@@ -186,7 +190,16 @@ export default function ImageReshapePage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <VisualHubToolbar>
-        <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!source}
+          onClick={() => {
+            cancelLoad();
+            setSource(null);
+          }}
+        >
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
@@ -197,7 +210,7 @@ export default function ImageReshapePage() {
             void exportOpenCvScript("image-reshape-opencv.py", buildImageReshapeOpenCvScript(effectiveParams))
           }
         />
-        <Button type="button" size="sm" disabled={!source} onClick={() => void exportPng()}>
+        <Button type="button" size="sm" disabled={!source || !!paramError} onClick={() => void exportPng()}>
           <Download className="mr-1.5 h-3.5 w-3.5" />
           导出 PNG
         </Button>
@@ -238,8 +251,20 @@ export default function ImageReshapePage() {
                 value={params}
                 onPatch={patch}
                 fields={[
-                  ["width", "宽", L.size.min, 2048, "目标画布宽度。调大→画布更宽；调小→画布更窄或裁剪更多。"],
-                  ["height", "高", L.size.min, 2048, "目标画布高度。调大→画布更高；调小→画布更矮或裁剪更多。"],
+                  [
+                    "width",
+                    "宽度（像素）",
+                    L.size.min,
+                    L.size.max,
+                    "目标画布宽度。调大→画布更宽；调小→画布更窄或裁剪更多。",
+                  ],
+                  [
+                    "height",
+                    "高度（像素）",
+                    L.size.min,
+                    L.size.max,
+                    "目标画布高度。调大→画布更高；调小→画布更矮或裁剪更多。",
+                  ],
                 ]}
               />
               {params.mode === "pad" ? (
@@ -282,7 +307,11 @@ export default function ImageReshapePage() {
             {binaryMask && (
               <p className="text-muted-foreground text-xs">二值掩膜保留 0/255 像素值，新增画布固定填充黑色背景。</p>
             )}
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -294,6 +323,7 @@ export default function ImageReshapePage() {
             <VisualComparePreview
               before={source}
               after={result}
+              canvasLabel="图像重塑前后对比"
               mode={compareMode}
               onModeChange={setCompareMode}
               loading={computing && !!source}

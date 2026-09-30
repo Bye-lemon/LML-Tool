@@ -143,10 +143,11 @@ it("uses only shared model cache and passes retrieval, line and truncation setti
     units: "lines",
     allowTruncation: true,
     offline: true,
+    executionDevice: "CPU",
   });
 });
 
-it("marks edited source as a stale snapshot without relabeling old vectors", () => {
+it("treats an omitted CPU default as unchanged and marks edited source as a stale snapshot without relabeling old vectors", () => {
   const result = report();
   mocks.task = {
     status: "done",
@@ -162,6 +163,43 @@ it("marks edited source as a stale snapshot without relabeling old vectors", () 
   expect(screen.getByRole("alert")).toHaveTextContent("上一份实验快照");
   expect(screen.getByText("original left", { selector: "pre" })).toBeInTheDocument();
   expect(screen.queryByText("edited left", { selector: "pre" })).not.toBeInTheDocument();
+});
+
+it("keeps an explicit GPU snapshot fresh until the inference device changes", () => {
+  mocks.custom = {
+    ...EMBEDDING_MODELS[0],
+    id: "local/snapshot-gguf",
+    label: "本地 GGUF",
+    local: true,
+    protocol: {
+      version: 1,
+      runtime: "lml-native-1",
+      backend: "gguf",
+      files: ["model.gguf"],
+      weightFile: "model.gguf",
+      normalized: true,
+      device: "cpu",
+      batchSize: 1,
+      truncationSide: "right",
+    },
+  };
+  const result = report();
+  result.config = { ...result.config, model: mocks.custom.id, executionDevice: "GPU" };
+  mocks.task = {
+    status: "done",
+    detail: "本地推理完成",
+    error: "",
+    result,
+    input: { left: "original left", right: "original right", config: result.config },
+  };
+  render(<EmbeddingComparison left="original left" right="original right" />);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  const device = formControl(screen.getByRole("combobox", { name: "GGUF 推理设备" }));
+  fireEvent.change(device, { target: { value: "CPU" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("上一份实验快照");
+  expect(result.config.executionDevice).toBe("GPU");
+  fireEvent.change(device, { target: { value: "GPU" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("exports the exact snapshot, token IDs, truncation policy, vectors and threshold-dependent alignment", async () => {

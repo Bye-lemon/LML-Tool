@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { VisualResourceDialog } from "@/components/visual/VisualResourceDialog";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { getVisualTransfers, registerVisualWorkbench } from "@/lib/visual/workspace";
+import { getVisualTransfers, registerVisualWorkbench, visualValueSetter } from "@/lib/visual/workspace";
 
 function Receiver() {
   const [label, setLabel] = useVisualState("image-diff", "test-label", "none");
@@ -36,6 +36,21 @@ function mount(path = "/color-lab/hsv") {
 const shortcut = () => fireEvent.keyDown(document, { code: "Space", key: " ", ctrlKey: true, shiftKey: true });
 
 describe("keyboard resource dialog", () => {
+  it("does not read workspace resources while closed and reads fresh state when opened", async () => {
+    const getter = vi.fn(() => ({ toolId: "hsv-threshold", inputs: [], resources: [] }));
+    registerVisualWorkbench("hsv-threshold", getter);
+    mount();
+    act(() => visualValueSetter("hsv-threshold", "threshold", 0)(10));
+    expect(getter).not.toHaveBeenCalled();
+    shortcut();
+    await screen.findByRole("dialog");
+    expect(getter).toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    getter.mockClear();
+    act(() => visualValueSetter("hsv-threshold", "threshold", 0)(20));
+    expect(getter).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.stubGlobal(
       "ResizeObserver",

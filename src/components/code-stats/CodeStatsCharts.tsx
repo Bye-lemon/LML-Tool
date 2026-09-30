@@ -72,10 +72,11 @@ export function CodeStatsCharts({
                       ))}
                     </Pie>
                     <Tooltip
-                      formatter={(value: number, name: string) => [
-                        `${formatCount(value)} 行 · ${percentage(value, report.totals.code).toFixed(1)}%`,
-                        name,
-                      ]}
+                      formatter={(value, name) =>
+                        typeof value === "number"
+                          ? [`${formatCount(value)} 行 · ${percentage(value, report.totals.code).toFixed(1)}%`, name]
+                          : ["—", name]
+                      }
                       contentStyle={tooltipStyle}
                       itemStyle={{ color: "var(--foreground)" }}
                     />
@@ -160,7 +161,7 @@ export function CodeStatsCharts({
                 />
                 <YAxis dataKey="language" type="category" width={100} tick={tick} axisLine={false} tickLine={false} />
                 <Tooltip
-                  formatter={(value: number) => `${formatCount(value)} 行`}
+                  formatter={(value) => (typeof value === "number" ? `${formatCount(value)} 行` : "—")}
                   contentStyle={tooltipStyle}
                   cursor={{ fill: "var(--muted)" }}
                 />

@@ -52,6 +52,26 @@ import { TraceReportDialog } from "@/components/agent-trace/TraceReportDialog";
 import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 
+const TRACE_TAB_LABELS: Record<string, string> = {
+  overview: "概览",
+  timeline: "执行轨迹",
+  diagnostics: "诊断",
+  agents: "Agent 关系",
+  tokens: "Token 与成本",
+  raw: "原始事件",
+};
+
+type TraceNavigationContext = {
+  sourceTab: string;
+  sourceSession: string;
+  sourceTurn: string | null;
+  sourceScrollY: number;
+  sourceElement: HTMLElement | null;
+  scrollPositions: Array<{ element: HTMLElement; top: number; left: number }>;
+  targetSession: string;
+  targetLine: number | null;
+};
+
 export default function AgentTracePage() {
   const native = isTauriRuntime();
   const client = useQueryClient();
@@ -64,6 +84,11 @@ export default function AgentTracePage() {
   const [source, setSource] = useState("");
   const [page, setPage] = useState(0);
   const tab = traceView(params.get("tab"));
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set([tab]));
+  const [returnContext, setReturnContext] = useState<TraceNavigationContext | null>(null);
+  const pendingReturnFocus = useRef<TraceNavigationContext | null>(null);
+  const traceTabTrigger = useRef<HTMLButtonElement>(null);
+  if (!visitedTabs.has(tab)) setVisitedTabs((previous) => new Set(previous).add(tab));
   const [dockedLibraryOpen, setDockedLibraryOpen] = useState(loadTraceLibraryOpen);
   const [libraryDrawerOpen, setLibraryDrawerOpen] = useState(false);
   const { ref: workspaceRef, width: workspaceWidth } = useTraceWidth();
@@ -143,6 +168,16 @@ export default function AgentTracePage() {
     () => allSessions.filter((s) => application === "all" || (s.application || "codex") === application),
     [allSessions, application],
   );
+  const sessionLabels = useMemo(
+    () =>
+      new Map(
+        allSessions.map((session) => [
+          session.id,
+          [session.title, applicationLabel(session.application), session.project].filter(Boolean).join(" · "),
+        ]),
+      ),
+    [allSessions],
+  );
   const sources = useMemo(
     () => (catalog.data?.sources ?? []).filter((s) => application === "all" || s.application === application),
     [catalog.data?.sources, application],
@@ -180,12 +215,14 @@ export default function AgentTracePage() {
     [prices.data, policy.data, data?.session],
   );
   const pricingReady = prices.isSuccess && policy.isSuccess;
-  useEffect(() => {
+  const [previousScope, setPreviousScope] = useState({ sessionId, turnId });
+  if (previousScope.sessionId !== sessionId || previousScope.turnId !== turnId) {
+    setPreviousScope({ sessionId, turnId });
     setEvidence(null);
     setEvidenceSession(null);
     setReportOpen(false);
     setFollow(false);
-  }, [sessionId, turnId]);
+  }
   const selected = sessions.find((s) => s.id === sessionId) ?? data?.session;
   const filtered = useMemo(
     () =>
@@ -202,6 +239,32 @@ export default function AgentTracePage() {
   );
   const projectList = useMemo(() => [...new Set(sessions.map((s) => s.project).filter(Boolean))].sort(), [sessions]);
   const cost = data && pricingReady ? costTotal(data.summary, resolvedPrices) : null;
+  const activeTurn = turnId ? data?.turns.find((turn) => turn.id === turnId) : null;
+  const activeTurnIndex = turnId ? (data?.turns.findIndex((turn) => turn.id === turnId) ?? -1) : -1;
+  const activeScope = turnId
+    ? activeTurn
+      ? `Turn ${activeTurnIndex + 1} · ${activeTurn.title}`
+      : "指定 Turn"
+    : "全会话（不含子 Agent）";
+  useEffect(() => {
+    const pending = pendingReturnFocus.current;
+    if (!pending || tab !== pending.sourceTab || sessionId !== pending.sourceSession || turnId !== pending.sourceTurn)
+      return;
+    pendingReturnFocus.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: pending.sourceScrollY });
+      for (const position of pending.scrollPositions) {
+        if (position.element.isConnected) {
+          position.element.scrollTop = position.top;
+          position.element.scrollLeft = position.left;
+        }
+      }
+      const trigger = pending.sourceElement;
+      if (trigger?.isConnected && !trigger.closest('[role="tabpanel"][data-state="inactive"]')) trigger.focus();
+      else document.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [tab, sessionId, turnId]);
   function setTab(value: string) {
     setParams(
       (previous) => {
@@ -212,7 +275,60 @@ export default function AgentTracePage() {
       { replace: true },
     );
   }
+  function rememberTraceReturn(
+    targetSession: string,
+    sourceTurn: string | null = turnId,
+    targetLine: number | null = null,
+  ): TraceNavigationContext | null {
+    if (tab === "timeline") return null;
+    const panel = document.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"]');
+    const scrollPositions: TraceNavigationContext["scrollPositions"] = [];
+    if (panel) {
+      for (const element of [panel, ...Array.from(panel.querySelectorAll<HTMLElement>("*"))]) {
+        const style = window.getComputedStyle(element);
+        if (
+          (style.overflowY === "auto" || style.overflowY === "scroll" || style.overflowX === "auto") &&
+          (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)
+        ) {
+          scrollPositions.push({ element, top: element.scrollTop, left: element.scrollLeft });
+        }
+      }
+    }
+    return {
+      sourceTab: tab,
+      sourceSession: sessionId,
+      sourceTurn,
+      sourceScrollY: window.scrollY,
+      sourceElement: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      scrollPositions,
+      targetSession,
+      targetLine,
+    };
+  }
+  function returnToSource() {
+    if (!returnContext) return;
+    pendingReturnFocus.current = returnContext;
+    setReturnContext(null);
+    setParams(
+      returnContext.sourceTurn
+        ? {
+            session: returnContext.sourceSession,
+            turn: returnContext.sourceTurn,
+            tab: returnContext.sourceTab,
+            app: application,
+          }
+        : { session: returnContext.sourceSession, tab: returnContext.sourceTab, app: application },
+    );
+    setTraceFocus(null);
+  }
+  function changeManualTab(value: string) {
+    setReturnContext(null);
+    pendingReturnFocus.current = null;
+    setTab(value);
+  }
   function selectSession(id: string) {
+    setReturnContext(null);
+    pendingReturnFocus.current = null;
     if (compactLibrary) setLibraryDrawerOpen(false);
     setParams({ session: id, tab, app: application });
     setEvidence(null);
@@ -221,6 +337,14 @@ export default function AgentTracePage() {
     setFollow(false);
   }
   function selectTurn(id: string | null, nextTab = tab) {
+    if (nextTab === "timeline" && tab !== "timeline") {
+      const navigation = rememberTraceReturn(sessionId, id);
+      setReturnContext(navigation);
+      if (navigation) requestAnimationFrame(() => traceTabTrigger.current?.focus());
+    } else if (nextTab !== tab || id !== turnId) {
+      setReturnContext(null);
+      pendingReturnFocus.current = null;
+    }
     setParams(
       id
         ? { session: sessionId, turn: id, tab: nextTab, app: application }
@@ -230,6 +354,8 @@ export default function AgentTracePage() {
     setTraceFocus(null);
   }
   function locateTrace(focus: TraceFocus, targetSession = sessionId) {
+    const navigation = rememberTraceReturn(targetSession, turnId, focus.line);
+    setReturnContext(navigation);
     if (targetSession !== sessionId) {
       setParams({ session: targetSession, tab: "timeline", app: application });
       setFollow(false);
@@ -237,6 +363,7 @@ export default function AgentTracePage() {
       setTab("timeline");
     }
     setTraceFocus({ session: targetSession, turn: targetSession === sessionId ? turnId : null, value: focus });
+    if (navigation) requestAnimationFrame(() => traceTabTrigger.current?.focus());
   }
   async function pick(kind: "file" | "directory") {
     setActionError("");
@@ -291,7 +418,9 @@ export default function AgentTracePage() {
           会话库
         </h2>
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground font-mono text-xs">{count(sessions.length)}</span>
+          <span role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs">
+            {count(filtered.length)} 条匹配 / 共 {count(sessions.length)} 条
+          </span>
           {!compactLibrary && (
             <Button variant="ghost" size="icon" className="size-8" aria-label="折叠会话库" onClick={toggleLibrary}>
               <PanelLeftClose className="size-4" />
@@ -306,6 +435,8 @@ export default function AgentTracePage() {
         onChange={(e) => {
           const next = applicationFilter(e.target.value);
           saveApplicationFilter(next);
+          setReturnContext(null);
+          pendingReturnFocus.current = null;
           setParams({ app: next, tab });
           setProject("");
           setSource("");
@@ -335,7 +466,7 @@ export default function AgentTracePage() {
       {progress != null && (
         <div className="flex items-center gap-2 text-xs" role="status">
           <span>导入 {Math.round(progress * 100)}%</span>
-          <Button variant="ghost" size="sm" className="h-6" onClick={() => upload.current?.abort()}>
+          <Button variant="ghost" size="sm" className="h-8" onClick={() => upload.current?.abort()}>
             <X className="size-3" />
             取消
           </Button>
@@ -651,7 +782,7 @@ export default function AgentTracePage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="ml-auto h-7 text-xs"
+                  className="ml-auto h-8 text-xs"
                   disabled={analysis.isFetching || !native}
                   onClick={() => void analysis.refetch()}
                 >
@@ -724,18 +855,62 @@ export default function AgentTracePage() {
                   </dd>
                 </div>
               </dl>
-              <Tabs value={tab} onValueChange={setTab} className="space-y-3">
-                <div className="fluent-toolbar sticky top-0 z-20 overflow-x-auto rounded-lg py-2">
-                  <TabsList className="w-max">
-                    <TabsTrigger value="overview">概览</TabsTrigger>
-                    <TabsTrigger value="timeline">执行轨迹</TabsTrigger>
-                    <TabsTrigger value="diagnostics">诊断</TabsTrigger>
-                    <TabsTrigger value="agents">Agent 关系</TabsTrigger>
-                    <TabsTrigger value="tokens">Token 与成本</TabsTrigger>
-                    <TabsTrigger value="raw">原始事件</TabsTrigger>
-                  </TabsList>
+              <Tabs value={tab} onValueChange={changeManualTab} className="space-y-3">
+                <div className="fluent-toolbar sticky top-0 z-20 rounded-lg py-2">
+                  <div
+                    className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-3 pb-2 text-xs"
+                    role="group"
+                    aria-label="当前分析范围"
+                  >
+                    <p
+                      className="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5"
+                      title={selected?.title}
+                    >
+                      <span className="shrink-0">当前会话</span>
+                      <span className="text-foreground truncate font-medium">{selected?.title ?? "会话"}</span>
+                      <span className="shrink-0">· {selected ? applicationLabel(selected.application) : ""}</span>
+                    </p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Badge variant="outline" className="max-w-[min(28rem,60vw)] truncate" title={activeScope}>
+                        {activeScope}
+                      </Badge>
+                      <span className="text-muted-foreground shrink-0">
+                        索引覆盖{" "}
+                        {percent(
+                          data.diagnostics.sourceBytes
+                            ? data.diagnostics.indexedBytes / data.diagnostics.sourceBytes
+                            : null,
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  {tab === "timeline" && returnContext && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs">
+                      <p role="status" aria-live="polite" className="text-muted-foreground min-w-0">
+                        从 {TRACE_TAB_LABELS[returnContext.sourceTab] ?? "分析视图"} 定位
+                        {returnContext.sourceSession !== returnContext.targetSession &&
+                          ` · 目标会话：${sessionLabels.get(returnContext.targetSession) ?? returnContext.targetSession}`}
+                        {returnContext.targetLine != null && ` · L${returnContext.targetLine}`}
+                      </p>
+                      <Button size="sm" variant="outline" onClick={returnToSource}>
+                        返回{TRACE_TAB_LABELS[returnContext.sourceTab] ?? "来源视图"}
+                      </Button>
+                    </div>
+                  )}
+                  <div className="overflow-x-auto px-2 pt-2">
+                    <TabsList className="w-max">
+                      <TabsTrigger value="overview">概览</TabsTrigger>
+                      <TabsTrigger ref={traceTabTrigger} value="timeline">
+                        执行轨迹
+                      </TabsTrigger>
+                      <TabsTrigger value="diagnostics">诊断</TabsTrigger>
+                      <TabsTrigger value="agents">Agent 关系</TabsTrigger>
+                      <TabsTrigger value="tokens">Token 与成本</TabsTrigger>
+                      <TabsTrigger value="raw">原始事件</TabsTrigger>
+                    </TabsList>
+                  </div>
                 </div>
-                <TabsContent value="overview">
+                <TabsContent value="overview" forceMount={visitedTabs.has("overview") ? true : undefined}>
                   <div className="mb-3">
                     <TraceReviewSummary
                       analysis={data}
@@ -778,7 +953,11 @@ export default function AgentTracePage() {
                     />
                   </div>
                 </TabsContent>
-                <TabsContent value="timeline" className="space-y-3">
+                <TabsContent
+                  value="timeline"
+                  forceMount={visitedTabs.has("timeline") ? true : undefined}
+                  className="space-y-3"
+                >
                   <TraceTimeline
                     key={`${sessionId}:${turnId}`}
                     analysis={data}
@@ -791,7 +970,7 @@ export default function AgentTracePage() {
                     }}
                   />
                 </TabsContent>
-                <TabsContent value="agents">
+                <TabsContent value="agents" forceMount={visitedTabs.has("agents") ? true : undefined}>
                   <p className="text-warning mb-3 text-xs">整个已发现家族 · 不受 Turn 筛选影响</p>
                   <Button
                     size="sm"
@@ -816,7 +995,7 @@ export default function AgentTracePage() {
                     }}
                   />
                 </TabsContent>
-                <TabsContent value="diagnostics">
+                <TabsContent value="diagnostics" forceMount={visitedTabs.has("diagnostics") ? true : undefined}>
                   <TraceDiagnostics
                     key={sessionId + ":" + turnId}
                     analysis={data}
@@ -832,9 +1011,10 @@ export default function AgentTracePage() {
                         ? reviewTarget.mode
                         : "completion"
                     }
+                    sessionLabels={sessionLabels}
                   />
                 </TabsContent>
-                <TabsContent value="tokens">
+                <TabsContent value="tokens" forceMount={visitedTabs.has("tokens") ? true : undefined}>
                   {pricingReady ? (
                     <TraceTokens
                       key={sessionId + ":" + turnId}
@@ -860,7 +1040,7 @@ export default function AgentTracePage() {
                     </div>
                   )}
                 </TabsContent>
-                <TabsContent value="raw">
+                <TabsContent value="raw" forceMount={visitedTabs.has("raw") ? true : undefined}>
                   <TraceEvents
                     key={`${sessionId}:${turnId}`}
                     sessionId={sessionId}
@@ -904,6 +1084,7 @@ export default function AgentTracePage() {
         <TraceEvidenceDialog
           key={`${evidenceSession ?? sessionId}:${evidence}`}
           sessionId={evidenceSession ?? sessionId}
+          sessionLabel={sessionLabels.get(evidenceSession ?? sessionId)}
           line={evidence}
           onClose={() => {
             setEvidence(null);

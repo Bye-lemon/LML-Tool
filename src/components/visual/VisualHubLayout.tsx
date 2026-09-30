@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, Outlet } from "react-router-dom";
 import { PageShell } from "@/components/layout/PageShell";
@@ -18,29 +18,24 @@ export interface VisualHubLayoutProps {
   navLabel: string;
 }
 
-const VisualHubActionsSlotContext = createContext<RefObject<HTMLDivElement | null> | null>(null);
+const VisualHubActionsSlotContext = createContext<HTMLDivElement | null | undefined>(undefined);
 
 /**
  * Renders hub child page actions into the hub tab row (tabs left, actions right).
  * Falls back to an inline toolbar when used outside a hub layout.
  */
 export function VisualHubToolbar({ children }: { children: ReactNode }) {
-  const slotRef = useContext(VisualHubActionsSlotContext);
-  const [mounted, setMounted] = useState(false);
-
-  useLayoutEffect(() => {
-    setMounted(true);
-  }, []);
+  const slot = useContext(VisualHubActionsSlotContext);
 
   // Outside a hub: keep an inline toolbar for reuse / tests.
-  if (!slotRef) {
+  if (slot === undefined) {
     return <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>;
   }
 
   // Avoid a one-frame duplicate toolbar before the slot ref is ready.
-  if (!mounted || !slotRef.current) return null;
+  if (!slot) return null;
 
-  return createPortal(children, slotRef.current);
+  return createPortal(children, slot);
 }
 
 /**
@@ -48,7 +43,7 @@ export function VisualHubToolbar({ children }: { children: ReactNode }) {
  * Child routes must NOT wrap themselves in another PageShell; put actions in VisualHubToolbar.
  */
 export function VisualHubLayout({ title, tabs, navLabel }: VisualHubLayoutProps) {
-  const actionsSlotRef = useRef<HTMLDivElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
@@ -64,9 +59,9 @@ export function VisualHubLayout({ title, tabs, navLabel }: VisualHubLayoutProps)
             </NavLink>
           ))}
         </nav>
-        <div ref={actionsSlotRef} className="flex flex-wrap items-center justify-end gap-2" />
+        <div ref={setActionsSlot} className="flex flex-wrap items-center justify-end gap-2" />
       </div>
-      <VisualHubActionsSlotContext.Provider value={actionsSlotRef}>
+      <VisualHubActionsSlotContext.Provider value={actionsSlot}>
         <div className="flex min-h-0 flex-1 flex-col">
           <Outlet />
         </div>

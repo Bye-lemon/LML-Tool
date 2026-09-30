@@ -12,7 +12,7 @@
 
 ### 前置要求
 
-- [Node.js](https://nodejs.org/)（建议 18+）
+- [Node.js](https://nodejs.org/)（22.12.0 或更新版本；Vite 8 / Vitest 5 工具链要求）
 - [Rust](https://www.rust-lang.org/tools/install)
 - [Tauri 依赖](https://v2.tauri.app/start/prerequisites/)（如 Windows 上需 WebView2）
 
@@ -26,6 +26,8 @@ npm run tauri:dev
 ```
 
 开发模式使用 `tauri.dev.conf.json` 放宽 CSP（Vite HMR）；生产构建使用 `tauri.conf.json` 中的严格 CSP。
+
+依赖升级后的配置与开发约定见 [依赖迁移与开发约定](docs/dependency-migration.md)。
 
 首次会编译 Rust 并启动前端开发服务器；修改前端会热更新，修改 Rust 后需重新运行上述命令。
 
@@ -46,11 +48,11 @@ npm run tauri build
 
 构建完成后，Windows 可安装包与可执行文件位于 **`src-tauri/target/release/bundle/`**：
 
-| 类型              | 路径                                        | 说明                                           |
-| ----------------- | ------------------------------------------- | ---------------------------------------------- |
+| 类型              | 路径                                           | 说明                                           |
+| ----------------- | ---------------------------------------------- | ---------------------------------------------- |
 | **NSIS 安装程序** | `bundle/nsis/英平的工具箱_3.0.1_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
 | **MSI 安装程序**  | `bundle/msi/英平的工具箱_3.0.1_x64_zh-CN.msi`  | 企业/组策略部署用（需在 Windows 上构建）       |
-| **免安装 exe**    | `release/lml-tool-desktop.exe`                      | 单文件，可直接运行，不写入注册表               |
+| **免安装 exe**    | `release/lml-tool-desktop.exe`                 | 单文件，可直接运行，不写入注册表               |
 
 将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
 

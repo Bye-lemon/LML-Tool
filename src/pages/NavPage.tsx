@@ -160,7 +160,7 @@ function MirrorToc({
                   size="bare"
                   type="button"
                   className={cn(
-                    "hover:bg-muted w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
+                    "hover:bg-muted min-h-8 w-full rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
                     activeTarget === group.entries[0]?.id && "bg-muted text-foreground",
                   )}
                   onClick={() => group.entries[0] && onSelect(group.entries[0].id)}
@@ -178,7 +178,7 @@ function MirrorToc({
                           key={entry.id}
                           type="button"
                           className={cn(
-                            "text-muted-foreground hover:bg-muted hover:text-foreground block w-full rounded-md px-2 py-1 text-left text-xs transition-colors",
+                            "text-muted-foreground hover:bg-muted hover:text-foreground block min-h-8 w-full rounded-md px-2 py-2 text-left text-xs transition-colors",
                             activeTarget === entry.id && "bg-muted text-foreground font-medium",
                           )}
                           onClick={() => onSelect(entry.id)}
@@ -225,7 +225,7 @@ function MirrorBody({
     return (
       <div ref={bodyRef}>
         {errBanner}
-        <EmptyState icon={Globe2} title="暂无镜像数据" description="点击上方同步按钮获取在线导航。" />
+        <EmptyState icon={Globe2} title="暂无镜像数据" />
       </div>
     );
   }
@@ -326,7 +326,9 @@ export default function NavPage() {
 
   const syncWebstack = useSyncWebstackMutation();
   const syncWebstackRef = useRef(syncWebstack);
-  syncWebstackRef.current = syncWebstack;
+  useEffect(() => {
+    syncWebstackRef.current = syncWebstack;
+  }, [syncWebstack]);
   const syncInFlight = useRef(false);
   const startSync = useCallback(() => {
     if (syncInFlight.current || syncWebstackRef.current.isPending) return;
@@ -478,7 +480,7 @@ export default function NavPage() {
                   listRef={mirrorListRef}
                 />
               ) : (
-                <EmptyState icon={Globe2} title="暂无镜像数据" description="点击上方同步按钮获取在线导航。" />
+                <EmptyState icon={Globe2} title="暂无镜像数据" />
               )}
             </div>
           </div>

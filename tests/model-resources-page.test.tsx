@@ -1,5 +1,5 @@
 import { formControl } from "./helpers/form-control";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -42,6 +42,7 @@ it("defaults HF to main and switches ModelScope to master with the selected sour
     }),
   );
   await waitFor(() => expect(screen.getByRole("button", { name: "读取仓库并固定版本" })).toBeEnabled());
+  expect(screen.getByRole("region", { name: "仓库文件清单，可键盘滚动" })).not.toHaveAttribute("tabindex");
   fireEvent.change(formControl(screen.getByLabelText("模型下载源")), { target: { value: "hf-mirror" } });
   expect(formControl(screen.getByLabelText("仓库版本"))).toHaveValue("main");
 });
@@ -139,6 +140,7 @@ it("shows a persistent error and a toast when a Library download fails", async (
   await user.click(screen.getByRole("tab", { name: "Ollama Library" }));
   fireEvent.change(formControl(screen.getByLabelText("Library 模型名称")), { target: { value: "model:tag" } });
   await user.click(screen.getByRole("button", { name: "读取 Library 模型" }));
+  expect(screen.getByRole("region", { name: "Ollama 文件层，可键盘滚动" })).not.toHaveAttribute("tabindex");
   await user.click(await screen.findByRole("button", { name: "直接下载 / 恢复 Library 模型" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("SHA-256 校验失败");
   expect(notifications.error).toHaveBeenCalledWith("模型资源操作失败", "Library SHA-256 校验失败");
@@ -234,6 +236,42 @@ it("pins the inspected SHA and downloads only selected files", async () => {
     ),
   );
   expect(api.mock.calls.filter(([request]) => request.action === "hf-download")).toHaveLength(1);
+});
+
+it("exposes long repository files and Library layers as named keyboard-scroll lists", async () => {
+  api.mockImplementation(async (request) => {
+    if (request.action === "hf-list")
+      return { sha: "a".repeat(40), siblings: [{ rfilename: "config.json", size: 20 }] };
+    if (request.action === "library-preview")
+      return {
+        model: "library/model:tag",
+        digest: `sha256:${"b".repeat(64)}`,
+        size: 20,
+        blobs: 1,
+        layers: [{ digest: `sha256:${"b".repeat(64)}`, size: 20, mediaType: "model" }],
+      };
+    return [];
+  });
+  render(
+    <MemoryRouter>
+      <ModelResourcesPage />
+    </MemoryRouter>,
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
+  fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
+  const filesRegion = await screen.findByRole("region", { name: "仓库文件清单，可键盘滚动" });
+  expect(filesRegion).toHaveAttribute("tabindex", "0");
+  expect(filesRegion).toHaveClass("focus-windows");
+  expect(within(filesRegion).getByRole("checkbox", { name: /config.json/ })).toBeInTheDocument();
+
+  await userEvent.setup().click(screen.getByRole("tab", { name: "Ollama Library" }));
+  fireEvent.change(formControl(screen.getByLabelText("Library 模型名称")), { target: { value: "model:tag" } });
+  fireEvent.click(screen.getByRole("button", { name: "读取 Library 模型" }));
+  const layersRegion = await screen.findByRole("region", { name: "Ollama 文件层，可键盘滚动" });
+  expect(layersRegion).toHaveAttribute("tabindex", "0");
+  expect(layersRegion).toHaveClass("focus-windows");
+  expect(within(layersRegion).getByRole("listitem")).toHaveTextContent(`sha256:${"b".repeat(64)}`);
 });
 
 it("keeps the acceleration fallback explanation visible after HTTP progress and completion", async () => {

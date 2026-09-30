@@ -84,6 +84,33 @@ it("port monitor starts explicitly and stops sampling on pause and unmount", asy
   expect(mocks.capture).toHaveBeenCalledTimes(3);
 });
 
+it("provides a keyboard scroll region for port monitor change history", async () => {
+  vi.useFakeTimers();
+  mocks.capture.mockResolvedValueOnce({ captured_at: "2026-09-08T00:00:00Z", listeners: [] }).mockResolvedValueOnce({
+    captured_at: "2026-09-08T00:00:05Z",
+    listeners: [
+      {
+        pid: 1234,
+        port: 5173,
+        process_name: "node",
+        address: "127.0.0.1",
+        owner_id: null,
+        executable_path: null,
+        protocol: "TCP",
+      },
+    ],
+  });
+  render(<PortMonitorPanel />);
+
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "开始监测" })));
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+
+  const history = screen.getByRole("region", { name: "端口变化记录，可键盘滚动" });
+  expect(history).toHaveAttribute("tabindex", "0");
+  expect(history).toHaveClass("focus-windows");
+  expect(history.querySelector("ol")).toHaveTextContent("新增监听 · TCP 127.0.0.1:5173");
+});
+
 it("labels old results after inputs change and ignores responses after unmount", async () => {
   const view = render(<NetworkDiagnosticsPanel />);
   fireEvent.change(formControl(screen.getByLabelText("目标 IP 或域名")), { target: { value: "valid.test" } });

@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded migration file preview is focusable for keyboard scrolling before confirmation. */
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, RefreshCw } from "lucide-react";
@@ -390,13 +391,20 @@ export default function StorageSettings() {
                       ? `（前 ${confirmation.plan.files.length} 项）`
                       : ""}
                   </summary>
-                  <ul className="mt-2 max-h-40 overflow-y-auto">
-                    {confirmation.plan.files.map((file) => (
-                      <li key={file} className="break-all">
-                        {file}
-                      </li>
-                    ))}
-                  </ul>
+                  <div
+                    role="region"
+                    aria-label="迁移预览文件清单，可键盘滚动"
+                    tabIndex={0}
+                    className="focus-windows mt-2 max-h-40 overflow-y-auto"
+                  >
+                    <ul>
+                      {confirmation.plan.files.map((file) => (
+                        <li key={file} className="break-all">
+                          {file}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </details>
               </div>
             )}
@@ -425,7 +433,13 @@ export default function StorageSettings() {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
             <Button disabled={busy} onClick={() => void confirm()}>
-              {busy ? "正在处理…" : confirmation?.kind === "migration" ? "确认，安排下次启动迁移" : "确认清理"}
+              {busy
+                ? "正在处理…"
+                : confirmation?.kind === "migration"
+                  ? "确认，安排下次启动迁移"
+                  : confirmation?.kind === "cleanup"
+                    ? "确认删除迁移副本"
+                    : "确认优化生图缓存"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

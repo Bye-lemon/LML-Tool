@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "3.0.4"
+version = "3.0.7"
 authors = ["Li Yingping"]
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
@@ -67,7 +67,7 @@ aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior
 aws-credential-types = "1.2"
 aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "system-proxy", "socks"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "rustls-tls-native-roots", "system-proxy", "socks"] }
 # Official native Xet streaming transport; Windows native TLS avoids aws-lc-sys.
 hf-xet = { version = "=1.6.0", default-features = false, features = ["native-tls", "no-default-cache"] }
 sha2 = "0.10"
@@ -78,6 +78,9 @@ nalgebra = { version = "0.33", default-features = false, features = ["std"] }
 tantivy = { version = "=0.26.2", default-features = false, features = ["lz4-compression"] }
 jieba-rs = "=0.10.3"
 quick-xml = { version = "0.37", features = ["serialize"] }
+flate2 = "1"
+tar = "0.4"
+resvg = { version = "0.45.1", default-features = false }
 auto-launch = "0.5"
 argon2 = "0.5"
 aes-gcm = "0.10"
@@ -85,6 +88,7 @@ rand = "0.8"
 zeroize = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+object = { version = "0.39", default-features = false, features = ["read", "pe"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
@@ -98,8 +102,11 @@ windows = { version = "0.58", features = [
   "Win32_Graphics_Gdi",
   "Win32_Graphics_DirectWrite",
   "Win32_System_ProcessStatus",
+  "Win32_System_Diagnostics_Debug",
   "Win32_Storage_FileSystem",
   "Win32_System_IO",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
   "Win32_System_LibraryLoader",
   "Win32_System_Power",
   "Win32_System_SystemServices",

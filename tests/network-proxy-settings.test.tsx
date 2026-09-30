@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import NetworkProxySettings from "@/pages/settings/NetworkProxySettings";
 const mocks = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
@@ -26,4 +27,27 @@ it("keeps controls disabled if loading configuration fails", async () => {
   render(<NetworkProxySettings />);
   await screen.findByText(/配置读取失败/);
   expect(screen.getByRole("button", { name: "保存代理设置" })).toBeDisabled();
+});
+
+it("uses arrow keys to select a connection mode and Ctrl+Arrow to move focus only", async () => {
+  const user = userEvent.setup();
+  render(<NetworkProxySettings />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存代理设置" })).toBeEnabled());
+
+  const system = screen.getByRole("radio", { name: /使用系统代理/ });
+  const custom = screen.getByRole("radio", { name: /使用指定代理/ });
+  const direct = screen.getByRole("radio", { name: /不使用代理/ });
+  system.focus();
+  await user.keyboard("{ArrowDown}");
+  expect(custom).toHaveFocus();
+  expect(custom).toHaveAttribute("aria-checked", "true");
+
+  await user.keyboard("{ArrowDown}");
+  expect(direct).toHaveFocus();
+  expect(direct).toHaveAttribute("aria-checked", "true");
+
+  await user.keyboard("{Control>}{ArrowUp}{/Control}");
+  expect(custom).toHaveFocus();
+  expect(direct).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("button", { name: "保存代理设置" })).toBeEnabled();
 });

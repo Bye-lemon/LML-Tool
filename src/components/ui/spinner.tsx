@@ -12,13 +12,19 @@ interface SpinnerProps {
   label?: string;
   className?: string;
   labelClassName?: string;
+  decorative?: boolean;
 }
 
-export function Spinner({ size = "md", label, className, labelClassName }: SpinnerProps) {
+export function Spinner({ size = "md", label, className, labelClassName, decorative = false }: SpinnerProps) {
   const s = sizeMap[size];
 
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)} role="status" aria-live="polite">
+    <span
+      className={cn("inline-flex items-center gap-2.5", className)}
+      role={decorative ? undefined : "status"}
+      aria-live={decorative ? undefined : "polite"}
+      aria-hidden={decorative || undefined}
+    >
       <span className={cn("relative inline-flex shrink-0", s.box)}>
         <span
           className={cn(

@@ -22,6 +22,12 @@
     min-width: 0;
   }
 
+  /* Stacked results keep their content height and scroll in the output pane. */
+  .visual-workbench[data-layout="horizontal"] > div:last-child > .visual-result-stack > .fluent-card {
+    min-height: max-content;
+    flex-shrink: 0;
+  }
+
   .visual-workbench canvas {
     object-fit: contain;
   }

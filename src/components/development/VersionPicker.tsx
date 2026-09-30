@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded version table region needs focus for keyboard scrolling. */
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { useState } from "react";
@@ -18,31 +19,51 @@ export function VersionPicker({
   output: string | null;
 }) {
   const [search, setSearch] = useState("");
-  const filtered = rows.filter((row) => row.version.toLowerCase().includes(search.toLowerCase()));
+  const query = search.trim().toLowerCase();
+  const filtered = rows.filter((row) => row.version.toLowerCase().includes(query));
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="筛选版本"
           placeholder="筛选版本"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          className="min-w-0 flex-1"
         />
         {output !== null && <RawOutputDialog title="版本查询原始输出" output={output} />}
+        {!!rows.length && (
+          <span className="text-muted-foreground text-xs" role="status" aria-live="polite">
+            显示 {filtered.length} / {rows.length} 个版本
+          </span>
+        )}
       </div>
-      <div className="max-h-[clamp(14rem,36dvh,32rem)] overflow-auto rounded-md border">
-        <Table unwrapped className="w-full text-sm">
+      <div
+        role="region"
+        aria-label="可选工具版本列表，可键盘滚动"
+        tabIndex={0}
+        className="focus-windows max-h-[clamp(14rem,36dvh,32rem)] overflow-auto rounded-md border"
+      >
+        <Table unwrapped aria-label="可选工具版本" className="w-full text-sm">
           <TableHeader className="fluent-toolbar sticky top-0">
             <TableRow>
-              <TableHead className="p-2 text-left">版本</TableHead>
-              <TableHead className="p-2 text-left">状态</TableHead>
-              <TableHead className="p-2 text-right">选择</TableHead>
+              <TableHead scope="col" className="p-2 text-left">
+                版本
+              </TableHead>
+              <TableHead scope="col" className="p-2 text-left">
+                状态
+              </TableHead>
+              <TableHead scope="col" className="p-2 text-right">
+                选择
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map((row) => (
               <TableRow key={row.version} className={value === row.version ? "bg-accent border-t" : "border-t"}>
-                <TableCell className="p-2 font-mono">{row.version}</TableCell>
+                <TableHead scope="row" className="text-foreground p-2 text-left font-mono">
+                  {row.version}
+                </TableHead>
                 <TableCell className="p-2">
                   {row.statusLabel ??
                     (row.installed ? "已安装" : row.detected ? "检测到 · 安装归属待核验" : "可用 · 安装状态待核验")}

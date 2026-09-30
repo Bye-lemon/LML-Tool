@@ -19,6 +19,7 @@ import { compact, costTotal, count, percent, usd } from "@/lib/agent-trace/metri
 import type { TraceAnalysis, TracePrice } from "@/lib/generated/ipc-types";
 import { LITELLM_SOURCE, priceLabel } from "@/lib/agent-trace/pricing";
 import { Button } from "@/components/ui/button";
+import { TableScrollRegion } from "@/components/ui/table";
 
 import { TraceMetric, TracePanel, TracePager, chartTick, chartTooltip } from "./TraceCommon";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
@@ -123,25 +124,35 @@ export function TraceTokens({
             {String(update.error || priceStatus.error)}；已保存价格未被替换。
           </p>
         )}
-        <div className="overflow-auto">
-          <table className="w-full text-left text-xs">
+        <TableScrollRegion label="模型与服务商用量计价，可横向滚动" axis="horizontal" focusable={cost.rows.length > 0}>
+          <table aria-label="模型与服务商用量计价" className="w-full text-left text-xs">
             <thead className="text-muted-foreground">
               <tr>
-                <th className="pr-4 pb-3">模型 / 服务商</th>
-                <th className="pr-4">输入</th>
-                <th className="pr-4">缓存读 / 写</th>
-                <th className="pr-4">输出</th>
-                <th className="pr-4">计价条件</th>
-                <th>USD</th>
+                <th scope="col" className="pr-4 pb-3">
+                  模型 / 服务商
+                </th>
+                <th scope="col" className="pr-4">
+                  输入
+                </th>
+                <th scope="col" className="pr-4">
+                  缓存读 / 写
+                </th>
+                <th scope="col" className="pr-4">
+                  输出
+                </th>
+                <th scope="col" className="pr-4">
+                  计价条件
+                </th>
+                <th scope="col">USD</th>
               </tr>
             </thead>
             <tbody>
               {cost.rows.map((row, i) => (
                 <tr className="border-t" key={i}>
-                  <td className="py-3 pr-4">
+                  <th scope="row" className="py-3 pr-4 text-left font-normal">
                     <div className="font-medium">{row.usage.model || "模型未归因"}</div>
                     <div className="text-muted-foreground mt-1">{row.usage.provider || "服务商未记录"}</div>
-                  </td>
+                  </th>
                   <td className="pr-4 font-mono">{count(row.usage.tokens.input)}</td>
                   <td className="pr-4 font-mono">
                     {count(row.usage.tokens.cached)} / {count(row.usage.tokens.cacheWrite)}
@@ -171,7 +182,7 @@ export function TraceTokens({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScrollRegion>
         {!cost.rows.length && <p className="text-muted-foreground py-6 text-sm">没有可用于计价的用量记录。</p>}
         <details className="text-muted-foreground mt-4 text-xs">
           <summary className="cursor-pointer">计价公式与覆盖边界</summary>
@@ -290,29 +301,33 @@ export function TraceTokens({
         <p className="text-muted-foreground mt-2 text-xs">图表和下表使用同一页记录；上方总量和费用覆盖完整选定范围。</p>
         <details className="mt-4 text-xs">
           <summary className="cursor-pointer">用量证据（当前页 {data.length} 条）</summary>
-          <div className="mt-3 max-h-72 overflow-auto">
-            <table className="w-full text-left">
+          <TableScrollRegion
+            label="Token 用量证据，可横向和纵向滚动"
+            className="mt-3 max-h-72 rounded-md border"
+            focusable={data.length > 0}
+          >
+            <table aria-label="Token 用量证据" className="w-full text-left">
               <thead>
                 <tr>
-                  <th>序号 / 原始行</th>
-                  <th>模型</th>
-                  <th>输入</th>
-                  <th>输出</th>
-                  <th>上下文</th>
+                  <th scope="col">序号 / 原始行</th>
+                  <th scope="col">模型</th>
+                  <th scope="col">输入</th>
+                  <th scope="col">输出</th>
+                  <th scope="col">上下文</th>
                 </tr>
               </thead>
               <tbody>
                 {data.map((p) => (
                   <tr key={p.line} className="border-t">
-                    <td className="py-1">
-                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => onEvidence(p.line)}>
+                    <th scope="row" className="py-1 text-left font-normal">
+                      <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => onEvidence(p.line)}>
                         #{p.index} · L{p.line}
                       </Button>
                       {onLocate && p.timestamp != null && (
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs"
+                          className="h-8 text-xs"
                           onClick={() =>
                             onLocate({ start: p.timestamp!, end: p.timestamp!, line: p.line, nonce: Date.now() })
                           }
@@ -320,7 +335,7 @@ export function TraceTokens({
                           定位时间轴
                         </Button>
                       )}
-                    </td>
+                    </th>
                     <td>{p.model || "未归因"}</td>
                     <td>{count(p.tokens.input)}</td>
                     <td>{count(p.tokens.output)}</td>
@@ -332,7 +347,7 @@ export function TraceTokens({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScrollRegion>
         </details>
       </TracePanel>
       {settings && (

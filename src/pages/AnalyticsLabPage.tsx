@@ -405,8 +405,30 @@ function ProfilerPreview({
   );
 }
 
-function RoiInputs({ roi, source, onChange }: { roi: RoiRect; source: ImageData; onChange: (r: RoiRect) => void }) {
+export function RoiInputs({
+  roi,
+  source,
+  onChange,
+}: {
+  roi: RoiRect;
+  source: ImageData;
+  onChange: (r: RoiRect) => void;
+}) {
+  const roiValues = { x: String(roi.x), y: String(roi.y), width: String(roi.width), height: String(roi.height) };
+  const [draftState, setDraftState] = useState(() => ({ committed: { ...roi }, values: roiValues }));
+  if (
+    draftState.committed.x !== roi.x ||
+    draftState.committed.y !== roi.y ||
+    draftState.committed.width !== roi.width ||
+    draftState.committed.height !== roi.height
+  ) {
+    setDraftState({ committed: { ...roi }, values: roiValues });
+  }
+  const drafts = draftState.values;
+
   const setField = (field: keyof RoiRect, raw: string) => {
+    setDraftState((current) => ({ ...current, values: { ...current.values, [field]: raw } }));
+    if (raw.trim() === "" || raw === "-") return;
     const n = Number.parseInt(raw, 10);
     if (!Number.isFinite(n)) return;
     onChange(clampRoi({ ...roi, [field]: n }, source.width, source.height));
@@ -414,24 +436,86 @@ function RoiInputs({ roi, source, onChange }: { roi: RoiRect; source: ImageData;
 
   return (
     <div className="responsive-metrics">
-      {(["x", "y", "width", "height"] as const).map((key) => {
+      {(
+        [
+          { key: "x", label: "左上 X（像素）", max: source.width },
+          { key: "y", label: "左上 Y（像素）", max: source.height },
+          { key: "width", label: "宽度（像素）", max: source.width - roi.x },
+          { key: "height", label: "高度（像素）", max: source.height - roi.y },
+        ] as const
+      ).map(({ key, label, max }) => {
         const id = `analytics-roi-${key}`;
         return (
           <div key={key} className="flex flex-col gap-1">
-            <Label htmlFor={id} className="text-muted-foreground text-xs uppercase">
-              {key}
+            <Label htmlFor={id} className="text-muted-foreground text-xs">
+              {label}
             </Label>
             <Input
               id={id}
               type="number"
               min={0}
+              max={max}
+              step={1}
               className="h-8 tabular-nums"
-              value={roi[key]}
+              value={drafts[key]}
               onChange={(e) => setField(key, e.target.value)}
             />
           </div>
         );
       })}
+    </div>
+  );
+}
+
+export function ProfileCoordinateInputs({
+  source,
+  onLineChange,
+}: {
+  source: ImageData;
+  onLineChange: (from: ImagePoint, to: ImagePoint) => void;
+}) {
+  const [coordinates, setCoordinates] = useState({ x1: "0", y1: "0", x2: "0", y2: "0" });
+  const fields = [
+    { key: "x1", label: "起点 X", max: source.width - 1 },
+    { key: "y1", label: "起点 Y", max: source.height - 1 },
+    { key: "x2", label: "终点 X", max: source.width - 1 },
+    { key: "y2", label: "终点 Y", max: source.height - 1 },
+  ] as const;
+  const point = (x: string, y: string): ImagePoint => ({
+    x: Math.min(source.width - 1, Math.max(0, Number.parseInt(x, 10) || 0)),
+    y: Math.min(source.height - 1, Math.max(0, Number.parseInt(y, 10) || 0)),
+  });
+
+  return (
+    <div role="group" aria-label="线剖面坐标" className="space-y-2">
+      <div className="responsive-metrics gap-2">
+        {fields.map(({ key, label, max }) => (
+          <div key={key} className="flex min-w-0 flex-col gap-1">
+            <Label htmlFor={`analytics-profile-${key}`} className="text-muted-foreground text-xs">
+              {label}
+            </Label>
+            <Input
+              id={`analytics-profile-${key}`}
+              type="number"
+              min={0}
+              max={max}
+              step={1}
+              inputMode="numeric"
+              className="h-8 tabular-nums"
+              value={coordinates[key]}
+              onChange={(event) => setCoordinates((current) => ({ ...current, [key]: event.target.value }))}
+            />
+          </div>
+        ))}
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => onLineChange(point(coordinates.x1, coordinates.y1), point(coordinates.x2, coordinates.y2))}
+      >
+        按坐标计算剖面
+      </Button>
     </div>
   );
 }
@@ -536,6 +620,7 @@ export default function AnalyticsLabPage() {
         label: "分析图像",
         accept: ["image", "binary-mask", "alpha-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setFileLabel(asset.label);
           setMeta(null);
@@ -567,8 +652,9 @@ export default function AnalyticsLabPage() {
   });
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const [decoded, exif] = await Promise.all([decodeImageBytes(bytes, name), parseImageExif(bytes)]);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const [decoded, exif] = await Promise.all([decodeImageBytes(bytes, name, signal), parseImageExif(bytes)]);
+      signal.throwIfAborted();
       const img = decoded.imageData;
       // Paint UI first; hist/stats/FFT/etc. run deferred by active tab only.
       setSource(img);
@@ -599,9 +685,10 @@ export default function AnalyticsLabPage() {
     ],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const clear = useCallback(() => {
+    cancelLoad();
     setSource(null);
     setHists(null);
     setImageStats(null);
@@ -616,6 +703,7 @@ export default function AnalyticsLabPage() {
     setProfileMode(false);
     setStatus("");
   }, [
+    cancelLoad,
     setFileLabel,
     setHists,
     setImageStats,
@@ -732,18 +820,22 @@ export default function AnalyticsLabPage() {
                   type="button"
                   size="sm"
                   variant={effectiveProfileMode ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
                   disabled={!source}
+                  aria-pressed={effectiveProfileMode}
                   onClick={toggleProfileMode}
                 >
                   <Crosshair className="mr-1 h-3.5 w-3.5" />
                   {effectiveProfileMode ? "剖面中" : "线剖面"}
                 </Button>
               </div>
-              <p className="text-muted-foreground text-xs">
+              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
                 {status}
                 {computingHint}
               </p>
+              {source && effectiveProfileMode ? (
+                <ProfileCoordinateInputs source={source} onLineChange={onLineChange} />
+              ) : null}
               {source ? (
                 <ProfilerPreview
                   source={source}

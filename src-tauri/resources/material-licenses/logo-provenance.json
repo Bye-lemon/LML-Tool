@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "source": "svgl",
+      "url": "https://raw.githubusercontent.com/pheralb/svgl/main/LICENSE",
+      "retrievedAt": "2026-09-30",
+      "sha256": "8140f413cb8bf477735c35b7b1c1e0a5731a5b41406c042304a98c39e6b8ba47"
+    },
+    {
+      "source": "svg-logos",
+      "url": "https://raw.githubusercontent.com/gilbarbara/logos/master/LICENSE.txt",
+      "retrievedAt": "2026-09-30",
+      "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+    },
+    {
+      "source": "lobehub",
+      "url": "https://raw.githubusercontent.com/lobehub/lobe-icons/master/LICENSE",
+      "retrievedAt": "2026-09-30",
+      "sha256": "add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a"
+    }
+  ]
+}

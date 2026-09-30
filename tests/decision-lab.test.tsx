@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { DecisionQuestionEditor } from "@/components/DecisionQuestionEditor";
 import DecisionLabPage from "@/pages/DecisionLabPage";
+import { buildStateFields, newStateField, readStateFields } from "@/lib/decision-state";
 import {
   buildDecisionPayload,
   initialDecisionDraft,
@@ -17,6 +19,7 @@ const draft = (): DecisionDraft => ({
   ...initialDecisionDraft(),
   state: '{"text":"待评估内容"}',
   structuredState: true,
+  stateFields: undefined,
   questions: [
     {
       key: "class",
@@ -125,11 +128,21 @@ describe("Jev contract", () => {
   });
   it("runs from the page and shows missing usage rather than zero", async () => {
     useDecisionLab.setState({ draft: draft() });
-    api.mockResolvedValue({ status: 200, durationMs: 12, body: JSON.stringify(body) });
+    api.mockResolvedValue({
+      status: 200,
+      durationMs: 12,
+      body: JSON.stringify({ ...body, diagnostic: "long response ".repeat(500) }),
+    });
     render(<DecisionLabPage />);
     fireEvent.click(screen.getByRole("button", { name: "运行实验" }));
-    await waitFor(() => expect(screen.getByText("90.00%")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("90.00%")).toHaveLength(2));
     expect(screen.getByText(/输入 Token：未返回/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("输出 JSON · 原始响应"));
+    expect(screen.getByRole("region", { name: "输出 JSON 滚动区域" })).toHaveAttribute("tabindex", "0");
+    fireEvent.click(screen.getByText("输入 JSON · 本次请求快照"));
+    expect(screen.getByRole("region", { name: "输入 JSON 滚动区域" })).toHaveAttribute("tabindex", "0");
+    fireEvent.click(screen.getByText("当前输入 JSON"));
+    expect(screen.getByRole("region", { name: "当前输入 JSON 滚动区域" })).toHaveAttribute("tabindex", "0");
     fireEvent.change(screen.getByLabelText("状态 · state"), { target: { value: "changed" } });
     fireEvent.click(screen.getByRole("button", { name: "加载此记录到编辑区" }));
     expect(screen.getByLabelText("状态 · state")).toHaveValue(draft().state);
@@ -151,7 +164,7 @@ function FormHarness() {
 describe("decision question forms", () => {
   it("edits all three types, preserves per-type drafts and serializes the form", () => {
     render(<FormHarness />);
-    useDecisionLab.getState().update({ state: "用户输入" });
+    useDecisionLab.getState().update({ state: "用户输入", stateFields: undefined });
     fireEvent.change(screen.getByLabelText("要判断什么是否成立？"), { target: { value: "是否满足条件？" } });
     fireEvent.change(screen.getByLabelText("什么情况算“是”？"), { target: { value: "满足条件" } });
     fireEvent.click(screen.getByRole("button", { name: /类别选择/ }));
@@ -196,39 +209,145 @@ describe("decision question forms", () => {
     expect(screen.getByLabelText("选项 2 名称")).toHaveValue("a");
     expect(() => buildDecisionPayload(useDecisionLab.getState().draft)).toThrow("不能重复");
   });
-  it("creates questions in a modal, validates before saving, and cancels edits", () => {
+  it("edits questions inline and adds or removes independent questions", () => {
     render(<DecisionLabPage />);
-    expect(screen.queryByLabelText("要判断什么是否成立？")).not.toBeInTheDocument();
+    const context = screen.getByRole("region", { name: "上下文 · state" });
+    expect(
+      within(screen.getByRole("region", { name: "问题列表" })).queryByRole("region", { name: "上下文 · state" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(within(context).getByLabelText("字段名 1"), { target: { value: "shared" } });
+    fireEvent.change(within(context).getByLabelText("字段 1 值"), { target: { value: "共同上下文" } });
+    expect(screen.getByLabelText("要判断什么是否成立？")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("要判断什么是否成立？"), { target: { value: "第一个问题" } });
     fireEvent.click(screen.getByRole("button", { name: "添加问题" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("非空文本");
-    expect(useDecisionLab.getState().draft.questions).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("要判断什么是否成立？"), { target: { value: "是否满足条件？" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(useDecisionLab.getState().draft.questions.map((q) => q.key)).toEqual(["question_1", "question_2"]);
-    fireEvent.click(screen.getByRole("button", { name: "编辑问题 2" }));
-    fireEvent.change(screen.getByLabelText("要判断什么是否成立？"), { target: { value: "取消的修改" } });
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    const second = within(screen.getByRole("region", { name: "问题 2" }));
+    fireEvent.change(second.getByLabelText("要判断什么是否成立？"), { target: { value: "是否满足条件？" } });
     expect(useDecisionLab.getState().draft.questions[1].instructions).toBe("是否满足条件？");
+    expect(useDecisionLab.getState().draft.questions[0].instructions).toBe("第一个问题");
+    fireEvent.click(screen.getByRole("button", { name: "移除问题 1" }));
+    expect(screen.getByLabelText("要判断什么是否成立？")).toHaveValue("是否满足条件？");
+    expect(useDecisionLab.getState().draft.questions.map((q) => q.key)).toEqual(["question_2"]);
+    expect(screen.getByLabelText("字段 1 值")).toHaveValue("共同上下文");
+    fireEvent.click(screen.getByRole("button", { name: "移除问题 1" }));
+    expect(useDecisionLab.getState().draft.questions).toHaveLength(0);
+    expect(screen.getByLabelText("字段 1 值")).toHaveValue("共同上下文");
     fireEvent.click(screen.getByRole("button", { name: "添加问题" }));
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-    expect(useDecisionLab.getState().draft.questions).toHaveLength(2);
+    expect(screen.getAllByRole("region", { name: "上下文 · state" })).toHaveLength(1);
+    expect(screen.getByLabelText("字段 1 值")).toHaveValue("共同上下文");
   });
-  it("saves edits and rejects duplicate question IDs inside the modal", () => {
+  it("rejects duplicate inline question IDs before making a request", () => {
     useDecisionLab.setState({ draft: draft() });
     render(<DecisionLabPage />);
-    fireEvent.click(screen.getByRole("button", { name: "编辑问题 3" }));
-    fireEvent.change(screen.getByLabelText("问题 ID"), { target: { value: "class" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
+    const third = within(screen.getByRole("region", { name: "问题 3" }));
+    fireEvent.change(third.getByLabelText("问题 ID"), { target: { value: "class" } });
+    fireEvent.click(screen.getByRole("button", { name: "运行实验" }));
     expect(screen.getByRole("alert")).toHaveTextContent("不能重复");
-    fireEvent.change(screen.getByLabelText("问题 ID"), { target: { value: "valid" } });
-    fireEvent.change(screen.getByLabelText("什么情况算“是”？"), { target: { value: "明确满足" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存问题" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api).not.toHaveBeenCalled();
+    fireEvent.change(third.getByLabelText("问题 ID"), { target: { value: "valid" } });
+    fireEvent.change(third.getByLabelText("什么情况算“是”？"), { target: { value: "明确满足" } });
     expect(
       (buildDecisionPayload(useDecisionLab.getState().draft).questions as Record<string, { criteria: unknown }>).valid
         .criteria,
     ).toEqual({ true: "明确满足" });
+  });
+});
+
+describe("decision context fields", () => {
+  it("allows an empty draft to switch modes and round trips typed fields through JSON", async () => {
+    const user = userEvent.setup();
+    render(<DecisionLabPage />);
+    await user.click(screen.getByRole("combobox", { name: "上下文输入方式" }));
+    await user.click(screen.getByRole("option", { name: "JSON" }));
+    expect(screen.getByLabelText("状态 · state")).toHaveValue("");
+    const state = { title: "内容", count: 3, nested: { values: [true, null] } };
+    fireEvent.change(screen.getByLabelText("状态 · state"), { target: { value: JSON.stringify(state) } });
+    await user.click(screen.getByRole("combobox", { name: "上下文输入方式" }));
+    await user.click(screen.getByRole("option", { name: "按字段填写" }));
+    expect(screen.getByLabelText("字段名 2")).toHaveValue("count");
+    expect(screen.getByLabelText("字段 2 值")).toHaveValue("3");
+    expect(buildStateFields(useDecisionLab.getState().draft.stateFields!)).toEqual(state);
+    await user.click(screen.getByRole("combobox", { name: "上下文输入方式" }));
+    await user.click(screen.getByRole("option", { name: "JSON" }));
+    expect(JSON.parse((screen.getByLabelText("状态 · state") as HTMLTextAreaElement).value)).toEqual(state);
+  });
+  it("keeps an incompatible JSON array intact when field conversion is requested", async () => {
+    const user = userEvent.setup();
+    useDecisionLab.setState({ draft: { ...draft(), state: '[{"value":1}]' } });
+    render(<DecisionLabPage />);
+    await user.click(screen.getByRole("combobox", { name: "上下文输入方式" }));
+    await user.click(screen.getByRole("option", { name: "按字段填写" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("只有 JSON 对象");
+    expect(screen.getByLabelText("状态 · state")).toHaveValue('[{"value":1}]');
+    expect(useDecisionLab.getState().draft.stateFields).toBeUndefined();
+  });
+  it("preserves typed JSON, whitespace and special keys through field conversion", () => {
+    const original =
+      '{"subject":"  内容  ","__proto__":{"a":1},"constructor":null,"count":3,"ready":true,"items":["a",2]}';
+    const fields = readStateFields(original);
+    const state = buildStateFields(fields);
+    expect(state).toEqual(JSON.parse(original));
+    expect(Object.getPrototypeOf(state)).toBe(Object.prototype);
+    expect(Object.hasOwn(state, "__proto__")).toBe(true);
+    expect(() => readStateFields('["array"]')).toThrow("只有 JSON 对象");
+    expect(() => readStateFields('"text"')).toThrow("只有 JSON 对象");
+    expect(() => readStateFields("{broken")).toThrow("原内容已保留");
+  });
+  it("rejects unnamed, duplicate and malformed fields instead of overwriting data", () => {
+    expect(() => buildStateFields([])).toThrow("至少一个");
+    expect(() => buildStateFields([newStateField(" ", "value")])).toThrow("字段名必填");
+    expect(() => buildStateFields([newStateField("x", "first"), newStateField(" x ", "second")])).toThrow("不能重复");
+    expect(() => buildStateFields([newStateField("value", "{", "json")])).toThrow("不是有效的 JSON");
+  });
+  it("adds fields and sends a named state object, then restores the run snapshot", async () => {
+    api.mockResolvedValue({
+      status: 200,
+      durationMs: 12,
+      body: JSON.stringify({ answers: { question_1: { type: "noul", noul: 0.8 } } }),
+    });
+    render(<DecisionLabPage />);
+    fireEvent.change(screen.getByLabelText("字段名 1"), { target: { value: "subject" } });
+    fireEvent.change(screen.getByLabelText("字段 1 值"), { target: { value: "待判断的标题" } });
+    fireEvent.click(screen.getByRole("button", { name: "添加上下文字段" }));
+    fireEvent.change(screen.getByLabelText("字段名 2"), { target: { value: "body" } });
+    fireEvent.change(screen.getByLabelText("字段 2 值"), { target: { value: "内容\n第二行" } });
+    fireEvent.change(screen.getByLabelText("要判断什么是否成立？"), { target: { value: "是否满足条件？" } });
+    fireEvent.click(screen.getByRole("button", { name: "运行实验" }));
+    await waitFor(() => expect(screen.getAllByText("80.00%")).toHaveLength(2));
+    expect(api.mock.calls[0][1].payload.state).toEqual({ subject: "待判断的标题", body: "内容\n第二行" });
+    expect(api.mock.calls[0][1].payload.state).not.toHaveProperty("stateFields");
+    fireEvent.change(screen.getByLabelText("字段 1 值"), { target: { value: "新标题" } });
+    expect(screen.getByRole("status")).toHaveTextContent("输入已修改");
+    fireEvent.click(screen.getByRole("button", { name: "加载此记录到编辑区" }));
+    expect(screen.getByLabelText("字段 1 值")).toHaveValue("待判断的标题");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "移除字段 1" }));
+    expect(screen.getByLabelText("字段名 1")).toHaveValue("body");
+    expect(screen.getByLabelText("字段 1 值")).toHaveValue("内容\n第二行");
+  });
+  it("blocks an invalid field request and disables field edits while running", async () => {
+    render(<DecisionLabPage />);
+    fireEvent.click(screen.getByRole("button", { name: "运行实验" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("字段名必填");
+    expect(api).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("字段名 1"), { target: { value: "text" } });
+    fireEvent.change(screen.getByLabelText("要判断什么是否成立？"), { target: { value: "是否满足条件？" } });
+    let finish!: (value: unknown) => void;
+    api.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "运行实验" }));
+    expect(screen.getByLabelText("字段名 1")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "添加上下文字段" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /请求中/ })).toBeDisabled();
+    finish({
+      status: 200,
+      durationMs: 12,
+      body: JSON.stringify({ answers: { question_1: { type: "noul", noul: 0.5 } } }),
+    });
+    await waitFor(() => expect(screen.getByLabelText("字段名 1")).not.toBeDisabled());
   });
 });

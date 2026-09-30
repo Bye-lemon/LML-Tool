@@ -137,8 +137,9 @@ export function RegexStateGraph({
                 key={i}
                 role="button"
                 tabIndex={0}
+                aria-pressed={selected === i}
                 aria-label={`转移 q${edge.from} 到 q${edge.to}：${edge.label}`}
-                className="cursor-pointer focus:outline-none"
+                className="fluent-svg-control cursor-pointer"
                 onClick={() => choose(i)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {

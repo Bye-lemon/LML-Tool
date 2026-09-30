@@ -1,5 +1,5 @@
 import { NativeSelect } from "@/components/ui/native-select";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Crosshair } from "lucide-react";
 import type { TraceAnalysis, TraceDurationGroup, TraceFinding, TraceSpan } from "@/lib/generated/ipc-types";
@@ -7,6 +7,7 @@ import { traceApi } from "@/lib/agent-trace/api";
 import { count, duration, percent } from "@/lib/agent-trace/metrics";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { TableScrollRegion } from "@/components/ui/table";
 import { TraceMetric, TracePanel, TracePager } from "./TraceCommon";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
 
@@ -56,10 +57,13 @@ export function TraceInsightsPanel({
     retry: false,
   });
   const data = query.data;
-  function locate(start: number | null, end: number | null, line: number) {
-    if (start != null) onLocate({ start, end: end ?? start, line, nonce: Date.now() });
-    else onEvidence(line);
-  }
+  const locate = useCallback(
+    (start: number | null, end: number | null, line: number) => {
+      if (start != null) onLocate({ start, end: end ?? start, line, nonce: Date.now() });
+      else onEvidence(line);
+    },
+    [onLocate, onEvidence],
+  );
   return (
     <div className="space-y-4">
       {query.error && (
@@ -143,12 +147,17 @@ export function TraceInsightsPanel({
             <DurationPlot key={group.name} group={group} onSelect={(span) => locate(span.start, span.end, span.line)} />
           ))}
         </div>
-        <div className="mt-4 overflow-auto">
-          <table className="w-full min-w-[660px] text-xs">
+        <TableScrollRegion
+          label="工具耗时分布与结果矩阵，可横向滚动"
+          axis="horizontal"
+          focusable={Boolean(data?.durations.slice(groupOffset, groupOffset + 10).length)}
+          className="mt-4 rounded-md border"
+        >
+          <table aria-label="工具耗时分布与结果矩阵" className="w-full min-w-[660px] text-xs">
             <thead>
               <tr className="text-muted-foreground border-b text-left">
                 {["工具", "调用", "成功", "失败", "未知", "待结果", "有效耗时", "P50", "P95", "P99"].map((s) => (
-                  <th key={s} className="p-2 font-medium">
+                  <th key={s} scope="col" className="p-2 font-medium">
                     {s}
                   </th>
                 ))}
@@ -157,9 +166,9 @@ export function TraceInsightsPanel({
             <tbody>
               {data?.durations.slice(groupOffset, groupOffset + 10).map((g) => (
                 <tr key={g.name} className="border-b">
-                  <td className="max-w-48 truncate p-2" title={g.name}>
+                  <th scope="row" className="max-w-48 truncate p-2 text-left font-normal" title={g.name}>
                     {g.name}
-                  </td>
+                  </th>
                   {[
                     g.calls,
                     g.success,
@@ -179,7 +188,7 @@ export function TraceInsightsPanel({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScrollRegion>
         <TracePager offset={groupOffset} total={data?.durations.length ?? 0} size={10} onChange={setGroupOffset} />
       </TracePanel>
       <TracePanel
@@ -221,7 +230,7 @@ export function TraceInsightsPanel({
                         key={line}
                         variant="outline"
                         size="sm"
-                        className="h-6 text-xs"
+                        className="h-8 text-xs"
                         onClick={() => onEvidence(line)}
                       >
                         L{line}
@@ -274,7 +283,7 @@ function Finding({
             <Button
               size="sm"
               variant="secondary"
-              className="h-6 font-mono text-[10px]"
+              className="h-8 font-mono text-[10px]"
               onClick={() => onEvidence(line)}
             >
               L{line}
@@ -292,7 +301,7 @@ function Finding({
                 key={`${line}:${i}`}
                 variant="outline"
                 size="sm"
-                className="h-6 text-[10px]"
+                className="h-8 text-[10px]"
                 onClick={() => onEvidence(line)}
               >
                 L{line}
@@ -327,6 +336,7 @@ function DurationPlot({ group: g, onSelect }: { group: TraceDurationGroup; onSel
         {g.points.map((p, i) => (
           <circle
             key={p.id}
+            className="fluent-svg-control"
             cx={x(p.durationMs ?? 0)}
             cy={30 + ((i % 7) - 3) * 3}
             r={3.5}

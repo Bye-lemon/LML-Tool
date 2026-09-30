@@ -9,16 +9,22 @@ import {
   type QueuedImageTask,
 } from "@/lib/image-gen-queue";
 import { ImageGenTaskDetails } from "./ImageGenTaskDetails";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 function Thumbnail({ taskId, path }: { taskId: string; path: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [request, setRequest] = useState({ taskId, path, retry, visible });
+  if (request.taskId !== taskId || request.path !== path || request.retry !== retry || request.visible !== visible) {
+    setRequest({ taskId, path, retry, visible });
+    setError(false);
+    setSrc(null);
+  }
   useEffect(() => {
     if (!ref.current || typeof IntersectionObserver === "undefined") {
-      setVisible(true);
       return;
     }
     const observer = new IntersectionObserver(
@@ -36,7 +42,6 @@ function Thumbnail({ taskId, path }: { taskId: string; path: string }) {
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    setError(false);
     void readImageGenThumbnail(taskId, path)
       .then((value) => {
         if (!cancelled) setSrc(value);
@@ -88,6 +93,7 @@ export function ImageGenGallery({
   onView: (task: QueuedImageTask, index: number) => void;
   onDelete: (task: QueuedImageTask, path: string) => void;
 }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [page, setPage] = useState(0);
@@ -98,10 +104,14 @@ export function ImageGenGallery({
   const saving = useRef(new Set<string>());
   const version = useRef(0);
   const [refresh, setRefresh] = useState(0);
+  const [request, setRequest] = useState({ tasks, refresh });
+  if (request.tasks !== tasks || request.refresh !== refresh) {
+    setRequest({ tasks, refresh });
+    setLoading(true);
+  }
   useEffect(() => {
     const request = ++version.current;
     let cancelled = false;
-    setLoading(true);
     void listImageGenFavorites()
       .then((paths) => {
         if (!cancelled && request === version.current) {
@@ -188,8 +198,9 @@ export function ImageGenGallery({
           size="icon"
           variant="ghost"
           aria-label="上一页图片"
+          ref={previousRef}
           disabled={currentPage === 0}
-          onClick={() => setPage(currentPage - 1)}
+          onClick={(e) => navigate("previous", e.currentTarget, () => setPage(currentPage - 1))}
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -200,8 +211,9 @@ export function ImageGenGallery({
           size="icon"
           variant="ghost"
           aria-label="下一页图片"
+          ref={nextRef}
           disabled={currentPage + 1 >= pages}
-          onClick={() => setPage(currentPage + 1)}
+          onClick={(e) => navigate("next", e.currentTarget, () => setPage(currentPage + 1))}
         >
           <ChevronRight className="h-4 w-4" />
         </Button>

@@ -133,22 +133,16 @@ pub(super) enum ConfigSubcommand {
     Export {
         #[arg(long)]
         path: String,
-        #[arg(long, env = "LML_BACKUP_PASSWORD")]
-        password: Option<String>,
         #[arg(long, value_delimiter = ',')]
         sections: Vec<String>,
     },
     Preview {
         #[arg(long)]
         path: String,
-        #[arg(long, env = "LML_BACKUP_PASSWORD")]
-        password: Option<String>,
     },
     Import {
         #[arg(long)]
         path: String,
-        #[arg(long, env = "LML_BACKUP_PASSWORD")]
-        password: Option<String>,
         #[arg(long, default_value = "merge")]
         mode: String,
         #[arg(long, value_delimiter = ',')]
@@ -180,6 +174,33 @@ pub(super) enum ToolchainSubcommand {
         #[command(subcommand)]
         command: ToolchainGitSubcommand,
     },
+}
+
+#[cfg(test)]
+mod backup_password_args_tests {
+    use super::*;
+
+    #[test]
+    fn backup_password_is_not_accepted_as_a_command_line_argument() {
+        let parsed = Cli::try_parse_from([
+            "lml-tool",
+            "config",
+            "export",
+            "--path",
+            "backup.lml-backup",
+            "--password",
+            "visible-secret",
+        ]);
+        assert!(parsed.is_err());
+        assert!(Cli::try_parse_from([
+            "lml-tool",
+            "config",
+            "export",
+            "--path",
+            "backup.lml-backup",
+        ])
+        .is_ok());
+    }
 }
 
 #[derive(Subcommand, Debug)]

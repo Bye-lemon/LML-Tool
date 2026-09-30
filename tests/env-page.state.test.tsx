@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EnvPage from "@/pages/EnvPage";
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   states: { data: [] as unknown[], isLoading: false, isFetching: false, error: null as Error | null },
   refetch: vi.fn(),
   emptyConfig: false,
+  listeners: new Set<() => void>(),
 }));
 vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showAlert: vi.fn() }) }));
 vi.mock("@/hooks/useMutations", () => ({ useApplyEnvProfileMutation: () => ({ mutateAsync: mocks.apply }) }));
@@ -30,7 +32,16 @@ vi.mock("@/hooks/useQueries", () => ({
     isFetching: false,
     refetch: mocks.refetch,
   }),
-  useEnvStatesQuery: () => ({ ...mocks.states, refetch: mocks.refetch }),
+  useEnvStatesQuery: () => ({
+    ...useSyncExternalStore(
+      (listener) => {
+        mocks.listeners.add(listener);
+        return () => mocks.listeners.delete(listener);
+      },
+      () => mocks.states,
+    ),
+    refetch: mocks.refetch,
+  }),
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -53,6 +64,7 @@ it("keeps unknown, loading and failed state distinct from unset", () => {
   expect(screen.getAllByLabelText("加载环境状态")).toHaveLength(2);
   expect(screen.getByRole("button", { name: /刷新/ })).toBeDisabled();
   mocks.states = { data: [], isLoading: false, isFetching: false, error: new Error("read failed") };
+  act(() => mocks.listeners.forEach((listener) => listener()));
   rerender(
     <MemoryRouter>
       <EnvPage />
@@ -81,17 +93,33 @@ it("locks all profiles of the busy manager and preserves other pending managers"
   const first = screen.getAllByRole("button", { name: /Profile A/ });
   const second = screen.getAllByRole("button", { name: /Profile B/ });
   await userEvent.click(first[0]);
+  expect(screen.getByRole("status", { name: "Profile 应用状态 one" })).toHaveTextContent(
+    "正在为 one 应用 Profile：Profile A",
+  );
   expect(first[0]).toBeDisabled();
   expect(second[0]).toBeDisabled();
   expect(first[1]).toBeEnabled();
   await userEvent.click(second[0]);
   expect(mocks.apply).toHaveBeenCalledTimes(1);
   await userEvent.click(first[1]);
+  expect(screen.getByRole("status", { name: "Profile 应用状态 two" })).toHaveTextContent(
+    "正在为 two 应用 Profile：Profile A",
+  );
   await act(async () => finishes[0]());
   expect(first[0]).toBeEnabled();
   expect(first[1]).toBeDisabled();
   await act(async () => finishes[1]());
   expect(first[1]).toBeEnabled();
+});
+
+it("announces environment refresh without making every manager card a live region", () => {
+  const { container } = renderPage();
+  expect(container.querySelector(".relative.space-y-5")).not.toHaveAttribute("aria-live");
+
+  mocks.states = { ...mocks.states, isFetching: true };
+  act(() => mocks.listeners.forEach((listener) => listener()));
+
+  expect(screen.getByRole("status", { name: "环境状态刷新" })).toHaveTextContent("正在刷新环境状态");
 });
 
 it("explains persisted versus inherited process values without applying a profile", () => {

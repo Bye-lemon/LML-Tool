@@ -42,8 +42,8 @@ export function TraceExplorer({
   const compactInspector = workspaceWidth != null && workspaceWidth < 1050;
   const inspectorToggle = useRef<HTMLButtonElement>(null);
   const selectionTrigger = useRef<HTMLElement | SVGElement | null>(null);
-  const lastFocus = useRef<TraceFocus | null>(null);
-  const locatedFocus = useRef<TraceFocus | null>(null);
+  const [lastFocus, setLastFocus] = useState(focus);
+  const [locatedFocus, setLocatedFocus] = useState<TraceFocus | null>(null);
   const bounds = useMemo(
     () => ({
       start: analysis.summary.startedAt ?? 0,
@@ -83,9 +83,7 @@ export function TraceExplorer({
     retry: false,
   });
   const [snapshot, setSnapshot] = useState<typeof result.data>();
-  useEffect(() => {
-    if (result.data) setSnapshot(result.data);
-  }, [result.data]);
+  if (result.data && snapshot !== result.data) setSnapshot(result.data);
   const data = result.data ?? snapshot;
   const hasData = !!data;
   useEffect(() => {
@@ -101,27 +99,25 @@ export function TraceExplorer({
   const end = data?.viewEnd ?? view?.end ?? bounds.end;
   const time = Math.max(start, Math.min(end, cursor ?? start));
   const entries = data?.entries;
-  useEffect(() => {
-    if (entries)
-      setSelected((previous) => (previous ? (entries.find((entry) => entry.id === previous.id) ?? null) : null));
-  }, [entries]);
-  useEffect(() => {
-    if (!focus || lastFocus.current === focus) return;
-    lastFocus.current = focus;
+  if (entries && selected) {
+    const latest = entries.find((entry) => entry.id === selected.id) ?? null;
+    if (latest !== selected) setSelected(latest);
+  }
+  if (focus && lastFocus !== focus) {
+    setLastFocus(focus);
     setView(focusWindow(focus, bounds));
     setOffset(0);
     setCursor(focus.start);
     setPlaying(false);
-  }, [focus, bounds]);
-  useEffect(() => {
-    if (focus?.line != null && entries && locatedFocus.current !== focus) {
-      const entry = entries.find((e) => e.line === focus.line || e.resultLine === focus.line);
-      if (!entry) return;
-      locatedFocus.current = focus;
+  }
+  if (focus?.line != null && entries && locatedFocus !== focus) {
+    const entry = entries.find((e) => e.line === focus.line || e.resultLine === focus.line);
+    if (entry) {
+      setLocatedFocus(focus);
       setSelected(entry);
       setInspectorOpen(true);
     }
-  }, [focus, entries]);
+  }
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(
@@ -130,9 +126,7 @@ export function TraceExplorer({
     );
     return () => window.clearInterval(timer);
   }, [playing, start, end, speed]);
-  useEffect(() => {
-    if (cursor != null && cursor >= end) setPlaying(false);
-  }, [cursor, end]);
+  if (playing && cursor != null && cursor >= end) setPlaying(false);
   const shown = useMemo(
     () =>
       (entries ?? []).filter(
@@ -424,6 +418,7 @@ export function TraceExplorer({
                 {markers.map((e, i) => (
                   <g key={e.id}>
                     <circle
+                      className="trace-chart-control"
                       cx={x(e.start ?? start)}
                       cy={237 + (i % 2) * 9}
                       r={4}
@@ -454,6 +449,7 @@ export function TraceExplorer({
                     <line x1={left} x2={right} y1={289 + i * 26} y2={289 + i * 26} stroke="var(--border)" />
                     {lane.entries.map((e) => (
                       <rect
+                        className="trace-chart-control"
                         key={e.id}
                         x={x(e.start!)}
                         y={267 + i * 26}
@@ -544,41 +540,69 @@ export function TraceExplorer({
             </div>
             <div className="mb-2 flex items-center justify-between text-xs">
               <h3 className="font-semibold">事件列表</h3>
-              <span className="text-muted-foreground">当前页筛选后 {shown.length} 条 · 点击查看详情</span>
+              <span role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground">
+                当前页筛选后 {shown.length} 条 · 点击查看详情
+              </span>
             </div>
-            <div className="trace-events-table rounded border" role="region" aria-label="时间轴事件列表" tabIndex={0}>
-              <div className="trace-event-row fluent-toolbar text-muted-foreground sticky top-0 border-b px-3 py-2 text-xs">
-                <span>相对时间</span>
-                <span>工具 / 事件</span>
-                <span>状态</span>
-                <span>耗时</span>
-                <span>源行</span>
+            <div
+              className="trace-events-table rounded border"
+              role="region"
+              aria-label="时间轴事件表格区域，可横向滚动"
+              tabIndex={0}
+            >
+              <div role="table" aria-label="时间轴事件列表">
+                <div role="rowgroup">
+                  <div
+                    className="trace-event-row fluent-toolbar text-muted-foreground sticky top-0 border-b px-3 py-2 text-xs"
+                    role="row"
+                  >
+                    <span role="columnheader">相对时间</span>
+                    <span role="columnheader">工具 / 事件</span>
+                    <span role="columnheader">状态</span>
+                    <span role="columnheader">耗时</span>
+                    <span role="columnheader">源行</span>
+                  </div>
+                </div>
+                <div role="rowgroup">
+                  {shown.map((entry) => (
+                    <div
+                      className={`trace-event-row hover:bg-muted/50 border-b px-3 py-2.5 text-xs last:border-b-0 ${selected?.id === entry.id ? "bg-primary/10" : ""}`}
+                      key={entry.id}
+                      role="row"
+                      aria-selected={selected?.id === entry.id}
+                    >
+                      <span className="text-muted-foreground font-mono" role="cell">
+                        {entry.start == null ? "未知" : duration(entry.start - bounds.start)}
+                      </span>
+                      <span className="min-w-0" role="cell">
+                        <button
+                          type="button"
+                          className="focus-windows w-full truncate text-left font-medium"
+                          aria-label={`选择事件 ${entry.label}，L${entry.line}`}
+                          aria-pressed={selected?.id === entry.id}
+                          onClick={() => choose(entry)}
+                        >
+                          {entry.label}
+                        </button>
+                      </span>
+                      <span
+                        className={entry.status === "failed" ? "text-destructive" : "text-muted-foreground"}
+                        role="cell"
+                      >
+                        {statusLabels[entry.status] ?? kindLabels[entry.kind] ?? "未知"}
+                      </span>
+                      <span className="font-mono" role="cell">
+                        {entry.kind === "tool" && entry.start != null && entry.end != null
+                          ? duration(entry.end - entry.start)
+                          : "—"}
+                      </span>
+                      <span className="text-muted-foreground font-mono" role="cell">
+                        L{entry.line}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              {shown.map((entry) => (
-                <button
-                  type="button"
-                  key={entry.id}
-                  aria-pressed={selected?.id === entry.id}
-                  className={`trace-event-row focus-windows hover:bg-muted/50 w-full border-b px-3 py-2.5 text-left text-xs last:border-b-0 ${selected?.id === entry.id ? "bg-primary/10" : ""}`}
-                  onClick={() => choose(entry)}
-                >
-                  <span className="text-muted-foreground font-mono">
-                    {entry.start == null ? "未知" : duration(entry.start - bounds.start)}
-                  </span>
-                  <span className="truncate font-medium" title={entry.label}>
-                    {entry.label}
-                  </span>
-                  <span className={entry.status === "failed" ? "text-destructive" : "text-muted-foreground"}>
-                    {statusLabels[entry.status] ?? kindLabels[entry.kind] ?? "未知"}
-                  </span>
-                  <span className="font-mono">
-                    {entry.kind === "tool" && entry.start != null && entry.end != null
-                      ? duration(entry.end - entry.start)
-                      : "—"}
-                  </span>
-                  <span className="text-muted-foreground font-mono">L{entry.line}</span>
-                </button>
-              ))}
               {!result.isFetching && !result.error && !shown.length && (
                 <div className="p-6 text-center text-sm">
                   <p className="text-muted-foreground">

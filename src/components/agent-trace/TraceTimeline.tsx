@@ -108,9 +108,7 @@ function ToolsTimeline({
     const timer = window.setInterval(() => setCursor((v) => Math.min(100, v + 0.5)), 60);
     return () => window.clearInterval(timer);
   }, [playing]);
-  useEffect(() => {
-    if (cursor >= 100) setPlaying(false);
-  }, [cursor]);
+  if (playing && cursor >= 100) setPlaying(false);
   function page(next: number) {
     setOffset(next);
     setSelectedId(null);
@@ -338,14 +336,15 @@ function ToolInspector({ tool, onEvidence }: { tool: TraceTool; onEvidence: (lin
             <div className="mb-2 flex items-center justify-between text-xs">
               <span>{item.title}</span>
               {item.line != null && (
-                <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => onEvidence(item.line!)}>
+                <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => onEvidence(item.line!)}>
                   <ExternalLink className="size-3" />
                   原始 L{item.line}
                 </Button>
               )}
             </div>
             <pre
-              className="bg-background max-h-64 overflow-auto rounded-md border p-3 text-xs leading-relaxed break-words whitespace-pre-wrap"
+              aria-label={`${item.title}${item.line != null ? `，原始 L${count(item.line)}` : ""}`}
+              className="focus-windows bg-background max-h-64 overflow-auto rounded-md border p-3 text-xs leading-relaxed break-words whitespace-pre-wrap"
               role="region"
               tabIndex={0}
             >
@@ -437,7 +436,7 @@ export function TraceEvents({
         </p>
       )}
       <div
-        className="max-h-[max(24rem,calc(100dvh-24rem))] space-y-2 overflow-auto pr-1"
+        className="focus-windows max-h-[max(24rem,calc(100dvh-24rem))] space-y-2 overflow-auto pr-1"
         role="region"
         tabIndex={0}
         aria-label="事件列表"
@@ -477,7 +476,7 @@ function EventCard({ event, onEvidence }: { event: TraceEvent; onEvidence: (line
           <span className="text-muted-foreground text-[10px]">{dateTime(event.timestamp)}</span>
           {event.duplicate && <span className="text-muted-foreground text-[10px]">重复封装 / 无用量增量</span>}
         </div>
-        <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => onEvidence(event.line)}>
+        <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => onEvidence(event.line)}>
           原始 L{count(event.line)}
           <ExternalLink className="size-3" />
         </Button>
@@ -487,20 +486,10 @@ function EventCard({ event, onEvidence }: { event: TraceEvent; onEvidence: (line
           <summary className="cursor-pointer text-xs leading-relaxed whitespace-pre-wrap">
             {event.text.slice(0, 240)}…
           </summary>
-          <pre
-            className="mt-3 overflow-auto text-xs leading-relaxed break-words whitespace-pre-wrap"
-            role="region"
-            tabIndex={0}
-          >
-            {event.text}
-          </pre>
+          <pre className="mt-3 text-xs leading-relaxed break-words whitespace-pre-wrap">{event.text}</pre>
         </details>
       ) : (
-        <pre
-          className="overflow-auto text-xs leading-relaxed break-words whitespace-pre-wrap"
-          role="region"
-          tabIndex={0}
-        >
+        <pre className="text-xs leading-relaxed break-words whitespace-pre-wrap">
           {event.text || "此事件没有文本内容"}
         </pre>
       )}

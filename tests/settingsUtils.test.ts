@@ -16,13 +16,12 @@ describe("getDefaultMcpToolIdsFromLegacy", () => {
     expect(ids).toContain("proxy_apply");
   });
 
-  it("excludes disabled legacy tool groups", () => {
+  it("treats all disabled legacy tool groups as deny-all", () => {
     const ids = getDefaultMcpToolIdsFromLegacy({
       mcp_tools_ec2: false,
       mcp_tools_network: false,
       mcp_tools_proxy: false,
     });
-    expect(ids).toHaveLength(12);
-    expect(ids).toContain("ec2_list_tenants");
+    expect(ids).toHaveLength(0);
   });
 });

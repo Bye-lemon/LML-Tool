@@ -118,6 +118,45 @@ it("groups model files, includes experiment caches, persists multiple type tags 
   expect(screen.getByRole("heading", { name: "team/tokenizer" })).toBeInTheDocument();
 });
 
+it("searches grouped model inventory by repository, revision, and file without changing type filters", async () => {
+  api.mockResolvedValue({});
+  const first: ModelRecord = {
+    id: "first",
+    repository: "team/model-alpha",
+    revision: "release-2026",
+    file: "weights/model.onnx",
+    size: 10,
+    path: "D:/models/model-alpha/weights/model.onnx",
+    status: "sha256-verified",
+  };
+  const second: ModelRecord = {
+    ...first,
+    id: "second",
+    repository: "team/model-beta",
+    revision: "main",
+    file: "tokenizer.json",
+    path: "D:/models/model-beta/tokenizer.json",
+  };
+  render(<ModelInventory records={[first, second]} busy={false} onRefresh={vi.fn()} onResume={vi.fn()} />);
+  await screen.findByRole("heading", { name: "team/embedding" });
+  const resultStatus = screen.getByRole("status", { name: "模型资源匹配数" });
+  expect(resultStatus).toHaveAttribute("aria-live", "polite");
+  expect(resultStatus).toHaveTextContent("显示 4 / 4 个模型版本");
+
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索模型资源" }), { target: { value: "weights/model" } });
+  expect(screen.getByRole("heading", { name: "team/model-alpha" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "team/model-beta" })).not.toBeInTheDocument();
+  expect(resultStatus).toHaveTextContent("显示 1 / 4 个模型版本");
+
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索模型资源" }), { target: { value: "release-2026" } });
+  expect(screen.getByRole("heading", { name: "team/model-alpha" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索模型资源" }), { target: { value: "not-found" } });
+  expect(resultStatus).toHaveTextContent("显示 0 / 4 个模型版本");
+  expect(screen.getByText("暂无匹配的模型。")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索模型资源" }), { target: { value: "" } });
+  expect(resultStatus).toHaveTextContent("显示 4 / 4 个模型版本");
+});
+
 it("assigns an explicit unique icon to each visible tool entry", () => {
   const icons = SIDEBAR_NAV_GROUPS.flatMap((group) => group.items.map((item) => TOOL_ICONS[item.id]));
   expect(icons.every(Boolean)).toBe(true);

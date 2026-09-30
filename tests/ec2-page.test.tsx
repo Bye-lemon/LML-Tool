@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Ec2Page from "@/pages/Ec2Page";
@@ -68,6 +68,48 @@ it("replaces a selected tenant removed from configuration", async () => {
   mocks.tenants.mockReturnValue({ data: [], isLoading: false });
   view.rerender(page());
   await waitFor(() => expect(mocks.instances).toHaveBeenLastCalledWith(""));
+});
+
+it("filters instances by IP address without changing row operations", async () => {
+  mocks.instances.mockReturnValue({
+    data: [row, { ...row, key: "two", id: "i-second", alias: "Worker node", ip: "10.0.0.22" }],
+    isLoading: false,
+    isFetching: false,
+    refetch: mocks.refetch,
+  });
+  render(page());
+
+  await userEvent.type(screen.getByRole("textbox", { name: "搜索实例" }), "10.0.0.22");
+
+  expect(screen.getByText("Worker node")).toBeInTheDocument();
+  expect(screen.queryByText("Mock machine")).not.toBeInTheDocument();
+  expect(screen.getByText("显示 1 / 2 台")).toBeInTheDocument();
+});
+
+it("names the instance table and exposes each alias as its row header", () => {
+  render(page());
+  const table = screen.getByRole("table", { name: "EC2 实例列表" });
+  const scrollRegion = screen.getByRole("region", { name: "EC2 实例列表，可键盘滚动" });
+  expect(scrollRegion).toHaveAttribute("tabindex", "0");
+  expect(scrollRegion).toHaveClass("focus-windows");
+  expect(table.parentElement).toBe(scrollRegion);
+  expect(within(table).getByRole("columnheader", { name: "实例 ID" })).toHaveAttribute("scope", "col");
+  expect(within(table).getByRole("rowheader", { name: "Mock machine" })).toBeInTheDocument();
+});
+
+it("keeps the virtualized instance table inside the same keyboard scroll region", () => {
+  mocks.instances.mockReturnValue({
+    data: Array.from({ length: 60 }, (_, index) => ({ ...row, key: String(index), id: `i-${index}` })),
+    isLoading: false,
+    isFetching: false,
+    refetch: mocks.refetch,
+  });
+  render(page());
+  const scrollRegion = screen.getByRole("region", { name: "EC2 实例列表，可键盘滚动" });
+  const table = within(scrollRegion).getByRole("table", { name: "EC2 实例列表" });
+  expect(scrollRegion).toHaveAttribute("tabindex", "0");
+  expect(scrollRegion).toHaveClass("focus-windows", "max-h-[70dvh]", "overflow-auto");
+  expect(table.parentElement).toBe(scrollRegion);
 });
 
 it("reports a mocked start failure and releases the action lock", async () => {

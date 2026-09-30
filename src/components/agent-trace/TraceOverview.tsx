@@ -2,6 +2,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { GitBranch, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { TableScrollRegion } from "@/components/ui/table";
 import { StaggerList } from "@/components/layout/motion";
 import { TracePanel, chartTick, chartTooltip } from "./TraceCommon";
 import { count, duration, dateTime, statusLabels, tokenParts, percent } from "@/lib/agent-trace/metrics";
@@ -65,20 +66,28 @@ export function TraceOverview({
           )}
           <details className="mt-2 text-xs">
             <summary className="text-muted-foreground cursor-pointer">全部工具统计（{s.toolGroups.length} 类）</summary>
-            <div className="mt-2 max-h-60 overflow-auto">
-              <table className="w-full text-left">
+            <TableScrollRegion
+              label="全部工具统计，可横向和纵向滚动"
+              className="mt-2 max-h-60 rounded-md border"
+              focusable={s.toolGroups.length > 0}
+            >
+              <table aria-label="Agent 工具调用统计" className="w-full text-left">
                 <thead>
                   <tr>
-                    <th className="py-2">工具</th>
-                    <th>调用</th>
-                    <th>失败</th>
-                    <th>累计耗时</th>
+                    <th scope="col" className="py-2">
+                      工具
+                    </th>
+                    <th scope="col">调用</th>
+                    <th scope="col">失败</th>
+                    <th scope="col">累计耗时</th>
                   </tr>
                 </thead>
                 <tbody>
                   {s.toolGroups.map((g) => (
                     <tr key={g.name} className="border-t">
-                      <td className="py-2 break-all">{g.name}</td>
+                      <th scope="row" className="py-2 text-left font-normal break-all">
+                        {g.name}
+                      </th>
                       <td>{count(g.count)}</td>
                       <td>{g.failed}</td>
                       <td>{duration(g.durationMs)}</td>
@@ -86,7 +95,7 @@ export function TraceOverview({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScrollRegion>
           </details>
         </TracePanel>
         <TracePanel title="Token 构成" help="输入总量包含缓存读取和缓存写入；输出总量包含推理输出。组成项不重复相加。">
@@ -144,7 +153,7 @@ export function TraceOverview({
                   <span>{t.model || "模型未知"}</span>
                   <span>{t.effort}</span>
                   <span>{duration(t.startedAt != null && t.endedAt != null ? t.endedAt - t.startedAt : null)}</span>
-                  <Button size="sm" variant="ghost" className="h-6 px-1 text-xs" onClick={() => onEvidence(t.line)}>
+                  <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => onEvidence(t.line)}>
                     L{t.line}
                   </Button>
                 </div>

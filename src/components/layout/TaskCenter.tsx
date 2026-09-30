@@ -50,7 +50,10 @@ export function TaskCenter() {
   const [sampledAt, setSampledAt] = useState<number | null>(null);
   const [rates, setRates] = useState<{ cpu: number | null; read: number | null; write: number | null } | null>(null);
   useEffect(() => {
-    const changed = () => setVisible(document.visibilityState !== "hidden");
+    const changed = () => {
+      setVisible(document.visibilityState !== "hidden");
+      setRates(null);
+    };
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
   }, []);
@@ -61,7 +64,6 @@ export function TaskCenter() {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let previous: { time: number; process: TaskResourceReport["process"] } | null = null;
-    setRates(null);
     const sample = async () => {
       try {
         const value = await invokeCommand<TaskResourceReport>("task_resource_report");
@@ -146,7 +148,16 @@ export function TaskCenter() {
       (filter === "active" ? active(task) : filter === "failed" ? task.state === "failed" : !active(task)),
   );
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        if (value) {
+          setRates(null);
+          setSampledAt(Date.now());
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <Button
           variant="ghost"
@@ -261,7 +272,7 @@ export function TaskCenter() {
                 </p>
                 <p className="text-muted-foreground text-xs">
                   {task.startedAtMs != null
-                    ? `执行时长 ${Math.max(0, ((task.finishedAtMs ?? sampledAt ?? Date.now()) - task.startedAtMs) / 1000).toFixed(1)} 秒`
+                    ? `执行时长 ${Math.max(0, ((task.finishedAtMs ?? sampledAt ?? task.startedAtMs) - task.startedAtMs) / 1000).toFixed(1)} 秒`
                     : "尚未开始执行"}
                 </p>
                 {task.progress !== null && active(task) && (

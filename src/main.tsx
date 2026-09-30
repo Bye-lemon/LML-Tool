@@ -1,5 +1,5 @@
 import { SETTINGS_SECTIONS } from "@/pages/settings/settingsConstants";
-import { StrictMode, Suspense } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createHashRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -29,7 +29,11 @@ const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
 const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
 const ToolManagementPage = lazy(() => import("@/pages/toolchains/ToolManagementPage"));
-const ProjectDependenciesPage = lazy(() => import("@/pages/toolchains/ProjectDependenciesPage"));
+const DllDependenciesPage = lazy(() => import("@/pages/toolchains/DllDependenciesPage"));
+const StoreAppsPage = lazy(() => import("@/pages/StoreAppsPage"));
+const MaterialsPage = lazy(() => import("@/pages/MaterialsPage"));
+const ModelResourcesPage = lazy(() => import("@/pages/ModelResourcesPage"));
+const PodmanImagesPage = lazy(() => import("@/pages/toolchains/PodmanImagesPage"));
 const AssetCenterPage = lazy(() => import("@/pages/AssetCenterPage"));
 const LlmBenchmarkPage = lazy(() => import("@/pages/LlmBenchmarkPage"));
 const DecisionLabPage = lazy(() => import("@/pages/DecisionLabPage"));
@@ -38,6 +42,7 @@ const SourceDownloadsPage = lazy(() => import("@/pages/toolchains/SourceDownload
 const PortsPage = lazy(() => import("@/pages/PortsPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
+const ParquetViewerPage = lazy(() => import("@/pages/ParquetViewerPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
 const CodeStatsPage = lazy(() => import("@/pages/CodeStatsPage"));
 const FontLabPage = lazy(() => import("@/pages/FontLabPage"));
@@ -108,15 +113,19 @@ const router = createHashRouter(
           <Route index element={<Navigate to="dev" replace />} />
           <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
           <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
-          <Route path="project-dependencies" element={<ProjectDependenciesPage />} errorElement={routeErrorElement()} />
+          <Route path="dll-dependencies" element={<DllDependenciesPage />} errorElement={routeErrorElement()} />
         </Route>
         <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
         <Route
           path="toolchains/podman"
-          element={<Navigate to="/assets?tab=images" replace />}
+          element={<Navigate to="/assets/images" replace />}
           errorElement={routeErrorElement()}
         />
         <Route path="assets" element={<AssetCenterPage />} errorElement={routeErrorElement()} />
+        <Route path="assets/models" element={<ModelResourcesPage />} errorElement={routeErrorElement()} />
+        <Route path="assets/images" element={<PodmanImagesPage />} errorElement={routeErrorElement()} />
+        <Route path="assets/store" element={<StoreAppsPage />} errorElement={routeErrorElement()} />
+        <Route path="assets/materials" element={<MaterialsPage />} errorElement={routeErrorElement()} />
         <Route
           path="tools/model-resources"
           element={<Navigate to="/assets" replace />}
@@ -130,6 +139,7 @@ const router = createHashRouter(
           <Route path="sync" element={null} />
         </Route>
         <Route path={ROUTES.pdfViewer} element={<PdfViewerPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.parquetViewer} element={<ParquetViewerPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.fileBase64} element={<FileBase64Page />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.codeStats} element={<CodeStatsPage />} errorElement={routeErrorElement()} />
         <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />

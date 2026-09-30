@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ImageGenGallery } from "@/components/image-gen/ImageGenGallery";
@@ -40,6 +40,20 @@ function task(count = 2): QueuedImageTask {
     })),
   };
 }
+
+it("preserves paging focus at either end of the generated image gallery", async () => {
+  render(<ImageGenGallery tasks={[task(25)]} busy={false} onView={vi.fn()} onDelete={vi.fn()} />);
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "收藏图片" })[0]).toBeEnabled());
+  const next = screen.getByRole("button", { name: "下一页图片" });
+  next.focus();
+  fireEvent.click(next);
+  const previous = screen.getByRole("button", { name: "上一页图片" });
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  await waitFor(() => expect(previous).toHaveFocus());
+  fireEvent.click(previous);
+  expect(screen.getAllByRole("article")).toHaveLength(24);
+  await waitFor(() => expect(next).toHaveFocus());
+});
 
 it("favorites individual results and shows full prompts only in a bounded modal", async () => {
   const record = task();

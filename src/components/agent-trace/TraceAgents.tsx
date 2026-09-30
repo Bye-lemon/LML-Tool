@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Named bounded graph and relation regions need keyboard scrolling. */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Crosshair, RefreshCw } from "lucide-react";
@@ -121,7 +122,12 @@ export function TraceAgents({
           <span>橙色虚线：等待</span>
           <span>圆点面积：Token</span>
         </div>
-        <div className="max-h-[max(20rem,calc(100dvh-26rem))] overflow-auto rounded-lg border">
+        <div
+          role="region"
+          aria-label="Agent 执行关系图，可键盘滚动"
+          tabIndex={0}
+          className="focus-windows max-h-[max(20rem,calc(100dvh-26rem))] overflow-auto rounded-lg border"
+        >
           <svg width={width} height={height} className="min-w-full" role="group" aria-label="Agent 父子及调用关系图">
             {data?.edges.map((edge, i) => {
               const a = positions.get(edge.from),
@@ -156,7 +162,9 @@ export function TraceAgents({
                 key={n.session.id}
                 role="button"
                 tabIndex={0}
+                className="fluent-svg-control"
                 aria-label={`选择 Agent ${n.session.agentName || n.session.title}`}
+                aria-pressed={selected === n.session.id}
                 onClick={() => setSelected(n.session.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -203,7 +211,12 @@ export function TraceAgents({
         title="跨 Agent 时间对齐"
         help="实色条表示已记录的 Turn 区间；虚线表示未记录结束的区间，止于最后已观察事件。等待条只表示等待工具执行区间，不推断其在区间内一直阻塞。"
       >
-        <div className="max-h-[max(20rem,calc(100dvh-26rem))] overflow-auto rounded-lg border">
+        <div
+          role="region"
+          aria-label="跨 Agent 时间对齐，可键盘滚动"
+          tabIndex={0}
+          className="focus-windows max-h-[max(20rem,calc(100dvh-26rem))] overflow-auto rounded-lg border"
+        >
           <svg
             viewBox={`0 0 1100 ${75 + (data?.nodes.length ?? 0) * 52}`}
             className="block w-full min-w-[700px]"
@@ -248,6 +261,7 @@ export function TraceAgents({
                 {n.intervals.map((interval, j) => (
                   <rect
                     key={`${interval.turnId}:${j}`}
+                    className="fluent-svg-control"
                     x={x(interval.start)}
                     y={34 + i * 52}
                     width={Math.max(3, x(interval.end) - x(interval.start))}
@@ -352,29 +366,39 @@ export function TraceAgents({
               定位该 Agent 的执行轨迹
             </Button>
           </div>
-          <div className="max-h-64 space-y-2 overflow-auto">
-            {edges.map((e, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2 rounded border p-2 text-xs">
-                <span>
-                  Agent {data!.nodes.findIndex((n) => n.session.id === e.from) + 1} → Agent{" "}
-                  {data!.nodes.findIndex((n) => n.session.id === e.to) + 1}
-                </span>
-                <Badge variant="secondary">{edgeNames[e.kind] ?? e.kind}</Badge>
-                {e.start != null && <span className="text-muted-foreground">{dateTime(e.start)}</span>}
-                {e.line != null && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto h-6 text-xs"
-                    onClick={() => onEvidence(e.from, e.line!)}
-                  >
-                    证据 L{e.line}
-                  </Button>
-                )}
-              </div>
-            ))}
-            {!edges.length && <p className="text-muted-foreground text-xs">没有可确认的关联边。</p>}
-          </div>
+          {edges.length > 0 ? (
+            <div
+              role="region"
+              aria-label="该 Agent 的调用与等待关联，可键盘滚动"
+              tabIndex={0}
+              className="focus-windows max-h-64 overflow-auto rounded-md border p-2"
+            >
+              <ul className="space-y-2">
+                {edges.map((e, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-2 rounded border p-2 text-xs">
+                    <span>
+                      Agent {data!.nodes.findIndex((n) => n.session.id === e.from) + 1} → Agent{" "}
+                      {data!.nodes.findIndex((n) => n.session.id === e.to) + 1}
+                    </span>
+                    <Badge variant="secondary">{edgeNames[e.kind] ?? e.kind}</Badge>
+                    {e.start != null && <span className="text-muted-foreground">{dateTime(e.start)}</span>}
+                    {e.line != null && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="ml-auto h-8 text-xs"
+                        onClick={() => onEvidence(e.from, e.line!)}
+                      >
+                        证据 L{e.line}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-xs">没有可确认的关联边。</p>
+          )}
         </TracePanel>
       )}
     </div>

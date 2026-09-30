@@ -4,7 +4,15 @@ import { EmbeddingMultiscaleProfile } from "./EmbeddingMultiscaleProfile";
 import { MetricHeading } from "./EmbeddingMetricHelp";
 import { Metric } from "./VectorMetric";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { ChartWorkbench as Plot } from "./ChartWorkbench";
 import { useState, type ReactNode } from "react";
 import "./analysis-workspace.css";
@@ -229,7 +237,10 @@ function VectorAnalysisChartsView({
                 <CartesianGrid stroke="var(--border)" />
                 <XAxis dataKey="pc" tick={tick} />
                 <YAxis tick={tick} tickFormatter={percent} domain={[0, 1]} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => `${(v * 100).toFixed(2)}%`} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(v) => (typeof v === "number" ? `${(v * 100).toFixed(2)}%` : "不适用")}
+                />
                 <Line
                   name="单个主成分"
                   dataKey="ratio"
@@ -329,7 +340,10 @@ function VectorAnalysisChartsView({
                   tickFormatter={percent}
                 />
                 <YAxis domain={[0, 1]} tick={tick} tickFormatter={percent} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => percent(v)} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(v) => (typeof v === "number" ? percent(v) : "不适用")}
+                />
                 <ReferenceLine
                   segment={[
                     { x: viewData[0]?.population ?? 0, y: viewData[0]?.population ?? 0 },
@@ -485,25 +499,27 @@ export function VectorNeighborhoodTable({
           </Button>
         </div>
       </div>
-      <div className="max-h-80 overflow-auto">
-        <Table unwrapped className="w-full text-left text-xs">
+      <TableScrollRegion label="邻域样本明细，可键盘滚动" className="max-h-80" focusable={rows.length > 0}>
+        <Table unwrapped aria-label="邻域样本明细" className="w-full text-left text-xs">
           <TableHeader>
             <TableRow className="border-b">
-              <TableHead className="p-2">源行</TableHead>
-              <TableHead>分组</TableHead>
-              <TableHead>
+              <TableHead scope="col" className="p-2">
+                源行
+              </TableHead>
+              <TableHead scope="col">分组</TableHead>
+              <TableHead scope="col">
                 <MetricHeading metric="density">密度</MetricHeading>
               </TableHead>
-              <TableHead>
+              <TableHead scope="col">
                 <MetricHeading metric="hubDistribution">Hub</MetricHeading>
               </TableHead>
-              <TableHead>语料</TableHead>
+              <TableHead scope="col">语料</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((p) => (
               <TableRow key={p.line} className="border-b">
-                <TableCell className="p-2">
+                <TableHead scope="row" className="h-auto p-2 font-normal">
                   <Button
                     variant="ghost"
                     size="bare"
@@ -512,7 +528,7 @@ export function VectorNeighborhoodTable({
                   >
                     {p.line}
                   </Button>
-                </TableCell>
+                </TableHead>
                 <TableCell className="max-w-28 break-all">{p.label ?? "—"}</TableCell>
                 <TableCell className="p-2 tabular-nums">
                   {p.density?.toFixed(4) ?? "—"}
@@ -524,7 +540,7 @@ export function VectorNeighborhoodTable({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScrollRegion>
     </section>
   );
 }

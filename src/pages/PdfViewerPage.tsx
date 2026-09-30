@@ -1,8 +1,18 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The loaded PDF canvas region needs keyboard scrolling. */
 import { FileDropzone } from "@/components/ui/file-dropzone";
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { loadPdfJs, type PDFDocumentProxy } from "@/lib/pdfjs";
+import {
+  loadPdfJs,
+  MAX_PDF_INDEXED_ANNOTATIONS,
+  MAX_PDF_INDEXED_PAGES,
+  MAX_PDF_ANNOTATION_TEXT_CHARS,
+  validatePdfInputSize,
+  type PDFDocumentLoadingTask,
+  type PDFDocumentProxy,
+  type RenderTask,
+} from "@/lib/pdfjs";
 import { FileText, ZoomIn, ZoomOut } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -20,6 +30,7 @@ import { base64ToUint8Array } from "@/lib/base64";
 import { cn } from "@/lib/utils";
 import { PdfAnnotationList } from "@/components/pdf/PdfAnnotationList";
 import { useWindowDocument } from "@/lib/window-document";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 export { base64ToUint8Array };
 
@@ -73,18 +84,31 @@ function resolvePath(pathOrRef: string | { path?: string } | null | undefined): 
 }
 
 export default function PdfViewerPage() {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const { showAlert } = useModals();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const loadRevision = useRef(0);
-  const loadingTask = useRef<{ destroy?: () => Promise<void> } | null>(null);
+  const loadingTask = useRef<PDFDocumentLoadingTask | null>(null);
+  const taskCleanup = useRef<Promise<void>>(Promise.resolve());
+  const destroyedTasks = useRef(new WeakMap<object, Promise<void>>());
+
+  const destroyLoadingTask = useCallback((task: PDFDocumentLoadingTask | null) => {
+    if (!task) return Promise.resolve();
+    const existingCleanup = destroyedTasks.current.get(task);
+    if (existingCleanup) return existingCleanup;
+    const cleanup = task.destroy().catch(() => {});
+    destroyedTasks.current.set(task, cleanup);
+    taskCleanup.current = Promise.all([taskCleanup.current, cleanup]).then(() => {});
+    return cleanup;
+  }, []);
 
   useEffect(
     () => () => {
       loadRevision.current++;
-      void loadingTask.current?.destroy?.().catch(() => {});
+      void destroyLoadingTask(loadingTask.current);
       loadingTask.current = null;
     },
-    [],
+    [destroyLoadingTask],
   );
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -107,12 +131,22 @@ export default function PdfViewerPage() {
   const loadPdfFromBytes = useCallback(
     async (bytes: Uint8Array | ArrayBuffer, revision = ++loadRevision.current) => {
       if (revision !== loadRevision.current) return false;
-      void loadingTask.current?.destroy?.().catch(() => {});
+      try {
+        validatePdfInputSize(bytes.byteLength);
+      } catch (error) {
+        if (revision === loadRevision.current) await showAlert("PDF 文件过大", String(error));
+        return false;
+      }
+      const previousTask = loadingTask.current;
       loadingTask.current = null;
-      setSourcePath(null);
+      setPdfDoc(null);
+      setViewport(null);
       setLoading(true);
-      let candidate: PDFDocumentProxy | undefined;
-      let candidateTask: { destroy?: () => Promise<void> } | undefined;
+      void destroyLoadingTask(previousTask);
+      await taskCleanup.current;
+      if (revision !== loadRevision.current) return false;
+      setSourcePath(null);
+      let candidateTask: PDFDocumentLoadingTask | undefined;
       let adopted = false;
       try {
         const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -122,8 +156,6 @@ export default function PdfViewerPage() {
         candidateTask = task;
         loadingTask.current = task;
         const doc = await task.promise;
-        if (loadingTask.current === task) loadingTask.current = null;
-        candidate = doc;
         if (revision !== loadRevision.current) return false;
         adopted = true;
         setPdfDoc(doc);
@@ -139,13 +171,14 @@ export default function PdfViewerPage() {
         if (revision === loadRevision.current) await showAlert("加载失败", `加载失败：${String(e)}`);
         return false;
       } finally {
-        if (!adopted && candidate) void candidate.destroy().catch(() => {});
-        if (!adopted && !candidate) void candidateTask?.destroy?.().catch(() => {});
-        if (candidateTask && loadingTask.current === candidateTask) loadingTask.current = null;
+        if (!adopted && candidateTask) {
+          await destroyLoadingTask(candidateTask);
+          if (loadingTask.current === candidateTask) loadingTask.current = null;
+        }
         if (revision === loadRevision.current) setLoading(false);
       }
     },
-    [showAlert],
+    [destroyLoadingTask, showAlert],
   );
 
   const loadPdfFromPath = useCallback(
@@ -216,7 +249,7 @@ export default function PdfViewerPage() {
   const closePdfFile = useCallback(() => {
     setDocumentName("");
     loadRevision.current++;
-    void loadingTask.current?.destroy?.().catch(() => {});
+    void destroyLoadingTask(loadingTask.current);
     loadingTask.current = null;
     setLoading(false);
     setSourcePath(null);
@@ -228,13 +261,13 @@ export default function PdfViewerPage() {
     setIndexError("");
     setCurrentAnnotationIndex(-1);
     setViewport(null);
-  }, []);
+  }, [destroyLoadingTask]);
 
   useEffect(() => {
     if (!pdfDoc || !canvasRef.current) return;
 
     let cancelled = false;
-    let rendering: { cancel: () => void; promise: Promise<void> } | undefined;
+    let rendering: RenderTask | undefined;
 
     (async () => {
       try {
@@ -255,7 +288,17 @@ export default function PdfViewerPage() {
             width: vp.width,
             height: vp.height,
             scale: vp.scale,
-            convertToViewportRectangle: (rect) => vp.convertToViewportRectangle(rect),
+            convertToViewportRectangle: ([x1, y1, x2, y2]) => {
+              const corners = [
+                vp.convertToViewportPoint(x1, y1),
+                vp.convertToViewportPoint(x1, y2),
+                vp.convertToViewportPoint(x2, y1),
+                vp.convertToViewportPoint(x2, y2),
+              ];
+              const xs = corners.map(([x]) => x);
+              const ys = corners.map(([, y]) => y);
+              return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+            },
           });
         }
       } catch (error) {
@@ -269,25 +312,39 @@ export default function PdfViewerPage() {
     };
   }, [pdfDoc, currentPage, scale, showAlert]);
 
-  useEffect(
-    () => () => {
-      if (pdfDoc) void pdfDoc.destroy().catch(() => {});
-    },
-    [pdfDoc],
-  );
-
   useEffect(() => {
     if (!pdfDoc) return;
     let cancelled = false;
     let completed = 0;
     const index = async () => {
       try {
+        if (pdfDoc.numPages > MAX_PDF_INDEXED_PAGES) {
+          setIndexError(`PDF 超过 ${MAX_PDF_INDEXED_PAGES} 页，已停止注释索引；仍可逐页查看文档。`);
+          return;
+        }
+        let indexedAnnotationCount = 0;
         for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
           if (cancelled) return;
           const page = await pdfDoc.getPage(pageNum);
           if (cancelled) return;
           const annotations = await page.getAnnotations();
           if (cancelled) return;
+          if (indexedAnnotationCount + annotations.length > MAX_PDF_INDEXED_ANNOTATIONS) {
+            setIndexError(`注释数量超过 ${MAX_PDF_INDEXED_ANNOTATIONS} 条，已停止索引；已保留此前索引结果。`);
+            return;
+          }
+          const hasOversizedContents = annotations.some((annotation) => {
+            const contents = (annotation.contentsObj?.str ||
+              annotation.contents ||
+              annotation.titleObj?.str ||
+              annotation.title ||
+              "") as string;
+            return contents.length > MAX_PDF_ANNOTATION_TEXT_CHARS;
+          });
+          if (hasOversizedContents) {
+            setIndexError(`单条注释文本超过 ${MAX_PDF_ANNOTATION_TEXT_CHARS} 字符，已停止索引；已保留此前索引结果。`);
+            return;
+          }
           const batch: AnnotationItem[] = annotations.map((annotation) => ({
             pageNum,
             subtype: annotation.subtype || "",
@@ -301,6 +358,7 @@ export default function PdfViewerPage() {
             annotation: annotation as unknown as Record<string, unknown>,
           }));
           if (batch.length) setAllAnnotations((previous) => [...previous, ...batch]);
+          indexedAnnotationCount += batch.length;
           completed = pageNum;
           setIndexedPages(pageNum);
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -348,6 +406,7 @@ export default function PdfViewerPage() {
     const f = files[0];
     if (!f) return;
     try {
+      validatePdfInputSize(f.size);
       const revision = ++loadRevision.current;
       const buf = await f.arrayBuffer();
       if (await loadPdfFromBytes(new Uint8Array(buf), revision)) {
@@ -378,7 +437,7 @@ export default function PdfViewerPage() {
           active={dropzoneActive}
           onDragState={setDropzoneActive}
           icon={loading ? <Spinner size="md" label="加载 PDF…" /> : <FileText className="size-7" />}
-          onNativePick={() => void openPdfFile()}
+          onNativePick={isTauriRuntime() ? () => void openPdfFile() : undefined}
           onFiles={(files) => void handleFiles(files)}
         />
       )}
@@ -441,7 +500,8 @@ export default function PdfViewerPage() {
                 variant="ghost"
                 size="sm"
                 disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                ref={previousRef}
+                onClick={(e) => navigate("previous", e.currentTarget, () => setCurrentPage((p) => Math.max(1, p - 1)))}
               >
                 上一页
               </Button>
@@ -453,7 +513,10 @@ export default function PdfViewerPage() {
                 variant="ghost"
                 size="sm"
                 disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                ref={nextRef}
+                onClick={(e) =>
+                  navigate("next", e.currentTarget, () => setCurrentPage((p) => Math.min(totalPages, p + 1)))
+                }
               >
                 下一页
               </Button>
@@ -491,7 +554,12 @@ export default function PdfViewerPage() {
               className="flex-1"
             >
               <div className="flex min-h-[min(360px,50dvh)] min-w-0 flex-1 flex-col">
-                <div className="bg-muted/20 relative min-h-0 flex-1 overflow-auto rounded-xl border shadow-inner">
+                <div
+                  role="region"
+                  aria-label="PDF 页面滚动区域"
+                  tabIndex={pdfDoc ? 0 : undefined}
+                  className="focus-windows bg-muted/20 relative min-h-0 flex-1 overflow-auto rounded-xl border shadow-inner"
+                >
                   <canvas ref={canvasRef} className="block" />
                   {viewport && (
                     <div
@@ -577,9 +645,16 @@ export default function PdfViewerPage() {
                             {selectedAnnotation.contents && (
                               <>
                                 <p className="text-muted-foreground pt-1 text-xs">内容</p>
-                                <pre className="bg-muted max-h-[120px] overflow-y-auto rounded-lg p-2 font-mono text-xs break-words whitespace-pre-wrap">
-                                  {selectedAnnotation.contents}
-                                </pre>
+                                <div
+                                  role="region"
+                                  aria-label="PDF 注释内容滚动区域"
+                                  tabIndex={0}
+                                  className="focus-windows bg-muted max-h-[120px] overflow-y-auto rounded-lg p-2"
+                                >
+                                  <pre className="font-mono text-xs break-words whitespace-pre-wrap">
+                                    {selectedAnnotation.contents}
+                                  </pre>
+                                </div>
                               </>
                             )}
                           </div>
@@ -588,9 +663,16 @@ export default function PdfViewerPage() {
                               <h4 className="text-primary mb-1 text-xs font-semibold tracking-wide uppercase">
                                 完整属性
                               </h4>
-                              <pre className="bg-muted max-h-[200px] overflow-y-auto rounded-lg p-2 font-mono text-xs break-words whitespace-pre-wrap">
-                                {JSON.stringify(annotationProps, null, 2)}
-                              </pre>
+                              <div
+                                role="region"
+                                aria-label="PDF 注释属性滚动区域"
+                                tabIndex={0}
+                                className="focus-windows bg-muted max-h-[200px] overflow-y-auto rounded-lg p-2"
+                              >
+                                <pre className="font-mono text-xs break-words whitespace-pre-wrap">
+                                  {JSON.stringify(annotationProps, null, 2)}
+                                </pre>
+                              </div>
                             </div>
                           )}
                         </>

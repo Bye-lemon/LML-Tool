@@ -1,6 +1,14 @@
 import { InputTemplateHelp } from "@/components/nlp/InputTemplateHelp";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { useId, useRef, useState } from "react";
@@ -8,7 +16,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useNlpDataset, jsonDataset, type DatasetFile, type DatasetConfig } from "@/lib/nlp-dataset";
+import {
+  useNlpDataset,
+  jsonDataset,
+  defaultDatasetTextField,
+  type DatasetFile,
+  type DatasetConfig,
+} from "@/lib/nlp-dataset";
 import { parseTextCorpus } from "@/lib/nlp-corpus";
 import { useNlpResource } from "@/lib/nlp-resources";
 
@@ -171,7 +185,7 @@ export function DatasetInput({
                     ...dataset.files,
                     {
                       data,
-                      field: data.fields.includes("text") ? "text" : data.fields[0],
+                      field: defaultDatasetTextField(data.fields),
                       idField: data.fields.includes("id") ? "id" : "",
                       groupField: "",
                     },
@@ -248,12 +262,15 @@ export function DatasetInput({
             {preview ? "收起" : "预览"}入选记录
           </Button>
           {preview && (
-            <div className={previewInitially ? "mt-2 max-h-[60dvh] overflow-auto" : "mt-2 max-h-64 overflow-auto"}>
-              <Table unwrapped className="w-full text-left text-xs">
+            <TableScrollRegion
+              label={`${label}入选记录预览，可横向和纵向滚动`}
+              className={previewInitially ? "mt-2 max-h-[60dvh] rounded-md border" : "mt-2 max-h-64 rounded-md border"}
+            >
+              <Table unwrapped aria-label={`${label}入选记录预览`} className="w-full text-left text-xs">
                 <TableHeader>
                   <TableRow>
                     {["来源行", "ID / 分组", "文本 / 异常", "原始记录"].map((text) => (
-                      <TableHead key={text} className="border-b p-2 font-medium">
+                      <TableHead key={text} scope="col" className="border-b p-2 font-medium">
                         {text}
                       </TableHead>
                     ))}
@@ -262,9 +279,9 @@ export function DatasetInput({
                 <TableBody>
                   {dataset.records.slice(0, previewRows).map((record) => (
                     <TableRow key={record.key}>
-                      <TableCell className="border-b p-2">
+                      <TableHead scope="row" className="h-auto border-b p-2 align-top font-normal">
                         {record.file}:{record.line}
-                      </TableCell>
+                      </TableHead>
                       <TableCell className="border-b p-2">
                         {record.id ?? "—"} / {record.group ?? "—"}
                       </TableCell>
@@ -291,7 +308,7 @@ export function DatasetInput({
               <p className="text-muted-foreground mt-2">
                 预览前 {previewRows} 条，每条前 200 个 UTF-16 单元；分析使用完整入选文本。
               </p>
-            </div>
+            </TableScrollRegion>
           )}
         </div>
       )}

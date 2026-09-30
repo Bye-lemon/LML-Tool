@@ -9,9 +9,19 @@ vi.mock("@/hooks/useMutations", () => ({ useWriteConfigFileMutation: () => ({ mu
 vi.mock("@/hooks/useResolvedEditorTheme", () => ({ useResolvedEditorTheme: () => "light" }));
 vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showConfirm: mocks.confirm }) }));
 vi.mock("@uiw/react-codemirror", () => ({
-  default: ({ value, onChange, editable }: { value: string; onChange: (value: string) => void; editable: boolean }) => (
+  default: ({
+    value,
+    onChange,
+    editable,
+    "aria-label": ariaLabel,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    editable: boolean;
+    "aria-label"?: string;
+  }) => (
     <textarea
-      aria-label="Raw 内容"
+      aria-label={ariaLabel}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       readOnly={!editable}
@@ -25,7 +35,10 @@ vi.mock("@/pages/settings/config-forms/registry", async () => {
     useImperativeHandle(ref, () => ({ getValue: () => ({ name }) }));
     return <input aria-label="表单名称" value={name} onChange={(event) => setName(event.target.value)} />;
   });
-  return { hasReactConfigForm: () => true, getReactConfigForm: () => Form };
+  return {
+    hasReactConfigForm: () => true,
+    REACT_CONFIG_FORM_COMPONENTS: { network: Form, env: Form, "env-projects": Form },
+  };
 });
 
 const feature = { id: "network", label: "网络", file: "network.toml", defaultSampleId: "sample" };
@@ -38,13 +51,36 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const rawEditor = () => screen.getByRole("textbox", { name: /TOML 编辑器/ });
+
 async function openRaw() {
   render(<ConfigEditorPanel feature={feature} />);
   await waitFor(() => expect(screen.getByLabelText("表单名称")).toHaveValue("original"));
   await userEvent.click(screen.getByRole("tab", { name: "TOML" }));
+  const tab = screen.getByRole("tab", { name: "TOML" });
+  const panel = document.getElementById(tab.getAttribute("aria-controls") ?? "");
+  if (!(panel instanceof HTMLElement)) throw new Error("关联的 TOML 页签面板未渲染");
+  expect(tab).toHaveAttribute("aria-controls", panel.id);
+  expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+  expect(rawEditor()).toHaveAccessibleName("网络 TOML 编辑器");
 }
 
 describe("configuration draft integrity", () => {
+  it("ignores a delayed response from the previous configuration file", async () => {
+    let finishPrevious!: (content: string) => void;
+    mocks.read.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finishPrevious = resolve;
+        }),
+    );
+    mocks.read.mockResolvedValueOnce('name = "current file"');
+    const { rerender } = render(<ConfigEditorPanel feature={feature} />);
+    rerender(<ConfigEditorPanel feature={{ ...feature, id: "env", file: "env.toml" }} />);
+    await waitFor(() => expect(screen.getByLabelText("表单名称")).toHaveValue("current file"));
+    await act(async () => finishPrevious('name = "obsolete file"'));
+    expect(screen.getByLabelText("表单名称")).toHaveValue("current file");
+  });
   it("blocks saving a failed load and recovers through retry", async () => {
     mocks.read.mockRejectedValueOnce(new Error("credential read failed"));
     render(
@@ -75,7 +111,7 @@ describe("configuration draft integrity", () => {
     );
     await waitFor(() => expect(screen.getByLabelText("表单名称")).toHaveValue("original"));
     await userEvent.click(screen.getByRole("tab", { name: "TOML" }));
-    const raw = screen.getByLabelText("Raw 内容");
+    const raw = rawEditor();
     fireEvent.change(raw, {
       target: { value: '[projects.new]\nvars = ["HOST"]\nsecret_vars = []\n__source_id = "old"' },
     });
@@ -95,7 +131,7 @@ describe("configuration draft integrity", () => {
     );
     await waitFor(() => expect(screen.getByRole("tab", { name: "TOML" })).toHaveAttribute("data-state", "active"));
     expect(screen.getByText(/大小写冲突/)).toBeInTheDocument();
-    expect((screen.getByLabelText("Raw 内容") as HTMLTextAreaElement).value).toContain('host = "b"');
+    expect((rawEditor() as HTMLTextAreaElement).value).toContain('host = "b"');
   });
   it("keeps typing during save and resets to the saved snapshot", async () => {
     let finish!: () => void;
@@ -106,23 +142,23 @@ describe("configuration draft integrity", () => {
         }),
     );
     await openRaw();
-    fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "submitted"' } });
+    fireEvent.change(rawEditor(), { target: { value: 'name = "submitted"' } });
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
-    fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "new draft"' } });
+    fireEvent.change(rawEditor(), { target: { value: 'name = "new draft"' } });
     await act(async () => finish());
-    expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "new draft"');
+    expect(rawEditor()).toHaveValue('name = "new draft"');
     await userEvent.click(screen.getByRole("button", { name: "重置" }));
-    expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "submitted"');
+    expect(rawEditor()).toHaveValue('name = "submitted"');
   });
 
   it("rejects invalid TOML without losing Raw and allows switching after correction", async () => {
     await openRaw();
-    fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "unfinished' } });
+    fireEvent.change(rawEditor(), { target: { value: 'name = "unfinished' } });
     await userEvent.click(screen.getByRole("tab", { name: "表单" }));
     expect(screen.getByRole("tab", { name: "TOML" })).toHaveAttribute("data-state", "active");
-    expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "unfinished');
+    expect(rawEditor()).toHaveValue('name = "unfinished');
     expect(screen.getByText(/TOML 语法错误/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "fixed"' } });
+    fireEvent.change(rawEditor(), { target: { value: 'name = "fixed"' } });
     await userEvent.click(screen.getByRole("tab", { name: "表单" }));
     expect(screen.getByLabelText("表单名称")).toHaveValue("fixed");
   });
@@ -130,12 +166,12 @@ describe("configuration draft integrity", () => {
   it("returns to Raw when resetting to an invalid saved file", async () => {
     mocks.read.mockResolvedValue('name = "unfinished');
     render(<ConfigEditorPanel feature={feature} />);
-    await waitFor(() => expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "unfinished'));
-    fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "fixed"' } });
+    await waitFor(() => expect(rawEditor()).toHaveValue('name = "unfinished'));
+    fireEvent.change(rawEditor(), { target: { value: 'name = "fixed"' } });
     await userEvent.click(screen.getByRole("tab", { name: "表单" }));
     await userEvent.click(screen.getByRole("button", { name: "重置" }));
     expect(screen.getByRole("tab", { name: "TOML" })).toHaveAttribute("data-state", "active");
-    expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "unfinished');
+    expect(rawEditor()).toHaveValue('name = "unfinished');
     expect(screen.getByText(/TOML 语法错误/)).toBeInTheDocument();
   });
 
@@ -159,9 +195,9 @@ describe("configuration draft integrity", () => {
   it("preserves drafts after a rejected save and permits retry", async () => {
     mocks.write.mockRejectedValueOnce(new Error("write failed"));
     await openRaw();
-    fireEvent.change(screen.getByLabelText("Raw 内容"), { target: { value: 'name = "draft"' } });
+    fireEvent.change(rawEditor(), { target: { value: 'name = "draft"' } });
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
-    expect(screen.getByLabelText("Raw 内容")).toHaveValue('name = "draft"');
+    expect(rawEditor()).toHaveValue('name = "draft"');
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(mocks.write).toHaveBeenCalledTimes(2);
   });

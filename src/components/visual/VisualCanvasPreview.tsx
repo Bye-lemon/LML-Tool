@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 
 interface VisualCanvasPreviewProps {
   imageData: ImageData | null;
+  canvasLabel: string;
   loading?: boolean;
   emptyText?: string;
   className?: string;
@@ -12,6 +13,7 @@ interface VisualCanvasPreviewProps {
 
 export function VisualCanvasPreview({
   imageData,
+  canvasLabel,
   loading,
   emptyText = "预览将在加载图片后显示",
   className,
@@ -45,6 +47,8 @@ export function VisualCanvasPreview({
       {!loading && !imageData ? <p className="text-muted-foreground px-6 text-center text-sm">{emptyText}</p> : null}
       <canvas
         ref={canvasRef}
+        role="img"
+        aria-label={canvasLabel}
         className={cn(imageData && !loading ? "max-h-full max-w-full shadow-sm" : "hidden", canvasClassName)}
       />
     </div>

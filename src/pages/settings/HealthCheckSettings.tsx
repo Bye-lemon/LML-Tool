@@ -1,4 +1,7 @@
-import { useState } from "react";
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded credential list is focusable for keyboard scrolling. */
+import { useRef, useState } from "react";
+import { useLatestTask } from "@/hooks/useLatestTask";
+import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Download, RefreshCw } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -8,7 +11,7 @@ import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { useCredentialStatusQuery, useHealthStatusQuery } from "@/hooks/useSystemQueries";
 import { exportDiagnosticBundle } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
@@ -20,34 +23,46 @@ function checkBadge(status: string) {
   return "secondary" as const;
 }
 
+function checkLabel(status: string) {
+  if (status === "ok") return "正常";
+  if (status === "error") return "异常";
+  if (status === "warn") return "需要注意";
+  if (status === "idle") return "未启用";
+  return "状态未知";
+}
+
 export default function HealthCheckSettings() {
   const { data, isLoading, isError, error, refetch, isFetching } = useHealthStatusQuery();
   const creds = useCredentialStatusQuery();
   const [exporting, setExporting] = useState(false);
-  const [exportProgress, setExportProgress] = useState(0);
+  const exportingRef = useRef(false);
+  const { begin } = useLatestTask();
+  useDesktopTask(exporting);
 
   const handleExport = async () => {
+    if (exportingRef.current) return;
     if (!isTauriRuntime()) {
       toast.error("诊断包导出仅在桌面端可用");
       return;
     }
-    const path = await save({
-      defaultPath: `lml-tool-diagnostic-${new Date().toISOString().slice(0, 10)}.zip`,
-      filters: [{ name: "ZIP", extensions: ["zip"] }],
-    });
-    if (!path) return;
+    exportingRef.current = true;
+    const signal = begin();
     setExporting(true);
-    setExportProgress(20);
     try {
-      setExportProgress(60);
+      const path = await save({
+        defaultPath: `lml-tool-diagnostic-${new Date().toISOString().slice(0, 10)}.zip`,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      signal.throwIfAborted();
+      if (!path) return;
       const out = await exportDiagnosticBundle(path);
-      setExportProgress(100);
+      signal.throwIfAborted();
       toast.success(`诊断包已导出：${out}`);
     } catch (e) {
-      toast.error(String(e));
+      if (!signal.aborted) toast.error(String(e));
     } finally {
-      setExporting(false);
-      setTimeout(() => setExportProgress(0), 400);
+      exportingRef.current = false;
+      if (!signal.aborted) setExporting(false);
     }
   };
 
@@ -69,18 +84,17 @@ export default function HealthCheckSettings() {
               刷新
             </Button>
             <Button type="button" size="sm" disabled={exporting} onClick={() => void handleExport()}>
-              <Download className="mr-1.5 h-4 w-4" />
+              {exporting ? <Spinner size="sm" /> : <Download className="mr-1.5 h-4 w-4" />}
               导出诊断包
             </Button>
           </div>
         }
       />
 
-      {exportProgress > 0 && (
-        <div className="mb-4 space-y-1">
-          <Progress value={exportProgress} className="h-2" />
-          <p className="text-muted-foreground text-xs">正在打包诊断数据…</p>
-        </div>
+      {exporting && (
+        <p role="status" className="text-muted-foreground mb-4 text-xs">
+          等待保存位置或正在打包诊断数据…
+        </p>
       )}
 
       <SettingsSection title="概览" note={`应用 v${data.app_version}`}>
@@ -115,7 +129,9 @@ export default function HealthCheckSettings() {
                   <p className="text-sm font-medium">{c.label}</p>
                   <p className="text-muted-foreground text-xs">{c.detail}</p>
                 </div>
-                <Badge variant={checkBadge(c.status)}>{c.status}</Badge>
+                <Badge aria-label={`${c.label}：${checkLabel(c.status)}`} variant={checkBadge(c.status)}>
+                  {checkLabel(c.status)}
+                </Badge>
               </li>
             ))}
           </ul>
@@ -125,14 +141,23 @@ export default function HealthCheckSettings() {
       {!creds.isLoading && (creds.data?.length ?? 0) > 0 && (
         <div className="mt-6">
           <SettingsSection title="凭据项状态" note="敏感值存于 Windows 凭据管理器，此处仅显示是否已存储。">
-            <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2">
-              {creds.data!.map((c) => (
-                <li key={c.key} className="flex items-center justify-between gap-2 px-2 py-1 text-sm">
-                  <span>{c.label}</span>
-                  <Badge variant={c.stored ? "success" : "outline"}>{c.stored ? "已存储" : "未存储"}</Badge>
-                </li>
-              ))}
-            </ul>
+            <div
+              role="region"
+              aria-label="凭据项状态列表，可键盘滚动"
+              tabIndex={0}
+              className="focus-windows max-h-64 overflow-y-auto rounded-lg border p-2"
+            >
+              <ul className="space-y-1">
+                {creds.data!.map((c) => (
+                  <li key={c.key} className="flex min-w-0 items-start justify-between gap-2 px-2 py-1 text-sm">
+                    <span className="min-w-0 break-all">{c.label}</span>
+                    <Badge className="shrink-0" variant={c.stored ? "success" : "outline"}>
+                      {c.stored ? "已存储" : "未存储"}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </SettingsSection>
         </div>
       )}

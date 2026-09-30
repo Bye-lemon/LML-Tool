@@ -153,7 +153,20 @@ it("marks reports stale after changing budget and exposes original and decoded s
       },
     ],
   };
+  mocks.report.models.push({ ...mocks.report.models[0], model: "org/b" });
   view.rerender(<TokenizerCorpusBenchmark cached={cached.slice(0, 2)} special={false} />);
+  for (const name of ["语料分词评估统计", "分词模型差异统计"]) {
+    const region = screen.getByRole("region", { name: `${name}，可横向滚动` });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("table", { name }).parentElement).toBe(region);
+  }
+  fireEvent.click(screen.getByText("显式分组统计 · 1 组"));
+  fireEvent.click(screen.getByText("Token 频率 · 前 1 个"));
+  for (const name of ["分词显式分组统计", "分词 Token 频率"]) {
+    const region = screen.getByRole("region", { name: `${name}，可键盘滚动` });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("table", { name }).parentElement).toBe(region);
+  }
   expect(screen.queryByText(/先前任务快照/)).not.toBeInTheDocument();
   fireEvent.change(formControl(screen.getByLabelText("上下文预算 Tokens")), { target: { value: "1024" } });
   expect(screen.getByText(/先前任务快照/)).toBeInTheDocument();

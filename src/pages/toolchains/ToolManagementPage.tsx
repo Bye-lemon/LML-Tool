@@ -303,7 +303,7 @@ function ManagementForm({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="h-8 px-2 text-xs"
                 disabled={!managerReady || installation.isFetching || busy || running}
                 onClick={() => void installation.refetch()}
               >
@@ -464,13 +464,21 @@ function ManagementForm({
 function Operations() {
   const query = useDevelopmentOperations();
   const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState<Set<string>>(() => new Set());
   async function cancel(id: string) {
     setError("");
+    setCancelling((current) => new Set(current).add(id));
     try {
       await api.cancelDevelopmentOperation(id);
       await query.refetch();
     } catch (error) {
       setError(String(error));
+    } finally {
+      setCancelling((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
     }
   }
   return (
@@ -541,9 +549,20 @@ function Operations() {
               <p className="text-muted-foreground text-xs">退出码：{operation.exitCode}</p>
             )}
             {operation.state === "running" && (
-              <Button variant="outline" size="sm" onClick={() => void cancel(operation.id)}>
-                停止本次命令
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={cancelling.has(operation.id)}
+                aria-busy={cancelling.has(operation.id)}
+                onClick={() => void cancel(operation.id)}
+              >
+                {cancelling.has(operation.id) ? "正在请求停止…" : "停止本次命令"}
               </Button>
+            )}
+            {cancelling.has(operation.id) && (
+              <p className="text-muted-foreground text-xs" role="status" aria-live="polite">
+                正在请求停止 {operation.tool} 命令…
+              </p>
             )}
             {isDevelopmentOperationActive(operation) && (
               <p className="text-warning text-xs">停止仅终止本次命令的进程树，不撤销已发生的安装或文件变更。</p>
@@ -619,31 +638,48 @@ export default function ToolManagementPage() {
           <QueryErrorState title="工具检测失败" error={query.error} onRetry={() => void query.refetch()} />
         )}
         {query.data && (
+          <div
+            role="status"
+            aria-label="匹配工具数"
+            aria-live="polite"
+            aria-atomic="true"
+            className="text-muted-foreground text-xs"
+          >
+            显示 {tools.length.toLocaleString()} / {query.data.tools.length.toLocaleString()} 个工具
+          </div>
+        )}
+        {query.data && (
           <div className="grid items-start gap-5 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
             <StaggerList
               className="responsive-cards gap-2 @min-[48rem]/page:max-h-[max(16rem,calc(100dvh-14rem))] @min-[48rem]/page:grid-cols-1 @min-[48rem]/page:overflow-y-auto"
               itemClassName="min-w-0"
             >
-              {tools.map((tool) => (
-                <Button
-                  variant="ghost"
-                  size="bare"
-                  key={tool.id}
-                  type="button"
-                  onClick={() => setParams({ ...(ecosystem !== "all" ? { ecosystem } : {}), tool: tool.id })}
-                  aria-pressed={selected?.id === tool.id}
-                  className={`interactive-card w-full space-y-1 rounded-md border p-2 text-left ${selected?.id === tool.id ? "border-primary bg-primary/5" : "bg-card"}`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">{tool.label}</span>
-                    <ToolStatus status={tool.status} />
-                  </div>
-                  <p className="text-muted-foreground truncate font-mono text-xs">
-                    {tool.instances.find((i) => i.active)?.version ??
-                      (tool.instances.length ? `${tool.instances.length} 个安装位置` : "可按需安装")}
-                  </p>
-                </Button>
-              ))}
+              {tools.length === 0 ? (
+                <p className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
+                  没有匹配的工具，请调整生态筛选或搜索内容。
+                </p>
+              ) : (
+                tools.map((tool) => (
+                  <Button
+                    variant="ghost"
+                    size="bare"
+                    key={tool.id}
+                    type="button"
+                    onClick={() => setParams({ ...(ecosystem !== "all" ? { ecosystem } : {}), tool: tool.id })}
+                    aria-pressed={selected?.id === tool.id}
+                    className={`interactive-card w-full space-y-1 rounded-md border p-2 text-left ${selected?.id === tool.id ? "border-primary bg-primary/5" : "bg-card"}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">{tool.label}</span>
+                      <ToolStatus status={tool.status} />
+                    </div>
+                    <p className="text-muted-foreground truncate font-mono text-xs">
+                      {tool.instances.find((i) => i.active)?.version ??
+                        (tool.instances.length ? `${tool.instances.length} 个安装位置` : "可按需安装")}
+                    </p>
+                  </Button>
+                ))
+              )}
             </StaggerList>
             <div className="min-w-0 space-y-3">
               {selected ? (
@@ -673,7 +709,9 @@ export default function ToolManagementPage() {
                 </>
               ) : (
                 <div className="text-muted-foreground rounded-md border border-dashed p-8 text-sm">
-                  选择一个工具，查看安装实例与可用操作。
+                  {tools.length === 0
+                    ? "调整筛选条件后即可查看匹配工具的安装实例与可用操作。"
+                    : "选择一个工具，查看安装实例与可用操作。"}
                 </div>
               )}
             </div>

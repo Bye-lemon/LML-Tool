@@ -1,5 +1,14 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { TableColumns, Table, TableCaption, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableCaption,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { type ReactNode } from "react";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,8 +99,8 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
             </div>
             <details className="text-xs">
               <summary className="text-muted-foreground cursor-pointer">字体度量、覆盖范围与可变轴</summary>
-              <div className="overflow-x-auto">
-                <Table unwrapped className="w-full text-left text-xs tabular-nums">
+              <TableScrollRegion label={`${label}度量，可横向滚动`} axis="horizontal">
+                <Table unwrapped aria-label={`${label}度量`} className="w-full text-left text-xs tabular-nums">
                   <TableCaption className="text-muted-foreground mb-2 text-left">
                     字体单位 · 换算像素（降部保留符号）
                   </TableCaption>
@@ -103,7 +112,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
                   <TableBody>
                     {(["hhea", "typo", "win"] as const).map((source) => (
                       <TableRow key={source} className="border-b last:border-0">
-                        <TableHead className="py-2 font-medium">
+                        <TableHead scope="row" className="h-auto py-2 font-medium">
                           {source === "hhea" ? "hhea" : source === "typo" ? "OS/2 Typo" : "OS/2 Win"}
                         </TableHead>
                         {(["ascent", "descent", "lineGap"] as const).map((field) => (
@@ -115,7 +124,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </TableScrollRegion>
               <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 break-words">
                 <dt>大写高度</dt>
                 <dd className="font-mono">{units(info.capHeight)}</dd>

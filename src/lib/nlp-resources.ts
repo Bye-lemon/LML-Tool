@@ -4,7 +4,9 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -111,15 +113,17 @@ export function useNlpResource({
   enabled = true,
 }: NlpResourceRegistration) {
   const scope = useContext(ScopeContext);
-  const fallbackOwner = useRef({
+  const [fallbackOwner] = useState(() => ({
     path: normalizePath(typeof window === "undefined" ? "" : window.location.hash) || activePath,
     id: activeScopeId,
-  }).current;
+  }));
   const ownerPath = (scope ?? fallbackOwner).path;
   const scopeId = (scope ?? fallbackOwner).id;
   const id = useId();
   const read = useRef(getText);
-  read.current = getText;
+  useLayoutEffect(() => {
+    read.current = getText;
+  }, [getText]);
   useEffect(() => {
     if (!enabled || !ownerPath) return;
     const resource: NlpResource = {

@@ -107,6 +107,11 @@ it("shows model-specific special token IDs and positions in the comparison table
   render(<TokenizerComparison text="你好" cached={cached.slice(0, 2)} special />);
   await runDebounce();
   const table = screen.getByRole("table", { name: "分词统计对比" });
+  const region = screen.getByRole("region", { name: "分词统计对比，可横向滚动" });
+  expect(table.parentElement).toBe(region);
+  expect(region).toHaveAttribute("tabindex", "0");
+  region.focus();
+  expect(region).toHaveFocus();
   expect(table).toHaveTextContent('#0 / 42 / "<bos>"');
   expect(table).toHaveTextContent('#0 / 99 / "[CLS]"');
 });

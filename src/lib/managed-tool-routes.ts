@@ -9,9 +9,7 @@ import type { ToolId } from "./tools-constants";
 type ManagedRoute = NavItemDef & { group: string };
 
 const routesById = new Map<string, ManagedRoute>(
-  SIDEBAR_NAV_GROUPS.flatMap((group) =>
-    group.items.map((item) => [item.id, { ...item, group: group.key }] as const),
-  ),
+  SIDEBAR_NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.id, { ...item, group: group.key }] as const)),
 );
 
 function route(id: string): ManagedRoute {
@@ -28,6 +26,7 @@ export const MANAGED_TOOL_ROUTES = {
   ports: route("ports"),
   nav: route("nav"),
   pdfViewer: route("pdf-viewer"),
+  parquetViewer: route("parquet-viewer"),
   fileBase64: route("file-base64"),
   codeStats: route("code-stats"),
   imageGen: route("image-gen"),

@@ -6,7 +6,7 @@ import { SIDEBAR_NAV_GROUPS, getVisibleNavGroups } from "../src/lib/nav-groups";
 import { getRouteTitle, pathFromToolId, ROUTES, toolIdFromPath } from "../src/lib/routes";
 
 describe("cloud, system and tools route metadata", () => {
-  it("keeps the ten existing public paths, titles, feature owners and sidebar order consistent", () => {
+  it("keeps the eleven public paths, titles, feature owners and sidebar order consistent", () => {
     expect(MANAGED_ROUTE_ENTRIES.map((entry) => entry.path)).toEqual([
       "/ec2",
       "/net/proxy",
@@ -15,6 +15,7 @@ describe("cloud, system and tools route metadata", () => {
       "/ports",
       "/nav",
       "/pdf-viewer",
+      "/parquet-viewer",
       "/file-base64",
       "/code-stats",
       "/image-gen",
@@ -24,10 +25,11 @@ describe("cloud, system and tools route metadata", () => {
       expect(getRouteTitle(entry.path)).toBe(entry.label);
       expect(pathFromToolId(entry.id)).toBe(entry.path);
       expect(toolIdFromPath(entry.path)).toBe(entry.toolId);
-      expect(SIDEBAR_NAV_GROUPS.find((group) => group.key === entry.group)?.items).toContain(entry);
+      const { group, ...navEntry } = entry;
+      expect(SIDEBAR_NAV_GROUPS.find((item) => item.key === group)?.items).toContainEqual(navEntry);
     }
-    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.path)).size).toBe(10);
-    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.id)).size).toBe(10);
+    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.path)).size).toBe(11);
+    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.id)).size).toBe(11);
   });
 
   it("registers each audited page using its shared route constant", () => {

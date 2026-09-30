@@ -176,14 +176,15 @@ export default function HoughDetectPage() {
           <CardContent className="flex flex-col gap-4">
             <VisualImageDropzone {...dropzone} />
 
-            <div className="flex items-center justify-between gap-2">
+            <div role="group" aria-label="霍夫检测模式" className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">模式</Label>
               <div className="flex gap-1">
                 <Button
                   type="button"
                   size="sm"
                   variant={params.mode === "lines" ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
+                  aria-pressed={params.mode === "lines"}
                   onClick={() => setMode("lines")}
                 >
                   直线
@@ -192,7 +193,8 @@ export default function HoughDetectPage() {
                   type="button"
                   size="sm"
                   variant={params.mode === "circles" ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
+                  aria-pressed={params.mode === "circles"}
                   onClick={() => setMode("circles")}
                 >
                   圆
@@ -307,7 +309,7 @@ export default function HoughDetectPage() {
                       "maxR",
                       L.maxRadius.min,
                       L.maxRadius.max,
-                      "最大圆半径。调大→允许大圆；调小→排除大圆。",
+                      "最大圆半径（源图像素）；0 自动取工作图短边的一半。调大→允许大圆；调小→排除大圆。",
                     ],
                     [
                       "maxCircles",
@@ -336,19 +338,25 @@ export default function HoughDetectPage() {
               ]}
             />
 
-            <div className="flex items-center justify-between gap-2">
+            <div role="group" aria-label="结果显示" className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">叠加检测结果</Label>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
+                aria-label="显示叠加检测结果"
+                aria-pressed={showOverlay}
                 onClick={() => setShowOverlay((v) => !v)}
               >
                 {showOverlay ? "叠加中" : "原图"}
               </Button>
             </div>
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -357,7 +365,7 @@ export default function HoughDetectPage() {
             <CardTitle className="text-base">预览</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={preview} />
+            <VisualCanvasPreview imageData={preview} canvasLabel="霍夫检测结果" />
           </CardContent>
         </Card>
       </VisualWorkbench>

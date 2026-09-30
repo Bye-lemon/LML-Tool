@@ -109,6 +109,10 @@ describe("mcpSettingsFormSchema", () => {
     expect(
       mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 12806, authEnabled: false, enabledToolIds: [] })
         .success,
+    ).toBe(false);
+    expect(
+      mcpSettingsFormSchema.safeParse({ mcpEnabled: true, mcpPort: 12806, authEnabled: true, enabledToolIds: [] })
+        .success,
     ).toBe(true);
   });
 });
@@ -119,6 +123,15 @@ describe("llmFormSchema", () => {
     expect(llmFormSchema.safeParse({ base_url: "https://api.example.com", api_key: "k", model: "gpt-4" }).success).toBe(
       true,
     );
+    expect(llmFormSchema.safeParse({ base_url: "http://api.example.com", api_key: "k", model: "gpt-4" }).success).toBe(
+      false,
+    );
+    expect(
+      llmFormSchema.safeParse({ base_url: "http://127.0.0.1:1234/v1", api_key: "k", model: "gpt-4" }).success,
+    ).toBe(true);
+    expect(
+      llmFormSchema.safeParse({ base_url: "http://api.example.com/v1", api_key: "", model: "gpt-4" }).success,
+    ).toBe(true);
   });
 });
 
@@ -147,5 +160,26 @@ describe("imageGenFormSchema", () => {
       services: [imageGenServiceRow({ base_url: "not-a-url" })],
     });
     expect(result.success).toBe(false);
+  });
+
+  it("requires HTTPS for configured API keys but keeps keyless HTTP gateways usable", () => {
+    expect(
+      imageGenFormSchema.safeParse({
+        active: "openai",
+        services: [imageGenServiceRow({ base_url: "http://api.example/v1", api_key: "secret" })],
+      }).success,
+    ).toBe(false);
+    expect(
+      imageGenFormSchema.safeParse({
+        active: "openai",
+        services: [imageGenServiceRow({ base_url: "http://localhost:8080/v1", api_key: "secret" })],
+      }).success,
+    ).toBe(true);
+    expect(
+      imageGenFormSchema.safeParse({
+        active: "openai",
+        services: [imageGenServiceRow({ base_url: "http://api.example/v1", api_key: "" })],
+      }).success,
+    ).toBe(true);
   });
 });

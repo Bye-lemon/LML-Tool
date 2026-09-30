@@ -490,7 +490,7 @@ pub(super) async fn download(
     {
         return Err("权重归档文件名与其他文件冲突".into());
     }
-    let protocol = serde_json::json!({"version":1,"runtime":"lml-native-1","backend":kind,"files":local_names,"weightFile":local_weight,"normalized":true,"device":"cpu","batchSize":1,"truncationSide":"right"});
+    let protocol = serde_json::json!({"version":1,"runtime":"lml-native-1","backend":kind,"files":local_names,"weightFile":local_weight,"normalized":true,"device":"cpu","batchSize":if kind == "gguf" { 32 } else { 1 },"truncationSide":"right"});
     if serde_json::to_vec(&protocol)
         .map_err(|e| e.to_string())?
         .len()

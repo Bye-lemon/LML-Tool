@@ -144,6 +144,26 @@ function ProjectionView({
     () => new Map((report.projection.allPoints ?? report.projection.points).map((point) => [point.line, point])),
     [report],
   );
+  const additional = useMemo(() => {
+    if (method !== "UMAP" || umap.phase !== "ready") return [];
+    const fittedLines = new Set(umap.points.map((point) => point.line));
+    const required = new Set([...hitLines, ...selectedLines, ...(selected !== null ? [selected] : [])]);
+    return [...required]
+      .filter((line) => !fittedLines.has(line))
+      .slice(0, 255)
+      .map((line) => rowMap.get(line))
+      .filter((row): row is NonNullable<typeof row> => Boolean(row));
+  }, [method, umap.phase, umap.points, hitLines, selectedLines, selected, rowMap]);
+  const transformInputs = useMemo(() => {
+    const inputs = additional.map((row) => ({ key: String(row.line), vector: row.vector }));
+    if (method === "UMAP" && umap.phase === "ready" && queryVector) inputs.push({ key: queryKey, vector: queryVector });
+    return inputs;
+  }, [additional, queryVector, method, umap.phase]);
+  const [previousTransform, setPreviousTransform] = useState(transformInputs);
+  if (previousTransform !== transformInputs) {
+    setPreviousTransform(transformInputs);
+    setExtra({ points: [], busy: transformInputs.length > 0 });
+  }
   const pca = useMemo(() => {
     try {
       return { points: completePcaPoints(report, dataset, hits), error: "" };
@@ -224,22 +244,9 @@ function ProjectionView({
     const session = sessionRef.current;
     if (method !== "UMAP" || umap.phase !== "ready" || !session) return;
     let active = true;
-    const fittedLines = new Set(umap.points.map((point) => point.line));
-    const required = new Set([...hitLines, ...selectedLines, ...(selected !== null ? [selected] : [])]);
-    const additional = [...required]
-      .filter((line) => !fittedLines.has(line))
-      .slice(0, 255)
-      .map((line) => rowMap.get(line))
-      .filter((row): row is NonNullable<typeof row> => Boolean(row));
-    const inputs = additional.map((row) => ({ key: String(row.line), vector: row.vector }));
-    if (queryVector) inputs.push({ key: queryKey, vector: queryVector });
-    if (!inputs.length) {
-      setExtra({ points: [], busy: false });
-      return;
-    }
-    setExtra({ points: [], busy: true });
+    if (!transformInputs.length) return;
     void session
-      .transform(inputs)
+      .transform(transformInputs)
       .then((coordinates) => {
         if (!active) return;
         const map = new Map(coordinates.map((point) => [point.key, point]));
@@ -255,7 +262,7 @@ function ProjectionView({
     return () => {
       active = false;
     };
-  }, [method, umap.phase, umap.points, hitLines, selectedLines, selected, rowMap, queryVector, reportPoints]);
+  }, [method, umap.phase, transformInputs, additional, reportPoints]);
 
   // React wheel handlers are passive in browsers; the native listener keeps zoom inside the chart.
   const attachViewport = useCallback((element: SVGSVGElement | null) => {

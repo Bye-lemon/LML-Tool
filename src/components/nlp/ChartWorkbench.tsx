@@ -3,6 +3,8 @@ import { Expand, Download, RotateCcw, ZoomIn, ZoomOut, ChevronLeft, ChevronRight
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
+import { TableScrollRegion } from "@/components/ui/table";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +14,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { exportVectorText } from "@/lib/nlp-vector-lab";
+import type { MouseHandlerDataParam } from "recharts";
 import "./analysis-workspace.css";
 
 /** The owner retains analysis state; only the viewport moves into the dialog. */
@@ -123,7 +126,7 @@ export function ChartWorkbench<T extends object>({
   columns: ChartColumn<T>[];
   children: (context: {
     data: T[];
-    inspect: (state: { activeTooltipIndex?: number } | null) => void;
+    inspect: (state: Pick<MouseHandlerDataParam, "activeTooltipIndex"> | null) => void;
     hidden: Set<string>;
   }) => ReactNode;
   onSelect?: (index: number) => void;
@@ -131,6 +134,7 @@ export function ChartWorkbench<T extends object>({
   controls?: ReactNode;
   selectedIndex?: number;
 }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [range, setRange] = useState<[number, number] | null>(null);
   const [internalSelected, setSelected] = useState<number | null>(null);
   const selected = selectedIndex ?? internalSelected;
@@ -250,8 +254,10 @@ export function ChartWorkbench<T extends object>({
                     data: shown,
                     hidden,
                     inspect: (state) => {
-                      const index = state?.activeTooltipIndex;
-                      if (typeof index === "number" && index >= 0 && index < shown.length) choose(start + index);
+                      const value = state?.activeTooltipIndex;
+                      const index = typeof value === "string" && value.trim() ? Number(value) : value;
+                      if (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < shown.length)
+                        choose(start + index);
                     },
                   })
                 ) : (
@@ -372,13 +378,19 @@ export function ChartWorkbench<T extends object>({
           </div>
           {table && (
             <div className="space-y-2 rounded-lg border p-2">
-              <div className="max-h-72 overflow-auto">
+              <TableScrollRegion
+                label={`${title}数据表，可横向和纵向滚动`}
+                className="max-h-72 rounded-md border"
+                focusable={shown.length > 0}
+              >
                 <table className="w-full text-left text-xs" aria-label={`${title}数据表`}>
                   <thead className="fluent-toolbar sticky top-0">
                     <tr>
-                      <th className="p-2">检查</th>
+                      <th scope="col" className="p-2">
+                        检查
+                      </th>
                       {columns.map((c) => (
-                        <th key={c.key} className="p-2">
+                        <th key={c.key} scope="col" className="p-2">
                           {c.label}
                         </th>
                       ))}
@@ -387,7 +399,7 @@ export function ChartWorkbench<T extends object>({
                   <tbody>
                     {shown.slice(page * 50, page * 50 + 50).map((item, index) => (
                       <tr key={index} className="border-t">
-                        <td>
+                        <th scope="row" className="p-2 text-left font-normal">
                           <Button
                             size="sm"
                             variant={selected === start + page * 50 + index ? "secondary" : "ghost"}
@@ -395,7 +407,7 @@ export function ChartWorkbench<T extends object>({
                           >
                             第 {start + page * 50 + index + 1} 项
                           </Button>
-                        </td>
+                        </th>
                         {columns.map((c) => (
                           <td key={c.key} className="p-2 tabular-nums">
                             {value(item, c)}
@@ -405,18 +417,25 @@ export function ChartWorkbench<T extends object>({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScrollRegion>
               {shown.length > 50 && (
                 <div className="flex items-center gap-2 text-xs">
-                  <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((v) => v - 1)}>
+                  <Button
+                    ref={previousRef}
+                    size="sm"
+                    variant="outline"
+                    disabled={page === 0}
+                    onClick={(e) => navigate("previous", e.currentTarget, () => setPage((v) => v - 1))}
+                  >
                     上一页
                   </Button>
                   {page + 1} / {Math.ceil(shown.length / 50)}
                   <Button
+                    ref={nextRef}
                     size="sm"
                     variant="outline"
                     disabled={(page + 1) * 50 >= shown.length}
-                    onClick={() => setPage((v) => v + 1)}
+                    onClick={(e) => navigate("next", e.currentTarget, () => setPage((v) => v + 1))}
                   >
                     下一页
                   </Button>

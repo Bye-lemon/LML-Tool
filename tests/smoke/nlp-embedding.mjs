@@ -255,7 +255,7 @@ document.querySelector('#run').onclick=async()=>{
     const base=await run(same,[same,related,unrelated].join('\\n'));
     verifyVectors(base);
     assert(base.timings && !base.timings.warm && base.timings.loadMs>0,'First inference must report a cold model load');
-    assert(base.modelSpec.protocol.transformers==='3.8.1' && base.modelSpec.protocol.batchSize===1,'Missing encoding protocol provenance');
+    assert(base.modelSpec.protocol.transformers==='4.3.0' && base.modelSpec.protocol.batchSize===1,'Missing encoding protocol provenance');
     approx(base.matrix[0][0],1,0.000001,'Identical text cosine');
     assert(base.matrix[0][1]>base.matrix[0][2]+(modelManifest.prefix?0:0.1),'Related sentence must score above unrelated control');
     assert(new Set(rpc.map(item=>item.file)).size===4,'Expected all four pinned local model files');

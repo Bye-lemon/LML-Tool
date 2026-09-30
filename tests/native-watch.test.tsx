@@ -33,6 +33,21 @@ const settle = () =>
 const emit = (kind: string, scope = "trace") =>
   act(() => mock.channels.at(-1)!.onmessage({ kind, scope, message: null }));
 
+it("uses the latest committed callback without recreating the native subscription", async () => {
+  const old = vi.fn();
+  const next = vi.fn();
+  const view = renderHook(({ callback }) => useNativeWatch("trace", true, callback), {
+    initialProps: { callback: old },
+  });
+  await settle();
+  emit("ready");
+  view.rerender({ callback: next });
+  emit("changed", "configuration");
+  expect(old).toHaveBeenCalledTimes(1);
+  expect(next).toHaveBeenCalledWith("configuration");
+  expect(mock.channels).toHaveLength(1);
+});
+
 it("refreshes on ready and changes, releases hidden subscriptions and resubscribes on visibility", async () => {
   const changed = vi.fn();
   const view = renderHook(() => useNativeWatch("trace", true, changed));

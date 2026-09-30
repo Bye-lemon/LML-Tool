@@ -3,6 +3,7 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import { REACT_COMPILER_FILES } from "./scripts/react-compiler-scope.mjs";
 
 export default tseslint.config(
   eslint.configs.recommended,
@@ -15,7 +16,8 @@ export default tseslint.config(
       "jsx-a11y": jsxA11y,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       ...jsxA11y.configs.recommended.rules,
       "jsx-a11y/heading-has-content": "off",
       "jsx-a11y/click-events-have-key-events": "error",
@@ -32,6 +34,10 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
+  },
+  {
+    files: REACT_COMPILER_FILES,
+    rules: reactHooks.configs.flat.recommended.rules,
   },
   {
     files: ["src/**/*.{js,mjs}", "tests/**/*.mjs"],

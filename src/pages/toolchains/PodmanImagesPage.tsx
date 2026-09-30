@@ -160,20 +160,27 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
         <p role="status" className="min-h-5 text-sm">
           {status || "读取镜像清单后显示各层下载与校验进度。"}
         </p>
-        <div className="max-h-96 space-y-2 overflow-auto">
-          {Object.values(layers).map((layer) => (
-            <div key={layer.digest} className="rounded border p-3">
-              <p className="font-mono text-xs break-all">{layer.digest}</p>
-              <AssetProgress
-                label={`${layer.digest} 镜像层下载进度`}
-                progress={{
-                  status: layer.phase ?? "downloading",
-                  completed: layer.completedBytes ?? 0,
-                  total: layer.totalBytes ?? undefined,
-                }}
-              />
-            </div>
-          ))}
+        <div
+          role="region"
+          aria-label="镜像文件层列表，可键盘滚动"
+          tabIndex={Object.keys(layers).length > 0 ? 0 : undefined}
+          className="focus-windows max-h-96 overflow-auto"
+        >
+          <div role="list" className="space-y-2">
+            {Object.values(layers).map((layer) => (
+              <div key={layer.digest} role="listitem" className="rounded border p-3">
+                <p className="font-mono text-xs break-all">{layer.digest}</p>
+                <AssetProgress
+                  label={`${layer.digest} 镜像层下载进度`}
+                  progress={{
+                    status: layer.phase ?? "downloading",
+                    completed: layer.completedBytes ?? 0,
+                    total: layer.totalBytes ?? undefined,
+                  }}
+                />
+              </div>
+            ))}
+          </div>
         </div>
         {error && (
           <p role="alert" className="text-destructive text-sm">

@@ -1,0 +1,106 @@
+{
+  "version": "3.0.7",
+  "inspectedAt": "2026-09-30T14:09:41.4025434Z",
+  "buildCommand": "node node_modules/@tauri-apps/cli/tauri.js build --ci --no-sign --bundles msi",
+  "msiProperties": {
+    "productName": "英平的工具箱",
+    "productVersion": "3.0.7",
+    "productLanguage": "2052",
+    "upgradeCode": "{1227E2F7-6D4D-501E-86D4-BCB79BA85991}",
+    "productCode": "{8222BF1F-BEA3-4920-8ED3-F13F6D038688}"
+  },
+  "msiFiles": [
+    {
+      "name": "toje4_ne.exe|lml-tool-desktop.exe",
+      "size": 70995968
+    },
+    {
+      "name": "lml-tool.exe",
+      "size": 9336320
+    },
+    {
+      "name": "nplo8jfj.txt|COPYRIGHT-Musl.txt",
+      "size": 6196
+    },
+    {
+      "name": "gejibays.txt|COPYRIGHT-OpenCV.txt",
+      "size": 846
+    },
+    {
+      "name": "1usjuxsw.txt|LICENSE-Compiler-RT.txt",
+      "size": 16708
+    },
+    {
+      "name": "koh-isa8.txt|LICENSE-Emscripten.txt",
+      "size": 5093
+    },
+    {
+      "name": "khsqnmh3.txt|LICENSE-Flatbuffers.txt",
+      "size": 11358
+    },
+    {
+      "name": "m_h2elkb.txt|LICENSE-Libcxx.txt",
+      "size": 16703
+    },
+    {
+      "name": "lsuypqww.txt|LICENSE-OpenCV.txt",
+      "size": 11358
+    },
+    {
+      "name": "nknoiu6b.txt|LICENSE-Protobuf.txt",
+      "size": 1732
+    },
+    {
+      "name": "vpzyxu2z.txt|LICENSE-TechStark.txt",
+      "size": 11357
+    },
+    {
+      "name": "_rcivqe-.txt|LICENSE-Zlib.txt",
+      "size": 1002
+    },
+    {
+      "name": "NOTICE.txt",
+      "size": 2933
+    },
+    {
+      "name": "7asfjst5.lit|LICENSE.litellm",
+      "size": 1065
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "src-tauri/target/release/bundle/msi/英平的工具箱_3.0.7_x64_zh-CN.msi",
+      "size": 46239744,
+      "sha256": "b00fe950e41eb55d0bf1b0afc63edb69109636ff7f5d3f6180e01643fac39bdd",
+      "signature": "NotSigned",
+      "modified": "2026-09-30T14:09:07.519Z"
+    },
+    {
+      "path": "src-tauri/target/release/lml-tool-desktop.exe",
+      "size": 70995968,
+      "sha256": "f0ca11348d6aa18510bbad1aaaf6126d5520928484bd6aaebc6d95097b0843b5",
+      "signature": "NotSigned",
+      "modified": "2026-09-30T14:09:13.9780855Z"
+    },
+    {
+      "path": "src-tauri/target/release/lml-tool.exe",
+      "size": 9336320,
+      "sha256": "9b81f904d880dca82ebf704682d287fb7ba9aaa13cce203119085d7286534ad8",
+      "signature": "NotSigned",
+      "modified": "2026-09-30T14:07:43.2175694Z"
+    }
+  ],
+  "acceptance": "Compilation, MSI linking, read-only MSI metadata and SHA-256 inspection. No install, uninstall, upgrade or signed-update runtime acceptance.",
+  "buildOutcome": {
+    "frontend": "passed",
+    "rustRelease": "passed in 8m30s",
+    "initialBundle": "failed: WiX access/download timeout in restricted environment",
+    "finalBundle": "passed using existing WiX cache with elevated access and provided proxy"
+  },
+  "bundleCommand": "node node_modules/@tauri-apps/cli/tauri.js bundle --ci --no-sign --bundles msi",
+  "bundleTypeMarker": {
+    "originalUnknownMarkerPresent": false,
+    "msiMarkerPresent": true,
+    "note": "The first build already patched the MSI marker. The second bundle warning reflects absence of the consumed UNK marker; the compiled binary contains the MSI marker."
+  }
+}

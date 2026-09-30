@@ -17,9 +17,13 @@ export function ImageGenInputsPanel({
   const [loaded, setLoaded] = useState<{ path: string; src?: string; error?: string } | null>(null);
   const input = inputs[index];
   const path = input?.path;
+  const [request, setRequest] = useState({ path, retry });
+  if (request.path !== path || request.retry !== retry) {
+    setRequest({ path, retry });
+    setLoaded(null);
+  }
   useEffect(() => {
     let cancelled = false;
-    setLoaded(null);
     if (!path) return;
     void syncFileReadAllowlist(path)
       .then(() => encodeFileAsBase64(path, true))

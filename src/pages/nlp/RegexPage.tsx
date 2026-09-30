@@ -63,13 +63,18 @@ function RegexWorkbench() {
     ),
     enabled: !!result && !!snapshot,
   });
-  useEffect(() => {
-    controller.current?.abort();
+  const inputKey = JSON.stringify([text, pattern, flags, replacement, mode]);
+  const [previousInput, setPreviousInput] = useState(inputKey);
+  if (previousInput !== inputKey) {
+    setPreviousInput(inputKey);
     setBusy(false);
     setResult(null);
     setSnapshot(null);
     setRange(null);
     setError("");
+  }
+  useEffect(() => {
+    controller.current?.abort();
     return () => controller.current?.abort();
   }, [text, pattern, flags, replacement, mode]);
   async function run() {

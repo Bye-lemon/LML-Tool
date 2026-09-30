@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import AgentTracePage from "@/pages/agent-trace/AgentTracePage";
 import { TraceInspector } from "@/components/agent-trace/TraceInspector";
 import { traceApi } from "@/lib/agent-trace/api";
-import { analysis, calls, explorer } from "./fixtures/agent-trace-data";
+import { analysis, calls, explorer, insights } from "./fixtures/agent-trace-data";
 
 vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => true }));
 beforeEach(() => {
@@ -35,6 +35,10 @@ function show(content = <AgentTracePage />, path = "/agent-trace/codex?session=f
 it("defaults to the timeline and remembers a collapsed library across mounts", async () => {
   const first = show();
   expect(await screen.findByRole("tab", { name: "执行轨迹" })).toHaveAttribute("aria-selected", "true");
+  const scope = await screen.findByLabelText("当前分析范围");
+  expect(scope).toHaveTextContent("验证日志解析与结果展示");
+  expect(scope).toHaveTextContent("Turn 1 · 验证日志解析与结果展示");
+  expect(scope).toHaveTextContent(/索引覆盖 100(?:\.0)?%/);
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "会话库" }));
   expect(screen.getByRole("button", { name: "会话库" })).toHaveAttribute("aria-expanded", "false");
@@ -85,6 +89,8 @@ it("filters applications, clears the old Turn and restores the application prefe
     session: id === "buddy" ? buddy : id === "harness" ? harness : analysis.session,
   }));
   const first = show();
+  const library = within(await screen.findByRole("complementary", { name: "Agent 会话库" }));
+  expect(await library.findByText("3 条匹配 / 共 3 条")).toBeVisible();
   const user = userEvent.setup();
   await screen.findByRole("tab", { name: "执行轨迹" });
   await user.click(screen.getByRole("combobox", { name: "筛选应用" }));
@@ -99,6 +105,24 @@ it("filters applications, clears the old Turn and restores the application prefe
   await user.click(screen.getByRole("option", { name: "全部应用" }));
   expect(await screen.findByRole("button", { name: /AI4SE 会话/ })).toBeVisible();
 });
+
+it("announces the number of sessions matching the library filters", async () => {
+  vi.mocked(traceApi.scan).mockResolvedValue({
+    sessions: [
+      analysis.session,
+      { ...analysis.session, id: "other", title: "Other run" },
+      { ...analysis.session, id: "third", title: "Third run" },
+    ],
+    sources: [],
+    warnings: [],
+  });
+  show(<AgentTracePage />, "/agent-trace?app=all");
+  const library = within(await screen.findByRole("complementary", { name: "Agent 会话库" }));
+  expect(await library.findByText("3 条匹配 / 共 3 条")).toBeVisible();
+  const status = library.getByRole("status");
+  await userEvent.setup().type(screen.getByRole("textbox", { name: "搜索会话" }), "Other");
+  await waitFor(() => expect(status).toHaveTextContent("1 条匹配 / 共 3 条"));
+});
 it("assigns a selected directory to its explicit application", async () => {
   const pick = vi.spyOn(traceApi, "pick").mockResolvedValue(null);
   show(<AgentTracePage />, "/agent-trace");
@@ -109,4 +133,25 @@ it("assigns a selected directory to its explicit application", async () => {
   await user.click(screen.getByRole("option", { name: "AI4SE" }));
   await user.click(screen.getByRole("button", { name: "添加会话目录" }));
   await waitFor(() => expect(pick).toHaveBeenCalledWith("directory", "deepseek-harness"));
+});
+
+it("returns from a located timeline event to the source view with its local state intact", async () => {
+  vi.spyOn(traceApi, "insights").mockResolvedValue(insights);
+  vi.spyOn(traceApi, "tools").mockResolvedValue({ items: calls, total: calls.length });
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  show(<AgentTracePage />, "/agent-trace?session=fixture&turn=a&tab=diagnostics");
+  const user = userEvent.setup();
+  const category = await screen.findByRole("combobox", { name: "诊断类别" });
+  await user.click(category);
+  await user.click(await screen.findByRole("option", { name: "重复调用" }));
+  await waitFor(() => expect(category).toHaveTextContent("重复调用"));
+  const locateButton = await screen.findByRole("button", { name: "定位时间轴" });
+  await user.click(locateButton);
+  expect(await screen.findByRole("button", { name: "返回诊断" })).toBeVisible();
+  expect(screen.getByText(/从 诊断 定位/)).toHaveTextContent("L5");
+  expect(screen.getByRole("tab", { name: "执行轨迹" })).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("button", { name: "返回诊断" }));
+  expect(screen.getByRole("tab", { name: "诊断" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("combobox", { name: "诊断类别" })).toHaveTextContent("重复调用");
+  await waitFor(() => expect(locateButton).toHaveFocus());
 });

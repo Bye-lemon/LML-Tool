@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Channel } from "@tauri-apps/api/core";
 import { invokeCommand } from "@/lib/command-error";
 import { isTauriRuntime } from "@/lib/tools";
@@ -17,17 +17,24 @@ export function useNativeWatch(
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   const [status, setStatus] = useState({ ready: false, error: "" });
   const [retry, setRetry] = useState(0);
-  const callback = useRef(onChange);
-  useEffect(() => {
-    callback.current = onChange;
-  }, [onChange]);
+  const [request, setRequest] = useState({ scope, enabled, visible, retry, sourceKey });
+  if (
+    request.scope !== scope ||
+    request.enabled !== enabled ||
+    request.visible !== visible ||
+    request.retry !== retry ||
+    request.sourceKey !== sourceKey
+  ) {
+    setRequest({ scope, enabled, visible, retry, sourceKey });
+    setStatus({ ready: false, error: "" });
+  }
+  const notifyChange = useEffectEvent((changedScope: string) => onChange(changedScope));
   useEffect(() => {
     const changed = () => setVisible(document.visibilityState !== "hidden");
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
   }, []);
   useEffect(() => {
-    setStatus({ ready: false, error: "" });
     if (!enabled || !visible || !isTauriRuntime()) return;
     let disposed = false;
     let subscription: number | undefined;
@@ -43,9 +50,9 @@ export function useNativeWatch(
       if (disposed) return;
       if (event.kind === "ready") {
         setStatus({ ready: true, error: "" });
-        callback.current(scope);
+        notifyChange(scope);
       } else if (event.kind === "changed") {
-        callback.current(event.scope);
+        notifyChange(event.scope);
       } else if (event.kind === "unavailable") {
         unavailable(event.message ?? "Windows 变更通知不可用");
       }

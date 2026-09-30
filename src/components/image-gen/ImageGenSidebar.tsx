@@ -233,7 +233,7 @@ export function ImageGenSidebar({
             {maskPath ? (
               <>
                 <p className="text-muted-foreground text-xs">已选：{maskPath.split(/[/\\]/).pop()}</p>
-                <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => onMaskPathChange(null)}>
+                <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => onMaskPathChange(null)}>
                   清除文件 Mask
                 </Button>
               </>

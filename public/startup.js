@@ -32,11 +32,18 @@
   const finish = (event) => {
     clearTimeout(timer);
     document.removeEventListener("lml-startup-stage", stage);
+    document.removeEventListener("lml-startup-shell-ready", finish);
     document.removeEventListener("lml-startup-ready", finish);
     document.removeEventListener("lml-startup-error", finish);
     performance.mark("lml-startup-ready");
     performance.measure("lml-startup", "lml-startup-document", "lml-startup-ready");
-    write(event.type === "lml-startup-error" ? "界面加载失败，请查看错误并重试" : "工具界面已就绪");
+    write(
+      event.type === "lml-startup-error"
+        ? "界面加载失败，请查看错误并重试"
+        : event.type === "lml-startup-shell-ready"
+          ? "应用界面已显示，页面继续加载"
+          : "工具界面已就绪",
+    );
     const startup = document.getElementById("startup");
     const app = document.getElementById("app");
     app?.removeAttribute("inert");
@@ -44,6 +51,7 @@
     // An exit transition is the only delay; never wait for the signature animation.
     setTimeout(() => startup?.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
   };
+  document.addEventListener("lml-startup-shell-ready", finish);
   document.addEventListener("lml-startup-ready", finish);
   document.addEventListener("lml-startup-error", finish);
 })();

@@ -217,6 +217,7 @@ it("uses the mirror TOC to render and scroll to an offscreen virtual section", a
     ...cached,
     sections: Array.from({ length: 100 }, (_, i) => ({
       heading: `Section ${i}`,
+      subheading: `Detail ${i}`,
       items: [{ title: `Link ${i}`, url: `https://mock.invalid/${i}` }],
     })),
   });
@@ -224,7 +225,10 @@ it("uses the mirror TOC to render and scroll to an offscreen virtual section", a
   await online();
   await screen.findByRole("button", { name: "Link 0" });
   expect(screen.queryByRole("button", { name: "Link 90" })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Section 90" }));
+  expect(screen.getByRole("button", { name: "Section 90" })).toHaveClass("min-h-8");
+  const detail = screen.getByRole("button", { name: "Detail 90" });
+  expect(detail).toHaveClass("min-h-8");
+  await userEvent.click(detail);
   expect(await screen.findByRole("button", { name: "Link 90" })).toBeInTheDocument();
   expect(scrollTo).toHaveBeenCalled();
   expect(mocks.open).not.toHaveBeenCalled();

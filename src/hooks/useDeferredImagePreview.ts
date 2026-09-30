@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface UseDeferredImagePreviewOptions {
   /** Debounce before scheduling rAF compute. Default 120ms (LookScanned pattern). */
@@ -32,24 +32,42 @@ export function useDeferredImagePreview<T>(
   const clearOnDisable = options?.clearOnDisable ?? true;
   const keepStaleWhileRevalidate = options?.keepStaleWhileRevalidate ?? false;
   const [result, setResult] = useState<T | null>(null);
-  const [computing, setComputing] = useState(false);
+  const [computing, setComputing] = useState(enabled);
+  const [previousInput, setPreviousInput] = useState(() => ({
+    enabled,
+    debounceMs,
+    clearOnDisable,
+    keepStaleWhileRevalidate,
+    deps: [...deps],
+  }));
+  if (
+    previousInput.enabled !== enabled ||
+    previousInput.debounceMs !== debounceMs ||
+    previousInput.clearOnDisable !== clearOnDisable ||
+    previousInput.keepStaleWhileRevalidate !== keepStaleWhileRevalidate ||
+    previousInput.deps.length !== deps.length ||
+    deps.some((value, index) => !Object.is(value, previousInput.deps[index]))
+  ) {
+    setPreviousInput({ enabled, debounceMs, clearOnDisable, keepStaleWhileRevalidate, deps: [...deps] });
+    setComputing(enabled);
+    if (enabled ? !keepStaleWhileRevalidate : clearOnDisable) setResult(null);
+  }
   const genRef = useRef(0);
   const computeRef = useRef(compute);
-  computeRef.current = compute;
+  useLayoutEffect(() => {
+    computeRef.current = compute;
+  }, [compute]);
 
   useEffect(() => {
     if (!enabled) {
       genRef.current += 1;
-      if (clearOnDisable) setResult(null);
-      setComputing(false);
       return;
     }
 
-    setComputing(true);
-    if (!keepStaleWhileRevalidate) setResult(null);
     const gen = ++genRef.current;
+    let frame: number | undefined;
     const timer = window.setTimeout(() => {
-      requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
         if (gen !== genRef.current) return;
         try {
           const next = computeRef.current();
@@ -65,7 +83,9 @@ export function useDeferredImagePreview<T>(
     }, debounceMs);
 
     return () => {
+      genRef.current++;
       window.clearTimeout(timer);
+      if (frame !== undefined) cancelAnimationFrame(frame);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies explicit deps list
   }, [enabled, debounceMs, clearOnDisable, keepStaleWhileRevalidate, ...deps]);

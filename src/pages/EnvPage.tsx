@@ -170,58 +170,73 @@ function ProfileCards({
     );
   }
 
+  const activeProfile = profiles.find((profile) => profile.profile_id === applyingKey);
+  const activeProfileLabel = activeProfile?.name || activeProfile?.profile_id || "";
   return (
-    <div className="responsive-cards gap-3">
-      {profiles.map((p) => {
-        const isActive = state?.matched_profile_id === p.profile_id;
-        const label = p.name || p.profile_id;
-        const summary = p.summary || "—";
-        const isLoading = applyingKey === p.profile_id;
+    <>
+      {applyingKey && (
+        <p
+          role="status"
+          aria-label={`Profile 应用状态 ${managerMeta.label}`}
+          aria-live="polite"
+          aria-atomic="true"
+          className="text-muted-foreground text-xs"
+        >
+          正在为 {managerMeta.label} 应用 Profile：{activeProfileLabel}…
+        </p>
+      )}
+      <div className="responsive-cards gap-3">
+        {profiles.map((p) => {
+          const isActive = state?.matched_profile_id === p.profile_id;
+          const label = p.name || p.profile_id;
+          const summary = p.summary || "—";
+          const isLoading = applyingKey === p.profile_id;
 
-        return (
-          <Button
-            variant="ghost"
-            size="bare"
-            key={p.profile_id}
-            type="button"
-            disabled={applyingKey !== null}
-            className={cn(
-              "group bg-card interactive-card focus-windows flex flex-col rounded-md border border-l-[3px] p-4 text-left focus-visible:outline-none disabled:opacity-60",
-              isActive && "border-foreground/40 bg-muted ring-foreground/10 ring-1",
-              isLoading && "pointer-events-none opacity-75",
-            )}
-            style={{ "--env-accent": managerMeta.color, borderLeftColor: "var(--env-accent)" } as React.CSSProperties}
-            onClick={() => onApply(managerMeta.id, p.profile_id)}
-          >
-            <div className="mb-2 flex items-start justify-between gap-2">
-              <span className="leading-tight font-medium">{label}</span>
-              {isActive && (
-                <Badge variant="success" className="shrink-0 gap-0.5 text-[10px]">
-                  <Check className="h-3 w-3" />
-                  当前
-                </Badge>
+          return (
+            <Button
+              variant="ghost"
+              size="bare"
+              key={p.profile_id}
+              type="button"
+              disabled={applyingKey !== null}
+              className={cn(
+                "group bg-card interactive-card focus-windows flex flex-col rounded-md border border-l-[3px] p-4 text-left focus-visible:outline-none disabled:opacity-60",
+                isActive && "border-foreground/40 bg-muted ring-foreground/10 ring-1",
+                isLoading && "pointer-events-none opacity-75",
               )}
-            </div>
-            <code className="text-muted-foreground mb-2 block font-mono text-[11px]">{p.profile_id}</code>
-            <span className="text-muted-foreground mb-3 line-clamp-2 flex-1 text-xs" title={summary}>
-              {summary}
-            </span>
-            <span className="text-foreground inline-flex items-center gap-1.5 text-xs font-medium">
-              {isLoading ? (
-                <>
-                  <Spinner size="xs" />
-                  提交中…
-                </>
-              ) : isActive ? (
-                "重新应用"
-              ) : (
-                "点击应用 →"
-              )}
-            </span>
-          </Button>
-        );
-      })}
-    </div>
+              style={{ "--env-accent": managerMeta.color, borderLeftColor: "var(--env-accent)" } as React.CSSProperties}
+              onClick={() => onApply(managerMeta.id, p.profile_id)}
+            >
+              <div className="mb-2 flex items-start justify-between gap-2">
+                <span className="leading-tight font-medium">{label}</span>
+                {isActive && (
+                  <Badge variant="success" className="shrink-0 gap-0.5 text-[10px]">
+                    <Check className="h-3 w-3" />
+                    当前
+                  </Badge>
+                )}
+              </div>
+              <code className="text-muted-foreground mb-2 block font-mono text-[11px]">{p.profile_id}</code>
+              <span className="text-muted-foreground mb-3 line-clamp-2 flex-1 text-xs" title={summary}>
+                {summary}
+              </span>
+              <span className="text-foreground inline-flex items-center gap-1.5 text-xs font-medium">
+                {isLoading ? (
+                  <>
+                    <Spinner size="xs" />
+                    提交中…
+                  </>
+                ) : isActive ? (
+                  "重新应用"
+                ) : (
+                  "点击应用 →"
+                )}
+              </span>
+            </Button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -378,9 +393,14 @@ function UserEnvironmentPanel() {
           {refreshing ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
           刷新
         </Button>
+        {refreshing && (
+          <span role="status" aria-label="环境状态刷新" aria-live="polite">
+            正在刷新环境状态…
+          </span>
+        )}
       </div>
 
-      <div className="relative space-y-5" aria-live="polite">
+      <div className="relative space-y-5">
         {statesError && (
           <QueryErrorState title="读取环境状态失败" error={statesError} onRetry={() => void handleRefresh()} />
         )}

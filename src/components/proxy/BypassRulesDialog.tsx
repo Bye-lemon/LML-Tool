@@ -1,4 +1,5 @@
-import { useState } from "react";
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded exclusion-rule list is focusable for keyboard scrolling. */
+import { useRef, useState } from "react";
 import { List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,14 +29,15 @@ export function parseProxyOverride(override: string): BypassEntryDto[] {
 interface BypassRulesDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   title: string;
   entries: BypassEntryDto[];
 }
 
-export function BypassRulesDialog({ open, onOpenChange, title, entries }: BypassRulesDialogProps) {
+export function BypassRulesDialog({ open, onOpenChange, onCloseAutoFocus, title, entries }: BypassRulesDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="compact">
+      <DialogContent size="compact" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>共 {entries.length} 条排除规则</DialogDescription>
@@ -44,14 +46,21 @@ export function BypassRulesDialog({ open, onOpenChange, title, entries }: Bypass
           {entries.length === 0 ? (
             <p className="text-muted-foreground text-sm">暂无排除规则。</p>
           ) : (
-            <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
-              {entries.map((entry, index) => (
-                <li key={`${entry.pattern}-${index}`} className="rounded-md border px-3 py-2 text-sm">
-                  <code className="font-mono text-xs break-all">{formatBypassPattern(entry.pattern)}</code>
-                  {entry.comment ? <p className="text-muted-foreground mt-1 text-xs">{entry.comment}</p> : null}
-                </li>
-              ))}
-            </ul>
+            <div
+              role="region"
+              aria-label="排除规则列表，可键盘滚动"
+              tabIndex={0}
+              className="focus-windows max-h-64 overflow-y-auto pr-1"
+            >
+              <ul className="space-y-2">
+                {entries.map((entry, index) => (
+                  <li key={`${entry.pattern}-${index}`} className="rounded-md border px-3 py-2 text-sm">
+                    <code className="font-mono text-xs break-all">{formatBypassPattern(entry.pattern)}</code>
+                    {entry.comment ? <p className="text-muted-foreground mt-1 text-xs">{entry.comment}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </DialogBody>
       </DialogContent>
@@ -74,6 +83,7 @@ export function BypassRulesDialogButton({
   showSummary = false,
 }: BypassRulesDialogButtonProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const count = entries.length;
   const summaryText = summary ?? `${count} 条排除规则`;
 
@@ -86,6 +96,7 @@ export function BypassRulesDialogButton({
       <div className="flex items-center gap-1">
         {showSummary ? <span className="text-muted-foreground text-xs">{summaryText}</span> : null}
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           size="icon"
@@ -97,7 +108,16 @@ export function BypassRulesDialogButton({
           <List className="h-4 w-4" />
         </Button>
       </div>
-      <BypassRulesDialog open={open} onOpenChange={setOpen} title={title} entries={entries} />
+      <BypassRulesDialog
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          triggerRef.current?.focus();
+        }}
+        title={title}
+        entries={entries}
+      />
     </>
   );
 }

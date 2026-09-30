@@ -22,6 +22,7 @@ const MODE_OPTIONS: { id: VisualCompareMode; label: string }[] = [
 export interface VisualComparePreviewProps {
   before: ImageData | null;
   after: ImageData | null;
+  canvasLabel: string;
   mode: VisualCompareMode;
   onModeChange?: (mode: VisualCompareMode) => void;
   /** Alpha for overlay mode; default ~0.45 */
@@ -81,6 +82,7 @@ function drawWipe(
 export function VisualComparePreview({
   before,
   after,
+  canvasLabel,
   mode,
   onModeChange,
   overlayAlpha = DEFAULT_OVERLAY_ALPHA,
@@ -163,7 +165,7 @@ export function VisualComparePreview({
               type="button"
               size="sm"
               variant={mode === opt.id ? "secondary" : "ghost"}
-              className="h-7 px-2.5"
+              className="h-8 px-2.5"
               aria-pressed={mode === opt.id}
               onClick={() => onModeChange?.(opt.id)}
             >
@@ -202,6 +204,8 @@ export function VisualComparePreview({
         {!loading && !hasContent ? <p className="text-muted-foreground px-6 text-center text-sm">{emptyText}</p> : null}
         <canvas
           ref={canvasRef}
+          role="img"
+          aria-label={canvasLabel}
           className={cn(
             showCanvas ? "max-h-full max-w-full shadow-sm" : "hidden",
             mode === "wipe" && "cursor-ew-resize",

@@ -54,6 +54,7 @@ export default function FilterLabPage() {
     computing,
     error: processingError,
   } = useVisualPipelinePreview(source, pipeline, { enabled: !validateFilterLabParams(params) });
+  const parameterError = validateFilterLabParams(params);
 
   useVisualWorkbench({
     toolId: "filter-lab",
@@ -74,13 +75,12 @@ export default function FilterLabPage() {
   });
 
   useEffect(() => {
-    const err = validateFilterLabParams(params);
     if (processingError) setStatus(processingError);
-    else if (err) setStatus(err);
+    else if (parameterError) setStatus(parameterError);
     else if (!source) setStatus("");
     else if (computing) setStatus(`${FILTER_KIND_LABELS[params.kind]} · 计算中…`);
-    else setStatus(`${FILTER_KIND_LABELS[params.kind]} · ${compareMode} · 预览≤1024`);
-  }, [params, source, compareMode, computing, processingError, setStatus]);
+    else setStatus(`${FILTER_KIND_LABELS[params.kind]} · 预览≤1024`);
+  }, [params, parameterError, source, computing, processingError, setStatus]);
 
   const patch = (partial: Partial<FilterLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -160,14 +160,15 @@ export default function FilterLabPage() {
 
             <div className="flex flex-col gap-2">
               <Label className="text-muted-foreground text-xs">滤波类型</Label>
-              <div className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label="滤波类型" className="flex flex-wrap gap-1.5">
                 {FILTER_KINDS.map((kind) => (
                   <Button
                     key={kind}
                     type="button"
                     size="sm"
                     variant={params.kind === kind ? "default" : "outline"}
-                    className="h-7"
+                    className="h-8"
+                    aria-pressed={params.kind === kind}
                     onClick={() => patch({ kind })}
                   >
                     {FILTER_KIND_LABELS[kind]}
@@ -184,7 +185,7 @@ export default function FilterLabPage() {
                   fields={[
                     [
                       "radius",
-                      "radius",
+                      "核半径（像素）",
                       L.radius.min,
                       L.radius.max,
                       "滤波核半径。调大→模糊/平滑更强；调小→保留更多细节。",
@@ -200,21 +201,21 @@ export default function FilterLabPage() {
                     fields={[
                       [
                         "bilateralRadius",
-                        "radius",
+                        "邻域半径（像素）",
                         L.bilateralRadius.min,
                         L.bilateralRadius.max,
-                        "双边滤波邻域直径。调大→参考范围更广、速度更慢；调小→只平滑近邻。",
+                        "双边滤波邻域半径，直径为 2×半径+1 像素。调大→参考范围更广、速度更慢；调小→只平滑近邻。",
                       ],
                       [
                         "sigmaColor",
-                        "σ color",
+                        "颜色容差",
                         L.sigmaColor.min,
                         L.sigmaColor.max,
                         "颜色相似度容忍。调大→跨颜色平滑更强；调小→更保护颜色边缘。",
                       ],
                       [
                         "sigmaSpace",
-                        "σ space",
+                        "空间尺度（像素）",
                         L.sigmaSpace.min,
                         L.sigmaSpace.max,
                         "空间距离权重。调大→更大范围参与平滑；调小→影响更局部。",
@@ -231,7 +232,7 @@ export default function FilterLabPage() {
                     fields={[
                       [
                         "amount",
-                        "amount",
+                        "锐化强度",
                         L.amount.min,
                         L.amount.max,
                         "反锐化增强强度。调大→边缘更锐但易出光晕；调小→锐化更弱。",
@@ -239,7 +240,7 @@ export default function FilterLabPage() {
                       ],
                       [
                         "threshold",
-                        "threshold",
+                        "差异阈值",
                         L.threshold.min,
                         L.threshold.max,
                         "反锐化差异阈值。调大→只锐化明显边缘；调小→细微纹理也被增强。",
@@ -250,7 +251,13 @@ export default function FilterLabPage() {
               ) : null}
             </div>
 
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            <p
+              role={processingError || parameterError ? "alert" : "status"}
+              aria-atomic="true"
+              className={status ? "text-muted-foreground text-xs" : "sr-only"}
+            >
+              {status}
+            </p>
           </CardContent>
         </Card>
 
@@ -262,6 +269,7 @@ export default function FilterLabPage() {
             <VisualComparePreview
               before={previewSource}
               after={filtered}
+              canvasLabel="滤波前后对比"
               mode={compareMode}
               onModeChange={setCompareMode}
               loading={computing && !!previewSource}

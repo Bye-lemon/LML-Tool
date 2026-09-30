@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import PodmanImagesPage from "@/pages/toolchains/PodmanImagesPage";
@@ -57,6 +57,10 @@ it("downloads without Podman and reports the final archive path", async () => {
   expect(notifications.success).toHaveBeenCalledWith("镜像下载完成", "D:\\archives\\image.tar");
   expect(screen.queryByText(/退出码/)).not.toBeInTheDocument();
 });
+it("keeps an empty layer list out of the keyboard tab order", () => {
+  renderPage();
+  expect(screen.getByRole("region", { name: "镜像文件层列表，可键盘滚动" })).not.toHaveAttribute("tabindex");
+});
 it("shows byte progress and cancellation without reporting it as a failure", async () => {
   let finish: (result: PodmanResult) => void = () => {};
   api.download.mockImplementation(
@@ -89,6 +93,10 @@ it("shows byte progress and cancellation without reporting it as a failure", asy
     "0.5",
   );
   expect(screen.getByRole("progressbar", { name: "sha256:layer-b 镜像层下载进度" })).toHaveAttribute("value", "0");
+  const layerRegion = screen.getByRole("region", { name: "镜像文件层列表，可键盘滚动" });
+  expect(layerRegion).toHaveAttribute("tabindex", "0");
+  expect(layerRegion).toHaveClass("focus-windows");
+  expect(within(layerRegion).getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "取消任务" }));
   await waitFor(() => expect(api.cancel).toHaveBeenCalledWith(expect.any(String)));
   await act(async () => finish({ exitCode: null, cancelled: true, error: "任务已取消，未发布归档", path: null }));

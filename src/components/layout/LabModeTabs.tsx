@@ -1,5 +1,7 @@
+import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { HelpTooltip } from "@/components/ui/tooltip";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { toggleVariants } from "@/components/ui/toggle";
+import { cn } from "@/lib/utils";
 
 export function LabModeTabs<T extends string>({
   label,
@@ -13,26 +15,39 @@ export function LabModeTabs<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <ToggleGroup
-      type="single"
+    <RadioGroupPrimitive.Root
       value={value}
       onValueChange={(next) => {
         if (next) onChange(next as T);
       }}
       aria-label={label}
+      orientation="horizontal"
+      loop={false}
+      onKeyDownCapture={(event) => {
+        const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!direction) return;
+        const current = (event.target as HTMLElement).closest<HTMLButtonElement>('[role="radio"]');
+        if (!current) return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+        const next = items[items.indexOf(current) + direction];
+        if (next && !next.disabled) onChange(next.value as T);
+      }}
       className="bg-muted inline-flex min-h-10 max-w-full min-w-0 flex-wrap justify-start gap-0 rounded-md p-1"
     >
       {options.map((option) => (
         <div key={option.value} className="flex items-center gap-0.5">
-          <ToggleGroupItem
+          <RadioGroupPrimitive.Item
             value={option.value}
-            className="data-[state=on]:bg-background data-[state=on]:text-foreground h-auto rounded-md px-3 py-1.5 text-sm"
+            className={cn(
+              toggleVariants({ variant: "default", size: "default" }),
+              "data-[state=checked]:bg-background data-[state=checked]:text-foreground h-auto rounded-md px-3 py-1.5 text-sm",
+            )}
           >
             {option.label}
-          </ToggleGroupItem>
+          </RadioGroupPrimitive.Item>
           {option.help && <HelpTooltip label={option.helpLabel ?? `${option.label}说明`}>{option.help}</HelpTooltip>}
         </div>
       ))}
-    </ToggleGroup>
+    </RadioGroupPrimitive.Root>
   );
 }

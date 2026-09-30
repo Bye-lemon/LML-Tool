@@ -12,6 +12,7 @@ import { VisualJsonImport } from "@/components/visual/VisualJsonImport";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useVisualPipelinePreview } from "@/hooks/useVisualPipelinePreview";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import { resolvePath } from "@/lib/base64";
 import {
   buildCvBenchOpenCvScript,
@@ -72,12 +73,13 @@ async function loadBenchImage(item: LoadedImage): Promise<ImageData> {
 }
 
 export default function CvBenchPage() {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [images, setImages] = useVisualState<LoadedImage[]>("cv-bench", "images", []);
   const [index, setIndex] = useVisualState("cv-bench", "index", 0);
   const [pipeline, setPipeline] = useVisualState<CvPipeline>("cv-bench", "pipeline", createDefaultPipeline);
   const [dropActive, setDropActive] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("加载一张或多张图片");
+  const [exportStatus, setStatus] = useState("加载一张或多张图片");
   const [batchStatus, setBatchStatus] = useState<string | null>(null);
   const [addType, setAddType] = useState<CvOpType>("hsvInRange");
   const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
@@ -95,10 +97,14 @@ export default function CvBenchPage() {
     progress,
   } = useVisualPipelinePreview(source, pipeline, { enabled: !busy });
 
-  useEffect(() => {
-    let active = true;
+  const [previousImage, setPreviousImage] = useState(current);
+  if (previousImage !== current) {
+    setPreviousImage(current);
     setLoaded(null);
     setLoadError(null);
+  }
+  useEffect(() => {
+    let active = true;
     if (current)
       void loadBenchImage(current)
         .then((image) => {
@@ -146,25 +152,20 @@ export default function CvBenchPage() {
     params: { engine: OPENCV_ENGINE, pipeline },
   });
 
-  useEffect(() => {
-    if (busy) return;
-    if (!current) {
-      setStatus("加载一张或多张图片");
-      return;
-    }
-    if (loadError || processingError) {
-      setStatus(loadError ?? processingError!);
-      return;
-    }
-    const base = `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`;
-    setStatus(
-      !source
-        ? `${base} · 解码中…`
-        : computing
-          ? `${base} · ${progress ? "第 " + (progress.index + 1) + " 步 " + progress.type : "计算中…"}`
-          : `${base} · 原图处理，预览≤1024`,
-    );
-  }, [busy, current, index, images.length, pipeline.ops, source, computing, loadError, processingError, progress]);
+  const base = current
+    ? `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`
+    : "";
+  const status = busy
+    ? exportStatus
+    : !current
+      ? "加载一张或多张图片"
+      : loadError ||
+        processingError ||
+        (!source
+          ? `${base} · 解码中…`
+          : computing
+            ? `${base} · ${progress ? "第 " + (progress.index + 1) + " 步 " + progress.type : "计算中…"}`
+            : `${base} · 原图处理，预览≤1024`);
 
   const appendImages = useCallback(
     (items: LoadedImage[]) => {
@@ -207,6 +208,17 @@ export default function CvBenchPage() {
 
   const removeOp = (id: string) => {
     setPipeline((p) => ({ ...p, ops: p.ops.filter((o) => o.id !== id) }));
+  };
+
+  const moveOp = (id: string, offset: -1 | 1) => {
+    setPipeline((p) => {
+      const index = p.ops.findIndex((op) => op.id === id);
+      const target = index + offset;
+      if (index < 0 || target < 0 || target >= p.ops.length) return p;
+      const ops = [...p.ops];
+      [ops[index], ops[target]] = [ops[target], ops[index]];
+      return { ...p, ops };
+    });
   };
 
   const exportResult = useCallback(async () => {
@@ -402,12 +414,12 @@ export default function CvBenchPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Button
                     type="button"
-                    size="sm"
+                    size="icon"
                     variant="ghost"
-                    className="h-7 w-7 p-0"
                     disabled={index <= 0 || busy}
+                    ref={previousRef}
                     aria-label="上一张图片"
-                    onClick={() => setIndex((i) => i - 1)}
+                    onClick={(event) => navigate("previous", event.currentTarget, () => setIndex((i) => i - 1))}
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
@@ -422,12 +434,12 @@ export default function CvBenchPage() {
                   />
                   <Button
                     type="button"
-                    size="sm"
+                    size="icon"
                     variant="ghost"
-                    className="h-7 w-7 p-0"
                     disabled={index >= images.length - 1 || busy}
+                    ref={nextRef}
                     aria-label="下一张图片"
-                    onClick={() => setIndex((i) => i + 1)}
+                    onClick={(event) => navigate("next", event.currentTarget, () => setIndex((i) => i + 1))}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Button>
@@ -446,7 +458,14 @@ export default function CvBenchPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card
+            role="group"
+            aria-label="算子管线"
+            aria-busy={busy}
+            aria-disabled={busy}
+            inert={busy}
+            className={busy ? "opacity-70" : undefined}
+          >
             <CardHeader className="pb-3">
               <CardTitle className="text-base">算子管线</CardTitle>
             </CardHeader>
@@ -456,7 +475,7 @@ export default function CvBenchPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7"
+                  className="h-8"
                   onClick={() => setPipeline(createDefaultPipeline())}
                 >
                   HSV 预设
@@ -465,7 +484,7 @@ export default function CvBenchPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7"
+                  className="h-8"
                   onClick={() => setPipeline(createDistTransformPreset())}
                 >
                   距离变换预设
@@ -473,6 +492,7 @@ export default function CvBenchPage() {
               </div>
               <div className="flex items-center gap-2">
                 <NativeSelect
+                  aria-label="添加算子类型"
                   className="border-input bg-background h-8 flex-1 rounded-md border px-2 text-sm"
                   value={addType}
                   onChange={(e) => setAddType(e.target.value as CvOpType)}
@@ -494,12 +514,16 @@ export default function CvBenchPage() {
                 </Button>
               </div>
               <div className="flex flex-col gap-2">
-                {pipeline.ops.map((op) => (
+                {pipeline.ops.map((op, index) => (
                   <OpEditor
                     key={op.id}
                     op={op}
                     onChange={(next) => updateOp(op.id, next)}
                     onRemove={() => removeOp(op.id)}
+                    onMoveUp={() => moveOp(op.id, -1)}
+                    onMoveDown={() => moveOp(op.id, 1)}
+                    moveUpDisabled={index === 0}
+                    moveDownDisabled={index === pipeline.ops.length - 1}
                   />
                 ))}
               </div>
@@ -515,6 +539,7 @@ export default function CvBenchPage() {
             <VisualComparePreview
               before={previewSource}
               after={output}
+              canvasLabel="视觉流水线输入与输出对比"
               mode={compareMode}
               onModeChange={setCompareMode}
               loading={busy || (!source && !!current && !loadError) || (computing && !!previewSource)}

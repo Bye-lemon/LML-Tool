@@ -46,6 +46,13 @@ export default function TextDiffPage() {
   const [notice, setNotice] = useState("");
   const [patchError, setPatchError] = useState("");
   const [changeIndex, setChangeIndex] = useState(-1);
+  const tokenKey = JSON.stringify([text, after, granularity, model, special, tab]);
+  const [previousTokenKey, setPreviousTokenKey] = useState(tokenKey);
+  if (previousTokenKey !== tokenKey) {
+    setPreviousTokenKey(tokenKey);
+    setTokenResult({ parts: [], error: "" });
+    setBusy(tab === "alignment" && granularity === "token" && Boolean(model));
+  }
   useEffect(() => {
     if (tab !== "alignment" || granularity !== "token") return;
     let current = true;
@@ -66,8 +73,6 @@ export default function TextDiffPage() {
   useEffect(() => {
     if (tab !== "alignment" || granularity !== "token") return;
     let current = true;
-    setTokenResult({ parts: [], error: "" });
-    setBusy(Boolean(model));
     if (!model) return;
     const timer = window.setTimeout(() => {
       void (async () => {
@@ -199,11 +204,14 @@ export default function TextDiffPage() {
       setPatchError(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  useEffect(() => {
+  const diffKey = JSON.stringify([text, after, granularity, ignoreCase, ignoreWhitespace, model, special]);
+  const [previousDiffKey, setPreviousDiffKey] = useState(diffKey);
+  if (previousDiffKey !== diffKey) {
+    setPreviousDiffKey(diffKey);
     setChangeIndex(-1);
     setNotice("");
     setPatchError("");
-  }, [text, after, granularity, ignoreCase, ignoreWhitespace, model, special]);
+  }
   const renderPart = (part: DiffPart, index: number, side?: "before" | "after") => {
     if ((side === "before" && part.kind === "insert") || (side === "after" && part.kind === "delete")) return null;
     const value = side === "before" ? (part.beforeText ?? part.text) : part.text;

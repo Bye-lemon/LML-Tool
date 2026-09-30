@@ -33,11 +33,41 @@ it.each(Object.keys(OP_LABELS) as CvOpType[])("creates a valid independent %s op
 it("updates a numeric parameter without replacing the other operation fields", () => {
   const op = createOp("crop");
   const onChange = vi.fn();
-  render(<OpEditor op={op} onChange={onChange} onRemove={vi.fn()} />);
+  render(
+    <OpEditor
+      op={op}
+      onChange={onChange}
+      onRemove={vi.fn()}
+      onMoveUp={vi.fn()}
+      onMoveDown={vi.fn()}
+      moveUpDisabled
+      moveDownDisabled
+    />,
+  );
   const input = screen.getByRole("spinbutton", { name: "宽数值" });
   fireEvent.change(input, { target: { value: "250" } });
   fireEvent.blur(input);
   expect(onChange).toHaveBeenLastCalledWith({ ...op, width: 250 });
+});
+
+it("names the operation switch and preserves parameters when disabling it", () => {
+  const op = createOp("blur");
+  const onChange = vi.fn();
+  render(
+    <OpEditor
+      op={op}
+      onChange={onChange}
+      onRemove={vi.fn()}
+      onMoveUp={vi.fn()}
+      onMoveDown={vi.fn()}
+      moveUpDisabled
+      moveDownDisabled
+    />,
+  );
+  const toggle = screen.getByRole("switch", { name: "启用 均值模糊" });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  expect(onChange).toHaveBeenLastCalledWith({ ...op, enabled: false });
 });
 
 it("preserves binary masks through nearest resizing and ignores disabled operations", () => {

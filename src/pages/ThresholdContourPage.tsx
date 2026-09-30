@@ -3,7 +3,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
@@ -124,6 +132,7 @@ export default function ThresholdContourPage() {
   useEffect(() => {
     const err = validateThresholdContourParams(params);
     if (err || maskProcessing.error) setStatus(err ?? maskProcessing.error!);
+    else if (!source) setStatus("");
     else if (maskProcessing.computing) setStatus("正在计算阈值掩码…");
     else if (source) {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
@@ -276,29 +285,39 @@ export default function ThresholdContourPage() {
                   fields={[
                     [
                       "blockSize",
-                      "blockSize",
+                      "局部窗口尺寸",
                       3,
                       99,
-                      "自适应阈值的局部窗口大小。调大→参考范围更广更平滑；调小→更贴近局部细节。",
+                      "自适应阈值的局部像素窗口大小。调大→参考范围更广更平滑；调小→更贴近局部细节。",
                       2,
                     ],
-                    ["C", "C", -20, 20, "自适应阈值常数偏移。调大→阈值更低、前景更多；调小→阈值更高、前景更少。"],
+                    [
+                      "C",
+                      "阈值偏移 C",
+                      -20,
+                      20,
+                      "从局部灰度参考值中减去的偏移量。调大→阈值更低、前景更多；调小→阈值更高、前景更少。",
+                    ],
                   ]}
                 />
               </>
             ) : null}
 
             <div className="flex items-center justify-between gap-2">
-              <Label className="text-muted-foreground text-xs">反色</Label>
+              <Label id="threshold-invert-label" className="text-muted-foreground text-xs">
+                反色
+              </Label>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
+                aria-labelledby="threshold-invert-label"
+                aria-pressed={sourceKind !== "binary-mask" && params.invert}
                 disabled={sourceKind === "binary-mask"}
                 onClick={() => patch({ invert: !params.invert })}
               >
-                {params.invert ? "已反色" : "正常"}
+                {sourceKind === "binary-mask" ? "沿用掩码" : params.invert ? "已反色" : "正常"}
               </Button>
             </div>
 
@@ -334,32 +353,51 @@ export default function ThresholdContourPage() {
               value={params}
               onPatch={patch}
               fields={[
-                ["minArea", "minArea", 0, 5000, "轮廓最小面积过滤。调大→剔除更多小区域；调小→保留更小轮廓。"],
-                ["maxArea", "maxArea", 0, 500000, "轮廓最大面积过滤。调大→允许更大区域；调小→排除大块连通域。"],
+                ["minArea", "最小面积", 0, 5000, "按像素数过滤轮廓。调大→剔除更多小区域；调小→保留更小轮廓。"],
+                [
+                  "maxArea",
+                  "最大面积上限",
+                  0,
+                  500000,
+                  "按像素数过滤轮廓；设为 0 表示不限制。调大→允许更大区域；调小→排除大块连通域。",
+                ],
               ]}
             />
 
             <div className="flex items-center justify-between gap-2">
               <Label className="text-muted-foreground text-xs">结果层</Label>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7"
-                onClick={() => setAfterKind((v) => (v === "contours" ? "mask" : "contours"))}
-              >
-                {afterKind === "contours" ? "轮廓叠加" : "仅掩码"}
-              </Button>
+              <div role="group" aria-label="结果层" className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={afterKind === "contours" ? "default" : "outline"}
+                  className="h-8"
+                  aria-pressed={afterKind === "contours"}
+                  onClick={() => setAfterKind("contours")}
+                >
+                  轮廓叠加
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={afterKind === "mask" ? "default" : "outline"}
+                  className="h-8"
+                  aria-pressed={afterKind === "mask"}
+                  onClick={() => setAfterKind("mask")}
+                >
+                  仅掩码
+                </Button>
+              </div>
             </div>
 
-            <p className="text-muted-foreground text-xs">
+            <p className={status ? "text-muted-foreground text-xs" : "sr-only"} role="status" aria-atomic="true">
               {sourceKind === "binary-mask" && source ? "沿用输入掩码 · " : ""}
               {status}
             </p>
           </CardContent>
         </Card>
 
-        <div className="flex min-h-0 flex-col gap-4">
+        <div className="visual-result-stack flex min-h-0 flex-col gap-4">
           <Card className="flex min-h-0 flex-1 flex-col">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">对比预览</CardTitle>
@@ -368,6 +406,7 @@ export default function ThresholdContourPage() {
               <VisualComparePreview
                 before={source}
                 after={after}
+                canvasLabel="阈值与轮廓处理对比"
                 mode={compareMode}
                 onModeChange={setCompareMode}
                 emptyText="加载图片后显示阈值轮廓对比"
@@ -378,36 +417,53 @@ export default function ThresholdContourPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">轮廓列表（前 {topContours.length} 个）</CardTitle>
+              <CardTitle className="text-base">轮廓列表（按面积从大到小）</CardTitle>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent>
+              {contours.length > topContours.length ? (
+                <p className="text-muted-foreground mb-2 text-xs">
+                  显示前 {topContours.length} 项，共 {contours.length} 项；导出 JSON 包含全部结果。
+                </p>
+              ) : null}
               {topContours.length === 0 ? (
                 <p className="text-muted-foreground text-sm">无符合面积条件的轮廓</p>
               ) : (
-                <Table unwrapped className="w-full text-left text-xs">
-                  <TableHeader>
-                    <TableRow className="text-muted-foreground border-b">
-                      <TableHead className="py-1.5 pr-2 font-medium">#</TableHead>
-                      <TableHead className="py-1.5 pr-2 font-medium">面积</TableHead>
-                      <TableHead className="py-1.5 pr-2 font-medium">质心</TableHead>
-                      <TableHead className="py-1.5 font-medium">外接框</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {topContours.map((c) => (
-                      <TableRow key={c.id} className="border-border/40 border-b last:border-0">
-                        <TableCell className="py-1.5 pr-2 tabular-nums">{c.id}</TableCell>
-                        <TableCell className="py-1.5 pr-2 tabular-nums">{c.area}</TableCell>
-                        <TableCell className="py-1.5 pr-2 tabular-nums">
-                          {c.centroid.x.toFixed(1)}, {c.centroid.y.toFixed(1)}
-                        </TableCell>
-                        <TableCell className="py-1.5 tabular-nums">
-                          {c.bbox.x},{c.bbox.y} {c.bbox.width}×{c.bbox.height}
-                        </TableCell>
+                <TableScrollRegion label="轮廓面积排序结果，可横向滚动" axis="horizontal">
+                  <Table aria-label="按面积从大到小排列的轮廓结果" unwrapped className="w-full text-left text-xs">
+                    <TableHeader>
+                      <TableRow className="text-muted-foreground border-b">
+                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
+                          排名
+                        </TableHead>
+                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
+                          面积（像素²）
+                        </TableHead>
+                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
+                          质心（像素）
+                        </TableHead>
+                        <TableHead scope="col" className="py-1.5 font-medium">
+                          外接框（像素）
+                        </TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {topContours.map((c, index) => (
+                        <TableRow key={c.id} className="border-border/40 border-b last:border-0">
+                          <TableHead scope="row" className="h-auto py-1.5 pr-2 font-normal tabular-nums">
+                            {index + 1}
+                          </TableHead>
+                          <TableCell className="py-1.5 pr-2 tabular-nums">{c.area}</TableCell>
+                          <TableCell className="py-1.5 pr-2 tabular-nums">
+                            {c.centroid.x.toFixed(1)}, {c.centroid.y.toFixed(1)}
+                          </TableCell>
+                          <TableCell className="py-1.5 tabular-nums">
+                            {c.bbox.x},{c.bbox.y} {c.bbox.width}×{c.bbox.height}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableScrollRegion>
               )}
             </CardContent>
           </Card>

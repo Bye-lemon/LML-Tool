@@ -1,6 +1,6 @@
 import { env, pipeline, mean_pooling, type FeatureExtractionPipeline } from "@huggingface/transformers";
-import wasmModule from "../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs?url";
-import wasmBinary from "../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm?url";
+import wasmModule from "onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs?url";
+import wasmBinary from "onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm?url";
 import {
   EMBEDDING_MODELS,
   EMBEDDING_PROTOCOL,
@@ -173,7 +173,7 @@ self.onmessage = async (event: MessageEvent) => {
         batch.map((x) => x.prefix + x.text),
         { padding: true, truncation: true, max_length: effectiveMaxTokens },
       );
-      // Transformers.js v3 truncates after post-processing. Preserve the terminal
+      // Truncation happens after tokenizer post-processing. Preserve the terminal
       // SEP/EOS of these pinned single-sequence BERT / XLM-R model templates.
       const expectedSpecials = model.specialTokens;
       for (let row = 0; row < batch.length; row++) {

@@ -25,7 +25,7 @@ export function RawOutputDialog({
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground h-7 shrink-0 gap-1 px-2 text-xs"
+          className="text-muted-foreground h-8 shrink-0 gap-1 px-2 text-xs"
           aria-label={`查看${title}`}
         >
           <FileText className="h-3.5 w-3.5" />
@@ -37,7 +37,12 @@ export function RawOutputDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">只读输出</DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody
+          role="region"
+          aria-label={`${title}正文`}
+          tabIndex={output ? 0 : undefined}
+          className="focus-windows"
+        >
           <pre className="bg-muted/30 rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
             {output || "管理器未返回内容。"}
           </pre>

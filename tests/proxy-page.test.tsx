@@ -151,7 +151,13 @@ it("releases lock if the post-write status read also rejects", async () => {
 it("shows unknown actual comparison values without false change markers when state cannot be read", () => {
   state(true, new Error("mock actual unknown"));
   render(<ProxyPage />);
-  const table = screen.getByRole("table");
+  const table = screen.getByRole("table", { name: "系统代理实际值与待应用值" });
+  expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .every((head) => head.getAttribute("scope") === "col"),
+  ).toBe(true);
   expect(within(table).getAllByText("状态未知")).toHaveLength(3);
   expect(within(table).queryByText("有变更")).not.toBeInTheDocument();
   expect(mocks.apply).not.toHaveBeenCalled();
@@ -194,6 +200,24 @@ it("previews merged bypass profiles in native selection order with exact dedupli
     bypassProfileIds: ["second", "first"],
     bypassLocal: true,
   });
+});
+
+it("groups and labels each bypass profile switch by its profile name", () => {
+  mocks.config.mockReturnValue({
+    data: {
+      ...config,
+      bypass_profiles: [
+        { profile_id: "private", name: "内网地址", entries: [{ pattern: "10.*", comment: "" }] },
+        { profile_id: "local", name: "本机服务", entries: [{ pattern: "localhost", comment: "" }] },
+      ],
+    },
+    isLoading: false,
+    refetch: mocks.retryConfig,
+  });
+  render(<ProxyPage />);
+  const group = screen.getByRole("group", { name: "排除 Profile（可多选组合）" });
+  expect(within(group).getByRole("switch", { name: "使用排除 Profile 内网地址" })).toBeInTheDocument();
+  expect(within(group).getByRole("switch", { name: "使用排除 Profile 本机服务" })).toBeInTheDocument();
 });
 
 it("links empty proxy profiles to proxy settings without writing system state", () => {

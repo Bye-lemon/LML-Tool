@@ -234,6 +234,7 @@ function MeasureCanvas({
         className="h-full w-full cursor-crosshair"
         onPointerDown={onPointerDown}
         aria-label="测量标注画布"
+        role="img"
       />
     </div>
   );
@@ -252,6 +253,8 @@ export default function MeasureAnnotatePage() {
   const [annotations, setAnnotations] = useVisualState<MeasureAnnotation[]>("measure-annotate", "annotations", []);
   const [draft, setDraft] = useVisualState<Point[]>("measure-annotate", "draft", []);
   const [status, setStatus] = useVisualState("measure-annotate", "status", "");
+  const [manualX, setManualX] = useState("");
+  const [manualY, setManualY] = useState("");
 
   const need = POINTS_NEEDED[mode];
 
@@ -263,6 +266,7 @@ export default function MeasureAnnotatePage() {
         label: "输入图像",
         accept: ["image", "binary-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setSourceKind(asset.kind);
           setFileLabel(asset.label);
@@ -337,8 +341,9 @@ export default function MeasureAnnotatePage() {
   );
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setSource(decoded.imageData);
       setSourceKind("image");
       setFileLabel(name);
@@ -349,14 +354,15 @@ export default function MeasureAnnotatePage() {
     [setAnnotations, setDraft, setFileLabel, setSource, setSourceKind, setStatus],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const clearAll = useCallback(() => {
+    cancelLoad();
     setSource(null);
     setFileLabel(null);
     setAnnotations([]);
     setDraft([]);
-  }, [setAnnotations, setDraft, setFileLabel, setSource]);
+  }, [cancelLoad, setAnnotations, setDraft, setFileLabel, setSource]);
 
   const clearAnnotations = useCallback(() => {
     setAnnotations([]);
@@ -388,6 +394,17 @@ export default function MeasureAnnotatePage() {
     },
     [setDraft, mode, calibration, setAnnotations],
   );
+
+  const addCoordinatePoint = useCallback(() => {
+    if (!source || !manualX.trim() || !manualY.trim()) return;
+    const x = Number(manualX);
+    const y = Number(manualY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < 0 || x > source.width || y < 0 || y > source.height) return;
+    onImageClick({ x, y });
+    setManualX("");
+    setManualY("");
+  }, [source, manualX, manualY, onImageClick]);
 
   const changeMode = useCallback(
     (next: MeasureMode) => {
@@ -472,12 +489,75 @@ export default function MeasureAnnotatePage() {
                     type="button"
                     size="sm"
                     variant={mode === m ? "default" : "outline"}
-                    className="h-7"
+                    className="h-8"
                     onClick={() => changeMode(m)}
                   >
                     {MEASURE_MODE_LABELS[m]}
                   </Button>
                 ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2" role="group" aria-label="图像像素坐标输入">
+              <p className="text-muted-foreground text-xs font-medium">用图像坐标添加测量点</p>
+              <p className="text-muted-foreground text-xs">
+                可点击画布，也可输入像素坐标；范围 X 0–{source?.width ?? "—"}、Y 0–{source?.height ?? "—"}。
+              </p>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="measure-coordinate-x" className="text-xs">
+                    X
+                  </Label>
+                  <Input
+                    id="measure-coordinate-x"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={source?.width}
+                    step="any"
+                    value={manualX}
+                    onChange={(event) => setManualX(event.target.value)}
+                    disabled={!source}
+                    className="h-8 tabular-nums"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="measure-coordinate-y" className="text-xs">
+                    Y
+                  </Label>
+                  <Input
+                    id="measure-coordinate-y"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={source?.height}
+                    step="any"
+                    value={manualY}
+                    onChange={(event) => setManualY(event.target.value)}
+                    disabled={!source}
+                    className="h-8 tabular-nums"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8"
+                  disabled={
+                    !source ||
+                    !manualX.trim() ||
+                    !manualY.trim() ||
+                    !Number.isFinite(Number(manualX)) ||
+                    !Number.isFinite(Number(manualY)) ||
+                    Number(manualX) < 0 ||
+                    Number(manualX) > source.width ||
+                    Number(manualY) < 0 ||
+                    Number(manualY) > source.height
+                  }
+                  onClick={addCoordinatePoint}
+                >
+                  添加点
+                </Button>
               </div>
             </div>
 
@@ -492,7 +572,7 @@ export default function MeasureAnnotatePage() {
                   placeholder="留空=像素"
                   value={pxPerUnitInput}
                   onChange={(e) => applyPxPerUnit(e.target.value)}
-                  className="border-border bg-background h-7 w-full rounded border px-2 text-xs tabular-nums"
+                  className="border-border bg-background h-8 w-full rounded border px-2 text-xs tabular-nums"
                   aria-label="像素每单位"
                 />
               </label>
@@ -502,7 +582,7 @@ export default function MeasureAnnotatePage() {
                   type="text"
                   value={calibration.unitLabel}
                   onChange={(e) => patchCalibration({ unitLabel: e.target.value || "px" })}
-                  className="border-border bg-background h-7 w-full rounded border px-2 text-xs"
+                  className="border-border bg-background h-8 w-full rounded border px-2 text-xs"
                   aria-label="单位标签"
                   disabled={calibration.pxPerUnit == null}
                 />
@@ -532,7 +612,7 @@ export default function MeasureAnnotatePage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-7 w-7 shrink-0 p-0"
+                        className="h-8 w-8 shrink-0 p-0"
                         aria-label={`删除标注 ${i + 1}`}
                         onClick={() => removeAnnotation(ann.id)}
                       >
@@ -544,7 +624,11 @@ export default function MeasureAnnotatePage() {
               )}
             </div>
 
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -562,7 +646,11 @@ export default function MeasureAnnotatePage() {
                 onImageClick={onImageClick}
               />
             ) : (
-              <VisualCanvasPreview imageData={null} emptyText="加载图片后点击画布进行测量" />
+              <VisualCanvasPreview
+                imageData={null}
+                canvasLabel="测量图像画布"
+                emptyText="加载图片后点击画布进行测量"
+              />
             )}
           </CardContent>
         </Card>

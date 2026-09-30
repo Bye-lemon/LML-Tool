@@ -1,5 +1,5 @@
 import { TableColumns, Table, TableCaption, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
 import { TabsPageSkeleton } from "@/components/layout/PageSkeletons";
@@ -45,35 +45,31 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
   const serverProfiles = useMemo(() => proxyCfg?.server_profiles ?? [], [proxyCfg?.server_profiles]);
   const bypassProfiles = useMemo(() => proxyCfg?.bypass_profiles ?? [], [proxyCfg?.bypass_profiles]);
 
-  useEffect(() => {
-    if (serverProfiles.length === 0) return;
-    setSelectedServerProfile((prev) => {
-      if (prev && serverProfiles.some((p) => p.profile_id === prev)) return prev;
+  const selectionKey = JSON.stringify([
+    serverProfiles.map((p) => p.profile_id),
+    bypassProfiles.map((p) => p.profile_id),
+    proxyCfg?.default_server_profile,
+    proxyCfg?.default_bypass_profiles,
+    proxyCfg?.bypass_local,
+  ]);
+  const [previousConfig, setPreviousConfig] = useState<string | null>(null);
+  if (previousConfig !== selectionKey) {
+    setPreviousConfig(selectionKey);
+    if (!serverProfiles.some((p) => p.profile_id === selectedServerProfile)) {
       const defaultId = proxyCfg?.default_server_profile;
-      if (defaultId && serverProfiles.some((p) => p.profile_id === defaultId)) return defaultId;
-      return serverProfiles[0].profile_id;
-    });
-  }, [serverProfiles, proxyCfg?.default_server_profile]);
-
-  useEffect(() => {
-    if (bypassProfiles.length === 0) {
-      setSelectedBypassProfiles([]);
-      return;
-    }
-    setSelectedBypassProfiles((prev) => {
-      const valid = prev.filter((id) => bypassProfiles.some((p) => p.profile_id === id));
-      if (valid.length > 0) return valid;
-      const defaults = (proxyCfg?.default_bypass_profiles ?? []).filter((id) =>
-        bypassProfiles.some((p) => p.profile_id === id),
+      setSelectedServerProfile(
+        serverProfiles.find((p) => p.profile_id === defaultId)?.profile_id ?? serverProfiles[0]?.profile_id ?? "",
       );
-      if (defaults.length > 0) return defaults;
-      return [bypassProfiles[0].profile_id];
-    });
-  }, [bypassProfiles, proxyCfg?.default_bypass_profiles]);
-
-  useEffect(() => {
+    }
+    const valid = selectedBypassProfiles.filter((id) => bypassProfiles.some((p) => p.profile_id === id));
+    const defaults = (proxyCfg?.default_bypass_profiles ?? []).filter((id) =>
+      bypassProfiles.some((p) => p.profile_id === id),
+    );
+    setSelectedBypassProfiles(
+      valid.length ? valid : defaults.length ? defaults : bypassProfiles[0] ? [bypassProfiles[0].profile_id] : [],
+    );
     if (proxyCfg) setBypassLocal(proxyCfg.bypass_local);
-  }, [proxyCfg]);
+  }
 
   const refreshProxyState = useCallback(() => {
     void refetchProxyState();
@@ -180,7 +176,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
         </FadeIn>
 
         <div className="overflow-x-auto rounded-lg border">
-          <Table unwrapped className="w-full table-fixed text-left text-sm">
+          <Table unwrapped aria-label="系统代理实际值与待应用值" className="w-full table-fixed text-left text-sm">
             <TableCaption className="text-muted-foreground p-3 text-left">
               实际状态与点击「应用」后的目标值；修改选择不会立即写入系统。
             </TableCaption>
@@ -192,7 +188,9 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                 ["排除规则", proxyState?.proxy_override || "无", desiredOverride || "无"],
               ].map(([label, actual, desired]) => (
                 <TableRow key={label} className="border-b last:border-0">
-                  <TableHead className="p-3 font-medium">{label}</TableHead>
+                  <TableHead scope="row" className="h-auto p-3 font-medium">
+                    {label}
+                  </TableHead>
                   <TableCell className="p-3 break-all">
                     {proxyStateError || !proxyState ? "状态未知" : actual}
                   </TableCell>
@@ -232,7 +230,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                 {selectedServer && <p className="text-muted-foreground font-mono text-xs">{selectedServer.server}</p>}
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3" role="group" aria-label="排除 Profile（可多选组合）">
                 <Label>排除 Profile（可多选组合）</Label>
                 {bypassProfiles.length === 0 ? (
                   <p className="text-muted-foreground text-sm">未配置排除 Profile。</p>
@@ -251,6 +249,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                           <BypassRulesDialogButton title={p.name || p.profile_id} entries={p.entries} />
                           <Switch
                             checked={selectedBypassProfiles.includes(p.profile_id)}
+                            aria-label={`使用排除 Profile ${p.name || p.profile_id}`}
                             onCheckedChange={(checked) => toggleBypassProfile(p.profile_id, checked)}
                           />
                         </div>

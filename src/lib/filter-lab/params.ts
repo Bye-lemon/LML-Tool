@@ -43,26 +43,26 @@ export function validateFilterLabParams(p: FilterLabParams): string | null {
   const L = FILTER_PARAM_LIMITS;
   if (!FILTER_KINDS.includes(p.kind)) return "滤波类型无效";
   if (!Number.isFinite(p.radius) || p.radius < L.radius.min || p.radius > L.radius.max) {
-    return `radius 须在 ${L.radius.min}–${L.radius.max}`;
+    return `核半径须在 ${L.radius.min}–${L.radius.max} 像素`;
   }
   if (
     !Number.isFinite(p.bilateralRadius) ||
     p.bilateralRadius < L.bilateralRadius.min ||
     p.bilateralRadius > L.bilateralRadius.max
   ) {
-    return `bilateralRadius 须在 ${L.bilateralRadius.min}–${L.bilateralRadius.max}`;
+    return `邻域半径须在 ${L.bilateralRadius.min}–${L.bilateralRadius.max} 像素`;
   }
   if (!Number.isFinite(p.sigmaColor) || p.sigmaColor < L.sigmaColor.min || p.sigmaColor > L.sigmaColor.max) {
-    return `sigmaColor 须在 ${L.sigmaColor.min}–${L.sigmaColor.max}`;
+    return `颜色容差须在 ${L.sigmaColor.min}–${L.sigmaColor.max}`;
   }
   if (!Number.isFinite(p.sigmaSpace) || p.sigmaSpace < L.sigmaSpace.min || p.sigmaSpace > L.sigmaSpace.max) {
-    return `sigmaSpace 须在 ${L.sigmaSpace.min}–${L.sigmaSpace.max}`;
+    return `空间尺度须在 ${L.sigmaSpace.min}–${L.sigmaSpace.max} 像素`;
   }
   if (!Number.isFinite(p.amount) || p.amount < L.amount.min || p.amount > L.amount.max) {
-    return `amount 须在 ${L.amount.min}–${L.amount.max}`;
+    return `锐化强度须在 ${L.amount.min}–${L.amount.max}`;
   }
   if (!Number.isFinite(p.threshold) || p.threshold < L.threshold.min || p.threshold > L.threshold.max) {
-    return `threshold 须在 ${L.threshold.min}–${L.threshold.max}`;
+    return `差异阈值须在 ${L.threshold.min}–${L.threshold.max}`;
   }
   return null;
 }

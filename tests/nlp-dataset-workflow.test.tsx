@@ -71,12 +71,24 @@ it("walks the three steps, previews eight records, computes scores and retains t
     ]),
   );
   expect(screen.getAllByText(/^样本 \d 使用 Qwen3。$/)).toHaveLength(8);
+  const previewRegion = screen.getByRole("region", { name: "分析数据集入选记录预览，可横向和纵向滚动" });
+  expect(previewRegion).toHaveAttribute("tabindex", "0");
+  expect(previewRegion).toHaveClass("focus-windows", "overflow-auto");
+  const previewTable = screen.getByRole("table", { name: "分析数据集入选记录预览" });
+  expect(screen.getAllByRole("columnheader").every((header) => header.getAttribute("scope") === "col")).toBe(true);
+  expect(screen.getByRole("rowheader", { name: "test.jsonl:1" })).toBeInTheDocument();
+  expect(previewRegion.contains(previewTable)).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "下一步：选择分析" }));
   expect(screen.queryByRole("button", { name: "模式匹配评测" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "BLEU / ROUGE" }));
   fireEvent.click(screen.getByRole("button", { name: "下一步：配置与计算" }));
   fireEvent.click(await screen.findByRole("button", { name: "计算 BLEU / ROUGE" }));
   await waitFor(() => expect(screen.getByText(/成功 8 · 未计分 0/)).toBeInTheDocument());
+  const scoreRegion = screen.getByRole("region", { name: "逐行生成评分，可键盘滚动" });
+  expect(scoreRegion).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("table", { name: "逐行生成评分" }).parentElement).toBe(scoreRegion);
+  scoreRegion.focus();
+  expect(scoreRegion).toHaveFocus();
   expect(runGenerationMetrics).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("button", { name: "更换分析" }));
   fireEvent.click(screen.getByRole("button", { name: "逐行文本对比" }));

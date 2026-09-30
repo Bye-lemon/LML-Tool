@@ -65,6 +65,24 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("keeps paging focus with the available button at either file table endpoint", async () => {
+  const dense = {
+    ...report,
+    files: Array.from({ length: 51 }, (_, i) => ({ ...report.files[0], path: `src/file-${i}.rs` })),
+  };
+  render(<CodeStatsTable report={dense} language="" onLanguageChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole("tab", { name: "文件明细" }));
+  const next = screen.getByRole("button", { name: "下一页" });
+  next.focus();
+  fireEvent.click(next);
+  expect(next).toBeDisabled();
+  const previous = screen.getByRole("button", { name: "上一页" });
+  await waitFor(() => expect(previous).toHaveFocus());
+  fireEvent.click(previous);
+  expect(previous).toBeDisabled();
+  await waitFor(() => expect(next).toHaveFocus());
+});
+
 async function start() {
   await userEvent.click(screen.getByRole("button", { name: "选择目录" }));
   await userEvent.click(screen.getByRole("button", { name: "开始统计" }));
@@ -76,6 +94,16 @@ it("selects a directory, sends options, displays both views and filters files by
   await start();
   expect(mocks.scan).toHaveBeenCalledWith(report.options, expect.any(String));
   const table = await screen.findByRole("table", { name: "语言汇总表" });
+  const tableRegion = screen.getByRole("region", { name: "语言汇总表，可横向滚动" });
+  expect(tableRegion).toHaveAttribute("tabindex", "0");
+  expect(tableRegion).toHaveClass("focus-windows");
+  expect(table.parentElement).toBe(tableRegion);
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .every((header) => header.getAttribute("scope") === "col"),
+  ).toBe(true);
+  expect(within(table).getByRole("rowheader", { name: "Python" })).toHaveAttribute("scope", "row");
   expect(screen.getByText("语言分布")).toBeInTheDocument();
   expect(screen.getByText("语言行数构成")).toBeInTheDocument();
   await userEvent.click(within(table).getByRole("button", { name: "Python" }));
@@ -83,11 +111,24 @@ it("selects a directory, sends options, displays both views and filters files by
   expect(screen.queryByText("src/main.rs")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "清除筛选" }));
   expect(screen.getByText("src/main.rs")).toBeInTheDocument();
+  const filesRegion = screen.getByRole("region", { name: "文件明细表，可横向滚动" });
+  expect(filesRegion).toHaveAttribute("tabindex", "0");
+  expect(
+    within(screen.getByRole("table", { name: "文件明细表" })).getByRole("rowheader", { name: "src/main.rs" }),
+  ).toHaveAttribute("scope", "row");
   await userEvent.type(screen.getByRole("textbox", { name: "搜索统计明细" }), "main");
   expect(screen.queryByText("scripts/统计.py")).not.toBeInTheDocument();
+  expect(await within(screen.getByRole("region", { name: "统计明细" })).findByRole("status")).toHaveTextContent(
+    "共 1 条",
+  );
   await userEvent.click(screen.getByRole("button", { name: "导出当前筛选 CSV" }));
   expect(mocks.download.mock.calls[0]![0]).toContain("src/main.rs");
   expect(mocks.download.mock.calls[0]![0]).not.toContain("统计.py");
+  const search = screen.getByRole("textbox", { name: "搜索统计明细" });
+  await userEvent.clear(search);
+  await userEvent.type(search, "not-found");
+  expect(await screen.findByText("没有匹配的记录，请调整搜索或语言筛选。")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "文件明细表，可横向滚动" })).not.toHaveAttribute("tabindex");
 });
 
 it("prevents overlapping scans, keeps the last result on failure, and permits retry", async () => {

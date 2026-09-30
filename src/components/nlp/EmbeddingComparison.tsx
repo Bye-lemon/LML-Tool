@@ -4,7 +4,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadBlob } from "@/lib/browser-download";
 import { EMBEDDING_MODELS, nearestAlignment, vectorMetrics, type EmbeddingConfig } from "@/lib/nlp-embedding";
@@ -19,7 +28,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
   const owner = useEmbeddingOwner();
   const [config, setConfig] = useState<EmbeddingConfig>(() =>
     task.input?.config
-      ? { ...task.input.config, offline: true }
+      ? { ...task.input.config, executionDevice: task.input.config.executionDevice ?? "CPU", offline: true }
       : {
           model: EMBEDDING_MODELS[0].id,
           source: "hf-mirror",
@@ -27,6 +36,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           units: "document",
           allowTruncation: false,
           offline: true,
+          executionDevice: "CPU",
         },
   );
   const [threshold, setThreshold] = useState(0.8);
@@ -35,7 +45,8 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
   const fresh =
     task.input?.left === left &&
     task.input?.right === right &&
-    JSON.stringify(task.input?.config) === JSON.stringify(config);
+    JSON.stringify({ ...task.input?.config, executionDevice: task.input?.config.executionDevice ?? "CPU" }) ===
+      JSON.stringify(config);
   const alignment = useMemo(() => (result ? nearestAlignment(result.matrix, threshold) : null), [result, threshold]);
   useNlpResource({
     source: "语义表征实验 JSON",
@@ -56,6 +67,8 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
     cache.models.some((c) => c.model === m.id && c.ready),
   );
   const selectedModel = cachedModels.find((m) => m.id === config.model);
+  const supportsGgufGpu =
+    !!selectedModel && "backend" in selectedModel.protocol && selectedModel.protocol.backend === "gguf";
   const modelReady = cachedModels.some((m) => m.id === config.model);
   const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
   return (
@@ -121,6 +134,22 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
             </NativeSelect>
           </label>
         </div>
+
+        {supportsGgufGpu && (
+          <label className="block max-w-sm space-y-1 text-xs">
+            GGUF 推理设备
+            <NativeSelect
+              className={selectClass}
+              aria-label="GGUF 推理设备"
+              value={config.executionDevice ?? "CPU"}
+              disabled={running}
+              onChange={(e) => setConfig({ ...config, executionDevice: e.target.value as "CPU" | "GPU" })}
+            >
+              <NativeSelectOption value="CPU">CPU</NativeSelectOption>
+              <NativeSelectOption value="GPU">GPU · Vulkan</NativeSelectOption>
+            </NativeSelect>
+          </label>
+        )}
 
         <div className="flex flex-wrap gap-4 text-xs">
           <label className="flex items-center gap-2">
@@ -203,14 +232,16 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               导出向量与实验 JSON
             </Button>
           </div>
-          <div className="max-w-full overflow-x-auto rounded-lg border">
-            <Table unwrapped className="w-full text-xs">
+          <TableScrollRegion label="逐行余弦相似度，可横向滚动" axis="horizontal" className="rounded-lg border">
+            <Table unwrapped aria-label="逐行余弦相似度" className="w-full text-xs">
               <TableCaption className="sr-only">逐行余弦相似度，点击单元格检查对应文本</TableCaption>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="p-2">A / B</TableHead>
+                  <TableHead scope="col" className="p-2">
+                    A / B
+                  </TableHead>
                   {result.right.map((row, j) => (
-                    <TableHead key={j} className="p-2">
+                    <TableHead scope="col" key={j} className="p-2">
                       B{row.index + 1}
                     </TableHead>
                   ))}
@@ -219,7 +250,9 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               <TableBody>
                 {result.matrix.map((row, i) => (
                   <TableRow key={i}>
-                    <TableHead className="p-2">A{result.left[i].index + 1}</TableHead>
+                    <TableHead scope="row" className="h-auto p-2">
+                      A{result.left[i].index + 1}
+                    </TableHead>
                     {row.map((score, j) => (
                       <TableCell key={j} className="p-1">
                         <Button
@@ -238,7 +271,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableScrollRegion>
           <div className="responsive-metrics">
             {[
               ["Cosine similarity", metrics.cosine.toFixed(6)],

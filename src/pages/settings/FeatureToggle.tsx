@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Search, X, Wrench } from "lucide-react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -23,9 +23,11 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
   const [enabledSet, setEnabledSet] = useState<Set<string>>(() => new Set(enabledToolIds));
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
+  const [previousEnabled, setPreviousEnabled] = useState(enabledToolIds);
+  if (previousEnabled !== enabledToolIds) {
+    setPreviousEnabled(enabledToolIds);
     setEnabledSet(new Set(enabledToolIds));
-  }, [enabledToolIds]);
+  }
 
   const emitChange = useCallback(
     (nextSet: Set<string>) => {
@@ -110,7 +112,7 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2"
+            className="absolute top-1/2 right-1 h-8 w-8 -translate-y-1/2"
             aria-label="清除搜索"
             onClick={() => setQuery("")}
           >

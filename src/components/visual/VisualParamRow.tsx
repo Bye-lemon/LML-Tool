@@ -1,6 +1,6 @@
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -60,13 +60,15 @@ export function VisualParamRow({
 }: VisualParamRowProps) {
   const [text, setText] = useState(() => formatForStep(value, step));
 
-  useEffect(() => {
+  const [previousValue, setPreviousValue] = useState({ value, step });
+  if (previousValue.value !== value || previousValue.step !== step) {
+    setPreviousValue({ value, step });
     setText(formatForStep(value, step));
-  }, [value, step]);
+  }
 
   const commitText = () => {
     const parsed = Number(text);
-    if (!Number.isFinite(parsed)) {
+    if (!text.trim() || !Number.isFinite(parsed)) {
       setText(formatForStep(value, step));
       return;
     }
@@ -106,10 +108,9 @@ export function VisualParamRow({
           if (e.key === "Enter") {
             e.preventDefault();
             commitText();
-            (e.target as HTMLInputElement).blur();
           }
         }}
-        className="border-border bg-background h-7 w-full rounded border px-1 text-right text-xs tabular-nums"
+        className="border-border bg-background h-8 w-full rounded border px-1 text-right text-xs tabular-nums"
         aria-label={`${label}数值`}
       />
     </div>

@@ -3,7 +3,15 @@ import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CODE_STATS_PAGE_SIZE,
@@ -18,6 +26,7 @@ import {
   type StatsSortKey,
 } from "@/lib/code-stats";
 import type { CodeStatsReport } from "@/types/code-stats";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 export function CodeStatsTable({
   report,
@@ -28,6 +37,7 @@ export function CodeStatsTable({
   language: string;
   onLanguageChange: (language: string) => void;
 }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [kind, setKind] = useState<"languages" | "files">("languages");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<StatsSort>({ key: "code", direction: "desc" });
@@ -49,6 +59,7 @@ export function CodeStatsTable({
     return (
       <TableHead
         key={key}
+        scope="col"
         className={numeric ? "text-right" : ""}
         aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
       >
@@ -152,23 +163,32 @@ export function CodeStatsTable({
               {formatCount(report.totals.files)} 个文件。
             </p>
           )}
-          <div className="overflow-hidden rounded-md border">
-            <Table aria-label={kind === "languages" ? "语言汇总表" : "文件明细表"} className="min-w-[700px]">
+          <TableScrollRegion
+            label={kind === "languages" ? "语言汇总表，可横向滚动" : "文件明细表，可横向滚动"}
+            axis="horizontal"
+            focusable={visible.length > 0}
+            className="rounded-md border"
+          >
+            <Table unwrapped aria-label={kind === "languages" ? "语言汇总表" : "文件明细表"} className="min-w-[700px]">
               <TableHeader>
                 <TableRow>
                   {sortHeader("name", kind === "languages" ? "语言" : "相对路径", false)}
-                  {kind === "languages" ? sortHeader("files", "文件数") : <TableHead>语言</TableHead>}
+                  {kind === "languages" ? sortHeader("files", "文件数") : <TableHead scope="col">语言</TableHead>}
                   {sortHeader("code", "代码行")}
                   {sortHeader("comments", "注释行")}
                   {sortHeader("blanks", "空白行")}
                   {sortHeader("lines", "总行数")}
-                  {kind === "languages" && <TableHead className="text-right">代码占比</TableHead>}
+                  {kind === "languages" && (
+                    <TableHead scope="col" className="text-right">
+                      代码占比
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {visible.map((row) => (
                   <TableRow key={"path" in row ? row.path : row.language}>
-                    <TableCell>
+                    <TableHead scope="row" className="h-auto px-2 py-2 font-normal">
                       {"path" in row ? (
                         <span className="block max-w-[24rem] truncate font-mono text-xs" title={row.path}>
                           {row.path}
@@ -190,7 +210,7 @@ export function CodeStatsTable({
                           {row.language}
                         </Button>
                       )}
-                    </TableCell>
+                    </TableHead>
                     <TableCell
                       className={"files" in row ? "text-right font-mono tabular-nums" : "text-muted-foreground text-xs"}
                     >
@@ -225,24 +245,31 @@ export function CodeStatsTable({
                 )}
               </TableBody>
             </Table>
-          </div>
+          </TableScrollRegion>
           <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span>
+            <span role="status" aria-live="polite" aria-atomic="true">
               共 {formatCount(rows.length)} 条 · 每页 {CODE_STATS_PAGE_SIZE} 条
               {kind === "languages" ? " · 点击语言查看文件" : ""}
             </span>
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
+              <Button
+                ref={previousRef}
+                variant="outline"
+                size="sm"
+                disabled={currentPage === 0}
+                onClick={(e) => navigate("previous", e.currentTarget, () => setPage(currentPage - 1))}
+              >
                 上一页
               </Button>
               <span className="font-mono">
                 {currentPage + 1} / {pages}
               </span>
               <Button
+                ref={nextRef}
                 variant="outline"
                 size="sm"
                 disabled={currentPage >= pages - 1}
-                onClick={() => setPage(currentPage + 1)}
+                onClick={(e) => navigate("next", e.currentTarget, () => setPage(currentPage + 1))}
               >
                 下一页
               </Button>

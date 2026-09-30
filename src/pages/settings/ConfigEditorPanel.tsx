@@ -9,7 +9,7 @@ import { FadeIn } from "@/components/layout/motion";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/lib/toast";
 import { parseTomlSafe, stringifyToml } from "@/lib/toml";
@@ -17,7 +17,7 @@ import { useResolvedEditorTheme } from "@/hooks/useResolvedEditorTheme";
 import { useWriteConfigFileMutation } from "@/hooks/useMutations";
 import * as api from "@/lib/tauri-commands";
 import { type ConfigFeature } from "./settingsConstants";
-import { getReactConfigForm, hasReactConfigForm } from "./config-forms/registry";
+import { REACT_CONFIG_FORM_COMPONENTS, hasReactConfigForm } from "./config-forms/registry";
 import type { ConfigFormHandle } from "./config-forms/types";
 import {
   parseEnvFormData,
@@ -53,7 +53,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
   const writeConfig = useWriteConfigFileMutation();
   const isFullConfig = feature.id === "full";
   const useReactForm = hasReactConfigForm(feature.id);
-  const ReactConfigForm = getReactConfigForm(feature.id);
+  const ReactConfigForm = REACT_CONFIG_FORM_COMPONENTS[feature.id];
 
   const [mode, setMode] = useState<EditorMode>(isFullConfig ? RAW_MODE : EDITOR_MODE);
   const [rawContent, setRawContent] = useState("");
@@ -71,32 +71,48 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
 
   const configFormRef = useRef<ConfigFormHandle>(null);
   const [editorMountKey, setEditorMountKey] = useState(0);
-
-  const loadContent = useCallback(async () => {
+  const loadRevision = useRef({ value: 0 });
+  const [previousFile, setPreviousFile] = useState(feature.file);
+  if (previousFile !== feature.file) {
+    setPreviousFile(feature.file);
     setLoadState("loading");
-    try {
-      const content = await api.readConfigFile(feature.file);
-      const value = content ?? "";
-      setLastLoadedContent(value);
-      setRawContent(value);
-      const error = editorDataError(value, feature.id);
-      if (error) {
-        setMode(RAW_MODE);
-        setFormError(error);
-      } else {
-        setFormError(null);
-      }
-      setEditorMountKey((k) => k + 1);
-      setLoadState("ready");
-    } catch (e) {
-      setLoadState("error");
-      setFormError("加载配置失败，请重试加载后再编辑或保存。");
-      toast.error("加载配置失败", String(e));
-    }
+    setRawDirty(false);
+    setFormError(null);
+  }
+
+  const loadContent = useCallback(() => {
+    const revision = ++loadRevision.current.value;
+    return api
+      .readConfigFile(feature.file)
+      .then((content) => {
+        if (revision !== loadRevision.current.value) return;
+        const value = content ?? "";
+        setLastLoadedContent(value);
+        setRawContent(value);
+        const error = editorDataError(value, feature.id);
+        if (error) {
+          setMode(RAW_MODE);
+          setFormError(error);
+        } else {
+          setFormError(null);
+        }
+        setEditorMountKey((k) => k + 1);
+        setLoadState("ready");
+      })
+      .catch((e: unknown) => {
+        if (revision !== loadRevision.current.value) return;
+        setLoadState("error");
+        setFormError("加载配置失败，请重试加载后再编辑或保存。");
+        toast.error("加载配置失败", String(e));
+      });
   }, [feature.file, feature.id]);
 
   useEffect(() => {
+    const revisions = loadRevision.current;
     void loadContent();
+    return () => {
+      revisions.value++;
+    };
   }, [loadContent]);
 
   const editorInitialData = useMemo(
@@ -287,9 +303,12 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
         },
         { dark: editorTheme === "dark" },
       ),
+      EditorView.contentAttributes.of({
+        "aria-label": isFullConfig ? "完整配置 TOML 编辑器" : `${feature.label} TOML 编辑器`,
+      }),
       ...(editorTheme === "dark" ? [fluentDarkSyntaxHighlighting] : [lightSyntaxHighlighting]),
     ],
-    [editorTheme],
+    [editorTheme, feature.label, isFullConfig],
   );
 
   const configNote =
@@ -314,81 +333,81 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
           <TabsTrigger value={RAW_MODE}>TOML</TabsTrigger>
           {!isFullConfig && useReactForm ? <TabsTrigger value={EDITOR_MODE}>表单</TabsTrigger> : null}
         </TabsList>
-      </Tabs>
 
-      {formError ? (
-        <Alert variant="destructive" className="mb-4">
-          <AlertDescription>{formError}</AlertDescription>
-          {loadState === "error" && (
-            <Button type="button" variant="outline" onClick={() => void loadContent()}>
-              重试加载
-            </Button>
-          )}
-        </Alert>
-      ) : null}
-
-      <div
-        id="config-raw-panel"
-        className={mode === RAW_MODE ? "block" : "hidden"}
-        role="tabpanel"
-        hidden={mode !== RAW_MODE}
-      >
-        <FadeIn>
-          <Card className="overflow-hidden">
-            <CardContent className="config-codemirror-wrap p-0">
-              <CodeMirror
-                value={rawContent}
-                height={embedded ? "clamp(180px, calc(100dvh - 24rem), 480px)" : "min(60vh, 480px)"}
-                theme={editorTheme === "dark" ? "none" : "light"}
-                extensions={cmExtensions}
-                onChange={(value) => {
-                  editRevision.current += 1;
-                  setRawContent(value);
-                  setRawDirty(value !== lastLoadedContent);
+        {formError ? (
+          <Alert variant="destructive" className="mb-4">
+            <AlertDescription>{formError}</AlertDescription>
+            {loadState === "error" && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setLoadState("loading");
+                  void loadContent();
                 }}
-                editable={!editorLocked}
-                basicSetup={{ lineNumbers: true, foldGutter: true }}
-              />
-            </CardContent>
-          </Card>
-        </FadeIn>
-      </div>
+              >
+                重试加载
+              </Button>
+            )}
+          </Alert>
+        ) : null}
 
-      <div
-        id="config-editor-panel"
-        className={mode === EDITOR_MODE ? "block space-y-4" : "hidden"}
-        role="tabpanel"
-        hidden={mode !== EDITOR_MODE}
-      >
-        {loadState === "loading" && (
-          <div className="flex justify-center py-12">
-            <Spinner />
-          </div>
-        )}
-        {loadState === "ready" &&
-        mode === EDITOR_MODE &&
-        useReactForm &&
-        ReactConfigForm &&
-        editorInitialData !== null ? (
-          <Suspense
-            fallback={
+        <TabsContent value={RAW_MODE} forceMount className={mode === RAW_MODE ? "mt-0 min-w-0" : "mt-0 hidden min-w-0"}>
+          <FadeIn>
+            <Card className="overflow-hidden">
+              <CardContent className="config-codemirror-wrap p-0">
+                <CodeMirror
+                  value={rawContent}
+                  aria-label={isFullConfig ? "完整配置 TOML 编辑器" : `${feature.label} TOML 编辑器`}
+                  height={embedded ? "clamp(180px, calc(100dvh - 24rem), 480px)" : "min(60vh, 480px)"}
+                  theme={editorTheme === "dark" ? "none" : "light"}
+                  extensions={cmExtensions}
+                  onChange={(value) => {
+                    editRevision.current += 1;
+                    setRawContent(value);
+                    setRawDirty(value !== lastLoadedContent);
+                  }}
+                  editable={!editorLocked}
+                  basicSetup={{ lineNumbers: true, foldGutter: true }}
+                />
+              </CardContent>
+            </Card>
+          </FadeIn>
+        </TabsContent>
+
+        {!isFullConfig && useReactForm && ReactConfigForm ? (
+          <TabsContent
+            value={EDITOR_MODE}
+            forceMount
+            className={mode === EDITOR_MODE ? "mt-0 min-w-0 space-y-4" : "mt-0 hidden min-w-0 space-y-4"}
+          >
+            {loadState === "loading" && (
               <div className="flex justify-center py-12">
                 <Spinner />
               </div>
-            }
-          >
-            <fieldset
-              onChangeCapture={() => {
-                editRevision.current += 1;
-              }}
-              disabled={editorLocked}
-              inert={editorLocked}
-            >
-              <ReactConfigForm key={editorMountKey} ref={configFormRef} initialData={editorInitialData} />
-            </fieldset>
-          </Suspense>
+            )}
+            {loadState === "ready" && mode === EDITOR_MODE && editorInitialData !== null ? (
+              <Suspense
+                fallback={
+                  <div className="flex justify-center py-12">
+                    <Spinner />
+                  </div>
+                }
+              >
+                <fieldset
+                  onChangeCapture={() => {
+                    editRevision.current += 1;
+                  }}
+                  disabled={editorLocked}
+                  inert={editorLocked}
+                >
+                  <ReactConfigForm key={editorMountKey} ref={configFormRef} initialData={editorInitialData} />
+                </fieldset>
+              </Suspense>
+            ) : null}
+          </TabsContent>
         ) : null}
-      </div>
+      </Tabs>
 
       <Card className="fluent-toolbar sticky bottom-0 z-10 mt-6" id="config-save-bar">
         <CardContent className="flex flex-wrap items-center gap-3 p-4">

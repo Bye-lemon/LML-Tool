@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { formatToExtension, imageHasAlphaChannel } from "@/lib/image-format";
 import { base64ToUint8Array } from "@/lib/base64";
 import type { GeneratedImageDto } from "@/lib/tauri-commands";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 function imageDataUrl(image: GeneratedImageDto): string {
   const ext = formatToExtension(image.output_format);
@@ -37,6 +38,7 @@ export function ImageGenPreview({
   onDelete,
   deleteDisabled,
 }: ImageGenPreviewProps) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const current = results[selectedIndex];
   const total = results.length;
   const prefix = mode === "edit" ? "gpt-edit" : "gpt-image";
@@ -121,7 +123,8 @@ export function ImageGenPreview({
             size="icon"
             className="h-8 w-8"
             aria-label="上一张图片"
-            onClick={goPrev}
+            ref={previousRef}
+            onClick={(e) => navigate("previous", e.currentTarget, goPrev)}
             disabled={selectedIndex <= 0}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -135,7 +138,8 @@ export function ImageGenPreview({
             size="icon"
             className="h-8 w-8"
             aria-label="下一张图片"
-            onClick={goNext}
+            ref={nextRef}
+            onClick={(e) => navigate("next", e.currentTarget, goNext)}
             disabled={selectedIndex >= total - 1}
           >
             <ChevronRight className="h-4 w-4" />

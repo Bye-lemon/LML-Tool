@@ -9,7 +9,9 @@ use zeroize::Zeroizing;
 
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
-const MAX_PLAINTEXT: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_PLAINTEXT: usize = 4 * 1024 * 1024;
+const GCM_TAG_BYTES: usize = 16;
+const MAX_CIPHERTEXT_BYTES: usize = MAX_PLAINTEXT + GCM_TAG_BYTES;
 
 pub fn encrypt(plaintext: &[u8], password: &str) -> Result<(String, String, String), String> {
     if plaintext.len() > MAX_PLAINTEXT {
@@ -47,19 +49,30 @@ pub fn decrypt(
     password: &str,
 ) -> Result<Vec<u8>, String> {
     let b64 = base64::engine::general_purpose::STANDARD;
-    let salt = b64
-        .decode(salt_b64.trim())
+    let salt_b64 = salt_b64.trim();
+    let nonce_b64 = nonce_b64.trim();
+    let ciphertext_b64 = ciphertext_b64.trim();
+    let max_ciphertext_b64 = MAX_CIPHERTEXT_BYTES.div_ceil(3) * 4;
+    if salt_b64.len() != 24 || nonce_b64.len() != 16 || ciphertext_b64.len() > max_ciphertext_b64 {
+        return Err("备份中的加密字段长度无效或超过上限".into());
+    }
+    let mut salt = [0u8; SALT_LEN];
+    let salt_len = b64
+        .decode_slice(salt_b64, &mut salt)
         .map_err(|e| format!("salt 解码失败: {e}"))?;
-    let nonce_bytes = b64
-        .decode(nonce_b64.trim())
+    let mut nonce_bytes = [0u8; NONCE_LEN];
+    let nonce_len = b64
+        .decode_slice(nonce_b64, &mut nonce_bytes)
         .map_err(|e| format!("nonce 解码失败: {e}"))?;
     let ciphertext = b64
-        .decode(ciphertext_b64.trim())
+        .decode(ciphertext_b64)
         .map_err(|e| format!("密文解码失败: {e}"))?;
-    if nonce_bytes.len() != NONCE_LEN {
-        return Err("nonce 长度无效".to_string());
+    if salt_len != SALT_LEN || nonce_len != NONCE_LEN {
+        return Err("salt 或 nonce 长度无效".to_string());
     }
-
+    if ciphertext.len() > MAX_CIPHERTEXT_BYTES || ciphertext.len() < GCM_TAG_BYTES {
+        return Err("备份密文长度无效或超过上限".into());
+    }
     let key = derive_key(password, &salt)?;
     let cipher =
         Aes256Gcm::new_from_slice(key.as_ref()).map_err(|e| format!("初始化解密器失败: {e}"))?;
@@ -77,4 +90,16 @@ fn derive_key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, String
         .hash_password_into(password.as_bytes(), salt, key.as_mut())
         .map_err(|e| format!("密钥派生失败: {e}"))?;
     Ok(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_ciphertext_is_rejected_before_base64_decoding() {
+        let too_long = "A".repeat((MAX_CIPHERTEXT_BYTES.div_ceil(3) * 4) + 4);
+        let error = decrypt(&"A".repeat(24), &"A".repeat(16), &too_long, "password").unwrap_err();
+        assert!(error.contains("超过上限"));
+    }
 }

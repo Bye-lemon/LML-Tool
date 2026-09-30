@@ -67,15 +67,15 @@ export default function ColorLabPage() {
   const [params, setParams] = useVisualState<ColorLabParams>("color-adjust", "params", defaultColorLabParams);
   const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
     useVisualSource("color-adjust");
+  const paramsError = useMemo(() => validateColorLabParams(params), [params]);
 
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("color-adjust", "compareMode", "wipe");
 
   const enhanced = useMemo(() => {
     if (!source || params.viewMode !== "enhance") return null;
-    const err = validateColorLabParams(params);
-    if (err) return null;
+    if (paramsError) return null;
     return applyEnhance(source, params);
-  }, [source, params]);
+  }, [source, params, paramsError]);
 
   const channelSplit = useMemo(() => {
     if (!source || params.viewMode !== "space") return null;
@@ -106,8 +106,7 @@ export default function ColorLabPage() {
   });
 
   useEffect(() => {
-    const err = validateColorLabParams(params);
-    if (err) setStatus(err);
+    if (paramsError) setStatus(paramsError);
     else if (!source) setStatus("");
     else if (params.viewMode === "space") {
       const spaceLabel = SPACE_OPTIONS.find((s) => s.id === params.colorSpace)?.label ?? params.colorSpace;
@@ -117,7 +116,7 @@ export default function ColorLabPage() {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
       setStatus(`增强对比 · ${modeLabel} · ${enhanceLabel}`);
     }
-  }, [params, source, compareMode, setStatus]);
+  }, [params, paramsError, source, compareMode, setStatus]);
 
   const patch = (partial: Partial<ColorLabParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -175,12 +174,13 @@ export default function ColorLabPage() {
 
             <div className="flex flex-col gap-2">
               <Label className="text-muted-foreground text-xs">视图模式</Label>
-              <div className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label="视图模式" className="flex flex-wrap gap-1.5">
                 <Button
                   type="button"
                   size="sm"
                   variant={params.viewMode === "space" ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
+                  aria-pressed={params.viewMode === "space"}
                   onClick={() => patch({ viewMode: "space" })}
                 >
                   通道拆分
@@ -189,7 +189,8 @@ export default function ColorLabPage() {
                   type="button"
                   size="sm"
                   variant={params.viewMode === "enhance" ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
+                  aria-pressed={params.viewMode === "enhance"}
                   onClick={() => patch({ viewMode: "enhance" })}
                 >
                   光照增强
@@ -200,14 +201,15 @@ export default function ColorLabPage() {
             {params.viewMode === "space" ? (
               <div className="flex flex-col gap-2">
                 <Label className="text-muted-foreground text-xs">色彩空间</Label>
-                <div className="flex flex-wrap gap-1.5">
+                <div role="group" aria-label="色彩空间" className="flex flex-wrap gap-1.5">
                   {SPACE_OPTIONS.map((opt) => (
                     <Button
                       key={opt.id}
                       type="button"
                       size="sm"
                       variant={params.colorSpace === opt.id ? "default" : "outline"}
-                      className="h-7"
+                      className="h-8"
+                      aria-pressed={params.colorSpace === opt.id}
                       onClick={() => patch({ colorSpace: opt.id })}
                     >
                       {opt.label}
@@ -220,14 +222,15 @@ export default function ColorLabPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap gap-1.5">
+                <div role="group" aria-label="增强方式" className="flex flex-wrap gap-1.5">
                   {ENHANCE_OPTIONS.map((opt) => (
                     <Button
                       key={opt.id}
                       type="button"
                       size="sm"
                       variant={params.enhance === opt.id ? "default" : "outline"}
-                      className="h-7"
+                      className="h-8"
+                      aria-pressed={params.enhance === opt.id}
                       onClick={() => patch({ enhance: opt.id })}
                     >
                       {opt.label}
@@ -286,7 +289,16 @@ export default function ColorLabPage() {
               </div>
             )}
 
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p
+                role={paramsError ? "alert" : "status"}
+                aria-live={paramsError ? "assertive" : "polite"}
+                aria-atomic="true"
+                className="text-muted-foreground text-xs"
+              >
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -299,13 +311,18 @@ export default function ColorLabPage() {
               <VisualComparePreview
                 before={source}
                 after={enhanced}
+                canvasLabel="颜色增强前后对比"
                 mode={compareMode}
                 onModeChange={setCompareMode}
                 emptyText="加载图片后显示增强对比"
                 className="min-h-[18rem] flex-1"
               />
             ) : (
-              <VisualCanvasPreview imageData={spacePreview} emptyText="通道网格将在加载图片后显示" />
+              <VisualCanvasPreview
+                imageData={spacePreview}
+                canvasLabel="颜色空间通道网格"
+                emptyText="通道网格将在加载图片后显示"
+              />
             )}
           </CardContent>
         </Card>

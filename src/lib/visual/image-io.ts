@@ -29,10 +29,13 @@ function getCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Canv
 export async function decodeImageBytes(
   bytes: Uint8Array,
   label = "image",
+  signal?: AbortSignal,
 ): Promise<{ imageData: ImageData; label: string }> {
+  signal?.throwIfAborted();
   const blob = new Blob([Uint8Array.from(bytes)]);
   const bitmap = await createImageBitmap(blob);
   try {
+    signal?.throwIfAborted();
     const { ctx } = getCanvas(bitmap.width, bitmap.height);
     ctx.drawImage(bitmap, 0, 0);
     return { imageData: ctx.getImageData(0, 0, bitmap.width, bitmap.height), label };

@@ -146,7 +146,7 @@ export const ImageGenConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(
                   <FormItem className="col-span-full">
                     <FormLabel>API Key</FormLabel>
                     <FormControl>
-                      <SecretInput value={field.value} onChange={field.onChange} />
+                      <SecretInput fieldLabel="API Key" value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

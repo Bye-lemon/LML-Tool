@@ -11,7 +11,15 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { TableColumns, Table, TableRow, TableBody, TableCell } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableRow,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { useEmbeddingOwner } from "@/lib/nlp-embedding-models";
 import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
 import {
@@ -92,11 +100,13 @@ export function RetrievalExplorer({
   onLocate,
   queryText,
   onQueryChange,
+  executionDevice = "CPU",
 }: {
   collections: VectorCollection[];
   onLocate: (collectionId: string, line: number) => void;
   queryText?: string;
   onQueryChange?: (text: string) => void;
+  executionDevice?: "CPU" | "GPU";
 }) {
   const state = useSyncExternalStore(subscribe, snapshot, snapshot);
   const task = useEmbeddingLabTask();
@@ -297,6 +307,7 @@ export function RetrievalExplorer({
                 captured.allowTruncation,
                 signal,
                 labTaskProgress,
+                executionDevice,
               )
             : null;
         for (const [index, q] of captured.inputQueries.entries()) {
@@ -322,6 +333,7 @@ export function RetrievalExplorer({
                   captured.allowTruncation,
                   signal,
                   (detail) => labTaskProgress(detail, index, captured.inputQueries.length),
+                  executionDevice,
                 )
               : null;
           const request: RetrievalRequest = {
@@ -797,8 +809,13 @@ export function RetrievalExplorer({
                 setActiveDocument("");
               }}
             />
-            <div className="overflow-x-auto rounded-lg border">
-              <Table>
+            <TableScrollRegion
+              label="检索策略汇总，可横向滚动"
+              axis="horizontal"
+              className="rounded-lg border"
+              focusable={summaries.length > 0}
+            >
+              <Table unwrapped aria-label="检索策略汇总">
                 <TableColumns
                   labels={[
                     "策略",
@@ -812,7 +829,9 @@ export function RetrievalExplorer({
                 <TableBody>
                   {summaries.map((s) => (
                     <TableRow key={s.strategy}>
-                      <TableCell>{STRATEGY_NAMES[s.strategy]}</TableCell>
+                      <TableHead scope="row" className="h-auto font-normal">
+                        {STRATEGY_NAMES[s.strategy]}
+                      </TableHead>
                       <TableCell>
                         {s.evaluated}/{queries.length}
                       </TableCell>
@@ -824,7 +843,7 @@ export function RetrievalExplorer({
                   ))}
                 </TableBody>
               </Table>
-            </div>
+            </TableScrollRegion>
             <p className="text-muted-foreground text-xs">
               未标注文档按 0 计分；没有正例的 Query 不计入均值。标注不完整时指标仅供探索，结果重合不代表相关性。
             </p>
@@ -875,27 +894,31 @@ export function RetrievalExplorer({
                   {!selected.result.queryTerms.length ? (
                     <p className="mt-2 text-sm">分词后没有可检索词项；BM25 不产生候选。</p>
                   ) : (
-                    <Table>
-                      <TableColumns
-                        labels={[
-                          "词项",
-                          <MetricHeading metric="documentFrequency">文档频率</MetricHeading>,
-                          <MetricHeading metric="idf">IDF</MetricHeading>,
-                        ]}
-                      />
-                      <TableBody>
-                        {selected.result.queryTerms.map((t) => (
-                          <TableRow key={t.term}>
-                            <TableCell>{t.term}</TableCell>
-                            <TableCell>
-                              {t.documentFrequency}
-                              {!t.documentFrequency && " · 未入词表"}
-                            </TableCell>
-                            <TableCell>{number(t.idf)}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                    <TableScrollRegion label="Query 词项与 IDF，可横向滚动" axis="horizontal" className="mt-2">
+                      <Table unwrapped aria-label="Query 词项与 IDF">
+                        <TableColumns
+                          labels={[
+                            "词项",
+                            <MetricHeading metric="documentFrequency">文档频率</MetricHeading>,
+                            <MetricHeading metric="idf">IDF</MetricHeading>,
+                          ]}
+                        />
+                        <TableBody>
+                          {selected.result.queryTerms.map((t) => (
+                            <TableRow key={t.term}>
+                              <TableHead scope="row" className="h-auto font-normal">
+                                {t.term}
+                              </TableHead>
+                              <TableCell>
+                                {t.documentFrequency}
+                                {!t.documentFrequency && " · 未入词表"}
+                              </TableCell>
+                              <TableCell>{number(t.idf)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableScrollRegion>
                   )}
                 </details>
                 <div className="responsive-cards">
@@ -976,24 +999,28 @@ export function RetrievalExplorer({
                     </div>
                     <pre className="max-h-64 overflow-auto text-sm whitespace-pre-wrap">{selectedHit.text}</pre>
                     {selectedHit.terms.length > 0 && (
-                      <Table>
-                        <TableColumns
-                          labels={[
-                            "命中词",
-                            <MetricHeading metric="termFrequency">词频</MetricHeading>,
-                            <MetricHeading metric="bm25">BM25 贡献</MetricHeading>,
-                          ]}
-                        />
-                        <TableBody>
-                          {selectedHit.terms.map((term) => (
-                            <TableRow key={term.term}>
-                              <TableCell>{term.term}</TableCell>
-                              <TableCell>{term.frequency}</TableCell>
-                              <TableCell>{number(term.score)}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
+                      <TableScrollRegion label="命中词评分贡献，可横向滚动" axis="horizontal">
+                        <Table unwrapped aria-label="命中词评分贡献">
+                          <TableColumns
+                            labels={[
+                              "命中词",
+                              <MetricHeading metric="termFrequency">词频</MetricHeading>,
+                              <MetricHeading metric="bm25">BM25 贡献</MetricHeading>,
+                            ]}
+                          />
+                          <TableBody>
+                            {selectedHit.terms.map((term) => (
+                              <TableRow key={term.term}>
+                                <TableHead scope="row" className="h-auto font-normal">
+                                  {term.term}
+                                </TableHead>
+                                <TableCell>{term.frequency}</TableCell>
+                                <TableCell>{number(term.score)}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </TableScrollRegion>
                     )}
                     {selectedHit.explanation != null ? (
                       <details>

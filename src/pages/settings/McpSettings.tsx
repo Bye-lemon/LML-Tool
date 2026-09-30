@@ -1,11 +1,12 @@
 import { getGeneralSettings } from "@/lib/tauri-commands";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
+import { Spinner } from "@/components/ui/spinner";
 import { copyTextToClipboard } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
@@ -28,6 +29,49 @@ const defaultMcpForm: McpSettingsFormValues = {
   enabledToolIds: [],
 };
 
+export function McpTokenActions({
+  token,
+  generating,
+  onCopy,
+  onGenerate,
+}: {
+  token: string | null;
+  generating: boolean;
+  onCopy: () => void;
+  onGenerate: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="h-auto px-2 py-1 font-mono text-xs"
+        aria-label="复制 MCP Token（遮罩显示）"
+        title="复制 MCP Token"
+        disabled={!token}
+        onClick={onCopy}
+      >
+        {token ? `••••••••${token.slice(-4)}` : "未设置"}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={generating}
+        aria-busy={generating}
+        onClick={onGenerate}
+      >
+        {generating ? <Spinner size="xs" /> : null}
+        {generating ? "正在生成 Token" : "生成新 Token"}
+      </Button>
+      <Button type="button" variant="outline" size="sm" aria-label="复制 MCP Token" disabled={!token} onClick={onCopy}>
+        复制
+      </Button>
+    </div>
+  );
+}
+
 export default function McpSettings() {
   const {
     data: generalData,
@@ -47,28 +91,44 @@ export default function McpSettings() {
   const generateToken = useGenerateMcpTokenMutation();
 
   const [activeTab, setActiveTab] = useState("base");
-  const [currentMcpAuthToken, setCurrentMcpAuthToken] = useState<string | null>(null);
+  const [currentMcpAuthToken, setCurrentMcpAuthToken] = useState<string | null>(() => {
+    const token = (generalData as GeneralSettingsPayload | undefined)?.mcp_auth_token;
+    return typeof token === "string" && token ? token : null;
+  });
 
   const form = useForm<McpSettingsFormValues>({
     resolver: zodResolver(mcpSettingsFormSchema),
     defaultValues: defaultMcpForm,
   });
 
-  const enabledToolIds = new Set(form.watch("enabledToolIds"));
-  const authEnabled = form.watch("authEnabled");
+  const enabledToolIds = new Set(useWatch({ control: form.control, name: "enabledToolIds" }));
+  const mcpEnabled = useWatch({ control: form.control, name: "mcpEnabled" });
+  const authEnabled = useWatch({ control: form.control, name: "authEnabled" });
+  const effectiveAuthEnabled = authEnabled || mcpEnabled;
+  const [previousData, setPreviousData] = useState(generalData);
+  if (previousData !== generalData) {
+    setPreviousData(generalData);
+    if (generalData && !form.formState.isDirty) {
+      const token = (generalData as GeneralSettingsPayload).mcp_auth_token;
+      setCurrentMcpAuthToken(typeof token === "string" && token ? token : null);
+    }
+  }
 
   useEffect(() => {
     if (!generalData || typeof generalData !== "object" || form.formState.isDirty) return;
     const cfg = generalData as GeneralSettingsPayload;
-    const enabledSet = cfg.mcp_tool_ids?.length ? cfg.mcp_tool_ids : getDefaultMcpToolIdsFromLegacy(cfg);
+    const enabledSet = Array.isArray(cfg.mcp_tool_ids) ? cfg.mcp_tool_ids : getDefaultMcpToolIdsFromLegacy(cfg);
     form.reset({
       mcpEnabled: !!cfg.mcp_enabled,
       mcpPort: typeof cfg.mcp_port === "number" ? cfg.mcp_port : 12806,
       authEnabled: !!cfg.mcp_auth_token,
       enabledToolIds: enabledSet,
     });
-    setCurrentMcpAuthToken(typeof cfg.mcp_auth_token === "string" && cfg.mcp_auth_token ? cfg.mcp_auth_token : null);
   }, [generalData, form]);
+
+  useEffect(() => {
+    if (mcpEnabled && !authEnabled) form.setValue("authEnabled", true, { shouldDirty: false });
+  }, [authEnabled, form, mcpEnabled]);
 
   const tabs = useMemo(
     () => [{ id: "base", label: "基础" }, ...categories.map((c) => ({ id: c.id, label: c.label }))],
@@ -122,12 +182,17 @@ export default function McpSettings() {
 
     try {
       const current = await getGeneralSettings();
+      let authToken = currentMcpAuthToken || current.mcp_auth_token || null;
+      if (values.mcpEnabled && !authToken) {
+        authToken = await generateToken.mutateAsync();
+        setCurrentMcpAuthToken(authToken);
+      }
       const cfg: GeneralSettingsPayload = {
         ...current,
         mcp_enabled: values.mcpEnabled,
         mcp_port: values.mcpPort,
         mcp_tool_ids: values.enabledToolIds,
-        mcp_auth_token: values.authEnabled ? currentMcpAuthToken || current.mcp_auth_token || null : null,
+        mcp_auth_token: values.mcpEnabled || values.authEnabled ? authToken : null,
       };
       await saveMcp.mutateAsync(cfg);
       toast.dismiss(loadingId);
@@ -164,8 +229,8 @@ export default function McpSettings() {
         help="MCP（Model Context Protocol）允许 Cursor、Claude 等客户端调用本机工具。"
         note={
           <>
-            服务仅监听 <code>127.0.0.1</code>；鉴权 Token 保存在 Windows 凭据管理器中。
-            启用鉴权后，凭据读取失败会阻止服务启动。
+            服务仅监听 <code>127.0.0.1</code>；服务启用时必须使用保存在 Windows 凭据管理器中的鉴权 Token。
+            凭据读取失败会阻止服务启动。
           </>
         }
       />
@@ -226,32 +291,27 @@ export default function McpSettings() {
                     render={({ field }) => (
                       <FormItem className="settings-row">
                         <FormControl>
-                          <Switch id="mcp-auth-enabled" checked={field.value} onCheckedChange={field.onChange} />
+                          <Switch
+                            id="mcp-auth-enabled"
+                            checked={field.value || mcpEnabled}
+                            disabled={mcpEnabled}
+                            onCheckedChange={field.onChange}
+                          />
                         </FormControl>
                         <FormLabel htmlFor="mcp-auth-enabled">MCP 鉴权（Token）</FormLabel>
                       </FormItem>
                     )}
                   />
-                  {authEnabled && (
+                  {effectiveAuthEnabled && (
                     <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium">Token</span>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          className="h-auto px-2 py-1 font-mono text-xs"
-                          title={currentMcpAuthToken ? "点击复制" : ""}
-                          onClick={handleCopyToken}
-                        >
-                          {currentMcpAuthToken ? `••••••••${currentMcpAuthToken.slice(-4)}` : "未设置"}
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={() => void handleGenerateToken()}>
-                          生成新 Token
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={handleCopyToken}>
-                          复制
-                        </Button>
+                        <McpTokenActions
+                          token={currentMcpAuthToken}
+                          generating={generateToken.isPending}
+                          onCopy={handleCopyToken}
+                          onGenerate={() => void handleGenerateToken()}
+                        />
                       </div>
                       <p className="text-muted-foreground text-xs">
                         启用后，客户端需在请求头 <code>Authorization: Bearer &lt;token&gt;</code> 或{" "}

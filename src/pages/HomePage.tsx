@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,13 +32,49 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
-import EnvironmentScenesPanel from "@/components/env/EnvironmentScenesPanel";
 import { sceneApi, type EnvironmentScene, type ScenePreview, type SceneResult } from "@/lib/environment-scenes";
-import { getCurrentProxyState, getEnvStates, getNetworkInterfaceDetails } from "@/lib/tauri-commands";
+import { getCurrentProxyState, getEnvStates, getNetworkInterfaceDetails, getPublicIpInfo } from "@/lib/tauri-commands";
 import { WORKBENCH_MODES, modeSummary, proxyDisplay } from "@/lib/workbench-home";
 import { getRecentActions, recordRecentAction } from "@/lib/toolbox-storage";
 import { setDesktopTask } from "@/lib/desktop-tasks";
 import { formatError } from "@/lib/feedback";
+
+const EnvironmentScenesPanel = lazy(() => import("@/components/env/EnvironmentScenesPanel"));
+
+function PublicIpStatus() {
+  const lookup = useQuery({
+    queryKey: ["workbench-home", "public-ip"],
+    queryFn: getPublicIpInfo,
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+    retry: false,
+  });
+  const location = [...new Set([lookup.data?.country, lookup.data?.region, lookup.data?.city].filter(Boolean))].join(
+    " · ",
+  );
+  return (
+    <div className="max-w-64 min-w-0 text-right text-xs" aria-label="公网 IP 与归属地" aria-busy={lookup.isFetching}>
+      {lookup.data ? (
+        <>
+          <p className="break-all">
+            <span className="text-muted-foreground">公网 IP </span>
+            <span className="font-mono tabular-nums">{lookup.data.ip}</span>
+          </p>
+          <p className="text-muted-foreground break-words">{location || "归属地未知"}</p>
+          {lookup.isError && (
+            <p className="text-destructive" role="status">
+              更新失败 · 显示上次结果
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-muted-foreground" role="status">
+          {lookup.isPending ? "正在查询公网 IP…" : "公网 IP 查询失败"}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function DailyClock() {
   const [now, setNow] = useState(() => new Date());
@@ -128,17 +164,20 @@ export default function HomePage() {
       void refresh();
     }
   }
-  async function apply(scene: EnvironmentScene, preview: ScenePreview, rememberChoice: boolean) {
-    const pending = sceneApi.apply(preview.token, rememberChoice);
-    void client.invalidateQueries({ queryKey: ["environment-scenes", "run"] });
-    const value = await pending;
-    setResult({ name: scene.name, value });
-    setConfirmation(null);
-    recordRecentAction({
-      id: `mode:${scene.id}:${Date.now()}`,
-      label: `${scene.name} · ${value.success ? "切换完成" : "未完整切换"}`,
-    });
-  }
+  const apply = useCallback(
+    async (scene: EnvironmentScene, preview: ScenePreview, rememberChoice: boolean) => {
+      const pending = sceneApi.apply(preview.token, rememberChoice);
+      void client.invalidateQueries({ queryKey: ["environment-scenes", "run"] });
+      const value = await pending;
+      setResult({ name: scene.name, value });
+      setConfirmation(null);
+      recordRecentAction({
+        id: `mode:${scene.id}:${Date.now()}`,
+        label: `${scene.name} · ${value.success ? "切换完成" : "未完整切换"}`,
+      });
+    },
+    [client],
+  );
   function switchMode(scene: EnvironmentScene) {
     void perform(scene, async () => {
       const preview = await sceneApi.preview(scene);
@@ -155,7 +194,8 @@ export default function HomePage() {
       <ToolPageHead
         title="工作台"
         actions={
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <PublicIpStatus />
             <DailyClock />
             <Button
               variant="outline"
@@ -338,6 +378,7 @@ export default function HomePage() {
           const scene = scenes.data?.scenes.find((item) => item.id === mode.id);
           const Icon = mode.kind === "work" ? BriefcaseBusiness : House;
           const last = lastRun.data?.scene_id === mode.id && lastRun.data.state === "succeeded";
+          const sceneUnavailable = !scenes.data && (scenes.isPending || scenes.isError);
           return (
             <Card key={mode.id}>
               <CardContent className="space-y-4 p-5">
@@ -347,7 +388,17 @@ export default function HomePage() {
                     {mode.name}
                   </h2>
                   <Badge variant={last ? "success" : "secondary"}>
-                    {busy === mode.id ? "切换中" : last ? "最近切换" : scene ? "已配置" : "待配置"}
+                    {busy === mode.id
+                      ? "切换中"
+                      : last
+                        ? "最近切换"
+                        : scene
+                          ? "已配置"
+                          : scenes.isPending
+                            ? "读取中"
+                            : scenes.isError && !scenes.data
+                              ? "读取失败"
+                              : "待配置"}
                   </Badge>
                 </div>
                 {scene ? (
@@ -361,16 +412,29 @@ export default function HomePage() {
                       </div>
                     ))}
                   </dl>
+                ) : scenes.isPending ? (
+                  <div className="text-muted-foreground flex min-h-14 items-center gap-2 text-sm">
+                    <Spinner size="sm" />
+                    正在读取已保存的配置…
+                  </div>
+                ) : scenes.isError && !scenes.data ? (
+                  <div className="text-muted-foreground min-h-14 text-sm">配置状态未确认，请刷新工作台重试。</div>
                 ) : (
                   <div className="text-muted-foreground min-h-14 text-sm">选择要切换的配置；未选择的项目保持原样。</div>
                 )}
                 <div className="flex items-center justify-between gap-3">
                   <Button
-                    disabled={running || scenes.isPending || scenes.isError}
+                    disabled={running || sceneUnavailable}
                     onClick={() => (scene ? switchMode(scene) : setEditing(mode))}
                   >
-                    {busy === mode.id ? <Spinner size="sm" /> : <ArrowRight className="h-4 w-4" />}
-                    {scene ? `切换到${mode.name}` : `配置${mode.name}`}
+                    {busy === mode.id || scenes.isPending ? <Spinner size="sm" /> : <ArrowRight className="h-4 w-4" />}
+                    {scenes.isPending
+                      ? "读取配置中…"
+                      : scenes.isError && !scenes.data
+                        ? "暂不可用"
+                        : scene
+                          ? `切换到${mode.name}`
+                          : `配置${mode.name}`}
                   </Button>
                   {scene && (
                     <Button
@@ -403,12 +467,20 @@ export default function HomePage() {
             <DialogDescription>保存配置不会立即切换。首次切换核对影响后，可启用一键切换。</DialogDescription>
           </DialogHeader>
           {editing && (
-            <EnvironmentScenesPanel
-              key={editing.id}
-              mode={editing}
-              onBusyChange={setEditingBusy}
-              onSaved={() => setEditing((current) => (current?.id === editing.id ? null : current))}
-            />
+            <Suspense
+              fallback={
+                <div className="flex min-h-48 items-center justify-center">
+                  <Spinner label="加载配置面板…" />
+                </div>
+              }
+            >
+              <EnvironmentScenesPanel
+                key={editing.id}
+                mode={editing}
+                onBusyChange={setEditingBusy}
+                onSaved={() => setEditing((current) => (current?.id === editing.id ? null : current))}
+              />
+            </Suspense>
           )}
         </DialogContent>
       </Dialog>

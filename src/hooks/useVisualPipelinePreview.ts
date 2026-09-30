@@ -21,35 +21,34 @@ export function useVisualPipelinePreview(
   const { enabled = true, previewMaxSide = 1024, debounceMs = 120 } = options;
   const serialized = JSON.stringify(pipeline);
   const stablePipeline = useMemo(() => JSON.parse(serialized) as CvPipeline, [serialized]);
+  const request = useMemo(
+    () => ({ source, pipeline: stablePipeline, previewMaxSide, enabled, debounceMs }),
+    [source, stablePipeline, previewMaxSide, enabled, debounceMs],
+  );
   const [state, setState] = useState<
     PreviewState & {
-      source?: ImageData;
-      pipeline?: CvPipeline;
-      previewMaxSide?: number;
+      request?: typeof request;
     }
   >(EMPTY);
 
   useEffect(() => {
     if (!source || !enabled) {
-      setState(EMPTY);
       return;
     }
     const controller = new AbortController();
-    const request = { source, pipeline: stablePipeline, previewMaxSide };
-    setState({ ...EMPTY, ...request, computing: true });
     const timer = setTimeout(
       () => {
         void processVisualPipeline(source, stablePipeline, {
           signal: controller.signal,
           previewMaxSide,
           onProgress: (progress) => {
-            if (!controller.signal.aborted) setState((prev) => ({ ...prev, progress }));
+            if (!controller.signal.aborted) setState({ ...EMPTY, request, computing: true, progress });
           },
         })
           .then((output) => {
             if (!controller.signal.aborted)
               setState({
-                ...request,
+                request,
                 result: output.image,
                 preview: output.preview,
                 computing: false,
@@ -61,7 +60,7 @@ export function useVisualPipelinePreview(
             if (!controller.signal.aborted)
               setState({
                 ...EMPTY,
-                ...request,
+                request,
                 error: error instanceof Error ? error.message : String(error),
               });
           });
@@ -72,11 +71,9 @@ export function useVisualPipelinePreview(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [source, stablePipeline, enabled, previewMaxSide, debounceMs]);
+  }, [source, stablePipeline, enabled, previewMaxSide, debounceMs, request]);
 
   if (!source || !enabled) return EMPTY;
   // Invalidate during render, before effects run: never expose an old image/recipe's export.
-  return state.source === source && state.pipeline === stablePipeline && state.previewMaxSide === previewMaxSide
-    ? state
-    : { ...EMPTY, computing: true };
+  return state.request === request ? state : { ...EMPTY, computing: true };
 }

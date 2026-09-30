@@ -23,7 +23,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
-import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { invokeCommand as invoke } from "@/lib/command-error";
 import { EMBEDDING_PROTOCOL } from "@/lib/nlp-embedding";
@@ -94,7 +102,7 @@ export default function EmbeddingLabPage() {
   const { detail, progress, running: busy, committing } = task;
   const setDetail = setLabTaskDetail,
     setCommitting = setLabTaskCommitting;
-  const [loadingLibrary, setLoadingLibrary] = useState(false);
+  const [loadingLibrary, setLoadingLibrary] = useState(() => Boolean(collectionId) && desktop);
   const [error, setError] = useState("");
   const [deletePlan, setDeletePlan] = useState<{ collection: VectorCollection } | null>(null);
   const mounted = useRef(true);
@@ -159,16 +167,19 @@ export default function EmbeddingLabPage() {
     },
     [],
   );
-  useEffect(() => {
-    let active = true;
+  const [previousLibrary, setPreviousLibrary] = useState({ collectionId, desktop });
+  if (previousLibrary.collectionId !== collectionId || previousLibrary.desktop !== desktop) {
+    setPreviousLibrary({ collectionId, desktop });
     setSelected(null);
     setSelectionLines([]);
     setDataset(null);
+    setLoadingLibrary(Boolean(collectionId) && desktop);
+  }
+  useEffect(() => {
+    let active = true;
     if (!collectionId || !desktop) {
-      setLoadingLibrary(false);
       return;
     }
-    setLoadingLibrary(true);
     const controller = new AbortController();
     void readVectorPages(collectionId, controller.signal)
       .then((value) => {
@@ -221,6 +232,7 @@ export default function EmbeddingLabPage() {
         truncation,
         signal,
         onProgress,
+        journal.data.draft.executionDevice,
       );
       signal.throwIfAborted();
       setCommitting(true);
@@ -359,6 +371,7 @@ export default function EmbeddingLabPage() {
       {(tab === "search" || tab === "evaluation") && (
         <RetrievalExplorer
           collections={collections}
+          executionDevice={journal.data.draft.executionDevice}
           queryText={query}
           onQueryChange={setQuery}
           onLocate={(id, line) => {
@@ -579,8 +592,8 @@ export default function EmbeddingLabPage() {
                   {!report.labelProfile && !!report.groupCoverage?.length && (
                     <details className="bg-card rounded-xl border p-4 text-xs">
                       <summary className="cursor-pointer font-medium">各分组抽样覆盖</summary>
-                      <div className="mt-3 max-h-64 overflow-auto">
-                        <Table unwrapped className="w-full text-left">
+                      <TableScrollRegion label="各分组抽样覆盖，可键盘滚动" className="mt-3 max-h-64">
+                        <Table unwrapped aria-label="各分组抽样覆盖" className="w-full text-left">
                           <TableColumns
                             headClassName="p-2"
                             labels={[
@@ -593,7 +606,9 @@ export default function EmbeddingLabPage() {
                           <TableBody>
                             {report.groupCoverage.map((group) => (
                               <TableRow key={group.group}>
-                                <TableCell className="p-2">{group.group}</TableCell>
+                                <TableHead scope="row" className="h-auto p-2 font-normal">
+                                  {group.group}
+                                </TableHead>
                                 <TableCell className="p-2">{group.total}</TableCell>
                                 <TableCell className="p-2">{group.sampled}</TableCell>
                                 <TableCell className="p-2">{(group.coverage * 100).toFixed(1)}%</TableCell>
@@ -601,7 +616,7 @@ export default function EmbeddingLabPage() {
                             ))}
                           </TableBody>
                         </Table>
-                      </div>
+                      </TableScrollRegion>
                     </details>
                   )}
                   {report.pairReview && (

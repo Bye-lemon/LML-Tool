@@ -15,6 +15,8 @@ use crate::unified_config;
 
 const ERR_BODY_MAX: usize = 800;
 const MAX_EDIT_IMAGES: usize = 16;
+const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_RESPONSE_IMAGES: usize = 16;
 
 fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
@@ -193,6 +195,7 @@ fn normalize_openai_base(raw: &str) -> Result<String, String> {
 
 pub fn normalize_images_url(raw: &str, endpoint: &str) -> Result<String, String> {
     let base = normalize_openai_base(raw)?;
+    reqwest::Url::parse(&base).map_err(|_| "base_url 无效".to_string())?;
     let suffix = format!("/images/{endpoint}");
     if base.ends_with(&suffix) {
         return Ok(base);
@@ -201,6 +204,17 @@ pub fn normalize_images_url(raw: &str, endpoint: &str) -> Result<String, String>
         return Ok(format!("{base}{suffix}"));
     }
     Ok(format!("{base}/v1{suffix}"))
+}
+
+fn validate_api_key_transport(endpoint: &str, api_key: &str) -> Result<(), String> {
+    if api_key.trim().is_empty() {
+        return Ok(());
+    }
+    let url = reqwest::Url::parse(endpoint).map_err(|_| "base_url 无效".to_string())?;
+    if !crate::bounded_http::credential_url_is_transport_safe(&url) {
+        return Err("包含 API Key 的生图请求必须使用 HTTPS；仅允许 localhost 回环 HTTP".into());
+    }
+    Ok(())
 }
 
 pub fn aspect_ratio_to_size(aspect_ratio: &str) -> Option<&'static str> {
@@ -233,13 +247,15 @@ async fn read_response_text(
 
     let cl_str = || content_length.map_or(String::new(), |n| format!(", Content-Length: {n}"));
 
-    let bytes = resp.bytes().await.map_err(|e| {
-        format!(
-            "读取响应失败 (HTTP {}{}, Content-Type: {content_type}): {e}",
-            status.as_u16(),
-            cl_str(),
-        )
-    })?;
+    let bytes = crate::bounded_http::read_limited(resp, MAX_RESPONSE_BYTES)
+        .await
+        .map_err(|e| {
+            format!(
+                "读取响应失败 (HTTP {}{}, Content-Type: {content_type}): {e}",
+                status.as_u16(),
+                cl_str(),
+            )
+        })?;
 
     if bytes.is_empty() && status.is_success() {
         return Err(format!(
@@ -250,7 +266,7 @@ async fn read_response_text(
     }
 
     // Try strict UTF-8 first; fall back to lossy with a note on non-success.
-    let text = match String::from_utf8(bytes.to_vec()) {
+    let text = match String::from_utf8(bytes) {
         Ok(t) => t,
         Err(e) => {
             if status.is_success() {
@@ -387,6 +403,9 @@ fn parse_generated_images(v: &Value) -> Result<Vec<GeneratedImage>, String> {
     if data.is_empty() {
         return Err("API 未返回图片".to_string());
     }
+    if data.len() > MAX_RESPONSE_IMAGES {
+        return Err(format!("响应包含过多图片（最多 {MAX_RESPONSE_IMAGES} 张）"));
+    }
     let mut out = Vec::with_capacity(data.len());
     for item in data {
         let b64 = item
@@ -506,6 +525,7 @@ pub async fn generate_images(req: &ImageGenRequest) -> Result<Vec<GeneratedImage
     }
 
     let url = normalize_images_url(&svc.base_url, "generations")?;
+    validate_api_key_transport(&url, &svc.api_key)?;
     let headers = auth_headers(&svc.api_key)?;
 
     let mut body = json!({
@@ -578,6 +598,7 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
     if key.is_empty() {
         return Err("API Key 未配置".to_string());
     }
+    validate_api_key_transport(&url, key)?;
 
     let mut form = Form::new()
         .text("model", model.to_string())
@@ -746,6 +767,28 @@ mod tests {
     }
 
     #[test]
+    fn image_api_key_transport_only_allows_plain_http_without_a_key_or_on_loopback() {
+        assert!(
+            validate_api_key_transport("http://gateway.example/v1/images/generations", "").is_ok()
+        );
+        assert!(validate_api_key_transport(
+            "http://gateway.example/v1/images/generations",
+            "secret"
+        )
+        .is_err());
+        assert!(validate_api_key_transport(
+            "http://127.0.0.1:8080/v1/images/generations",
+            "secret"
+        )
+        .is_ok());
+        assert!(validate_api_key_transport(
+            "https://gateway.example/v1/images/generations",
+            "secret"
+        )
+        .is_ok());
+    }
+
+    #[test]
     fn aspect_ratio_mapping() {
         assert_eq!(aspect_ratio_to_size("1:1"), Some("1024x1024"));
         assert_eq!(aspect_ratio_to_size("16:9"), Some("1536x864"));
@@ -769,5 +812,15 @@ mod tests {
         assert_eq!(imgs[0].b64, "abc123");
         assert_eq!(imgs[0].revised_prompt.as_deref(), Some("revised"));
         assert!(imgs[1].revised_prompt.is_none());
+    }
+
+    #[test]
+    fn rejects_excessive_response_image_entries() {
+        let value = json!({
+            "data": vec![json!({"b64_json":"eA=="}); MAX_RESPONSE_IMAGES + 1]
+        });
+        assert!(parse_generated_images(&value)
+            .unwrap_err()
+            .contains("过多图片"));
     }
 }

@@ -1,4 +1,5 @@
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
+import { useLatestTask } from "@/hooks/useLatestTask";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, CameraOff, Download, Snowflake } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -22,6 +23,7 @@ import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 export default function WebcamCapturePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const { begin: beginCamera, cancel: cancelCamera } = useLatestTask();
   const [live, setLive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [frozen, setFrozen] = useVisualState<ImageData | null>("webcam-capture", "frozen", null);
@@ -45,9 +47,14 @@ export default function WebcamCapturePage() {
   const startCamera = useCallback(async () => {
     setError(null);
     setStarting(true);
+    const signal = beginCamera();
     try {
       releaseCamera();
       const stream = await requestCameraStream();
+      if (signal.aborted) {
+        stopMediaStream(stream);
+        return;
+      }
       streamRef.current = stream;
       const video = videoRef.current;
       if (video) {
@@ -56,21 +63,25 @@ export default function WebcamCapturePage() {
           /* autoplay may be blocked until user gesture; stream is still bound */
         });
       }
+      signal.throwIfAborted();
       setLive(true);
       setStatus("摄像头已启动 · 可冻结当前帧");
     } catch (e) {
+      if (signal.aborted) return;
       releaseCamera();
       setError(formatCameraError(e));
       setStatus("摄像头未启动");
     } finally {
-      setStarting(false);
+      if (!signal.aborted) setStarting(false);
     }
-  }, [releaseCamera]);
+  }, [releaseCamera, beginCamera]);
 
   const stopCamera = useCallback(() => {
+    cancelCamera();
     releaseCamera();
+    setStarting(false);
     setStatus("摄像头已停止");
-  }, [releaseCamera]);
+  }, [releaseCamera, cancelCamera]);
 
   const freezeFrame = useCallback(() => {
     const video = videoRef.current;
@@ -141,7 +152,11 @@ export default function WebcamCapturePage() {
         </Alert>
       ) : null}
 
-      {status && <p className="text-muted-foreground mb-3 text-sm">{status}</p>}
+      {status && (
+        <p role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground mb-3 text-sm">
+          {status}
+        </p>
+      )}
 
       <div className="responsive-panels min-h-0 flex-1">
         <Card className="flex min-h-0 flex-col">
@@ -152,6 +167,7 @@ export default function WebcamCapturePage() {
             <div className="border-border/60 bg-muted/15 relative flex min-h-[18rem] flex-1 items-center justify-center overflow-hidden rounded-lg border">
               <video
                 ref={videoRef}
+                aria-label="摄像头实时预览"
                 className={live ? "max-h-full max-w-full object-contain" : "hidden"}
                 playsInline
                 muted
@@ -176,6 +192,7 @@ export default function WebcamCapturePage() {
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualCanvasPreview
               imageData={frozen}
+              canvasLabel="冻结的摄像头画面"
               emptyText="冻结后在此显示静态帧，可下载为 PNG"
               className="min-h-[18rem]"
             />

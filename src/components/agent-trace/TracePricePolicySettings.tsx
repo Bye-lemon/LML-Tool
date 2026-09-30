@@ -108,28 +108,38 @@ export function TracePricePolicySettings({
           <p className="text-muted-foreground text-xs">
             移除绑定后恢复固定单价或自动匹配。固定单价仍按日志服务商与模型在所有应用中生效。
           </p>
-          <div className="max-h-48 space-y-2 overflow-auto">
-            {policy.bindings.length === 0 && <p className="text-muted-foreground text-xs">尚无目录绑定。</p>}
-            {policy.bindings.map((b) => (
-              <div key={bindingKey(b)} className="flex items-center gap-2 text-xs">
-                <span className="min-w-0 flex-1 break-all">
-                  {b.application || "所有应用"}
-                  {b.sourceId ? ` / ${b.sourceId}` : ""} · {b.provider || "服务商未记录"} / {b.model} →{" "}
-                  {b.targetProvider} / {b.targetModel}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={save.isPending}
-                  aria-label={`移除绑定 ${b.model} ${b.application} ${b.sourceId}`}
-                  onClick={() =>
-                    commit({ ...policy, bindings: policy.bindings.filter((v) => bindingKey(v) !== bindingKey(b)) })
-                  }
-                >
-                  移除
-                </Button>
-              </div>
-            ))}
+          <div
+            role="region"
+            aria-label="目录价目绑定列表，可键盘滚动"
+            tabIndex={policy.bindings.length > 0 ? 0 : undefined}
+            className="focus-windows max-h-48 overflow-auto rounded-md border p-2"
+          >
+            {policy.bindings.length === 0 ? (
+              <p className="text-muted-foreground text-xs">尚无目录绑定。</p>
+            ) : (
+              <ul className="space-y-2">
+                {policy.bindings.map((b) => (
+                  <li key={bindingKey(b)} className="flex items-center gap-2 text-xs">
+                    <span className="min-w-0 flex-1 break-all">
+                      {b.application || "所有应用"}
+                      {b.sourceId ? ` / ${b.sourceId}` : ""} · {b.provider || "服务商未记录"} / {b.model} →{" "}
+                      {b.targetProvider} / {b.targetModel}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={save.isPending}
+                      aria-label={`移除绑定 ${b.model} ${b.application} ${b.sourceId}`}
+                      onClick={() =>
+                        commit({ ...policy, bindings: policy.bindings.filter((v) => bindingKey(v) !== bindingKey(b)) })
+                      }
+                    >
+                      移除
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       </details>

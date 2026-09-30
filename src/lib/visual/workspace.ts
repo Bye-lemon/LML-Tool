@@ -53,6 +53,7 @@ let imageIds = new WeakMap<ImageData, string>();
 const transfers: VisualTransfer[] = [];
 const pending = new Map<string, VisualTransfer>();
 const listeners = new Set<() => void>();
+const valueListeners = new Map<string, Set<() => void>>();
 let revision = 0;
 let serial = 0;
 // This is a session workspace, not an unbounded bitmap history or persistent project file.
@@ -65,6 +66,20 @@ export function subscribeVisualWorkspace(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+}
+/** Parameter changes only wake subscribers to that parameter. */
+export function subscribeVisualValue(tool: string, key: string, listener: () => void) {
+  const id = `${tool}:${key}`;
+  let subscriptions = valueListeners.get(id);
+  if (!subscriptions) {
+    subscriptions = new Set();
+    valueListeners.set(id, subscriptions);
+  }
+  subscriptions.add(listener);
+  return () => {
+    subscriptions.delete(listener);
+    if (!subscriptions.size) valueListeners.delete(id);
   };
 }
 export function getVisualRevision() {
@@ -81,6 +96,7 @@ export function visualValueSetter<T>(tool: string, key: string, initial: T): Dis
     const next = typeof value === "function" ? (value as (previous: T) => T)(before) : value;
     if (Object.is(before, next)) return;
     values.set(`${tool}:${key}`, next);
+    valueListeners.get(`${tool}:${key}`)?.forEach((listener) => listener());
     emit();
   };
 }
@@ -229,5 +245,6 @@ export function resetVisualWorkspace() {
   pending.clear();
   transfers.length = 0;
   imageIds = new WeakMap();
+  valueListeners.forEach((subscriptions) => subscriptions.forEach((listener) => listener()));
   emit();
 }

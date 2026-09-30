@@ -63,12 +63,13 @@ export default function MorphologyPage() {
     }),
     [params, sourceKind],
   );
+  const parameterError = validateMorphologyParams(params);
   const {
     result: fullResult,
     preview: result,
     computing,
     error: processingError,
-  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateMorphologyParams(params) });
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !parameterError });
 
   useVisualWorkbench({
     toolId: "morphology",
@@ -89,14 +90,14 @@ export default function MorphologyPage() {
   });
 
   useEffect(() => {
-    const err = validateMorphologyParams(params);
     if (processingError) setStatus(processingError);
-    else if (err) setStatus(err);
+    else if (parameterError) setStatus(parameterError);
     else if (!source) setStatus("");
     else {
       const opLabel = MORPH_OPS.find((o) => o.id === params.op)?.label ?? params.op;
+      const shapeLabel = MORPH_SHAPES.find((shape) => shape.id === params.shape)?.label ?? params.shape;
       const base =
-        `${opLabel} · 核 ${params.kernelSize}×${params.kernelSize} ${params.shape} · ×${params.iterations}` +
+        `${opLabel} · 核 ${params.kernelSize}×${params.kernelSize} ${shapeLabel} · ${params.iterations} 次` +
         (sourceKind === "binary-mask"
           ? " · 沿用输入掩码"
           : params.binary
@@ -104,7 +105,7 @@ export default function MorphologyPage() {
             : " · 灰度");
       setStatus(computing ? `${base} · 计算中…` : `${base} · 预览≤1024`);
     }
-  }, [params, source, computing, processingError, setStatus, sourceKind]);
+  }, [params, parameterError, source, computing, processingError, setStatus, sourceKind]);
 
   const patch = (partial: Partial<MorphologyParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -247,12 +248,16 @@ export default function MorphologyPage() {
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <Label className="text-muted-foreground text-xs">二值化输入</Label>
+              <Label id="morphology-binary-label" className="text-muted-foreground text-xs">
+                二值化输入
+              </Label>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7"
+                className="h-8"
+                aria-labelledby="morphology-binary-label"
+                aria-pressed={sourceKind === "binary-mask" || params.binary}
                 disabled={sourceKind === "binary-mask"}
                 onClick={() => patch({ binary: !params.binary })}
               >
@@ -260,7 +265,13 @@ export default function MorphologyPage() {
               </Button>
             </div>
 
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            <p
+              role={processingError || parameterError ? "alert" : "status"}
+              aria-atomic="true"
+              className={status ? "text-muted-foreground text-xs" : "sr-only"}
+            >
+              {status}
+            </p>
           </CardContent>
         </Card>
 
@@ -269,7 +280,11 @@ export default function MorphologyPage() {
             <CardTitle className="text-base">预览</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <VisualCanvasPreview imageData={result} loading={computing && !!previewSource} />
+            <VisualCanvasPreview
+              imageData={result}
+              canvasLabel="形态学处理结果"
+              loading={computing && !!previewSource}
+            />
           </CardContent>
         </Card>
       </VisualWorkbench>

@@ -1,6 +1,14 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { projectDatasetColumn } from "@/lib/nlp-dataset-columns";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -52,10 +60,14 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
     [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const key = jsonDataset({ fingerprint: dataset.manifest.fingerprint, candidate, reference, settings });
-  useEffect(() => {
-    controller.current?.abort();
+  const [previousKey, setPreviousKey] = useState(key);
+  if (previousKey !== key) {
+    setPreviousKey(key);
     setBusy(false);
     setError("");
+  }
+  useEffect(() => {
+    controller.current?.abort();
     return () => controller.current?.abort();
   }, [key]);
   async function run() {
@@ -224,12 +236,16 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
               </div>
             ))}
           </div>
-          <div className="max-h-80 overflow-auto rounded-lg border">
-            <Table unwrapped className="w-full text-left text-xs">
+          <TableScrollRegion
+            label="逐行生成评分，可键盘滚动"
+            className="max-h-80 rounded-lg border"
+            focusable={report.result.rows.length > 0}
+          >
+            <Table unwrapped aria-label="逐行生成评分" className="w-full text-left text-xs">
               <TableHeader className="fluent-toolbar sticky top-0">
                 <TableRow>
                   {["来源", "ROUGE-1 F1", "ROUGE-2 F1", "ROUGE-L F1", "状态"].map((label) => (
-                    <TableHead key={label} className="p-3">
+                    <TableHead key={label} scope="col" className="p-3">
                       {label}
                     </TableHead>
                   ))}
@@ -238,7 +254,9 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
               <TableBody>
                 {report.result.rows.slice(0, 100).map((row, i) => (
                   <TableRow key={i} className="border-t">
-                    <TableCell className="p-3 break-all">{row.id}</TableCell>
+                    <TableHead scope="row" className="h-auto p-3 font-normal break-all">
+                      {row.id}
+                    </TableHead>
                     <TableCell className="p-3">{score(row.rouge1?.f1)}</TableCell>
                     <TableCell className="p-3">{score(row.rouge2?.f1)}</TableCell>
                     <TableCell className="p-3">{score(row.rougeL?.f1)}</TableCell>
@@ -247,7 +265,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableScrollRegion>
           {report.result.rows.length > 100 && (
             <p className="text-muted-foreground text-xs">显示前 100 条，完整评分与失败原因见导出文件。</p>
           )}

@@ -9,7 +9,7 @@ use tauri_plugin_dialog::DialogExt;
 
 pub(super) const LOCAL_MAX_BYTES: u64 = 512 * 1024 * 1024;
 fn encoding_protocol() -> serde_json::Value {
-    serde_json::json!({"version":1,"transformers":"3.8.1","onnxruntime":"1.22.0-dev.20250409-89f8206ba4","dtype":"q8","normalized":true,"batchSize":1,"truncationSide":"right","device":"wasm","numThreads":1})
+    serde_json::json!({"version":1,"transformers":"4.3.0","onnxruntime":"1.31.0-dev.20260914-8d85527a0","dtype":"q8","normalized":true,"batchSize":1,"truncationSide":"right","device":"wasm","numThreads":1})
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,7 +94,7 @@ pub(super) fn model_spec(model: &str) -> Result<ModelSpec, String> {
             query_prefix: query.into(),
             passage_prefix: passage.into(),
             special_tokens,
-            fingerprint: format!("{revision}:q8:mean:{protocol}:v1:transformers-3.8.1:ort-1.22.0-dev.20250409-89f8206ba4"),
+            fingerprint: format!("{revision}:q8:mean:{protocol}:v1:transformers-4.3.0:ort-1.31.0-dev.20260914-8d85527a0"),
             local: false,
             prefix: !query.is_empty(),
             protocol: encoding_protocol(),

@@ -2,12 +2,21 @@ import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { exportVectorJson, vectorGroup, type VectorAnalysis, type VectorDataset } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import { MetricHeading } from "./EmbeddingMetricHelp";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { Metric } from "./VectorMetric";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 const fmt = (value: number | null) => (value == null ? "不适用" : value.toFixed(4));
 const tooltip = { background: "var(--popover)", border: "1px solid var(--border)", color: "var(--popover-foreground)" };
@@ -22,6 +31,7 @@ export function EmbeddingLabelDiagnostics({
   dataset?: VectorDataset;
   onSelectLines: (lines: number[]) => void;
 }) {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const profile = report.labelProfile;
@@ -166,8 +176,12 @@ export function EmbeddingLabelDiagnostics({
       </div>
       <details className="bg-card rounded-xl border p-4">
         <summary className="cursor-pointer text-sm font-medium">分组明细 · {shown.length} 组</summary>
-        <div className="mt-3 max-h-80 overflow-auto">
-          <Table aria-label="分组邻域诊断明细">
+        <TableScrollRegion
+          label="分组邻域诊断明细滚动区域"
+          focusable={shown.length > page * 50}
+          className="mt-3 max-h-80"
+        >
+          <Table unwrapped aria-label="分组邻域诊断明细">
             <TableColumns
               labels={[
                 "分组",
@@ -185,7 +199,7 @@ export function EmbeddingLabelDiagnostics({
             <TableBody>
               {shown.slice(page * 50, page * 50 + 50).map((group) => (
                 <TableRow key={JSON.stringify(group.label)}>
-                  <TableCell>
+                  <TableHead scope="row" className="p-2">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -194,7 +208,7 @@ export function EmbeddingLabelDiagnostics({
                     >
                       {group.name}
                     </Button>
-                  </TableCell>
+                  </TableHead>
                   <TableCell>{group.total}</TableCell>
                   <TableCell>{group.sampled}</TableCell>
                   <TableCell>{(group.coverage * 100).toFixed(1)}%</TableCell>
@@ -208,18 +222,25 @@ export function EmbeddingLabelDiagnostics({
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableScrollRegion>
         {shown.length > 50 && (
           <div className="mt-2 flex items-center gap-2 text-xs">
-            <Button size="sm" variant="outline" disabled={!page} onClick={() => setPage((value) => value - 1)}>
+            <Button
+              ref={previousRef}
+              size="sm"
+              variant="outline"
+              disabled={!page}
+              onClick={(e) => navigate("previous", e.currentTarget, () => setPage((value) => value - 1))}
+            >
               上一页
             </Button>
             {page + 1} / {Math.ceil(shown.length / 50)}
             <Button
+              ref={nextRef}
               size="sm"
               variant="outline"
               disabled={(page + 1) * 50 >= shown.length}
-              onClick={() => setPage((value) => value + 1)}
+              onClick={(e) => navigate("next", e.currentTarget, () => setPage((value) => value + 1))}
             >
               下一页
             </Button>
@@ -234,23 +255,30 @@ export function EmbeddingLabelDiagnostics({
           <p className="text-muted-foreground mt-2 text-xs">
             按全库原文精确匹配；展示前 {profile.conflicts.length} 条，文字预览最多 180 字符。点击记录可定位原文。
           </p>
-          <div className="mt-3 max-h-72 space-y-2 overflow-auto">
-            {profile.conflicts.map((row) => (
-              <Button
-                key={row.line}
-                size="bare"
-                variant="ghost"
-                disabled={!datasetMatches}
-                onClick={() => onSelectLines([row.line])}
-                className="block w-full rounded border p-3 text-left text-xs"
-              >
-                <span className="text-muted-foreground">
-                  {row.id ?? `源行 ${row.line}`} · {row.label ?? "未分组"}
-                </span>
-                <span className="mt-1 block break-words">{row.text}</span>
-              </Button>
-            ))}
-          </div>
+          <TableScrollRegion
+            label="同文异组记录列表滚动区域"
+            focusable={profile.conflicts.length > 0}
+            className="mt-3 max-h-72 space-y-2"
+          >
+            <ul className="space-y-2">
+              {profile.conflicts.map((row) => (
+                <li key={row.line}>
+                  <Button
+                    size="bare"
+                    variant="ghost"
+                    disabled={!datasetMatches}
+                    onClick={() => onSelectLines([row.line])}
+                    className="block w-full rounded border p-3 text-left text-xs"
+                  >
+                    <span className="text-muted-foreground">
+                      {row.id ?? `源行 ${row.line}`} · {row.label ?? "未分组"}
+                    </span>
+                    <span className="mt-1 block break-words">{row.text}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </TableScrollRegion>
         </details>
       )}
     </section>

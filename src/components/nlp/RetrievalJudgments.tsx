@@ -3,7 +3,15 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { TableColumns, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import {
+  TableColumns,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { coverage, diagnosticRows } from "@/lib/nlp-retrieval-diagnostics";
 import {
   STRATEGY_NAMES,
@@ -56,46 +64,50 @@ export function RetrievalJudgments({
   return (
     <details open className="space-y-3 rounded-xl border p-3">
       <summary className="cursor-pointer text-sm">联合候选补标 · {unjudged} 条未标注</summary>
-      <Table aria-label="Top-K 标注覆盖">
-        <TableColumns
-          labels={[
-            "当前策略",
-            "已标注 / 返回",
-            <MetricHeading metric="judgmentCoverage">覆盖率</MetricHeading>,
-            "未标注",
-          ]}
-        />
-        <TableBody>
-          {stats.map((s) => (
-            <TableRow key={s.strategy}>
-              <TableCell>{STRATEGY_NAMES[s.strategy]}</TableCell>
-              <TableCell>
-                {s.judged}/{s.retrieved}
-              </TableCell>
-              <TableCell>{s.rate == null ? "无命中" : `${(s.rate * 100).toFixed(0)}%`}</TableCell>
-              <TableCell>{s.unjudged}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <TableScrollRegion label="Top-K 标注覆盖，可横向滚动" axis="horizontal" focusable={stats.length > 0}>
+        <Table unwrapped aria-label="Top-K 标注覆盖">
+          <TableColumns
+            labels={[
+              "当前策略",
+              "已标注 / 返回",
+              <MetricHeading metric="judgmentCoverage">覆盖率</MetricHeading>,
+              "未标注",
+            ]}
+          />
+          <TableBody>
+            {stats.map((s) => (
+              <TableRow key={s.strategy}>
+                <TableHead scope="row" className="h-auto font-normal">
+                  {STRATEGY_NAMES[s.strategy]}
+                </TableHead>
+                <TableCell>
+                  {s.judged}/{s.retrieved}
+                </TableCell>
+                <TableCell>{s.rate == null ? "无命中" : `${(s.rate * 100).toFixed(0)}%`}</TableCell>
+                <TableCell>{s.unjudged}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableScrollRegion>
       <p className="text-muted-foreground text-xs">
         覆盖率分母是实际返回的 Top-K 文档数，0 分也算已标注。候选池包含所有参数组的
         Top-K；未标注优先，再按最高名次排序，同名次优先策略独有和参数新入选文档。标注在当前 Query 的各参数组共享。
       </p>
-      <div className="max-h-80 overflow-auto">
-        <Table aria-label="优先补标列表">
+      <TableScrollRegion label="优先补标列表，可键盘滚动" className="max-h-80" focusable={rows.length > 0}>
+        <Table unwrapped aria-label="优先补标列表">
           <TableColumns labels={["文档", "补标依据", "相关性"]} />
           <TableBody>
             {rows.slice(0, visible).map((row) => (
               <TableRow key={row.id}>
-                <TableCell>
+                <TableHead scope="row" className="h-auto font-normal">
                   <details>
                     <summary className="cursor-pointer text-xs">{row.id}</summary>
                     <p className="max-w-md text-xs whitespace-pre-wrap">
                       {documentMap.get(row.id)?.text ?? row.hit?.text ?? "未保留原文"}
                     </p>
                   </details>
-                </TableCell>
+                </TableHead>
                 <TableCell className="text-xs">
                   {row.reasons.join(" · ") || (row.judged ? "已标注" : "待补标")}
                 </TableCell>
@@ -104,7 +116,7 @@ export function RetrievalJudgments({
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScrollRegion>
       {rows.length > visible && (
         <Button variant="outline" size="sm" onClick={() => setVisible((n) => n + 100)}>
           继续显示补标列表（{visible}/{rows.length}）

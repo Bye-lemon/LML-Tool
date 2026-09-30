@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::unified_config;
 
 const ERR_BODY_MAX: usize = 800;
+const MAX_CONNECTION_TEST_RESPONSE_BYTES: usize = 1024 * 1024;
 
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -92,6 +93,17 @@ pub(crate) fn normalize_openai_url(raw: &str) -> Result<String, String> {
         return Ok(format!("{}/chat/completions", base));
     }
     Ok(format!("{}/v1/chat/completions", base))
+}
+
+pub(crate) fn validate_api_key_transport(endpoint: &str, api_key: &str) -> Result<(), String> {
+    if api_key.trim().is_empty() {
+        return Ok(());
+    }
+    let url = reqwest::Url::parse(endpoint).map_err(|_| "base_url 无效".to_string())?;
+    if !crate::bounded_http::credential_url_is_transport_safe(&url) {
+        return Err("包含 API Key 的 LLM 请求必须使用 HTTPS；仅允许 localhost 回环 HTTP".into());
+    }
+    Ok(())
 }
 
 fn truncate_body(s: &str) -> String {
@@ -214,6 +226,16 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
         model.to_string()
     };
 
+    if let Err(error) = validate_api_key_transport(&url, api_key) {
+        return Ok(LlmConnectionTestResult {
+            success: false,
+            connectivity: "URL 不安全".to_string(),
+            auth: "—".to_string(),
+            model: test_model,
+            detail: error,
+        });
+    }
+
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     if !api_key.is_empty() {
@@ -239,10 +261,11 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
         .map_err(|e| format!("请求失败: {e}"))?;
 
     let status = resp.status();
-    let text = resp
-        .text()
+    let text = crate::bounded_http::read_limited(resp, MAX_CONNECTION_TEST_RESPONSE_BYTES)
         .await
-        .map_err(|e| format!("读取响应失败: {e}"))?;
+        .and_then(|bytes| {
+            String::from_utf8(bytes).map_err(|e| format!("响应不是有效 UTF-8: {e}"))
+        })?;
 
     if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
         return Ok(LlmConnectionTestResult {

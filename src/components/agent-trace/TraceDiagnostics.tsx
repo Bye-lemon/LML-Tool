@@ -18,6 +18,7 @@ export function TraceDiagnostics({
   onLocate,
   reviewFocus,
   reviewMode,
+  sessionLabels,
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
@@ -26,6 +27,7 @@ export function TraceDiagnostics({
   onLocate?: (focus: TraceFocus) => void;
   reviewFocus?: number | null;
   reviewMode?: string;
+  sessionLabels?: ReadonlyMap<string, string>;
 }) {
   const s = analysis.summary;
   const d = analysis.diagnostics;
@@ -45,6 +47,7 @@ export function TraceDiagnostics({
         turnId={turnId}
         initialFocus={reviewFocus}
         initialMode={reviewMode}
+        sessionLabels={sessionLabels}
       />
       <TraceInsightsPanel
         analysis={analysis}

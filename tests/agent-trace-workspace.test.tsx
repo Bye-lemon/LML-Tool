@@ -57,7 +57,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("offers six analysis views and mounts detailed readers only when selected", async () => {
+it("offers six analysis views, mounts readers on demand, and retains visited view state", async () => {
   show("?session=fixture&tab=overview");
   await screen.findByRole("button", { name: "选择轮次" });
   expect(screen.getAllByRole("tab")).toHaveLength(6);
@@ -68,7 +68,9 @@ it("offers six analysis views and mounts detailed readers only when selected", a
   await user.click(screen.getByRole("tab", { name: "Token 与成本" }));
   expect(await screen.findByText("成本读取器")).toBeInTheDocument();
   await user.click(screen.getByRole("tab", { name: "概览" }));
-  await waitFor(() => expect(screen.queryByText("成本读取器")).not.toBeInTheDocument());
+  const retainedCostPanel = screen.getByText("成本读取器").closest('[role="tabpanel"]');
+  await waitFor(() => expect(retainedCostPanel).toHaveAttribute("data-state", "inactive"));
+  expect(retainedCostPanel).toHaveClass("data-[state=inactive]:hidden");
 });
 
 it.each([

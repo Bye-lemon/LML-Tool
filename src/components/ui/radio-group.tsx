@@ -3,11 +3,70 @@ import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+function nextRadioItem(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  items: HTMLButtonElement[],
+  current: HTMLButtonElement,
+) {
+  if (event.key === "Home") return items[0];
+  if (event.key === "End") return items.at(-1);
+
+  const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+  const sign = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+  const currentRect = current.getBoundingClientRect();
+  const hasLayout = currentRect.width > 0 || currentRect.height > 0;
+
+  if (hasLayout) {
+    const currentX = currentRect.left + currentRect.width / 2;
+    const currentY = currentRect.top + currentRect.height / 2;
+    const candidates = items.flatMap((item) => {
+      if (item === current) return [];
+      const rect = item.getBoundingClientRect();
+      const deltaX = rect.left + rect.width / 2 - currentX;
+      const deltaY = rect.top + rect.height / 2 - currentY;
+      const primary = (horizontal ? deltaX : deltaY) * sign;
+      if (primary <= 0) return [];
+      const secondary = Math.abs(horizontal ? deltaY : deltaX);
+      return [{ item, score: primary + secondary * 1.5 }];
+    });
+    candidates.sort((a, b) => a.score - b.score);
+    return candidates[0]?.item;
+  }
+
+  const currentIndex = items.indexOf(current);
+  return items[currentIndex + sign];
+}
+
 const RadioGroup = React.forwardRef<
   React.ElementRef<typeof RadioGroupPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root>
->(({ className, ...props }, ref) => {
-  return <RadioGroupPrimitive.Root className={cn("grid gap-2", className)} {...props} ref={ref} />;
+>(({ className, onKeyDownCapture, ...props }, ref) => {
+  return (
+    <RadioGroupPrimitive.Root
+      className={cn("grid gap-2", className)}
+      {...props}
+      onKeyDownCapture={(event) => {
+        onKeyDownCapture?.(event);
+        if (event.defaultPrevented || event.altKey) return;
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+
+        const current = (event.target as HTMLElement).closest<HTMLButtonElement>('[role="radio"]');
+        if (!current) return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')).filter(
+          (item) => !item.disabled && item.getAttribute("aria-disabled") !== "true",
+        );
+        const next = nextRadioItem(event, items, current);
+
+        event.preventDefault();
+        event.stopPropagation();
+        if (!next || next === current) return;
+
+        next.focus();
+        if (!event.ctrlKey && !event.metaKey) next.click();
+      }}
+      ref={ref}
+    />
+  );
 });
 RadioGroup.displayName = RadioGroupPrimitive.Root.displayName;
 

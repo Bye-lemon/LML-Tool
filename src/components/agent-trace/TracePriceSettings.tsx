@@ -8,6 +8,7 @@ import { traceApi, traceQuery } from "@/lib/agent-trace/api";
 import { matchPrice, priceLabel } from "@/lib/agent-trace/pricing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TableScrollRegion } from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -187,20 +188,26 @@ export function PriceSettings({
                     {w}
                   </p>
                 ))}
-                <div className="max-h-40 overflow-auto text-xs">
-                  <table className="w-full text-left">
+                <TableScrollRegion
+                  label="LiteLLM 价目规则，可键盘滚动"
+                  className="max-h-40 rounded-md border text-xs"
+                  focusable={selected.rates.length > 0}
+                >
+                  <table aria-label="LiteLLM 价目分档规则" className="w-full text-left">
                     <thead>
                       <tr>
-                        <th>计费项</th>
-                        <th>等级</th>
-                        <th>上下文范围</th>
-                        <th>USD / 百万</th>
+                        <th scope="col">计费项</th>
+                        <th scope="col">等级</th>
+                        <th scope="col">上下文范围</th>
+                        <th scope="col">USD / 百万</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selected.rates.map((r, i) => (
                         <tr key={i}>
-                          <td>{r.kind}</td>
+                          <th scope="row" className="text-left font-normal">
+                            {r.kind}
+                          </th>
                           <td>{r.tier}</td>
                           <td>
                             {r.aboveTokens === 0 ? "0" : `>${r.aboveTokens}`} — {r.upToTokens ?? "不限"}
@@ -210,7 +217,7 @@ export function PriceSettings({
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableScrollRegion>
               </>
             )}
             <Button

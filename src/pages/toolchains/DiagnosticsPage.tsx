@@ -59,7 +59,13 @@ export default function DiagnosticsPage() {
         )}
         {query.data && (
           <>
-            <div className="bg-muted/20 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-2 text-xs">
+            <div
+              role="status"
+              aria-label="当前筛选结果"
+              aria-live="polite"
+              aria-atomic="true"
+              className="bg-muted/20 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-2 text-xs"
+            >
               <span>
                 工具 <strong className="tabular-nums">{tools.length}</strong>
               </span>
@@ -161,19 +167,31 @@ export default function DiagnosticsPage() {
               </details>
               <details className="min-w-0 rounded-md border p-3">
                 <summary className="cursor-pointer text-sm font-medium">PATH · {query.data.pathEntries.length}</summary>
-                <p className="text-muted-foreground my-3 text-xs">
+                <p id="development-path-help" className="text-muted-foreground my-3 text-xs">
                   不存在的目录可能来自未挂载磁盘；不自动删除或重排。只读列出当前应用进程 PATH。
                 </p>
-                <ol className="max-h-72 space-y-2 overflow-auto">
-                  {query.data.pathEntries.map((entry) => (
-                    <li key={entry.index} className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                      <span>{entry.index + 1}.</span>
-                      <span className="break-all">{entry.path}</span>
-                      {!entry.exists && <Badge variant="outline">当前不可访问</Badge>}
-                      {entry.duplicate && <Badge variant="outline">重复项</Badge>}
-                    </li>
-                  ))}
-                </ol>
+                <div
+                  role="region"
+                  aria-label="当前应用进程 PATH 目录"
+                  aria-describedby="development-path-help"
+                  tabIndex={query.data.pathEntries.length > 0 ? 0 : undefined}
+                  className="focus-windows max-h-72 overflow-auto"
+                >
+                  {query.data.pathEntries.length > 0 ? (
+                    <ol className="space-y-2">
+                      {query.data.pathEntries.map((entry) => (
+                        <li key={entry.index} className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                          <span>{entry.index + 1}.</span>
+                          <span className="break-all">{entry.path}</span>
+                          {!entry.exists && <Badge variant="outline">当前不可访问</Badge>}
+                          {entry.duplicate && <Badge variant="outline">重复项</Badge>}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-muted-foreground py-2 text-sm">当前进程 PATH 中没有目录条目。</p>
+                  )}
+                </div>
               </details>
             </div>
             <RelatedSourceLink ecosystem={ecosystem} />

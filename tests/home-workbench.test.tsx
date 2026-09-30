@@ -6,9 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/pages/HomePage";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), run: vi.fn(), preview: vi.fn(), apply: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  save: vi.fn(),
+  run: vi.fn(),
+  preview: vi.fn(),
+  apply: vi.fn(),
+  publicIp: vi.fn(),
+}));
 vi.mock("@/lib/environment-scenes", () => ({ sceneApi: mocks }));
 vi.mock("@/lib/tauri-commands", () => ({
+  getPublicIpInfo: mocks.publicIp,
   getNetworkInterfaceDetails: async () => [
     { name: "Ethernet", ipv4: ["192.0.2.10"], dns: ["192.0.2.1"], status: "Up" },
   ],
@@ -43,6 +51,7 @@ beforeEach(() => {
   HTMLElement.prototype.scrollIntoView ??= () => {};
   mocks.list.mockResolvedValue({ scenes: [work] });
   mocks.run.mockResolvedValue(null);
+  mocks.publicIp.mockResolvedValue({ ip: "8.8.8.8", country: "美国", region: "加利福尼亚州", city: "山景城" });
   mocks.preview.mockResolvedValue({
     name: "工作模式",
     token: "bound-mode",
@@ -69,12 +78,66 @@ function mount() {
   );
 }
 describe("daily workbench and mode switching", () => {
+  it("shows public IP and location alongside the clock and refreshes on demand", async () => {
+    mount();
+    expect(await screen.findByText("8.8.8.8")).toBeInTheDocument();
+    expect(screen.getByText("美国 · 加利福尼亚州 · 山景城")).toBeInTheDocument();
+    mocks.publicIp.mockResolvedValue({ ip: "1.1.1.1", country: "澳大利亚", region: "", city: "" });
+    await userEvent.click(screen.getByRole("button", { name: "刷新工作台" }));
+    expect(await screen.findByText("1.1.1.1")).toBeInTheDocument();
+    expect(screen.queryByText("8.8.8.8")).not.toBeInTheDocument();
+  });
+  it("shows lookup failure and recovers with workbench refresh", async () => {
+    mocks.publicIp.mockRejectedValue(new Error("timeout"));
+    mount();
+    expect(await screen.findByText("公网 IP 查询失败")).toBeInTheDocument();
+    mocks.publicIp.mockResolvedValue({ ip: "1.1.1.1", country: "", region: "", city: "" });
+    await userEvent.click(screen.getByRole("button", { name: "刷新工作台" }));
+    expect(await screen.findByText("1.1.1.1")).toBeInTheDocument();
+    expect(screen.getByText("归属地未知")).toBeInTheDocument();
+  });
+  it("keeps the previous IP with an explicit stale-result message when refresh fails", async () => {
+    mount();
+    await screen.findByText("8.8.8.8");
+    mocks.publicIp.mockRejectedValue(new Error("timeout"));
+    await userEvent.click(screen.getByRole("button", { name: "刷新工作台" }));
+    expect(await screen.findByText("更新失败 · 显示上次结果")).toBeInTheDocument();
+    expect(screen.getByText("8.8.8.8")).toBeInTheDocument();
+  });
   it("shows actual summaries and two modes without starting configuration changes", async () => {
     mount();
     expect(await screen.findByText(/192.0.2.10/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "工作台" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "居家模式" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "搜索工具" })).not.toBeInTheDocument();
+    expect(mocks.preview).not.toHaveBeenCalled();
+    expect(mocks.apply).not.toHaveBeenCalled();
+  });
+  it("keeps loading and successful unconfigured modes distinct", async () => {
+    let resolveScenes!: (value: { scenes: (typeof work)[] }) => void;
+    mocks.list.mockReturnValue(new Promise((resolve) => (resolveScenes = resolve)));
+    mount();
+
+    expect(screen.getAllByText("正在读取已保存的配置…")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: /读取配置中/ }).every((button) => button.hasAttribute("disabled")),
+    ).toBe(true);
+    expect(screen.queryByText("选择要切换的配置；未选择的项目保持原样。")).not.toBeInTheDocument();
+
+    resolveScenes({ scenes: [work] });
+    expect(await screen.findByText("选择要切换的配置；未选择的项目保持原样。")).toBeInTheDocument();
+    expect(screen.getByText("待配置")).toBeInTheDocument();
+  });
+  it("does not present a failed scene read as an unconfigured mode", async () => {
+    mocks.list.mockRejectedValue(new Error("配置读取异常"));
+    mount();
+
+    expect(await screen.findAllByText("配置状态未确认，请刷新工作台重试。")).toHaveLength(2);
+    expect(screen.getAllByText("读取失败")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "暂不可用" }).every((button) => button.hasAttribute("disabled"))).toBe(
+      true,
+    );
+    expect(screen.queryByText("选择要切换的配置；未选择的项目保持原样。")).not.toBeInTheDocument();
     expect(mocks.preview).not.toHaveBeenCalled();
     expect(mocks.apply).not.toHaveBeenCalled();
   });

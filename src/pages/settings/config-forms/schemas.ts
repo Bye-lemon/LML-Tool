@@ -27,6 +27,19 @@ function validUrl(value: string, httpOnly = true): boolean {
   }
 }
 
+function secureCredentialUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    if (url.protocol === "https:") return true;
+    if (url.protocol !== "http:") return false;
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 const httpUrl = z.string().trim().min(1, "URL 不能为空").refine(validUrl, "请输入有效的 http(s) URL");
 
 export const bypassEntrySchema = z.object({
@@ -125,18 +138,23 @@ export const ec2FormSchema = z.object({
   tenants: z.array(ec2TenantSchema).min(1, "至少保留一个租户").superRefine(uniqueFieldIds),
 });
 
-export const imageGenServiceSchema = z.object({
-  key: z.string(),
-  id: nonEmptyId,
-  label: z.string().trim().min(1, "显示名不能为空"),
-  base_url: z
-    .string()
-    .trim()
-    .min(1, "Base URL 不能为空")
-    .refine((v) => validUrl(v.replace(/#$/, "")), "请输入有效的 http(s) URL"),
-  api_key: z.string(),
-  model: z.string().trim().min(1, "模型名称不能为空"),
-});
+export const imageGenServiceSchema = z
+  .object({
+    key: z.string(),
+    id: nonEmptyId,
+    label: z.string().trim().min(1, "显示名不能为空"),
+    base_url: z
+      .string()
+      .trim()
+      .min(1, "Base URL 不能为空")
+      .refine((v) => validUrl(v.replace(/#$/, "")), "请输入有效的 http(s) URL"),
+    api_key: z.string(),
+    model: z.string().trim().min(1, "模型名称不能为空"),
+  })
+  .refine((service) => !service.api_key.trim() || secureCredentialUrl(service.base_url.replace(/#$/, "")), {
+    message: "含 API Key 的服务须使用 HTTPS；仅允许 localhost 使用 HTTP",
+    path: ["base_url"],
+  });
 
 export const imageGenFormSchema = z.object({
   active: z.string(),
@@ -221,21 +239,31 @@ export const generalFormSchema = z.object({
     .max(24 * 60),
 });
 
-export const mcpSettingsFormSchema = z.object({
-  mcpEnabled: z.boolean(),
-  mcpPort: z.number().min(1, "端口范围 1–65535").max(65535, "端口范围 1–65535"),
-  authEnabled: z.boolean(),
-  enabledToolIds: z.array(z.string()),
-});
+export const mcpSettingsFormSchema = z
+  .object({
+    mcpEnabled: z.boolean(),
+    mcpPort: z.number().min(1, "端口范围 1–65535").max(65535, "端口范围 1–65535"),
+    authEnabled: z.boolean(),
+    enabledToolIds: z.array(z.string()),
+  })
+  .refine((values) => !values.mcpEnabled || values.authEnabled, {
+    message: "启用 MCP 服务必须启用鉴权 Token",
+    path: ["authEnabled"],
+  });
 
-export const llmFormSchema = z.object({
-  base_url: z
-    .string()
-    .trim()
-    .refine((v) => !v || validUrl(v, false), "Base URL 格式无效"),
-  api_key: z.string(),
-  model: z.string().trim().min(1, "模型名称不能为空"),
-});
+export const llmFormSchema = z
+  .object({
+    base_url: z
+      .string()
+      .trim()
+      .refine((v) => !v || validUrl(v, false), "Base URL 格式无效"),
+    api_key: z.string(),
+    model: z.string().trim().min(1, "模型名称不能为空"),
+  })
+  .refine((settings) => !settings.api_key.trim() || !settings.base_url || secureCredentialUrl(settings.base_url), {
+    message: "含 API Key 的服务须使用 HTTPS；仅允许 localhost 使用 HTTP",
+    path: ["base_url"],
+  });
 
 export type ProxyFormValues = z.infer<typeof proxyFormSchema>;
 export type NetworkFormValues = z.infer<typeof networkFormSchema>;

@@ -99,6 +99,14 @@ fn run(
     }
     match kind {
         "gguf" => {
+            if device == "GPU" {
+                command.args([
+                    "--extra-index-url",
+                    "https://abetlen.github.io/llama-cpp-python/whl/vulkan",
+                ]);
+            } else if device == "NPU" {
+                return Err("GGUF 本机推理目前支持 CPU 或 Vulkan GPU；请选择其中一种设备".into());
+            }
             command.args(["--with", "llama-cpp-python==0.3.35"]);
         }
         "onnx" => {

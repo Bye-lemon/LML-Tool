@@ -61,8 +61,7 @@ pub struct CreateCollection {
     pub revision: String,
     pub source: String,
     pub rows: Vec<VectorRow>,
-    #[serde(default)]
-    pub fingerprint: Option<String>,
+    pub fingerprint: String,
     #[serde(default)]
     pub embedding_config: Option<Value>,
 }
@@ -236,7 +235,7 @@ fn create_with_contract(
     if input.name.trim().is_empty() || input.name.len() > 240 || input.source.len() > 512 {
         return Err("请输入不超过 240 字节的库名称；来源最多 512 字节".into());
     }
-    if input.revision != revision || input.fingerprint.as_ref().is_some_and(|f| f != fingerprint) {
+    if input.revision != revision || input.fingerprint != fingerprint {
         return Err("模型版本或编码配置指纹不匹配，请重新向量化".into());
     }
     if input
@@ -478,25 +477,11 @@ pub(super) fn check_query_contract(
     if collection.model != model || collection.revision != revision {
         return Err("Query 与向量库的模型和版本必须一致".into());
     }
-    if let Some(expected) = &collection.fingerprint {
-        if fingerprint != Some(expected.as_str()) || expected != current_fingerprint {
-            return Err("Query 编码配置指纹与向量库不一致，请使用原配置或重新建库".into());
-        }
-    } else {
-        // v1 libraries used only these pinned builtins and the original q8/mean/prefix protocol.
-        let legacy_revision = super::nlp_embedding::revision(model)?;
-        let protocol = if model == "Xenova/multilingual-e5-small" {
-            "query-passage"
-        } else {
-            "none"
-        };
-        let legacy_fingerprint=format!("{legacy_revision}:q8:mean:{protocol}:v1:transformers-3.8.1:ort-1.22.0-dev.20250409-89f8206ba4");
-        if legacy_revision != revision
-            || current_fingerprint != legacy_fingerprint
-            || fingerprint.is_some_and(|f| f != current_fingerprint)
-        {
-            return Err("旧向量库仅兼容原固定模型和默认编码配置，请重新建库".into());
-        }
+    let Some(expected) = collection.fingerprint.as_deref() else {
+        return Err("向量库缺少编码配置指纹，请重新建库".into());
+    };
+    if fingerprint != Some(expected) || expected != current_fingerprint {
+        return Err("Query 编码配置指纹与向量库不一致，请重新建库".into());
     }
     Ok(())
 }
@@ -700,7 +685,7 @@ mod tests {
             model: "Xenova/all-MiniLM-L6-v2".into(),
             revision: "test-revision".into(),
             source: "test".into(),
-            fingerprint: Some("test-fingerprint".into()),
+            fingerprint: "test-fingerprint".into(),
             embedding_config: None,
             rows: (1..=3)
                 .map(|line| {
@@ -859,7 +844,7 @@ mod tests {
             invalid.rows[2].vector = vec![0.; dimensions];
             assert!(store(&mut conn, invalid, dimensions).is_err());
             let mut wrong = input(dimensions);
-            wrong.fingerprint = Some("stale".into());
+            wrong.fingerprint = "stale".into();
             assert!(store(&mut conn, wrong, dimensions).is_err());
             let mut wrong = input(dimensions);
             wrong.embedding_config = Some(json!({"pooling":"cls"}));
@@ -910,7 +895,7 @@ mod tests {
         assert!(read_page(&conn, &collection.id, 131, None).is_err());
     }
     #[test]
-    fn query_requires_current_encoding_fingerprint_and_supports_legacy_builtins() {
+    fn query_requires_current_encoding_fingerprint() {
         let mut conn = connect_at(Path::new(":memory:")).unwrap();
         let collection = store(&mut conn, input(2), 2).unwrap();
         assert!(check_query_contract(
@@ -945,28 +930,14 @@ mod tests {
             "test-fingerprint"
         )
         .is_ok());
-        let mut legacy = collection.clone();
-        legacy.fingerprint = None;
-        legacy.revision = super::super::nlp_embedding::revision(&legacy.model)
-            .unwrap()
-            .into();
+        let mut unversioned = collection.clone();
+        unversioned.fingerprint = None;
         assert!(check_query_contract(
-            &legacy,
-            &legacy.model,
-            &legacy.revision,
+            &unversioned,
+            &unversioned.model,
+            &unversioned.revision,
             None,
-            &format!(
-                "{}:q8:mean:none:v1:transformers-3.8.1:ort-1.22.0-dev.20250409-89f8206ba4",
-                legacy.revision
-            )
-        )
-        .is_ok());
-        assert!(check_query_contract(
-            &legacy,
-            &legacy.model,
-            &legacy.revision,
-            Some("wrong"),
-            "current"
+            "test-fingerprint"
         )
         .is_err());
     }

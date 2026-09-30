@@ -370,10 +370,19 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                       已选 {selected.length} / {listing.siblings.length}
                     </span>
                   </div>
-                  <div className="max-h-80 overflow-auto rounded-md border">
+                  <div
+                    role="region"
+                    aria-label="仓库文件清单，可键盘滚动"
+                    tabIndex={listing.siblings.length > 0 ? 0 : undefined}
+                    className="focus-windows max-h-80 overflow-auto rounded-md border"
+                  >
                     <StaggerList>
                       {listing.siblings.map((file) => (
-                        <label key={file.rfilename} className="flex items-start gap-2 border-b p-2 text-sm">
+                        <label
+                          key={file.rfilename}
+                          role="listitem"
+                          className="flex items-start gap-2 border-b p-2 text-sm"
+                        >
                           <input
                             type="checkbox"
                             disabled={busy}
@@ -449,13 +458,20 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                   {library.model} · {bytes(library.size)} · {library.blobs} 个文件层
                 </p>
                 <p className="font-mono text-xs break-all">固定摘要：{library.digest}</p>
-                <div className="max-h-80 space-y-2 overflow-auto" aria-label="Ollama 文件层">
-                  {library.layers?.map((layer) => (
-                    <div key={layer.digest} className="rounded border p-2">
-                      <p className="font-mono text-xs break-all">{layer.digest}</p>
-                      <AssetProgress label={`${layer.digest} 下载进度`} progress={rows[layer.digest]} />
-                    </div>
-                  ))}
+                <div
+                  role="region"
+                  aria-label="Ollama 文件层，可键盘滚动"
+                  tabIndex={(library.layers?.length ?? 0) > 0 ? 0 : undefined}
+                  className="focus-windows max-h-80 overflow-auto"
+                >
+                  <div role="list" className="space-y-2">
+                    {library.layers?.map((layer) => (
+                      <div key={layer.digest} role="listitem" className="rounded border p-2">
+                        <p className="font-mono text-xs break-all">{layer.digest}</p>
+                        <AssetProgress label={`${layer.digest} 下载进度`} progress={rows[layer.digest]} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
                 <Button disabled={busy} onClick={() => void run(() => downloadLibrary(library.model, library.digest))}>
                   直接下载 / 恢复 Library 模型

@@ -43,7 +43,7 @@ const SelectContent = React.forwardRef<
       collisionPadding={collisionPadding}
       {...props}
     >
-      <SelectPrimitive.ScrollUpButton className="flex h-6 items-center justify-center">
+      <SelectPrimitive.ScrollUpButton className="flex h-8 items-center justify-center">
         <ChevronUp className="size-3.5" />
       </SelectPrimitive.ScrollUpButton>
       <SelectPrimitive.Viewport
@@ -51,7 +51,7 @@ const SelectContent = React.forwardRef<
       >
         {children}
       </SelectPrimitive.Viewport>
-      <SelectPrimitive.ScrollDownButton className="flex h-6 items-center justify-center">
+      <SelectPrimitive.ScrollDownButton className="flex h-8 items-center justify-center">
         <ChevronDown className="size-3.5" />
       </SelectPrimitive.ScrollDownButton>
     </SelectPrimitive.Content>

@@ -14,7 +14,7 @@ import { EmbeddingDatasetInput } from "./EmbeddingDatasetInput";
 import { InputTemplateHelp } from "./InputTemplateHelp";
 
 interface EmbeddingBuildPanelProps {
-  draft: Pick<LabDraft, "format" | "name" | "truncation">;
+  draft: Pick<LabDraft, "format" | "name" | "truncation" | "executionDevice">;
   text: string;
   parsed: { result: ReturnType<typeof parseVectorCorpus> | null; error: string };
   cachedModels: EmbeddingModel[];
@@ -27,7 +27,7 @@ interface EmbeddingBuildPanelProps {
 }
 
 export function EmbeddingBuildPanel({
-  draft: { format, name, truncation },
+  draft: { format, name, truncation, executionDevice },
   text,
   parsed,
   cachedModels,
@@ -143,6 +143,24 @@ export function EmbeddingBuildPanel({
             ))}
           </NativeSelect>
         </label>
+        {desktop && (() => {
+          const selected = cachedModels.find((m) => m.id === effectiveModel);
+          return selected && "backend" in selected.protocol && selected.protocol.backend === "gguf" ? (
+            <label className="block space-y-1 text-xs">
+              GGUF 推理设备
+              <NativeSelect
+                aria-label="建库 GGUF 推理设备"
+                className={selectClass}
+                value={executionDevice}
+                disabled={locked}
+                onChange={(e) => setLabDraft("executionDevice", e.target.value as "CPU" | "GPU")}
+              >
+                <NativeSelectOption value="CPU">CPU</NativeSelectOption>
+                <NativeSelectOption value="GPU">GPU · Vulkan</NativeSelectOption>
+              </NativeSelect>
+            </label>
+          ) : null;
+        })()}
         {!cachedModels.length && <p className="text-muted-foreground text-xs">请在本页模型与缓存区下载或导入模型。</p>}
         <label className="flex items-start gap-2 text-sm">
           <Checkbox

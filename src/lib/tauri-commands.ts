@@ -1,6 +1,16 @@
 export * from "./storage-api";
+export * from "./materials";
+export interface PublicIpInfo {
+  ip: string;
+  country: string;
+  region: string;
+  city: string;
+}
+
+export function getPublicIpInfo(): Promise<PublicIpInfo> {
+  return invoke("get_public_ip_info");
+}
 export * from "./llm-benchmark";
-export * from "./project-dependencies";
 export * from "./model-resources";
 export * from "./podman-images";
 import { Channel } from "@tauri-apps/api/core";

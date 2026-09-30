@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
@@ -76,6 +77,7 @@ export default function ImageResizePage() {
         label: "输入图像",
         accept: ["image", "binary-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setSourceKind(asset.kind);
           setFileLabel(asset.label);
@@ -107,8 +109,8 @@ export default function ImageResizePage() {
       const size = resolveResizeOutputSize(source.width, source.height, params);
       setStatus(
         computing
-          ? `Resize → ${size.outW}×${size.outH} · 计算中…`
-          : `Resize → ${size.outW}×${size.outH} · ${effectiveParams.interp} · 预览≤1024`,
+          ? `正在计算输出 ${size.outW}×${size.outH}…`
+          : `输出 ${size.outW}×${size.outH} 像素 · ${effectiveParams.interp === "nearest" ? "最近邻" : "双线性"}`,
       );
     }
   }, [params, effectiveParams, source, computing, processingError, setStatus]);
@@ -116,8 +118,9 @@ export default function ImageResizePage() {
   const patch = (partial: Partial<ImageResizeParams>) => setParams((p) => ({ ...p, ...partial }));
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setSource(decoded.imageData);
       setSourceKind("image");
       setFileLabel(name);
@@ -131,7 +134,7 @@ export default function ImageResizePage() {
     [setFileLabel, setParams, setSource, setSourceKind, setStatus],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const exportPng = useCallback(async () => {
     if (!source) return;
@@ -169,7 +172,16 @@ export default function ImageResizePage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <VisualHubToolbar>
-        <Button type="button" variant="outline" size="sm" disabled={!source} onClick={() => setSource(null)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!source}
+          onClick={() => {
+            cancelLoad();
+            setSource(null);
+          }}
+        >
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
           清除
         </Button>
@@ -222,13 +234,19 @@ export default function ImageResizePage() {
                     value={params}
                     onPatch={patch}
                     fields={[
-                      ["width", "宽", L.size.min, 2048, "目标输出宽度。调大→图像更宽；调小→图像更窄。"],
-                      ["height", "高", L.size.min, 2048, "目标输出高度。调大→图像更高；调小→图像更矮。"],
+                      ["width", "宽度（像素）", L.size.min, L.size.max, "目标输出宽度。调大→图像更宽；调小→图像更窄。"],
+                      [
+                        "height",
+                        "高度（像素）",
+                        L.size.min,
+                        L.size.max,
+                        "目标输出高度。调大→图像更高；调小→图像更矮。",
+                      ],
                     ]}
                   />
                   <label className="flex items-center gap-2 text-xs">
                     <Checkbox checked={params.keepAspect} onCheckedChange={(e) => patch({ keepAspect: e === true })} />
-                    保持比例（letterbox）
+                    保持原图比例（空白处补黑边）
                   </label>
                 </>
               ) : (
@@ -236,14 +254,26 @@ export default function ImageResizePage() {
                   value={params}
                   onPatch={patch}
                   fields={[
-                    ["scale", "scale", L.scale.min, L.scale.max, "缩放比例。调大→放大输出；调小→缩小输出。", 0.05],
+                    [
+                      "scale",
+                      "缩放比例",
+                      L.scale.min,
+                      L.scale.max,
+                      "相对于原图尺寸的倍数；1 倍保持原尺寸。调大→放大输出；调小→缩小输出。",
+                      0.05,
+                    ],
                   ]}
                 />
               )}
               <div>
-                <Label htmlFor="resize-interp" className="text-xs">
-                  插值
-                </Label>
+                <div className="flex items-center gap-1">
+                  <Label htmlFor="resize-interp" className="text-xs">
+                    插值方式
+                  </Label>
+                  <HelpTooltip label="插值方式说明">
+                    最近邻直接取最接近的源像素，适合文字、像素画和二值掩膜；双线性混合相邻像素，缩放照片通常更平滑。二值掩膜固定使用最近邻。
+                  </HelpTooltip>
+                </div>
                 <NativeSelect
                   id="resize-interp"
                   className="border-input bg-background mt-1 h-8 w-full rounded-md border px-2 text-sm"
@@ -261,7 +291,9 @@ export default function ImageResizePage() {
                 )}
               </div>
             </div>
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            <p className={status ? "text-muted-foreground text-xs" : "sr-only"} role="status">
+              {status}
+            </p>
           </CardContent>
         </Card>
 
@@ -273,6 +305,7 @@ export default function ImageResizePage() {
             <VisualComparePreview
               before={previewSource}
               after={result}
+              canvasLabel="图像缩放前后对比"
               mode={compareMode}
               onModeChange={setCompareMode}
               loading={computing && !!previewSource}

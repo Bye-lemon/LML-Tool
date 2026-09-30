@@ -5,6 +5,7 @@ import EmbeddingLabPage from "@/pages/nlp/EmbeddingLabPage";
 import { EMBEDDING_MODELS, type EmbeddingModel } from "@/lib/nlp-embedding";
 import { setNlpText } from "@/lib/nlp-workspace";
 import type { VectorAnalysis, VectorCollection, VectorDataset } from "@/lib/nlp-vector-lab";
+import { vectorReport } from "./fixtures/diagnostic-tables-data";
 import {
   getEmbeddingExperiments,
   updateEmbeddingExperiments,
@@ -175,6 +176,7 @@ it("builds passages once with source-line metadata and persists only completed v
     false,
     expect.any(AbortSignal),
     expect.any(Function),
+    "CPU",
   );
 });
 it("does not persist partial data when model encoding fails", async () => {
@@ -193,6 +195,28 @@ it("opens current exploration without a historical comparison entry", async () =
   expect(await screen.findByLabelText("探索 Query")).toHaveValue("");
   expect(screen.queryByRole("radio", { name: "批量评测与对比" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("检索历史")).not.toBeInTheDocument();
+});
+it("exposes legacy per-group analysis coverage with a direct keyboard scroll region", async () => {
+  const original = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((command: string, args: unknown) =>
+    command === "nlp_vector_analyze"
+      ? Promise.resolve({
+          ...vectorReport,
+          collection,
+          groupCoverage: [{ group: "分组甲", total: 2, sampled: 1, coverage: 0.5 }],
+        })
+      : original(command, args),
+  );
+  render(<EmbeddingLabPage />);
+  fireEvent.click(screen.getByRole("radio", { name: "向量库分析" }));
+  const analyze = await screen.findByRole("button", { name: "分析向量库" });
+  await waitFor(() => expect(analyze).toBeEnabled());
+  fireEvent.click(analyze);
+  await screen.findByText("各分组抽样覆盖");
+  fireEvent.click(screen.getByText("各分组抽样覆盖"));
+  const region = screen.getByRole("region", { name: "各分组抽样覆盖，可键盘滚动" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("table", { name: "各分组抽样覆盖" }).parentElement).toBe(region);
 });
 it("requires a concrete impact confirmation before deleting a collection", async () => {
   render(<EmbeddingLabPage />);

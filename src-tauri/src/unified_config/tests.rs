@@ -586,6 +586,11 @@ api_key = "review-key"
     let mut general = crate::general_settings::load_general_settings_checked().unwrap();
     general.mcp_auth_token = None;
     crate::general_settings::save_general_settings(&general).unwrap();
+    assert!(
+        !crate::general_settings::load_general_settings_checked()
+            .unwrap()
+            .mcp_enabled
+    );
     assert!(crate::secrets::get_checked("general/mcp_auth_token")
         .unwrap()
         .is_none());

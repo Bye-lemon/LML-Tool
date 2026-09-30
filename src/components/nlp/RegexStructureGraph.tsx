@@ -36,12 +36,16 @@ export function RegexStructureGraph({
     ),
     enabled: !!structure,
   });
-  useEffect(() => {
-    task.current?.abort();
+  const [previousInput, setPreviousInput] = useState({ source, flags });
+  if (previousInput.source !== source || previousInput.flags !== flags) {
+    setPreviousInput({ source, flags });
     setStructure(null);
     setSelected(null);
     setError("");
     setBusy(false);
+  }
+  useEffect(() => {
+    task.current?.abort();
     return () => task.current?.abort();
   }, [source, flags]);
   async function parse() {
@@ -161,6 +165,7 @@ export function RegexStructureGraph({
                     key={node.id}
                     role="button"
                     tabIndex={0}
+                    aria-pressed={selected?.id === node.id}
                     aria-label={`结构节点 ${node.label}，表达式位置 ${node.start} 到 ${node.end}`}
                     onClick={() => select(node)}
                     onKeyDown={(event) => {
@@ -169,7 +174,7 @@ export function RegexStructureGraph({
                         select(node);
                       }
                     }}
-                    className="focus:text-primary cursor-pointer outline-none"
+                    className="fluent-svg-control focus:text-primary cursor-pointer"
                   >
                     <title>
                       {node.detail} · [{node.start}, {node.end}) · {node.raw}

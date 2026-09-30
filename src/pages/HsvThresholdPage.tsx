@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
@@ -66,6 +67,15 @@ function sampleSourceAt(
 
   const x = Math.min(source.width - 1, Math.max(0, Math.floor((relX / mapWidth) * source.width)));
   const y = Math.min(source.height - 1, Math.max(0, Math.floor((relY / rect.height) * source.height)));
+  return sampleSourcePixel(source, x, y);
+}
+
+function sampleSourcePixel(
+  source: ImageData,
+  x: number,
+  y: number,
+): { r: number; g: number; b: number; x: number; y: number } | null {
+  if (x < 0 || y < 0 || x >= source.width || y >= source.height) return null;
   const i = (y * source.width + x) * 4;
   return { r: source.data[i]!, g: source.data[i + 1]!, b: source.data[i + 2]!, x, y };
 }
@@ -79,6 +89,7 @@ export default function HsvThresholdPage() {
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("hsv-threshold", "compareMode", "wipe");
   const [pickMode, setPickMode] = useVisualState("hsv-threshold", "pickMode", false);
   const [tolerance, setTolerance] = useVisualState<HsvTolerance>("hsv-threshold", "tolerance", DEFAULT_TOLERANCE);
+  const [pickCoordinates, setPickCoordinates] = useState({ x: 0, y: 0 });
   const [sampled, setSampled] = useVisualState<{ h: number; s: number; v: number } | null>(
     "hsv-threshold",
     "sampled",
@@ -107,9 +118,11 @@ export default function HsvThresholdPage() {
         label: "输入图像",
         accept: ["image", "binary-mask"],
         receive: (asset) => {
+          cancelLoad();
           setSource(asset.image);
           setSourceKind(asset.kind);
           setFileLabel(asset.label);
+          setPickCoordinates({ x: 0, y: 0 });
           setSampled(null);
         },
       },
@@ -135,9 +148,12 @@ export default function HsvThresholdPage() {
     else if (err) setStatus(err);
     else if (source) {
       const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
-      setStatus(computing ? `对比预览 · ${modeLabel} · 计算中…` : `对比预览 · ${modeLabel} · 白=命中 · 预览≤1024`);
-    }
-  }, [range, source, compareMode, computing, processingError, setStatus]);
+      const sampleLabel = sampled ? `已取色 HSV(${sampled.h}, ${sampled.s}, ${sampled.v})` : "对比预览";
+      setStatus(
+        computing ? `${sampleLabel} · ${modeLabel} · 计算中…` : `${sampleLabel} · ${modeLabel} · 白=命中 · 预览≤1024`,
+      );
+    } else setStatus("");
+  }, [range, source, compareMode, computing, processingError, sampled, setStatus]);
 
   useEffect(() => {
     if (!sampled) return;
@@ -151,18 +167,20 @@ export default function HsvThresholdPage() {
   const patchTol = (partial: Partial<HsvTolerance>) => setTolerance((t) => ({ ...t, ...partial }));
 
   const loadBytes = useCallback(
-    async (bytes: Uint8Array, name: string) => {
-      const decoded = await decodeImageBytes(bytes, name);
+    async (bytes: Uint8Array, name: string, signal: AbortSignal) => {
+      const decoded = await decodeImageBytes(bytes, name, signal);
+      signal.throwIfAborted();
       setSource(decoded.imageData);
       setSourceKind("image");
       setFileLabel(name);
+      setPickCoordinates({ x: 0, y: 0 });
       setSampled(null);
       setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
     },
     [setFileLabel, setSampled, setSource, setSourceKind, setStatus],
   );
 
-  const { loadFiles, pickNative } = useVisualFileInput(loadBytes);
+  const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
 
   const exportMask = useCallback(async () => {
     if (!source) return;
@@ -208,11 +226,30 @@ export default function HsvThresholdPage() {
       const px = sampleSourceAt(source, e.clientX, e.clientY, canvas, compareMode);
       if (!px) return;
       const hsv = rgbToHsvOpenCvInt(px.r, px.g, px.b);
+      setPickCoordinates({ x: px.x, y: px.y });
       setSampled(hsv);
       setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${px.x}, ${px.y})`);
     },
     [pickMode, source, compareMode, setSampled, setStatus],
   );
+
+  const validPickCoordinates =
+    !!source &&
+    Number.isInteger(pickCoordinates.x) &&
+    Number.isInteger(pickCoordinates.y) &&
+    pickCoordinates.x >= 0 &&
+    pickCoordinates.y >= 0 &&
+    pickCoordinates.x < source.width &&
+    pickCoordinates.y < source.height;
+
+  const applyPickCoordinates = () => {
+    if (!source || !validPickCoordinates) return;
+    const pixel = sampleSourcePixel(source, pickCoordinates.x, pickCoordinates.y);
+    if (!pixel) return;
+    const hsv = rgbToHsvOpenCvInt(pixel.r, pixel.g, pixel.b);
+    setSampled(hsv);
+    setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${pixel.x}, ${pixel.y})`);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -223,10 +260,13 @@ export default function HsvThresholdPage() {
           size="sm"
           disabled={!source}
           onClick={() => {
+            cancelLoad();
             setSource(null);
             setFileLabel(null);
             setSampled(null);
+            setPickCoordinates({ x: 0, y: 0 });
             setPickMode(false);
+            setStatus("");
           }}
         >
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -267,7 +307,7 @@ export default function HsvThresholdPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7"
+                  className="h-8"
                   onClick={() => {
                     setSampled(null);
                     setRange(applyHsvPreset(id));
@@ -283,12 +323,13 @@ export default function HsvThresholdPage() {
                   type="button"
                   size="sm"
                   variant={pickMode ? "default" : "outline"}
-                  className="h-7"
+                  className="h-8"
                   disabled={!source}
+                  aria-pressed={pickMode}
                   onClick={() => setPickMode((v) => !v)}
                 >
                   <Pipette className="mr-1.5 h-3.5 w-3.5" />
-                  {pickMode ? "取色中" : "取色"}
+                  {pickMode ? "退出取色" : "取色"}
                 </Button>
               </div>
               {pickMode ? (
@@ -300,6 +341,49 @@ export default function HsvThresholdPage() {
                 <p className="text-foreground text-xs tabular-nums">
                   已取色 HSV({sampled.h}, {sampled.s}, {sampled.v})
                 </p>
+              ) : null}
+              {pickMode && source ? (
+                <div role="group" aria-label="取色像素坐标" className="grid grid-cols-2 items-end gap-2">
+                  <p className="text-muted-foreground col-span-2 text-xs">
+                    输入像素坐标后可通过键盘取色（0–{source.width - 1}，0–{source.height - 1}）。
+                  </p>
+                  <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+                    X 坐标
+                    <Input
+                      type="number"
+                      min={0}
+                      max={source.width - 1}
+                      step={1}
+                      aria-label="取色 X 坐标"
+                      value={pickCoordinates.x}
+                      onChange={(event) => setPickCoordinates((point) => ({ ...point, x: Number(event.target.value) }))}
+                      className="h-8 tabular-nums"
+                    />
+                  </label>
+                  <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+                    Y 坐标
+                    <Input
+                      type="number"
+                      min={0}
+                      max={source.height - 1}
+                      step={1}
+                      aria-label="取色 Y 坐标"
+                      value={pickCoordinates.y}
+                      onChange={(event) => setPickCoordinates((point) => ({ ...point, y: Number(event.target.value) }))}
+                      className="h-8 tabular-nums"
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="col-span-2"
+                    disabled={!validPickCoordinates}
+                    onClick={applyPickCoordinates}
+                  >
+                    按坐标取色
+                  </Button>
+                </div>
               ) : null}
               {(pickMode || sampled) && (
                 <>
@@ -380,7 +464,11 @@ export default function HsvThresholdPage() {
                 onChange={(vmax) => patch({ vmax })}
               />
             </div>
-            {status && <p className="text-muted-foreground text-xs">{status}</p>}
+            {status && (
+              <p role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs">
+                {status}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -396,6 +484,7 @@ export default function HsvThresholdPage() {
               <VisualComparePreview
                 before={previewSource}
                 after={mask}
+                canvasLabel="HSV 阈值掩码对比"
                 mode={compareMode}
                 onModeChange={setCompareMode}
                 loading={computing && !!previewSource}

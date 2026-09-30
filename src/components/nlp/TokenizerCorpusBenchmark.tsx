@@ -4,7 +4,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { downloadBlob } from "@/lib/browser-download";
 import { useNlpDataset } from "@/lib/nlp-dataset";
 import { useNlpResource } from "@/lib/nlp-resources";
@@ -316,13 +325,18 @@ export function TokenizerCorpusBenchmark({
               </Button>
             </div>
           </div>
-          <div className="overflow-x-auto rounded-lg border">
-            <Table unwrapped className="w-full text-left text-xs">
+          <TableScrollRegion
+            label="语料分词评估统计，可横向滚动"
+            axis="horizontal"
+            className="rounded-lg border"
+            focusable={report.models.length > 0}
+          >
+            <Table unwrapped aria-label="语料分词评估统计" className="w-full text-left text-xs">
               <TableCaption className="sr-only">语料分词评估统计</TableCaption>
               <TableHeader className="bg-muted/40">
                 <TableRow>
                   {["模型 / 算法", ...summaryHeaders].map((h) => (
-                    <TableHead key={h} className="p-2 whitespace-nowrap">
+                    <TableHead key={h} scope="col" className="p-2 whitespace-nowrap">
                       {h}
                     </TableHead>
                   ))}
@@ -331,7 +345,7 @@ export function TokenizerCorpusBenchmark({
               <TableBody>
                 {report.models.map((model) => (
                   <TableRow key={model.model} className="border-t">
-                    <TableHead className="p-2 font-medium">
+                    <TableHead scope="row" className="h-auto p-2 font-medium">
                       <span className="block">{model.model}</span>
                       <span className="text-muted-foreground font-normal">{model.algorithm}</span>
                     </TableHead>
@@ -340,7 +354,7 @@ export function TokenizerCorpusBenchmark({
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableScrollRegion>
           <p className="text-muted-foreground text-xs">
             超预算：实际 Token 数 &gt; {report.request.context_budget}；比例分母为成功非空样本。分位数采用
             nearest-rank。往返变化分母为解码成功样本，按原文精确比较，跳过特殊 Token：
@@ -349,8 +363,8 @@ export function TokenizerCorpusBenchmark({
           {comparisons.length > 0 && (
             <details className="rounded-lg border p-4" open>
               <summary className="cursor-pointer text-sm font-medium">模型差异 · 仅比较共同编码成功样本</summary>
-              <div className="mt-3 overflow-x-auto">
-                <Table unwrapped className="w-full text-left text-xs">
+              <TableScrollRegion label="分词模型差异统计，可横向滚动" axis="horizontal" className="mt-3">
+                <Table unwrapped aria-label="分词模型差异统计" className="w-full text-left text-xs">
                   <TableHeader>
                     <TableRow>
                       {[
@@ -362,7 +376,7 @@ export function TokenizerCorpusBenchmark({
                         "B 更长 / 更短 / 相同",
                         "超预算 A / B",
                       ].map((h) => (
-                        <TableHead key={h} className="p-2 whitespace-nowrap">
+                        <TableHead key={h} scope="col" className="p-2 whitespace-nowrap">
                           {h}
                         </TableHead>
                       ))}
@@ -371,7 +385,7 @@ export function TokenizerCorpusBenchmark({
                   <TableBody>
                     {comparisons.map((pair) => (
                       <TableRow key={`${pair.left}:${pair.right}`} className="border-t">
-                        <TableHead className="p-2 font-normal">
+                        <TableHead scope="row" className="h-auto p-2 font-normal">
                           {pair.left} → {pair.right}
                         </TableHead>
                         <TableCell className="p-2">{pair.common}</TableCell>
@@ -390,7 +404,7 @@ export function TokenizerCorpusBenchmark({
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </TableScrollRegion>
               <p className="text-muted-foreground mt-2 text-xs">
                 失败模型或失败行不会填成 0；不同模型的编码效率不能作为模型质量排名。
               </p>
@@ -453,12 +467,16 @@ export function TokenizerCorpusBenchmark({
                 <p className="text-muted-foreground text-xs">{activeModel.observability_note}</p>
                 <details className="rounded-lg border p-3">
                   <summary className="cursor-pointer text-sm">显式分组统计 · {activeModel.groups.length} 组</summary>
-                  <div className="mt-3 max-h-72 overflow-auto">
-                    <Table unwrapped className="w-full text-left text-xs">
+                  <TableScrollRegion
+                    label="分词显式分组统计，可键盘滚动"
+                    className="mt-3 max-h-72"
+                    focusable={activeModel.groups.length > 0}
+                  >
+                    <Table unwrapped aria-label="分词显式分组统计" className="w-full text-left text-xs">
                       <TableHeader>
                         <TableRow>
                           {["分组", ...summaryHeaders].map((h) => (
-                            <TableHead key={h} className="p-2 whitespace-nowrap">
+                            <TableHead key={h} scope="col" className="p-2 whitespace-nowrap">
                               {h}
                             </TableHead>
                           ))}
@@ -467,13 +485,15 @@ export function TokenizerCorpusBenchmark({
                       <TableBody>
                         {activeModel.groups.map((item) => (
                           <TableRow key={JSON.stringify(item.group)} className="border-t">
-                            <TableHead className="p-2 font-normal">{item.group ?? "（未设置 / 缺失分组）"}</TableHead>
+                            <TableHead scope="row" className="h-auto p-2 font-normal">
+                              {item.group ?? "（未设置 / 缺失分组）"}
+                            </TableHead>
                             <SummaryCells stats={item.summary} />
                           </TableRow>
                         ))}
                       </TableBody>
                     </Table>
-                  </div>
+                  </TableScrollRegion>
                 </details>
                 <details className="rounded-lg border p-3">
                   <summary className="cursor-pointer text-sm">
@@ -484,12 +504,16 @@ export function TokenizerCorpusBenchmark({
                     仅计非特殊编码位置，包含实际 UNK；频率降序、相同频率按 ID 升序。最多 200 项，词片段最多 256 UTF-8
                     字节。
                   </p>
-                  <div className="mt-2 max-h-72 overflow-auto">
-                    <Table unwrapped className="w-full text-left text-xs">
+                  <TableScrollRegion
+                    label="分词 Token 频率，可键盘滚动"
+                    className="mt-2 max-h-72"
+                    focusable={activeModel.token_frequencies.length > 0}
+                  >
+                    <Table unwrapped aria-label="分词 Token 频率" className="w-full text-left text-xs">
                       <TableHeader>
                         <TableRow>
                           {["ID", "词表片段", "出现次数", "非特殊 Token 占比"].map((h) => (
-                            <TableHead key={h} className="p-2">
+                            <TableHead key={h} scope="col" className="p-2">
                               {h}
                             </TableHead>
                           ))}
@@ -498,7 +522,9 @@ export function TokenizerCorpusBenchmark({
                       <TableBody>
                         {activeModel.token_frequencies.map((token) => (
                           <TableRow key={token.id} className="border-t">
-                            <TableCell className="p-2 font-mono">{token.id}</TableCell>
+                            <TableHead scope="row" className="h-auto p-2 font-mono font-normal">
+                              {token.id}
+                            </TableHead>
                             <TableCell className="p-2 font-mono whitespace-pre-wrap">
                               {token.token}
                               {token.token_truncated ? "…（截断）" : ""}
@@ -515,7 +541,7 @@ export function TokenizerCorpusBenchmark({
                         ))}
                       </TableBody>
                     </Table>
-                  </div>
+                  </TableScrollRegion>
                 </details>
                 <div className="flex flex-wrap items-center gap-3">
                   <NativeSelect

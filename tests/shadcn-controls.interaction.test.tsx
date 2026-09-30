@@ -70,11 +70,25 @@ it("keeps numeric drafts until commit and supports slider keyboard steps and bou
   await userEvent.keyboard("{End}");
   expect(number).toHaveValue(1);
   fireEvent.change(number, { target: { value: "2" } });
+  number.focus();
   fireEvent.keyDown(number, { key: "Enter" });
   expect(number).toHaveValue(1);
+  expect(number).toHaveFocus();
+  fireEvent.change(number, { target: { value: "" } });
+  fireEvent.keyDown(number, { key: "Enter" });
+  expect(number).toHaveValue(1);
+  expect(slider).toHaveAttribute("aria-valuenow", "1");
+  expect(number).toHaveFocus();
+  await userEvent.tab({ shift: true });
+  expect(slider).toHaveFocus();
+  number.focus();
+  fireEvent.change(number, { target: { value: "" } });
+  await userEvent.tab();
+  expect(number).toHaveValue(1);
+  expect(slider).toHaveAttribute("aria-valuenow", "1");
 });
 
-it("keeps a required mode selected when reactivated and supports roving keyboard focus", async () => {
+it("supports radio arrow navigation and prevents clearing the required selection", async () => {
   function Modes() {
     const [value, setValue] = useState("a");
     return (
@@ -91,10 +105,22 @@ it("keeps a required mode selected when reactivated and supports roving keyboard
   }
   render(<Modes />);
   const first = screen.getByRole("radio", { name: "第一种" });
-  await userEvent.click(first);
+  const second = screen.getByRole("radio", { name: "第二种" });
+  const user = userEvent.setup();
+  await user.click(first);
+  expect(first).toHaveFocus();
   expect(first).toHaveAttribute("aria-checked", "true");
-  await userEvent.keyboard("{ArrowRight} ");
-  expect(screen.getByRole("radio", { name: "第二种" })).toHaveAttribute("aria-checked", "true");
+  await user.keyboard("{ArrowRight}");
+  expect(second).toHaveFocus();
+  expect(second).toHaveAttribute("aria-checked", "true");
+  await user.keyboard("{ArrowRight}");
+  expect(second).toHaveFocus();
+  expect(second).toHaveAttribute("aria-checked", "true");
+  await user.keyboard("{ArrowLeft}");
+  expect(first).toHaveFocus();
+  expect(first).toHaveAttribute("aria-checked", "true");
+  await user.keyboard(" ");
+  expect(first).toHaveAttribute("aria-checked", "true");
 });
 
 it("supports keyboard selection, Escape focus return, and native form reset", async () => {

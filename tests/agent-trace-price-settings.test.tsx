@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PriceSettings } from "@/components/agent-trace/TracePriceSettings";
@@ -56,4 +56,38 @@ it("saves missing cache rates as unknown and scopes a fixed override to the sele
   expect(p.rates.map((r) => r.kind)).toEqual(["input", "output"]);
   expect(p.rates.every((r) => r.tier === "priority")).toBe(true);
   expect(p.cacheWrite).toBeNull();
+});
+
+it("makes a long selected price card keyboard-scrollable with table semantics", async () => {
+  vi.spyOn(traceApi, "pricePolicy").mockResolvedValue({ providerOrder: [], bindings: [] });
+  const prices = [
+    {
+      ...fixturePrice,
+      rates: Array.from({ length: 20 }, (_, index) => ({
+        kind: `input-${index}`,
+        tier: index % 2 ? "standard" : "priority",
+        aboveTokens: index * 1000,
+        upToTokens: (index + 1) * 1000,
+        usdPerMillion: index + 1,
+      })),
+    },
+  ];
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PriceSettings
+        prices={prices}
+        models={[{ ...analysis.summary.models[0], model: "deployment", provider: "gateway" }]}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "LiteLLM 价目" }));
+  await user.click(screen.getByRole("option", { name: `openai / ${fixturePrice.model}` }));
+  const region = screen.getByRole("region", { name: "LiteLLM 价目规则，可键盘滚动" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(region).toHaveClass("focus-windows", "overflow-auto", "max-h-40");
+  const table = within(region).getByRole("table", { name: "LiteLLM 价目分档规则" });
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
+  expect(within(table).getAllByRole("rowheader")).toHaveLength(20);
 });

@@ -118,7 +118,17 @@ it("runs independent three-way retrieval and has no historical run management", 
   for (const label of ["BM25 排名", "Dense 排名", "RRF Hybrid 排名"])
     expect(screen.getByRole("region", { name: label })).toBeInTheDocument();
   expect(screen.queryByText("检索历史")).not.toBeInTheDocument();
+  const summaryRegion = screen.getByRole("region", { name: "检索策略汇总，可横向滚动" });
+  expect(summaryRegion).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("table", { name: "检索策略汇总" }).parentElement).toBe(summaryRegion);
+  fireEvent.click(screen.getByText("Query 词项与 IDF"));
+  const queryRegion = screen.getByRole("region", { name: "Query 词项与 IDF，可横向滚动" });
+  expect(queryRegion).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("table", { name: "Query 词项与 IDF" }).parentElement).toBe(queryRegion);
   fireEvent.click(within(screen.getByRole("region", { name: "BM25 排名" })).getByRole("button", { name: /^#1 ·/ }));
+  const contributionRegion = screen.getByRole("region", { name: "命中词评分贡献，可横向滚动" });
+  expect(contributionRegion).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("table", { name: "命中词评分贡献" }).parentElement).toBe(contributionRegion);
   expect(formControl(screen.getByLabelText("检索文档解释"))).toHaveTextContent("BM25 贡献");
   fireEvent.click(screen.getByRole("button", { name: "在向量库定位" }));
   expect(mocks.locate).toHaveBeenCalledWith("library", 1);

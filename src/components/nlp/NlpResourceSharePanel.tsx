@@ -22,7 +22,7 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
   const [targetSlot, setTargetSlot] = useState<"primary" | "secondary">("primary");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const counters = useRef({ copy: 0, lifecycle: 0 }).current;
+  const counters = useRef({ copy: 0, lifecycle: 0 });
   const value = useMemo(() => {
     try {
       return { text: resource?.getText() ?? "", error: "", revision: snapshot.revision };
@@ -30,22 +30,27 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
       return { text: "", error: error instanceof Error ? error.message : String(error), revision: snapshot.revision };
     }
   }, [resource, snapshot.revision]);
+  const [previousValue, setPreviousValue] = useState({ id: resource?.id, text: value.text });
+  if (previousValue.id !== resource?.id || previousValue.text !== value.text) {
+    setPreviousValue({ id: resource?.id, text: value.text });
+    setCopied(false);
+    setError("");
+  }
   useEffect(() => {
-    const revision = ++counters.lifecycle;
+    const committedCounters = counters.current;
+    const revision = ++committedCounters.lifecycle;
     const capturedSelection = getNlpResourceSnapshot().selection;
     return () => {
-      counters.copy++;
+      committedCounters.copy++;
       // StrictMode replays mount effects; release only after an actual panel close.
       queueMicrotask(() => {
-        if (revision === counters.lifecycle && getNlpResourceSnapshot().selection === capturedSelection)
+        if (revision === committedCounters.lifecycle && getNlpResourceSnapshot().selection === capturedSelection)
           clearNlpSelection();
       });
     };
   }, [counters]);
   useEffect(() => {
-    counters.copy++;
-    setCopied(false);
-    setError("");
+    counters.current.copy++;
   }, [resource?.id, value.text, counters]);
   const slot = target === "/nlp/diff" || target === "/nlp/embedding" ? targetSlot : "primary";
   const targetLabel = NLP_TOOLS.find((tool) => tool.path === target)?.label ?? target;
@@ -111,14 +116,14 @@ export function NlpResourceSharePanel({ onShared }: { onShared?: () => void }) {
               variant="ghost"
               disabled={!!value.error}
               onClick={async () => {
-                const revision = ++counters.copy;
+                const revision = ++counters.current.copy;
                 setError("");
                 setCopied(false);
                 try {
                   await navigator.clipboard.writeText(value.text);
-                  if (counters.copy === revision) setCopied(true);
+                  if (counters.current.copy === revision) setCopied(true);
                 } catch {
-                  if (counters.copy === revision) setError("复制失败；可选中预览手动复制，或导出完整资源。");
+                  if (counters.current.copy === revision) setError("复制失败；可选中预览手动复制，或导出完整资源。");
                 }
               }}
             >

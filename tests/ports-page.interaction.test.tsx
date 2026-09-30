@@ -50,8 +50,77 @@ it("does not execute when preview fails or confirmation is cancelled", async () 
   await userEvent.click(screen.getByRole("button", { name: "结束进程" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("C:\\tools\\node.exe")).toBeInTheDocument();
+  const listenerScrollRegion = within(dialog).getByRole("region", {
+    name: "此进程占用的监听端口，可键盘滚动",
+  });
+  expect(listenerScrollRegion).toHaveAttribute("tabindex", "0");
+  expect(within(listenerScrollRegion).getByRole("list")).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
   expect(mocks.kill).not.toHaveBeenCalled();
+});
+
+it("names the port listeners table and announces filtered result counts", async () => {
+  mount();
+
+  const table = await screen.findByRole("table", { name: "端口监听列表" });
+  const scrollRegion = screen.getByRole("region", { name: "端口监听列表，可横向滚动" });
+  expect(scrollRegion).toHaveAttribute("tabindex", "0");
+  expect(scrollRegion).toHaveClass("focus-windows");
+  expect(table.parentElement).toBe(scrollRegion);
+  expect(within(table).getByRole("rowheader", { name: "5173" })).toHaveAttribute("scope", "row");
+  const headers = within(table).getAllByRole("columnheader");
+  expect(headers).toHaveLength(8);
+  expect(headers[0]).toHaveAttribute("scope", "col");
+  expect(headers[0]).toHaveTextContent("协议");
+
+  const filter = screen.getByLabelText("筛选");
+  await userEvent.type(filter, "5173");
+  expect(await screen.findByRole("status")).toHaveTextContent("共 1 条");
+});
+
+it("retains paging focus when navigating the two listener pages", async () => {
+  mocks.listeners.mockResolvedValue(
+    Array.from({ length: 31 }, (_, i) => ({
+      pid: 1000 + i,
+      port: 5000 + i,
+      process_name: "fixture",
+      local_address: "127.0.0.1",
+      protocol: "TCP",
+    })),
+  );
+  mount();
+  const next = await screen.findByRole("button", { name: "下一页" });
+  next.focus();
+  fireEvent.click(next);
+  expect(next).toBeDisabled();
+  const previous = screen.getByRole("button", { name: "上一页" });
+  await waitFor(() => expect(previous).toHaveFocus());
+  expect(screen.getByRole("status")).toHaveTextContent("共 31 条");
+  fireEvent.click(previous);
+  await waitFor(() => expect(next).toHaveFocus());
+});
+
+it("exposes risk reasons to keyboard users through a named focusable tooltip trigger", async () => {
+  mocks.listeners.mockResolvedValueOnce([
+    {
+      pid: 4321,
+      port: 5432,
+      process_name: "postgres",
+      local_address: "0.0.0.0",
+      protocol: "TCP",
+      risk_level: "warning",
+      risk_reason: "监听所有网卡，请确认防火墙策略。",
+    },
+  ]);
+  mount();
+
+  const trigger = await screen.findByRole("button", { name: "风险原因：警告" });
+  expect(trigger).toHaveAttribute("type", "button");
+  for (let index = 0; index < 40 && document.activeElement !== trigger; index += 1) {
+    await userEvent.tab();
+  }
+  expect(trigger).toHaveFocus();
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("监听所有网卡，请确认防火墙策略。");
 });
 
 it("passes the preview token and requires a new preview after identity rejection", async () => {

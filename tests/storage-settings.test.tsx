@@ -99,6 +99,13 @@ it("shows categorized usage and opens a concrete migration preview without apply
   expect(dialog).toHaveTextContent(plan.source);
   expect(dialog).toHaveTextContent(plan.destination);
   expect(dialog).toHaveTextContent("退出前新增或修改的数据也会迁移");
+  const fileList = within(dialog).getByRole("region", { name: "迁移预览文件清单，可键盘滚动" });
+  expect(fileList).toHaveAttribute("tabindex", "0");
+  expect(fileList).toHaveClass("focus-windows");
+  expect(within(fileList).getByRole("list")).toHaveTextContent("config.toml");
+  expect(within(fileList).getByRole("list")).toHaveTextContent("image-gen-history/task/input-0.png");
+  fileList.focus();
+  expect(fileList).toHaveFocus();
   expect(mocks.schedule).not.toHaveBeenCalled();
   await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
   expect(mocks.schedule).not.toHaveBeenCalled();
@@ -136,7 +143,7 @@ it("requires confirmation to optimize regenerable thumbnails while preserving or
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toHaveTextContent("原图和蒙版保留");
   expect(mocks.optimize).not.toHaveBeenCalled();
-  await userEvent.click(within(dialog).getByRole("button", { name: "确认清理" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "确认优化生图缓存" }));
   await waitFor(() => expect(mocks.optimize).toHaveBeenCalledWith(gallery));
   expect(await screen.findByText(/本次释放 500 B/)).toBeVisible();
 });
@@ -152,7 +159,7 @@ it("previews backup cleanup and prevents another migration while a backup remain
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toHaveTextContent("C:\\backup");
   expect(mocks.cleanup).not.toHaveBeenCalled();
-  await userEvent.click(within(dialog).getByRole("button", { name: "确认清理" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "确认删除迁移副本" }));
   await waitFor(() =>
     expect(mocks.cleanup).toHaveBeenCalledWith({
       paths: ["C:\\backup"],

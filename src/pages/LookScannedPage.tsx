@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
+import { useLatestTask } from "@/hooks/useLatestTask";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { base64ToUint8Array, resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
@@ -63,11 +64,19 @@ function basenameFromPath(path: string): string {
   return parts[parts.length - 1] || "file";
 }
 
+const EMPTY_SCAN_PAGES: ScanPage[] = [];
+
 export default function LookScannedPage() {
   const [params, setParams] = useVisualState<ScanParams>("look-scanned", "params", defaultScanParams);
   const [seedInput, setSeedInput] = useVisualState("look-scanned", "seedInput", "");
   const [doc, setDoc] = useVisualState<ScanDocument | null>("look-scanned", "doc", null);
-  const [pages, setPages] = useVisualState<ScanPage[]>("look-scanned", "pages", []);
+  const [storedPages, setPages] = useVisualState<ScanPage[]>("look-scanned", "pages", []);
+  const [pageSource, setPageSource] = useVisualState<{ doc: ScanDocument; dpi: number } | null>(
+    "look-scanned",
+    "pageSource",
+    null,
+  );
+  const pages = pageSource?.doc === doc && pageSource?.dpi === params.dpi ? storedPages : EMPTY_SCAN_PAGES;
   const [pageIndex, setPageIndex] = useVisualState("look-scanned", "pageIndex", 0);
   const [preview, setPreview] = useState<ImageData | null>(null);
   const [dropActive, setDropActive] = useState(false);
@@ -76,6 +85,7 @@ export default function LookScannedPage() {
   const [status, setStatus] = useVisualState("look-scanned", "status", "选择 PDF 或图片开始");
   const previewGen = useRef(0);
   const dpiRerasterGen = useRef(0);
+  const { begin: beginImport, cancel: cancelImport } = useLatestTask();
 
   const effectiveSeed = useCallback(() => {
     if (seedInput.trim()) return seedInput.trim();
@@ -92,6 +102,7 @@ export default function LookScannedPage() {
         label: "图像页",
         accept: ["image", "binary-mask", "alpha-mask"],
         receive: (asset) => {
+          cancelImport();
           const nextDoc: ScanDocument = {
             kind: "images",
             imagePages: [asset.image],
@@ -99,6 +110,7 @@ export default function LookScannedPage() {
             baseName: asset.label.replace(/\.[^.]+$/, "") || "image",
           };
           setDoc(nextDoc);
+          setPageSource({ doc: nextDoc, dpi: params.dpi });
           setPageIndex(0);
           setPreview(null);
           setPages([
@@ -151,7 +163,7 @@ export default function LookScannedPage() {
       }
       const gen = ++previewGen.current;
       // Defer heavy work so slider stays responsive.
-      requestAnimationFrame(() => {
+      return requestAnimationFrame(() => {
         if (gen !== previewGen.current) return;
         try {
           const out = runScanEffects(page.imageData, p, `${seed}:page:${index}`);
@@ -168,29 +180,38 @@ export default function LookScannedPage() {
   );
 
   // Debounced preview when params / page / seed change (no re-decode).
+  const hasPages = pages.length > 0;
+  const [previousHasPages, setPreviousHasPages] = useState(hasPages);
+  if (previousHasPages !== hasPages) {
+    setPreviousHasPages(hasPages);
+    if (!hasPages) setPreview(null);
+  }
   useEffect(() => {
-    if (pages.length === 0) {
-      setPreview(null);
-      return;
-    }
+    if (pages.length === 0) return;
     const seed = effectiveSeed();
+    let frame: number | undefined;
     const t = window.setTimeout(() => {
-      refreshPreview(pages, pageIndex, params, seed);
+      frame = refreshPreview(pages, pageIndex, params, seed);
     }, 120);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      previewGen.current += 1;
+    };
   }, [pages, pageIndex, params, effectiveSeed, refreshPreview]);
 
   // Re-rasterize PDF when DPI changes; for images only update pt sizes.
   useEffect(() => {
     if (!doc) return;
     const gen = ++dpiRerasterGen.current;
-    let cancelled = false;
+    const controller = new AbortController();
     void (async () => {
       try {
         setLoading(true);
-        const nextPages = await buildPagesFromDocument(doc, params.dpi);
-        if (cancelled || gen !== dpiRerasterGen.current) return;
+        const nextPages = await buildPagesFromDocument(doc, params.dpi, controller.signal);
+        if (controller.signal.aborted || gen !== dpiRerasterGen.current) return;
         setPages(nextPages);
+        setPageSource({ doc, dpi: params.dpi });
         setPageIndex((i) => Math.min(i, Math.max(0, nextPages.length - 1)));
         setStatus(
           doc.kind === "pdf"
@@ -198,24 +219,27 @@ export default function LookScannedPage() {
             : `已就绪 · ${nextPages.length} 张图片 · ${params.dpi} DPI`,
         );
       } catch (e) {
-        if (!cancelled) notifyOperationError("重新渲染失败", e);
+        if (!controller.signal.aborted) notifyOperationError("重新渲染失败", e);
       } finally {
-        if (!cancelled && gen === dpiRerasterGen.current) setLoading(false);
+        if (!controller.signal.aborted && gen === dpiRerasterGen.current) setLoading(false);
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [doc, params.dpi, setPageIndex, setPages, setStatus]);
+  }, [doc, params.dpi, setPageIndex, setPages, setPageSource, setStatus]);
 
   const clearDocument = useCallback(() => {
+    cancelImport();
     previewGen.current += 1;
     setDoc(null);
     setPages([]);
+    setPageSource(null);
     setPageIndex(0);
     setPreview(null);
+    setLoading(false);
     setStatus("选择 PDF 或图片开始");
-  }, [setDoc, setPageIndex, setPages, setStatus]);
+  }, [cancelImport, setDoc, setPageIndex, setPages, setPageSource, setStatus]);
 
   const loadFromBrowserFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -238,11 +262,13 @@ export default function LookScannedPage() {
         return;
       }
 
+      const signal = beginImport();
       setLoading(true);
       try {
         if (hasPdf) {
           const file = files[0]!;
           const buf = new Uint8Array(await file.arrayBuffer());
+          signal.throwIfAborted();
           setPageIndex(0);
           setDoc(createPdfDocument(buf, file.name));
           setStatus(`已加载 PDF · ${file.name}`);
@@ -253,22 +279,25 @@ export default function LookScannedPage() {
               name: f.name,
             })),
           );
-          const { doc: document } = await createImagesDocument(items, params.dpi);
+          const { doc: document } = await createImagesDocument(items, params.dpi, signal);
+          signal.throwIfAborted();
           setPageIndex(0);
           setDoc(document);
           setStatus(`已加载 ${items.length} 张图片`);
         }
       } catch (e) {
+        if (signal.aborted) return;
         notifyOperationError("加载失败", e);
         setLoading(false);
       }
       // loading cleared by dpi rasterize effect when doc updates
     },
-    [params.dpi, setDoc, setPageIndex, setStatus],
+    [beginImport, params.dpi, setDoc, setPageIndex, setStatus],
   );
 
   const pickWithDialog = useCallback(async () => {
     if (!isTauriRuntime()) return;
+    const signal = beginImport();
     try {
       const picked = await openDialog({
         multiple: true,
@@ -279,6 +308,7 @@ export default function LookScannedPage() {
           { name: "图片", extensions: [...IMAGE_EXTENSIONS] },
         ],
       });
+      signal.throwIfAborted();
       if (!picked) return;
       const paths = (Array.isArray(picked) ? picked : [picked]).map((p) => resolvePath(p)).filter(Boolean);
       if (paths.length === 0) return;
@@ -304,6 +334,7 @@ export default function LookScannedPage() {
         if (hasPdf) {
           const path = paths[0]!;
           const buf = await readPdfPathAsBytes(path);
+          signal.throwIfAborted();
           setPageIndex(0);
           setDoc(createPdfDocument(buf, basenameFromPath(path)));
           setStatus(`已加载 PDF · ${basenameFromPath(path)}`);
@@ -314,20 +345,23 @@ export default function LookScannedPage() {
               name: basenameFromPath(path),
             })),
           );
-          const { doc: document } = await createImagesDocument(items, params.dpi);
+          const { doc: document } = await createImagesDocument(items, params.dpi, signal);
+          signal.throwIfAborted();
           setPageIndex(0);
           setDoc(document);
           setStatus(`已加载 ${items.length} 张图片`);
         }
       } catch (inner) {
+        if (signal.aborted) return;
         notifyOperationError("打开文件失败", inner);
         setLoading(false);
       }
     } catch (e) {
+      if (signal.aborted) return;
       notifyOperationError("打开文件失败", e);
       setLoading(false);
     }
-  }, [params.dpi, setDoc, setPageIndex, setStatus]);
+  }, [beginImport, params.dpi, setDoc, setPageIndex, setStatus]);
 
   const onApplyPreset = useCallback(
     (id: ScanPresetId) => {
@@ -353,6 +387,8 @@ export default function LookScannedPage() {
       const processed: ScanPage[] = [];
       for (let i = 0; i < pages.length; i++) {
         setStatus(`处理第 ${i + 1} / ${pages.length} 页…`);
+        // Yield between pages so progress and cancellation can be presented.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         const page = pages[i]!;
         processed.push({
           ...page,

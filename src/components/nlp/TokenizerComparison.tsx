@@ -1,5 +1,14 @@
 import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import {
+  Table,
+  TableCaption,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import { encodeTokens } from "@/lib/tauri-commands";
@@ -22,7 +31,7 @@ export function TokenizerComparison({
 }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(() => cached.length >= 2 && new TextEncoder().encode(text).length <= 65536);
   const [range, setRange] = useState<{ start: number; end: number } | null>(null);
   const [limit, setLimit] = useState(200);
   const [budget, setBudget] = useState(128);
@@ -30,16 +39,19 @@ export function TokenizerComparison({
   const models = chosen.length ? chosen : cached.slice(0, 2).map((item) => item.model);
   const key = models.join("\n");
   const tooLarge = new TextEncoder().encode(text).length > 65536;
-  useEffect(() => {
-    let cancelled = false;
+  const [previousInput, setPreviousInput] = useState({ key, text, special });
+  if (previousInput.key !== key || previousInput.text !== text || previousInput.special !== special) {
+    setPreviousInput({ key, text, special });
     setRows([]);
     setRange(null);
     setLimit(200);
+    setBusy(models.length >= 2 && !tooLarge);
+  }
+  useEffect(() => {
+    let cancelled = false;
     if (key.split("\n").length < 2 || tooLarge) {
-      setBusy(false);
       return;
     }
-    setBusy(true);
     const timer = setTimeout(() => {
       void Promise.all(
         key.split("\n").map(async (model): Promise<Row> => {
@@ -118,22 +130,26 @@ export function TokenizerComparison({
         </p>
       )}
       {!!rows.length && (
-        <div className="overflow-auto">
-          <Table unwrapped className="w-full text-left text-sm">
+        <TableScrollRegion label="分词统计对比，可横向滚动" axis="horizontal">
+          <Table unwrapped aria-label="分词统计对比" className="w-full text-left text-sm">
             <TableCaption className="sr-only">分词统计对比</TableCaption>
             <TableHeader>
               <TableRow className="border-b">
-                <TableHead className="p-2">模型</TableHead>
-                <TableHead>Tokens</TableHead>
-                <TableHead>字符 / Token</TableHead>
-                <TableHead>相对最少 Token 数</TableHead>
-                <TableHead>特殊 Token（位置 / ID / 词片段）</TableHead>
+                <TableHead scope="col" className="p-2">
+                  模型
+                </TableHead>
+                <TableHead scope="col">Tokens</TableHead>
+                <TableHead scope="col">字符 / Token</TableHead>
+                <TableHead scope="col">相对最少 Token 数</TableHead>
+                <TableHead scope="col">特殊 Token（位置 / ID / 词片段）</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
                 <TableRow key={row.model} className="border-b">
-                  <TableHead className="p-2 font-medium">{row.model}</TableHead>
+                  <TableHead scope="row" className="h-auto p-2 font-medium">
+                    {row.model}
+                  </TableHead>
                   <TableCell>{row.result?.tokens.length ?? "失败"}</TableCell>
                   <TableCell>
                     {row.result?.tokens.length ? (chars / row.result.tokens.length).toFixed(2) : "—"}
@@ -166,7 +182,7 @@ export function TokenizerComparison({
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableScrollRegion>
       )}
       {!!rows.length && (
         <div className="flex flex-wrap items-center justify-between gap-3">

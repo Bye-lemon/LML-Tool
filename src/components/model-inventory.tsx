@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { StaggerList } from "@/components/layout/motion";
 import { modelResources, type ModelRecord } from "@/lib/model-resources";
@@ -23,51 +24,52 @@ export function ModelInventory({
 }) {
   const [tags, setTags] = useState<Record<string, string[]>>({});
   const [filter, setFilter] = useState("全部");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [cached, setCached] = useState<ModelRecord[]>([]);
-  async function refresh() {
-    onRefresh();
-    const results = await Promise.allSettled([listTokenizers(), refreshEmbeddingCache()]);
-    const entries: ModelRecord[] = [];
-    const tokenizers = results[0];
-    if (tokenizers.status === "fulfilled")
-      entries.push(
-        ...tokenizers.value.map(
-          (item): ModelRecord => ({
-            id: `tokenizer:${item.model}`,
-            storage: "tokenizer",
-            repository: item.model,
-            revision: item.repository?.revision ?? "缓存版本",
-            file: "Tokenizer 缓存",
-            size: item.bytes,
-            path: "NLP 共享缓存",
-            status: "tokenizer-ready",
-          }),
-        ),
-      );
-    const embeddings = results[1];
-    if (embeddings.status === "fulfilled")
-      entries.push(
-        ...embeddings.value
-          .filter((item) => item.bytes > 0)
-          .map(
+  function refresh() {
+    return Promise.allSettled([listTokenizers(), refreshEmbeddingCache()]).then((results) => {
+      const entries: ModelRecord[] = [];
+      const tokenizers = results[0];
+      if (tokenizers.status === "fulfilled")
+        entries.push(
+          ...tokenizers.value.map(
             (item): ModelRecord => ({
-              id: `embedding:${item.model}`,
-              storage: "embedding",
+              id: `tokenizer:${item.model}`,
+              storage: "tokenizer",
               repository: item.model,
-              revision: item.revision,
-              file: `Embedding 缓存 · ${item.files.length} 个文件`,
+              revision: item.repository?.revision ?? "缓存版本",
+              file: "Tokenizer 缓存",
               size: item.bytes,
-              path: item.directory,
-              status: item.ready ? "embedding-ready" : "cache-incomplete",
+              path: "NLP 共享缓存",
+              status: "tokenizer-ready",
             }),
           ),
-      );
-    setCached(entries);
-    const failures = results.filter((result) => result.status === "rejected");
-    if (failures.length)
-      setError(`部分实验缓存未能读取：${failures.map((result) => String(result.reason)).join("；")}`);
+        );
+      const embeddings = results[1];
+      if (embeddings.status === "fulfilled")
+        entries.push(
+          ...embeddings.value
+            .filter((item) => item.bytes > 0)
+            .map(
+              (item): ModelRecord => ({
+                id: `embedding:${item.model}`,
+                storage: "embedding",
+                repository: item.model,
+                revision: item.revision,
+                file: `Embedding 缓存 · ${item.files.length} 个文件`,
+                size: item.bytes,
+                path: item.directory,
+                status: item.ready ? "embedding-ready" : "cache-incomplete",
+              }),
+            ),
+        );
+      setCached(entries);
+      const failures = results.filter((result) => result.status === "rejected");
+      if (failures.length)
+        setError(`部分实验缓存未能读取：${failures.map((result) => String(result.reason)).join("；")}`);
+    });
   }
   useEffect(() => {
     void refresh();
@@ -75,7 +77,6 @@ export function ModelInventory({
       .then(setTags)
       .catch((e) => setError(String(e)));
     // Read on entry; parent refresh is also available explicitly.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const groups = new Map<string, ModelRecord[]>();
   for (const record of [...(records ?? []), ...cached]) {
@@ -103,13 +104,36 @@ export function ModelInventory({
       setSaving(false);
     }
   }
-  const visible = [...groups].filter(
-    ([key]) => filter === "全部" || (filter === "未分类" ? !assetTags(key).length : assetTags(key).includes(filter)),
-  );
+  const query = search.trim().toLowerCase();
+  const visible = [...groups].filter(([key, files]) => {
+    const matchesType =
+      filter === "全部" || (filter === "未分类" ? !assetTags(key).length : assetTags(key).includes(filter));
+    const matchesSearch =
+      !query ||
+      files.some((record) =>
+        [record.repository, record.revision, record.source, record.file, record.path, record.snapshotDirectory]
+          .filter((value): value is string => Boolean(value))
+          .some((value) => value.toLowerCase().includes(query)),
+      );
+    return matchesType && matchesSearch;
+  });
   return (
     <section className="space-y-3" aria-label="模型列表">
-      <div className="flex items-center gap-3">
-        <Button disabled={busy} onClick={() => void refresh()}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="搜索模型资源"
+          placeholder="按仓库、版本或文件搜索"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className="min-w-0 basis-full sm:max-w-64 sm:min-w-48 sm:flex-1 sm:basis-48"
+        />
+        <Button
+          disabled={busy}
+          onClick={() => {
+            onRefresh();
+            void refresh();
+          }}
+        >
           刷新模型列表
         </Button>
         <NativeSelect aria-label="按模型类型筛选" value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -117,7 +141,15 @@ export function ModelInventory({
             <NativeSelectOption key={type}>{type}</NativeSelectOption>
           ))}
         </NativeSelect>
-        <span className="text-muted-foreground text-sm">{visible.length} 个模型版本</span>
+        <span
+          role="status"
+          aria-label="模型资源匹配数"
+          aria-live="polite"
+          aria-atomic="true"
+          className="text-muted-foreground text-sm whitespace-nowrap"
+        >
+          显示 {visible.length} / {groups.size} 个模型版本
+        </span>
       </div>
       {error && (
         <p role="alert" className="text-destructive text-sm">

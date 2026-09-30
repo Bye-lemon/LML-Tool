@@ -37,7 +37,7 @@ export function browserDependencies() {
   const require = createRequire(import.meta.url);
   for (const [name, version, relativePackagePath] of [
     ["@iarna/toml", "2.2.5", "package.json"],
-    ["@page-agent/page-controller", "1.10.0", "../../package.json"],
+    ["@page-agent/page-controller", "1.12.4", "../../package.json"],
   ]) {
     const metadata = JSON.parse(readFileSync(resolve(dirname(require.resolve(name)), relativePackagePath), "utf8"));
     assertBrowserDependencyVersion(name, metadata.version, version);

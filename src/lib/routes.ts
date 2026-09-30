@@ -1,4 +1,4 @@
-import { NAV_ITEM_ROUTES } from "@/lib/nav-groups";
+import { NAV_ITEM_ROUTES, SIDEBAR_NAV_GROUPS } from "@/lib/nav-groups";
 import type { ToolId } from "@/lib/tools";
 import { MANAGED_ROUTE_ENTRIES, MANAGED_TOOL_ROUTES } from "./managed-tool-routes";
 
@@ -15,16 +15,19 @@ export const ROUTES = {
   toolchains: "/toolchains",
   toolchainsDev: "/toolchains/dev",
   toolchainsInstall: "/toolchains/install",
-  projectDependencies: "/toolchains/project-dependencies",
-  podmanImages: "/toolchains/podman",
+  dllDependencies: "/toolchains/dll-dependencies",
+  podmanImages: "/assets/images",
   assetCenter: "/assets",
-  modelResources: "/assets",
+  modelResources: "/assets/models",
+  storeApps: "/assets/store",
+  materials: "/assets/materials",
   llmBenchmark: "/tools/llm-benchmark",
   decisionLab: "/tools/decision-lab",
   mirrors: "/mirrors",
   ports: MANAGED_TOOL_ROUTES.ports.path,
   nav: MANAGED_TOOL_ROUTES.nav.path,
   pdfViewer: MANAGED_TOOL_ROUTES.pdfViewer.path,
+  parquetViewer: MANAGED_TOOL_ROUTES.parquetViewer.path,
   fileBase64: MANAGED_TOOL_ROUTES.fileBase64.path,
   codeStats: MANAGED_TOOL_ROUTES.codeStats.path,
   fontLab: "/font-lab",
@@ -68,6 +71,8 @@ export const TOOL_ROUTE: Record<string, string> = {
   ports: ROUTES.ports,
   nav: ROUTES.nav,
   "pdf-viewer": ROUTES.pdfViewer,
+  "dll-dependencies": ROUTES.dllDependencies,
+  "parquet-viewer": ROUTES.parquetViewer,
   "file-base64": ROUTES.fileBase64,
   "code-stats": ROUTES.codeStats,
   "font-lab": ROUTES.fontLab,
@@ -97,9 +102,13 @@ const ROUTE_TITLES: Record<string, string> = {
   toolchains: "工具链",
   "toolchains/dev": "环境诊断",
   "toolchains/install": "工具管理",
-  "toolchains/project-dependencies": "项目依赖",
+  "toolchains/dll-dependencies": "DLL 依赖分析",
   "toolchains/podman": "容器镜像",
   assets: "资产中心",
+  "assets/models": "模型仓库",
+  "assets/images": "容器镜像",
+  "assets/store": "商店软件",
+  "assets/materials": "素材搜索",
   "tools/model-resources": "资产中心",
   "tools/llm-benchmark": "接口压测",
   "tools/decision-lab": "决策模型试验台",
@@ -150,19 +159,29 @@ const ROUTE_TITLES: Record<string, string> = {
   "net/proxy/manage": "本地代理 · 代理与排除规则",
 };
 
-const ROOT_TOOL_IDS = Object.fromEntries(
-  Object.entries(TOOL_ROUTE).map(([id, path]) => [path.split("/")[1], id]),
-) as Record<string, ToolId | "settings">;
+const ROOT_TOOL_IDS = Object.entries(TOOL_ROUTE)
+  .sort(([, left], [, right]) => left.split("/").filter(Boolean).length - right.split("/").filter(Boolean).length)
+  .reduce<Record<string, ToolId | "settings">>((ids, [id, path]) => {
+    const segment = path.split("/").find(Boolean);
+    if (segment && !ids[segment]) ids[segment] = id as ToolId | "settings";
+    return ids;
+  }, {});
 
 export function toolIdFromPath(pathname: string): ToolId | "settings" {
+  if (pathname === "/assets" || pathname.startsWith("/assets/")) return "toolchains";
   if (pathname === ROUTES.modelResources || pathname === "/tools/model-resources" || pathname === ROUTES.llmBenchmark)
     return "toolchains";
+  const navOwner = SIDEBAR_NAV_GROUPS.flatMap((group) => group.items)
+    .filter((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
+    .sort((left, right) => right.path.length - left.path.length)[0];
+  if (navOwner) return navOwner.toolId;
   return ROOT_TOOL_IDS[pathname.split("/").find(Boolean) ?? "home"] ?? "home";
 }
 
 export function pathFromToolId(id: string): string {
-  if (id === "model-resources") return ROUTES.assetCenter;
-  if (id === "podman-images") return `${ROUTES.assetCenter}?tab=images`;
+  if (id === "assets") return ROUTES.assetCenter;
+  if (id === "model-resources") return ROUTES.modelResources;
+  if (id === "podman-images") return ROUTES.podmanImages;
   return NAV_ITEM_ROUTES[id] ?? TOOL_ROUTE[id] ?? ROUTES.home;
 }
 

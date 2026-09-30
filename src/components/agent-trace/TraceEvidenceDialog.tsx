@@ -19,10 +19,12 @@ import { Spinner } from "@/components/ui/spinner";
 export function TraceEvidenceDialog({
   sessionId,
   line,
+  sessionLabel,
   onClose,
 }: {
   sessionId: string;
   line: number;
+  sessionLabel?: string;
   onClose: () => void;
 }) {
   const [offset, setOffset] = useState(0);
@@ -51,7 +53,10 @@ export function TraceEvidenceDialog({
       <DialogContent size="workspace">
         <DialogHeader>
           <DialogTitle>原始事件 · L{line}</DialogTitle>
-          <DialogDescription>原始内容只在本机读取。这里可能包含提示词、源代码、路径及凭证。</DialogDescription>
+          <DialogDescription>
+            <span className="text-foreground block">来源会话：{sessionLabel || sessionId}</span>
+            <span className="block">原始内容只在本机读取。这里可能包含提示词、源代码、路径及凭证。</span>
+          </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
           {query.isFetching && (
@@ -85,7 +90,8 @@ export function TraceEvidenceDialog({
                 </Button>
               </div>
               <pre
-                className="bg-muted/30 max-h-[60vh] overflow-auto rounded-lg border p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+                aria-label={`原始事件内容 L${line}`}
+                className="focus-windows bg-muted/30 max-h-[60vh] overflow-auto rounded-lg border p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
                 role="region"
                 tabIndex={0}
               >

@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded deletion impact list is focusable for keyboard scrolling before confirmation. */
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -49,19 +50,24 @@ export function ImageGenDeleteDialog({
         <AlertDialogBody>
           <details className="rounded-lg border p-3 text-xs">
             <summary className="cursor-pointer">影响范围 · {plan?.files.length ?? 0} 个本地文件</summary>
-            <ul className="mt-2 max-h-44 space-y-2 overflow-y-auto overscroll-contain">
-              {plan?.files.map((file) => (
-                <li key={file.path} className="break-all">
-                  {file.path}
-                </li>
-              ))}
-            </ul>
+            <div
+              role="region"
+              aria-label="将删除的本地文件，可键盘滚动"
+              tabIndex={0}
+              className="focus-windows mt-2 max-h-44 overflow-y-auto overscroll-contain"
+            >
+              <ul className="space-y-2">
+                {plan?.files.map((file) => (
+                  <li key={file.path} className="break-all">
+                    {file.path}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </details>
         </AlertDialogBody>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy} onClick={onCancel}>
-            取消
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
           <Button variant="destructive" disabled={busy} onClick={onConfirm}>
             {busy ? "删除中…" : "确认删除"}
           </Button>

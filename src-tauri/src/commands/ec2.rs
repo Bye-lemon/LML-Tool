@@ -6,10 +6,37 @@ use crate::dto::CliTenantSummary;
 use crate::ec2;
 use crate::ec2::{InstanceDetail, InstanceRow};
 use crate::paths::ec2_config_path;
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+pub struct Ec2TenantSummaryDto {
+    pub tenant_id: String,
+    pub aws: Ec2TenantAwsSummaryDto,
+    pub machines: Vec<crate::ec2_model::MachineDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Ec2TenantAwsSummaryDto {
+    pub alias: String,
+    pub region: String,
+}
+
+fn tenant_summary(tenant: crate::ec2_model::TenantDto) -> Ec2TenantSummaryDto {
+    Ec2TenantSummaryDto {
+        tenant_id: tenant.tenant_id,
+        aws: Ec2TenantAwsSummaryDto {
+            alias: tenant.aws.alias,
+            region: tenant.aws.region,
+        },
+        machines: tenant.machines,
+    }
+}
 
 #[tauri::command]
-pub fn load_ec2_config() -> Result<Vec<crate::ec2_model::TenantDto>, String> {
-    config::load_ec2_config(&ec2_config_path()).map_err(|e| e.to_string())
+pub fn load_ec2_config() -> Result<Vec<Ec2TenantSummaryDto>, String> {
+    config::load_ec2_config(&ec2_config_path())
+        .map(|tenants| tenants.into_iter().map(tenant_summary).collect())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -120,4 +147,30 @@ pub async fn cli_stop_ec2_instance(
 
 pub async fn cli_reboot_ec2_instance(tenant_id: String, instance_id: String) -> Result<(), String> {
     ec2::reboot_ec2_instance_impl(tenant_id, instance_id).await
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::*;
+
+    #[test]
+    fn renderer_tenant_summary_never_serializes_credentials() {
+        let summary = tenant_summary(crate::ec2_model::TenantDto {
+            tenant_id: "tenant-a".into(),
+            aws: crate::ec2_model::AwsCredsDto {
+                alias: "prod".into(),
+                region: "us-east-1".into(),
+                access_key_id: "AKIA-SENTINEL".into(),
+                secret_access_key: "SECRET-SENTINEL".into(),
+                session_token: Some("SESSION-SENTINEL".into()),
+            },
+            machines: vec![],
+        });
+        let json = serde_json::to_string(&summary).unwrap();
+        assert!(json.contains("prod"));
+        assert!(json.contains("us-east-1"));
+        assert!(!json.contains("AKIA-SENTINEL"));
+        assert!(!json.contains("SECRET-SENTINEL"));
+        assert!(!json.contains("SESSION-SENTINEL"));
+    }
 }

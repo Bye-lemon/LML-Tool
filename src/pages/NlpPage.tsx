@@ -17,6 +17,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
+import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 import { Textarea } from "@/components/ui/textarea";
 import { encodeTokens, listTokenizers } from "@/lib/tauri-commands";
@@ -33,6 +34,7 @@ const COLORS = [
 let previousModel = "";
 let previousSpecialSetting = false;
 export default function NlpPage() {
+  const { previousRef, nextRef, navigate } = useNavigationButtonFocus();
   const [labMode, setLabMode] = useState<"single" | "compare">("single");
   const compare = labMode === "compare";
   const task = useNlpDownload();
@@ -71,17 +73,25 @@ export default function NlpPage() {
   useEffect(() => {
     previousModel = model;
   }, [model]);
-  useEffect(() => {
-    let cancelled = false;
+  const [previousInput, setPreviousInput] = useState({ active, text, special, labMode });
+  if (
+    previousInput.active !== active ||
+    previousInput.text !== text ||
+    previousInput.special !== special ||
+    previousInput.labMode !== labMode
+  ) {
+    setPreviousInput({ active, text, special, labMode });
     setResult(null);
     setSelected(null);
     setPage(0);
     setEncodeError("");
+    setEncoding(Boolean(active) && labMode === "single");
+  }
+  useEffect(() => {
+    let cancelled = false;
     if (!active || labMode !== "single") {
-      setEncoding(false);
       return;
     }
-    setEncoding(true);
     const timer = setTimeout(() => {
       void encodeTokens(active.model, text, special)
         .then((value) => {
@@ -296,7 +306,13 @@ export default function NlpPage() {
                 </div>
                 {count > 500 && (
                   <div className="flex items-center justify-between text-xs">
-                    <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                    <Button
+                      ref={previousRef}
+                      variant="outline"
+                      size="sm"
+                      disabled={page === 0}
+                      onClick={(e) => navigate("previous", e.currentTarget, () => setPage(page - 1))}
+                    >
                       上一页
                     </Button>
                     <span>
@@ -306,7 +322,8 @@ export default function NlpPage() {
                       variant="outline"
                       size="sm"
                       disabled={(page + 1) * 500 >= count}
-                      onClick={() => setPage(page + 1)}
+                      ref={nextRef}
+                      onClick={(e) => navigate("next", e.currentTarget, () => setPage(page + 1))}
                     >
                       下一页
                     </Button>

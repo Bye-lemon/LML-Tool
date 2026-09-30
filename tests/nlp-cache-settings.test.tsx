@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import NlpCacheSettings from "@/pages/settings/NlpCacheSettings";
 
@@ -34,10 +34,22 @@ async function preview() {
 it("requires preview and explicit confirmation, using the exact preview fingerprint", async () => {
   await preview();
   expect(mocks.apply).not.toHaveBeenCalled();
-  expect(screen.getByText("model/tokenizer.json")).toBeInTheDocument();
+  const fileList = screen.getByRole("region", { name: "NLP 缓存迁移文件清单，可键盘滚动" });
+  expect(fileList).toHaveAttribute("tabindex", "0");
+  expect(fileList).toHaveClass("focus-windows");
+  expect(within(fileList).getByRole("list")).toHaveTextContent("model/tokenizer.json");
+  fileList.focus();
+  expect(fileList).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "确认迁移并切换目录" }));
   await screen.findByText("缓存目录已切换");
   expect(mocks.apply).toHaveBeenCalledWith("D:\\cache", "snapshot");
+});
+it("announces an empty cache migration preview without a false file list", async () => {
+  mocks.preview.mockResolvedValue({ ...plan, files: [] });
+  await preview();
+  expect(screen.getByRole("status")).toHaveTextContent("没有现有缓存，仅切换后续缓存位置。");
+  expect(screen.queryByRole("region", { name: "NLP 缓存迁移文件清单，可键盘滚动" })).not.toBeInTheDocument();
+  expect(mocks.apply).not.toHaveBeenCalled();
 });
 it("invalidates preview when the destination changes", async () => {
   await preview();

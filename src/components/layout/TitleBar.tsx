@@ -91,9 +91,9 @@ export function TitleBar() {
     };
   }, [tauri]);
 
-  const syncMaximized = useCallback(async () => {
+  const syncMaximized = useCallback(() => {
     if (!tauri) return;
-    setMaximized(await getCurrentWindow().isMaximized());
+    return getCurrentWindow().isMaximized().then(setMaximized);
   }, [tauri]);
 
   useEffect(() => {

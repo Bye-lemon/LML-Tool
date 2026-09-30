@@ -1,4 +1,4 @@
-import { loadPdfJs } from "@/lib/pdfjs";
+import { loadPdfJs, type RenderTask } from "@/lib/pdfjs";
 import { cloneImageData } from "./effects";
 
 export interface ScanPage {
@@ -34,31 +34,59 @@ function getCanvasContext(w: number, h: number): { canvas: HTMLCanvasElement; ct
   return { canvas, ctx };
 }
 
-export async function rasterizePdfPages(bytes: Uint8Array, dpi: number): Promise<ScanPage[]> {
+export async function rasterizePdfPages(bytes: Uint8Array, dpi: number, signal?: AbortSignal): Promise<ScanPage[]> {
+  signal?.throwIfAborted();
   const pdfjs = await loadPdfJs();
+  signal?.throwIfAborted();
   // pdf.js may transfer/detach the buffer — pass a copy.
   const data = bytes.slice();
-  const doc = await pdfjs.getDocument({ data }).promise;
-  const scale = dpi / 72;
-  const pages: ScanPage[] = [];
+  const task = pdfjs.getDocument({ data });
+  let cleanup: Promise<void> | undefined;
+  let renderTask: RenderTask | undefined;
+  const destroy = () => (cleanup ??= task.destroy());
+  const abort = () => {
+    renderTask?.cancel();
+    void destroy().catch(() => {});
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    const doc = await task.promise;
+    signal?.throwIfAborted();
+    const scale = dpi / 72;
+    const pages: ScanPage[] = [];
 
-  for (let i = 1; i <= doc.numPages; i++) {
-    const page = await doc.getPage(i);
-    const viewport = page.getViewport({ scale });
-    const pt = page.getViewport({ scale: 1 });
-    const w = Math.floor(viewport.width);
-    const h = Math.floor(viewport.height);
-    const { canvas, ctx } = getCanvasContext(w, h);
-    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-    const imageData = ctx.getImageData(0, 0, w, h);
-    pages.push({
-      imageData,
-      widthPt: pt.width,
-      heightPt: pt.height,
-      label: `第 ${i} 页`,
-    });
+    for (let i = 1; i <= doc.numPages; i++) {
+      signal?.throwIfAborted();
+      const page = await doc.getPage(i);
+      signal?.throwIfAborted();
+      const viewport = page.getViewport({ scale });
+      const pt = page.getViewport({ scale: 1 });
+      const w = Math.floor(viewport.width);
+      const h = Math.floor(viewport.height);
+      const { canvas, ctx } = getCanvasContext(w, h);
+      try {
+        renderTask = page.render({ canvas, canvasContext: ctx, viewport });
+        await renderTask.promise;
+        signal?.throwIfAborted();
+        const imageData = ctx.getImageData(0, 0, w, h);
+        pages.push({
+          imageData,
+          widthPt: pt.width,
+          heightPt: pt.height,
+          label: `第 ${i} 页`,
+        });
+      } finally {
+        renderTask = undefined;
+        page.cleanup();
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+    return pages;
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    await destroy();
   }
-  return pages;
 }
 
 export async function decodeImageBytes(bytes: Uint8Array, label: string, dpi: number): Promise<ScanPage> {
@@ -79,14 +107,20 @@ export async function decodeImageBytes(bytes: Uint8Array, label: string, dpi: nu
   }
 }
 
-export async function buildPagesFromDocument(doc: ScanDocument, dpi: number): Promise<ScanPage[]> {
+export async function buildPagesFromDocument(
+  doc: ScanDocument,
+  dpi: number,
+  signal?: AbortSignal,
+): Promise<ScanPage[]> {
+  signal?.throwIfAborted();
   if (doc.kind === "pdf") {
     if (!doc.pdfBytes) throw new Error("缺少 PDF 数据");
-    return rasterizePdfPages(doc.pdfBytes, dpi);
+    return rasterizePdfPages(doc.pdfBytes, dpi, signal);
   }
   const imgs = doc.imagePages ?? [];
   return imgs.map((img, i) => ({
-    imageData: cloneImageData(img),
+    // Effects treat input as read-only; DPI only changes physical page dimensions.
+    imageData: img,
     widthPt: pixelsToPoints(img.width, dpi),
     heightPt: pixelsToPoints(img.height, dpi),
     label: `图片 ${i + 1}`,
@@ -94,10 +128,11 @@ export async function buildPagesFromDocument(doc: ScanDocument, dpi: number): Pr
 }
 
 export function createPdfDocument(bytes: Uint8Array, baseName: string): ScanDocument {
+  const ownedBytes = bytes.slice();
   return {
     kind: "pdf",
-    pdfBytes: bytes.slice(),
-    seedBytes: bytes.slice(),
+    pdfBytes: ownedBytes,
+    seedBytes: ownedBytes,
     baseName: baseName.replace(/\.pdf$/i, "") || "document",
   };
 }
@@ -105,13 +140,17 @@ export function createPdfDocument(bytes: Uint8Array, baseName: string): ScanDocu
 export async function createImagesDocument(
   items: Array<{ bytes: Uint8Array; name: string }>,
   dpi: number,
+  signal?: AbortSignal,
 ): Promise<{ doc: ScanDocument; pages: ScanPage[] }> {
+  signal?.throwIfAborted();
   if (items.length === 0) throw new Error("未选择图片");
   const pages: ScanPage[] = [];
   const imagePages: ImageData[] = [];
   const seedChunks: number[] = [];
   for (const item of items) {
+    signal?.throwIfAborted();
     const page = await decodeImageBytes(item.bytes, item.name || `图片 ${pages.length + 1}`, dpi);
+    signal?.throwIfAborted();
     pages.push(page);
     imagePages.push(cloneImageData(page.imageData));
     seedChunks.push(item.bytes.length, item.bytes[0] ?? 0, item.bytes[item.bytes.length - 1] ?? 0);

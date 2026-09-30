@@ -240,8 +240,10 @@ it("normalizes URL-safe input before native inspect and native file save", async
 it("rejects malformed file Base64 before invoking native inspect", async () => {
   render(<FileBase64Page />);
   await decode();
+  expect(screen.getByLabelText("Base64 内容")).toBeInTheDocument();
   change("YQ$=");
   expect(await screen.findByText("Base64 含非法字符")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Base64 含非法字符");
   expect(mock.inspect).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "保存文件" })).toBeDisabled();
 });

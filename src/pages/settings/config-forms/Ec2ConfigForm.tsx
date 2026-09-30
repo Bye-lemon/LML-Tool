@@ -38,10 +38,15 @@ function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValu
   });
 
   return (
-    <div className="space-y-3 pt-2">
+    <div className="space-y-3 pt-2" role="group" aria-label={`租户 ${tenantIndex + 1} 的机器映射`}>
       <p className="text-sm font-medium">机器映射</p>
       {fields.map((machine, mi) => (
-        <div key={machine.key} className="responsive-fields gap-2 rounded-lg border p-3">
+        <div
+          key={machine.key}
+          role="group"
+          aria-label={`租户 ${tenantIndex + 1} 的机器映射第 ${mi + 1} 项`}
+          className="responsive-fields gap-2 rounded-lg border p-3"
+        >
           <FormTextField
             control={control}
             name={`tenants.${tenantIndex}.machines.${mi}.machineKey`}
@@ -71,7 +76,7 @@ function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValu
                 variant="ghost"
                 size="icon"
                 disabled={fields.length <= 1}
-                aria-label="删除机器"
+                aria-label={`删除租户 ${tenantIndex + 1} 的机器映射第 ${mi + 1} 项`}
                 onClick={() => remove(mi)}
               >
                 <Trash2 className="h-4 w-4" />
@@ -131,7 +136,13 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
             title={`租户 ${ti + 1}`}
             action={
               fields.length > 1 ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => remove(ti)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`删除租户 ${ti + 1}`}
+                  onClick={() => remove(ti)}
+                >
                   <Trash2 className="mr-1 h-4 w-4" />
                   删除租户
                 </Button>
@@ -165,7 +176,7 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
                   <FormItem className="min-w-0">
                     <FormLabel>Secret Access Key</FormLabel>
                     <FormControl>
-                      <SecretInput value={field.value} onChange={field.onChange} />
+                      <SecretInput fieldLabel="Secret Access Key" value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -178,7 +189,7 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
                   <FormItem className="min-w-0">
                     <FormLabel>Session Token（可选）</FormLabel>
                     <FormControl>
-                      <SecretInput value={field.value} onChange={field.onChange} />
+                      <SecretInput fieldLabel="Session Token" value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

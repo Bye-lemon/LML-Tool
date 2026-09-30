@@ -51,6 +51,23 @@ it("keeps one laboratory with two experiment tabs and selects cached models with
   expect(formControl(screen.getByLabelText("输入文本"))).toHaveValue("shared input");
 });
 
+it("retains paging focus when the tokenizer's second page becomes the endpoint", async () => {
+  mocks.list.mockResolvedValue([info]);
+  mocks.encode.mockResolvedValue({
+    tokens: Array.from({ length: 501 }, (_, i) => ({ id: i, token: `t${i}`, start: 0, end: 0, special: false })),
+    decoded: "",
+  });
+  render(<NlpPage />);
+  const next = await screen.findByRole("button", { name: "下一页" });
+  next.focus();
+  fireEvent.click(next);
+  expect(screen.getByText("2 / 2 · 每页 500 Tokens")).toBeInTheDocument();
+  const previous = screen.getByRole("button", { name: "上一页" });
+  await waitFor(() => expect(previous).toHaveFocus());
+  fireEvent.click(previous);
+  await waitFor(() => expect(next).toHaveFocus());
+});
+
 it("continues a download across tabs and restores its completion on return", async () => {
   let finish!: (value: unknown) => void;
   mocks.load.mockImplementation(

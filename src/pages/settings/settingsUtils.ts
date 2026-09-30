@@ -26,20 +26,5 @@ export function getDefaultMcpToolIdsFromLegacy(cfg: GeneralSettingsPayload): str
   if (cfg.mcp_tools_proxy !== false) {
     ids.push("proxy_list_profiles", "proxy_apply", "proxy_disable", "proxy_get_state");
   }
-  return ids.length
-    ? ids
-    : [
-        "ec2_list_tenants",
-        "ec2_list_instances",
-        "ec2_start_instance",
-        "ec2_stop_instance",
-        "ec2_reboot_instance",
-        "network_list_interfaces",
-        "network_list_profiles",
-        "network_apply_profile",
-        "proxy_list_profiles",
-        "proxy_apply",
-        "proxy_disable",
-        "proxy_get_state",
-      ];
+  return ids;
 }

@@ -77,12 +77,6 @@ impl Default for GeneralSettings {
 
 pub fn effective_mcp_tool_ids(settings: &GeneralSettings) -> Vec<String> {
     if let Some(ref ids) = settings.mcp_tool_ids {
-        if ids.is_empty() {
-            return mcp::ALL_MCP_TOOL_IDS
-                .iter()
-                .map(|s| (*s).to_string())
-                .collect();
-        }
         return ids.clone();
     }
     let mut out = Vec::new();
@@ -94,12 +88,6 @@ pub fn effective_mcp_tool_ids(settings: &GeneralSettings) -> Vec<String> {
     }
     if settings.mcp_tools_proxy {
         out.extend(mcp::proxy_tool_ids().iter().map(|s| (*s).to_string()));
-    }
-    if out.is_empty() {
-        out = mcp::ALL_MCP_TOOL_IDS
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect();
     }
     out
 }
@@ -135,8 +123,16 @@ pub fn load_general_settings() -> GeneralSettings {
 }
 
 pub fn save_general_settings(cfg: &GeneralSettings) -> Result<(), String> {
+    let mut safe_cfg = cfg.clone();
+    if !safe_cfg
+        .mcp_auth_token
+        .as_deref()
+        .is_some_and(|token| !token.trim().is_empty())
+    {
+        safe_cfg.mcp_enabled = false;
+    }
     let path = general_config_path();
-    let inner = toml::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    let inner = toml::to_string_pretty(&safe_cfg).map_err(|e| e.to_string())?;
     let snippet = format!("[general]\n{inner}");
     let res = unified_config::write_section("general.toml", &snippet);
     match &res {
@@ -201,6 +197,15 @@ mcp_tools_proxy = true
     }
 
     #[test]
+    fn explicitly_empty_tool_list_denies_every_tool() {
+        let settings = GeneralSettings {
+            mcp_tool_ids: Some(vec![]),
+            ..Default::default()
+        };
+        assert!(effective_mcp_tool_ids(&settings).is_empty());
+    }
+
+    #[test]
     fn deserialize_general_section_with_legacy_flags() {
         let root = r#"
 [general]
@@ -216,5 +221,16 @@ mcp_tools_ec2 = false
         for id in mcp::ec2_tool_ids() {
             assert!(!ids.iter().any(|x| x == *id));
         }
+    }
+
+    #[test]
+    fn legacy_all_false_flags_remain_deny_all() {
+        let settings = GeneralSettings {
+            mcp_tools_ec2: false,
+            mcp_tools_network: false,
+            mcp_tools_proxy: false,
+            ..Default::default()
+        };
+        assert!(effective_mcp_tool_ids(&settings).is_empty());
     }
 }
