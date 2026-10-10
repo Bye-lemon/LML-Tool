@@ -89,18 +89,20 @@ Tauri 会检测到本地已存在 `WixTools314`，不再从 GitHub 下载。
 
 MSI 安装包在「选择安装目录」之后会显示 **命令行 PATH** 页面，用户可勾选「将安装目录添加到 PATH」。相关文件：
 
-| 文件 | 作用 |
-|------|------|
-| `src-tauri/windows/wix/main.wxs` | 基于 Tauri 模板的自定义安装 UI 流程 |
-| `src-tauri/windows/wix-cli-fragment.wxs` | 条件 PATH 组件（`lml-tool.exe` 由 Tauri 打包 `[[bin]]` 提供） |
-| `src-tauri/windows/wix-cli-ui.wxs` | 可选 PATH 对话框与 `ADDCLIINSTALLDIRTOPATH` 属性 |
-| `src-tauri/windows/wix/locales/zh-CN.wxl` | 中文安装向导文案 |
+| 文件                                      | 作用                                                          |
+| ----------------------------------------- | ------------------------------------------------------------- |
+| `src-tauri/windows/wix/main.wxs`          | 基于 Tauri 模板的自定义安装 UI 流程                           |
+| `src-tauri/windows/wix-cli-fragment.wxs`  | 条件 PATH 组件（`lml-tool.exe` 由 Tauri 打包 `[[bin]]` 提供） |
+| `src-tauri/windows/wix-cli-ui.wxs`        | 可选 PATH 对话框与 `ADDCLIINSTALLDIRTOPATH` 属性              |
+| `src-tauri/windows/wix/locales/zh-CN.wxl` | 中文安装向导文案                                              |
 
-静默安装示例：
+静默安装示例（将路径替换为本次成功构建的实际 MSI 文件；此示例针对当前源码的 WiX 配置，不表示已发布版本支持相同属性）：
 
 ```powershell
-msiexec /i "英平的工具箱_0.2.6_x64_zh-CN.msi" ADDCLIINSTALLDIRTOPATH=1
+msiexec /i "C:\path\to\actual-installer.msi" ADDCLIINSTALLDIRTOPATH=1
 ```
+
+可下载版本及实际附件名称见 [README：Windows 下载与安装](../README.md#windows-下载与安装)。本地构建产物与 GitHub 已发布安装包需分别核对。
 
 ---
 

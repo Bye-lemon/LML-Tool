@@ -10,6 +10,23 @@
 
 ## 快速开始
 
+### Windows 下载与安装
+
+截至 **2026-10-10**，源码版本与可下载版本不同：
+
+| 状态               | 版本                                                                     | 说明                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 当前源码           | `3.0.8`                                                                  | `package.json`、`src-tauri/Cargo.toml` 和 `src-tauri/tauri.conf.json` 的版本一致；不代表安装包已发布                                           |
+| 最新已发布版本     | [`v0.2.9`](https://github.com/Bye-lemon/lml-tookits/releases/tag/v0.2.9) | 2026-08-09 发布，提供下列 Windows x64 安装包                                                                                                   |
+| 尚未发布的源码版本 | `v3.0.8`                                                                 | [2026-09-30 的 Release 工作流失败](https://github.com/Bye-lemon/lml-tookits/actions/runs/36739259537)，截至上述日期没有已发布的 Windows 安装包 |
+
+- [下载 v0.2.9 NSIS 安装程序：lml-tool_0.2.9_x64-setup.exe](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64-setup.exe)：双击安装。
+- [下载 v0.2.9 MSI 安装程序：lml-tool_0.2.9_x64_zh-CN.msi](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64_zh-CN.msi)：用于 Windows Installer 部署。
+
+以上链接对应已发布 Release 的实际附件。仓库当前为私有仓库，下载需要登录具有仓库访问权限的 GitHub 账号。后续版本请从 [Releases](https://github.com/Bye-lemon/lml-tookits/releases) 的已发布条目及其 Assets 获取；源码标签、工作流运行和草稿 Release 都不等于已发布版本。旧版安装包不包含当前源码的全部功能，下文功能说明以当前源码为准。
+
+无需自行构建即可安装已发布版本；需要运行当前源码时，请按下列步骤开发或构建。
+
 ### 前置要求
 
 - [Node.js](https://nodejs.org/)（22.12.0 或更新版本；Vite 8 / Vitest 5 工具链要求）
@@ -46,15 +63,17 @@ cd src-tauri; cargo test --lib
 npm run tauri build
 ```
 
-构建完成后，Windows 可安装包与可执行文件位于 **`src-tauri/target/release/bundle/`**：
+构建成功后，产物位于以下目录（路径相对于仓库根目录）：
 
-| 类型              | 路径                                           | 说明                                           |
-| ----------------- | ---------------------------------------------- | ---------------------------------------------- |
-| **NSIS 安装程序** | `bundle/nsis/英平的工具箱_3.0.1_x64-setup.exe` | 推荐：双击即可安装，带开始菜单快捷方式与卸载项 |
-| **MSI 安装程序**  | `bundle/msi/英平的工具箱_3.0.1_x64_zh-CN.msi`  | 企业/组策略部署用（需在 Windows 上构建）       |
-| **免安装 exe**    | `release/lml-tool-desktop.exe`                 | 单文件，可直接运行，不写入注册表               |
+| 类型               | 路径                                            | 说明                                     |
+| ------------------ | ----------------------------------------------- | ---------------------------------------- |
+| **NSIS 安装程序**  | `src-tauri/target/release/bundle/nsis/`         | 双击安装，带开始菜单快捷方式与卸载项     |
+| **MSI 安装程序**   | `src-tauri/target/release/bundle/msi/`          | Windows Installer 部署用                 |
+| **桌面可执行文件** | `src-tauri/target/release/lml-tool-desktop.exe` | 本地构建产物；分发时需核对运行依赖与资源 |
 
-将 `nsis` 目录下的 `*-setup.exe` 分发给用户即可在 Windows 上安装使用。首次构建会编译 Rust 与前端，耗时较长。
+当前 Tauri 配置的产品名为「英平的工具箱」。未来 Windows x64 构建的预期命名模式为 `英平的工具箱_<版本>_x64-setup.exe` 和 `英平的工具箱_<版本>_x64_zh-CN.msi`；这些是命名预期，不是已存在的下载附件。最终文件名以成功构建后的目录内容和已发布 Release 的 Assets 为准，不应通过替换旧版下载链接中的版本或产品名来推测新链接。
+
+本地构建不会自动发布到 GitHub。首次构建会编译 Rust 与前端，耗时较长。发布流程与验收边界见 [Windows 安装与更新](docs/windows-release.md)。
 
 ## 日常工作台
 
