@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { formControl } from "./helpers/form-control";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import StoreAppsPage from "@/pages/StoreAppsPage";
 import { hasStoreUpdate, type StoreFavorite } from "@/lib/store-apps";
+import { openUrl } from "@/lib/tauri-commands";
 const api = vi.hoisted(() => ({
   list: vi.fn(),
   add: vi.fn(),
@@ -34,6 +36,86 @@ beforeEach(() => {
   api.list.mockResolvedValue([favorite]);
 });
 afterEach(cleanup);
+it("queries rg-adguard in the app and opens only the returned download link", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const url = "https://tlu.dl.delivery.mp.microsoft.com/package?P1=1800000000";
+  api.query.mockResolvedValue({
+    productId: favorite.productId,
+    title: "安装包查询结果",
+    checkedAt: favorite.checkedAt,
+    packages: [
+      {
+        identity: "App_1.0.0.0_x64__pub",
+        filename: "App_1.0.0.0_x64__pub.msix",
+        version: "1.0.0.0",
+        architecture: "x64",
+        bytes: 0,
+        sha256: "",
+        sha1: "a".repeat(40),
+        expiresAt: null,
+        url,
+      },
+    ],
+  });
+  render(<StoreAppsPage />);
+  const row = await screen.findByRole("article", { name: "ChatGPT x64" });
+  fireEvent.change(formControl(screen.getByLabelText("查询与下载渠道")), { target: { value: "rg-adguard" } });
+  expect(screen.getByLabelText("架构")).toBeEnabled();
+  fireEvent.change(screen.getByLabelText("商店链接或 Product ID"), {
+    target: { value: favorite.productId.toLowerCase() },
+  });
+  const section = screen.getByRole("region", { name: "商店链接解析" });
+  fireEvent.click(within(section).getByRole("button", { name: "获取下载链接" }));
+  await screen.findByText("App_1.0.0.0_x64__pub.msix");
+  expect(api.query).toHaveBeenCalledWith(favorite.productId.toLowerCase(), "x64", "rg-adguard");
+  expect(writeText).not.toHaveBeenCalled();
+  expect(openUrl).not.toHaveBeenCalled();
+  expect(screen.getByText(/大小未知.*有效期未提供/)).toBeInTheDocument();
+  expect(screen.getByText("SHA-1 校验值")).toBeInTheDocument();
+  expect(screen.queryByText("SHA-256 校验值")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "打开下载链接" }));
+  await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith(url));
+  await waitFor(() => expect(within(row).getByRole("button", { name: "获取下载链接" })).toBeEnabled());
+  fireEvent.click(within(row).getByRole("button", { name: "获取下载链接" }));
+  await vi.waitFor(() => expect(api.query).toHaveBeenCalledTimes(2));
+  expect(api.query).toHaveBeenLastCalledWith(favorite.productId, "x64", "rg-adguard");
+  await screen.findByText("App_1.0.0.0_x64__pub.msix");
+  fireEvent.change(formControl(screen.getByLabelText("查询与下载渠道")), { target: { value: "official" } });
+  expect(screen.getByLabelText("架构")).toBeEnabled();
+  expect(screen.queryByText("App_1.0.0.0_x64__pub.msix")).not.toBeInTheDocument();
+});
+
+it("shows resolver errors and permits retry without opening a website", async () => {
+  const writeText = vi.fn();
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  api.query.mockRejectedValueOnce(new Error("rg-adguard 拒绝请求（HTTP 403）"));
+  api.query.mockResolvedValueOnce({
+    productId: favorite.productId,
+    title: "安装包查询结果",
+    checkedAt: favorite.checkedAt,
+    packages: [],
+  });
+  render(<StoreAppsPage />);
+  await screen.findByRole("article", { name: "ChatGPT x64" });
+  fireEvent.change(formControl(screen.getByLabelText("查询与下载渠道")), { target: { value: "rg-adguard" } });
+  fireEvent.change(screen.getByLabelText("商店链接或 Product ID"), {
+    target: { value: favorite.productId },
+  });
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "商店链接解析" })).getByRole("button", {
+      name: "获取下载链接",
+    }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 403");
+  expect(writeText).not.toHaveBeenCalled();
+  expect(openUrl).not.toHaveBeenCalled();
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "商店链接解析" })).getByRole("button", { name: "获取下载链接" }),
+  );
+  await screen.findByRole("heading", { name: `安装包查询结果 · ${favorite.productId}` });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
 it("compares numeric versions and preserves an update until explicit acknowledgement", async () => {
   const updated = { ...favorite, latest: "1.10.0.0" };
   expect(hasStoreUpdate(updated)).toBe(true);
@@ -85,7 +167,7 @@ it("adds a URL and requests fresh links when opening a favorite", async () => {
   expect(api.add).toHaveBeenCalledWith(url, "x64");
   fireEvent.click(within(row).getByRole("button", { name: "获取下载链接" }));
   await screen.findByRole("heading", { name: "ChatGPT · 9PLM9XGG6VKS" });
-  expect(api.query).toHaveBeenCalledWith(favorite.productId, "x64");
+  expect(api.query).toHaveBeenCalledWith(favorite.productId, "x64", "official");
 });
 
 it("announces the visible favorite count as the filter changes", async () => {

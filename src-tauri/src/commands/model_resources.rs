@@ -16,6 +16,7 @@ mod library;
 mod xet;
 
 static TAG_LOCK: Mutex<()> = Mutex::new(());
+
 static ACTIVE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static CANCELLED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 type DeletePlans = HashMap<String, (String, String, String, Instant)>;

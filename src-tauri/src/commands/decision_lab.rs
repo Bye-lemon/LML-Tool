@@ -1,4 +1,4 @@
-//! Jev System One transport. Exact endpoint, one request, no automatic retries.
+//! System One and OpenAI Decisions transport. Exact endpoint, one request, no automatic retries.
 use serde::Serialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -55,14 +55,20 @@ pub async fn run_decision_experiment(
     if payload
         .get("model")
         .is_none_or(|v| v.as_str().is_none_or(|s| s.trim().is_empty()))
-        || !payload
+        || !(payload
             .get("state")
             .is_some_and(|v| v.is_string() || v.is_object() || v.is_array())
-        || payload
-            .get("questions")
-            .is_none_or(|v| v.as_object().is_none_or(|q| q.is_empty()))
+            && payload
+                .get("questions")
+                .is_some_and(|v| v.as_object().is_some_and(|q| !q.is_empty()))
+            || payload
+                .get("input")
+                .is_some_and(|v| v.is_string() || v.is_array())
+                && payload
+                    .get("questions")
+                    .is_some_and(|v| v.as_array().is_some_and(|q| !q.is_empty())))
     {
-        return Err("请求须包含 model、state 和非空 questions 对象".into());
+        return Err("请求须包含 model，以及 System One 的 state/questions 对象或 OpenAI 的 input/questions 数组".into());
     }
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -137,9 +143,19 @@ mod tests {
 
     #[tokio::test]
     async fn sends_native_payload_and_preserves_http_failure() {
+        assert_transport(serde_json::json!({"model":"jev-latest", "state":"test", "questions":{"q":{"type":"noul","instructions":"valid?"}}})).await;
+    }
+
+    #[tokio::test]
+    async fn sends_openai_payload_and_preserves_http_failure() {
+        assert_transport(serde_json::json!({"model":"gpt-6-luna", "input":"test", "questions":[{"name":"q","type":"predicate","instructions":"valid?"}]})).await;
+    }
+
+    async fn assert_transport(payload: Value) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/custom/decisions", listener.local_addr().unwrap());
+        let expected = payload.clone();
         let server = tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
             let mut bytes = Vec::new();
@@ -168,11 +184,15 @@ mod tests {
                 .to_lowercase()
                 .contains("authorization: bearer secret-test"));
             assert!(request.contains("\"questions\""));
+            let (_, body) = request.split_once("\r\n\r\n").unwrap();
+            assert_eq!(serde_json::from_str::<Value>(body).unwrap(), expected);
             let body = "{\"error\":\"secret-test rate limited\"}";
             let response = format!("HTTP/1.1 429 Too Many Requests\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
             stream.write_all(response.as_bytes()).await.unwrap();
         });
-        let result = run_decision_experiment(endpoint, "secret-test".into(), serde_json::json!({"model":"jev-latest", "state":"test", "questions":{"q":{"type":"noul","instructions":"valid?"}}}), 10).await.unwrap();
+        let result = run_decision_experiment(endpoint, "secret-test".into(), payload, 10)
+            .await
+            .unwrap();
         server.await.unwrap();
         assert_eq!(result.status, 429);
         assert!(result.body.contains("[REDACTED]"));

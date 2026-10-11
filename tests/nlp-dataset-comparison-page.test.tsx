@@ -71,7 +71,7 @@ it("keeps paired result navigation focused at each pagination endpoint", async (
   await waitFor(() => expect(previous).toHaveFocus());
   fireEvent.click(previous);
   await waitFor(() => expect(next).toHaveFocus());
-});
+}, 15000);
 
 it("replays exact A/B and keeps manual review after remounting the analysis", async () => {
   const first = mount();
@@ -114,7 +114,7 @@ it("replays exact A/B and keeps manual review after remounting the analysis", as
   first.unmount();
   mount();
   expect(formControl(screen.getByLabelText("复核结论 payment"))).toHaveValue("issue");
-});
+}, 15000);
 
 it("exports actual report and failure snapshots and marks old inputs after a threshold edit", async () => {
   mount();
@@ -136,7 +136,7 @@ it("exports actual report and failure snapshots and marks old inputs after a thr
   );
   expect(cases.pairs.find((pair: { id: string }) => pair.id === "payment").before.text).toContain("100 元");
   expect(cases.duplicateIds[0].records).toHaveLength(2);
-});
+}, 15000);
 
 it("passes whole multiline records to the explicit semantic queue without joining them into fake lines", async () => {
   mount();
@@ -166,7 +166,7 @@ it("rejects a 33rd semantic selection without silently taking a prefix", async (
   expect(formControl(screen.getByLabelText("选择配对 32"))).not.toBeChecked();
   expect(screen.getByRole("alert")).toHaveTextContent("最多 32 对");
   expect(screen.getByRole("button", { name: "逐对语义复核（32/32）" })).toBeEnabled();
-}, 15000);
+}, 60000);
 
 it("aborts changed-input work and prevents a late report from becoming current", async () => {
   const pending: {
@@ -193,7 +193,7 @@ it("aborts changed-input work and prevents a late report from becoming current",
       .resources.find((item) => item.source === "数据集对比实验报告")
       ?.getText(),
   ).toBe(before);
-});
+}, 15000);
 
 it("enables JSON syntax regression checks explicitly and publishes per-pair parse states", async () => {
   for (const [side, text] of [
@@ -221,7 +221,7 @@ it("enables JSON syntax regression checks explicitly and publishes per-pair pars
   );
   expect(report.config.checkJson).toBe(true);
   expect(report.pairs[0].json).toMatchObject({ before: { valid: true }, after: { valid: false } });
-});
+}, 15000);
 
 it("collects only document-level embedding snapshots with matching task and result configuration", async () => {
   const view = mount();

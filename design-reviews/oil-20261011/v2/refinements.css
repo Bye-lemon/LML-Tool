@@ -1,0 +1,28 @@
+:root{--line:var(--border)}
+.entry .entry{animation:none}
+#content .tools-navcard .muted{color:var(--text)}
+#content textarea{resize:none}
+#content .sys-kv dt{margin:0}
+#content .notice{max-width:85ch}
+#content .sys-status{border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+#content .sys-mode{border-top:1px solid var(--border)}
+#content .sys-three .metric{font-size:14px;font-weight:400;display:flex;flex-direction:column;gap:8px}
+#content .sys-three .metric strong{font-size:28px;font-weight:600}
+#content .sys-three .metric small{font-size:13px;color:var(--muted)}
+#content .sys-caution{max-width:85ch}
+#content .sys-profile{border:0;border-top:1px solid var(--border);border-radius:0;padding:16px 0}
+#content .sys-review-block{border:0;border-top:1px solid var(--border);border-radius:0;padding:16px 0;margin:0}
+#content .theme-samples{gap:12px}
+#content .theme-choice .toolbar{gap:5px;flex-wrap:nowrap;font-size:13px}
+#content .theme-choice input{flex-shrink:0}
+#content .tabs button.active,#content .tabs button.selected{background:var(--selected);color:var(--accent);border-bottom-color:var(--accent)}
+#content main{padding:0;overflow:visible;scrollbar-gutter:auto}
+#content .tools-paper .muted{color:#535353}
+#content .tools-drop.dragging{background:var(--selected);border-color:var(--accent)}
+#content .tools-drop .file-summary{min-height:22px;margin:0;color:var(--muted);font-size:13px}
+#content .tools-drop button{justify-self:start}
+#content .sys-scroll{max-width:100%;overflow:auto}
+#content [data-tab-panel]:not([hidden]){animation:panel-reveal 120ms ease-out}
+@keyframes panel-reveal{from{opacity:.65}to{opacity:1}}
+@media(max-width:760px){#content .img-stage{grid-template-columns:1fr}#content .img-center{grid-row:1}#content .img-parameters{grid-row:2}}
+@media(max-width:760px){#content .sys-columns{grid-template-columns:1fr}#content .sys-kv{grid-template-columns:1fr;gap:5px}#content .sys-three{grid-template-columns:1fr}#content .toolbar{max-width:100%}#content .toolbar input{max-width:100%}}

@@ -41,7 +41,7 @@ describe("tools persistence", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "invalid", "nav"]));
 
     expect(loadEnabledTools()).toEqual(
-      new Set(["ec2", "nav", "code-stats", "font-lab", "agent-trace", ...UPGRADE_TOOL_IDS]),
+      new Set(["ec2", "nav", "minimax", "code-stats", "font-lab", "agent-trace", ...UPGRADE_TOOL_IDS]),
     );
   });
 
@@ -58,6 +58,13 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("code-stats")).toBe(true);
     saveEnabledTools(["ec2"]);
     expect(loadEnabledTools()?.has("code-stats")).toBe(false);
+  });
+
+  it("introduces MiniMax once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("minimax")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("minimax")).toBe(false);
   });
 
   it("introduces font lab once and preserves an explicit disable", () => {

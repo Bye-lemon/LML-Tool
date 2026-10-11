@@ -53,8 +53,8 @@ jobs:
         shell: bash
         run: |
           cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check &&
-          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings &&
-          cargo test --manifest-path src-tauri/Cargo.toml --lib --tests &&
+          cargo clippy --locked --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings &&
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --tests &&
           npm test &&
           npm run typecheck &&
           npm run lint:ci &&

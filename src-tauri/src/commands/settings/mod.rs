@@ -145,10 +145,31 @@ pub fn get_mcp_tool_categories() -> Vec<McpToolCategory> {
 
 #[tauri::command]
 pub fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("main") {
-        win.unminimize().map_err(|e| e.to_string())?;
-        win.show().map_err(|e| e.to_string())?;
-        win.set_focus().map_err(|e| e.to_string())?;
+    let result: Result<(), String> = (|| {
+        let win = app
+            .get_webview_window("main")
+            .ok_or_else(|| "主窗口不存在".to_string())?;
+        win.unminimize()
+            .map_err(|e| format!("恢复主窗口失败：{e}"))?;
+        win.show().map_err(|e| format!("显示主窗口失败：{e}"))?;
+        win.set_focus()
+            .map_err(|e| format!("聚焦主窗口失败：{e}"))?;
+        let visible = win
+            .is_visible()
+            .map_err(|e| format!("检查主窗口可见性失败：{e}"))?;
+        let minimized = win
+            .is_minimized()
+            .map_err(|e| format!("检查主窗口状态失败：{e}"))?;
+        if !visible || minimized {
+            return Err(format!(
+                "主窗口未恢复：visible={visible}, minimized={minimized}"
+            ));
+        }
+        Ok(())
+    })();
+    match &result {
+        Ok(()) => audit_command_ok("show_main_window", json!({ "window": "main" })),
+        Err(error) => audit_command_err("show_main_window", json!({ "window": "main" }), error),
     }
-    Ok(())
+    result
 }

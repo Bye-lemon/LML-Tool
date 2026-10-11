@@ -1,4 +1,12 @@
 mod agent_trace;
+#[cfg(windows)]
+mod voice_input;
+#[cfg(windows)]
+pub use voice_input::*;
+pub(crate) mod minimax;
+pub use minimax::*;
+mod minimax_chat;
+pub use minimax_chat::*;
 mod store_apps;
 pub use store_apps::*;
 mod materials;

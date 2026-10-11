@@ -1,5 +1,7 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Bounded JSON evidence regions need keyboard scrolling. */
 import { BarChart3, Play, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DecisionQuestionEditor } from "@/components/DecisionQuestionEditor";
 import { DecisionStateEditor } from "@/components/DecisionStateEditor";
 import { PageShell } from "@/components/layout/PageShell";
@@ -12,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   buildDecisionPayload,
   emptyQuestion,
@@ -19,6 +22,7 @@ import {
   isRecord,
   probability,
   useDecisionLab,
+  useOpenAIDecisionLab,
   type DecisionQuestion,
   type DecisionRun,
 } from "@/lib/decision-lab";
@@ -70,10 +74,18 @@ function Result({ run }: { run: DecisionRun }) {
                 <p className="text-sm break-words whitespace-pre-wrap">{q.instructions}</p>
                 <div>
                   <p className="text-primary text-3xl font-semibold break-all tabular-nums">
-                    {q.type === "noul" ? percent(answer.noul) : display(answer[q.type])}
+                    {answer.type === "refusal"
+                      ? "模型拒绝回答"
+                      : q.type === "noul"
+                        ? percent(answer.noul)
+                        : display(answer[q.type])}
                   </p>
                   <p className="text-muted-foreground mt-1 text-xs">
-                    {q.type === "noul" ? "回答为“是”的概率" : `Confidence：${percent(answer.confidence)}`}
+                    {answer.type === "refusal"
+                      ? "本题未生成决策；其他问题的结果仍可查看。"
+                      : q.type === "noul"
+                        ? "回答为“是”的概率"
+                        : `Confidence：${percent(answer.confidence)}`}
                   </p>
                 </div>
                 {Object.entries(probabilities).map(([option, value]) => (
@@ -138,8 +150,66 @@ function Result({ run }: { run: DecisionRun }) {
 }
 
 export default function DecisionLabPage() {
-  const lab = useDecisionLab();
-  const { draft, update, busy } = lab;
+  const [tab, setTab] = useState("systemone");
+  return (
+    <PageShell wide>
+      <ToolPageHead
+        title="决策模型试验台"
+        help="Choice 选择类别；Score 按有序等级返回从 0 开始的加权分值；Noul / Predicate 返回条件成立的概率。Confidence 描述分布的确定程度，不代表实测准确率。"
+      />
+      <Tabs value={tab} onValueChange={setTab} activationMode="manual">
+        <TabsList>
+          <TabsTrigger value="systemone">SystemOne API</TabsTrigger>
+          <TabsTrigger value="openai">Decision API</TabsTrigger>
+        </TabsList>
+        <TabsContent value="systemone">
+          <DecisionWorkbench protocol="systemone" />
+        </TabsContent>
+        <TabsContent value="openai">
+          <DecisionWorkbench protocol="openai" />
+        </TabsContent>
+      </Tabs>
+    </PageShell>
+  );
+}
+
+function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
+  const store = protocol === "openai" ? useOpenAIDecisionLab : useDecisionLab;
+  const systemOneLab = useDecisionLab();
+  const openAILab = useOpenAIDecisionLab();
+  const lab = protocol === "openai" ? openAILab : systemOneLab;
+  const { draft, update } = lab;
+  const [importing, setImporting] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const busy = lab.busy || importing;
+  async function importImages(files: File[]) {
+    setImporting(true);
+    store.setState({ busy: true });
+    setImageError(null);
+    try {
+      if ((draft.images?.length ?? 0) + files.length > 128) throw new Error("每次最多 128 张图片。");
+      const existingBytes = (draft.images ?? []).reduce((sum, image) => sum + image.dataUrl.length, 0);
+      if (existingBytes + files.reduce((sum, file) => sum + Math.ceil(file.size / 3) * 4 + 64, 0) > 2 * 1024 * 1024)
+        throw new Error("图片编码后超过 2 MiB；请使用更小的图片。完整请求也须在 2 MiB 内。");
+      const images = await Promise.all(
+        files.map(
+          (file) =>
+            new Promise<{ name: string; dataUrl: string }>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ name: file.name, dataUrl: String(reader.result) });
+              reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`));
+              reader.readAsDataURL(file);
+            }),
+        ),
+      );
+      update({ images: [...(draft.images ?? []), ...images] });
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setImporting(false);
+      store.setState({ busy: false });
+    }
+  }
   const selected = lab.runs.find((run) => run.id === lab.selected);
   function addQuestion() {
     let number = 1;
@@ -157,16 +227,18 @@ export default function DecisionLabPage() {
   }
   const changed = selected && json(draft) !== json(selected.draft);
   return (
-    <PageShell wide>
-      <ToolPageHead
-        title="决策模型试验台"
-        help="Jev 使用 state 与 questions 返回结构化决策。Choice 选择类别；Score 按有序等级返回从 0 开始的加权分值；Noul 返回“是”的概率。Confidence 描述分布的确定程度，不代表实测准确率。"
-      />
+    <div>
+      {protocol === "openai" && (
+        <p className="text-muted-foreground mb-3 text-xs">
+          OpenAI Decisions 公开 Beta。结构化上下文与问题描述会转换为 JSON 文本；是 / 否判定说明合并到 Predicate
+          指令中。当前支持 gpt-6-luna。
+        </p>
+      )}
       <p className="text-muted-foreground mb-3 text-xs">
         运行会将上下文与问题发送到填写的接口。草稿、密钥和最近 20 次记录仅保留在本次窗口会话中；关闭窗口后清除。
       </p>
       <WorkbenchSplit
-        storageKey="decision-lab"
+        storageKey={`decision-lab-${protocol}`}
         label="调整实验输入与结果宽度"
         defaultRatio={52}
         minFirst={400}
@@ -208,7 +280,7 @@ export default function DecisionLabPage() {
                       onChange={(e) => update({ endpoint: e.target.value })}
                     />
                     <p className="text-muted-foreground text-xs">
-                      填写完整 POST 地址，包含服务商要求的路径；不会自动追加 /v1/systemone。
+                      填写完整 POST 地址，包含服务商要求的路径；不会自动追加路径。
                     </p>
                   </div>
                   <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
@@ -239,12 +311,50 @@ export default function DecisionLabPage() {
                       type="password"
                       autoComplete="off"
                       value={lab.apiKey}
-                      onChange={(e) => useDecisionLab.setState({ apiKey: e.target.value })}
+                      onChange={(e) => store.setState({ apiKey: e.target.value })}
                     />
                   </div>
                 </div>
               </details>
               <DecisionStateEditor draft={draft} disabled={busy} onChange={update} />
+              {protocol === "openai" && (
+                <section className="space-y-2" aria-label="图片输入">
+                  <FileDropzone
+                    label="添加图片"
+                    inputLabel="选择决策图片"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    disabled={busy}
+                    hint="PNG、JPEG、WebP、GIF；最多 128 张，完整请求（含图片编码）不得超过 2 MiB。"
+                    onFiles={(files) => void importImages(files)}
+                  />
+                  {importing && (
+                    <p role="status" className="text-sm">
+                      正在读取图片…
+                    </p>
+                  )}
+                  {imageError && (
+                    <p role="alert" className="text-destructive text-sm">
+                      {imageError}
+                    </p>
+                  )}
+                  {(draft.images ?? []).map((image, index) => (
+                    <div key={index} className="flex items-center gap-2 rounded-md border p-2">
+                      <img src={image.dataUrl} alt={image.name} className="size-12 rounded object-contain" />
+                      <span className="min-w-0 flex-1 truncate text-sm">{image.name}</span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={`移除图片 ${image.name}`}
+                        onClick={() => update({ images: draft.images?.filter((_, i) => i !== index) })}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </section>
+              )}
               <section className="space-y-3 border-t pt-4" aria-label="问题列表">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">
@@ -280,6 +390,7 @@ export default function DecisionLabPage() {
                         </Button>
                       </div>
                       <DecisionQuestionEditor
+                        protocol={protocol}
                         question={q}
                         index={index}
                         disabled={busy}
@@ -308,10 +419,7 @@ export default function DecisionLabPage() {
             {lab.runs.length > 0 && (
               <div className="space-y-2">
                 <Label htmlFor="decision-history">会话记录</Label>
-                <Select
-                  value={lab.selected ?? undefined}
-                  onValueChange={(id) => useDecisionLab.setState({ selected: id })}
-                >
+                <Select value={lab.selected ?? undefined} onValueChange={(id) => store.setState({ selected: id })}>
                   <SelectTrigger id="decision-history">
                     <SelectValue />
                   </SelectTrigger>
@@ -328,9 +436,7 @@ export default function DecisionLabPage() {
                   variant="outline"
                   size="sm"
                   disabled={busy || !selected}
-                  onClick={() =>
-                    selected && useDecisionLab.setState({ draft: structuredClone(selected.draft), error: null })
-                  }
+                  onClick={() => selected && store.setState({ draft: structuredClone(selected.draft), error: null })}
                 >
                   加载此记录到编辑区
                 </Button>
@@ -366,6 +472,6 @@ export default function DecisionLabPage() {
           </div>
         </section>
       </WorkbenchSplit>
-    </PageShell>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "lml-tool-desktop",
-  "version": "3.0.8",
+  "version": "3.0.13",
   "author": "Li Yingping",
   "private": true,
   "type": "module",
@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "test": "vitest run --maxWorkers=1 --testTimeout=30000 && npm run test:hooks",
     "test:coverage": "vitest run --coverage --maxWorkers=1 --testTimeout=30000 && npm run test:hooks",
+    "test:hooks": "node --test scripts/pre-commit.test.mjs",
     "test:watch": "vitest",
     "lint": "eslint src tests",
     "lint:max-warnings": "eslint src tests --max-warnings 0",
@@ -25,20 +26,20 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "tauri": "tauri",
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "tauri:build": "tauri build",
     "rust:setup": "node scripts/install-sccache.mjs",
     "rust:mirror-config": "node scripts/ensure-cargo-mirror.mjs",
     "prepare": "husky",
+    "precommit:check": "node scripts/pre-commit.mjs",
     "codegraph": "node scripts/codegraph.mjs",
     "codegraph:init": "node scripts/codegraph.mjs init --yes",
     "codegraph:sync": "node scripts/codegraph.mjs sync",
     "codegraph:status": "node scripts/codegraph.mjs status --json",
-    "codegraph:serve": "node scripts/codegraph.mjs serve --mcp --path .",
-    "test:hooks": "node --test scripts/pre-commit.test.mjs",
-    "precommit:check": "node scripts/pre-commit.mjs"
+    "codegraph:serve": "node scripts/codegraph.mjs serve --mcp --path ."
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
-    "@colbymchenry/codegraph": "1.6.1",
+    "@colbymchenry/codegraph": "1.6.2",
     "@rolldown/plugin-babel": "^0.2.4",
     "@tailwindcss/vite": "^4.1.8",
     "@tanstack/react-query-devtools": "^5.101.0",
@@ -68,6 +69,8 @@
     "vitest": "^5.0.2"
   },
   "dependencies": {
+    "@assistant-ui/react": "^0.15.27",
+    "@assistant-ui/react-markdown": "^0.14.20",
     "@codemirror/language": "^6.12.3",
     "@codemirror/legacy-modes": "^6.5.3",
     "@duckdb/duckdb-wasm": "1.33.1-dev57.0",

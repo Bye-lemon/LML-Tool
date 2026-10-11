@@ -1,0 +1,6 @@
+{
+  "identifier": "voice-overlay",
+  "description": "Non-interactive voice recording status window",
+  "windows": ["voice-overlay"],
+  "permissions": ["core:default"]
+}

@@ -2,11 +2,11 @@
 
 ## 发布渠道
 
-下载入口、已发布附件和截至 2026-10-10 的版本状态见 [README：Windows 下载与安装](../README.md#windows-下载与安装)。当前源码版本为 `3.0.8`，最新已发布版本为 `v0.2.9`；`v3.0.8` 的 Release 工作流失败，没有已发布的 Windows 安装包。本地验收包和源码标签不构成公开发布。
+下载入口、已发布附件和截至 2026-10-10 的版本状态见 [README：Windows 下载与安装](../README.md#windows-下载与安装)。当前源码版本为 `3.0.12`，最新已发布版本为 `v0.2.9`；`v3.0.8` 的 Release 工作流失败，没有已发布的 Windows 安装包。本地验收包和源码标签不构成公开发布。
 
 `Bye-lemon/lml-tookits` 的 [Release 工作流](../.github/workflows/release.yml) 配置为：执行质量检查，准备 Authenticode 签名与 Tauri 更新签名配置，构建 NSIS/MSI 和 `latest.json`，上传到草稿 Release（`releaseDraft: true`）。这些步骤只有成功执行后才会产生对应产物。审核安装、升级和卸载结果后再发布草稿，发布前不会进入 `releases/latest` 更新通道。
 
-发布必须使用与应用版本一致的现有标签，格式为 `v<应用版本>`；按当前源码版本对应 `v3.0.8`，但该标签存在不表示发布成功。手动运行工作流也需选择对应标签；分支触发、版本不匹配或缺少签名配置会在构建发布产物前明确失败。
+发布必须使用与应用版本一致的标签，格式为 `v<应用版本>`；当前源码版本对应 `v3.0.12`。标签存在不表示发布成功。手动运行工作流也需选择对应标签；分支触发、版本不匹配或缺少签名配置会在构建发布产物前明确失败。
 
 工作流的 Release 说明模板使用 `英平的工具箱_*_x64-setup.exe` 和 `英平的工具箱_*_x64_*.msi`，表示当前配置下的预期命名。最终名称以成功构建产物和已发布 Assets 为准。已发布 `v0.2.9` 的附件仍使用 `lml-tool_0.2.9_*`，不能按当前中文产品名改写其下载地址。
 
@@ -58,3 +58,9 @@ node node_modules/@tauri-apps/cli/tauri.js bundle --no-sign --ci --bundles nsis,
 调试验收可将 Cargo 命令的 `--release` 去掉，并为 `bundle` 增加 `--debug`。链接和打包前应关闭相应工作区测试程序，以免 exe 被占用。产物分别位于 `src-tauri/target/release/bundle` 或 `src-tauri/target/debug/bundle`；二进制哈希及实际签名状态应随本次构建记录。
 
 上述命令只生成本地文件，不执行安装或发布。安装器能够生成不等于安装、卸载及升级生命周期通过；普通空公钥构建也不能用于验收签名更新。正式发布继续使用前述带凭据检查的 CI 流程。
+
+## 智能输入法与构建
+
+智能输入法已迁到 MMX，不再编译 Whisper、bindgen 或本地语音模型。语音功能运行时需要安装并登录 mmx-cli；它不影响普通应用编译。
+
+本地未签名 MSI：`node node_modules/@tauri-apps/cli/tauri.js build --bundles msi --no-sign --ci`。

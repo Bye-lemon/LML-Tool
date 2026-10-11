@@ -1,0 +1,295 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Scene {
+    #[default]
+    Plain,
+    Chat,
+    Document,
+    Code,
+    Terminal,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryMethod {
+    #[default]
+    Unicode,
+    CtrlV,
+    ShiftInsert,
+    CtrlShiftV,
+    CopyOnly,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppRule {
+    pub executable: String,
+    pub scene: Scene,
+    pub delivery: Option<DeliveryMethod>,
+    pub read_context: Option<bool>,
+    pub polish: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub clipboard_delivery: bool,
+    pub enabled: bool,
+    pub microphone: Option<String>,
+    /// Legacy local settings must not silently start uploading microphone audio.
+    pub provider: Option<String>,
+    pub language: Option<String>,
+    pub vocabulary: Vec<String>,
+    pub app_rules: Vec<AppRule>,
+    pub read_context: bool,
+    pub polish: bool,
+    pub replacements: Vec<super::text_rules::Replacement>,
+}
+
+impl Settings {
+    /// Previously saved duplicates must remain editable after upgrade. Validate
+    /// their shape without silently deleting rules; saving still rejects conflicts.
+    fn validate_loaded(&self) -> Result<(), String> {
+        if self.app_rules.len() > 128 || self.replacements.len() > 256 {
+            return Err("应用规则最多 128 项，替换规则最多 256 项".into());
+        }
+        for rule in &self.app_rules {
+            Settings {
+                app_rules: vec![rule.clone()],
+                ..Default::default()
+            }
+            .validate()?;
+        }
+        for rule in &self.replacements {
+            rule.validate()?;
+        }
+        let mut checked = self.clone();
+        let mut apps = std::collections::HashSet::new();
+        checked
+            .app_rules
+            .retain(|r| apps.insert(r.executable.to_ascii_lowercase()));
+        let mut words = std::collections::HashSet::new();
+        checked.replacements.retain(|r| {
+            words.insert((
+                r.from.to_ascii_lowercase(),
+                r.executable
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase(),
+            ))
+        });
+        checked.validate()
+    }
+    fn migrate_provider(mut self) -> Self {
+        if self.provider.as_deref() != Some("minimax") {
+            self.enabled = false;
+        }
+        self
+    }
+    pub fn validate(&self) -> Result<(), String> {
+        if self.vocabulary.len() > 256 || self.app_rules.len() > 128 {
+            return Err("词典最多 256 项，应用规则最多 128 项".into());
+        }
+        if self.replacements.len() > 256 {
+            return Err("替换规则最多 256 项".into());
+        }
+        let mut replacements = std::collections::HashSet::new();
+        for rule in &self.replacements {
+            rule.validate()?;
+            if !replacements.insert((
+                rule.from.to_ascii_lowercase(),
+                rule.executable
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase(),
+            )) {
+                return Err(format!("同一范围的替换词重复：{}", rule.from));
+            }
+        }
+        for word in &self.vocabulary {
+            if word.trim().is_empty() || word.chars().count() > 80 || word.contains('\0') {
+                return Err("词典条目不能为空、包含空字符或超过 80 字".into());
+            }
+        }
+        for rule in &self.app_rules {
+            if rule.executable.trim().is_empty()
+                || rule.executable.len() > 260
+                || rule.executable.contains(['/', '\\', '\0'])
+            {
+                return Err("应用规则使用进程文件名，例如 Code.exe".into());
+            }
+        }
+        let mut names = std::collections::HashSet::new();
+        for rule in &self.app_rules {
+            if rule.executable != rule.executable.trim() {
+                return Err("进程文件名不能包含首尾空格".into());
+            }
+            if !names.insert(rule.executable.to_ascii_lowercase()) {
+                return Err(format!("应用规则重复：{}", rule.executable));
+            }
+        }
+        if self.language.as_ref().is_some_and(|v| {
+            v.len() > 16 || !v.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-')
+        }) {
+            return Err("语音语言必须使用语言代码".into());
+        }
+        Ok(())
+    }
+
+    pub fn scene(&self, executable: &str) -> Scene {
+        self.app_rules
+            .iter()
+            .find(|rule| rule.executable.eq_ignore_ascii_case(executable))
+            .map(|rule| rule.scene.clone())
+            .unwrap_or_else(|| match executable.to_ascii_lowercase().as_str() {
+                "windowsterminal.exe"
+                | "cmd.exe"
+                | "powershell.exe"
+                | "pwsh.exe"
+                | "conhost.exe" => Scene::Terminal,
+                "code.exe" | "cursor.exe" | "idea64.exe" | "devenv.exe" => Scene::Code,
+                "wechat.exe" | "weixin.exe" | "wxwork.exe" | "qq.exe" | "ms-teams.exe"
+                | "feishu.exe" => Scene::Chat,
+                "winword.exe" | "notepad.exe" | "obsidian.exe" => Scene::Document,
+                _ => Scene::Plain,
+            })
+    }
+
+    /// Freeze all effective settings at recording start. Application privacy rules
+    /// are resolved before the context reader is called.
+    pub fn for_application(&self, executable: &str) -> (Self, DeliveryMethod, bool) {
+        let rule = self
+            .app_rules
+            .iter()
+            .find(|r| r.executable.eq_ignore_ascii_case(executable));
+        let mut effective = self.clone();
+        if let Some(rule) = rule {
+            effective.read_context = rule.read_context.unwrap_or(self.read_context);
+            effective.polish = rule.polish.unwrap_or(self.polish);
+        }
+        let delivery = rule
+            .and_then(|r| r.delivery)
+            .unwrap_or(if self.clipboard_delivery {
+                DeliveryMethod::CtrlV
+            } else {
+                DeliveryMethod::Unicode
+            });
+        (effective, delivery, rule.is_some())
+    }
+}
+
+pub fn load() -> Result<Settings, String> {
+    let settings: Settings = crate::unified_config::read_settings(
+        "voice_input",
+        "voice-input.json",
+        Settings::validate_loaded,
+    )?
+    .unwrap_or_default();
+    Ok(settings.migrate_provider())
+}
+
+pub fn save(settings: Settings) -> Result<(), String> {
+    crate::unified_config::update_settings(
+        "voice_input",
+        "voice-input.json",
+        Settings::validate,
+        |_| Ok((settings, ())),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn duplicate_rules_rejected_and_privacy_resolved_before_capture() {
+        let mut settings = Settings {
+            read_context: true,
+            polish: true,
+            clipboard_delivery: true,
+            ..Default::default()
+        };
+        settings.app_rules.push(AppRule {
+            executable: "Code.exe".into(),
+            read_context: Some(false),
+            polish: Some(false),
+            delivery: Some(DeliveryMethod::Unicode),
+            ..Default::default()
+        });
+        let (effective, method, matched) = settings.for_application("CODE.exe");
+        assert!(!effective.read_context && !effective.polish && matched);
+        assert_eq!(method, DeliveryMethod::Unicode);
+        assert_eq!(
+            settings.for_application("other.exe").1,
+            DeliveryMethod::CtrlV
+        );
+        settings.app_rules.push(AppRule {
+            executable: "code.EXE".into(),
+            ..Default::default()
+        });
+        assert!(settings.validate().is_err());
+        assert!(settings.validate_loaded().is_ok());
+        settings.app_rules[1].executable = "bad\0name.exe".into();
+        assert!(settings.validate_loaded().is_err());
+    }
+    #[test]
+    fn legacy_settings_require_explicit_cloud_enablement() {
+        let legacy: Settings = serde_json::from_value(
+            serde_json::json!({"enabled":true,"model_path":"old.bin","polish":true}),
+        )
+        .unwrap();
+        assert!(!legacy.migrate_provider().enabled);
+        assert!(
+            Settings {
+                enabled: true,
+                provider: Some("minimax".into()),
+                ..Default::default()
+            }
+            .migrate_provider()
+            .enabled
+        );
+    }
+    #[test]
+    fn exact_process_rules_are_case_insensitive_and_unknown_is_plain() {
+        let settings = Settings {
+            app_rules: vec![AppRule {
+                executable: "Code.exe".into(),
+                scene: Scene::Code,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(settings.scene("code.EXE"), Scene::Code);
+        assert_eq!(settings.scene("OtherCode.exe"), Scene::Plain);
+        assert!(settings.validate().is_ok());
+    }
+    #[test]
+    fn dictionary_and_process_names_are_bounded() {
+        let mut settings = Settings::default();
+        settings.vocabulary.push("bad\0word".into());
+        assert!(settings.validate().is_err());
+        settings.vocabulary.clear();
+        settings.app_rules.push(AppRule {
+            executable: "C:\\Code.exe".into(),
+            scene: Scene::Code,
+            ..Default::default()
+        });
+        assert!(settings.validate().is_err());
+    }
+    #[test]
+    fn common_applications_have_conservative_defaults_and_rules_override() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.scene("Code.EXE"), Scene::Code);
+        assert_eq!(settings.scene("WindowsTerminal.exe"), Scene::Terminal);
+        assert_eq!(settings.scene("WeChat.exe"), Scene::Chat);
+        assert_eq!(settings.scene("WINWORD.EXE"), Scene::Document);
+        assert_eq!(settings.scene("msedge.exe"), Scene::Plain);
+        settings.app_rules.push(AppRule {
+            executable: "Code.exe".into(),
+            scene: Scene::Document,
+            ..Default::default()
+        });
+        assert_eq!(settings.scene("code.exe"), Scene::Document);
+    }
+}

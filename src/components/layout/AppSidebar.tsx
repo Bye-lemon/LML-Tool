@@ -29,6 +29,7 @@ import { ROUTES } from "@/lib/routes";
 import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tools";
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  minimax: Workflow,
   assets: Boxes,
   "agent-trace": Workflow,
   cloud: Cloud,

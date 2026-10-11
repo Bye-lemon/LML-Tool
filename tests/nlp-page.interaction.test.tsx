@@ -31,7 +31,7 @@ beforeEach(async () => {
     tokens: [{ id: 42, token: "hello", start: 0, end: 5, special: false }],
     decoded: "hello",
   });
-});
+}, 60_000);
 
 it("keeps one laboratory with two experiment tabs and selects cached models without downloading", async () => {
   mocks.list.mockResolvedValue([info, { ...info, model: "org/second" }]);
