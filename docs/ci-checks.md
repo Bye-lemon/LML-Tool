@@ -13,6 +13,8 @@
 
 API 或网页创建的提交不会执行本机 hook。hook 也不运行全部测试、构建或依赖审计，因此 hook 通过不能替代 CI 通过。
 
+测试与覆盖率命令固定最多两个 Vitest worker，避免 Windows CI 上多个 jsdom/React 测试争用资源导致交互超时；保留测试断言和原有超时限制。
+
 ## 完整验证
 
 ```powershell
