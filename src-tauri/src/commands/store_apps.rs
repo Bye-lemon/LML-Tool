@@ -65,9 +65,12 @@ fn xml(body: &str) -> Result<Xml, String> {
                     let a = a.map_err(|e| e.to_string())?;
                     node.attrs.insert(
                         String::from_utf8_lossy(a.key.local_name().as_ref()).into(),
-                        a.decode_and_unescape_value(reader.decoder())
-                            .map_err(|e| e.to_string())?
-                            .into_owned(),
+                        a.decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
+                        .map_err(|e| e.to_string())?
+                        .into_owned(),
                     );
                 }
                 if stack.len() > 128 {
@@ -90,7 +93,12 @@ fn xml(body: &str) -> Result<Xml, String> {
                 .last_mut()
                 .unwrap()
                 .text
-                .push_str(&e.unescape().map_err(|e| e.to_string())?),
+                .push_str(&e.decode().map_err(|e| e.to_string())?),
+            Event::GeneralRef(e) => stack
+                .last_mut()
+                .unwrap()
+                .text
+                .push_str(&crate::xml::reference_text(&e)?),
             Event::CData(e) => stack
                 .last_mut()
                 .unwrap()
@@ -118,7 +126,7 @@ pub(super) fn product_id(input: &str) -> Result<String, String> {
             return Err("请输入微软商店 HTTPS 链接或 Product ID".into());
         }
         url.path_segments()
-            .and_then(|parts| parts.filter(|p| !p.is_empty()).next_back())
+            .and_then(|mut parts| parts.rfind(|p| !p.is_empty()))
             .unwrap_or_default()
             .to_owned()
     } else {
@@ -508,6 +516,16 @@ pub fn store_favorite_remove(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn xml_entities_preserve_text_and_reject_unknown_names() {
+        assert_eq!(
+            xml("<root>A &amp; B &#x1F600; &#32;</root>")
+                .unwrap()
+                .value("root"),
+            "A & B 😀  "
+        );
+        assert!(xml("<root>&unknown;</root>").is_err());
+    }
     #[test]
     fn ids_and_version_order() {
         assert_eq!(

@@ -270,46 +270,49 @@ async fn json_transport_reports_rate_limits_quota_and_cancellation() {
     }
 }
 
-#[tokio::test]
+#[test]
 #[ignore = "Requires LML_UNSPLASH_ACCESS_KEY and live Unsplash/CDN; run explicitly"]
-async fn online_unsplash_search_and_archive() {
+fn online_unsplash_search_and_archive() {
     let _serial = crate::secrets::TEST_SERIAL.lock().unwrap();
-    let key = std::env::var("LML_UNSPLASH_ACCESS_KEY")
-        .expect("Set LML_UNSPLASH_ACCESS_KEY to run live acceptance");
-    materials_images_set_access_key(key).unwrap();
-    let name = format!("image-online-{}", chrono::Utc::now().timestamp_millis());
-    let result = materials_images_search(name.clone(), request())
+    // Keep the shared synchronous credential lock outside the async runtime.
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let key = std::env::var("LML_UNSPLASH_ACCESS_KEY")
+            .expect("Set LML_UNSPLASH_ACCESS_KEY to run live acceptance");
+        materials_images_set_access_key(key).unwrap();
+        let name = format!("image-online-{}", chrono::Utc::now().timestamp_millis());
+        let result = materials_images_search(name.clone(), request())
+            .await
+            .unwrap();
+        let item = result
+            .items
+            .iter()
+            .find(|item| item.download_allowed)
+            .expect("a downloadable Unsplash photo");
+        let target = temporary("live.zip");
+        let exported = export_archive(
+            MaterialImageExportRequest {
+                items: vec![image_ref(&item.id)],
+            },
+            target.clone(),
+            &name,
+            Arc::new(AtomicBool::new(false)),
+            Channel::new(|_| Ok(())),
+        )
         .await
         .unwrap();
-    let item = result
-        .items
-        .iter()
-        .find(|item| item.download_allowed)
-        .expect("a downloadable Unsplash photo");
-    let target = temporary("live.zip");
-    let exported = export_archive(
-        MaterialImageExportRequest {
-            items: vec![image_ref(&item.id)],
-        },
-        target.clone(),
-        &name,
-        Arc::new(AtomicBool::new(false)),
-        Channel::new(|_| Ok(())),
-    )
-    .await
-    .unwrap();
-    assert_eq!(exported.files, 1);
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(&target).unwrap()).unwrap();
-    let mut manifest = String::new();
-    zip.by_name("source-and-license.json")
-        .unwrap()
-        .read_to_string(&mut manifest)
-        .unwrap();
-    let manifest: Value = serde_json::from_str(&manifest).unwrap();
-    assert_eq!(manifest["items"][0]["sourceRecord"]["id"], item.id);
-    drop(zip);
-    std::fs::remove_file(target).unwrap();
-    materials_images_remove_access_key().unwrap();
+        assert_eq!(exported.files, 1);
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&target).unwrap()).unwrap();
+        let mut manifest = String::new();
+        zip.by_name("source-and-license.json")
+            .unwrap()
+            .read_to_string(&mut manifest)
+            .unwrap();
+        let manifest: Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(manifest["items"][0]["sourceRecord"]["id"], item.id);
+        drop(zip);
+        std::fs::remove_file(target).unwrap();
+        materials_images_remove_access_key().unwrap();
+    });
 }
 
 #[tokio::test]

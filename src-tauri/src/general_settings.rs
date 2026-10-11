@@ -124,10 +124,10 @@ pub fn load_general_settings() -> GeneralSettings {
 
 pub fn save_general_settings(cfg: &GeneralSettings) -> Result<(), String> {
     let mut safe_cfg = cfg.clone();
-    if !safe_cfg
+    if safe_cfg
         .mcp_auth_token
         .as_deref()
-        .is_some_and(|token| !token.trim().is_empty())
+        .is_none_or(|token| token.trim().is_empty())
     {
         safe_cfg.mcp_enabled = false;
     }

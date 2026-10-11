@@ -450,3 +450,5 @@ pub fn run() {
             eprintln!("error while running tauri application: {}", e);
         });
 }
+
+mod xml;

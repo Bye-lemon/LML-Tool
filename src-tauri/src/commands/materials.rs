@@ -865,7 +865,9 @@ fn validate_svg(svg: &str) -> Result<(), String> {
                     {
                         return Err(format!("不支持的 SVG 属性：{key}"));
                     }
-                    let value = attribute.unescape_value().map_err(|_| "SVG 属性编码无效")?;
+                    let value = attribute
+                        .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                        .map_err(|_| "SVG 属性编码无效")?;
                     if key == "xmlns" && value != "http://www.w3.org/2000/svg" {
                         return Err("SVG 命名空间无效".into());
                     }
@@ -887,12 +889,11 @@ fn validate_svg(svg: &str) -> Result<(), String> {
             Event::DocType(_) | Event::PI(_) | Event::CData(_) => {
                 return Err("SVG 含不支持的声明".into())
             }
-            Event::Text(text)
-                if !text
-                    .unescape()
-                    .map_err(|_| "SVG 文本无效")?
-                    .trim()
-                    .is_empty() =>
+            Event::Text(text) if !text.decode().map_err(|_| "SVG 文本无效")?.trim().is_empty() => {
+                return Err("图标含不支持的文本".into())
+            }
+            Event::GeneralRef(reference)
+                if !crate::xml::reference_text(&reference)?.trim().is_empty() =>
             {
                 return Err("图标含不支持的文本".into())
             }

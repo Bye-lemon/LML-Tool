@@ -126,7 +126,9 @@ pub fn analyze(db: &Connection, id: &str, turn_id: Option<&str>) -> Result<Trace
     }
     summary.tool_wall_ms = union_ms(intervals);
     summary.tool_groups = groups.into_values().collect();
-    summary.tool_groups.sort_by(|a, b| b.count.cmp(&a.count));
+    summary
+        .tool_groups
+        .sort_by_key(|a| std::cmp::Reverse(a.count));
     let mut models: BTreeMap<String, TraceModelUsage> = BTreeMap::new();
     let mut pricing_buckets: BTreeMap<String, BTreeMap<Option<u64>, TraceTokens>> = BTreeMap::new();
     let mut stmt = db

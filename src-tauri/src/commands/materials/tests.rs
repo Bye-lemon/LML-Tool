@@ -46,7 +46,7 @@ fn export_request(catalog: &Catalog, format: &str) -> MaterialExportRequest {
 #[test]
 fn chinese_queries_expand_rank_and_filter_unsafe_hidden_and_brand_icons() {
     let catalog = fixture();
-    let result = search_catalogs(&request("搜索"), &[catalog.clone()], vec![]).unwrap();
+    let result = search_catalogs(&request("搜索"), std::slice::from_ref(&catalog), vec![]).unwrap();
     assert_eq!(result.items.len(), 1);
     assert_eq!(result.items[0].asset.name, "search");
     assert!(result.expanded_queries.contains(&"magnifying-glass".into()));
@@ -72,6 +72,8 @@ fn svg_validation_rejects_active_content_css_external_references_and_dtds() {
         "<g style=\"fill:red\"/>",
         "<path fill=\"url(https://example.com/a)\"/>",
         "<foreignObject/>",
+        "&#x41;",
+        "&unknown;",
         "<!DOCTYPE svg [<!ENTITY a SYSTEM 'file:///C:/x'>]>",
     ] {
         assert!(
@@ -80,6 +82,7 @@ fn svg_validation_rejects_active_content_css_external_references_and_dtds() {
         );
     }
     assert!(validate_svg("<svg><defs><clipPath id=\"clip\"><rect width=\"24\" height=\"24\"/></clipPath></defs><path clip-path=\"url(#clip)\" d=\"M1 1\"/></svg>").is_ok());
+    assert!(validate_svg("<svg>&#32;<path d=\"M1 1\"/></svg>").is_ok());
 }
 #[test]
 fn cache_digest_rejects_tampering_and_source_mismatch() {
@@ -173,9 +176,10 @@ async fn online_catalogues_and_real_svg_png_exports() {
     while let Some(result) = tasks.join_next().await {
         let (id, catalog) = result.unwrap();
         let catalog = catalog.unwrap_or_else(|e| panic!("{id}: {e}"));
-        let found = search_catalogs(&request("搜索"), &[catalog.clone()], vec![]).unwrap();
+        let found =
+            search_catalogs(&request("搜索"), std::slice::from_ref(&catalog), vec![]).unwrap();
         assert!(!found.items.is_empty(), "{id}: no usable search icons");
-        let usable = search_catalogs(&request(""), &[catalog.clone()], vec![])
+        let usable = search_catalogs(&request(""), std::slice::from_ref(&catalog), vec![])
             .unwrap()
             .total;
         println!(
@@ -255,7 +259,8 @@ fn benchmark_cached_fluent_search() {
         ("Chinese keyword", "设置"),
     ] {
         let started = std::time::Instant::now();
-        let result = search_catalogs(&request(query), &[catalog.clone()], vec![]).unwrap();
+        let result =
+            search_catalogs(&request(query), std::slice::from_ref(&catalog), vec![]).unwrap();
         println!(
             "{label}: {:.3} ms, {} total, {} returned",
             started.elapsed().as_secs_f64() * 1000.0,
@@ -301,19 +306,19 @@ fn copied_png_rasterizes_vector_paths_at_the_independent_requested_resolution() 
 fn indexed_search_reuses_the_validated_snapshot_and_preserves_counts_filters_and_pages() {
     let catalog = fixture();
     assert!(catalog.search_index.get().is_none());
-    let all = search_catalogs(&request(""), &[catalog.clone()], vec![]).unwrap();
+    let all = search_catalogs(&request(""), std::slice::from_ref(&catalog), vec![]).unwrap();
     assert_eq!(all.total, 2); // hidden, unsafe and brand entries remain excluded.
     let index = catalog.search_index().as_ptr();
     let mut page = request("");
     page.limit = 1;
     page.offset = 1;
-    let second = search_catalogs(&page, &[catalog.clone()], vec![]).unwrap();
+    let second = search_catalogs(&page, std::slice::from_ref(&catalog), vec![]).unwrap();
     assert_eq!(second.total, all.total);
     assert_eq!(second.items[0].asset.name, all.items[1].asset.name);
     assert_eq!(catalog.search_index().as_ptr(), index);
     page.style = "filled".into();
     assert_eq!(
-        search_catalogs(&page, &[catalog.clone()], vec![])
+        search_catalogs(&page, std::slice::from_ref(&catalog), vec![])
             .unwrap()
             .total,
         0

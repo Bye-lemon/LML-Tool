@@ -444,7 +444,7 @@ mod tests {
             [&first],
         )
         .unwrap();
-        forget(&fixture.0, &[first.clone()]).unwrap();
+        forget(&fixture.0, std::slice::from_ref(&first)).unwrap();
         assert_eq!(favorites(&q).unwrap(), vec![second.clone()]);
         let cached: i64 = db
             .query_row("SELECT COUNT(*) FROM thumbnails", [], |r| r.get(0))
