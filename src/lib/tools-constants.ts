@@ -27,6 +27,7 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
 };
 
 export type ToolId =
+  | "minimax"
   | "agent-trace"
   | "home"
   | "ec2"
@@ -70,6 +71,12 @@ export interface ToolDef {
 }
 
 export const TOOLS: ToolDef[] = [
+  {
+    id: "minimax",
+    label: "MMX 工具箱",
+    tags: ["智能输入法", "Alt", "语音", "转录", "配音", "订阅", "mmx"],
+    desc: "语音输入、转录音频、生成配音，并查看 MiniMax 订阅配额",
+  },
   {
     id: "agent-trace",
     label: "Agent 分析",
@@ -131,9 +138,19 @@ export const TOOLS: ToolDef[] = [
 
   { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 注释和批注" },
 
-  { id: "parquet-viewer", label: "Parquet 查看器", tags: ["数据", "Parquet", "列式存储"], desc: "查看 Parquet 文件布局、Schema、行组和数据记录" },
+  {
+    id: "parquet-viewer",
+    label: "Parquet 查看器",
+    tags: ["数据", "Parquet", "列式存储"],
+    desc: "查看 Parquet 文件布局、Schema、行组和数据记录",
+  },
 
-  { id: "file-base64", label: "Base64 编解码", tags: ["编码", "工具"], desc: "在文件和 Base64 文本间转换，可设置 MIME 前缀" },
+  {
+    id: "file-base64",
+    label: "Base64 编解码",
+    tags: ["编码", "工具"],
+    desc: "在文件和 Base64 文本间转换，可设置 MIME 前缀",
+  },
 
   {
     id: "code-stats",

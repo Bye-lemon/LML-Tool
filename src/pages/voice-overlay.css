@@ -1,0 +1,33 @@
+html:has(.voice-overlay-root),
+body:has(.voice-overlay-root) {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.voice-overlay-pill {
+  background: var(--solid-card);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 16%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-overlay-pill {
+    animation: voice-overlay-appear 180ms ease-out;
+  }
+}
+
+@keyframes voice-overlay-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .voice-overlay-pill {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+}

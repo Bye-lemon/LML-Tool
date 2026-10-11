@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "pages": 33,
+  "tab_switches": 113,
+  "checks": [
+    "nested tabs",
+    "PDF annotation linkage",
+    "file constraints",
+    "startup dependency",
+    "cancel stale response",
+    "navigate stale response",
+    "process impact preview",
+    "note save and reread",
+    "note save failure retains input"
+  ]
+}

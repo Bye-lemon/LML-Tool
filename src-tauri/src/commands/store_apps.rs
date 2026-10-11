@@ -1,4 +1,6 @@
-//! Independent Microsoft Store catalog / FE3 resolver. No WinGet or rg-adguard.
+//! Microsoft Store catalog / FE3 resolver and optional rg-adguard link resolver.
+#[path = "store_adguard.rs"]
+mod adguard;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Duration as ChronoDuration, Utc};
 use quick_xml::{events::Event, Reader};
@@ -65,9 +67,12 @@ fn xml(body: &str) -> Result<Xml, String> {
                     let a = a.map_err(|e| e.to_string())?;
                     node.attrs.insert(
                         String::from_utf8_lossy(a.key.local_name().as_ref()).into(),
-                        a.decode_and_unescape_value(reader.decoder())
-                            .map_err(|e| e.to_string())?
-                            .into_owned(),
+                        a.decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
+                        .map_err(|e| e.to_string())?
+                        .into_owned(),
                     );
                 }
                 if stack.len() > 128 {
@@ -90,7 +95,12 @@ fn xml(body: &str) -> Result<Xml, String> {
                 .last_mut()
                 .unwrap()
                 .text
-                .push_str(&e.unescape().map_err(|e| e.to_string())?),
+                .push_str(&e.decode().map_err(|e| e.to_string())?),
+            Event::GeneralRef(e) => stack
+                .last_mut()
+                .unwrap()
+                .text
+                .push_str(&crate::xml::reference_text(&e)?),
             Event::CData(e) => stack
                 .last_mut()
                 .unwrap()
@@ -118,7 +128,7 @@ pub(super) fn product_id(input: &str) -> Result<String, String> {
             return Err("请输入微软商店 HTTPS 链接或 Product ID".into());
         }
         url.path_segments()
-            .and_then(|parts| parts.filter(|p| !p.is_empty()).next_back())
+            .and_then(|mut parts| parts.rfind(|p| !p.is_empty()))
             .unwrap_or_default()
             .to_owned()
     } else {
@@ -145,6 +155,8 @@ pub struct StorePackage {
     pub filename: String,
     pub bytes: u64,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
     pub update_id: String,
     pub revision: String,
     pub digest: String,
@@ -283,6 +295,7 @@ fn parse_packages(sync: &Xml) -> Result<Vec<StorePackage>, String> {
                 .map(|b| b.iter().map(|v| format!("{v:02x}")).collect())
                 .unwrap_or_default(),
             update_id: update_id.clone(),
+            sha1: None,
             revision: revision.clone(),
             digest: attrs.get("Digest").cloned().unwrap_or_default(),
             url: None,
@@ -406,8 +419,16 @@ fn mutate(
     Ok(all)
 }
 #[tauri::command]
-pub async fn store_query(input: String, architecture: String) -> Result<StoreProduct, String> {
-    query(&input, &architecture, true).await
+pub async fn store_query(
+    input: String,
+    architecture: String,
+    channel: Option<String>,
+) -> Result<StoreProduct, String> {
+    match channel.as_deref().unwrap_or("official") {
+        "official" => query(&input, &architecture, true).await,
+        "rg-adguard" => adguard::query(&input, &architecture).await,
+        _ => Err("不支持的商店查询渠道".into()),
+    }
 }
 #[tauri::command]
 pub fn store_favorites() -> Result<Vec<StoreFavorite>, String> {
@@ -508,6 +529,16 @@ pub fn store_favorite_remove(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn xml_entities_preserve_text_and_reject_unknown_names() {
+        assert_eq!(
+            xml("<root>A &amp; B &#x1F600; &#32;</root>")
+                .unwrap()
+                .value("root"),
+            "A & B 😀  "
+        );
+        assert!(xml("<root>&unknown;</root>").is_err());
+    }
     #[test]
     fn ids_and_version_order() {
         assert_eq!(

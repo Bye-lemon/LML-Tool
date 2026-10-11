@@ -72,6 +72,10 @@ export default defineConfig(({ mode }) => ({
     minify: true,
     sourcemap: mode !== "production",
     rolldownOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        voiceOverlay: path.resolve(__dirname, "voice-overlay.html"),
+      },
       output: {
         codeSplitting: {
           groups: [

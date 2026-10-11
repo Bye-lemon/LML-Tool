@@ -104,9 +104,7 @@ export default function AgentIntegrationSettings() {
       return <EmptyState variant="error" title="加载失败" description={String(skillError)} className="py-8" />;
     }
     if (!skillTargets?.length) {
-      return (
-        <EmptyState title="没有可用的 Skill 目录" className="py-8" />
-      );
+      return <EmptyState title="没有可用的 Skill 目录" className="py-8" />;
     }
     return skillTargets.map((t) => (
       <IntegrationRow

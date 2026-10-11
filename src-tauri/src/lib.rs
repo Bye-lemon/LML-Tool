@@ -21,6 +21,7 @@ mod llm;
 mod mirrors;
 mod paths;
 mod storage;
+mod xml;
 pub use storage::startup_or_report as storage_startup;
 mod platform;
 mod ports;
@@ -32,7 +33,9 @@ mod startup_protocol;
 mod task_manager;
 mod text;
 mod toolchain;
+mod tray;
 mod unified_config;
+mod voice_input;
 mod webstack_mirror;
 mod window_backdrop;
 mod window_chrome;
@@ -102,6 +105,11 @@ pub fn run() {
         .manage(FileSaveAllowlist::default())
         .manage(app_updates::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
+            commands::voice_input_settings,
+            commands::voice_input_save_settings,
+            commands::voice_input_status,
+            commands::voice_input_cancel,
+            commands::voice_input_devices,
             commands::store_query,
             commands::materials_search,
             commands::materials_cancel,
@@ -326,6 +334,17 @@ pub fn run() {
             commands::consume_startup_open_url,
             commands::detect_dev_environment_cmd,
             commands::scan_development_workbench,
+            commands::minimax_status,
+            commands::minimax_voices,
+            commands::minimax_transcribe,
+            commands::minimax_synthesize,
+            commands::minimax_audio_prepare,
+            commands::minimax_audio_cancel,
+            commands::minimax_chat_prepare,
+            commands::minimax_chat_stream,
+            commands::minimax_chat_cancel,
+            commands::minimax_chat_load,
+            commands::minimax_chat_save,
             commands::preview_development_action,
             commands::start_development_action,
             commands::list_development_operations,
@@ -391,6 +410,18 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            tray::setup(app)?;
+            #[cfg(windows)]
+            if let Err(error) = voice_input::overlay::create(app.handle()) {
+                eprintln!("Voice overlay unavailable: {error}");
+            }
+            #[cfg(windows)]
+            match voice_input::service::Service::start(app.handle().clone()) {
+                Ok(service) => {
+                    app.manage(service);
+                }
+                Err(error) => eprintln!("Voice input service unavailable: {error}"),
+            }
             if let Err(error) = task_manager::init_diagnostics(&paths::config_dir()) {
                 eprintln!("Task diagnostics unavailable: {error}");
             }

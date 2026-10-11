@@ -203,8 +203,7 @@ pub fn index(
                 id,
                 &state,
                 line,
-                state.offset,
-                length,
+                (state.offset, length),
                 "oversized",
                 "单行超过 16 MiB；此行未归一化，原始文件仍保留",
             )?;
@@ -240,8 +239,7 @@ pub fn index(
                             id,
                             &state,
                             line,
-                            state.offset,
-                            length,
+                            (state.offset, length),
                             "malformed",
                             "JSON 无法解析；点击查看原始行",
                         )?;
@@ -277,8 +275,7 @@ fn insert_bad_line(
     id: &str,
     state: &ParserState,
     line: u64,
-    offset: u64,
-    length: u64,
+    (offset, length): (u64, u64),
     kind: &str,
     message: &str,
 ) -> Result<(), String> {

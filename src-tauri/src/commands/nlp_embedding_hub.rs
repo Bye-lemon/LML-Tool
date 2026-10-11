@@ -215,9 +215,7 @@ fn resolve_url(host: &str, repo: &str, commit: &str, file: &str) -> Result<reqwe
 async fn get_file(
     job: u64,
     client: &reqwest::Client,
-    host: &str,
-    repo: &str,
-    commit: &str,
+    (host, repo, commit): (&str, &str, &str),
     entry: &RemoteFile,
     limit: usize,
     progress: &mut Progress,
@@ -399,9 +397,7 @@ async fn inspect(
             get_file(
                 job,
                 client,
-                host,
-                &repo,
-                &listing.sha,
+                (host, &repo, &listing.sha),
                 entry,
                 JSON_LIMIT,
                 progress,
@@ -424,9 +420,7 @@ async fn inspect(
             let bytes = get_file(
                 job,
                 client,
-                host,
-                &repo,
-                &listing.sha,
+                (host, &repo, &listing.sha),
                 entry,
                 1024 * 1024,
                 progress,
@@ -592,9 +586,11 @@ pub(super) async fn download(
     files[3].1 = get_file(
         job,
         &client,
-        origin(&request.source)?,
-        &preview.repository,
-        &preview.revision,
+        (
+            origin(&request.source)?,
+            &preview.repository,
+            &preview.revision,
+        ),
         weight,
         LOCAL_MAX_BYTES as usize,
         &mut progress,
@@ -740,9 +736,7 @@ mod tests {
             get_file(
                 job,
                 &client,
-                &host,
-                "team/model",
-                &"a".repeat(40),
+                (&host, "team/model", &"a".repeat(40)),
                 &entry,
                 1024,
                 &mut Progress::new(None)
@@ -766,9 +760,7 @@ mod tests {
         assert!(get_file(
             job,
             &client,
-            &host,
-            "team/model",
-            &"a".repeat(40),
+            (&host, "team/model", &"a".repeat(40)),
             &corrupt,
             1024,
             &mut Progress::new(None)

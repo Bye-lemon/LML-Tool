@@ -36,6 +36,7 @@ export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
 const UPGRADE_TOOLS_DISCOVERED_KEY = "lml-tool-upgrade-tools-discovered";
 const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
 const DISCOVERED_TOOLS = {
+  minimax: "lml-tool-minimax-discovered",
   "code-stats": "lml-tool-code-stats-discovered",
   "font-lab": "lml-tool-font-lab-discovered",
   "agent-trace": "lml-tool-agent-trace-discovered",

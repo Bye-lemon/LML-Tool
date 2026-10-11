@@ -160,8 +160,10 @@ fn blob(vector: &[f32]) -> Vec<u8> {
 }
 fn decode(bytes: &[u8]) -> Vec<f32> {
     bytes
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect()
 }
 fn normalized(vector: &[f32], dimensions: usize) -> Result<Vec<f32>, String> {

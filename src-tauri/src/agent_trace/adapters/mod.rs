@@ -318,8 +318,7 @@ pub fn consume(
         event,
         footprint_raw.as_ref().unwrap_or(raw),
         "native",
-        offset,
-        bytes,
+        (offset, bytes),
     )
 }
 

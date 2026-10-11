@@ -98,6 +98,8 @@ $RECYCLE.BIN/
 /output/
 /coverage/
 /.playwright-cli/
+/.test-temp/
+/.cursor/
 
 # Local code navigation indexes and dependency caches
 /.codegraph*/

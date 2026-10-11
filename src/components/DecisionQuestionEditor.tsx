@@ -37,11 +37,13 @@ export function DecisionQuestionEditor({
   question: q,
   index,
   disabled,
+  protocol = "systemone",
   onChange,
 }: {
   question: DecisionQuestion;
   index: number;
   disabled: boolean;
+  protocol?: "systemone" | "openai";
   onChange: (patch: Partial<DecisionQuestion>) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +103,9 @@ export function DecisionQuestionEditor({
             onClick={() => q.type !== t.type && changeType(t.type)}
           >
             <span>{t.title}</span>
-            <span className="text-xs opacity-80">{t.name}</span>
+            <span className="text-xs opacity-80">
+              {protocol === "openai" && t.type === "noul" ? "Predicate" : t.name}
+            </span>
           </Button>
         ))}
       </div>

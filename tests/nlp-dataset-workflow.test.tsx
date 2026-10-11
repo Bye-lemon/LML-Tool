@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import DatasetLabPage from "@/pages/nlp/DatasetLabPage";
 import { setDatasetFiles, useNlpDataset } from "@/lib/nlp-dataset";
 import { parseTextCorpus } from "@/lib/nlp-corpus";
@@ -10,6 +10,10 @@ import { runGenerationMetrics } from "@/lib/nlp-generation-client";
 vi.mock("@/lib/nlp-generation-client", () => ({
   runGenerationMetrics: vi.fn(async (pairs, settings) => evaluateGeneration(pairs, settings)),
 }));
+beforeAll(async () => {
+  // Load the real lazy analysis before measuring interaction waits.
+  await import("@/components/nlp/GenerationEvaluation");
+}, 60_000);
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();

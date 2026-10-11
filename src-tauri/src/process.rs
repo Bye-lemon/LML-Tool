@@ -230,26 +230,34 @@ mod tests {
         let signal = cancelled.clone();
         let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
         let captured = observed.clone();
+        let cancelled_at = Arc::new(std::sync::Mutex::new(None));
+        let observed_at = cancelled_at.clone();
         let observer: OutputObserver = Arc::new(move |bytes, _| {
-            captured.lock().unwrap().extend_from_slice(bytes);
-            signal.store(true, Ordering::Release);
+            let mut output = captured.lock().unwrap();
+            output.extend_from_slice(bytes);
+            if String::from_utf8_lossy(&output).contains("fixture-ready") {
+                observed_at.lock().unwrap().get_or_insert_with(Instant::now);
+                signal.store(true, Ordering::Release);
+            }
         });
-        let started = Instant::now();
         let error = run_observed(
-            Command::new("powershell").args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                "[Console]::WriteLine('ready'); Start-Sleep -Seconds 30",
-            ]),
-            Duration::from_secs(10),
+            Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "process::tests::fixture_observed_output",
+                    "--nocapture",
+                ])
+                .env("LML_PROCESS_FIXTURE", "observed"),
+            Duration::from_secs(60),
             Some(&cancelled),
             Some(observer),
         )
         .unwrap_err();
-        assert!(error.contains("取消"));
-        assert!(String::from_utf8_lossy(&observed.lock().unwrap()).contains("ready"));
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(error.contains("取消"), "{error}");
+        assert!(String::from_utf8_lossy(&observed.lock().unwrap()).contains("fixture-ready"));
+        // Measure cancellation after output arrives, independent of Windows
+        // executable startup or a PowerShell profile/loader delay.
+        assert!(cancelled_at.lock().unwrap().unwrap().elapsed() < Duration::from_secs(10));
         assert!(run_observed(
             &mut Command::new("nonexistent-command"),
             Duration::from_secs(1),
@@ -258,6 +266,17 @@ mod tests {
         )
         .unwrap_err()
         .contains("未启动"));
+    }
+
+    #[test]
+    fn fixture_observed_output() {
+        if std::env::var("LML_PROCESS_FIXTURE").as_deref() != Ok("observed") {
+            return;
+        }
+        use std::io::Write;
+        println!("fixture-ready");
+        std::io::stdout().flush().unwrap();
+        std::thread::sleep(Duration::from_secs(120));
     }
     #[test]
     fn returns_output_and_reaps_timeout() {
@@ -296,7 +315,8 @@ mod tests {
                 .env("LML_PROCESS_FIXTURE", "parent")
                 .env("LML_CHILD_MARKER", &marker)
                 .env("LML_CHILD_READY", &ready),
-            Duration::from_secs(2),
+            // The test binary can have a cold Windows loader/antivirus startup.
+            Duration::from_secs(20),
         )
         .unwrap_err();
         assert!(error.contains("超时"));
@@ -304,7 +324,25 @@ mod tests {
             ready.exists(),
             "fixture must launch the descendant before timeout"
         );
-        std::thread::sleep(Duration::from_secs(3));
+        let pid: u32 = std::fs::read_to_string(&ready).unwrap().parse().unwrap();
+        use windows::Win32::{
+            Foundation::{CloseHandle, WAIT_OBJECT_0},
+            System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
+        };
+        // Check the descendant directly rather than assuming a fixed startup
+        // duration and waiting for a later write. An exited PID may be gone.
+        unsafe {
+            match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+                Ok(handle) => {
+                    // TerminateJobObject initiates asynchronous termination;
+                    // wait for the descendant's process object to be signaled.
+                    let status = WaitForSingleObject(handle, 5000);
+                    let _ = CloseHandle(handle);
+                    assert_eq!(status, WAIT_OBJECT_0, "descendant survived timeout");
+                }
+                Err(error) => assert_eq!(error.code(), windows::core::HRESULT::from_win32(87)),
+            }
+        }
         assert!(
             !marker.exists(),
             "descendant survived timeout and wrote a file"
@@ -332,8 +370,12 @@ mod tests {
         if std::env::var("LML_PROCESS_FIXTURE").as_deref() != Ok("child") {
             return;
         }
-        std::fs::write(std::env::var("LML_CHILD_READY").unwrap(), "ready").unwrap();
-        std::thread::sleep(Duration::from_secs(3));
+        std::fs::write(
+            std::env::var("LML_CHILD_READY").unwrap(),
+            std::process::id().to_string(),
+        )
+        .unwrap();
+        std::thread::sleep(Duration::from_secs(60));
         std::fs::write(std::env::var("LML_CHILD_MARKER").unwrap(), "unexpected").unwrap();
     }
 }

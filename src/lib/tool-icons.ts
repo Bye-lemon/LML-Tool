@@ -1,5 +1,10 @@
 import {
   Aperture,
+  AudioLines,
+  BadgeDollarSign,
+  BotMessageSquare,
+  Keyboard,
+  Speech,
   Boxes,
   Store,
   Container,
@@ -46,6 +51,12 @@ import {
 
 /** One icon identity for tools in navigation and visibility settings. */
 export const TOOL_ICONS: Record<string, LucideIcon> = {
+  minimax: Workflow,
+  "minimax-chat": BotMessageSquare,
+  "smart-input": Keyboard,
+  "minimax-transcribe": AudioLines,
+  "minimax-synthesize": Speech,
+  "minimax-subscription": BadgeDollarSign,
   "agent-trace": Workflow,
   "codex-trace": Workflow,
   ec2: Server,

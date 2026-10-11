@@ -696,7 +696,7 @@ pub fn consume(
             }
         }
     }
-    finish(db, session, state, event, raw, &outer, offset, bytes)
+    finish(db, session, state, event, raw, &outer, (offset, bytes))
 }
 
 /// Persist the common event model while retaining the original byte location.
@@ -707,8 +707,7 @@ pub(super) fn finish(
     mut event: TraceEvent,
     raw: &Value,
     outer: &str,
-    offset: u64,
-    bytes: u64,
+    (offset, bytes): (u64, u64),
 ) -> Result<(), String> {
     let line = event.line;
     event.turn_id = state.turn.clone();

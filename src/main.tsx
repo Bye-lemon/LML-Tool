@@ -14,6 +14,16 @@ import "./index.css";
 document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
 
 const DatasetLabPage = lazy(() => import("@/pages/nlp/DatasetLabPage"));
+const MiniMaxChatPage = lazy(() => import("@/pages/minimax/MiniMaxChatPage"));
+const MiniMaxTranscribePage = lazy(() =>
+  import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxTranscribePage })),
+);
+const MiniMaxSynthesizePage = lazy(() =>
+  import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxSynthesizePage })),
+);
+const MiniMaxSubscriptionPage = lazy(() =>
+  import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxSubscriptionPage })),
+);
 const AgentTracePage = lazy(() => import("@/pages/agent-trace/AgentTracePage"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
@@ -37,6 +47,8 @@ const PodmanImagesPage = lazy(() => import("@/pages/toolchains/PodmanImagesPage"
 const AssetCenterPage = lazy(() => import("@/pages/AssetCenterPage"));
 const LlmBenchmarkPage = lazy(() => import("@/pages/LlmBenchmarkPage"));
 const DecisionLabPage = lazy(() => import("@/pages/DecisionLabPage"));
+const VoiceInputPage = lazy(() => import("@/pages/VoiceInputPage"));
+const VoiceOverlayPage = lazy(() => import("@/pages/VoiceOverlayPage"));
 const DiagnosticsPage = lazy(() => import("@/pages/toolchains/DiagnosticsPage"));
 const SourceDownloadsPage = lazy(() => import("@/pages/toolchains/SourceDownloadsPage"));
 const PortsPage = lazy(() => import("@/pages/PortsPage"));
@@ -78,8 +90,14 @@ const ToolConfigPage = lazy(() => import("@/pages/ToolConfigPage"));
 const router = createHashRouter(
   createRoutesFromElements(
     <>
+      <Route path="voice-overlay" element={<VoiceOverlayPage />} errorElement={routeErrorElement()} />
       <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
         <Route index element={<Navigate to="/home" replace />} />
+        <Route path="minimax" element={<Navigate to="/minimax/transcribe" replace />} />
+        <Route path="minimax/chat" element={<MiniMaxChatPage />} errorElement={routeErrorElement()} />
+        <Route path="minimax/transcribe" element={<MiniMaxTranscribePage />} errorElement={routeErrorElement()} />
+        <Route path="minimax/synthesize" element={<MiniMaxSynthesizePage />} errorElement={routeErrorElement()} />
+        <Route path="minimax/subscription" element={<MiniMaxSubscriptionPage />} errorElement={routeErrorElement()} />
         <Route path="agent-trace" element={<AgentTracePage />} errorElement={routeErrorElement()} />
         <Route path="agent-trace/codex" element={<AgentTracePage />} errorElement={routeErrorElement()} />
         <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
@@ -133,6 +151,8 @@ const router = createHashRouter(
         />
         <Route path="tools/llm-benchmark" element={<LlmBenchmarkPage />} errorElement={routeErrorElement()} />
         <Route path="tools/decision-lab" element={<DecisionLabPage />} errorElement={routeErrorElement()} />
+        <Route path="minimax/smart-input" element={<VoiceInputPage />} errorElement={routeErrorElement()} />
+        <Route path="tools/voice-input" element={<Navigate to="/minimax/smart-input" replace />} />
         <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.nav} element={<NavPage />} errorElement={routeErrorElement()}>
           <Route path="manage" element={null} />

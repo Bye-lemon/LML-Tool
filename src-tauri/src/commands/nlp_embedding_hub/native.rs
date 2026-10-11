@@ -170,7 +170,12 @@ pub(super) async fn inspect(
             configs.push((
                 name.into(),
                 get_file(
-                    job, client, host, &repo, &list.sha, entry, JSON_LIMIT, progress,
+                    job,
+                    client,
+                    (host, &repo, &list.sha),
+                    entry,
+                    JSON_LIMIT,
+                    progress,
                 )
                 .await?,
             ));
@@ -385,9 +390,7 @@ pub(super) async fn download(
         let bytes = get_file(
             job,
             client,
-            host,
-            &preview.repository,
-            &preview.revision,
+            (host, &preview.repository, &preview.revision),
             entry,
             JSON_LIMIT,
             progress,

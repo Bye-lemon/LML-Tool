@@ -17,6 +17,7 @@ import {
   storeFavoriteRemove,
   type StoreFavorite,
   type StoreProduct,
+  type StoreChannel,
 } from "@/lib/store-apps";
 
 const panel = "min-w-0 space-y-4 rounded-lg border bg-card/70 p-4";
@@ -24,6 +25,7 @@ const date = (value: string | null) => (value ? new Date(value).toLocaleString()
 export default function StoreAppsPage() {
   const [input, setInput] = useState("");
   const [architecture, setArchitecture] = useState("x64");
+  const [channel, setChannel] = useState<StoreChannel>("official");
   const [product, setProduct] = useState<StoreProduct | null>(null);
   const [favorites, setFavorites] = useState<StoreFavorite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,7 @@ export default function StoreAppsPage() {
   }
   async function query(value = input, arch = architecture) {
     setProduct(null);
-    const result = await storeQuery(value, arch);
+    const result = await storeQuery(value, arch, channel);
     if (mounted.current) {
       setProduct(result);
       setInput(result.productId);
@@ -98,7 +100,7 @@ export default function StoreAppsPage() {
     <PageShell>
       <ToolPageHead
         title="商店软件"
-        help="输入 Microsoft Store 链接或 12 位 Product ID。更新相对已确认版本判断；确认不会安装软件。查询需要商品目录和 FE3 可达，下载还需要微软 CDN 可达。"
+        help="输入 Microsoft Store 链接或 12 位 Product ID。两个渠道均查询 Retail 安装包，包含所选架构和 neutral 包。rg-adguard 结果可能包含多个版本和依赖包。收藏和更新检查使用官方渠道；更新相对已确认版本判断，确认不会安装软件。"
       />
       <div className="grid items-start gap-4 @min-[64rem]/page:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] @min-[90rem]/page:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
         <section className={panel} aria-label="商店链接解析">
@@ -110,6 +112,22 @@ export default function StoreAppsPage() {
               void run("query", () => query());
             }}
           >
+            <label className="w-full space-y-1.5">
+              <span className="text-sm">查询与下载渠道</span>
+              <NativeSelect
+                value={channel}
+                disabled={!!busy}
+                onChange={(e) => {
+                  setChannel(e.target.value as StoreChannel);
+                  setProduct(null);
+                  setNotice("");
+                  setError("");
+                }}
+              >
+                <NativeSelectOption value="official">官方渠道（Microsoft）</NativeSelectOption>
+                <NativeSelectOption value="rg-adguard">rg-adguard（第三方渠道）</NativeSelectOption>
+              </NativeSelect>
+            </label>
             <label className="w-full min-w-0 space-y-1.5">
               <span className="text-sm">商店链接或 Product ID</span>
               <Input
@@ -139,7 +157,7 @@ export default function StoreAppsPage() {
               </NativeSelect>
             </label>
             <Button type="submit" disabled={!!busy || !input.trim()}>
-              {busy === "query" ? "正在解析…" : "获取下载链接"}
+              {busy === "query" ? "正在查询…" : "获取下载链接"}
             </Button>
             <Button
               type="button"
@@ -155,6 +173,9 @@ export default function StoreAppsPage() {
               {busy === "add" ? "正在收藏…" : "收藏软件"}
             </Button>
           </form>
+          {channel === "rg-adguard" && (
+            <p className="text-muted-foreground text-sm">查询会将 Product ID 发送给 rg-adguard。下载链接在本页显示。</p>
+          )}
           {error && (
             <p role="alert" className="text-destructive text-sm">
               {error}
@@ -170,13 +191,17 @@ export default function StoreAppsPage() {
               <h2 className="font-semibold">
                 {product.title} · {product.productId}
               </h2>
-              <p className="text-muted-foreground text-xs">查询于 {date(product.checkedAt)}</p>
+              <p className="text-muted-foreground text-xs">
+                {channel === "rg-adguard" ? "rg-adguard" : "官方渠道"} · 查询于 {date(product.checkedAt)}
+              </p>
               <StaggerList className="space-y-2">
                 {product.packages.map((p) => (
-                  <div key={p.identity} className="bg-background/30 min-w-0 space-y-3 rounded-md border p-3">
+                  <div key={p.filename} className="bg-background/30 min-w-0 space-y-3 rounded-md border p-3">
                     <p className="font-mono text-sm break-all">{p.filename}</p>
                     <p className="text-muted-foreground text-sm">
-                      {(p.bytes / 1024 / 1024).toFixed(1)} MiB · 有效期至 {date(p.expiresAt)}
+                      {p.architecture} · {p.version} ·{" "}
+                      {p.bytes ? `${(p.bytes / 1024 / 1024).toFixed(1)} MiB` : "大小未知"} ·{" "}
+                      {p.expiresAt ? `有效期至 ${date(p.expiresAt)}` : "有效期未提供"}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -207,6 +232,12 @@ export default function StoreAppsPage() {
                       <details className="text-sm">
                         <summary>SHA-256 校验值</summary>
                         <code className="break-all">{p.sha256}</code>
+                      </details>
+                    )}
+                    {p.sha1 && (
+                      <details className="text-sm">
+                        <summary>SHA-1 校验值</summary>
+                        <code className="break-all">{p.sha1}</code>
                       </details>
                     )}
                   </div>

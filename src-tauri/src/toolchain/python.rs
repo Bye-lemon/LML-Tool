@@ -55,9 +55,15 @@ pub fn detect_python_ecosystem(project_dir: Option<&Path>) -> PythonEcosystemDto
 pub(crate) fn resolve_effective_python(
     installs: &[PythonInstallDto],
 ) -> (Option<String>, Option<String>, Option<String>, Vec<String>) {
+    resolve_python_with_preference(installs, read_preferred_python())
+}
+
+fn resolve_python_with_preference(
+    installs: &[PythonInstallDto],
+    config_preferred: Option<String>,
+) -> (Option<String>, Option<String>, Option<String>, Vec<String>) {
     let mut warnings = Vec::new();
     let path_default = installs.first().map(|p| p.path.clone());
-    let config_preferred = read_preferred_python();
 
     let effective = if let Some(ref pref) = config_preferred {
         if is_windows_store_alias(pref) {
@@ -746,7 +752,8 @@ index-url = "https://mirrors.aliyun.com/pypi/simple/"
             is_store_alias: false,
             is_preferred: false,
         }];
-        let (effective, path_default, preferred, warnings) = resolve_effective_python(&installs);
+        let (effective, path_default, preferred, warnings) =
+            resolve_python_with_preference(&installs, None);
         assert_eq!(effective.as_deref(), Some(r"C:\Python312\python.exe"));
         assert_eq!(path_default.as_deref(), Some(r"C:\Python312\python.exe"));
         assert!(preferred.is_none());

@@ -16,6 +16,18 @@ export interface NavGroupDef {
 
 export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
+    key: "minimax",
+    title: "MMX 工具箱",
+    keepGroup: true,
+    items: [
+      { id: "minimax-chat", toolId: "minimax", label: "对话", path: "/minimax/chat" },
+      { id: "smart-input", toolId: "minimax", label: "智能输入法", path: "/minimax/smart-input" },
+      { id: "minimax-transcribe", toolId: "minimax", label: "语音转录", path: "/minimax/transcribe" },
+      { id: "minimax-synthesize", toolId: "minimax", label: "语音合成", path: "/minimax/synthesize" },
+      { id: "minimax-subscription", toolId: "minimax", label: "订阅状态", path: "/minimax/subscription" },
+    ],
+  },
+  {
     key: "assets",
     title: "资产中心",
     keepGroup: true,

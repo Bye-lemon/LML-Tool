@@ -60,6 +60,7 @@ export const ROUTES = {
 } as const;
 
 export const TOOL_ROUTE: Record<string, string> = {
+  minimax: "/minimax/transcribe",
   "agent-trace": ROUTES.agentTrace,
   home: ROUTES.home,
   nlp: ROUTES.nlp,
@@ -93,6 +94,12 @@ export const TOOL_ROUTE: Record<string, string> = {
 };
 
 const ROUTE_TITLES: Record<string, string> = {
+  minimax: "MMX 工具箱",
+  "minimax/chat": "MiniMax · 对话",
+  "minimax/smart-input": "智能输入法",
+  "minimax/transcribe": "MiniMax · 语音转录",
+  "minimax/synthesize": "MiniMax · 语音合成",
+  "minimax/subscription": "MiniMax · 订阅状态",
   "agent-trace": "Agent 分析",
   "agent-trace/codex": "Agent 分析",
   ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.slice(1), entry.label])),

@@ -44,7 +44,7 @@ CodeGraph 是静态定位辅助。字符串形式的 Tauri `invoke`、命令注�
 
 ## Codex 项目级 MCP
 
-`.codex/config.toml` 通过 `npm run --silent codegraph:serve` 启动本地 STDIO 服务。使用项目内安装的固定版本，不依赖全局 `codegraph` 命令。Windows `cmd.exe` 只用于启动 npm；npm 会定位当前工作区的 `package.json`。
+`.codex/config.toml` 通过 `node` 直接启动 `scripts/codegraph.mjs` 的本地 STDIO 服务，省去 `cmd.exe` 和 npm 启动层。配置中的脚本和项目路径使用绝对路径；移动仓库后需同步更新。使用项目内安装的固定版本，不依赖全局 `codegraph` 命令。脚本创建 CodeGraph 子进程时显式设置 `windowsHide: true`；此选项不控制 Codex 创建最外层 Node 进程的方式。
 
 配置生效后，CodeGraph MCP 启动时会同步索引，并在服务存活期间监视源码变更。没有活动 MCP 服务时不会持续后台监视，使用上面的 `codegraph:sync` 手动刷新。
 

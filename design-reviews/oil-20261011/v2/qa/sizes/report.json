@@ -1,0 +1,38 @@
+[
+  {
+    "file": "page-2560x1600.png",
+    "state": null,
+    "size": "2560x1600",
+    "zoom": 1,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": [
+      {
+        "rule": "nestedCards",
+        "label": "卡片里套卡片",
+        "count": 1,
+        "examples": [
+          "div.tools-drop「参考图.png .jpg .jpeg .webp」（外层 aside.panel.img-parameters）"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "page-500x700.png",
+    "state": null,
+    "size": "500x700",
+    "zoom": 1,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": [
+      {
+        "rule": "nestedCards",
+        "label": "卡片里套卡片",
+        "count": 1,
+        "examples": [
+          "div.tools-drop「参考图.png .jpg .jpeg .webp」（外层 aside.panel.img-parameters）"
+        ]
+      }
+    ]
+  }
+]

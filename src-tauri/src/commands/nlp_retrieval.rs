@@ -628,7 +628,7 @@ fn explore(
         }
     }
     let mut hits: Vec<_> = hits.into_values().collect();
-    hits.sort_by(|a, b| a.line.cmp(&b.line));
+    hits.sort_by_key(|a| a.line);
     Ok(RetrievalResult {
         engine: ENGINE.into(),
         bm25: request.bm25,
@@ -664,7 +664,7 @@ pub async fn nlp_retrieval_explore(
             .map(|id| super::nlp_vectors::read_store(id))
             .transpose()
             .map_err(TaskError::failed)?;
-        if request.vector.is_some() {
+        if let Some(vector) = &request.vector {
             let data = dataset
                 .as_ref()
                 .ok_or_else(|| TaskError::invalid_input("向量检索需要本地向量库。"))?;
@@ -682,9 +682,7 @@ pub async fn nlp_retrieval_explore(
                 &spec.fingerprint,
             )
             .map_err(TaskError::invalid_input)?;
-            if request.vector.as_ref().unwrap().len() != spec.dimensions
-                || data.collection.dimensions != spec.dimensions
-            {
+            if vector.len() != spec.dimensions || data.collection.dimensions != spec.dimensions {
                 return Err(TaskError::invalid_input("向量维度与模型不一致。"));
             }
         }
