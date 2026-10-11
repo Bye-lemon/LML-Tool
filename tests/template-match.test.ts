@@ -6,7 +6,6 @@ import {
   type TemplateMatchMethod,
 } from "../src/lib/template-match";
 
-
 const METHODS: TemplateMatchMethod[] = ["sqdiff_normed", "ccorr_normed", "ccoeff_normed"];
 
 function solidImage(w: number, h: number, r: number, g: number, b: number): ImageData {

@@ -284,7 +284,7 @@ pub fn apply_maven_mirror(mirror_url: &str, with_backup: bool) -> Result<ApplySt
 
 pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
+    // GeneralRef splits text events; preserve spaces around entity references.
     let mut writer = Writer::new(Vec::new());
     let mut buf = Vec::new();
     let mut skip_until_mirror_end = false;
@@ -356,6 +356,13 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
                     writer.write_event(Event::CData(e)).map_err(xml_write_err)?;
                 }
             }
+            Ok(Event::GeneralRef(e)) => {
+                if !skip_until_mirror_end {
+                    writer
+                        .write_event(Event::GeneralRef(e))
+                        .map_err(xml_write_err)?;
+                }
+            }
             Ok(Event::Decl(e)) => writer.write_event(Event::Decl(e)).map_err(xml_write_err)?,
             Ok(Event::PI(e)) => writer.write_event(Event::PI(e)).map_err(xml_write_err)?,
             Ok(Event::DocType(e)) => writer
@@ -391,7 +398,7 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
 fn is_lml_mirror_start(e: &BytesStart<'_>) -> bool {
     for attr in e.attributes().flatten() {
         if attr.key.as_ref() == b"id" {
-            if let Ok(v) = attr.unescape_value() {
+            if let Ok(v) = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0) {
                 return v == LML_MAVEN_MIRROR_ID;
             }
         }
@@ -561,7 +568,8 @@ fn extract_lml_mirror_url(xml: &str) -> Option<String> {
                 if e.name().as_ref() == b"mirror" && is_lml_mirror_start(&e) {
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"url" {
-                            if let Ok(v) = attr.unescape_value() {
+                            if let Ok(v) = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                            {
                                 return Some(v.into_owned());
                             }
                         }
@@ -657,5 +665,11 @@ mod tests {
         let out = upsert_ini_line(body, "index-url", "https://new.example/simple");
         assert!(out.contains("https://new.example/simple"));
         assert!(!out.contains("old.example"));
+    }
+    #[test]
+    fn maven_rewrite_preserves_entities_outside_managed_mirror() {
+        let input = "<settings><name>A &amp; B &#x1F600;</name><mirrors/></settings>";
+        let updated = upsert_maven_mirror(input, "https://example.com/repo").unwrap();
+        assert!(updated.contains("A &amp; B &#x1F600;"));
     }
 }

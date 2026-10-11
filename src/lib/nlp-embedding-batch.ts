@@ -40,7 +40,15 @@ export async function encodeEmbeddingBatch(
         type: "encode",
         items,
         role,
-        config: { model, source: "hf-mirror", mode: "retrieval", units: "lines", allowTruncation, offline: true, executionDevice },
+        config: {
+          model,
+          source: "hf-mirror",
+          mode: "retrieval",
+          units: "lines",
+          allowTruncation,
+          offline: true,
+          executionDevice,
+        },
       },
     });
   } finally {

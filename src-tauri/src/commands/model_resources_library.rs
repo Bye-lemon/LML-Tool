@@ -3,6 +3,7 @@ use super::*;
 use std::path::Path;
 const REGISTRY: &str = "https://registry.ollama.ai";
 const MANIFEST_TYPE: &str = "application/vnd.docker.distribution.manifest.v2+json";
+type LibraryManifest = (Value, String, Vec<(String, u64)>);
 
 fn model_name(input: &str) -> Result<(String, String), String> {
     let (name, tag) = input
@@ -35,10 +36,7 @@ fn digest(value: &str) -> Result<&str, String> {
         })
         .ok_or_else(|| "Library 摘要必须为 sha256: 加 64 位十六进制".into())
 }
-fn manifest(
-    bytes: &[u8],
-    expected: Option<&str>,
-) -> Result<(Value, String, Vec<(String, u64)>), String> {
+fn manifest(bytes: &[u8], expected: Option<&str>) -> Result<LibraryManifest, String> {
     let actual = format!("sha256:{:x}", Sha256::digest(bytes));
     if expected.is_some_and(|value| value != actual) {
         return Err("Library manifest 摘要与预览不一致".into());
@@ -126,8 +124,7 @@ async fn hash_file(path: &Path, id: &str, size: u64, expected: &str) -> Result<(
     Ok(())
 }
 async fn blob(
-    base: &str,
-    repo: &str,
+    (base, repo): (&str, &str),
     hash: &str,
     size: u64,
     directory: &Path,
@@ -253,8 +250,7 @@ pub(super) async fn download(
             json!({"status":"starting-blob","digest":blob_hash,"fileIndex":index+1,"fileCount":blobs.len(),"completed":0,"total":size}),
         );
         blob(
-            REGISTRY,
-            &repo,
+            (REGISTRY, &repo),
             blob_hash,
             *size,
             &models.join("blobs"),
@@ -367,8 +363,7 @@ mod tests {
             stream.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3\r\nContent-Range: bytes 3-5/6\r\nConnection: close\r\n\r\ndef").await.unwrap();
         });
         blob(
-            &format!("http://{address}"),
-            "library/test",
+            (&format!("http://{address}"), "library/test"),
             &hash,
             6,
             &directory,

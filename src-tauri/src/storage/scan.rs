@@ -301,12 +301,12 @@ pub fn analyze(id: &str, label: &str, root: &Path) -> RootReport {
                 path: root.join(relative).display().to_string(),
                 bytes: meta.len(),
             });
-            report.largest.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+            report.largest.sort_by_key(|a| std::cmp::Reverse(a.bytes));
             report.largest.truncate(10);
         }
     }
     report.groups = groups.into_values().collect();
-    report.groups.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    report.groups.sort_by_key(|a| std::cmp::Reverse(a.bytes));
     report.warnings.truncate(30);
     report
 }

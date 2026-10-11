@@ -646,11 +646,7 @@ export default function MeasureAnnotatePage() {
                 onImageClick={onImageClick}
               />
             ) : (
-              <VisualCanvasPreview
-                imageData={null}
-                canvasLabel="测量图像画布"
-                emptyText="加载图片后点击画布进行测量"
-              />
+              <VisualCanvasPreview imageData={null} canvasLabel="测量图像画布" emptyText="加载图片后点击画布进行测量" />
             )}
           </CardContent>
         </Card>

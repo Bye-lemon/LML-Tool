@@ -511,8 +511,8 @@ fn analyze_pe_dependencies_inner(request: PeAnalysisRequest) -> Result<PeDepende
                 resolution,
                 modules[index].missing_symbols.clone(),
             ));
-            if !seen.contains_key(&key) {
-                seen.insert(key, index);
+            if let std::collections::hash_map::Entry::Vacant(e) = seen.entry(key) {
+                e.insert(index);
                 queue.push((path, parsed_pe, depth_next));
             }
         }
@@ -854,7 +854,7 @@ fn parse_pe(path: &Path, include_details: bool) -> Result<ParsedPe, String> {
     }
     forwarders.sort();
     forwarders.dedup();
-    export_details.sort_by(|left, right| left.ordinal.cmp(&right.ordinal));
+    export_details.sort_by_key(|left| left.ordinal);
     Ok(ParsedPe {
         architecture,
         file_size: metadata.len(),
@@ -1214,9 +1214,9 @@ fn parse_assembly_ref_table(
     let valid = u64_at(tables, 8).ok_or("CLR 元数据有效表位图缺失")?;
     let mut row_counts = [0u32; 64];
     let mut cursor = 24usize;
-    for table in 0..64 {
+    for (table, row_count) in row_counts.iter_mut().enumerate() {
         if valid & (1u64 << table) != 0 {
-            row_counts[table] = u32_at(tables, cursor).ok_or("CLR 元数据表行数被截断")?;
+            *row_count = u32_at(tables, cursor).ok_or("CLR 元数据表行数被截断")?;
             cursor += 4;
         }
     }
@@ -1463,13 +1463,15 @@ fn read_optional_header_summary(bytes: &[u8]) -> (String, String, u32) {
     (subsystem, version, checksum)
 }
 fn read_utf16(bytes: &[u8], offset: usize, byte_len: usize) -> Option<String> {
-    if byte_len % 2 != 0 {
+    if !byte_len.is_multiple_of(2) {
         return None;
     }
     let end = offset.checked_add(byte_len)?;
     let raw = bytes.get(offset..end)?;
     let units = raw
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .collect::<Vec<_>>();
     Some(String::from_utf16_lossy(&units))
@@ -1686,7 +1688,7 @@ fn read_delay_imports(bytes: &[u8]) -> Vec<PeImport> {
                 let name_rva = if rva_mode {
                     value as usize
                 } else {
-                    (value as u64)
+                    value
                         .checked_sub(image_base)
                         .and_then(|v| usize::try_from(v).ok())
                         .unwrap_or(usize::MAX)

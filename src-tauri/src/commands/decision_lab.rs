@@ -52,15 +52,15 @@ pub async fn run_decision_experiment(
     if body.len() > MAX_BYTES {
         return Err("请求不得超过 2 MiB".into());
     }
-    if !payload
+    if payload
         .get("model")
-        .is_some_and(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
+        .is_none_or(|v| v.as_str().is_none_or(|s| s.trim().is_empty()))
         || !payload
             .get("state")
             .is_some_and(|v| v.is_string() || v.is_object() || v.is_array())
-        || !payload
+        || payload
             .get("questions")
-            .is_some_and(|v| v.as_object().is_some_and(|q| !q.is_empty()))
+            .is_none_or(|v| v.as_object().is_none_or(|q| q.is_empty()))
     {
         return Err("请求须包含 model、state 和非空 questions 对象".into());
     }

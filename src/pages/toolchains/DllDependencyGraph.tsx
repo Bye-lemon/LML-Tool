@@ -119,13 +119,17 @@ export default function DllDependencyGraph({
     }),
     [edges, modules],
   );
+  const [previousLayoutInput, setPreviousLayoutInput] = useState(layoutInput);
+  if (previousLayoutInput !== layoutInput) {
+    setPreviousLayoutInput(layoutInput);
+    setNodes([]);
+    setFlowEdges([]);
+    setLayoutError("");
+  }
 
   useEffect(() => {
     let cancelled = false;
-    setLayoutError("");
     if (modules.length === 0) {
-      setNodes([]);
-      setFlowEdges([]);
       return () => {
         cancelled = true;
       };
@@ -175,7 +179,9 @@ export default function DllDependencyGraph({
       );
     };
     if (cachedPositions) {
-      applyLayout(cachedPositions);
+      void Promise.resolve(cachedPositions).then((positions) => {
+        if (!cancelled) applyLayout(positions);
+      });
       return () => {
         cancelled = true;
       };

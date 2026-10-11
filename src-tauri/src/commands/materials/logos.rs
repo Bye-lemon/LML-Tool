@@ -274,9 +274,7 @@ fn item(
     variant: &str,
     theme: &str,
     preview: &str,
-    brand: Option<String>,
-    guidelines: Option<String>,
-    integrity: Option<String>,
+    (brand, guidelines, integrity): (Option<String>, Option<String>, Option<String>),
 ) -> Result<MaterialLogo, String> {
     asset_url(source, preview)?;
     Ok(MaterialLogo {
@@ -332,9 +330,7 @@ fn normalize(source: &str, data: &Value, version: &str) -> Result<Vec<MaterialLo
                     "https://unpkg.com/@lobehub/icons-static-svg@{version}/{}/{}",
                     parts[0], parts[1]
                 ),
-                None,
-                None,
-                Some(integrity.into()),
+                (None, None, Some(integrity.into())),
             )?);
         }
     } else {
@@ -356,9 +352,7 @@ fn normalize(source: &str, data: &Value, version: &str) -> Result<Vec<MaterialLo
                             label,
                             "any",
                             route,
-                            brand.clone(),
-                            link(&entry["brandUrl"]),
-                            None,
+                            (brand.clone(), link(&entry["brandUrl"]), None),
                         )?);
                     } else if let Some(routes) = entry[field].as_object() {
                         for theme in ["light", "dark"] {
@@ -372,9 +366,7 @@ fn normalize(source: &str, data: &Value, version: &str) -> Result<Vec<MaterialLo
                                     label,
                                     theme,
                                     route,
-                                    brand.clone(),
-                                    link(&entry["brandUrl"]),
-                                    None,
+                                    (brand.clone(), link(&entry["brandUrl"]), None),
                                 )?);
                             }
                         }
@@ -386,7 +378,7 @@ fn normalize(source: &str, data: &Value, version: &str) -> Result<Vec<MaterialLo
                     if !safe_file(filename) {
                         return Err("Logo 文件名无效".into());
                     }
-                    out.push(item(source, name, filename, "any", &format!("https://raw.githubusercontent.com/gilbarbara/logos/master/logos/{filename}"), brand.clone(), None, None)?);
+                    out.push(item(source, name, filename, "any", &format!("https://raw.githubusercontent.com/gilbarbara/logos/master/logos/{filename}"), (brand.clone(), None, None))?);
                 }
             } else {
                 return Err("未知 Logo 来源".into());
@@ -612,7 +604,7 @@ pub async fn materials_logos_search(
             if request.source != "all" && request.source != source {
                 return Ok(None);
             }
-            check(&cancel)?;
+            check(cancel)?;
             let _ = output.send(MaterialProgress {
                 key: source.into(),
                 status: "downloading".into(),
@@ -620,7 +612,7 @@ pub async fn materials_logos_search(
                 total: 1,
                 error: None,
             });
-            let outcome = catalog(source, request.refresh, &cancel).await;
+            let outcome = catalog(source, request.refresh, cancel).await;
             let mut info = definition(source)?;
             let mut available = Vec::new();
             match outcome {
@@ -630,7 +622,7 @@ pub async fn materials_logos_search(
                     available = c.items.clone();
                 }
                 Err(e) => {
-                    check(&cancel)?;
+                    check(cancel)?;
                     info.error = Some(e);
                 }
             }
@@ -728,9 +720,18 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
     let mut reader = Reader::from_str(raw);
     let mut count = 0;
     let mut in_style = false;
+    let mut style_text = String::new();
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
-            Event::Start(e) | Event::Empty(e) => {
+            event @ (Event::Start(_) | Event::Empty(_)) => {
+                if in_style {
+                    return Err("Logo SVG 样式含元素子节点".into());
+                }
+                let empty = matches!(event, Event::Empty(_));
+                let e = match event {
+                    Event::Start(e) | Event::Empty(e) => e,
+                    _ => unreachable!(),
+                };
                 count += 1;
                 if count > 8192 {
                     return Err("Logo SVG 结构过于复杂".into());
@@ -776,29 +777,43 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
                 ) {
                     return Err(format!("Logo SVG 含不支持的元素：{name}"));
                 }
-                in_style = name == "style";
+                in_style = name == "style" && !empty;
+                if in_style {
+                    style_text.clear();
+                }
                 for attr in e.attributes() {
                     let attr = attr.map_err(|e| e.to_string())?;
                     let key = String::from_utf8_lossy(attr.key.as_ref()).to_ascii_lowercase();
                     let value = attr
-                        .decode_and_unescape_value(reader.decoder())
+                        .decoded_and_normalized_value(
+                            quick_xml::XmlVersion::Implicit1_0,
+                            reader.decoder(),
+                        )
                         .map_err(|e| e.to_string())?;
                     if key.starts_with("on") || key == "xml:base" {
                         return Err("Logo SVG 含活动内容".into());
                     }
-                    if key == "href" || key == "xlink:href" {
-                        if !value.starts_with('#') {
-                            return Err("Logo SVG 含外部引用".into());
-                        }
+                    if (key == "href" || key == "xlink:href") && !value.starts_with('#') {
+                        return Err("Logo SVG 含外部引用".into());
                     }
                     if !key.starts_with("xmlns") {
                         style_safe(&value)?;
                     }
                 }
             }
-            Event::Text(e) if in_style => style_safe(&e.unescape().map_err(|e| e.to_string())?)?,
-            Event::CData(e) if in_style => style_safe(&String::from_utf8_lossy(&e))?,
-            Event::End(_) => in_style = false,
+            Event::Text(e) if in_style => {
+                style_text.push_str(&e.decode().map_err(|e| e.to_string())?)
+            }
+            Event::GeneralRef(e) if in_style => {
+                style_text.push_str(&crate::xml::reference_text(&e)?)
+            }
+            Event::CData(e) if in_style => style_text.push_str(&String::from_utf8_lossy(&e)),
+            Event::End(_) => {
+                if in_style {
+                    style_safe(&style_text)?;
+                }
+                in_style = false;
+            }
             Event::DocType(_) | Event::PI(_) => return Err("Logo SVG 含文档实体或处理指令".into()),
             Event::Eof => break,
             _ => {}
@@ -1126,6 +1141,9 @@ mod tests {
             "<use href='https://example.com/a.svg#x'/>",
             "<rect width='20' height='20' onclick='go()'/>",
             "<style>@import 'https://example.com';</style>",
+            "<style>@import 'https://example.com';<g/></style>",
+            "<style>.a { fill: u&#114;l(https://example.com/a); }</style>",
+            "<style>.a { fill: u<![CDATA[r]]>l(https://example.com/a); }</style>",
             "<path fill='url(https://example.com)' d='M0 0H20V20Z'/>",
             "<text>Hello</text>",
         ] {

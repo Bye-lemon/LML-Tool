@@ -129,7 +129,7 @@ fn persist(run: &BenchmarkRun) -> Result<(), String> {
     persist_in(&dir, run)
 }
 fn persist_in(dir: &std::path::Path, run: &BenchmarkRun) -> Result<(), String> {
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let data = serde_json::to_vec_pretty(run).map_err(|e| e.to_string())?;
     let pending = dir.join(format!("{}.pending", run.id));
     std::fs::write(&pending, data).map_err(|e| e.to_string())?;

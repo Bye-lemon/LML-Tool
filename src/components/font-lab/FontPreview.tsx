@@ -22,6 +22,8 @@ export function FontPreview({
           {row.latinShift.toFixed(2)} px
         </span>
       </div>
+      {/* A scrollable region needs keyboard focus and scroll keys while retaining its region semantics. */}
+      {/* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */}
       <div
         role="region"
         aria-label={`${label}预览，可用左右方向键滚动，Home 或 End 定位`}
@@ -47,6 +49,7 @@ export function FontPreview({
       >
         {url && <img src={url} alt={label} width={row.width} height={row.height} className="block max-w-none" />}
       </div>
+      {/* eslint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */}
     </div>
   );
 }

@@ -39,7 +39,7 @@ fn changed(scope: &str, bytes: &[u8]) -> bool {
         };
         let next = u32::from_le_bytes(header[..4].try_into().unwrap()) as usize;
         let size = u32::from_le_bytes(header[8..12].try_into().unwrap()) as usize;
-        if size % 2 != 0 {
+        if !size.is_multiple_of(2) {
             return true;
         }
         let Some(name) = bytes.get(offset + 12..offset.saturating_add(12).saturating_add(size))
@@ -48,7 +48,9 @@ fn changed(scope: &str, bytes: &[u8]) -> bool {
         };
         let name = String::from_utf16_lossy(
             &name
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|v| u16::from_le_bytes([v[0], v[1]]))
                 .collect::<Vec<_>>(),
         );
@@ -58,7 +60,7 @@ fn changed(scope: &str, bytes: &[u8]) -> bool {
         if next == 0 {
             return false;
         }
-        if next < 12 + size || next % 4 != 0 {
+        if next < 12 + size || !next.is_multiple_of(4) {
             return true;
         }
         offset = offset.saturating_add(next);
