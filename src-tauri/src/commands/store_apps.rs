@@ -1,4 +1,6 @@
-//! Independent Microsoft Store catalog / FE3 resolver. No WinGet or rg-adguard.
+//! Microsoft Store catalog / FE3 resolver and optional rg-adguard link resolver.
+#[path = "store_adguard.rs"]
+mod adguard;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{Duration as ChronoDuration, Utc};
 use quick_xml::{events::Event, Reader};
@@ -153,6 +155,8 @@ pub struct StorePackage {
     pub filename: String,
     pub bytes: u64,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
     pub update_id: String,
     pub revision: String,
     pub digest: String,
@@ -291,6 +295,7 @@ fn parse_packages(sync: &Xml) -> Result<Vec<StorePackage>, String> {
                 .map(|b| b.iter().map(|v| format!("{v:02x}")).collect())
                 .unwrap_or_default(),
             update_id: update_id.clone(),
+            sha1: None,
             revision: revision.clone(),
             digest: attrs.get("Digest").cloned().unwrap_or_default(),
             url: None,
@@ -414,8 +419,16 @@ fn mutate(
     Ok(all)
 }
 #[tauri::command]
-pub async fn store_query(input: String, architecture: String) -> Result<StoreProduct, String> {
-    query(&input, &architecture, true).await
+pub async fn store_query(
+    input: String,
+    architecture: String,
+    channel: Option<String>,
+) -> Result<StoreProduct, String> {
+    match channel.as_deref().unwrap_or("official") {
+        "official" => query(&input, &architecture, true).await,
+        "rg-adguard" => adguard::query(&input, &architecture).await,
+        _ => Err("不支持的商店查询渠道".into()),
+    }
 }
 #[tauri::command]
 pub fn store_favorites() -> Result<Vec<StoreFavorite>, String> {

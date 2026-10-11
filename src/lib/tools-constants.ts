@@ -27,6 +27,7 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
 };
 
 export type ToolId =
+  | "minimax"
   | "agent-trace"
   | "home"
   | "ec2"
@@ -70,6 +71,12 @@ export interface ToolDef {
 }
 
 export const TOOLS: ToolDef[] = [
+  {
+    id: "minimax",
+    label: "MMX 工具箱",
+    tags: ["智能输入法", "Alt", "语音", "转录", "配音", "订阅", "mmx"],
+    desc: "语音输入、转录音频、生成配音，并查看 MiniMax 订阅配额",
+  },
   {
     id: "agent-trace",
     label: "Agent 分析",

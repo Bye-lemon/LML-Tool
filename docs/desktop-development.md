@@ -146,7 +146,11 @@ npm run tauri build    # 桌面安装包
 
 ```
 
-提交前 Husky 会运行 `lint-staged`（Prettier + ESLint）。
+提交前 Husky 会运行 `scripts/pre-commit.mjs`。`npm install` / `npm ci` 自动安装钩子；已有依赖时可运行 `npm run prepare` 安装。
+
+前端检查读取已暂存的文件内容，执行 Prettier 与 ESLint（零警告），覆盖 `src` 与 `tests`，包括测试 `.mjs`。钩子只检查，不自动改写或暂存文件；失败后运行 `npm run format`、修复 lint，再重新暂存。普通前端文件支持部分暂存；工具配置改动需要先暂存或恢复，配置提交还会执行全量前端检查。
+
+Rust 改动会执行与 CI 相同的 `cargo fmt --check` 与 `cargo clippy --lib --tests -- -D warnings`。Cargo 检查工作区，因此 Rust 文件必须先完整暂存或恢复，避免检查内容与提交内容不一致；首次编译耗时较长。钩子可通过 `npm run precommit:check` 手动执行。网络依赖的安全审计保留在 CI 中。
 
 
 

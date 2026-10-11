@@ -17,6 +17,8 @@ export interface DecisionQuestion {
   >;
 }
 export interface DecisionDraft {
+  protocol?: "systemone" | "openai";
+  images?: { name: string; dataUrl: string }[];
   endpoint: string;
   model: string;
   state: string;
@@ -99,12 +101,25 @@ export function buildDecisionPayload(draft: DecisionDraft): Record<string, unkno
   if (!draft.model.trim() || draft.model.length > 512) throw new Error("模型 ID 必填，最多 512 个字符。");
   if (!Number.isInteger(draft.timeoutSeconds) || draft.timeoutSeconds < 1 || draft.timeoutSeconds > 300)
     throw new Error("超时须为 1–300 秒的整数。");
-  if (!draft.stateFields && !draft.state.trim()) throw new Error("请填写状态。");
-  const state = draft.stateFields
-    ? buildStateFields(draft.stateFields)
-    : draft.structuredState
-      ? parse(draft.state, "状态")
-      : draft.state;
+  const images = draft.protocol === "openai" ? (draft.images ?? []) : [];
+  if (
+    images.length > 128 ||
+    images.some((image) => !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(image.dataUrl))
+  )
+    throw new Error("图片须为 PNG、JPEG、WebP 或 GIF 的内联数据，每次最多 128 张。");
+  if (!draft.stateFields && !draft.state.trim() && !images.length) throw new Error("请填写状态。");
+  const imageOnly =
+    images.length > 0 &&
+    (draft.stateFields
+      ? draft.stateFields.every((field) => !field.name.trim() && !field.value.trim())
+      : !draft.state.trim());
+  const state = imageOnly
+    ? ""
+    : draft.stateFields
+      ? buildStateFields(draft.stateFields)
+      : draft.structuredState
+        ? parse(draft.state, "状态")
+        : draft.state;
   if (!description(state)) throw new Error("状态必须为字符串、对象或数组。");
   if (!draft.questions.length || draft.questions.length > 100) throw new Error("每次实验支持 1–100 个问题。");
   const questions: Record<string, unknown> = Object.create(null);
@@ -113,7 +128,56 @@ export function buildDecisionPayload(draft: DecisionDraft): Record<string, unkno
     if (!key || Object.hasOwn(questions, key)) throw new Error("问题 ID 必填且不能重复。");
     questions[key] = buildDecisionQuestion(q);
   }
-  const payload = { model: draft.model.trim(), state, questions };
+  const payload =
+    draft.protocol === "openai"
+      ? {
+          model: draft.model.trim(),
+          input: images.length
+            ? [
+                {
+                  role: "user",
+                  content: [
+                    { type: "input_text", text: typeof state === "string" ? state : JSON.stringify(state) },
+                    ...images.map((image) => ({ type: "input_image", image_url: image.dataUrl })),
+                  ],
+                },
+              ]
+            : typeof state === "string"
+              ? state
+              : JSON.stringify(state),
+          questions: Object.entries(questions).map(([name, raw]) => {
+            const q = raw as { type: QuestionType; instructions: unknown; criteria?: unknown };
+            let instructions = typeof q.instructions === "string" ? q.instructions : JSON.stringify(q.instructions);
+            if (q.type === "noul") {
+              if (q.criteria) instructions += `\n判定标准：${JSON.stringify(q.criteria)}`;
+              return { name, type: "predicate", instructions };
+            }
+            if (q.type === "choice") {
+              const entries = Object.entries(q.criteria as Record<string, unknown>);
+              if (entries.length < 2) throw new Error(`${name} 的 Choice 至少需要 2 个选项。`);
+              return {
+                name,
+                type: "choice",
+                instructions,
+                choices: entries.map(([value, detail]) => ({
+                  value,
+                  ...(detail === null
+                    ? {}
+                    : { description: typeof detail === "string" ? detail : JSON.stringify(detail) }),
+                })),
+              };
+            }
+            return {
+              name,
+              type: "score",
+              instructions,
+              levels: (q.criteria as unknown[]).map((detail) => ({
+                label: typeof detail === "string" ? detail : JSON.stringify(detail),
+              })),
+            };
+          }),
+        }
+      : { model: draft.model.trim(), state, questions };
   if (new TextEncoder().encode(JSON.stringify(payload)).length > 2 * 1024 * 1024)
     throw new Error("请求不得超过 2 MiB。");
   return payload;
@@ -130,6 +194,64 @@ export function inspectDecisionResponse(run: DecisionRun): { data: Record<string
   if (!isRecord(data)) return { data: null, issues: ["响应根节点不是对象。"] };
   if (run.response.status < 200 || run.response.status >= 300)
     return { data, issues: [`HTTP ${run.response.status}：请求未成功，请查看原始响应。`] };
+  if (run.draft.protocol === "openai") {
+    if (!Array.isArray(data.answers)) return { data, issues: ["响应缺少 answers 数组，无法读取决策。"] };
+    const answers: Record<string, unknown> = Object.create(null);
+    const issues: string[] = [];
+    data.answers.forEach((answer, index) => {
+      const expected = run.draft.questions[index]?.key.trim();
+      if (!expected || !isRecord(answer)) {
+        issues.push("答案数量或格式异常。");
+        return;
+      }
+      if (answer.name !== expected) issues.push(`${expected}：返回问题名称与请求不一致。`);
+      if (answer.type === "refusal") {
+        answers[expected] = answer;
+        issues.push(`${expected}：模型拒绝回答。`);
+        return;
+      }
+      const probabilities: Record<string, unknown> = Object.create(null);
+      const legend: Record<string, unknown> = Object.create(null);
+      if (Array.isArray(answer.probabilities))
+        for (const item of answer.probabilities) {
+          if (!isRecord(item)) continue;
+          if (Object.hasOwn(probabilities, String(item.value))) issues.push(`${expected}：概率分布含重复选项。`);
+          probabilities[String(item.value)] = item.probability;
+          if (typeof item.label === "string") legend[String(item.value)] = item.label;
+        }
+      answers[expected] = {
+        ...answer,
+        type: answer.type === "predicate" ? "noul" : answer.type,
+        noul: answer.probability,
+        probabilities,
+        legend,
+      };
+    });
+    const normalized = { ...data, answers };
+    const validation = inspectDecisionResponse({
+      ...run,
+      draft: { ...run.draft, protocol: "systemone" },
+      payload: {
+        questions: Object.fromEntries(run.draft.questions.map((q) => [q.key.trim(), buildDecisionQuestion(q)])),
+      },
+      response: { ...run.response, body: JSON.stringify(normalized) },
+    });
+    return {
+      data: normalized,
+      issues: [
+        ...issues,
+        ...validation.issues.filter(
+          (issue) =>
+            !run.draft.questions.some(
+              (q) =>
+                isRecord(answers[q.key.trim()]) &&
+                (answers[q.key.trim()] as Record<string, unknown>).type === "refusal" &&
+                issue.startsWith(`${q.key.trim()}：`),
+            ),
+        ),
+      ],
+    };
+  }
   if (!isRecord(data.answers)) return { data, issues: ["响应缺少 answers 对象，无法读取决策。"] };
   const issues: string[] = [];
   for (const q of run.draft.questions) {
@@ -179,9 +301,10 @@ export const emptyQuestion = (key = "question_1"): DecisionQuestion => ({
   structuredInstructions: false,
   criteria: "",
 });
-export const initialDecisionDraft = (): DecisionDraft => ({
-  endpoint: "https://api.typesafe.ai/v1/systemone",
-  model: "jev-latest",
+export const initialDecisionDraft = (protocol: "systemone" | "openai" = "systemone"): DecisionDraft => ({
+  protocol,
+  endpoint: protocol === "openai" ? "https://api.openai.com/v1/decisions" : "https://api.typesafe.ai/v1/systemone",
+  model: protocol === "openai" ? "gpt-6-luna" : "jev-latest",
   state: "",
   structuredState: false,
   stateFields: [newStateField()],
@@ -200,54 +323,58 @@ interface LabState {
   run: () => Promise<void>;
 }
 // Session memory only: keys, inputs and results are never written to storage.
-const listeners = new Set<() => void>();
-function set(patch: Partial<LabState> | ((state: LabState) => Partial<LabState>)) {
-  session = { ...session, ...(typeof patch === "function" ? patch(session) : patch) };
-  listeners.forEach((listener) => listener());
-}
-const get = () => session;
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
+function createDecisionLab(protocol: "systemone" | "openai") {
+  const listeners = new Set<() => void>();
+  function set(patch: Partial<LabState> | ((state: LabState) => Partial<LabState>)) {
+    session = { ...session, ...(typeof patch === "function" ? patch(session) : patch) };
+    listeners.forEach((listener) => listener());
+  }
+  const get = () => session;
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   };
-};
-let session: LabState = {
-  draft: initialDecisionDraft(),
-  apiKey: "",
-  runs: [],
-  selected: null,
-  busy: false,
-  error: null,
-  update: (patch) => set((s) => ({ draft: { ...s.draft, ...patch }, error: null })),
-  run: async () => {
-    if (get().busy) return;
-    const draft = structuredClone(get().draft);
-    let payload: Record<string, unknown>;
-    try {
-      payload = buildDecisionPayload(draft);
-    } catch (e) {
-      set({ error: String(e instanceof Error ? e.message : e) });
-      return;
-    }
-    const record: DecisionRun = { id: crypto.randomUUID(), createdAt: Date.now(), draft, payload };
-    set({ busy: true, error: null });
-    try {
-      record.response = await invokeModelToolchain<DecisionResponse>("run_decision_experiment", {
-        endpoint: draft.endpoint.trim(),
-        apiKey: get().apiKey,
-        payload,
-        timeoutSeconds: draft.timeoutSeconds,
-      });
-    } catch (e) {
-      record.error = e instanceof Error ? e.message : String(e);
-    }
-    set((s) => ({ runs: [record, ...s.runs].slice(0, 20), selected: record.id, busy: false }));
-  },
-};
-export const useDecisionLab = Object.assign(
-  function useDecisionLabState() {
-    return useSyncExternalStore(subscribe, get);
-  },
-  { getState: get, setState: set },
-);
+  let session: LabState = {
+    draft: initialDecisionDraft(protocol),
+    apiKey: "",
+    runs: [],
+    selected: null,
+    busy: false,
+    error: null,
+    update: (patch) => set((s) => ({ draft: { ...s.draft, ...patch }, error: null })),
+    run: async () => {
+      if (get().busy) return;
+      const draft = structuredClone(get().draft);
+      let payload: Record<string, unknown>;
+      try {
+        payload = buildDecisionPayload(draft);
+      } catch (e) {
+        set({ error: String(e instanceof Error ? e.message : e) });
+        return;
+      }
+      const record: DecisionRun = { id: crypto.randomUUID(), createdAt: Date.now(), draft, payload };
+      set({ busy: true, error: null });
+      try {
+        record.response = await invokeModelToolchain<DecisionResponse>("run_decision_experiment", {
+          endpoint: draft.endpoint.trim(),
+          apiKey: get().apiKey,
+          payload,
+          timeoutSeconds: draft.timeoutSeconds,
+        });
+      } catch (e) {
+        record.error = e instanceof Error ? e.message : String(e);
+      }
+      set((s) => ({ runs: [record, ...s.runs].slice(0, 20), selected: record.id, busy: false }));
+    },
+  };
+  return Object.assign(
+    function useDecisionLabState() {
+      return useSyncExternalStore(subscribe, get);
+    },
+    { getState: get, setState: set },
+  );
+}
+export const useDecisionLab = createDecisionLab("systemone");
+export const useOpenAIDecisionLab = createDecisionLab("openai");

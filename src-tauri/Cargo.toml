@@ -1,6 +1,6 @@
 [package]
 name = "lml-tool-desktop"
-version = "3.0.8"
+version = "3.0.13"
 authors = ["Li Yingping"]
 description = "lml-tool 桌面端（EC2 等）"
 edition = "2021"
@@ -78,6 +78,7 @@ nalgebra = { version = "0.33", default-features = false, features = ["std"] }
 tantivy = { version = "=0.26.2", default-features = false, features = ["lz4-compression"] }
 jieba-rs = "=0.10.3"
 quick-xml = { version = "0.41", features = ["serialize"] }
+dom_query = "=0.28.0"
 flate2 = "1"
 tar = "0.4"
 resvg = { version = "0.45.1", default-features = false }
@@ -91,6 +92,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 object = { version = "0.39", default-features = false, features = ["read", "pe"] }
 
 [target.'cfg(windows)'.dependencies]
+cpal = "0.16"
 keyring = { version = "3", features = ["windows-native"] }
 winreg = "0.55"
 windows = { version = "0.58", features = [
@@ -144,3 +146,4 @@ path = "src/bin/lml-tool.rs"
 # See vendor/glib/LML-PATCH.md for source, license, and removal conditions.
 [patch.crates-io]
 glib = { path = "vendor/glib" }
+lru = { path = "vendor/lru" }

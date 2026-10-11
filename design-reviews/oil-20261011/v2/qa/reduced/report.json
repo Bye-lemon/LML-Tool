@@ -1,0 +1,30 @@
+[
+  {
+    "file": "motion-end.jpg",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "issues": [],
+    "frames": {
+      "start": {
+        "file": "motion-start.jpg",
+        "timeMs": 589
+      },
+      "mid": {
+        "file": "motion-mid.jpg",
+        "timeMs": 664
+      },
+      "end": {
+        "file": "motion-end.jpg",
+        "timeMs": 1869
+      }
+    },
+    "sampling": {
+      "mode": "action",
+      "step": 1,
+      "action": "click",
+      "raw": "click button:has-text(\"第 5 页\")"
+    },
+    "durationMs": 1869
+  }
+]

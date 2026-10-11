@@ -1,7 +1,7 @@
 sandbox_mode = "workspace-write"
 [mcp_servers.codegraph]
-command = "cmd.exe"
-args = ["/d", "/s", "/c", "npm run --silent codegraph:serve"]
+command = "node"
+args = ["D:/PlayGround/lml-tool/scripts/codegraph.mjs", "serve", "--mcp", "--path", "D:/PlayGround/lml-tool"]
 startup_timeout_sec = 120
 tool_timeout_sec = 120
 

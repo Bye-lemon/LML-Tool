@@ -73,15 +73,23 @@ export function DecisionStateEditor({
     });
   }
   return (
-    <section ref={container} className="space-y-3" aria-label="上下文 · state">
+    <section
+      ref={container}
+      className="space-y-3"
+      aria-label={`上下文 · ${draft.protocol === "openai" ? "input" : "state"}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold">
-            上下文 <span className="text-muted-foreground font-mono font-normal">state</span>
+            上下文{" "}
+            <span className="text-muted-foreground font-mono font-normal">
+              {draft.protocol === "openai" ? "input" : "state"}
+            </span>
           </h2>
           <HelpTooltip label="上下文字段说明">
-            上下文由本次所有问题共用，字段名对应 state 对象的键。文本值按原文发送；JSON
-            值可填写数字、布尔值、null、对象或数组。
+            上下文由本次所有问题共用。
+            {draft.protocol === "openai" ? "字段与 JSON 对象转换为 JSON 文本发送。" : "字段名对应 state 对象的键。"}
+            文本值按原文发送；JSON 值可填写数字、布尔值、null、对象或数组。
           </HelpTooltip>
         </div>
         <Select value={mode} disabled={disabled} onValueChange={(value) => changeMode(value as StateMode)}>

@@ -1,0 +1,28 @@
+[
+  {
+    "file": "page.png",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": [
+      {
+        "rule": "nestedCards",
+        "label": "卡片里套卡片",
+        "count": 1,
+        "examples": [
+          "div.table-wrap「恢复范围 备份内容 当前配置 选择文件并预览后显」（外层 section.panel）"
+        ]
+      },
+      {
+        "rule": "longMeasure",
+        "label": "正文行太长",
+        "count": 1,
+        "examples": [
+          "p.notice「备份包含凭据管理器中的密钥。恢复只处理所选配置段」（每行约 82 字）"
+        ]
+      }
+    ]
+  }
+]

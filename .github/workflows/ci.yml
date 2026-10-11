@@ -32,7 +32,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm ci --registry=https://registry.npmjs.org
       - name: Check generated IPC contract
         run: npm run ipc:check
       - name: Typecheck frontend
@@ -81,6 +81,9 @@ jobs:
 
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --tests
+
+      - name: Test patched LRU panic safety
+        run: cargo test --manifest-path src-tauri/vendor/lru/Cargo.toml --test pop-panic
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2

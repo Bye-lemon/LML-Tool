@@ -57,6 +57,7 @@ pub fn normalize_route(raw: &str) -> Option<String> {
     if ![
         "home",
         "assets",
+        "minimax",
         "settings",
         "nlp",
         "ec2",
@@ -120,6 +121,13 @@ mod tests {
                 "lml-tool://open/assets/materials"
             ])),
             Ok(Some("/assets/materials".into()))
+        );
+        assert_eq!(
+            parse_protocol_launch(&args(&[
+                "--open-protocol",
+                "lml-tool://open/minimax/smart-input"
+            ])),
+            Ok(Some("/minimax/smart-input".into()))
         );
     }
 

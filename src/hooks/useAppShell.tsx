@@ -34,8 +34,20 @@ export function useAppShell(modals: ModalsApi) {
   });
 
   useEffect(() => {
-    const timer = setTimeout(() => setupTray((path) => void navigate(path)).catch(() => {}), 100);
-    return () => clearTimeout(timer);
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void setupTray((path) => {
+      if (!disposed) void navigate(path);
+    })
+      .then((cleanup) => {
+        if (disposed) cleanup();
+        else unlisten = cleanup;
+      })
+      .catch((error) => console.error("托盘导航监听失败", error));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, [navigate]);
 
   useEffect(() => {

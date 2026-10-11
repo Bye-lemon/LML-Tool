@@ -6,6 +6,7 @@ export interface StorePackage {
   filename: string;
   bytes: number;
   sha256: string;
+  sha1?: string | null;
   updateId: string;
   revision: string;
   digest: string;
@@ -37,8 +38,9 @@ export function hasStoreUpdate(f: StoreFavorite) {
   }
   return false;
 }
-export const storeQuery = (input: string, architecture: string) =>
-  invokeCommand<StoreProduct>("store_query", { input, architecture });
+export type StoreChannel = "official" | "rg-adguard";
+export const storeQuery = (input: string, architecture: string, channel: StoreChannel = "official") =>
+  invokeCommand<StoreProduct>("store_query", { input, architecture, channel });
 export const storeFavorites = () => invokeCommand<StoreFavorite[]>("store_favorites");
 export const storeFavoriteAdd = (input: string, architecture: string) =>
   invokeCommand<StoreFavorite[]>("store_favorite_add", { input, architecture });

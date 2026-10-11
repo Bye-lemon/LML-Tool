@@ -1,0 +1,31 @@
+[
+  {
+    "file": "motion-task-end.jpg",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "task",
+    "issues": [],
+    "frames": {
+      "start": {
+        "file": "motion-task-start.jpg",
+        "timeMs": 595
+      },
+      "mid": {
+        "file": "motion-task-mid.jpg",
+        "timeMs": 766
+      },
+      "end": {
+        "file": "motion-task-end.jpg",
+        "timeMs": 2859
+      }
+    },
+    "sampling": {
+      "mode": "action",
+      "step": 1,
+      "action": "click",
+      "raw": "click .input-panel button.primary"
+    },
+    "durationMs": 2859
+  }
+]

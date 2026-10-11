@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/pages/HomePage";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -42,6 +42,10 @@ const work = {
   proxy: null,
   network: null,
 };
+beforeAll(async () => {
+  // Load the real lazy editor before measuring interaction waits.
+  await import("@/components/env/EnvironmentScenesPanel");
+}, 60_000);
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
@@ -181,7 +185,7 @@ describe("daily workbench and mode switching", () => {
     await userEvent.click(screen.getByRole("option", { name: "自动获取" }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "目标网卡" }));
     await userEvent.click(screen.getByRole("option", { name: "Ethernet" }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "保存模式配置" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "保存模式配置" }));
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -207,7 +211,7 @@ describe("daily workbench and mode switching", () => {
     mount();
     await userEvent.click(await screen.findByRole("button", { name: "配置居家模式" }));
     const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "保存模式配置" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "保存模式配置" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBe(dialog);

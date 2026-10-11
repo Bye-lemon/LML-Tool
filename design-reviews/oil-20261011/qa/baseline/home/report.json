@@ -1,0 +1,9 @@
+[
+  {
+    "file": "browser",
+    "failed": true,
+    "issues": [
+      "page.png / 打开页面 http://127.0.0.1:5179/#/home：CDP Page.navigate 30 秒内没有响应，已停止执行。"
+    ]
+  }
+]
