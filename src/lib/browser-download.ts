@@ -1,13 +1,14 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { isTauriRuntime } from "@/lib/tools";
-import { syncFileSaveAllowlist, writeBase64ToFile } from "@/lib/tauri-commands";
+import { syncFileSaveAllowlist } from "@/lib/tauri-commands";
+import { writePathBytes } from "@/lib/native-file-io";
 import { toast } from "@/lib/toast";
 
 let saveQueue: Promise<unknown> = Promise.resolve();
 async function saveBlob(blob: Blob, filename: string): Promise<boolean> {
   let pending: string | number | undefined;
   try {
-    // Match the existing native file writer limit before allocating a base64 copy.
+    // Check the native writer limit before reading the blob into memory.
     if (blob.size > 64 * 1024 * 1024) throw new Error("导出文件超过 64 MB，请缩小导出范围后重试。");
     const path = await save({ title: "保存导出文件", defaultPath: filename });
     if (!path) {
@@ -17,11 +18,7 @@ async function saveBlob(blob: Blob, filename: string): Promise<boolean> {
     pending = toast.loading("正在保存文件…");
     await syncFileSaveAllowlist(path);
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const chunks: string[] = [];
-    for (let i = 0; i < bytes.length; i += 8192) {
-      chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
-    }
-    await writeBase64ToFile(btoa(chunks.join("")), path);
+    await writePathBytes(path, bytes);
     toast.success("文件已保存", path);
     return true;
   } catch (error) {

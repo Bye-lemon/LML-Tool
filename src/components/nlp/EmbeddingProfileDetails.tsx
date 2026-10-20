@@ -1,17 +1,17 @@
-import { Line, LineChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp, type EmbeddingMetricKey } from "@/lib/nlp-embedding-metric-help";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { MetricHeading } from "./EmbeddingMetricHelp";
 import {
-  TableColumns,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCell,
+  DataGridHead,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 
 export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) {
   const cosine = report.global.cosine;
@@ -50,16 +50,18 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
   return (
     <details className="bg-card rounded-xl border p-4">
       <summary className="cursor-pointer text-sm font-medium">分布分位数、谱集中度与低密度统计</summary>
-      <TableScrollRegion label="扩展向量统计，可键盘滚动" className="mt-3 max-h-80">
-        <Table unwrapped aria-label="扩展向量统计">
-          <TableColumns labels={["指标", "当前值"]} />
-          <TableBody>
-            {metrics.map((item) => (
-              <TableRow key={item.label}>
-                <TableHead scope="row" className="h-auto font-normal">
+      <DataGridScrollRegion label="扩展向量统计，可键盘滚动" className="mt-3 max-h-80">
+        <DataGridRecords
+          unwrapped
+          aria-label="扩展向量统计"
+          records={metrics.map((item, __gridIndex) => {
+            return {
+              id: String(item.label),
+              cells: [
+                <DataGridHead scope="row" className="h-auto font-normal">
                   <MetricHeading metric={item.metric}>{item.label}</MetricHeading>
-                </TableHead>
-                <TableCell className="font-mono tabular-nums">
+                </DataGridHead>,
+                <DataGridCell className="font-mono tabular-nums">
                   {item.value == null
                     ? "不适用"
                     : item.percent
@@ -67,12 +69,18 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
                       : Number.isInteger(item.value)
                         ? item.value
                         : item.value.toFixed(5)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+            };
+          })}
+          header={
+            <>
+              <DataGridColumns labels={["指标", "当前值"]} />
+            </>
+          }
+        />
+      </DataGridScrollRegion>
     </details>
   );
 }
@@ -92,35 +100,39 @@ export function KnnSimilarityChart({ report }: { report: VectorAnalysis }) {
       ]}
     >
       {({ data, inspect, hidden }) => (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} onClick={inspect} margin={{ left: -16, right: 16, top: 12 }}>
-            <CartesianGrid stroke="var(--border)" />
-            <XAxis dataKey="k" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-            <YAxis domain={[-1, 1]} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-            <Tooltip
-              contentStyle={{
-                background: "var(--popover)",
-                border: "1px solid var(--border)",
-                color: "var(--popover-foreground)",
-              }}
-            />
-            {report.global.cosine && (
-              <ReferenceLine
-                y={report.global.cosine.mean}
-                stroke="var(--chart-2)"
-                strokeDasharray="5 3"
-                label={{ value: "随机背景", position: "insideTopRight", fill: "var(--chart-2)", fontSize: 11 }}
-              />
-            )}
-            <Line
-              dataKey="similarity"
-              name="平均近邻余弦"
-              hide={hidden.has("similarity")}
-              stroke="var(--chart-1)"
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <CartesianChart
+          data={data}
+          x={{
+            key: "k",
+          }}
+          y={{
+            domain: [-1, 1],
+          }}
+          series={[
+            {
+              key: "similarity",
+              label: "平均近邻余弦",
+              kind: "line",
+              color: "var(--chart-1)",
+              hidden: hidden.has("similarity"),
+              points: true,
+            },
+          ]}
+          references={[
+            report.global.cosine && {
+              y: report.global.cosine.mean,
+              color: "var(--chart-2)",
+              dash: "5 3",
+              label: {
+                value: "随机背景",
+                position: "insideTopRight",
+                fill: "var(--chart-2)",
+                fontSize: 11,
+              },
+            },
+          ]}
+          onSelect={inspect}
+        />
       )}
     </ChartWorkbench>
   );

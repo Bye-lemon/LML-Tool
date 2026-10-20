@@ -1,3 +1,4 @@
+import { readPathBytes } from "@/lib/native-file-io";
 import { useNativeWatch } from "@/hooks/useNativeWatch";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -206,9 +207,7 @@ export default function ImageGenPage() {
         receive: async (asset) => {
           if (!editImagePaths.length) throw new Error("请先为生成工作台共享或选择编辑原图，再添加蒙版");
           await syncFileReadAllowlist(editImagePaths[0]);
-          const original = await decodeImageBytes(
-            base64ToUint8Array(await encodeFileAsBase64(editImagePaths[0], false)),
-          );
+          const original = await decodeImageBytes(await readPathBytes(editImagePaths[0]));
           if (original.imageData.width !== asset.image.width || original.imageData.height !== asset.image.height)
             throw new Error("蒙版尺寸必须与编辑原图一致");
           const path = await stageVisualAsset(asset, true);
@@ -228,7 +227,7 @@ export default function ImageGenPage() {
         prepare: async (signal: AbortSignal) => {
           signal.throwIfAborted();
           await syncFileReadAllowlist(path);
-          return (await decodeImageBytes(base64ToUint8Array(await encodeFileAsBase64(path, false)))).imageData;
+          return (await decodeImageBytes(await readPathBytes(path))).imageData;
         },
       })),
       ...results.map((result, index) => ({

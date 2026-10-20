@@ -1,0 +1,6125 @@
+[
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": null,
+          "usd": null,
+          "reason": "未找到唯一的服务商与模型价目",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "private",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "private",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": null,
+          "usd": null,
+          "reason": "未找到唯一的服务商与模型价目",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": "服务商未记录，按精确模型名及稳定排序回退匹配：openai / gpt-5.3-codex；仅作估算"
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "openai/gpt-5.3-codex",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "openai/gpt-5.3-codex",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": "服务商未记录，按目录别名及稳定排序回退匹配：openai / gpt-5.3-codex；仅作估算"
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      },
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "duplicate",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": null,
+          "usd": null,
+          "reason": "未找到唯一的服务商与模型价目",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      },
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 10,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "custom",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": []
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "custom"
+          },
+          "usd": 0.0009435,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.0009435,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 101,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 101,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "Token 分类超出总量",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 11
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 11
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "Token 分类超出总量",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "priority",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "priority",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "该服务等级没有明确价格",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "fast",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "fast",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "该服务等级没有明确价格",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "batch",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "batch",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "该服务等级没有明确价格",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "batches",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "batches",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "该服务等级没有明确价格",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "flex",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "flex",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "该服务等级没有明确价格",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "auto",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "auto",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [
+          "未支持的价格条件：分时价格"
+        ],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "价目包含暂不支持的计费条件",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 5,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": true,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 5,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "未记录缓存写入时长，无法选择价格",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": null,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 2
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0
+          },
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 200000,
+            "upToTokens": null,
+            "usdPerMillion": 3
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": null,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "缺少逐次上下文用量，无法确定价格档位",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 200000,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 2
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0
+          },
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 200000,
+            "upToTokens": null,
+            "usdPerMillion": 3
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 200000,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0001,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.0001,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 200001,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 2
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0
+          },
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 200000,
+            "upToTokens": null,
+            "usdPerMillion": 3
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 200001,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.00026,
+          "reason": "",
+          "long": true,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.00026,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 2,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 2,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": []
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 2
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0
+          },
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 200000,
+            "upToTokens": null,
+            "usdPerMillion": 3
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 2,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": []
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": null,
+          "reason": "缺少逐次上下文用量，无法确定价格档位",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": null,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            },
+            {
+              "contextTokens": 200001,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 2
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0
+          },
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 200000,
+            "upToTokens": null,
+            "usdPerMillion": 3
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": null,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              },
+              {
+                "contextTokens": 200001,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.00026,
+          "reason": "缺少逐次上下文用量，无法确定价格档位",
+          "long": true,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.00026,
+      "complete": false,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.4",
+          "provider": "openai",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": true,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.4",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 2
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0
+          },
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 200000,
+            "upToTokens": null,
+            "usdPerMillion": 3
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.4",
+            "provider": "openai",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": true,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.4",
+            "provider": "openai",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.00026,
+          "reason": "",
+          "long": true,
+          "pricedTokens": 110,
+          "matchNote": ""
+        }
+      ],
+      "usd": 0.00026,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "gpt-5.3-codex",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      },
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "other",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [
+        "other"
+      ],
+      "bindings": []
+    },
+    "context": null,
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "gpt-5.3-codex",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "gpt-5.3-codex",
+            "provider": "other",
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": "服务商未记录，按配置优先级匹配：other / gpt-5.3-codex；仅作估算"
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      },
+      {
+        "model": "scoped",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "codex",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "codex",
+      "sourceId": "one"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "scoped",
+            "provider": "openai",
+            "source": "binding"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": "用户绑定：openai / scoped（当前来源）；跟随目录更新"
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "codex",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "codex",
+      "sourceId": "one"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "scoped",
+            "provider": "openai",
+            "source": "binding"
+          },
+          "usd": null,
+          "reason": "绑定的目录价目不存在，请重新绑定",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": "用户绑定：openai / scoped（当前来源）；目录目标已不存在"
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "explicit",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "codex",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "codex",
+      "sourceId": "other"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "explicit",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": null,
+          "usd": null,
+          "reason": "未找到唯一的服务商与模型价目",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      },
+      {
+        "model": "scoped",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "workbuddy",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "workbuddy",
+      "sourceId": "one"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "scoped",
+            "provider": "openai",
+            "source": "binding"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": "用户绑定：openai / scoped（当前来源）；跟随目录更新"
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "workbuddy",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "workbuddy",
+      "sourceId": "one"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "scoped",
+            "provider": "openai",
+            "source": "binding"
+          },
+          "usd": null,
+          "reason": "绑定的目录价目不存在，请重新绑定",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": "用户绑定：openai / scoped（当前来源）；目录目标已不存在"
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "explicit",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "workbuddy",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "workbuddy",
+      "sourceId": "other"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "explicit",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": null,
+          "usd": null,
+          "reason": "未找到唯一的服务商与模型价目",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      },
+      {
+        "model": "scoped",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "dsh",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "dsh",
+      "sourceId": "one"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "scoped",
+            "provider": "openai",
+            "source": "binding"
+          },
+          "usd": 0.0002835,
+          "reason": "",
+          "long": false,
+          "pricedTokens": 110,
+          "matchNote": "用户绑定：openai / scoped（当前来源）；跟随目录更新"
+        }
+      ],
+      "usd": 0.0002835,
+      "complete": true,
+      "coverage": 1
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "dsh",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "dsh",
+      "sourceId": "one"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": {
+            "model": "scoped",
+            "provider": "openai",
+            "source": "binding"
+          },
+          "usd": null,
+          "reason": "绑定的目录价目不存在，请重新绑定",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": "用户绑定：openai / scoped（当前来源）；目录目标已不存在"
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  },
+  {
+    "summary": {
+      "eventCount": 120,
+      "messageCount": 6,
+      "toolCount": 12,
+      "failedTools": 1,
+      "pendingTools": 0,
+      "repeatedTools": 1,
+      "retries": 1,
+      "recoveredRetries": 1,
+      "compactions": 1,
+      "errorEvents": 0,
+      "usagePoints": 1,
+      "tokens": {
+        "input": 100,
+        "cached": 20,
+        "cacheWrite": 0,
+        "output": 10,
+        "reasoning": 4
+      },
+      "startedAt": 1789430400000,
+      "endedAt": 1789430460000,
+      "activeMs": 60000,
+      "toolWallMs": 30000,
+      "toolSumMs": 45000,
+      "firstResponseMs": 2000,
+      "peakContextRatio": 0.42,
+      "toolGroups": [
+        {
+          "name": "exec_command",
+          "count": 8,
+          "failed": 1,
+          "durationMs": 35000
+        },
+        {
+          "name": "apply_patch",
+          "count": 4,
+          "failed": 0,
+          "durationMs": 10000
+        }
+      ],
+      "models": [
+        {
+          "model": "deployment",
+          "provider": "explicit",
+          "serviceTier": "standard",
+          "contextBand": "short",
+          "contextKnown": true,
+          "sessionLongContext": false,
+          "maxContextTokens": 100,
+          "points": 1,
+          "tokens": {
+            "input": 100,
+            "cached": 20,
+            "cacheWrite": 0,
+            "output": 10,
+            "reasoning": 4
+          },
+          "pricingBuckets": [
+            {
+              "contextTokens": 100,
+              "tokens": {
+                "input": 100,
+                "cached": 20,
+                "cacheWrite": 0,
+                "output": 10,
+                "reasoning": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "prices": [
+      {
+        "model": "gpt-5.3-codex",
+        "provider": "openai",
+        "input": 1.75,
+        "cached": 0.175,
+        "cacheWrite": null,
+        "output": 14,
+        "longThreshold": null,
+        "longInputMultiplier": 1,
+        "longOutputMultiplier": 1,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+        "checkedAt": "2026-09-21",
+        "snapshot": "fixture-price-version",
+        "aliases": [],
+        "warnings": [],
+        "cacheWriteAmbiguous": false,
+        "rates": [
+          {
+            "kind": "input",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 1.75
+          },
+          {
+            "kind": "cached",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 0.175
+          },
+          {
+            "kind": "output",
+            "tier": "standard",
+            "aboveTokens": 0,
+            "upToTokens": null,
+            "usdPerMillion": 14
+          }
+        ]
+      }
+    ],
+    "policy": {
+      "providerOrder": [],
+      "bindings": [
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "",
+          "sourceId": "",
+          "targetModel": "gpt-5.3-codex",
+          "targetProvider": "openai"
+        },
+        {
+          "model": "deployment",
+          "provider": "",
+          "application": "dsh",
+          "sourceId": "one",
+          "targetModel": "scoped",
+          "targetProvider": "openai"
+        }
+      ]
+    },
+    "context": {
+      "application": "dsh",
+      "sourceId": "other"
+    },
+    "expected": {
+      "rows": [
+        {
+          "usage": {
+            "model": "deployment",
+            "provider": "explicit",
+            "serviceTier": "standard",
+            "contextBand": "short",
+            "contextKnown": true,
+            "sessionLongContext": false,
+            "maxContextTokens": 100,
+            "points": 1,
+            "tokens": {
+              "input": 100,
+              "cached": 20,
+              "cacheWrite": 0,
+              "output": 10,
+              "reasoning": 4
+            },
+            "pricingBuckets": [
+              {
+                "contextTokens": 100,
+                "tokens": {
+                  "input": 100,
+                  "cached": 20,
+                  "cacheWrite": 0,
+                  "output": 10,
+                  "reasoning": 4
+                }
+              }
+            ]
+          },
+          "price": null,
+          "usd": null,
+          "reason": "未找到唯一的服务商与模型价目",
+          "long": false,
+          "pricedTokens": 0,
+          "matchNote": ""
+        }
+      ],
+      "usd": null,
+      "complete": false,
+      "coverage": 0
+    }
+  }
+]

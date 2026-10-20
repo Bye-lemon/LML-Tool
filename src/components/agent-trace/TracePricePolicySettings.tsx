@@ -31,6 +31,8 @@ export function TracePricePolicySettings({
     mutationFn: traceApi.savePricePolicy,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: traceQuery.pricePolicy });
+      await client.invalidateQueries({ queryKey: ["agent-trace", "valuation"] });
+      await client.invalidateQueries({ queryKey: ["agent-trace", "match-price"] });
     },
   });
   const policy = query.data;

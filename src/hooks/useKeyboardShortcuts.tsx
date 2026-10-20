@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useHotkeys } from "react-hotkeys-hook";
+import { useAppShortcut } from "./useAppShortcut";
 import { KEYBOARD_SHORTCUTS, formatShortcutKeys } from "@/lib/shortcuts";
 
 interface KeyboardShortcutsHelpProps {
@@ -43,20 +43,6 @@ export function KeyboardShortcutsHelp({ open, onOpenChange }: KeyboardShortcutsH
   );
 }
 
-function isHelpHotkey(e: KeyboardEvent): boolean {
-  if (e.code !== "Slash") return false;
-  const ctrlOrMeta = e.ctrlKey || e.metaKey;
-  if (ctrlOrMeta) return true;
-  return e.shiftKey && !e.altKey;
-}
-
-function isFormFieldTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-}
-
 export function useKeyboardShortcuts(options: {
   onToggleSidebar: () => void;
   onOpenSettings: () => void;
@@ -67,79 +53,65 @@ export function useKeyboardShortcuts(options: {
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
 
-  useHotkeys(
-    ["mod+k"],
-    (e) => {
-      e.preventDefault();
+  useAppShortcut(
+    "command",
+    (event) => {
+      event.preventDefault();
       options.onOpenCommandPalette();
     },
-    { enableOnFormTags: ["INPUT", "TEXTAREA", "SELECT"], preventDefault: true },
-    [options.onOpenCommandPalette],
+    { allowInputs: true },
   );
-
-  useHotkeys("mod+comma", (e) => {
-    e.preventDefault();
+  useAppShortcut("settings", (event) => {
+    event.preventDefault();
     options.onOpenSettings();
   });
-
-  useHotkeys("mod+b", (e) => {
-    e.preventDefault();
+  useAppShortcut("sidebar", (event) => {
+    event.preventDefault();
     options.onToggleSidebar();
   });
-
-  // Single listener: shift+slash (?) and mod+slash (Ctrl+/) must not both fire on one keypress.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!isHelpHotkey(e)) return;
-      const ctrlOrMeta = e.ctrlKey || e.metaKey;
-      if (!ctrlOrMeta && isFormFieldTarget(e.target)) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-      setHelpOpen((open) => !open);
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, []);
-
-  useHotkeys("alt+h", (e) => {
-    e.preventDefault();
+  const toggleHelp = (event: KeyboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setHelpOpen((open) => !open);
+  };
+  useAppShortcut("help", toggleHelp, { capture: true, allowOverlays: helpOpen });
+  useAppShortcut("help-ctrl", toggleHelp, { capture: true, allowInputs: true, allowOverlays: helpOpen });
+  useAppShortcut("help-ctrl-shift", toggleHelp, { capture: true, allowInputs: true, allowOverlays: helpOpen });
+  useAppShortcut("home", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/home");
   });
-  useHotkeys("alt+1", (e) => {
-    e.preventDefault();
+  useAppShortcut("ec2", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/ec2");
   });
-  useHotkeys("alt+2", (e) => {
-    e.preventDefault();
+  useAppShortcut("net", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/net/proxy");
   });
-  useHotkeys("alt+3", (e) => {
-    e.preventDefault();
+  useAppShortcut("env", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/env");
   });
-  useHotkeys("alt+4", (e) => {
-    e.preventDefault();
+  useAppShortcut("nav", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/nav");
   });
-  useHotkeys("alt+5", (e) => {
-    e.preventDefault();
+  useAppShortcut("pdf", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/pdf-viewer");
   });
-  useHotkeys("alt+6", (e) => {
-    e.preventDefault();
+  useAppShortcut("base64", (event) => {
+    event.preventDefault();
     options.onNavigateTool("/file-base64");
   });
-
-  useHotkeys(
-    "slash",
-    (e) => {
-      if (!options.routePath.startsWith("/home")) return;
-      e.preventDefault();
+  useAppShortcut(
+    "search",
+    (event) => {
+      event.preventDefault();
       options.onFocusHomeSearch?.();
     },
-    { enableOnFormTags: false },
-    [options.routePath, options.onFocusHomeSearch],
+    { enabled: options.routePath.startsWith("/home") && !!options.onFocusHomeSearch },
   );
 
   const shortcutsHelp = <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />;

@@ -213,6 +213,9 @@ pub fn consume(
     if session.application == "codex" || session.application.is_empty() {
         return parser::consume(db, &session.id, state, raw, line, offset, bytes);
     }
+    if let Some(cwd) = raw["cwd"].as_str() {
+        state.cwd = cwd.into();
+    }
     let mut record = match session.application.as_str() {
         "workbuddy" => workbuddy::normalize(raw, line),
         "deepseek-harness" | "dsh" => harness::normalize(raw, state),

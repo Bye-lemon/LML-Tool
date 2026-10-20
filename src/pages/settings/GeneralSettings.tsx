@@ -1,6 +1,6 @@
+import { useValidatedForm, useFormValue, useFormStatus } from "@/components/ui/form-model";
 import { useEffect, useState } from "react";
-import { useForm, useWatch, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+
 import { isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { toast } from "@/lib/toast";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -45,26 +45,27 @@ export default function GeneralSettings() {
   const syncAutostart = useSyncAutostartMutation();
   const [actualAutostart, setActualAutostart] = useState<boolean | null>(null);
 
-  const form = useForm<StartupSettingsValues>({
-    resolver: zodResolver(startupSettingsSchema),
+  const { form, reset } = useValidatedForm<StartupSettingsValues>({
+    schema: startupSettingsSchema,
     defaultValues: defaultPageForm,
     mode: "onBlur",
   });
+  const formStatus = useFormStatus(form);
 
   const loading = generalLoading;
-  const saving = form.formState.isSubmitting || updateGeneral.isPending || syncAutostart.isPending;
-  const autostartEnabled = useWatch({ control: form.control, name: "autostartEnabled" });
-  useUnsavedChanges(form.formState.isDirty);
+  const saving = formStatus.isSubmitting || updateGeneral.isPending || syncAutostart.isPending;
+  const autostartEnabled = useFormValue(form, "autostartEnabled");
+  useUnsavedChanges(formStatus.isDirty);
 
   useEffect(() => {
-    if (!generalData || typeof generalData !== "object" || form.formState.isDirty) return;
+    if (!generalData || typeof generalData !== "object" || !form.state.isDefaultValue) return;
     const pageForm = payloadToGeneralForm(generalData);
-    form.reset({
+    reset({
       closeBehavior: pageForm.closeBehavior,
       autostartEnabled: pageForm.autostartEnabled,
       startMinimized: pageForm.startMinimized,
     });
-  }, [generalData, form]);
+  }, [generalData, form, reset]);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -81,33 +82,34 @@ export default function GeneralSettings() {
     };
   }, [generalData]);
 
-  const handleSave = form.handleSubmit(async (values) => {
-    try {
-      const current = await api.getGeneralSettings();
-      const merged = {
-        ...current,
-        close_behavior: values.closeBehavior,
-        autostart_enabled: values.autostartEnabled,
-        start_minimized: values.startMinimized,
-      };
-      await updateGeneral.mutateAsync(merged);
-      if (isTauriRuntime()) {
-        try {
-          await syncAutostart.mutateAsync(values.autostartEnabled);
-          const enabled = await isAutostartEnabled();
-          setActualAutostart(enabled);
-        } catch (e) {
-          toast.error("自启动更新失败", `配置已保存，但系统自启动状态未更新：${String(e)}`);
-          return;
+  const handleSave = () =>
+    form.handleSubmit(async (values) => {
+      try {
+        const current = await api.getGeneralSettings();
+        const merged = {
+          ...current,
+          close_behavior: values.closeBehavior,
+          autostart_enabled: values.autostartEnabled,
+          start_minimized: values.startMinimized,
+        };
+        await updateGeneral.mutateAsync(merged);
+        if (isTauriRuntime()) {
+          try {
+            await syncAutostart.mutateAsync(values.autostartEnabled);
+            const enabled = await isAutostartEnabled();
+            setActualAutostart(enabled);
+          } catch (e) {
+            toast.error("自启动更新失败", `配置已保存，但系统自启动状态未更新：${String(e)}`);
+            return;
+          }
         }
-      }
 
-      form.reset(values);
-      toast.success("启动与关闭设置已保存");
-    } catch (e) {
-      toast.error("保存失败", String(e));
-    }
-  });
+        reset(values);
+        toast.success("启动与关闭设置已保存");
+      } catch (e) {
+        toast.error("保存失败", String(e));
+      }
+    });
 
   if (loading) {
     return <SettingsFormSkeleton />;
@@ -132,7 +134,7 @@ export default function GeneralSettings() {
 
   return (
     <>
-      <Form {...form}>
+      <Form form={form}>
         <fieldset disabled={saving} className="min-w-0 space-y-4">
           <SettingsSection
             id="general-close-title"
@@ -140,8 +142,8 @@ export default function GeneralSettings() {
             hint="点关闭按钮时：收起到托盘或直接退出。"
             footer="托盘菜单中仍可随时选择「退出」。"
           >
-            <Controller
-              control={form.control}
+            <FormField
+              form={form}
               name="closeBehavior"
               render={({ field }) => (
                 <RadioOptionGroup
@@ -174,7 +176,7 @@ export default function GeneralSettings() {
           >
             <div className="space-y-4">
               <FormField
-                control={form.control}
+                form={form}
                 name="autostartEnabled"
                 render={({ field }) => (
                   <FormItem className="settings-row">
@@ -185,7 +187,7 @@ export default function GeneralSettings() {
                         onCheckedChange={(checked) => {
                           field.onChange(checked);
                           if (!checked) {
-                            form.setValue("startMinimized", false, { shouldDirty: true });
+                            form.setFieldValue("startMinimized", false, { dontUpdateMeta: false });
                           }
                         }}
                       />
@@ -197,7 +199,7 @@ export default function GeneralSettings() {
                 )}
               />
               <FormField
-                control={form.control}
+                form={form}
                 name="startMinimized"
                 render={({ field }) => (
                   <FormItem className="settings-row">

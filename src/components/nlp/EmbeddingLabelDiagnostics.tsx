@@ -1,16 +1,16 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  TableColumns,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCell,
+  DataGridHead,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { exportVectorJson, vectorGroup, type VectorAnalysis, type VectorDataset } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import { MetricHeading } from "./EmbeddingMetricHelp";
@@ -19,8 +19,6 @@ import { Metric } from "./VectorMetric";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 const fmt = (value: number | null) => (value == null ? "不适用" : value.toFixed(4));
-const tooltip = { background: "var(--popover)", border: "1px solid var(--border)", color: "var(--popover-foreground)" };
-const tick = { fill: "var(--muted-foreground)", fontSize: 11 };
 
 export function EmbeddingLabelDiagnostics({
   report,
@@ -108,28 +106,36 @@ export function EmbeddingLabelDiagnostics({
           onSelect={(index) => chooseGroup(chartGroups[index].label)}
         >
           {({ data, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} onClick={inspect} margin={{ left: -18, right: 12, top: 8 }}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="name" tick={tick} tickFormatter={(value) => String(value).slice(0, 12)} />
-                <YAxis tick={tick} allowDecimals={false} />
-                <Tooltip contentStyle={tooltip} />
-                <Bar
-                  dataKey="total"
-                  name="全库条数"
-                  hide={hidden.has("total")}
-                  fill="var(--chart-1)"
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="sampled"
-                  name="抽样条数"
-                  hide={hidden.has("sampled")}
-                  fill="var(--chart-2)"
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={data}
+              x={{
+                key: "name",
+                format: (value) => String(value).slice(0, 12),
+              }}
+              y={{
+                integer: true,
+              }}
+              series={[
+                {
+                  key: "total",
+                  label: "全库条数",
+                  kind: "bar",
+                  color: "var(--chart-1)",
+                  hidden: hidden.has("total"),
+                  fill: "var(--chart-1)",
+                },
+                {
+                  key: "sampled",
+                  label: "抽样条数",
+                  kind: "bar",
+                  color: "var(--chart-2)",
+                  hidden: hidden.has("sampled"),
+                  fill: "var(--chart-2)",
+                },
+              ]}
+              references={[]}
+              onSelect={inspect}
+            />
           )}
         </ChartWorkbench>
         <ChartWorkbench
@@ -147,59 +153,57 @@ export function EmbeddingLabelDiagnostics({
           onSelect={(index) => chooseGroup(chartGroups.filter((group) => group.label !== null)[index].label)}
         >
           {({ data, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data} onClick={inspect} margin={{ left: -18, right: 12, top: 8 }}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis dataKey="name" tick={tick} tickFormatter={(value) => String(value).slice(0, 12)} />
-                <YAxis domain={[0, 1]} tick={tick} tickFormatter={(value) => `${Math.round(Number(value) * 100)}%`} />
-                <Tooltip contentStyle={tooltip} />
-                <Line
-                  dataKey="purity"
-                  name="近邻纯度"
-                  hide={hidden.has("purity")}
-                  stroke="var(--chart-1)"
-                  strokeWidth={2}
-                  isAnimationActive={false}
-                />
-                <Line
-                  dataKey="baseline"
-                  name="随机同标签基线"
-                  hide={hidden.has("baseline")}
-                  stroke="var(--chart-2)"
-                  strokeDasharray="4 3"
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={data}
+              x={{
+                key: "name",
+                format: (value) => String(value).slice(0, 12),
+              }}
+              y={{
+                domain: [0, 1],
+                format: (value) => `${Math.round(Number(value) * 100)}%`,
+              }}
+              series={[
+                {
+                  key: "purity",
+                  label: "近邻纯度",
+                  kind: "line",
+                  color: "var(--chart-1)",
+                  hidden: hidden.has("purity"),
+                  points: true,
+                  width: 2,
+                },
+                {
+                  key: "baseline",
+                  label: "随机同标签基线",
+                  kind: "line",
+                  color: "var(--chart-2)",
+                  hidden: hidden.has("baseline"),
+                  points: true,
+                  dash: "4 3",
+                },
+              ]}
+              references={[]}
+              onSelect={inspect}
+            />
           )}
         </ChartWorkbench>
       </div>
       <details className="bg-card rounded-xl border p-4">
         <summary className="cursor-pointer text-sm font-medium">分组明细 · {shown.length} 组</summary>
-        <TableScrollRegion
+        <DataGridScrollRegion
           label="分组邻域诊断明细滚动区域"
           focusable={shown.length > page * 50}
           className="mt-3 max-h-80"
         >
-          <Table unwrapped aria-label="分组邻域诊断明细">
-            <TableColumns
-              labels={[
-                "分组",
-                <MetricHeading metric="count">全库条数</MetricHeading>,
-                <MetricHeading metric="sampleCount">抽样条数</MetricHeading>,
-                <MetricHeading metric="sampleCoverage">抽样覆盖率</MetricHeading>,
-                <MetricHeading metric="evaluatedAnchors">有效锚点</MetricHeading>,
-                <MetricHeading metric="purity">纯度</MetricHeading>,
-                <MetricHeading metric="purityBaseline">随机基线</MetricHeading>,
-                <MetricHeading metric="purityGap">差值</MetricHeading>,
-                <MetricHeading metric="density">密度</MetricHeading>,
-                <MetricHeading metric="entropy">标签熵</MetricHeading>,
-              ]}
-            />
-            <TableBody>
-              {shown.slice(page * 50, page * 50 + 50).map((group) => (
-                <TableRow key={JSON.stringify(group.label)}>
-                  <TableHead scope="row" className="p-2">
+          <DataGridRecords
+            unwrapped
+            aria-label="分组邻域诊断明细"
+            records={shown.slice(page * 50, page * 50 + 50).map((group, __gridIndex) => {
+              return {
+                id: String(JSON.stringify(group.label)),
+                cells: [
+                  <DataGridHead scope="row" className="p-2">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -208,21 +212,40 @@ export function EmbeddingLabelDiagnostics({
                     >
                       {group.name}
                     </Button>
-                  </TableHead>
-                  <TableCell>{group.total}</TableCell>
-                  <TableCell>{group.sampled}</TableCell>
-                  <TableCell>{(group.coverage * 100).toFixed(1)}%</TableCell>
-                  <TableCell>{group.anchors}</TableCell>
-                  <TableCell>{fmt(group.purity)}</TableCell>
-                  <TableCell>{fmt(group.baseline)}</TableCell>
-                  <TableCell>{fmt(group.gap)}</TableCell>
-                  <TableCell>{fmt(group.density)}</TableCell>
-                  <TableCell>{fmt(group.entropy)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableScrollRegion>
+                  </DataGridHead>,
+                  <DataGridCell>{group.total}</DataGridCell>,
+                  <DataGridCell>{group.sampled}</DataGridCell>,
+                  <DataGridCell>{(group.coverage * 100).toFixed(1)}%</DataGridCell>,
+                  <DataGridCell>{group.anchors}</DataGridCell>,
+                  <DataGridCell>{fmt(group.purity)}</DataGridCell>,
+                  <DataGridCell>{fmt(group.baseline)}</DataGridCell>,
+                  <DataGridCell>{fmt(group.gap)}</DataGridCell>,
+                  <DataGridCell>{fmt(group.density)}</DataGridCell>,
+                  <DataGridCell>{fmt(group.entropy)}</DataGridCell>,
+                ],
+                renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+              };
+            })}
+            header={
+              <>
+                <DataGridColumns
+                  labels={[
+                    "分组",
+                    <MetricHeading metric="count">全库条数</MetricHeading>,
+                    <MetricHeading metric="sampleCount">抽样条数</MetricHeading>,
+                    <MetricHeading metric="sampleCoverage">抽样覆盖率</MetricHeading>,
+                    <MetricHeading metric="evaluatedAnchors">有效锚点</MetricHeading>,
+                    <MetricHeading metric="purity">纯度</MetricHeading>,
+                    <MetricHeading metric="purityBaseline">随机基线</MetricHeading>,
+                    <MetricHeading metric="purityGap">差值</MetricHeading>,
+                    <MetricHeading metric="density">密度</MetricHeading>,
+                    <MetricHeading metric="entropy">标签熵</MetricHeading>,
+                  ]}
+                />
+              </>
+            }
+          />
+        </DataGridScrollRegion>
         {shown.length > 50 && (
           <div className="mt-2 flex items-center gap-2 text-xs">
             <Button
@@ -255,7 +278,7 @@ export function EmbeddingLabelDiagnostics({
           <p className="text-muted-foreground mt-2 text-xs">
             按全库原文精确匹配；展示前 {profile.conflicts.length} 条，文字预览最多 180 字符。点击记录可定位原文。
           </p>
-          <TableScrollRegion
+          <DataGridScrollRegion
             label="同文异组记录列表滚动区域"
             focusable={profile.conflicts.length > 0}
             className="mt-3 max-h-72 space-y-2"
@@ -278,7 +301,7 @@ export function EmbeddingLabelDiagnostics({
                 </li>
               ))}
             </ul>
-          </TableScrollRegion>
+          </DataGridScrollRegion>
         </details>
       )}
     </section>

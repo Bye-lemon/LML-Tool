@@ -1,61 +1,58 @@
 import * as React from "react";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { Slot } from "@radix-ui/react-slot";
-import {
-  Controller,
-  FormProvider,
-  useFormContext,
-  type ControllerProps,
-  type FieldPath,
-  type FieldValues,
-} from "react-hook-form";
+import { useField, type DeepKeys, type DeepValue } from "@tanstack/react-form";
+import type { FormModel, FormValues } from "./form-model";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 
-const Form = FormProvider;
+function Form({ children }: { form: unknown; children: React.ReactNode }) {
+  return <>{children}</>;
+}
 
-type FormFieldContextValue<
-  TFieldValues extends FieldValues = FieldValues,
-  TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
-> = {
-  name: TName;
+type FieldContext = { name: string; formId: string; error?: { message: string } };
+const FormFieldContext = React.createContext<FieldContext | null>(null);
+
+type FormFieldProps<T extends FormValues, N extends DeepKeys<T>> = {
+  form: FormModel<T>;
+  name: N;
+  render: (props: {
+    field: {
+      name: N;
+      value: DeepValue<T, N>;
+      onChange: (value: DeepValue<T, N> | React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+      onBlur: () => void;
+    };
+  }) => React.ReactNode;
 };
-
-const FormFieldContext = React.createContext<FormFieldContextValue>({} as FormFieldContextValue);
-
-const FormField = <
-  TFieldValues extends FieldValues = FieldValues,
-  TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
->({
-  ...props
-}: ControllerProps<TFieldValues, TName>) => {
+function FormField<T extends FormValues, N extends DeepKeys<T>>({ form, name, render }: FormFieldProps<T, N>) {
+  const field = useField({ form, name });
+  const issue = field.state.meta.errors[0];
+  const message = typeof issue === "string" ? issue : issue?.message;
+  const onChange = (value: DeepValue<T, N> | React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    field.handleChange(
+      value && typeof value === "object" && "target" in value
+        ? (value.target.value as DeepValue<T, N>)
+        : (value as DeepValue<T, N>),
+    );
+  };
   return (
-    <FormFieldContext.Provider value={{ name: props.name }}>
-      <Controller {...props} />
+    <FormFieldContext.Provider value={{ name, formId: form.formId, error: message ? { message } : undefined }}>
+      {render({ field: { name, value: field.state.value, onChange, onBlur: field.handleBlur } })}
     </FormFieldContext.Provider>
   );
-};
+}
 
 const useFormField = () => {
-  const fieldContext = React.useContext(FormFieldContext);
-  const itemContext = React.useContext(FormItemContext);
-  const { getFieldState, formState } = useFormContext();
-
-  const fieldState = getFieldState(fieldContext.name, formState);
-
-  if (!fieldContext) {
-    throw new Error("useFormField should be used within <FormField>");
-  }
-
-  const { id } = itemContext;
-
+  const field = React.useContext(FormFieldContext);
+  const { id } = React.useContext(FormItemContext);
+  if (!field) throw new Error("useFormField should be used within <FormField>");
   return {
+    ...field,
     id,
-    name: fieldContext.name,
     formItemId: `${id}-form-item`,
     formDescriptionId: `${id}-form-item-description`,
     formMessageId: `${id}-form-item-message`,
-    ...fieldState,
   };
 };
 
@@ -90,13 +87,15 @@ FormLabel.displayName = "FormLabel";
 
 const FormControl = React.forwardRef<React.ElementRef<typeof Slot>, React.ComponentPropsWithoutRef<typeof Slot>>(
   ({ ...props }, ref) => {
-    const { error, formItemId, formDescriptionId, formMessageId } = useFormField();
+    const { error, name, formId, formItemId, formDescriptionId, formMessageId } = useFormField();
 
     return (
       <Slot
         ref={ref}
         id={formItemId}
         aria-describedby={!error ? formDescriptionId : `${formDescriptionId} ${formMessageId}`}
+        data-form-id={formId}
+        data-field-name={name}
         aria-invalid={!!error}
         {...props}
       />

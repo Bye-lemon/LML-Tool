@@ -24,7 +24,9 @@ pub fn load_webstack_mirror_cache() -> Result<webstack_mirror::WebstackMirrorPay
 #[tauri::command]
 pub async fn sync_webstack_mirror() -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
     let url = load_general_settings().webstack_mirror_url.clone();
-    webstack_mirror::sync_webstack_mirror_from_url(&url).await
+    let result = webstack_mirror::sync_webstack_mirror_from_url(&url).await;
+    crate::webstack_scheduler::settings_changed();
+    result
 }
 
 #[tauri::command]
@@ -102,51 +104,16 @@ pub fn grant_startup_pdf(path: &str, allow: &PdfPickAllowlist) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn read_file_as_base64(
+pub async fn read_pdf_binary(
     path: String,
     allow: tauri::State<'_, PdfPickAllowlist>,
-) -> Result<String, String> {
-    let allow = allow.inner().clone();
-    crate::blocking::run(move || read_allowed_pdf_base64(&path, &allow)).await?
-}
-
-fn read_allowed_pdf_base64(path: &str, allow: &PdfPickAllowlist) -> Result<String, String> {
-    const MAX_BYTES: u64 = 64 * 1024 * 1024;
-    let requested = PathBuf::from(path.trim());
-    let requested_canon = requested
-        .canonicalize()
-        .map_err(|_| "路径无效或不可访问".to_string())?;
-    if !requested_canon.is_file() {
-        return Err("路径不是文件".to_string());
-    }
-    let allowed = allow
-        .canonical_path
-        .lock()
-        .map_err(|_| "内部锁错误".to_string())?;
-    let expect = allowed
-        .as_ref()
-        .ok_or_else(|| "请先在应用内通过「选择 PDF」选定文件后再读取".to_string())?;
-    if *expect != requested_canon {
-        return Err("只能读取最近一次通过本应用选中的 PDF 文件".to_string());
-    }
-    let len = std::fs::metadata(&requested_canon)
-        .map_err(|e| e.to_string())?
-        .len();
-    if len > MAX_BYTES {
-        return Err(format!("文件过大（超过 {} MB）", MAX_BYTES / 1024 / 1024));
-    }
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    std::fs::File::open(&requested_canon)
-        .map_err(|e| e.to_string())?
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err("文件在读取时超过 64 MB 限制".into());
-    }
-    use base64::Engine;
-    Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
+) -> Result<tauri::ipc::Response, String> {
+    let allow = crate::app_state::FilePickAllowlist {
+        canonical_path: allow.canonical_path.clone(),
+    };
+    crate::blocking::run(move || crate::commands::file_base64::read_binary(&path, &allow))
+        .await?
+        .map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
@@ -183,11 +150,23 @@ mod pdf_authorization_tests {
         std::fs::write(&path, b"%PDF-1.7").unwrap();
         let allow = PdfPickAllowlist::default();
         let path_string = path.to_string_lossy();
-        assert!(read_allowed_pdf_base64(&path_string, &allow).is_err());
+        assert!(crate::commands::file_base64::read_binary(
+            &path_string,
+            &crate::app_state::FilePickAllowlist {
+                canonical_path: allow.canonical_path.clone()
+            }
+        )
+        .is_err());
         grant_startup_pdf(&path_string, &allow).unwrap();
         assert_eq!(
-            read_allowed_pdf_base64(&path_string, &allow).unwrap(),
-            "JVBERi0xLjc="
+            crate::commands::file_base64::read_binary(
+                &path_string,
+                &crate::app_state::FilePickAllowlist {
+                    canonical_path: allow.canonical_path.clone()
+                }
+            )
+            .unwrap(),
+            b"%PDF-1.7"
         );
         std::fs::OpenOptions::new()
             .write(true)
@@ -195,9 +174,14 @@ mod pdf_authorization_tests {
             .unwrap()
             .set_len(64 * 1024 * 1024 + 1)
             .unwrap();
-        assert!(read_allowed_pdf_base64(&path_string, &allow)
-            .unwrap_err()
-            .contains("文件过大"));
+        assert!(crate::commands::file_base64::read_binary(
+            &path_string,
+            &crate::app_state::FilePickAllowlist {
+                canonical_path: allow.canonical_path.clone()
+            }
+        )
+        .unwrap_err()
+        .contains("文件过大"));
         std::fs::remove_file(path).unwrap();
     }
 }

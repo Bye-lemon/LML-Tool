@@ -1,3 +1,4 @@
+import { unknownFixtureCost } from "./agent-trace-cost";
 import { fixturePrice, fixturePriceStatus } from "./agent-trace-pricing";
 // Isolated visual fixture. Synthetic records are never loaded by the product.
 import { MemoryRouter } from "react-router-dom";
@@ -12,9 +13,14 @@ import { TraceDiagnostics } from "@/components/agent-trace/TraceDiagnostics";
 import { TraceEvidenceDialog } from "@/components/agent-trace/TraceEvidenceDialog";
 import { traceApi } from "@/lib/agent-trace/api";
 import { TraceAgents } from "@/components/agent-trace/TraceAgents";
+import { TraceResources } from "@/components/agent-trace/TraceResources";
+import { resourceFixture } from "./agent-trace-resources";
 import { renderTraceWorkbook } from "@/lib/agent-trace/report-workbook";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "@/index.css";
+import { applyMotionTokens } from "@/lib/motion-tokens";
+
+applyMotionTokens();
 
 import { analysis, calls, tokens, begin, explorer, insights, family } from "./agent-trace-data";
 import { reviewPacket, reviewReport, reviewRules } from "./agent-trace-review";
@@ -39,6 +45,7 @@ const appSessions = [
   },
 ];
 traceApi.tool = async (_session, line) => calls.find((c) => c.callLine === line)!;
+traceApi.resources = async () => resourceFixture;
 traceApi.scan = async () => ({
   sessions: appSessions,
   sources: [],
@@ -183,12 +190,10 @@ traceApi.reviews = async () => [structuredClone(reviewReport)];
 traceApi.prepareReview = async (request) => ({ ...structuredClone(reviewPacket), request });
 traceApi.runReview = async () => structuredClone(reviewReport);
 traceApi.cancelReview = async () => true;
-const report = renderTraceWorkbook(
-  { analysis, explorer, insights, family, previews: [], warnings: [] },
-  [],
-  "合成测试",
-  { includeFamily: true, includePreviews: false },
-);
+const report = renderTraceWorkbook({ analysis, explorer, insights, family, previews: [], warnings: [] }, "合成测试", {
+  includeFamily: true,
+  includePreviews: false,
+});
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 client.setQueryData(["agent-trace", "catalog"], {
   sessions: appSessions,
@@ -222,7 +227,7 @@ function Preview() {
       <main className="bg-background text-foreground min-h-screen space-y-5 p-6">
         <h1 className="text-xl font-semibold">Codex 分析 · 组件验证</h1>
         <nav className="flex flex-wrap gap-4">
-          {["workbench", "overview", "timeline", "tokens", "diagnostics", "agents", "report"].map((t) => (
+          {["workbench", "overview", "timeline", "resources", "tokens", "diagnostics", "agents", "report"].map((t) => (
             <button key={t} onClick={() => setTab(t)}>
               {t}
             </button>
@@ -244,8 +249,17 @@ function Preview() {
           />
         )}
         {tab === "timeline" && <TraceTimeline analysis={analysis} turnId={null} onEvidence={setLine} />}
+        {tab === "resources" && (
+          <TraceResources analysis={analysis} turnId={null} onEvidence={setLine} onLocate={() => setTab("timeline")} />
+        )}
         {tab === "tokens" && (
-          <TraceTokens analysis={analysis} turnId={null} prices={[fixturePrice]} onEvidence={setLine} />
+          <TraceTokens
+            analysis={analysis}
+            cost={unknownFixtureCost}
+            turnId={null}
+            prices={[fixturePrice]}
+            onEvidence={setLine}
+          />
         )}
         {tab === "diagnostics" && (
           <TraceDiagnostics analysis={analysis} turnId={null} onEvidence={setLine} onRaw={() => setTab("timeline")} />

@@ -2,6 +2,14 @@ use super::{dto::*, insights, store};
 use rusqlite::{params, Connection};
 
 pub fn query(db: &Connection, request: &TraceExplorerRequest) -> Result<TraceExplorer, String> {
+    query_bounded(db, request, 1000)
+}
+
+pub(super) fn query_bounded(
+    db: &Connection,
+    request: &TraceExplorerRequest,
+    limit: u64,
+) -> Result<TraceExplorer, String> {
     store::session(db, &request.session_id)?;
     let id = &request.session_id;
     let turn = request.turn_id.as_deref().unwrap_or("");
@@ -124,7 +132,7 @@ pub fn query(db: &Connection, request: &TraceExplorerRequest) -> Result<TraceExp
             ..Default::default()
         });
     }
-    let mut stmt=db.prepare("SELECT data FROM events WHERE session=?1 AND (?2='' OR turn=?2) AND duplicate=0 AND kind IN ('error','compaction','plan','lifecycle') ORDER BY line").map_err(|e|e.to_string())?;
+    let mut stmt=db.prepare("SELECT data FROM events WHERE session=?1 AND (?2='' OR turn=?2) AND duplicate=0 AND kind IN ('user','error','compaction','plan','lifecycle') ORDER BY line").map_err(|e|e.to_string())?;
     for row in stmt
         .query_map(params![id, turn], |r| r.get::<_, String>(0))
         .map_err(|e| e.to_string())?
@@ -149,6 +157,7 @@ pub fn query(db: &Connection, request: &TraceExplorerRequest) -> Result<TraceExp
                 "error" => "错误记录",
                 "compaction" => "上下文压缩",
                 "plan" => "计划更新",
+                "user" => "用户输入",
                 _ => "执行状态",
             }
             .into(),
@@ -164,7 +173,7 @@ pub fn query(db: &Connection, request: &TraceExplorerRequest) -> Result<TraceExp
     let entries = entries
         .into_iter()
         .skip(request.offset.min(usize::MAX as u64) as usize)
-        .take(request.limit.clamp(1, 1000) as usize)
+        .take(request.limit.clamp(1, limit) as usize)
         .collect();
     Ok(TraceExplorer {
         start,

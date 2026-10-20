@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => mocks.native }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: mocks.save }));
-vi.mock("@/lib/tauri-commands", () => ({ syncFileSaveAllowlist: mocks.allow, writeBase64ToFile: mocks.write }));
+vi.mock("@/lib/tauri-commands", () => ({ syncFileSaveAllowlist: mocks.allow }));
+vi.mock("@/lib/native-file-io", () => ({ writePathBytes: mocks.write }));
 vi.mock("@/lib/toast", () => ({ toast: mocks }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -41,7 +42,7 @@ it("reports completion only after an authorized native write", async () => {
   );
   const blob = { arrayBuffer: async () => new Uint8Array([0, 255, 42]).buffer } as Blob;
   downloadBlob(blob, "report.bin");
-  await waitFor(() => expect(mocks.write).toHaveBeenCalledWith("AP8q", "D:\\report.bin"));
+  await waitFor(() => expect(mocks.write).toHaveBeenCalledWith("D:\\report.bin", new Uint8Array([0, 255, 42])));
   expect(mocks.allow).toHaveBeenCalledWith("D:\\report.bin");
   expect(mocks.success).not.toHaveBeenCalled();
   finish();

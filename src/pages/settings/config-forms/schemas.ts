@@ -63,6 +63,8 @@ export const proxyServerSchema = z.object({
 });
 
 export const proxyFormSchema = z.object({
+  use_setup_script: z.boolean().optional(),
+  setup_script_url: z.string().optional(),
   serverProfiles: z.array(proxyServerSchema).min(1, "至少保留一个代理 Profile").superRefine(uniqueFieldIds),
   bypassProfiles: z.array(bypassProfileSchema).superRefine(uniqueFieldIds),
   bypass_local: z.boolean(),

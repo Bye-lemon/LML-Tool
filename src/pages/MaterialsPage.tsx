@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -8,6 +9,7 @@ import { LogoMaterialsPanel } from "@/components/materials/LogoMaterialsPanel";
 import { MaterialColorPicker } from "@/components/materials/MaterialColorPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -103,7 +105,7 @@ export default function MaterialsPage() {
   useEffect(() => {
     const controller = new AbortController();
     if (tab !== "icons") return;
-    const timer = setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       setLoading(true);
       setError("");
       setSourceProgress({});
@@ -131,7 +133,7 @@ export default function MaterialsPage() {
         });
     }, 300);
     return () => {
-      clearTimeout(timer);
+      cancelScheduled();
       controller.abort();
     };
   }, [query, collection, style, offset, offline, intent, tab]);
@@ -310,11 +312,10 @@ export default function MaterialsPage() {
                 </NativeSelect>
               </label>
               <label className="flex min-h-9 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={offline}
-                  onChange={(e) => {
-                    setOffline(e.target.checked);
+                  onCheckedChange={(checked) => {
+                    setOffline(checked === true);
                     invalidate();
                   }}
                 />
@@ -442,12 +443,11 @@ export default function MaterialsPage() {
                           <span className="text-muted-foreground text-xs">{item.asset.collection}</span>
                         </button>
                         <label className="flex min-h-9 items-center justify-center gap-2 px-2 pb-2 text-xs">
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             aria-label={`选择 ${item.asset.collection}:${item.asset.name}`}
                             checked={checked}
                             disabled={exporting || loading || (!checked && selected.length >= 200)}
-                            onChange={() => toggle(item)}
+                            onCheckedChange={() => toggle(item)}
                           />
                           加入导出
                         </label>

@@ -1,3 +1,15 @@
+<!-- intent-skills:start -->
+## Skill Loading
+
+Use the repository’s installed Intent. If it is unavailable, report the missing dependency instead of downloading a replacement.
+Before editing files for a substantial task:
+- Run `npm exec --no -- intent list` from the workspace root to see available local skills.
+- If a listed skill matches the task, run `npm exec --no -- intent load <package>#<skill>` before changing files.
+- Use the loaded `SKILL.md` guidance while making the change.
+- Monorepos: when working across packages, run the skill check from the workspace root and prefer the local skill for the package being changed.
+- Multiple matches: prefer the most specific local skill for the package or concern you are changing; load additional skills only when the task spans multiple packages or concerns.
+<!-- intent-skills:end -->
+
 # AGENTS.md
 
 面向编码代理的本仓库速查。
@@ -42,7 +54,9 @@ cd src-tauri; cargo test --lib
 
 ## 约定
 
-- React Compiler 1.0 覆盖所有 `src` 中的 TS/TSX；构建与推荐 lint 共用 `scripts/react-compiler-scope.mjs`。派生值直接计算，输入变化的状态重置使用有条件的当前组件状态调整；Effect 负责外部同步与取消。React Hook Form 使用 `useWatch`；TanStack Virtual 的可变实例通过 `useVirtualizerSnapshot` 读取快照。不要扩大 `use no memo` 或批量删除已有手工 memoization，见 [依赖迁移约定](docs/dependency-migration.md)。
+- 技术选型与职责边界见 [工程统一规范](docs/engineering-standards.md)：图标 Lucide；组件编排动效 Motion；统计图表 TanStack Charts；表格使用项目 DataGrid（Dice UI 适配层 + TanStack Table）；步骤与排序复用项目 Dice UI 入口；局部状态 React、跨组件客户端状态 TanStack Store、后端缓存 TanStack Query、表单 TanStack Form + Zod。新代码复用项目入口，不新增同职责的第二套通用实现；存量差异和例外见该文档。
+
+- React Compiler 1.0 覆盖所有 `src` 中的 TS/TSX；构建与推荐 lint 共用 `scripts/react-compiler-scope.mjs`。派生值直接计算，输入变化的状态重置使用有条件的当前组件状态调整；Effect 负责外部同步与取消。生产表单使用 TanStack Form，通过字段或 Store selector 订阅；未保存状态比较 `isDefaultValue`，保存边界保留 Zod 转换和序列化。TanStack Virtual 的可变实例通过 `useVirtualizerSnapshot` 读取快照。不要扩大 `use no memo` 或批量删除已有手工 memoization，见 [依赖迁移约定](docs/dependency-migration.md)。
 
 - NLP 页面不重复提供侧栏已有的纯跳转入口，不提供示例按钮、内置演示数据或预填演示文本；格式提示用字段约束说明。带当前数据的回放、定位、传递操作按实际功能保留。
 - 分词实验室保留一个侧栏入口，内部为分词可视化、分词器对比两个 Tab；Tokenizer 与 Embedding 模型管理统一放在资产中心的模型仓库，实验只选择缓存。NLP 文本共享属于传递数据的操作，应保留可见入口和快捷键，资源归属随页面 scope 更新。
@@ -69,3 +83,4 @@ cd src-tauri; cargo test --lib
 - [docs/desktop-development.md](docs/desktop-development.md) — 扩展新功能
 - [docs/dependency-migration.md](docs/dependency-migration.md) — 工具链升级与 React Compiler 增量接入
 - [docs/design-spec.md](docs/design-spec.md) — UI/动效/平台
+- [docs/engineering-standards.md](docs/engineering-standards.md) — 技术选型、状态所有权、统一入口与存量差异

@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "paths": {
+      "@eval/button": ["./button.tsx"],
+      "@eval/dropdown-menu": ["./dropdown-menu.tsx"],
+      "@/components/reui/*": ["./components/*"],
+      "@/components/ui/button-group": ["./button-group.tsx"],
+      "@/app/(create)/components/icon-placeholder": ["./icons.tsx"],
+      "cn": ["../../src/lib/utils.ts"],
+      "@/*": ["../../src/*"]
+    }
+  },
+  "include": [
+    "main.tsx",
+    "components",
+    "icons.tsx",
+    "button-group.tsx",
+    "legacy.tsx",
+    "catalog.tsx",
+    "catalog-data.ts",
+    "catalog-demos.tsx",
+    "catalog-vendor"
+  ],
+  "exclude": ["node_modules", "upstream", "catalog-vendor/animate-accordion.tsx"]
+}

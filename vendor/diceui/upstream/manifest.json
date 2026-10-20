@@ -1,0 +1,30 @@
+{
+  "retrieved": "2026-10-20",
+  "sources": [
+    {
+      "name": "stepper",
+      "url": "https://diceui.com/r/stepper.json",
+      "sha256": "9cfbda365efe1fd7a2644ebeed92e812e04f24abfca41b26a4893a0c238d011e"
+    },
+    {
+      "name": "sortable",
+      "url": "https://diceui.com/r/sortable.json",
+      "sha256": "d692cc1542994e52f6fb958f6cac3d140be0178a272290e90408176d0ace8040"
+    },
+    {
+      "name": "combobox",
+      "url": "https://github.com/sadmann7/diceui/blob/061d7b67ef233c531f2c86448741f0b37b3d3583/docs/registry/bases/base/ui/combobox.tsx",
+      "sha256": "57f877c33c600d168e6bbe92822ca402eeac8edeb8268853734e924aee097f75"
+    },
+    {
+      "name": "action-bar",
+      "url": "https://github.com/sadmann7/diceui/blob/061d7b67ef233c531f2c86448741f0b37b3d3583/docs/registry/bases/base/ui/action-bar.tsx",
+      "sha256": "83620e91aa1c91de28d125ce49786972e643b163a581e2b501c8441e096fc0f8"
+    },
+    {
+      "name": "data-table",
+      "url": "https://diceui.com/r/data-table.json",
+      "sha256": "6e3e741aa33310cd7d6c756fb3be13ed6fce574033b6790f3902f62b7ee3c79e"
+    }
+  ]
+}

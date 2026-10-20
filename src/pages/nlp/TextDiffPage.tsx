@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
@@ -74,7 +75,7 @@ export default function TextDiffPage() {
     if (tab !== "alignment" || granularity !== "token") return;
     let current = true;
     if (!model) return;
-    const timer = window.setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       void (async () => {
         try {
           if ([text, after].some((value) => new TextEncoder().encode(value).length > 65536))
@@ -98,7 +99,7 @@ export default function TextDiffPage() {
     }, 250);
     return () => {
       current = false;
-      window.clearTimeout(timer);
+      cancelScheduled();
     };
   }, [text, after, granularity, model, special, tab]);
   const textResult = useMemo(() => {

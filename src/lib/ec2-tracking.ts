@@ -1,3 +1,5 @@
+import { createStore, useSelector } from "@tanstack/react-store";
+
 export const EC2_TRACKING_TIMEOUT = 120_000;
 export type Ec2Operation = {
   tenantId: string;
@@ -6,21 +8,20 @@ export type Ec2Operation = {
   startedAt: number;
   phase: "waiting" | "complete" | "timeout";
 };
-let operations: Ec2Operation[] = [];
-const subscribers = new Set<() => void>();
+const operationsStore = createStore<Ec2Operation[]>([]);
 function publish(next: Ec2Operation[]) {
-  operations = next;
-  subscribers.forEach((notify) => notify());
+  operationsStore.setState(() => next);
 }
 export const ec2Tracking = {
   subscribe(notify: () => void) {
-    subscribers.add(notify);
-    return () => {
-      subscribers.delete(notify);
-    };
+    const subscription = operationsStore.subscribe(notify);
+    return () => subscription.unsubscribe();
   },
-  snapshot: () => operations,
+  snapshot: () => operationsStore.get(),
 };
+export function useEc2Operations() {
+  return useSelector(operationsStore, (operations) => operations);
+}
 export function trackEc2Operation(
   tenantId: string,
   instanceId: string,
@@ -28,7 +29,10 @@ export function trackEc2Operation(
   now = Date.now(),
 ) {
   publish([
-    ...operations.filter((op) => op.tenantId !== tenantId || op.instanceId !== instanceId).slice(-49),
+    ...operationsStore
+      .get()
+      .filter((op) => op.tenantId !== tenantId || op.instanceId !== instanceId)
+      .slice(-49),
     { tenantId, instanceId, target, startedAt: now, phase: "waiting" },
   ]);
 }
@@ -39,7 +43,7 @@ export function updateEc2Tracking(
   requestStartedAt = now,
 ) {
   let changed = false;
-  const next = operations.map((op) => {
+  const next = operationsStore.get().map((op) => {
     if (op.tenantId !== tenantId || op.phase === "complete") return op;
     // A canceled native request can still settle. Only a read begun after
     // acceptance can confirm that operation, even when the old data looks final.
@@ -56,9 +60,9 @@ export function updateEc2Tracking(
   if (changed) publish(next);
 }
 export function ec2RefetchInterval(tenantId: string, now = Date.now()): number | false {
-  return operations.some(
-    (op) => op.tenantId === tenantId && op.phase === "waiting" && now - op.startedAt < EC2_TRACKING_TIMEOUT,
-  )
+  return operationsStore
+    .get()
+    .some((op) => op.tenantId === tenantId && op.phase === "waiting" && now - op.startedAt < EC2_TRACKING_TIMEOUT)
     ? 3000
     : false;
 }

@@ -242,6 +242,7 @@ pub async fn nlp_embedding_cache_remove(model: String, fingerprint: String) -> R
         if plan.fingerprint != fingerprint || fingerprint.is_empty() {
             return Err("缓存已变化，请刷新删除影响清单后重试。".into());
         }
+        super::nlp_embedding_hub::release_native_runtime()?;
         for path in plan.files {
             fs::remove_file(path).map_err(|e| e.to_string())?;
         }

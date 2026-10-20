@@ -107,6 +107,38 @@ pub struct TraceTool {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TraceResourceTouch {
+    pub line: u64,
+    pub tool: String,
+    pub operation: String,
+    pub status: String,
+    pub start: Option<i64>,
+    pub end: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceResource {
+    pub id: String,
+    pub kind: String,
+    pub label: String,
+    pub calls: u64,
+    pub touches: Vec<TraceResourceTouch>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceResources {
+    pub revision: String,
+    pub replay: TraceExplorer,
+    pub resources: Vec<TraceResource>,
+    pub total_touches: u64,
+    pub tool_count: u64,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TraceUsage {
     pub line: u64,
     pub turn_id: String,
@@ -374,7 +406,7 @@ pub struct TraceTimeBucket {
     pub large_outputs: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraceExplorer {
     pub start: Option<i64>,

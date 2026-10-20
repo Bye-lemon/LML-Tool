@@ -190,6 +190,10 @@ pub fn load_webstack_mirror_cache() -> Result<WebstackMirrorPayloadDto, String> 
 pub async fn sync_webstack_mirror_from_url(
     source_url: &str,
 ) -> Result<WebstackMirrorPayloadDto, String> {
+    static SYNC: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = SYNC
+        .try_lock()
+        .map_err(|_| "导航镜像正在同步，请等待完成".to_string())?;
     let url = source_url.trim();
     if url.is_empty() {
         return Err("镜像 URL 为空，请在通用设置中填写。".to_string());

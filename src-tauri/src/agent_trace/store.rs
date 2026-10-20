@@ -39,6 +39,7 @@ pub fn open_at(root: &Path) -> Result<Connection, String> {
       CREATE TABLE IF NOT EXISTS messages(session TEXT NOT NULL,signature TEXT NOT NULL,origin TEXT NOT NULL,PRIMARY KEY(session,signature));
       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,data TEXT NOT NULL);") .map_err(|e|e.to_string())?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS tool_details(session TEXT NOT NULL,id TEXT NOT NULL,target TEXT,agent_ids TEXT NOT NULL,output_chars INTEGER NOT NULL,PRIMARY KEY(session,id)); CREATE TABLE IF NOT EXISTS footprints(session TEXT NOT NULL,line INTEGER NOT NULL,turn TEXT NOT NULL,category TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(session,line,category));").map_err(|e|e.to_string())?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS resource_touches(session TEXT NOT NULL,tool TEXT NOT NULL,kind TEXT NOT NULL,label TEXT NOT NULL,operation TEXT NOT NULL,PRIMARY KEY(session,tool,kind,label,operation));").map_err(|e|e.to_string())?;
     Ok(db)
 }
 pub fn modified(meta: &std::fs::Metadata) -> i64 {
@@ -165,6 +166,7 @@ pub fn index(
             "messages",
             "tool_details",
             "footprints",
+            "resource_touches",
         ] {
             tx.execute(&format!("DELETE FROM {table} WHERE session=?1"), [id])
                 .map_err(|e| e.to_string())?;

@@ -44,6 +44,9 @@ export const queryClient = new QueryClient({
 });
 
 export const queryKeys = {
+  assets: {
+    embeddingModels: ["assets", "embedding-models"] as const,
+  },
   ec2: {
     tenants: ["ec2", "tenants"] as const,
 

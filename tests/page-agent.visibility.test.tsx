@@ -8,7 +8,7 @@ vi.mock("@/lib/tauri-commands", () => ({
   getLlmSettings: vi.fn(async () => ({ base_url: "https://example.com/v1", model: "test", api_key: "test" })),
 }));
 vi.mock("@/app/tray", () => ({ setupTray: vi.fn(async () => () => {}) }));
-vi.mock("@/app/webstack", () => ({ clearWebstackMirrorSyncTimer: vi.fn(), setRefreshWebstackMirrorView: vi.fn() }));
+vi.mock("@/app/webstack", () => ({ setRefreshWebstackMirrorView: vi.fn() }));
 vi.mock("@/hooks/useKeyboardShortcuts", () => ({ useKeyboardShortcuts: () => ({ shortcutsHelp: [] }) }));
 vi.mock("@/hooks/useMediaQuery", () => ({ useMediaQuery: () => false }));
 vi.mock("page-agent", () => ({

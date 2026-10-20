@@ -26,7 +26,16 @@ pub(crate) async fn infer(
 
     loop {
         tokio::select! {
-            result = &mut task => { active(job)?; return result.map_err(|e| e.to_string())?; },
+            result = &mut task => {
+                let result = result.map_err(|e| e.to_string())?;
+                if let Err(error) = active(job) {
+                    if let Ok(ref value) = result {
+                        if let Some(session) = value["runtimeSession"].as_str() { super::resident::release(session)?; }
+                    }
+                    return Err(error);
+                }
+                return result;
+            },
             _ = tokio::time::sleep(Duration::from_millis(100)) => {
                 if active(job).is_err() { cancelled.store(true, Ordering::Release); }
             }
@@ -146,8 +155,7 @@ fn run(
     command
         .arg("python")
         .arg(&script)
-        .arg(&input)
-        .arg(&output_path)
+        .arg("--serve")
         .env("HF_HUB_OFFLINE", "1")
         .env("TRANSFORMERS_OFFLINE", "1")
         .env("PYTHONUTF8", "1")
@@ -159,58 +167,42 @@ fn run(
     if let Some(ref channel) = channel {
         let _ = channel.send(serde_json::json!({"type":"progress","detail":if prepare {"准备本机推理环境并加载模型…"} else {"加载本机模型…"}}));
     }
-    let pending = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
-    let observer: crate::process::OutputObserver = Arc::new(move |bytes, stderr| {
-        if stderr {
-            return;
-        }
-        if let Ok(mut buffer) = pending.lock() {
-            if buffer.len() + bytes.len() > 65536 {
-                buffer.clear();
-            }
-            buffer.extend_from_slice(bytes);
-            while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
-                let line: Vec<_> = buffer.drain(..=end).collect();
-                if let (Ok(value), Some(channel)) =
-                    (serde_json::from_slice::<Value>(&line), &channel)
-                {
-                    let _ = channel.send(value);
-                }
-            }
-        }
-    });
-    let output = crate::process::run_observed(
-        &mut command,
-        Duration::from_secs(7200),
-        Some(cancelled),
-        Some(observer),
-    )?;
-    if !output.status.success() {
-        let error = fs::read(&output_path)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v["error"].as_str().map(str::to_string));
-        return Err(error.unwrap_or_else(|| {
-            format!(
-                "本机运行时启动失败，请检查 uv、运行环境下载及可用内存：{}",
-                String::from_utf8_lossy(&output.stderr)
-                    .chars()
-                    .rev()
-                    .take(2000)
-                    .collect::<String>()
-                    .chars()
-                    .rev()
-                    .collect::<String>()
-            )
-        }));
-    }
-    if fs::metadata(&output_path).map_err(|e| e.to_string())?.len() > 512 * 1024 * 1024 {
-        return Err("推理结果超过 512 MiB，请减少样本数".into());
-    }
-    let result: Value = serde_json::from_slice(&fs::read(output_path).map_err(|e| e.to_string())?)
+    let request_id = format!("{stamp}");
+    let key = serde_json::to_string(&serde_json::json!([spec, model_dir, device, prepare]))
         .map_err(|e| e.to_string())?;
-    if result["fingerprint"] != spec.fingerprint {
-        return Err("本机推理结果模型身份不一致".into());
+    let result = super::resident::execute(
+        &mut command,
+        key,
+        serde_json::json!({"id":request_id,"input":input,"output":output_path}),
+        cancelled,
+        channel,
+    );
+    if let Err(error) = result {
+        let detail = fs::read(&output_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|value| value["error"].as_str().map(str::to_owned));
+        return Err(detail.unwrap_or(error));
     }
+    let parsed = (|| {
+        if fs::metadata(&output_path).map_err(|e| e.to_string())?.len() > 512 * 1024 * 1024 {
+            return Err("推理结果超过 512 MiB，请减少样本数".into());
+        }
+        let result: Value =
+            serde_json::from_slice(&fs::read(output_path).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        if result["fingerprint"] != spec.fingerprint {
+            return Err("本机推理结果模型身份不一致".into());
+        }
+        Ok::<_, String>(result)
+    })();
+    let mut result = match parsed {
+        Ok(result) => result,
+        Err(error) => {
+            super::resident::release(&request_id)?;
+            return Err(error);
+        }
+    };
+    result["runtimeSession"] = Value::String(request_id);
     Ok(result)
 }

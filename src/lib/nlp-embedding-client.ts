@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { isTauri } from "@tauri-apps/api/core";
 import { embeddingUnits, type EmbeddingConfig, type EmbeddingResult } from "./nlp-embedding";
 import { acquireEmbeddingLease, getEmbeddingModel, refreshEmbeddingCache } from "./nlp-embedding-models";
@@ -11,14 +11,12 @@ type Snapshot = {
   result: EmbeddingResult | null;
   input: { left: string; right: string; config: EmbeddingConfig } | null;
 };
-let state: Snapshot = { status: "idle", detail: "", error: "", result: null, input: null };
+const taskStore = createStore<Snapshot>({ status: "idle", detail: "", error: "", result: null, input: null });
 let controller: AbortController | null = null;
 let generation = 0;
 let releaseCurrent: (() => void) | null = null;
-const listeners = new Set<() => void>();
 function update(next: Partial<Snapshot>) {
-  state = { ...state, ...next };
-  listeners.forEach((fn) => fn());
+  taskStore.setState((state) => ({ ...state, ...next }));
 }
 export function cancelEmbedding() {
   generation++;
@@ -30,7 +28,7 @@ export function cancelEmbedding() {
   update({ status: "canceled", detail: "已取消本地推理。", progress: undefined });
 }
 export async function startEmbedding(left: string, right: string, config: EmbeddingConfig) {
-  if (state.status === "running") return;
+  if (taskStore.get().status === "running") return;
   let release: (() => void) | undefined;
   try {
     release = acquireEmbeddingLease("文本对比推理");
@@ -106,13 +104,6 @@ export async function startEmbedding(left: string, right: string, config: Embedd
   })();
   return startup;
 }
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-const snapshot = () => state;
 export function useEmbeddingTask() {
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useSelector(taskStore, (state) => state);
 }

@@ -178,7 +178,7 @@ describe("daily workbench and mode switching", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "npm" }));
     await userEvent.click(screen.getByRole("option", { name: "npmmirror" }));
     await userEvent.click(within(dialog).getByRole("tab", { name: "代理" }));
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "系统代理" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "手动代理" }));
     await userEvent.click(screen.getByRole("option", { name: "关闭" }));
     await userEvent.click(within(dialog).getByRole("tab", { name: "IP / DNS" }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "网卡配置" }));
@@ -234,7 +234,7 @@ describe("daily workbench and mode switching", () => {
     expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
     expect(within(dialog).getByRole("combobox", { name: "环境 · SDK" })).toHaveTextContent("公司配置");
     await userEvent.click(within(dialog).getByRole("tab", { name: "代理" }));
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "系统代理" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "手动代理" }));
     await userEvent.click(screen.getByRole("option", { name: "关闭" }));
     expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));

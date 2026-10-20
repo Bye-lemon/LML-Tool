@@ -1,6 +1,6 @@
-import { stageVisualImage } from "@/lib/tauri-commands";
+import { stageVisualImageBytes } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { bytesToBase64, imageDataToPngBytes } from "./image-io";
+import { imageDataToPngBytes } from "./image-io";
 import type { VisualAsset } from "./workspace";
 
 /** Binary foreground means edit; provider masks encode editable pixels as transparent. */
@@ -15,5 +15,5 @@ export function visualAssetToEditMask(asset: Pick<VisualAsset, "image" | "kind">
 export async function stageVisualAsset(asset: VisualAsset, mask = false) {
   if (!isTauriRuntime()) throw new Error("生成编辑的文件输入需要在桌面应用中使用");
   const image = mask ? visualAssetToEditMask(asset) : asset.image;
-  return stageVisualImage(bytesToBase64(await imageDataToPngBytes(image)));
+  return stageVisualImageBytes(await imageDataToPngBytes(image));
 }

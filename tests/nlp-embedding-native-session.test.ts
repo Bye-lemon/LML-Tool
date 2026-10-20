@@ -88,3 +88,28 @@ it("cancels the native process job and refuses its late result", async () => {
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_cancel", { job: 11 });
 });
+
+it("preserves native warm timings and releases the exact resident session on unload", async () => {
+  mocks.invoke.mockImplementation(async (command) =>
+    command === "nlp_embedding_begin"
+      ? 12
+      : command === "nlp_embedding_native_infer"
+        ? {
+            inferenceMs: 3,
+            timings: { loadMs: 0, tokenizeMs: 1, inferenceMs: 3, warm: true },
+            runtimeSession: "latest",
+          }
+        : undefined,
+  );
+  const result = await runEmbeddingSession({
+    model: descriptor.id,
+    descriptor,
+    message: { type: "encode" },
+    signal: new AbortController().signal,
+    source: "huggingface",
+    progress: vi.fn(),
+  });
+  expect(result.timings).toMatchObject({ warm: true, loadMs: 0 });
+  unloadEmbeddingSession();
+  expect(mocks.invoke).toHaveBeenCalledWith("nlp_embedding_native_release", { session: "latest" });
+});

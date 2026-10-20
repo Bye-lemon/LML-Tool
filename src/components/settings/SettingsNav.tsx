@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { WindowsSettingsIcon as Settings2 } from "@/components/ui/windows-glyph";
+import { ShellSettingsIcon as Settings2 } from "@/components/ui/shell-icon";
 import { cn } from "@/lib/utils";
 import { SETTINGS_SECTIONS, type SettingsSectionId } from "@/pages/settings/settingsConstants";
 

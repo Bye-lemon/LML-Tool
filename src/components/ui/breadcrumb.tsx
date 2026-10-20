@@ -34,7 +34,7 @@ const BreadcrumbLink = React.forwardRef<HTMLAnchorElement, React.ComponentPropsW
   ({ asChild, className, ...props }, ref) => {
     const Comp = asChild ? Slot : "a";
     return (
-      <Comp ref={ref} className={cn("hover:text-foreground transition-colors duration-200", className)} {...props} />
+      <Comp ref={ref} className={cn("hover:text-foreground duration-ui transition-colors", className)} {...props} />
     );
   },
 );

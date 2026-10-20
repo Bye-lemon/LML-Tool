@@ -195,6 +195,7 @@ class GgufEncoder:
         return ids, self.model.detokenize(ids).decode("utf-8", errors="replace"), vector
 
     def encode_many(self, texts, token_lengths):
+        self.last_batch_size = 1
         batches = []
         current = []
         current_tokens = 0
@@ -223,13 +224,27 @@ class GgufEncoder:
         return results
 
 
-def run(request):
+_resident_encoder = None
+
+
+def run(request, resident=False):
+    global _resident_encoder
     started = time.perf_counter()
     spec, message = request["spec"], request["message"]
     all_items, left_count, left_prefix, right_prefix = inputs(message, spec)
-    progress("加载本机模型…")
-    encoder = (GgufEncoder if spec["protocol"]["backend"] == "gguf" else TransformersEncoder)(request["directory"], spec, message["config"].get("executionDevice", "CPU"))
-    load_ms = (time.perf_counter() - started) * 1000
+    key = (spec["fingerprint"], request["directory"], message["config"].get("executionDevice", "CPU"))
+    warm = resident and _resident_encoder is not None and _resident_encoder[0] == key
+    if warm:
+        encoder = _resident_encoder[1]
+        load_ms = 0
+        progress("复用本机模型…")
+    else:
+        _resident_encoder = None
+        progress("加载本机模型…")
+        encoder = (GgufEncoder if spec["protocol"]["backend"] == "gguf" else TransformersEncoder)(request["directory"], spec, key[2])
+        load_ms = (time.perf_counter() - started) * 1000
+        if resident:
+            _resident_encoder = (key, encoder)
     token_start = time.perf_counter()
     for prefix in {item["prefix"] for item in all_items}:
         if len(encoder.tokenize(prefix)) >= encoder.limit:
@@ -254,7 +269,7 @@ def run(request):
             units.append(dict(text=item["text"], index=item["index"], tokens=count, usedTokens=len(ids), inputIds=ids, encodedText=encoded_text, vector=normalize(vector, spec["dimensions"]), inferenceMs=(time.perf_counter()-unit_start)*1000))
             progress(f"已编码 {len(units)} / {len(all_items)} 条", len(units), len(all_items))
     inference_ms = (time.perf_counter() - infer_start) * 1000
-    result = dict(revision=spec["revision"], inferenceMs=inference_ms, fingerprint=spec["fingerprint"], modelSpec=spec, runtime=encoder.runtime, timings=dict(cacheMs=0, loadMs=load_ms, tokenizeMs=tokenize_ms, inferenceMs=inference_ms, totalMs=(time.perf_counter()-started)*1000, warm=False))
+    result = dict(revision=spec["revision"], inferenceMs=inference_ms, fingerprint=spec["fingerprint"], modelSpec=spec, runtime=encoder.runtime, timings=dict(cacheMs=0, loadMs=load_ms, tokenizeMs=tokenize_ms, inferenceMs=inference_ms, totalMs=(time.perf_counter()-started)*1000, warm=warm))
     if message["type"] == "encode":
         result.update(type="encoded", units=units)
     else:
@@ -265,11 +280,31 @@ def run(request):
     return result
 
 
+def serve():
+    for line in sys.stdin:
+        control = json.loads(line)
+        output = pathlib.Path(control["output"])
+        try:
+            request = json.loads(pathlib.Path(control["input"]).read_text(encoding="utf-8"))
+            result = run(request, resident=True)
+            output.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+            del request, result
+            print(json.dumps(dict(type="complete", id=control["id"], ok=True)), flush=True)
+        except Exception as error:
+            output.write_text(json.dumps(dict(error=str(error)), ensure_ascii=False), encoding="utf-8")
+            print(json.dumps(dict(type="complete", id=control["id"], ok=False)), flush=True)
+            # Discard loaders after failure, so partial state never becomes a warm session.
+            return
+
+
 if __name__ == "__main__":
-    output = pathlib.Path(sys.argv[2])
-    try:
-        request = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-        output.write_text(json.dumps(run(request), ensure_ascii=False, allow_nan=False), encoding="utf-8")
-    except Exception as error:
-        output.write_text(json.dumps(dict(error=str(error)), ensure_ascii=False), encoding="utf-8")
-        sys.exit(1)
+    if sys.argv[1] == "--serve":
+        serve()
+    else:
+        output = pathlib.Path(sys.argv[2])
+        try:
+            request = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+            output.write_text(json.dumps(run(request), ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        except Exception as error:
+            output.write_text(json.dumps(dict(error=str(error)), ensure_ascii=False), encoding="utf-8")
+            sys.exit(1)

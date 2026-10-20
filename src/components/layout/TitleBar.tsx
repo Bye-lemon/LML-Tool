@@ -1,3 +1,4 @@
+import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import appIcon from "../../../src-tauri/icons/icon.png";
@@ -6,7 +7,7 @@ import { getRouteTitle } from "@/lib/routes";
 import { TaskCenter } from "@/components/layout/TaskCenter";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { WindowsGlyph } from "@/components/ui/windows-glyph";
+import { ShellIcon } from "@/components/ui/shell-icon";
 import { cn } from "@/lib/utils";
 import { isTauriRuntime } from "@/lib/tools";
 import { installWindowChrome, showWindowSystemMenu } from "@/lib/windows-native";
@@ -91,6 +92,15 @@ export function TitleBar() {
     };
   }, [tauri]);
 
+  useAppShortcut(
+    "window-menu",
+    (event) => {
+      event.preventDefault();
+      void showWindowSystemMenu();
+    },
+    { enabled: tauri, allowInputs: true, allowOverlays: true },
+  );
+
   const syncMaximized = useCallback(() => {
     if (!tauri) return;
     return getCurrentWindow().isMaximized().then(setMaximized);
@@ -107,16 +117,8 @@ export function TitleBar() {
         if (!disposed) return installWindowChrome();
       })
       .catch((error) => console.warn("Native caption integration unavailable", error));
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.isComposing && !event.repeat && event.altKey && event.code === "Space") {
-        event.preventDefault();
-        void showWindowSystemMenu();
-      }
-    };
-    document.addEventListener("keydown", onKey);
     return () => {
       disposed = true;
-      document.removeEventListener("keydown", onKey);
       void listener.then((off) => off());
     };
   }, [tauri]);
@@ -184,17 +186,17 @@ export function TitleBar() {
         }}
       >
         <WindowControl label="最小化" onClick={() => void win.minimize()}>
-          <WindowsGlyph glyph="minimize" className="text-[10px]" />
+          <ShellIcon name="minimize" className="size-3" />
         </WindowControl>
         <WindowControl
           label={maximized ? "还原" : "最大化"}
           nativeState={captionState}
           onClick={() => void win.toggleMaximize()}
         >
-          <WindowsGlyph glyph={maximized ? "restore" : "maximize"} className="text-[10px]" />
+          <ShellIcon name={maximized ? "restore" : "maximize"} className="size-3" />
         </WindowControl>
         <WindowControl label="关闭" variant="close" onClick={() => void win.close()}>
-          <WindowsGlyph glyph="close" className="text-[10px]" />
+          <ShellIcon name="close" className="size-3" />
         </WindowControl>
       </div>
     </header>

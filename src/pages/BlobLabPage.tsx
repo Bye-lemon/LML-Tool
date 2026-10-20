@@ -1,17 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
@@ -308,59 +308,70 @@ export default function BlobLabPage() {
                   {!source ? "加载图片后显示 Blob 列表" : "无符合面积/圆度条件的 Blob"}
                 </p>
               ) : (
-                <TableScrollRegion
+                <DataGridScrollRegion
                   label="Blob 检测结果列表，最多显示前 50 项，可滚动查看"
                   className="max-h-[min(56dvh,38rem)] min-h-24"
                 >
-                  <Table unwrapped aria-label="Blob 检测结果" className="w-full text-left text-xs">
-                    <TableHeader>
-                      <TableRow className="text-muted-foreground border-b">
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          编号
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          色
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          面积（像素²）
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          圆度
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          质心（像素）
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 font-medium">
-                          外接框（像素）
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {topBlobs.map((b) => (
-                        <TableRow key={b.id} className="border-border/40 border-b last:border-0">
-                          <TableHead scope="row" className="h-auto py-1.5 pr-2 font-normal tabular-nums">
+                  <DataGridRecords
+                    unwrapped
+                    aria-label="Blob 检测结果"
+                    className="w-full text-left text-xs"
+                    records={topBlobs.map((b, __gridIndex) => {
+                      return {
+                        id: String(b.id),
+                        cells: [
+                          <DataGridHead scope="row" className="h-auto py-1.5 pr-2 font-normal tabular-nums">
                             {b.id}
-                          </TableHead>
-                          <TableCell className="py-1.5 pr-2">
+                          </DataGridHead>,
+                          <DataGridCell className="py-1.5 pr-2">
                             <span
                               className="inline-block h-3 w-3 rounded-sm"
                               style={{ backgroundColor: `rgb(${b.color[0]},${b.color[1]},${b.color[2]})` }}
                               title={`rgb(${b.color.join(",")})`}
                             />
-                          </TableCell>
-                          <TableCell className="py-1.5 pr-2 tabular-nums">{b.area}</TableCell>
-                          <TableCell className="py-1.5 pr-2 tabular-nums">{b.circularity.toFixed(3)}</TableCell>
-                          <TableCell className="py-1.5 pr-2 tabular-nums">
+                          </DataGridCell>,
+                          <DataGridCell className="py-1.5 pr-2 tabular-nums">{b.area}</DataGridCell>,
+                          <DataGridCell className="py-1.5 pr-2 tabular-nums">{b.circularity.toFixed(3)}</DataGridCell>,
+                          <DataGridCell className="py-1.5 pr-2 tabular-nums">
                             {b.centroid.x.toFixed(1)}, {b.centroid.y.toFixed(1)}
-                          </TableCell>
-                          <TableCell className="py-1.5 tabular-nums">
+                          </DataGridCell>,
+                          <DataGridCell className="py-1.5 tabular-nums">
                             {b.bbox.x},{b.bbox.y} {b.bbox.width}×{b.bbox.height}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableScrollRegion>
+                          </DataGridCell>,
+                        ],
+                        renderRow: (__gridCells: DataGridRowContent) => (
+                          <DataGridRow className="border-border/40 border-b last:border-0">{__gridCells}</DataGridRow>
+                        ),
+                      };
+                    })}
+                    header={
+                      <>
+                        <DataGridHeader>
+                          <DataGridRow className="text-muted-foreground border-b">
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              编号
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              色
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              面积（像素²）
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              圆度
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              质心（像素）
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 font-medium">
+                              外接框（像素）
+                            </DataGridHead>
+                          </DataGridRow>
+                        </DataGridHeader>
+                      </>
+                    }
+                  />
+                </DataGridScrollRegion>
               )}
             </CardContent>
           </Card>

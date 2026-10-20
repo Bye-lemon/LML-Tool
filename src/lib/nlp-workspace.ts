@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { stageRecoveryDrafts, type SavedDrafts } from "@/lib/workspace-recovery";
 
 export const NLP_TOOLS = [
@@ -21,15 +21,14 @@ type Transfer = {
 };
 type Draft = { primary: string; secondary: string };
 type Workspace = { text: string; drafts: Record<string, Draft>; history: Transfer[]; revision: number };
-let state: Workspace = { text: "", drafts: {}, history: [], revision: 0 };
+const workspaceStore = createStore<Workspace>({ text: "", drafts: {}, history: [], revision: 0 });
 let sharedTextEdited = false;
-const listeners = new Set<() => void>();
 function publish(next: Workspace) {
-  state = next;
+  workspaceStore.setState(() => next);
   stageRecoveryDrafts({ text: next.text, drafts: next.drafts });
-  listeners.forEach((fn) => fn());
 }
 export function restoreNlpDrafts(saved: SavedDrafts) {
+  const state = workspaceStore.get();
   // A scope edited in this run always wins over the previous session.
   const untouched = Object.fromEntries(
     Object.entries(saved.drafts).filter(([scope]) => !sharedTextEdited && !Object.hasOwn(state.drafts, scope)),
@@ -42,13 +41,16 @@ export function restoreNlpDrafts(saved: SavedDrafts) {
   });
 }
 export function setNlpText(text: string) {
+  const state = workspaceStore.get();
   sharedTextEdited = true;
   publish({ ...state, text, drafts: {}, revision: state.revision + 1 });
 }
 function draftFor(scope: string): Draft {
+  const state = workspaceStore.get();
   return state.drafts[scope] ?? { primary: state.text, secondary: "" };
 }
 function setDraftText(scope: string, slot: NlpTargetSlot, text: string) {
+  const state = workspaceStore.get();
   publish({
     ...state,
     drafts: { ...state.drafts, [scope]: { ...draftFor(scope), [slot]: text } },
@@ -56,6 +58,7 @@ function setDraftText(scope: string, slot: NlpTargetSlot, text: string) {
   });
 }
 export function transferNlpText(text: string, source: string, target: string, targetSlot: NlpTargetSlot = "primary") {
+  const state = workspaceStore.get();
   const id = state.revision + 1;
   const draft = draftFor(target);
   publish({
@@ -69,18 +72,12 @@ export function transferNlpText(text: string, source: string, target: string, ta
   });
 }
 export function restoreNlpTransfer(id: number) {
+  const state = workspaceStore.get();
   const entry = state.history.find((item) => item.id === id);
   if (entry) setDraftText(entry.target, entry.targetSlot, entry.text);
 }
-function subscribe(fn: () => void) {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
-const snapshot = () => state;
 export function useNlpWorkspace(scope?: string) {
-  const workspace = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const workspace = useSelector(workspaceStore, (state) => state);
   const draft = scope
     ? (workspace.drafts[scope] ?? { primary: workspace.text, secondary: "" })
     : { primary: workspace.text, secondary: "" };

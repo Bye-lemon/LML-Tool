@@ -5,6 +5,7 @@ import type {
   TraceEventPage,
   TraceToolPage,
   TraceTool,
+  TraceResources,
   TraceUsagePage,
   TracePageRequest,
   TraceEvidence,
@@ -22,6 +23,8 @@ import type {
 } from "@/lib/generated/ipc-types";
 
 export const traceApi = {
+  resources: (sessionId: string, turnId: string | null) =>
+    invokeCommand<TraceResources>("agent_trace_resources", { sessionId, turnId }),
   reviewRules: (request: TraceReviewRequest) =>
     invokeCommand<TraceReviewRules>("agent_trace_review_rules", { request }),
   prepareReview: (request: TraceReviewRequest) =>

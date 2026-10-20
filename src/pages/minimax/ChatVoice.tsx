@@ -1,13 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { useAui } from "@assistant-ui/react";
-import { Mic, Square, Volume2, X } from "lucide-react";
+import { LoaderCircle, Mic, Square, Volume2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { minimaxSynthesize, minimaxTranscribe, minimaxVoices, speechBlob } from "@/lib/minimax";
 import { recordingWave, spokenText } from "@/lib/voice-recording";
-import { downloadBlob } from "@/lib/browser-download";
 import { VoicePicker } from "./VoicePicker";
-import { SpeechPlayer } from "./SpeechPlayer";
+import { loadChatVoiceSettings, saveChatVoiceSettings } from "@/lib/minimax-preferences";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const VoiceContext = createContext<{
@@ -27,16 +25,7 @@ export function useChatVoice() {
   return voice;
 }
 export function ChatVoiceProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("lml-tool.chat-voice.v1") ?? "null");
-      if (typeof saved?.voice === "string" && saved.voice.length <= 256 && saved.speed >= 0.5 && saved.speed <= 2)
-        return { voice: saved.voice, speed: Number(saved.speed) };
-    } catch {
-      /* Invalid settings fall back without touching stored data. */
-    }
-    return { voice: "female-shaonv", speed: 1 };
-  });
+  const [settings, setSettings] = useState(loadChatVoiceSettings);
   const [state, setState] = useState<{ id: string; busy: boolean; blob: Blob | null; error: string }>({
     id: "",
     busy: false,
@@ -44,6 +33,7 @@ export function ChatVoiceProvider({ children }: { children: React.ReactNode }) {
     error: "",
   });
   const task = useRef<AbortController | null>(null);
+  const cached = useRef<{ key: string; blob: Blob } | null>(null);
   useEffect(() => () => task.current?.abort(), []);
   const stop = () => {
     task.current?.abort();
@@ -55,13 +45,21 @@ export function ChatVoiceProvider({ children }: { children: React.ReactNode }) {
     const controller = new AbortController();
     task.current = controller;
     const text = spokenText(markdown);
+    const key = JSON.stringify([id, text, settings.voice, settings.speed]);
     setState({ id, busy: true, blob: null, error: "" });
     try {
       if (!text) throw new Error("这条回答没有可播报的正文。");
       if (Array.from(text).length > 10000) throw new Error("播报正文超过 10000 字符，请在语音合成页分段处理。");
+      if (cached.current?.key === key) {
+        setState({ id, busy: false, blob: cached.current.blob, error: "" });
+        return;
+      }
       const output = await minimaxSynthesize({ text, ...settings, format: "mp3" }, controller.signal);
-      if (task.current === controller && !controller.signal.aborted)
-        setState({ id, busy: false, blob: speechBlob(output), error: "" });
+      if (task.current === controller && !controller.signal.aborted) {
+        const blob = speechBlob(output);
+        cached.current = { key, blob };
+        setState({ id, busy: false, blob, error: "" });
+      }
     } catch (error) {
       if (task.current === controller && controller.signal.aborted && errorText(error).startsWith("停止音频请求失败"))
         setState({ id: "", busy: false, blob: null, error: errorText(error) });
@@ -78,9 +76,7 @@ export function ChatVoiceProvider({ children }: { children: React.ReactNode }) {
         stop,
         configure: (voice, speed) => {
           setSettings({ voice, speed });
-          try {
-            localStorage.setItem("lml-tool.chat-voice.v1", JSON.stringify({ voice, speed }));
-          } catch {
+          if (!saveChatVoiceSettings({ voice, speed })) {
             setState((current) => ({ ...current, error: "音色设置无法保存，本次仍可使用。" }));
           }
         },
@@ -92,51 +88,71 @@ export function ChatVoiceProvider({ children }: { children: React.ReactNode }) {
 }
 export function ChatSpeechAction({ id, text }: { id: string; text: string }) {
   const voice = useChatVoice();
+  const [playError, setPlayError] = useState("");
   const active = voice.id === id;
   return (
     <>
       <Button
+        type="button"
         variant="ghost"
-        size="sm"
+        size="icon"
+        className="size-8"
+        tooltip={active && !voice.error ? "停止播报" : "播报"}
         disabled={!text.trim()}
-        onClick={() => (active ? voice.stop() : voice.speak(id, text))}
+        aria-busy={active && voice.busy}
+        onClick={() => {
+          setPlayError("");
+          if (active && !voice.error) voice.stop();
+          else voice.speak(id, text);
+        }}
       >
-        {active ? <Square className="size-3" /> : <Volume2 className="size-3" />}
-        {active ? "停止播报" : "播报"}
+        {active && !voice.error ? <Square className="size-3" /> : <Volume2 className="size-3" />}
       </Button>
-      {active && (
-        <div className="basis-full space-y-2">
-          {voice.busy && (
-            <p role="status" className="text-muted-foreground text-sm">
-              正在合成语音…
-            </p>
-          )}
-          {voice.error && (
-            <p role="alert" className="text-destructive text-sm">
-              {voice.error}
-            </p>
-          )}
-          {voice.error && !voice.busy && (
-            <Button type="button" variant="outline" size="sm" onClick={() => voice.speak(id, text)}>
-              重试播报
-            </Button>
-          )}
-          {voice.blob && (
-            <>
-              <SpeechPlayer blob={voice.blob} autoPlay compact />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void downloadBlob(voice.blob!, "MiniMax-回答.mp3")}
-              >
-                保存音频
-              </Button>
-            </>
-          )}
-        </div>
+      {active && voice.blob && (
+        <ChatPlayback
+          blob={voice.blob}
+          stop={voice.stop}
+          failed={() => {
+            setPlayError("播放未启动，请再次点击播报。");
+            voice.stop();
+          }}
+        />
+      )}
+      {((active && voice.error) || playError) && (
+        <p role="alert" className="text-destructive basis-full text-sm">
+          {(active && voice.error) || playError}
+        </p>
       )}
     </>
+  );
+}
+function ChatPlayback({ blob, stop, failed }: { blob: Blob; stop: () => void; failed: () => void }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  // Callback identities change with provider state; only a different audio blob starts playback.
+  const callbacks = useRef({ stop, failed });
+  useEffect(() => {
+    callbacks.current = { stop, failed };
+  }, [stop, failed]);
+  useEffect(() => {
+    const element = audio.current;
+    if (!element) return;
+    const url = URL.createObjectURL(blob);
+    let active = true;
+    element.src = url;
+    void element.play().catch(() => {
+      if (active) callbacks.current.failed();
+    });
+    return () => {
+      active = false;
+      element.pause();
+      element.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    };
+  }, [blob]);
+  // The spoken answer is already displayed in full immediately above this action.
+  return (
+    // eslint-disable-next-line jsx-a11y/media-has-caption
+    <audio hidden ref={audio} onEnded={() => callbacks.current.stop()} onError={() => callbacks.current.failed()} />
   );
 }
 export function ChatVoiceSettings({
@@ -214,11 +230,14 @@ export function ChatVoiceSettings({
 export function ChatVoiceInput({
   disabled,
   onBusyChange,
+  readDraft,
+  writeDraft,
 }: {
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
+  readDraft: () => string;
+  writeDraft: (text: string) => void;
 }) {
-  const aui = useAui();
   const voice = useChatVoice();
   const [phase, setPhase] = useState<"idle" | "permission" | "recording" | "transcribing">("idle");
   useEffect(() => {
@@ -261,10 +280,10 @@ export function ChatVoiceInput({
       const text = (await minimaxTranscribe(file, "", "json", controller.signal)).trim();
       if (!current()) return;
       if (!text) throw new Error("没有识别到文字，可以重试转录或重新录音。");
-      const draft = aui.composer().getState().text;
+      const draft = readDraft();
       const combined = draft ? `${draft}\n${text}` : text;
       if (combined.length > 100000) throw new Error("识别文字超出输入上限，请缩短草稿后重试。");
-      aui.composer().setText(combined);
+      writeDraft(combined);
       setRetained(null);
     } catch (e) {
       if (current()) setError(errorText(e));
@@ -357,94 +376,79 @@ export function ChatVoiceInput({
     }
   };
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="relative">
+      <div className="flex items-center gap-1">
         {phase === "idle" ? (
-          <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => void start()}>
+          <Button
+            type="button"
+            size="icon"
+            className="size-9"
+            tooltip={retained ? "重试转录" : "语音输入"}
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => {
+              if (retained) {
+                const controller = new AbortController();
+                operation.current = controller;
+                void transcribe(retained, controller);
+              } else void start();
+            }}
+          >
             <Mic className="size-4" />
-            语音输入
           </Button>
         ) : (
           <>
             <Button
               type="button"
-              size="sm"
+              size="icon"
+              className="size-9"
+              tooltip={phase === "recording" ? "结束并转录" : "取消"}
               variant="outline"
               onClick={() => (phase === "recording" ? recorder.current?.stop() : cancel())}
             >
-              <Square className="size-4" />
-              {phase === "recording" ? "结束并转录" : "取消"}
+              {phase === "recording" ? (
+                <Square className="size-4" />
+              ) : (
+                <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
+              )}
             </Button>
-            {phase === "recording" && (
-              <Button type="button" size="sm" variant="ghost" onClick={cancel}>
-                <X className="size-4" />
-                取消录音
-              </Button>
-            )}
-            <span role="status" className="text-muted-foreground text-xs">
-              {phase === "recording"
-                ? `录音 ${seconds} / 60 秒`
-                : phase === "permission"
-                  ? "等待麦克风权限…"
-                  : "正在转录…"}
+            <span
+              role="status"
+              className={phase === "recording" ? "text-muted-foreground text-xs tabular-nums" : "sr-only"}
+            >
+              {phase === "recording" ? `${seconds} / 60 秒` : phase === "permission" ? "等待麦克风权限…" : "正在转录…"}
             </span>
           </>
         )}
+        {phase === "idle" && retained && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            tooltip="丢弃录音"
+            onClick={() => {
+              setRetained(null);
+              setError("");
+            }}
+          >
+            <X className="size-3" />
+          </Button>
+        )}
       </div>
-      {phase === "recording" && <p className="text-muted-foreground text-xs">结束后上传转录，识别文字可编辑后发送。</p>}
-      {phase === "idle" && retained && (
-        <div className="space-y-1">
-          <p role="status" className="text-muted-foreground text-sm">
-            录音已暂存，离开此会话或重新录音后清除。
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => {
-                const controller = new AbortController();
-                operation.current = controller;
-                void transcribe(retained, controller);
-              }}
-            >
-              重试转录
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                void downloadBlob(
-                  retained,
-                  `MiniMax-录音.${retained.type.includes("mp4") ? "m4a" : retained.type.includes("ogg") ? "ogg" : "webm"}`,
-                )
-              }
-            >
-              保存录音
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setRetained(null);
-                setError("");
-              }}
-            >
-              丢弃录音
-            </Button>
-          </div>
-        </div>
-      )}
       {error && (
-        <p role="alert" className="text-destructive text-sm">
+        <p
+          role="alert"
+          className="text-destructive bg-background absolute right-0 bottom-full mb-2 w-64 rounded-md border p-2 text-sm"
+        >
           {error}
         </p>
       )}
       {!voice.id && voice.error && (
-        <p role="alert" className="text-destructive text-sm">
+        <p
+          role="alert"
+          className="text-destructive bg-background absolute right-0 bottom-full mb-2 w-64 rounded-md border p-2 text-sm"
+        >
           {voice.error}
         </p>
       )}

@@ -1,3 +1,4 @@
+import { useValidatedForm, useFormStatus, validateForm } from "@/components/ui/form-model";
 import { disposeHomePageAgent } from "@/app/page-agent";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -11,9 +12,8 @@ import { useLlmTestMutation, useSaveLlmSettingsMutation } from "@/hooks/useMutat
 import { useLlmSettingsQuery } from "@/hooks/useQueries";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { toast } from "@/lib/toast";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+
 import { llmFormSchema, type LlmFormValues } from "./config-forms/schemas";
 import { SecretInput } from "./config-forms/SecretInput";
 import { llmDataToFormFields } from "./generalFormMappers";
@@ -25,48 +25,51 @@ export default function LlmSettings() {
   const test = useLlmTestMutation();
   const [savedApiKey, setSavedApiKey] = useState(() => (query.data ? llmDataToFormFields(query.data).api_key : ""));
   const [previousData, setPreviousData] = useState(query.data);
-  const form = useForm<LlmFormValues>({
-    resolver: zodResolver(llmFormSchema),
+  const { form, reset } = useValidatedForm<LlmFormValues>({
+    schema: llmFormSchema,
     defaultValues: { base_url: "", api_key: "", model: "" },
   });
+
+  const formStatus = useFormStatus(form);
   if (previousData !== query.data) {
     setPreviousData(query.data);
-    if (query.data && !form.formState.isDirty) setSavedApiKey(llmDataToFormFields(query.data).api_key);
+    if (query.data && !formStatus.isDirty) setSavedApiKey(llmDataToFormFields(query.data).api_key);
   }
   useEffect(() => {
-    if (!query.data || form.formState.isDirty) return;
+    if (!query.data || !form.state.isDefaultValue) return;
     const values = llmDataToFormFields(query.data);
-    form.reset(values);
-  }, [query.data, form]);
-  useUnsavedChanges(form.formState.isDirty);
+    reset(values);
+  }, [query.data, form, reset]);
+  useUnsavedChanges(formStatus.isDirty);
   const llmTesting = test.isPending;
   const handleLlmTest = async () => {
-    if (!(await form.trigger())) return;
+    if (!(await validateForm(form))) return;
     try {
-      const result = await test.mutateAsync(form.getValues());
+      const result = await test.mutateAsync(form.state.values);
       if (result.success) toast.success("LLM 连接成功", result.detail);
       else toast.error("LLM 连接失败", result.detail);
     } catch (e) {
       toast.error("LLM 连接失败", String(e));
     }
   };
-  const handleSave = form.handleSubmit(async (values) => {
-    try {
-      await save.mutateAsync(values);
-      form.reset(values);
-      setSavedApiKey(values.api_key);
-      disposeHomePageAgent();
-      toast.success("页面自动化模型已保存");
-    } catch (e) {
-      toast.error("保存失败", String(e));
-    }
-  });
+  const handleSave = () =>
+    form.handleSubmit(async (values) => {
+      try {
+        await save.mutateAsync(values);
+        reset(values);
+        setSavedApiKey(values.api_key);
+        disposeHomePageAgent();
+        toast.success("页面自动化模型已保存");
+      } catch (e) {
+        toast.error("保存失败", String(e));
+      }
+    });
   if (query.isLoading) return <SettingsFormSkeleton />;
   if (query.isError)
     return <QueryErrorState title="加载模型设置失败" error={query.error} onRetry={() => void query.refetch()} />;
   return (
-    <Form {...form}>
-      <fieldset disabled={form.formState.isSubmitting || save.isPending} className="min-w-0">
+    <Form form={form}>
+      <fieldset disabled={formStatus.isSubmitting || save.isPending} className="min-w-0">
         <SettingsSection
           id="general-llm-title"
           title="页面自动化 LLM"
@@ -74,7 +77,7 @@ export default function LlmSettings() {
         >
           <div className="space-y-4">
             <FormTextField
-              control={form.control}
+              form={form}
               name="base_url"
               label="接口地址"
               type="url"
@@ -83,7 +86,7 @@ export default function LlmSettings() {
               autoComplete="off"
             />
             <FormField
-              control={form.control}
+              form={form}
               name="api_key"
               render={({ field }) => (
                 <FormItem>
@@ -94,6 +97,7 @@ export default function LlmSettings() {
                       value={field.value}
                       placeholder="sk-..."
                       onChange={field.onChange}
+                      onBlur={field.onBlur}
                     />
                   </FormControl>
                   <p className="text-muted-foreground text-xs">
@@ -104,7 +108,7 @@ export default function LlmSettings() {
               )}
             />
             <FormTextField
-              control={form.control}
+              form={form}
               name="model"
               label="模型"
               type="text"
@@ -131,7 +135,7 @@ export default function LlmSettings() {
         </SettingsSection>
 
         <SettingsSaveBar
-          saving={form.formState.isSubmitting || save.isPending}
+          saving={formStatus.isSubmitting || save.isPending}
           onSave={() => void handleSave()}
           saveLabel="保存模型配置"
         />

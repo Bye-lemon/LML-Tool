@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useMemo, useState } from "react";
 import type { CvPipeline } from "@/lib/cv-bench/ops";
 import { processVisualPipeline, type VisualStepReport } from "@/lib/visual/processing";
@@ -36,7 +37,7 @@ export function useVisualPipelinePreview(
       return;
     }
     const controller = new AbortController();
-    const timer = setTimeout(
+    const cancelScheduled = scheduleDebounced(
       () => {
         void processVisualPipeline(source, stablePipeline, {
           signal: controller.signal,
@@ -68,7 +69,7 @@ export function useVisualPipelinePreview(
       Math.max(0, debounceMs),
     );
     return () => {
-      clearTimeout(timer);
+      cancelScheduled();
       controller.abort();
     };
   }, [source, stablePipeline, enabled, previewMaxSide, debounceMs, request]);

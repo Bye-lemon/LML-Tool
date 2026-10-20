@@ -1,3 +1,4 @@
+import { unknownFixtureCost } from "./fixtures/agent-trace-cost";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -73,7 +74,7 @@ it("makes model and provider costing a named keyboard-scrollable table", () => {
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TraceTokens analysis={analysis} turnId={null} prices={[]} onEvidence={vi.fn()} />
+        <TraceTokens analysis={analysis} cost={unknownFixtureCost} turnId={null} prices={[]} onEvidence={vi.fn()} />
       </TooltipProvider>
     </QueryClientProvider>,
   );

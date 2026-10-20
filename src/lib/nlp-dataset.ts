@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
+import { createStore, useSelector, type Store } from "@tanstack/react-store";
 import { readCorpusInWorker } from "./nlp-corpus-worker";
 import type { CorpusFile } from "./nlp-corpus";
 
@@ -182,14 +183,13 @@ interface DatasetState {
   progress: string;
   error: string | null;
 }
-const states = new Map<string, DatasetState>();
-const listeners = new Set<() => void>();
+const states = new Map<string, Store<DatasetState>>();
 const jobs = new Map<string, AbortController>();
-function stateFor(scope: string): DatasetState {
-  let state = states.get(scope);
-  if (!state) {
+function storeFor(scope: string): Store<DatasetState> {
+  let store = states.get(scope);
+  if (!store) {
     const config: DatasetConfig = { strategy: "first", limit: DATASET_LIMIT, seed: 42 };
-    state = {
+    store = createStore<DatasetState>({
       files: [],
       config,
       records: [],
@@ -197,19 +197,19 @@ function stateFor(scope: string): DatasetState {
       busy: false,
       progress: "",
       error: null,
-    };
-    states.set(scope, state);
+    });
+    states.set(scope, store);
   }
-  return state;
+  return store;
 }
+const stateFor = (scope: string) => storeFor(scope).get();
 function publish(scope: string, patch: Partial<DatasetState>) {
   const next = { ...stateFor(scope), ...patch };
   if (patch.files || patch.config) {
     next.records = selectDatasetRecords(next.files, next.config);
     next.manifest = buildDatasetManifest(next.files, next.config, next.records);
   }
-  states.set(scope, next);
-  listeners.forEach((listener) => listener());
+  storeFor(scope).setState(() => next);
 }
 export function setDatasetFiles(scope: string, files: DatasetFile[]) {
   if (files.length > 10) throw new Error("每个输入最多 10 个文件");
@@ -254,15 +254,8 @@ export async function importDatasetFiles(scope: string, files: File[]) {
     publish(scope, { busy: false, progress: "" });
   }
 }
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
 export function useNlpDataset(scope: string) {
-  const get = useCallback(() => stateFor(scope), [scope]);
-  const state = useSyncExternalStore(subscribe, get, get);
+  const state = useSelector(storeFor(scope));
   return useMemo(
     () => ({
       ...state,

@@ -1,6 +1,6 @@
+import { useValidatedForm, useFormStatus } from "@/components/ui/form-model";
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+
 import { toast } from "@/lib/toast";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
@@ -22,53 +22,56 @@ export default function NavSyncSettings() {
   const query = useGeneralSettingsQuery();
   const save = useUpdateGeneralSettingsMutation();
   const sync = useSyncWebstackMutation();
-  const form = useForm({
-    resolver: zodResolver(schema),
+  const { form, reset } = useValidatedForm({
+    schema: schema,
     defaultValues: { webstackMirrorUrl: DEFAULT_WEBSTACK_MIRROR_URL, webstackSyncIntervalMinutes: 0 },
   });
+  const formStatus = useFormStatus(form);
   useEffect(() => {
-    if (!query.data || form.formState.isDirty) return;
+    if (!query.data || !form.state.isDefaultValue) return;
     const values = payloadToGeneralForm(query.data);
-    form.reset({
+    reset({
       webstackMirrorUrl: values.webstackMirrorUrl,
       webstackSyncIntervalMinutes: values.webstackSyncIntervalMinutes,
     });
-  }, [query.data, form]);
-  useUnsavedChanges(form.formState.isDirty);
-  const webstackSyncing = form.formState.isSubmitting || save.isPending || sync.isPending;
+  }, [query.data, form, reset]);
+  useUnsavedChanges(formStatus.isDirty);
+  const webstackSyncing = formStatus.isSubmitting || save.isPending || sync.isPending;
   const persist = async () => {
-    const values = form.getValues();
+    const values = form.state.values;
     const current = await api.getGeneralSettings();
     await save.mutateAsync({
       ...current,
       webstack_mirror_url: values.webstackMirrorUrl.trim() || DEFAULT_WEBSTACK_MIRROR_URL,
       webstack_sync_interval_minutes: values.webstackSyncIntervalMinutes,
     });
-    form.reset(values);
+    reset(values);
   };
-  const handleSave = form.handleSubmit(async () => {
-    try {
-      await persist();
-      toast.success("导航同步设置已保存");
-    } catch (e) {
-      toast.error("保存失败", String(e));
-    }
-  });
-  const handleWebstackSyncNow = form.handleSubmit(async () => {
-    try {
-      await persist();
-      await sync.mutateAsync();
-      document.dispatchEvent(new CustomEvent(LML_WEBSTACK_MIRROR_UPDATED));
-      toast.success("在线导航已同步");
-    } catch (e) {
-      toast.error("同步未完成", String(e));
-    }
-  });
+  const handleSave = () =>
+    form.handleSubmit(async () => {
+      try {
+        await persist();
+        toast.success("导航同步设置已保存");
+      } catch (e) {
+        toast.error("保存失败", String(e));
+      }
+    });
+  const handleWebstackSyncNow = () =>
+    form.handleSubmit(async () => {
+      try {
+        await persist();
+        await sync.mutateAsync();
+        document.dispatchEvent(new CustomEvent(LML_WEBSTACK_MIRROR_UPDATED));
+        toast.success("在线导航已同步");
+      } catch (e) {
+        toast.error("同步未完成", String(e));
+      }
+    });
   if (query.isLoading) return <SettingsFormSkeleton />;
   if (query.isError)
     return <QueryErrorState title="加载导航同步设置失败" error={query.error} onRetry={() => void query.refetch()} />;
   return (
-    <Form {...form}>
+    <Form form={form}>
       <fieldset disabled={webstackSyncing} className="min-w-0">
         <SettingsSection
           id="general-webstack-title"
@@ -77,7 +80,7 @@ export default function NavSyncSettings() {
         >
           <div className="space-y-4">
             <FormField
-              control={form.control}
+              form={form}
               name="webstackMirrorUrl"
               render={({ field }) => (
                 <FormItem>
@@ -90,7 +93,7 @@ export default function NavSyncSettings() {
               )}
             />
             <FormField
-              control={form.control}
+              form={form}
               name="webstackSyncIntervalMinutes"
               render={({ field }) => (
                 <FormItem>
@@ -108,7 +111,7 @@ export default function NavSyncSettings() {
                       onBlur={field.onBlur}
                     />
                   </FormControl>
-                  <p className="text-muted-foreground text-xs">0 表示不自动拉取，需手动同步</p>
+                  <p className="text-muted-foreground text-xs">应用运行期间按此间隔自动同步；0 表示仅手动同步</p>
                   <FormMessage />
                 </FormItem>
               )}

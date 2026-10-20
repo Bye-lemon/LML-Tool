@@ -1,9 +1,10 @@
+import { writePathBytes } from "@/lib/native-file-io";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { syncFileSaveAllowlist, writeBase64ToFile, writeTextToFile } from "@/lib/tauri-commands";
+import { syncFileSaveAllowlist, writeTextToFile } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { downloadEnvelopeJson, prepareEnvelopeSave, type VisualExportEnvelope } from "./export-schema";
-import { bytesToBase64, downloadBytes } from "./image-io";
+import { downloadBytes } from "./image-io";
 
 /** Preserve native path authorization and report cancellation without a success toast. */
 export async function saveEnvelope(
@@ -33,7 +34,9 @@ export async function savePngBytes(bytes: Uint8Array, name: string): Promise<voi
   if (isTauriRuntime()) {
     const path = await pickSavePath(name, ["png"]);
     if (!path) return;
-    await writeBase64ToFile(bytesToBase64(bytes), path.includes(".") ? path : `${path}.png`);
+    const finalPath = path.includes(".") ? path : `${path}.png`;
+    if (finalPath !== path) await syncFileSaveAllowlist(finalPath);
+    await writePathBytes(finalPath, bytes);
     notifyOperationSuccess("已保存", name);
   } else {
     await downloadBytes(bytes, "image/png", name);

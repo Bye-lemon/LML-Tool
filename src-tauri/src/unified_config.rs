@@ -387,6 +387,17 @@ fn persist_root(root: &Value) -> Result<(), String> {
         }
         return Err(error);
     }
+    if ["webstack_mirror_url", "webstack_sync_interval_minutes"]
+        .iter()
+        .any(|key| {
+            previous
+                .get("general")
+                .and_then(|general| general.get(*key))
+                != root.get("general").and_then(|general| general.get(*key))
+        })
+    {
+        crate::webstack_scheduler::settings_changed();
+    }
     Ok(())
 }
 

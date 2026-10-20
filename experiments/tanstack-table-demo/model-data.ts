@@ -1,0 +1,36 @@
+export type Asset = { id: string; name: string; family: string; status: string; size: number; updated: string };
+const names = [
+  "Qwen3-Embedding-0.6B",
+  "bge-m3",
+  "MiniLM-L6-v2",
+  "Qwen3-8B",
+  "DeepSeek-R1-Distill-Qwen-7B",
+  "Llama-3.2-3B-Instruct",
+  "Qwen3-Reranker-0.6B",
+  "jina-embeddings-v3",
+  "Qwen2.5-Coder-7B",
+  "BERT-base-Chinese",
+  "Whisper-large-v3",
+  "Qwen3-0.6B",
+];
+export const data: Asset[] = names.map((name, index) => ({
+  id: `asset-${index}`,
+  name,
+  family: [
+    "Embedding",
+    "Embedding",
+    "Embedding",
+    "LLM",
+    "LLM",
+    "LLM",
+    "Reranker",
+    "Embedding",
+    "LLM",
+    "Tokenizer",
+    "ASR",
+    "LLM",
+  ][index],
+  status: index === 3 || index === 10 ? "未缓存" : "已缓存",
+  size: [1.12, 2.27, 0.09, 15.3, 14.2, 6.4, 1.2, 1.14, 14.7, 0.11, 3.1, 1.23][index],
+  updated: `2026-10-${String(19 - index).padStart(2, "0")}`,
+}));

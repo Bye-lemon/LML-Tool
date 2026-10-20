@@ -1,14 +1,14 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridHeader,
+  DataGridRow,
+  DataGridHead,
+  DataGridCell,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { projectDatasetColumn } from "@/lib/nlp-dataset-columns";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -106,11 +106,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
         ].map((item) => (
           <label key={item.label} className="space-y-1 text-xs">
             {item.label}
-            <NativeSelect
-              className="bg-background block h-9 w-full rounded-md border px-2"
-              value={item.value}
-              onChange={(e) => item.set(e.target.value)}
-            >
+            <NativeSelect className="w-full" value={item.value} onChange={(e) => item.set(e.target.value)}>
               {!fields.includes(item.value) && <NativeSelectOption value="">请选择</NativeSelectOption>}
               {fields.map((field) => (
                 <NativeSelectOption key={field}>{field}</NativeSelectOption>
@@ -121,7 +117,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
         <label className="space-y-1 text-xs">
           分词方式
           <NativeSelect
-            className="bg-background block h-9 w-full rounded-md border px-2"
+            className="w-full"
             value={settings.tokenization}
             onChange={(e) =>
               setSettings({ ...settings, tokenization: e.target.value as GenerationSettings["tokenization"] })
@@ -134,7 +130,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
         <label className="space-y-1 text-xs">
           BLEU 最高阶数
           <NativeSelect
-            className="bg-background block h-9 w-full rounded-md border px-2"
+            className="w-full"
             value={settings.order}
             onChange={(e) => setSettings({ ...settings, order: Number(e.target.value) as GenerationSettings["order"] })}
           >
@@ -236,36 +232,47 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
               </div>
             ))}
           </div>
-          <TableScrollRegion
+          <DataGridScrollRegion
             label="逐行生成评分，可键盘滚动"
             className="max-h-80 rounded-lg border"
             focusable={report.result.rows.length > 0}
           >
-            <Table unwrapped aria-label="逐行生成评分" className="w-full text-left text-xs">
-              <TableHeader className="fluent-toolbar sticky top-0">
-                <TableRow>
-                  {["来源", "ROUGE-1 F1", "ROUGE-2 F1", "ROUGE-L F1", "状态"].map((label) => (
-                    <TableHead key={label} scope="col" className="p-3">
-                      {label}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {report.result.rows.slice(0, 100).map((row, i) => (
-                  <TableRow key={i} className="border-t">
-                    <TableHead scope="row" className="h-auto p-3 font-normal break-all">
+            <DataGridRecords
+              unwrapped
+              aria-label="逐行生成评分"
+              className="w-full text-left text-xs"
+              records={report.result.rows.slice(0, 100).map((row, i) => {
+                return {
+                  id: String(i),
+                  cells: [
+                    <DataGridHead scope="row" className="h-auto p-3 font-normal break-all">
                       {row.id}
-                    </TableHead>
-                    <TableCell className="p-3">{score(row.rouge1?.f1)}</TableCell>
-                    <TableCell className="p-3">{score(row.rouge2?.f1)}</TableCell>
-                    <TableCell className="p-3">{score(row.rougeL?.f1)}</TableCell>
-                    <TableCell className="p-3">{row.error ?? "已计分"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                    </DataGridHead>,
+                    <DataGridCell className="p-3">{score(row.rouge1?.f1)}</DataGridCell>,
+                    <DataGridCell className="p-3">{score(row.rouge2?.f1)}</DataGridCell>,
+                    <DataGridCell className="p-3">{score(row.rougeL?.f1)}</DataGridCell>,
+                    <DataGridCell className="p-3">{row.error ?? "已计分"}</DataGridCell>,
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => (
+                    <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                  ),
+                };
+              })}
+              header={
+                <>
+                  <DataGridHeader className="fluent-toolbar sticky top-0">
+                    <DataGridRow>
+                      {["来源", "ROUGE-1 F1", "ROUGE-2 F1", "ROUGE-L F1", "状态"].map((label) => (
+                        <DataGridHead key={label} scope="col" className="p-3">
+                          {label}
+                        </DataGridHead>
+                      ))}
+                    </DataGridRow>
+                  </DataGridHeader>
+                </>
+              }
+            />
+          </DataGridScrollRegion>
           {report.result.rows.length > 100 && (
             <p className="text-muted-foreground text-xs">显示前 100 条，完整评分与失败原因见导出文件。</p>
           )}

@@ -1,3 +1,6 @@
+function binary(text: string): ArrayBuffer {
+  return new TextEncoder().encode(text).buffer;
+}
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -136,7 +139,7 @@ it("stops indexing before copying annotations beyond the document limit", async 
   });
   native.invoke.mockImplementation(async (command: string) => {
     if (command === "consume_startup_pdf") return "C:\\files\\many-annotations.pdf";
-    if (command === "read_file_as_base64") return btoa("bounded input");
+    if (command === "read_pdf_binary") return binary("bounded input");
     return undefined;
   });
   render(<PdfViewerPage />);
@@ -173,7 +176,7 @@ it("reads PDF.js annotation string objects and preserves legacy annotation text"
   });
   native.invoke.mockImplementation(async (command: string) => {
     if (command === "consume_startup_pdf") return "C:\\files\\annotations.pdf";
-    if (command === "read_file_as_base64") return btoa("annotations");
+    if (command === "read_pdf_binary") return binary("annotations");
     return undefined;
   });
   render(<PdfViewerPage />);
@@ -187,8 +190,8 @@ it("reads PDF.js annotation string objects and preserves legacy annotation text"
 });
 
 it("keeps the newest Explorer-opened PDF when an earlier disk read finishes late", async () => {
-  let finishEarlier!: (value: string) => void;
-  const earlier = new Promise<string>((resolve) => {
+  let finishEarlier!: (value: ArrayBuffer) => void;
+  const earlier = new Promise<ArrayBuffer>((resolve) => {
     finishEarlier = resolve;
   });
   const paths = ["C:\\files\\earlier.pdf", "C:\\files\\latest.pdf"];
@@ -203,16 +206,16 @@ it("keeps the newest Explorer-opened PDF when an earlier disk read finishes late
   native.getDocument.mockReturnValue(latestTask);
   native.invoke.mockImplementation(async (command: string, args?: { path: string }) => {
     if (command === "consume_startup_pdf") return paths.shift() ?? null;
-    if (command === "read_file_as_base64") return args?.path.endsWith("earlier.pdf") ? earlier : btoa("latest");
+    if (command === "read_pdf_binary") return args?.path.endsWith("earlier.pdf") ? earlier : binary("latest");
     return undefined;
   });
   const view = render(<PdfViewerPage />);
   await waitFor(() =>
-    expect(native.invoke).toHaveBeenCalledWith("read_file_as_base64", { path: "C:\\files\\earlier.pdf" }),
+    expect(native.invoke).toHaveBeenCalledWith("read_pdf_binary", { path: "C:\\files\\earlier.pdf" }),
   );
   act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
   await screen.findByText("1 / 2");
-  await act(async () => finishEarlier(btoa("earlier")));
+  await act(async () => finishEarlier(binary("earlier")));
   expect(native.getDocument).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "在文件夹中显示" }));
   expect(native.invoke).toHaveBeenLastCalledWith("reveal_in_explorer", { path: "C:\\files\\latest.pdf" });
@@ -260,7 +263,7 @@ it.each([
       promise: Promise.resolve({ numPages: 1, getPage: async () => page }),
     });
     native.invoke.mockImplementation(async (command: string) =>
-      command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
+      command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_pdf_binary" ? binary("mock") : undefined,
     );
     const view = render(<PdfViewerPage />);
     await waitFor(() => expect(convert).toHaveBeenCalledWith(rect[0], rect[1]));
@@ -278,7 +281,7 @@ it.each([
 it("reports unreadable PDFs without constructing a document", async () => {
   native.invoke.mockImplementation(async (command: string) => {
     if (command === "consume_startup_pdf") return "C:\\mock.pdf";
-    if (command === "read_file_as_base64") throw new Error("mock read denied");
+    if (command === "read_pdf_binary") throw new Error("mock read denied");
   });
   render(<PdfViewerPage />);
   await waitFor(() =>
@@ -293,7 +296,7 @@ it("cancelling the authorized PDF picker neither reads a file nor opens a second
   fireEvent.click(screen.getByRole("button", { name: "选择 PDF" }));
   await waitFor(() => expect(native.invoke).toHaveBeenCalledWith("pick_pdf_file"));
   expect(native.open).not.toHaveBeenCalled();
-  expect(native.invoke.mock.calls.some(([command]) => command === "read_file_as_base64")).toBe(false);
+  expect(native.invoke.mock.calls.some(([command]) => command === "read_pdf_binary")).toBe(false);
 });
 
 it("reports native PDF picker errors without falling back to an ungranted path", async () => {
@@ -321,9 +324,9 @@ it("reads only after the native picker has granted the selected PDF", async () =
       if (!granted) throw new Error("not granted");
       return;
     }
-    if (command === "read_file_as_base64") {
+    if (command === "read_pdf_binary") {
       if (!granted) throw new Error("not granted");
-      return btoa("pdf");
+      return binary("pdf");
     }
     return null;
   });
@@ -357,7 +360,7 @@ it("shows the first page while annotations are pending and cancels indexing when
   const task = { promise: Promise.resolve(doc), destroy: vi.fn().mockResolvedValue(undefined) };
   native.getDocument.mockReturnValue(task);
   native.invoke.mockImplementation(async (command: string) =>
-    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
+    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_pdf_binary" ? binary("mock") : undefined,
   );
   render(<PdfViewerPage />);
   expect(await screen.findByText("1 / 10")).toBeInTheDocument();
@@ -383,7 +386,7 @@ it("retains the PDF and scanned annotations if indexing a later page fails", asy
     promise: Promise.resolve({ numPages: 3, getPage }),
   });
   native.invoke.mockImplementation(async (command: string) =>
-    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
+    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_pdf_binary" ? binary("mock") : undefined,
   );
   render(<PdfViewerPage />);
   expect(await screen.findByText(/注释索引失败.*1\/3.*mock annotation corrupt/)).toBeInTheDocument();
@@ -395,7 +398,7 @@ it("destroys a failed PDF loading task instead of retaining its worker", async (
   const destroy = vi.fn().mockResolvedValue(undefined);
   native.getDocument.mockImplementation(() => ({ promise: Promise.reject(new Error("mock malformed PDF")), destroy }));
   native.invoke.mockImplementation(async (command: string) =>
-    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_file_as_base64" ? btoa("mock") : undefined,
+    command === "consume_startup_pdf" ? "C:\\mock.pdf" : command === "read_pdf_binary" ? binary("mock") : undefined,
   );
   render(<PdfViewerPage />);
   await waitFor(() =>
@@ -419,7 +422,7 @@ it("waits for the previous worker to be destroyed before opening the next PDF", 
   const paths = ["C:\\first.pdf", "C:\\next.pdf"];
   native.invoke.mockImplementation(async (command: string) => {
     if (command === "consume_startup_pdf") return paths.shift() ?? null;
-    if (command === "read_file_as_base64") return btoa("pdf");
+    if (command === "read_pdf_binary") return binary("pdf");
     return undefined;
   });
   const view = render(<PdfViewerPage />);
@@ -450,7 +453,7 @@ it("keeps only the latest open request while the previous worker is being destro
   const paths = ["C:\\first.pdf", "C:\\superseded.pdf", "C:\\latest.pdf"];
   native.invoke.mockImplementation(async (command: string) => {
     if (command === "consume_startup_pdf") return paths.shift() ?? null;
-    if (command === "read_file_as_base64") return btoa("pdf");
+    if (command === "read_pdf_binary") return binary("pdf");
     return undefined;
   });
   const view = render(<PdfViewerPage />);

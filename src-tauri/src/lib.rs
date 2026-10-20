@@ -23,6 +23,7 @@ mod paths;
 mod storage;
 mod xml;
 pub use storage::startup_or_report as storage_startup;
+mod atomic_file;
 mod platform;
 mod ports;
 mod process;
@@ -37,6 +38,7 @@ mod tray;
 mod unified_config;
 mod voice_input;
 mod webstack_mirror;
+mod webstack_scheduler;
 mod window_backdrop;
 mod window_chrome;
 mod window_state;
@@ -105,6 +107,12 @@ pub fn run() {
         .manage(FileSaveAllowlist::default())
         .manage(app_updates::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
+            commands::stage_visual_image_binary,
+            commands::read_pdf_binary,
+            commands::nlp_embedding_native_create_collection,
+            commands::nlp_embedding_native_release,
+            commands::agent_trace_pricing,
+            commands::agent_trace_match_price,
             commands::voice_input_settings,
             commands::voice_input_save_settings,
             commands::voice_input_status,
@@ -197,6 +205,7 @@ pub fn run() {
             commands::agent_trace_scan,
             commands::agent_trace_tool,
             commands::agent_trace_explorer,
+            commands::agent_trace_resources,
             commands::agent_trace_insights,
             commands::agent_trace_review_rules,
             commands::agent_trace_review_prepare,
@@ -270,12 +279,13 @@ pub fn run() {
             commands::stop_ec2_instance,
             commands::reboot_ec2_instance,
             commands::open_url,
-            commands::read_file_as_base64,
             commands::sync_pdf_read_allowlist,
             commands::pick_pdf_file,
             commands::sync_file_read_allowlist,
             commands::sync_file_save_allowlist,
             commands::encode_file_as_base64,
+            commands::read_binary_file,
+            commands::write_binary_file,
             commands::read_file_as_text,
             commands::pick_file_for_base64,
             commands::inspect_base64_payload,
@@ -335,6 +345,7 @@ pub fn run() {
             commands::detect_dev_environment_cmd,
             commands::scan_development_workbench,
             commands::minimax_status,
+            commands::minimax_models,
             commands::minimax_voices,
             commands::minimax_transcribe,
             commands::minimax_synthesize,
@@ -410,6 +421,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            webstack_scheduler::start(app.handle().clone());
             tray::setup(app)?;
             #[cfg(windows)]
             if let Err(error) = voice_input::overlay::create(app.handle()) {

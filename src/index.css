@@ -4,10 +4,17 @@
 @import "tailwindcss";
 @import "./styles/windows-theme.css";
 @import "./styles/responsive-layout.css";
+@source "../vendor/diceui/data-table.tsx";
+@source "../vendor/diceui/stepper.tsx";
+@source "../vendor/diceui/sortable.tsx";
+@source "../vendor/diceui/combobox.tsx";
+@source "../vendor/diceui/action-bar.tsx";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --default-transition-duration: var(--motion-duration-micro);
+  --default-transition-timing-function: var(--ease-expo-out);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -53,9 +60,8 @@
     0 1px 1px rgba(0, 0, 0, 0.02), 0 4px 8px -4px rgba(0, 0, 0, 0.04), 0 16px 24px -8px rgba(0, 0, 0, 0.06);
   --shadow-modal:
     0 1px 1px rgba(0, 0, 0, 0.02), 0 8px 16px -4px rgba(0, 0, 0, 0.04), 0 24px 32px -8px rgba(0, 0, 0, 0.06);
-  --ease-expo-out: cubic-bezier(0.1, 0.9, 0.2, 1);
-  --animate-fade-in: fade-in 180ms var(--ease-expo-out) both;
-  --animate-fade-in-up: fade-in-up 180ms var(--ease-expo-out) both;
+  --animate-fade-in: fade-in var(--motion-duration-ui) var(--ease-expo-out) both;
+  --animate-fade-in-up: fade-in-up var(--motion-duration-ui) var(--ease-expo-out) both;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
   --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
   --animate-spin: spin 0.8s linear infinite;
@@ -84,7 +90,7 @@
   @keyframes fade-in-up {
     from {
       opacity: 0;
-      transform: translateY(4px);
+      transform: translateY(var(--motion-enter-y));
     }
     to {
       opacity: 1;
@@ -106,6 +112,24 @@
   * {
     border-color: var(--border);
   }
+}
+
+@utility duration-ui {
+  --tw-duration: var(--motion-duration-ui);
+  transition-duration: var(--motion-duration-ui);
+  animation-duration: var(--motion-duration-ui);
+}
+
+@utility duration-micro {
+  --tw-duration: var(--motion-duration-micro);
+  transition-duration: var(--motion-duration-micro);
+  animation-duration: var(--motion-duration-micro);
+}
+
+@utility ease-fluent {
+  --tw-ease: var(--ease-expo-out);
+  transition-timing-function: var(--ease-expo-out);
+  animation-timing-function: var(--ease-expo-out);
 }
 
 html {
@@ -264,7 +288,7 @@ html[data-window-backdrop="mica"] .app-content {
 
 .stagger-item {
   animation-fill-mode: both;
-  animation-delay: min(calc(var(--stagger-index, 0) * 15ms), 120ms);
+  animation-delay: min(calc(var(--stagger-index, 0) * var(--motion-stagger)), var(--motion-duration-micro));
 }
 
 .status-running {
@@ -333,13 +357,6 @@ html[data-immersive-titlebar] #nprogress .bar {
   app-region: no-drag;
 }
 
-.windows-glyph {
-  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
-  font-style: normal;
-  font-weight: normal;
-  line-height: 1;
-}
-
 html[data-windows-scrollbars="always"] :is(.app-content, .app-sidebar nav) {
   overflow-y: scroll;
   scrollbar-gutter: stable;
@@ -406,8 +423,8 @@ html[data-windows-reduced-motion="true"] *::after {
 /* Fluent feedback changes the surface without moving the pointer target. */
 .interactive-card {
   transition:
-    border-color 120ms var(--ease-expo-out),
-    background-color 120ms var(--ease-expo-out);
+    border-color var(--motion-duration-micro) var(--ease-expo-out),
+    background-color var(--motion-duration-micro) var(--ease-expo-out);
 }
 .interactive-card:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
@@ -418,9 +435,9 @@ html[data-windows-reduced-motion="true"] *::after {
 }
 .press-feedback {
   transition:
-    background-color 120ms var(--ease-expo-out),
-    color 120ms var(--ease-expo-out),
-    border-color 120ms var(--ease-expo-out);
+    background-color var(--motion-duration-micro) var(--ease-expo-out),
+    color var(--motion-duration-micro) var(--ease-expo-out),
+    border-color var(--motion-duration-micro) var(--ease-expo-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -773,17 +790,14 @@ a:not([role="button"]):not([class]):any-link {
     border-color: CanvasText !important;
   }
 
-  .recharts-surface {
+  .fluent-chart svg,
+  .tokei-tanstack svg {
     forced-color-adjust: none;
   }
 
-  .recharts-surface text {
+  .fluent-chart svg text,
+  .tokei-tanstack svg text {
     fill: CanvasText;
-  }
-
-  .recharts-cartesian-grid line,
-  .recharts-cartesian-axis line {
-    stroke: CanvasText;
   }
 }
 .titlebar[data-window-active="false"] .titlebar-caption,
@@ -808,6 +822,14 @@ a:not([role="button"]):not([class]):any-link {
 .fluent-toolbar,
 .fluent-card .fluent-toolbar {
   background: var(--surface-toolbar);
+}
+
+/* Sticky surfaces share the workspace tint. Blur keeps scrolled content from
+   competing with controls without introducing an opaque band over Mica. */
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  html[data-window-backdrop="mica"] .app-content .fluent-toolbar {
+    backdrop-filter: blur(24px);
+  }
 }
 .settings-row {
   display: flex;
@@ -846,7 +868,7 @@ html[data-windows-scrollbars="always"] * {
 }
 .fluent-scrollbar[data-orientation="vertical"] > div {
   max-width: 3px;
-  transition: max-width 120ms;
+  transition: max-width var(--motion-duration-micro) var(--ease-expo-out);
 }
 .fluent-scrollbar[data-orientation="vertical"]:hover > div,
 html[data-windows-scrollbars="always"] .fluent-scrollbar[data-orientation="vertical"] > div {
@@ -895,7 +917,7 @@ html[data-windows-scrollbars="always"] .fluent-scrollbar[data-orientation="verti
   max-width: calc(100vw - 16px);
 }
 .windows-menu-item {
-  transition: background-color 120ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  transition: background-color var(--motion-duration-micro) var(--ease-expo-out);
 }
 .windows-menu-item[data-highlighted]:not([data-disabled]) {
   background: var(--accent);

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460" role="img" aria-labelledby="title desc">
+  <title id="title">英平的工具箱 · lml-tool</title>
+  <desc id="desc">Windows 开发与分析工作台。集中管理环境与系统、模型与镜像，处理文本、图像和 Agent 会话；桌面与 CLI 共用 Rust 功能。</desc>
+  <rect width="1200" height="460" rx="8" fill="#f3f3f3"/>
+  <g font-family="Segoe UI, Microsoft YaHei UI, sans-serif">
+    <g id="identity">
+      <rect x="56" y="52" width="8" height="28" rx="2" fill="#005fb8"/>
+      <text x="82" y="76" font-size="26" font-weight="600" fill="#005fb8">WINDOWS WORKBENCH</text>
+      <text x="1136" y="76" text-anchor="end" font-family="Cascadia Code, Consolas, monospace" font-size="26" fill="#606060">lml-tool</text>
+      <text x="56" y="182" font-size="88" font-weight="600" fill="#1a1a1a">英平的工具箱</text>
+      <text x="60" y="240" font-size="34" fill="#606060">开发环境、模型资产与分析工具，在同一个工作台。</text>
+    </g>
+    <g id="workspaces">
+      <path d="M 60 284 H 1140" stroke="#d1d1d1" stroke-width="2"/>
+      <text x="60" y="337" font-size="36" font-weight="600" fill="#005fb8">环境与系统</text>
+      <text x="414" y="337" font-size="36" font-weight="600" fill="#0b6a66">模型与镜像</text>
+      <text x="768" y="337" font-size="36" font-weight="600" fill="#1a1a1a">文本 · 图像 · Agent</text>
+    </g>
+    <g id="cli-entry">
+      <rect x="0" y="370" width="1200" height="90" fill="#202020"/>
+      <text x="60" y="426" font-family="Cascadia Code, Consolas, monospace" font-size="28" fill="#60cdff">&gt;</text>
+      <text x="94" y="426" font-family="Cascadia Code, Consolas, monospace" font-size="28" fill="#ffffff">lml-tool --json env state</text>
+      <text x="1140" y="426" text-anchor="end" font-size="26" fill="#c5c5c5">桌面 + CLI</text>
+    </g>
+  </g>
+</svg>

@@ -1,14 +1,10 @@
 use super::{execute, Scene, SceneExecutor, SceneResult};
 use crate::env::{EnvStore, NativeEnvStore, NativeSnapshot};
+use crate::proxy::windows::{self as proxy_windows, Snapshot as ProxySnapshot};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use winreg::{enums::HKEY_CURRENT_USER, RegKey, RegValue};
-
-const PROXY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-const PROXY_NAMES: [&str; 3] = ["ProxyEnable", "ProxyServer", "ProxyOverride"];
-type ProxySnapshot = Vec<Option<RegValue>>;
 type EnvChanges = Vec<(String, Option<String>)>;
 enum Step {
     Env {
@@ -17,9 +13,7 @@ enum Step {
     },
     Proxy {
         before: ProxySnapshot,
-        enabled: bool,
-        server: String,
-        bypass: String,
+        target: ProxySnapshot,
     },
     Mirror {
         prepared: Box<crate::toolchain::workbench::sources::SceneSource>,
@@ -68,22 +62,7 @@ fn consume(cache: &mut HashMap<String, Prepared>, token: &str) -> Result<Prepare
 }
 
 fn proxy_snapshot() -> Result<ProxySnapshot, String> {
-    let key = match RegKey::predef(HKEY_CURRENT_USER).open_subkey(PROXY_KEY) {
-        Ok(key) => Some(key),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("读取系统代理失败：{e}")),
-    };
-    PROXY_NAMES
-        .iter()
-        .map(|name| match &key {
-            None => Ok(None),
-            Some(key) => match key.get_raw_value(name) {
-                Ok(value) => Ok(Some(value)),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(e) => Err(format!("读取 {name} 失败：{e}")),
-            },
-        })
-        .collect()
+    proxy_windows::read()
 }
 fn redact_proxy(value: &str) -> &str {
     if value.contains('@') {
@@ -92,51 +71,42 @@ fn redact_proxy(value: &str) -> &str {
         value
     }
 }
-fn describe_proxy(values: &ProxySnapshot) -> Result<String, String> {
-    use winreg::types::FromRegValue;
-    let enabled = values[0]
-        .as_ref()
-        .map(u32::from_reg_value)
-        .transpose()
-        .map_err(|_| "ProxyEnable 注册表类型无效，无法安全预览")?
-        .unwrap_or(0)
-        != 0;
-    let server = values[1]
-        .as_ref()
-        .map(String::from_reg_value)
-        .transpose()
-        .map_err(|_| "ProxyServer 注册表类型无效，无法安全预览")?
-        .unwrap_or_default();
-    let bypass = values[2]
-        .as_ref()
-        .map(String::from_reg_value)
-        .transpose()
-        .map_err(|_| "ProxyOverride 注册表类型无效，无法安全预览")?
-        .unwrap_or_default();
-    Ok(format!(
-        "{}；服务器 {}；排除 {}",
-        if enabled { "启用" } else { "关闭" },
-        redact_proxy(&server),
-        redact_proxy(&bypass)
-    ))
+fn describe_proxy(value: &ProxySnapshot) -> String {
+    let state = value.state();
+    format!(
+        "手动代理{}；服务器 {}；排除 {}；PAC 脚本{}；地址 {}；自动检测{}",
+        if state.enabled { "开启" } else { "关闭" },
+        redact_proxy(&value.server),
+        redact_proxy(&value.bypass),
+        if state.use_setup_script {
+            "开启"
+        } else {
+            "关闭"
+        },
+        redact_proxy(&value.script_url),
+        if state.auto_detect {
+            "开启"
+        } else {
+            "关闭"
+        }
+    )
 }
-fn notify_proxy() {
-    #[link(name = "wininet")]
-    extern "system" {
-        fn InternetSetOptionW(
-            handle: *mut std::ffi::c_void,
-            option: u32,
-            buffer: *mut std::ffi::c_void,
-            length: u32,
-        ) -> i32;
+fn script_target(
+    before: &ProxySnapshot,
+    selection: Option<&super::SetupScriptSelection>,
+) -> Result<ProxySnapshot, String> {
+    let mut target = before.clone();
+    if let Some(script) = selection {
+        if script.enabled {
+            crate::proxy::validate_setup_script_url(&script.url)?;
+            target.script_url = script.url.trim().to_string();
+        }
+        target.set_script(script.enabled);
     }
-    unsafe {
-        InternetSetOptionW(std::ptr::null_mut(), 39, std::ptr::null_mut(), 0);
-        InternetSetOptionW(std::ptr::null_mut(), 37, std::ptr::null_mut(), 0);
-    }
+    Ok(target)
 }
 fn config_bytes() -> Result<Vec<u8>, String> {
-    std::fs::read(crate::paths::config_path()).map_err(|e| format!("读取配置失败：{e}"))
+    std::fs::read(crate::unified_config::config_path()).map_err(|e| format!("读取配置失败：{e}"))
 }
 fn prepare(scene: Scene) -> Result<Prepared, String> {
     super::validate(&scene)?;
@@ -209,63 +179,72 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
             prepared: Box::new(prepared),
         });
     }
-    if let Some(selection) = &scene.proxy {
-        let mut server = String::new();
-        let mut patterns = Vec::new();
-        if selection.enabled {
-            let config = crate::proxy::load_proxy_config(&crate::paths::proxy_config_path())
-                .map_err(|e| e.to_string())?;
-            server = config
-                .server_profiles
-                .iter()
-                .find(|p| p.profile_id == selection.server_profile_id)
-                .ok_or("代理服务器 Profile 已不存在")?
-                .server
-                .clone();
-            for id in &selection.bypass_profile_ids {
-                let profile = config
-                    .bypass_profiles
+    if scene.proxy.is_some() || scene.setup_script.is_some() {
+        let before = proxy_snapshot()?;
+        let mut target = script_target(&before, scene.setup_script.as_ref())?;
+        if let Some(selection) = &scene.proxy {
+            let mut server = String::new();
+            let mut patterns = Vec::new();
+            if selection.enabled {
+                let config = crate::proxy::load_proxy_config(&crate::paths::proxy_config_path())
+                    .map_err(|e| e.to_string())?;
+                server = config
+                    .server_profiles
                     .iter()
-                    .find(|p| p.profile_id == id.trim())
-                    .ok_or("排除规则 Profile 已不存在")?;
-                for entry in &profile.entries {
-                    if !patterns.contains(&entry.pattern) {
-                        patterns.push(entry.pattern.clone());
+                    .find(|p| p.profile_id == selection.server_profile_id)
+                    .ok_or("代理服务器 Profile 已不存在")?
+                    .server
+                    .clone();
+                for id in &selection.bypass_profile_ids {
+                    let profile = config
+                        .bypass_profiles
+                        .iter()
+                        .find(|p| p.profile_id == id.trim())
+                        .ok_or("排除规则 Profile 已不存在")?;
+                    for entry in &profile.entries {
+                        if !patterns.contains(&entry.pattern) {
+                            patterns.push(entry.pattern.clone());
+                        }
                     }
                 }
+                if selection.bypass_local {
+                    patterns.push("<local>".into());
+                }
+                if server.trim().is_empty() || server.chars().any(char::is_control) {
+                    return Err("代理服务器无效".into());
+                }
+                target.server = server.clone();
+                target.bypass = patterns.join(";");
             }
-            if selection.bypass_local {
-                patterns.push("<local>".into());
-            }
-            if server.trim().is_empty() || server.contains('\0') {
-                return Err("代理服务器无效".into());
-            }
+            target.set_manual(selection.enabled);
+            // Retain the existing resolved manual-proxy approval input for legacy modes.
+            approval_targets.push(
+                serde_json::to_string(&(selection.enabled, &server, patterns.join(";")))
+                    .map_err(|e| e.to_string())?,
+            );
         }
-        let bypass = patterns.join(";");
-        approval_targets.push(
-            serde_json::to_string(&(selection.enabled, &server, &bypass))
+        if let Some(script) = &scene.setup_script {
+            approval_targets.push(
+                serde_json::to_string(&(
+                    script.enabled,
+                    if script.enabled {
+                        Some(target.script_url.as_str())
+                    } else {
+                        None
+                    },
+                ))
                 .map_err(|e| e.to_string())?,
-        );
-        let before = proxy_snapshot()?;
+            );
+        }
         items.push(PreviewItem {
             label: "Windows 用户系统代理".into(),
-            before: describe_proxy(&before)?,
-            after: if selection.enabled {
-                format!(
-                    "启用；服务器 {}；排除 {}",
-                    redact_proxy(&server),
-                    redact_proxy(&bypass)
-                )
-            } else {
-                "关闭（保留服务器和排除规则）".into()
-            },
+            before: describe_proxy(&before),
+            after: format!(
+                "{}；未选择的代理方式与自动检测保持原设置",
+                describe_proxy(&target)
+            ),
         });
-        steps.push(Step::Proxy {
-            before,
-            enabled: selection.enabled,
-            server,
-            bypass,
-        });
+        steps.push(Step::Proxy { before, target });
     }
     if let Some(selection) = &scene.network {
         let preview = crate::network::preview_profile(
@@ -403,40 +382,9 @@ impl SceneExecutor for NativeExecutor {
                 }
                 Ok(format!("已设置 {} 个变量", changes.len()))
             }
-            Step::Proxy {
-                enabled,
-                server,
-                bypass,
-                ..
-            } => {
-                let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
-                    .create_subkey(PROXY_KEY)
-                    .map_err(|e| e.to_string())?;
-                if *enabled {
-                    key.set_value("ProxyServer", server)
-                        .map_err(|e| e.to_string())?;
-                    key.set_value("ProxyOverride", bypass)
-                        .map_err(|e| e.to_string())?;
-                }
-                key.set_value("ProxyEnable", &u32::from(*enabled))
-                    .map_err(|e| e.to_string())?;
-                notify_proxy();
-                let actual = proxy_snapshot()?;
-                use winreg::types::FromRegValue;
-                let on = actual[0].as_ref().and_then(|v| u32::from_reg_value(v).ok());
-                let value = |i: usize| {
-                    actual[i]
-                        .as_ref()
-                        .and_then(|v| String::from_reg_value(v).ok())
-                };
-                if on != Some(u32::from(*enabled))
-                    || (*enabled
-                        && (value(1).as_deref() != Some(server)
-                            || value(2).as_deref() != Some(bypass)))
-                {
-                    return Err("代理应用后读回不一致".into());
-                }
-                Ok("系统代理已读回确认".into())
+            Step::Proxy { before, target } => {
+                proxy_windows::apply(before, target)?;
+                Ok("手动代理与 PAC 脚本已读回确认".into())
             }
             Step::Network {
                 profile,
@@ -471,30 +419,8 @@ impl SceneExecutor for NativeExecutor {
                 })
             }
             Step::Proxy { before, .. } => Some((|| {
-                let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
-                    .create_subkey(PROXY_KEY)
-                    .map_err(|e| e.to_string())?;
-                let mut errors = Vec::new();
-                for (name, value) in PROXY_NAMES.iter().zip(before) {
-                    let result = match value {
-                        Some(value) => key.set_raw_value(name, value),
-                        None => match key.delete_value(name) {
-                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                            other => other,
-                        },
-                    };
-                    if let Err(e) = result {
-                        errors.push(format!("{name}: {e}"));
-                    }
-                }
-                notify_proxy();
-                if !errors.is_empty() {
-                    return Err(errors.join("；"));
-                }
-                if &proxy_snapshot()? != before {
-                    return Err("代理恢复后读回不一致".into());
-                }
-                Ok(())
+                let current = proxy_snapshot()?;
+                proxy_windows::apply(&current, before)
             })()),
         }
     }
@@ -539,7 +465,28 @@ pub fn apply(token: String, remember: bool) -> Result<SceneResult, String> {
 #[cfg(test)]
 mod pure_guard_tests {
     use super::*;
-    use winreg::types::ToRegValue;
+    #[test]
+    #[ignore = "Read-only smoke test against the current Windows user's WinINet settings"]
+    fn native_pac_preview_does_not_modify_system_settings() {
+        let _config = crate::unified_config::tests::TestConfigDir::new();
+        crate::unified_config::write_full("[proxy]\n").unwrap();
+        let before = proxy_snapshot().unwrap();
+        let scene = Scene {
+            id: "pac-preview-read-only".into(),
+            name: "PAC 只读预览".into(),
+            setup_script: Some(super::super::SetupScriptSelection {
+                enabled: true,
+                url: "https://proxy.example/config".into(),
+            }),
+            ..Default::default()
+        };
+        let value = preview(scene).unwrap();
+        assert_eq!(value.items.len(), 1);
+        assert!(value.items[0].after.contains("PAC 脚本开启"));
+        assert!(!value.one_click_ready);
+        assert_eq!(proxy_snapshot().unwrap(), before);
+        pending().lock().unwrap().remove(&value.token);
+    }
     fn prepared(age: u64) -> Prepared {
         Prepared {
             scene: Scene::default(),
@@ -562,23 +509,75 @@ mod pure_guard_tests {
         assert!(cache.is_empty());
     }
     #[test]
-    fn proxy_preview_redacts_credentials_from_raw_fixture_values() {
-        let raw = vec![
-            Some(1u32.to_reg_value()),
-            Some("http://user:secret@192.0.2.1:8080".to_reg_value()),
-            Some("<local>".to_reg_value()),
-        ];
-        let text = describe_proxy(&raw).unwrap();
-        assert!(text.contains("启用"));
+    fn proxy_preview_redacts_credentials_in_both_proxy_methods() {
+        let raw = ProxySnapshot {
+            flags: 3,
+            server: "http://user:secret@192.0.2.1:8080".into(),
+            bypass: "<local>".into(),
+            script_url: "http://user:secret@192.0.2.1/config".into(),
+        };
+        let text = describe_proxy(&raw);
+        assert!(text.contains("开启"));
         assert!(!text.contains("secret"));
         assert!(!text.contains("user:"));
     }
     #[test]
-    fn malformed_registry_type_is_not_described_as_disabled() {
-        let raw = vec![Some("not a DWORD".to_reg_value()), None, None];
-        assert!(describe_proxy(&raw).unwrap_err().contains("类型无效"));
-        assert!(describe_proxy(&vec![None, None, None])
-            .unwrap()
-            .contains("关闭"));
+    fn pac_actions_preserve_manual_proxy_and_auto_detection() {
+        let before = ProxySnapshot {
+            flags: 11,
+            server: "127.0.0.1:7890".into(),
+            bypass: "<local>".into(),
+            script_url: "https://old.example/config".into(),
+        };
+        assert_eq!(script_target(&before, None).unwrap(), before);
+        let enabled = script_target(
+            &before,
+            Some(&super::super::SetupScriptSelection {
+                enabled: true,
+                url: "https://new.example/config".into(),
+            }),
+        )
+        .unwrap();
+        assert!(
+            enabled.state().enabled
+                && enabled.state().auto_detect
+                && enabled.state().use_setup_script
+        );
+        assert_eq!(enabled.server, before.server);
+        assert_eq!(enabled.bypass, before.bypass);
+        let disabled = script_target(
+            &enabled,
+            Some(&super::super::SetupScriptSelection {
+                enabled: false,
+                url: String::new(),
+            }),
+        )
+        .unwrap();
+        assert!(!disabled.state().use_setup_script);
+        assert!(disabled.state().enabled && disabled.state().auto_detect);
+        assert_eq!(disabled.script_url, enabled.script_url);
+        assert!(script_target(
+            &before,
+            Some(&super::super::SetupScriptSelection {
+                enabled: true,
+                url: String::new()
+            })
+        )
+        .is_err());
+    }
+    #[test]
+    fn pac_change_invalidates_captured_proxy_snapshot() {
+        let before = ProxySnapshot {
+            flags: 1,
+            server: String::new(),
+            bypass: String::new(),
+            script_url: "https://old.example/pac".into(),
+        };
+        let mut changed = before.clone();
+        changed.set_script(true);
+        assert_ne!(before, changed);
+        changed = before.clone();
+        changed.script_url = "https://new.example/pac".into();
+        assert_ne!(before, changed);
     }
 }

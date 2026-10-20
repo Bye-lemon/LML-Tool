@@ -237,6 +237,7 @@ pub async fn nlp_apply_cache_migration(
         if preview.digest != digest {
             return Err("缓存内容已变化，请重新预览迁移范围".into());
         }
+        super::nlp_embedding_hub::release_native_runtime()?;
         copy_verified(&preview)?;
         if plan(Path::new(&preview.source), Path::new(&preview.destination))?.digest != digest {
             return Err("迁移期间源缓存已变化，未切换目录，请重新预览".into());

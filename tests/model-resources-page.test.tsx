@@ -19,6 +19,42 @@ beforeEach(() => {
   notifications.error.mockReset();
 });
 
+it("retains failed repository selections, clears with focus recovery, and invalidates stale actions", async () => {
+  api.mockImplementation(async (request) => {
+    if (request.action === "hf-list")
+      return { sha: "b".repeat(40), siblings: [{ rfilename: "tokenizer.json", size: 20 }] };
+    if (request.action === "hf-download") throw new Error("传输中断");
+    return [];
+  });
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter>
+      <ModelResourcesPage />
+    </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
+  await user.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
+  await user.click(await screen.findByRole("checkbox", { name: /tokenizer.json/ }));
+  await user.click(screen.getByRole("button", { name: /下载 \/ 恢复所选文件/ }));
+  await screen.findByText(/传输中断/);
+  expect(screen.getByRole("checkbox", { name: /tokenizer.json/ })).toBeChecked();
+  expect(api).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: "hf-download",
+      repository: "team/model",
+      revision: "b".repeat(40),
+      file: "tokenizer.json",
+    }),
+    expect.any(Function),
+  );
+  await user.click(screen.getByRole("button", { name: "清除选择" }));
+  expect(screen.queryByRole("toolbar", { name: "仓库文件批量操作" })).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /全选/ })).toHaveFocus();
+  await user.click(screen.getByRole("checkbox", { name: /tokenizer.json/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/other" } });
+  expect(screen.queryByRole("toolbar", { name: "仓库文件批量操作" })).not.toBeInTheDocument();
+});
+
 it("defaults HF to main and switches ModelScope to master with the selected source", async () => {
   api.mockResolvedValue({ sha: "a".repeat(40), siblings: [] });
   render(

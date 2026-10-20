@@ -1,14 +1,15 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { scheduleDebounced } from "@/lib/pacing";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Table,
-  TableCaption,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCaption,
+  DataGridHeader,
+  DataGridRow,
+  DataGridHead,
+  DataGridCell,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import { encodeTokens } from "@/lib/tauri-commands";
@@ -52,7 +53,7 @@ export function TokenizerComparison({
     if (key.split("\n").length < 2 || tooLarge) {
       return;
     }
-    const timer = setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       void Promise.all(
         key.split("\n").map(async (model): Promise<Row> => {
           try {
@@ -70,7 +71,7 @@ export function TokenizerComparison({
     }, 300);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      cancelScheduled();
     };
   }, [key, text, special, tooLarge]);
   const chars = Array.from(text).length;
@@ -130,31 +131,23 @@ export function TokenizerComparison({
         </p>
       )}
       {!!rows.length && (
-        <TableScrollRegion label="分词统计对比，可横向滚动" axis="horizontal">
-          <Table unwrapped aria-label="分词统计对比" className="w-full text-left text-sm">
-            <TableCaption className="sr-only">分词统计对比</TableCaption>
-            <TableHeader>
-              <TableRow className="border-b">
-                <TableHead scope="col" className="p-2">
-                  模型
-                </TableHead>
-                <TableHead scope="col">Tokens</TableHead>
-                <TableHead scope="col">字符 / Token</TableHead>
-                <TableHead scope="col">相对最少 Token 数</TableHead>
-                <TableHead scope="col">特殊 Token（位置 / ID / 词片段）</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.model} className="border-b">
-                  <TableHead scope="row" className="h-auto p-2 font-medium">
+        <DataGridScrollRegion label="分词统计对比，可横向滚动" axis="horizontal">
+          <DataGridRecords
+            unwrapped
+            aria-label="分词统计对比"
+            className="w-full text-left text-sm"
+            records={rows.map((row, __gridIndex) => {
+              return {
+                id: String(row.model),
+                cells: [
+                  <DataGridHead scope="row" className="h-auto p-2 font-medium">
                     {row.model}
-                  </TableHead>
-                  <TableCell>{row.result?.tokens.length ?? "失败"}</TableCell>
-                  <TableCell>
+                  </DataGridHead>,
+                  <DataGridCell>{row.result?.tokens.length ?? "失败"}</DataGridCell>,
+                  <DataGridCell>
                     {row.result?.tokens.length ? (chars / row.result.tokens.length).toFixed(2) : "—"}
-                  </TableCell>
-                  <TableCell>
+                  </DataGridCell>,
+                  <DataGridCell>
                     <div className="flex items-center gap-2">
                       <span className="font-mono">
                         {row.result && minCount > 0 ? `${(row.result.tokens.length / minCount).toFixed(2)}×` : "—"}
@@ -168,8 +161,8 @@ export function TokenizerComparison({
                         </span>
                       )}
                     </div>
-                  </TableCell>
-                  <TableCell className="max-w-80 p-2 text-xs break-all">
+                  </DataGridCell>,
+                  <DataGridCell className="max-w-80 p-2 text-xs break-all">
                     {row.result
                       ? row.result.tokens
                           .flatMap((token, index) =>
@@ -177,12 +170,31 @@ export function TokenizerComparison({
                           )
                           .join("；") || "无"
                       : "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableScrollRegion>
+                  </DataGridCell>,
+                ],
+                renderRow: (__gridCells: DataGridRowContent) => (
+                  <DataGridRow className="border-b">{__gridCells}</DataGridRow>
+                ),
+              };
+            })}
+            header={
+              <>
+                <DataGridCaption className="sr-only">分词统计对比</DataGridCaption>
+                <DataGridHeader>
+                  <DataGridRow className="border-b">
+                    <DataGridHead scope="col" className="p-2">
+                      模型
+                    </DataGridHead>
+                    <DataGridHead scope="col">Tokens</DataGridHead>
+                    <DataGridHead scope="col">字符 / Token</DataGridHead>
+                    <DataGridHead scope="col">相对最少 Token 数</DataGridHead>
+                    <DataGridHead scope="col">特殊 Token（位置 / ID / 词片段）</DataGridHead>
+                  </DataGridRow>
+                </DataGridHeader>
+              </>
+            }
+          />
+        </DataGridScrollRegion>
       )}
       {!!rows.length && (
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DecisionQuestionEditor } from "@/components/DecisionQuestionEditor";
 import DecisionLabPage from "@/pages/DecisionLabPage";
@@ -349,5 +349,102 @@ describe("decision context fields", () => {
       body: JSON.stringify({ answers: { question_1: { type: "noul", noul: 0.5 } } }),
     });
     await waitFor(() => expect(screen.getByLabelText("字段名 1")).not.toBeDisabled());
+  });
+});
+
+describe("Jev 1.14 images and Box", () => {
+  const image = { name: "photo.png", dataUrl: "data:image/png;base64,aGVsbG8=", reference: "image_12345678" };
+  const visual = (): DecisionDraft => ({
+    ...initialDecisionDraft(),
+    images: [image],
+    questions: [
+      { key: "target", type: "box", instructions: "定位图片中的目标", structuredInstructions: false, criteria: "" },
+    ],
+  });
+  it("pins the model and sends image-only state with assets and no Box criteria", () => {
+    const payload = buildDecisionPayload(visual());
+    expect(payload.model).toBe("jev-1.14.0");
+    expect(payload.state).toEqual({ context: "", images: [image.reference] });
+    expect(payload.assets).toEqual({ [image.reference]: { type: "image", format: "png", data_base64: "aGVsbG8=" } });
+    expect(payload.questions).toEqual({ target: { type: "box", instructions: "定位图片中的目标" } });
+  });
+  it("rejects Box without images, old models, duplicate references and unsupported formats", () => {
+    expect(() => buildDecisionPayload({ ...visual(), images: [] })).toThrow("需要至少一张");
+    expect(() => buildDecisionPayload({ ...visual(), model: "jev-1.13.0" })).toThrow("1.14");
+    expect(() => buildDecisionPayload({ ...visual(), protocol: "openai" })).toThrow("不支持 Box");
+    expect(() => buildDecisionPayload({ ...visual(), images: [image, image] })).toThrow("引用重复");
+    expect(() =>
+      buildDecisionPayload({ ...visual(), images: [{ ...image, dataUrl: "data:image/webp;base64,aGVsbG8=" }] }),
+    ).toThrow("仅支持");
+  });
+  it("validates fractional Box edges without expecting class probabilities", () => {
+    const config = visual();
+    const record: DecisionRun = {
+      id: "box",
+      createdAt: 0,
+      draft: config,
+      payload: buildDecisionPayload(config),
+      response: {
+        status: 200,
+        durationMs: 1,
+        body: JSON.stringify({
+          answers: { target: { type: "box", confidence: 0.8, box: { left: 0.1, right: 0.5, top: 0.2, bottom: 0.9 } } },
+        }),
+      },
+    };
+    expect(inspectDecisionResponse(record).issues).toEqual([]);
+    record.response!.body = JSON.stringify({
+      answers: { target: { type: "box", confidence: 0.8, box: { left: 0.8, right: 0.5, top: 0.2, bottom: 0.9 } } },
+    });
+    expect(inspectDecisionResponse(record).issues).toEqual([expect.stringContaining("边界顺序")]);
+  });
+  it("hides criteria for Box and resets the preview image when history changes", async () => {
+    const config = visual();
+    config.images = [image, { ...image, name: "other.png", reference: "image_87654321" }];
+    useDecisionLab.setState({ draft: config });
+    const view = render(<FormHarness />);
+    expect(screen.queryByText("高级 JSON")).not.toBeInTheDocument();
+    view.unmount();
+    const record: DecisionRun = {
+      id: "box",
+      createdAt: 0,
+      draft: config,
+      payload: buildDecisionPayload(config),
+      response: {
+        status: 200,
+        durationMs: 1,
+        body: JSON.stringify({
+          answers: { target: { type: "box", confidence: 0.8, box: { left: 0.1, right: 0.5, top: 0.2, bottom: 0.9 } } },
+        }),
+      },
+    };
+    useDecisionLab.setState({ runs: [record], selected: record.id });
+    render(<DecisionLabPage />);
+    expect(screen.getByLabelText("模型返回的定位框")).toHaveStyle({
+      left: "10%",
+      top: "20%",
+      width: "40%",
+      height: "70%",
+    });
+    expect(screen.getByAltText("定位预览：photo.png")).toHaveAttribute("src", image.dataUrl);
+    await userEvent.click(screen.getByRole("combobox", { name: "定位框预览图片" }));
+    await userEvent.click(screen.getByRole("option", { name: "other.png" }));
+    expect(screen.getByAltText("定位预览：other.png")).toBeInTheDocument();
+    act(() => {
+      useDecisionLab.setState({
+        runs: [{ ...record, id: "single", draft: { ...config, images: [image] } }],
+        selected: "single",
+      });
+    });
+    expect(screen.getByAltText("定位预览：photo.png")).toBeInTheDocument();
+  });
+  it("forwards long-context opt in with the run snapshot", async () => {
+    useDecisionLab.setState({ draft: { ...visual(), longContext: true } });
+    api.mockResolvedValue({ status: 200, durationMs: 1, body: "{}" });
+    await useDecisionLab.getState().run();
+    expect(api).toHaveBeenCalledWith(
+      "run_decision_experiment",
+      expect.objectContaining({ longContext: true, payload: expect.objectContaining({ assets: expect.any(Object) }) }),
+    );
   });
 });

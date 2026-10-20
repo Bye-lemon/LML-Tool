@@ -1,6 +1,5 @@
 import { Progress } from "@/components/ui/progress";
 import { useEffect, useState } from "react";
-import { Channel } from "@tauri-apps/api/core";
 import { Activity } from "lucide-react";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { invokeCommand } from "@/lib/command-error";
+import {
+  getTaskResourceReport,
+  getTaskDiagnosticsStatus,
+  subscribeNativeTasks,
+  unsubscribeNativeTasks,
+  cancelNativeTask,
+} from "@/lib/task-center-api";
 import type {
   TaskKind,
   TaskSnapshot,
@@ -66,7 +71,7 @@ export function TaskCenter() {
     let previous: { time: number; process: TaskResourceReport["process"] } | null = null;
     const sample = async () => {
       try {
-        const value = await invokeCommand<TaskResourceReport>("task_resource_report");
+        const value = await getTaskResourceReport();
         if (!disposed) {
           const now = performance.now();
           if (value && previous && now > previous.time) {
@@ -108,7 +113,7 @@ export function TaskCenter() {
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void invokeCommand<TaskDiagnosticsStatus>("task_diagnostics_status")
+    void getTaskDiagnosticsStatus()
       .then((value) => {
         if (active) setDiagnostics(value);
       })
@@ -122,14 +127,12 @@ export function TaskCenter() {
   useEffect(() => {
     let disposed = false;
     let subscription: number | undefined;
-    const onUpdate = new Channel<TaskSnapshot[]>();
-    onUpdate.onmessage = (value) => {
+    void subscribeNativeTasks((value) => {
       if (!disposed) setTasks(value);
-    };
-    void invokeCommand<number>("task_subscribe", { onUpdate })
+    })
       .then((id) => {
         subscription = id;
-        if (disposed) void invokeCommand("task_unsubscribe", { subscription: id }).catch(() => {});
+        if (disposed) void unsubscribeNativeTasks(id).catch(() => {});
         else setError("");
       })
       .catch((cause: Error) => {
@@ -137,7 +140,7 @@ export function TaskCenter() {
       });
     return () => {
       disposed = true;
-      if (subscription !== undefined) void invokeCommand("task_unsubscribe", { subscription }).catch(() => {});
+      if (subscription !== undefined) void unsubscribeNativeTasks(subscription).catch(() => {});
     };
   }, [retry]);
   const count = tasks.filter(active).length;
@@ -304,9 +307,7 @@ export function TaskCenter() {
                     variant="outline"
                     disabled={task.state === "cancel_requested"}
                     onClick={() => {
-                      void invokeCommand<TaskSnapshot>("task_cancel", { id: task.id }).catch((cause: Error) =>
-                        setError(cause.message),
-                      );
+                      void cancelNativeTask(task.id).catch((cause: Error) => setError(cause.message));
                     }}
                   >
                     取消任务

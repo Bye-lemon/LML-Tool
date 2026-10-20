@@ -18,7 +18,7 @@ const Progress = React.forwardRef<
     >
       <ProgressPrimitive.Indicator
         className={cn(
-          "bg-primary h-full w-full flex-1 transition-transform duration-200 ease-out",
+          "bg-primary duration-ui h-full w-full flex-1 transition-transform ease-out",
           current === null && "w-1/3 animate-pulse motion-reduce:animate-none",
         )}
         style={{

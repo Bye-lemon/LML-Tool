@@ -296,6 +296,35 @@ export interface TraceTool {
 }
 
 // Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceResourceTouch {
+  line: number;
+  tool: string;
+  operation: string;
+  status: string;
+  start: number | null;
+  end: number | null;
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceResource {
+  id: string;
+  kind: string;
+  label: string;
+  calls: number;
+  touches: TraceResourceTouch[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
+export interface TraceResources {
+  revision: string;
+  replay: TraceExplorer;
+  resources: TraceResource[];
+  totalTouches: number;
+  toolCount: number;
+  warnings: string[];
+}
+
+// Source: src-tauri/src/agent_trace/dto.rs
 export interface TraceUsage {
   line: number;
   turnId: string;

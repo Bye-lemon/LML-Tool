@@ -1,13 +1,13 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridHeader,
+  DataGridRow,
+  DataGridHead,
+  DataGridCell,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -179,25 +179,20 @@ export function UnicodeDataset({
                 ))}
               </NativeSelect>
             </div>
-            <TableScrollRegion
+            <DataGridScrollRegion
               label="Unicode 逐条诊断列表，可滚动查看"
               focusable={rows.length > 0}
               className="max-h-[32rem]"
             >
-              <Table unwrapped aria-label="Unicode 逐条诊断" className="w-full text-left text-xs">
-                <TableHeader>
-                  <TableRow>
-                    {["来源 / ID", "码点 / 字节", "特征与位置（UTF-16）", "规范化变化", "复核"].map((title) => (
-                      <TableHead key={title} scope="col" className="border-b p-2 font-medium">
-                        {title}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.slice(0, limit).map((row) => (
-                    <TableRow key={row.record.key}>
-                      <TableHead
+              <DataGridRecords
+                unwrapped
+                aria-label="Unicode 逐条诊断"
+                className="w-full text-left text-xs"
+                records={rows.slice(0, limit).map((row, __gridIndex) => {
+                  return {
+                    id: String(row.record.key),
+                    cells: [
+                      <DataGridHead
                         scope="row"
                         className="text-foreground h-auto max-w-48 border-b p-2 font-normal break-all"
                       >
@@ -205,11 +200,11 @@ export function UnicodeDataset({
                         <p className="text-muted-foreground">
                           {row.record.id ?? "无 ID"} · {row.record.group ?? "未分组"}
                         </p>
-                      </TableHead>
-                      <TableCell className="border-b p-2 font-mono">
+                      </DataGridHead>,
+                      <DataGridCell className="border-b p-2 font-mono">
                         {row.status === "ok" ? `${row.characters} / ${row.bytes}` : "—"}
-                      </TableCell>
-                      <TableCell className="max-w-80 border-b p-2 break-all">
+                      </DataGridCell>,
+                      <DataGridCell className="max-w-80 border-b p-2 break-all">
                         {row.status !== "ok" ? (
                           row.status === "invalid" ? (
                             row.record.error
@@ -230,9 +225,9 @@ export function UnicodeDataset({
                             </p>
                           </>
                         )}
-                      </TableCell>
-                      <TableCell className="border-b p-2">{row.changed.join(" / ") || "—"}</TableCell>
-                      <TableCell className="border-b p-2">
+                      </DataGridCell>,
+                      <DataGridCell className="border-b p-2">{row.changed.join(" / ") || "—"}</DataGridCell>,
+                      <DataGridCell className="border-b p-2">
                         <Button
                           size="sm"
                           variant="outline"
@@ -241,12 +236,26 @@ export function UnicodeDataset({
                         >
                           检查原文
                         </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableScrollRegion>
+                      </DataGridCell>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                  };
+                })}
+                header={
+                  <>
+                    <DataGridHeader>
+                      <DataGridRow>
+                        {["来源 / ID", "码点 / 字节", "特征与位置（UTF-16）", "规范化变化", "复核"].map((title) => (
+                          <DataGridHead key={title} scope="col" className="border-b p-2 font-medium">
+                            {title}
+                          </DataGridHead>
+                        ))}
+                      </DataGridRow>
+                    </DataGridHeader>
+                  </>
+                }
+              />
+            </DataGridScrollRegion>
             {rows.length > limit && (
               <Button variant="outline" size="sm" onClick={() => setLimit(limit + 50)}>
                 再显示 50 条
@@ -261,38 +270,47 @@ export function UnicodeDataset({
                 仅显示特征字符
               </label>
             </div>
-            <TableScrollRegion
+            <DataGridScrollRegion
               label="Unicode 字符分布列表，可滚动查看"
               focusable={distributionRows.length > 0}
               className="max-h-72"
             >
-              <Table unwrapped aria-label="Unicode 字符分布" className="w-full text-left text-xs">
-                <TableHeader>
-                  <TableRow>
-                    {["字符", "码点", "出现次数", "涉及记录", "特征"].map((title) => (
-                      <TableHead key={title} scope="col" className="border-b p-2 font-medium">
-                        {title}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {distributionRows.map((entry) => (
-                    <TableRow key={entry.character}>
-                      <TableHead scope="row" className="text-foreground h-auto border-b p-2 font-mono font-normal">
+              <DataGridRecords
+                unwrapped
+                aria-label="Unicode 字符分布"
+                className="w-full text-left text-xs"
+                records={distributionRows.map((entry, __gridIndex) => {
+                  return {
+                    id: String(entry.character),
+                    cells: [
+                      <DataGridHead scope="row" className="text-foreground h-auto border-b p-2 font-mono font-normal">
                         {visibleCharacter(entry.character)}
-                      </TableHead>
-                      <TableCell className="border-b p-2 font-mono">
+                      </DataGridHead>,
+                      <DataGridCell className="border-b p-2 font-mono">
                         U+{entry.character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}
-                      </TableCell>
-                      <TableCell className="border-b p-2">{entry.count}</TableCell>
-                      <TableCell className="border-b p-2">{entry.documents}</TableCell>
-                      <TableCell className="border-b p-2">{entry.flags.join(" · ") || "—"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableScrollRegion>
+                      </DataGridCell>,
+                      <DataGridCell className="border-b p-2">{entry.count}</DataGridCell>,
+                      <DataGridCell className="border-b p-2">{entry.documents}</DataGridCell>,
+                      <DataGridCell className="border-b p-2">{entry.flags.join(" · ") || "—"}</DataGridCell>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                  };
+                })}
+                header={
+                  <>
+                    <DataGridHeader>
+                      <DataGridRow>
+                        {["字符", "码点", "出现次数", "涉及记录", "特征"].map((title) => (
+                          <DataGridHead key={title} scope="col" className="border-b p-2 font-medium">
+                            {title}
+                          </DataGridHead>
+                        ))}
+                      </DataGridRow>
+                    </DataGridHeader>
+                  </>
+                }
+              />
+            </DataGridScrollRegion>
           </section>
         </>
       )}

@@ -6,7 +6,50 @@ import os
 import pathlib
 import sys
 import unittest
+from unittest.mock import patch
 import embedding_native_runtime_test as fixture
+
+
+class GgufRequestStatistics(unittest.TestCase):
+    def setUp(self):
+        class Model:
+            def embed(self, texts, **kwargs):
+                return [[1.0, 0.0] for _ in texts]
+
+            def detokenize(self, ids):
+                return b"text"
+
+        self.encoder = fixture.runtime.GgufEncoder.__new__(fixture.runtime.GgufEncoder)
+        self.encoder.model = Model()
+        self.encoder.limit = 100
+        self.encoder.max_batch_items = 32
+        self.encoder.last_batch_size = 1
+        self.encoder.tokenize = lambda text: [1]
+        self.encoder.runtime = "fixture"
+        self.progress = patch.object(fixture.runtime, "progress")
+        self.progress.start()
+        self.addCleanup(self.progress.stop)
+
+    def test_batch_size_is_per_request_and_retains_the_largest_batch_within_one_request(self):
+        self.encoder.max_batch_items = 2
+        self.encoder.encode_many(["a", "b", "c"], [1, 1, 1])
+        self.assertEqual(self.encoder.last_batch_size, 2)
+        self.encoder.encode_many(["query"], [1])
+        self.assertEqual(self.encoder.last_batch_size, 1)
+
+    def test_warm_comparison_metadata_ignores_previous_corpus_batch_size(self):
+        runtime = fixture.runtime
+        spec = dict(id="fixture", fingerprint="fp", revision="rev", dimensions=2,
+                    queryPrefix="", passagePrefix="", pooling="mean", protocol=dict(backend="gguf"))
+        config = dict(model="fixture", mode="symmetric", units="document", allowTruncation=False)
+        with patch.object(runtime, "_resident_encoder", (("fp", "fixture", "CPU"), self.encoder)):
+            runtime.run(dict(spec=spec, directory="fixture", message=dict(
+                type="encode", role="passage", items=[dict(text="row", index=i) for i in range(3)], config=config)), resident=True)
+            result = runtime.run(dict(spec=spec, directory="fixture", message=dict(
+                type="run", left="left", right="right", config=config)), resident=True)
+        self.assertTrue(result["timings"]["warm"])
+        self.assertEqual(result["batchSize"], 2)
+        self.assertEqual(len(result["left"]) + len(result["right"]), 2)
 
 
 @unittest.skipUnless(os.environ.get("LML_GGUF_CONVERTER"), "Requires the official pinned GGUF converter")

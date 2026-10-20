@@ -1,13 +1,13 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridHeader,
+  DataGridRow,
+  DataGridHead,
+  DataGridCell,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { useMemo, useRef, useState } from "react";
@@ -139,28 +139,23 @@ export default function UnicodePage() {
               <p className="text-muted-foreground text-xs">
                 显示 {entries.length} / {analysis.entries.length} 个码点 · {flaggedCount} 个带特征标记的字符
               </p>
-              <TableScrollRegion
+              <DataGridScrollRegion
                 label="Unicode 字符明细，可键盘滚动"
                 className="max-h-[48dvh] rounded-md border"
                 focusable={entries.length > 0}
               >
-                <Table unwrapped aria-label="Unicode 字符明细" className="w-full text-left text-sm">
-                  <TableHeader className="fluent-toolbar text-muted-foreground sticky top-0">
-                    <TableRow>
-                      {["位置 / 字素簇", "字符", "码点", "UTF-16", "UTF-8", "特征"].map((label) => (
-                        <TableHead key={label} scope="col" className="border-b px-3 py-2 font-medium">
-                          {label}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {entries.slice(0, limit).map((entry) => (
-                      <TableRow key={entry.offset} className="border-b last:border-0">
-                        <TableHead scope="row" className="h-auto px-3 py-2 font-normal">
+                <DataGridRecords
+                  unwrapped
+                  aria-label="Unicode 字符明细"
+                  className="w-full text-left text-sm"
+                  records={entries.slice(0, limit).map((entry, __gridIndex) => {
+                    return {
+                      id: String(entry.offset),
+                      cells: [
+                        <DataGridHead scope="row" className="h-auto px-3 py-2 font-normal">
                           {entry.offset} / {entry.grapheme}
-                        </TableHead>
-                        <TableCell className="max-w-48 px-3 py-2 font-mono break-all">
+                        </DataGridHead>,
+                        <DataGridCell className="max-w-48 px-3 py-2 font-mono break-all">
                           <Button
                             variant="ghost"
                             size="bare"
@@ -177,16 +172,32 @@ export default function UnicodePage() {
                           >
                             <bdi>{visibleCharacter(entry.character)}</bdi>
                           </Button>
-                        </TableCell>
-                        <TableCell className="px-3 py-2 font-mono">{entry.codepoint}</TableCell>
-                        <TableCell className="px-3 py-2 font-mono">{entry.utf16}</TableCell>
-                        <TableCell className="px-3 py-2 font-mono">{entry.utf8}</TableCell>
-                        <TableCell className="px-3 py-2">{entry.flags.join("、") || "—"}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableScrollRegion>
+                        </DataGridCell>,
+                        <DataGridCell className="px-3 py-2 font-mono">{entry.codepoint}</DataGridCell>,
+                        <DataGridCell className="px-3 py-2 font-mono">{entry.utf16}</DataGridCell>,
+                        <DataGridCell className="px-3 py-2 font-mono">{entry.utf8}</DataGridCell>,
+                        <DataGridCell className="px-3 py-2">{entry.flags.join("、") || "—"}</DataGridCell>,
+                      ],
+                      renderRow: (__gridCells: DataGridRowContent) => (
+                        <DataGridRow className="border-b last:border-0">{__gridCells}</DataGridRow>
+                      ),
+                    };
+                  })}
+                  header={
+                    <>
+                      <DataGridHeader className="fluent-toolbar text-muted-foreground sticky top-0">
+                        <DataGridRow>
+                          {["位置 / 字素簇", "字符", "码点", "UTF-16", "UTF-8", "特征"].map((label) => (
+                            <DataGridHead key={label} scope="col" className="border-b px-3 py-2 font-medium">
+                              {label}
+                            </DataGridHead>
+                          ))}
+                        </DataGridRow>
+                      </DataGridHeader>
+                    </>
+                  }
+                />
+              </DataGridScrollRegion>
               {entries.length === 0 && (
                 <p className="text-muted-foreground text-sm">
                   {text ? "没有符合条件的字符。" : "输入文本后查看字符明细。"}

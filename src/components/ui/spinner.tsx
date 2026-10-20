@@ -1,10 +1,11 @@
+import { LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const sizeMap = {
-  xs: { box: "h-3 w-3", border: "border-[1.5px]", inner: "border-[1.5px]" },
-  sm: { box: "h-4 w-4", border: "border-2", inner: "border-[1.5px]" },
-  md: { box: "h-5 w-5", border: "border-2", inner: "border-2" },
-  lg: { box: "h-7 w-7", border: "border-[2.5px]", inner: "border-2" },
+  xs: "size-3",
+  sm: "size-4",
+  md: "size-5",
+  lg: "size-7",
 } as const;
 
 interface SpinnerProps {
@@ -25,20 +26,7 @@ export function Spinner({ size = "md", label, className, labelClassName, decorat
       aria-live={decorative ? undefined : "polite"}
       aria-hidden={decorative || undefined}
     >
-      <span className={cn("relative inline-flex shrink-0", s.box)}>
-        <span
-          className={cn(
-            "border-foreground/20 border-t-foreground absolute inset-0 animate-spin rounded-full",
-            s.border,
-          )}
-        />
-        <span
-          className={cn(
-            "border-b-foreground/40 absolute inset-[18%] animate-spin rounded-full border-transparent [animation-direction:reverse] [animation-duration:1.35s]",
-            s.inner,
-          )}
-        />
-      </span>
+      <LoaderCircle aria-hidden="true" className={cn("shrink-0 animate-spin", s)} />
       {label ? (
         <span className={cn("text-muted-foreground animate-pulse-soft text-sm", labelClassName)}>{label}</span>
       ) : (

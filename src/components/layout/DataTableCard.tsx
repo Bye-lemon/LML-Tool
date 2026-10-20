@@ -6,7 +6,7 @@ import { staggerStyle } from "@/lib/motion-tokens";
 
 import { Label } from "@/components/ui/label";
 
-import { TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { DataGridCell, DataGridHead, DataGridRow } from "@/components/ui/data-grid";
 
 import { cn } from "@/lib/utils";
 
@@ -83,7 +83,7 @@ export interface DataTableCardProps {
 
   contentClassName?: string;
 
-  /** Table content flush to card edges (no inner padding on card body). */
+  /** DataGridTable content flush to card edges (no inner padding on card body). */
 
   flush?: boolean;
 }
@@ -219,7 +219,7 @@ export function DataTableSegmentedFilter({
 }
 
 export function DataTableHeaderRow({ children, className }: { children: ReactNode; className?: string }) {
-  return <TableRow className={cn(dataTableLayout.headerRow, className)}>{children}</TableRow>;
+  return <DataGridRow className={cn(dataTableLayout.headerRow, className)}>{children}</DataGridRow>;
 }
 
 export function DataTableRow({
@@ -241,7 +241,7 @@ export function DataTableRow({
   staggerIndex?: number;
 }) {
   return (
-    <TableRow
+    <DataGridRow
       className={cn(
         dataTableLayout.row,
         dataTableRowClassName(variant),
@@ -251,7 +251,7 @@ export function DataTableRow({
       style={staggerIndex !== undefined ? staggerStyle(staggerIndex) : undefined}
     >
       {children}
-    </TableRow>
+    </DataGridRow>
   );
 }
 
@@ -269,7 +269,7 @@ export function DataTableHead({
   align?: "left" | "center" | "right";
 }) {
   return (
-    <TableHead
+    <DataGridHead
       scope="col"
       className={cn(
         dataTableLayout.head,
@@ -282,7 +282,7 @@ export function DataTableHead({
       )}
     >
       {children}
-    </TableHead>
+    </DataGridHead>
   );
 }
 
@@ -304,7 +304,7 @@ export function DataTableCell({
   compact?: boolean;
 }) {
   return (
-    <TableCell
+    <DataGridCell
       className={cn(
         compact ? dataTableLayout.cellCompact : dataTableLayout.cell,
 
@@ -316,6 +316,6 @@ export function DataTableCell({
       )}
     >
       {children}
-    </TableCell>
+    </DataGridCell>
   );
 }

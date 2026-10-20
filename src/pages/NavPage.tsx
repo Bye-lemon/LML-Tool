@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark, ExternalLink, Globe2, RefreshCw } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -18,14 +19,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { formatError, notifyOperationError } from "@/lib/feedback";
 import { openUrl } from "@/lib/tauri-commands";
-import {
-  assignWebstackMirrorSyncInterval,
-  clearWebstackMirrorSyncTimer,
-  scheduleMirrorLogoHydration,
-  setRefreshWebstackMirrorView,
-} from "@/app/webstack";
+import { scheduleMirrorLogoHydration, setRefreshWebstackMirrorView } from "@/app/webstack";
 import { useSyncWebstackMutation } from "@/hooks/useMutations";
-import { useGeneralSettingsQuery, useNavLinksQuery, useWebstackCacheQuery } from "@/hooks/useQueries";
+import { useNavLinksQuery, useWebstackCacheQuery } from "@/hooks/useQueries";
 import type { NavGroupDto, WebstackMirrorPayloadDto, WebstackMirrorSectionDto } from "@/types/nav";
 
 interface MirrorTocEntry {
@@ -299,7 +295,6 @@ export default function NavPage() {
   const mirrorMainRef = useRef<HTMLDivElement>(null);
   const mirrorListRef = useRef<VirtualScrollListHandle>(null);
   const mirrorBodyRef = useRef<HTMLDivElement>(null);
-  const activeTabRef = useRef(activeTab);
 
   const {
     data: groups = [],
@@ -308,12 +303,6 @@ export default function NavPage() {
     error: navError,
     refetch: refetchNav,
   } = useNavLinksQuery();
-  const { data: generalSettings } = useGeneralSettingsQuery();
-  const intervalMin =
-    typeof generalSettings?.webstack_sync_interval_minutes === "number"
-      ? generalSettings.webstack_sync_interval_minutes
-      : 0;
-
   const onlineActive = activeTab === "online";
   const {
     data: mirrorPayload,
@@ -341,44 +330,25 @@ export default function NavPage() {
   }, []);
 
   useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (!onlineActive || intervalMin <= 0 || !mirrorPayload || syncWebstackRef.current.isPending) return;
-    const last = mirrorPayload.fetched_at_ms;
-    const stale = last == null || Date.now() - last > intervalMin * 60 * 1000;
-    if (stale) startSync();
-  }, [onlineActive, intervalMin, mirrorPayload, startSync]);
-
-  useEffect(() => {
-    clearWebstackMirrorSyncTimer();
     setRefreshWebstackMirrorView(() => {
       void refetchMirror();
     });
-
-    if (intervalMin <= 0) {
-      return () => {
-        clearWebstackMirrorSyncTimer();
-        setRefreshWebstackMirrorView(null);
-      };
-    }
-
-    const intervalId = window.setInterval(
-      () => {
-        if (activeTabRef.current === "online" && !syncWebstackRef.current.isPending) {
-          startSync();
-        }
-      },
-      intervalMin * 60 * 1000,
-    );
-    assignWebstackMirrorSyncInterval(intervalId);
-
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen("webstack-mirror-updated", () => {
+      void refetchMirror();
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {});
     return () => {
-      clearWebstackMirrorSyncTimer();
+      disposed = true;
+      unlisten?.();
       setRefreshWebstackMirrorView(null);
     };
-  }, [intervalMin, refetchMirror, startSync]);
+  }, [refetchMirror]);
 
   useEffect(() => {
     if (activeTab !== "online" || !mirrorPayload?.sections?.length) return;

@@ -1,3 +1,4 @@
+import { Batcher } from "@tanstack/pacer/batcher";
 import { getCurrentWindow, ProgressBarStatus } from "@tauri-apps/api/window";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { stageRecoveryTasks } from "@/lib/workspace-recovery";
@@ -7,7 +8,14 @@ export interface DesktopTask {
   progress?: number;
 }
 const tasks = new Map<string, DesktopTask>();
-let timer: ReturnType<typeof setTimeout> | undefined;
+const progressBatch = new Batcher<undefined>(
+  () => {
+    if (!isTauriRuntime()) return;
+    const summary = summarizeDesktopTasks([...tasks.values()]);
+    pending = pending.then(() => getCurrentWindow().setProgressBar(summary)).catch(() => {});
+  },
+  { wait: 100 },
+);
 let pending = Promise.resolve();
 
 export function summarizeDesktopTasks(values: DesktopTask[]) {
@@ -34,12 +42,6 @@ export function setDesktopTask(id: string, task: DesktopTask | null) {
       .filter(([, value]) => value.state === "running" || value.state === "paused")
       .map(([key]) => key),
   );
-  // Keep the first deadline: download chunks can arrive faster than 100 ms.
-  if (timer !== undefined) return;
-  timer = setTimeout(() => {
-    timer = undefined;
-    if (!isTauriRuntime()) return;
-    const summary = summarizeDesktopTasks([...tasks.values()]);
-    pending = pending.then(() => getCurrentWindow().setProgressBar(summary)).catch(() => {});
-  }, 100);
+  // Keep one pending signal and the first deadline even under continuous progress events.
+  if (!progressBatch.store.state.isPending) progressBatch.addItem(undefined);
 }

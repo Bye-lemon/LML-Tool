@@ -10,18 +10,3 @@ export function applicationLabel(id: string) {
 export function applicationFilter(value: string | null) {
   return APPLICATIONS.some((a) => a.id === value) ? value! : "all";
 }
-const KEY = "lml:agent-trace:application";
-export function loadApplicationFilter() {
-  try {
-    return applicationFilter(localStorage.getItem(KEY));
-  } catch {
-    return "all";
-  }
-}
-export function saveApplicationFilter(value: string) {
-  try {
-    localStorage.setItem(KEY, applicationFilter(value));
-  } catch {
-    /* Filtering remains available. */
-  }
-}

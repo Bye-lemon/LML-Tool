@@ -1,5 +1,7 @@
+import { Debouncer } from "@tanstack/pacer/debouncer";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import type { VectorAnalysis, VectorCollection, VectorSearch } from "./nlp-vector-lab";
 import type { EvaluationRun, EvaluationQuery } from "./nlp-retrieval-evaluation";
 
@@ -87,34 +89,31 @@ const initialData = (): ExperimentData => ({
   searches: [],
   evaluation: { name: "", queries: [], runs: [] },
 });
-let state = { data: initialData(), hydrated: false, saving: false, error: "" };
+const journalStore = createStore({ data: initialData(), hydrated: false, saving: false, error: "" });
 let loading: Promise<void> | null = null;
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
+const saveDebouncer = new Debouncer(
+  () => {
+    void flushEmbeddingExperiments();
+  },
+  { wait: 500 },
+);
 let writeQueue = Promise.resolve();
 const pendingDraftFields = new Set<keyof LabDraft>();
 let persistenceReady = false;
-const listeners = new Set<() => void>();
-const publish = () => listeners.forEach((listener) => listener());
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-const snapshot = () => state;
 export function getEmbeddingExperiments() {
-  return state.data;
+  return journalStore.get().data;
 }
 export async function loadEmbeddingExperiments(retry = false) {
+  const state = journalStore.get();
   if (state.hydrated && !retry) return;
   if (loading) return loading;
   if (!isTauri()) {
-    state = { ...state, hydrated: true };
-    publish();
+    journalStore.setState((previous) => ({ ...previous, hydrated: true }));
     return;
   }
   loading = invoke<ExperimentData | null>("nlp_vector_state_load")
     .then((saved) => {
+      let state = journalStore.get();
       if (
         saved != null &&
         !(
@@ -168,11 +167,14 @@ export async function loadEmbeddingExperiments(retry = false) {
       state = { ...state, hydrated: true, error: "" };
       persistenceReady = true;
       pendingDraftFields.clear();
-      publish();
+      journalStore.setState(() => state);
     })
     .catch((error) => {
-      state = { ...state, hydrated: true, error: `实验记录读取失败：${String(error)}` };
-      publish();
+      journalStore.setState((previous) => ({
+        ...previous,
+        hydrated: true,
+        error: `实验记录读取失败：${String(error)}`,
+      }));
     })
     .finally(() => {
       loading = null;
@@ -180,26 +182,22 @@ export async function loadEmbeddingExperiments(retry = false) {
   return loading;
 }
 export function useEmbeddingExperiments() {
-  const value = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const value = useSelector(journalStore, (state) => state);
   useEffect(() => {
     void loadEmbeddingExperiments();
   }, []);
   return value;
 }
 export function updateEmbeddingExperiments(update: (data: ExperimentData) => ExperimentData) {
-  state = { ...state, data: update(state.data) };
-  publish();
-  clearTimeout(saveTimer);
-  if (isTauri() && state.hydrated)
-    saveTimer = setTimeout(() => {
-      void flushEmbeddingExperiments();
-    }, 500);
+  journalStore.setState((state) => ({ ...state, data: update(state.data) }));
+  saveDebouncer.cancel();
+  if (isTauri() && journalStore.get().hydrated) saveDebouncer.maybeExecute();
 }
 export function setLabDraft<K extends keyof LabDraft>(
   key: K,
   value: LabDraft[K] | ((current: LabDraft[K]) => LabDraft[K]),
 ) {
-  if (!state.hydrated) pendingDraftFields.add(key);
+  if (!journalStore.get().hydrated) pendingDraftFields.add(key);
   updateEmbeddingExperiments((data) => ({
     ...data,
     draft: { ...data.draft, [key]: typeof value === "function" ? value(data.draft[key]) : value },
@@ -214,7 +212,8 @@ export function saveAnalysisReport(key: string, report: VectorAnalysis) {
   }));
 }
 export async function flushEmbeddingExperiments() {
-  clearTimeout(saveTimer);
+  const state = journalStore.get();
+  saveDebouncer.cancel();
   if (!isTauri() || !state.hydrated || !persistenceReady) return;
   const data = structuredClone(state.data);
   // Text lives in immutable collections. Keep the experiment log compact without truncating sources.
@@ -237,18 +236,20 @@ export async function flushEmbeddingExperiments() {
       robustScore: point.robustScore,
     }));
   });
-  state = { ...state, saving: true };
-  publish();
+  journalStore.setState((previous) => ({ ...previous, saving: true }));
   writeQueue = writeQueue
     .catch(() => {})
     .then(async () => {
       try {
         await invoke("nlp_vector_state_save", { value: data });
-        state = { ...state, saving: false, error: "" };
+        journalStore.setState((previous) => ({ ...previous, saving: false, error: "" }));
       } catch (error) {
-        state = { ...state, saving: false, error: `实验记录保存失败：${String(error)}。当前结果仍可导出。` };
+        journalStore.setState((previous) => ({
+          ...previous,
+          saving: false,
+          error: `实验记录保存失败：${String(error)}。当前结果仍可导出。`,
+        }));
       }
-      publish();
     });
   return writeQueue;
 }
@@ -261,22 +262,13 @@ type LabTask = {
   committing: boolean;
   revision: number;
 };
-let task: LabTask = { running: false, detail: "", error: "", committing: false, revision: 0 };
+const taskStore = createStore<LabTask>({ running: false, detail: "", error: "", committing: false, revision: 0 });
 let controller: AbortController | null = null;
-const taskListeners = new Set<() => void>();
 function updateTask(value: Partial<LabTask>) {
-  task = { ...task, ...value };
-  taskListeners.forEach((fn) => fn());
+  taskStore.setState((task) => ({ ...task, ...value }));
 }
-const subscribeTask = (fn: () => void) => {
-  taskListeners.add(fn);
-  return () => {
-    taskListeners.delete(fn);
-  };
-};
-const taskSnapshot = () => task;
 export function useEmbeddingLabTask() {
-  return useSyncExternalStore(subscribeTask, taskSnapshot, taskSnapshot);
+  return useSelector(taskStore, (task) => task);
 }
 export function setLabTaskDetail(detail: string) {
   updateTask({ detail });
@@ -288,7 +280,7 @@ export function labTaskProgress(detail: string, completed?: number, total?: numb
   updateTask({ detail, progress: total ? (completed ?? 0) / total : undefined });
 }
 export function cancelEmbeddingLabTask() {
-  if (!task.committing) controller?.abort();
+  if (!taskStore.get().committing) controller?.abort();
 }
 export async function runEmbeddingLabTask(action: (signal: AbortSignal) => Promise<void>) {
   if (controller) return;
@@ -304,7 +296,7 @@ export async function runEmbeddingLabTask(action: (signal: AbortSignal) => Promi
     );
   } finally {
     controller = null;
-    updateTask({ running: false, committing: false, progress: undefined, revision: task.revision + 1 });
+    updateTask({ running: false, committing: false, progress: undefined, revision: taskStore.get().revision + 1 });
     await flushEmbeddingExperiments();
   }
 }

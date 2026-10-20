@@ -1,6 +1,8 @@
+import { calculateTracePricing, type NativeCost } from "@/lib/agent-trace/native-pricing";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +12,7 @@ import {
   DialogBody,
   DialogFooter,
 } from "@/components/ui/dialog";
-import type { TraceAnalysis, TracePrice } from "@/lib/generated/ipc-types";
+import type { TraceAnalysis } from "@/lib/generated/ipc-types";
 import { collectTraceWorkbook, saveTraceWorkbook } from "@/lib/agent-trace/report-workbook";
 import { exportTraceReport } from "@/lib/agent-trace/report";
 import { toast } from "@/lib/toast";
@@ -18,12 +20,12 @@ import { toast } from "@/lib/toast";
 export function TraceReportDialog({
   analysis,
   turnId,
-  prices,
+  cost,
   onClose,
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
-  prices: TracePrice[];
+  cost: NativeCost;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState("trace");
@@ -41,13 +43,16 @@ export function TraceReportDialog({
     try {
       const scope = turnId ? "选定 Turn" : "全会话（不含子 Agent）";
       let saved = false;
-      if (mode === "summary") saved = await exportTraceReport(analysis, prices, scope);
+      if (mode === "summary") saved = await exportTraceReport(analysis, scope, cost);
       else {
         const options = { includeFamily, includePreviews };
         const bundle = await collectTraceWorkbook(analysis, turnId, options, setProgress, abort.signal);
         if (abort.signal.aborted) throw new Error("导出已取消");
+        setProgress("计算报告快照成本…");
+        const snapshotPricing = await calculateTracePricing(bundle.analysis.summary, bundle.analysis.session);
+        if (abort.signal.aborted) throw new Error("导出已取消");
         setProgress("选择报告保存位置…");
-        saved = await saveTraceWorkbook(bundle, prices, scope, options);
+        saved = await saveTraceWorkbook(bundle, scope, options, snapshotPricing);
       }
       if (saved) {
         toast.success("报告已导出");
@@ -98,22 +103,20 @@ export function TraceReportDialog({
           {mode === "trace" && (
             <div className="space-y-3">
               <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   className="mt-1"
                   checked={includeFamily}
                   disabled={busy}
-                  onChange={(e) => setFamily(e.target.checked)}
+                  onCheckedChange={(checked) => setFamily(checked === true)}
                 />
                 <span>附带整个 Agent 家族的关系与时间轴</span>
               </label>
               <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   className="mt-1"
                   checked={includePreviews}
                   disabled={busy}
-                  onChange={(e) => setPreviews(e.target.checked)}
+                  onCheckedChange={(checked) => setPreviews(checked === true)}
                 />
                 <span>附带工具名称、参数与结果预览</span>
               </label>

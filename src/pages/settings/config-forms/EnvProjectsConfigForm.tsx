@@ -1,30 +1,31 @@
+import { useFormArray, useValidatedForm, useFormValue, type FormModel } from "@/components/ui/form-model";
 import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form";
+import { Form, FormField, FormItem, FormControl, FormMessage } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { suggestSecretVars } from "@/lib/envProjects";
 import { DURATION, EASE } from "@/lib/motion-tokens";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { forwardRef, useRef, useState } from "react";
-import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
+
 import { ConfigFormSection } from "./ConfigFormSection";
 import { envProjectsFormSchema, type EnvProjectsFormValues } from "./schemas";
 import { createEmptyEnvProjectDef, parseEnvProjectsFormData, serializeEnvProjectsForm } from "./serialize";
 import type { ConfigFormHandle, ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
-function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProjectsFormValues>; projectIndex: number }) {
-  const { getValues, setValue } = form;
+function EnvProjectVars({ form, projectIndex }: { form: FormModel<EnvProjectsFormValues>; projectIndex: number }) {
+  const getValues = form.getFieldValue;
+  const setValue = form.setFieldValue;
   const focusedVar = useRef<{ name: string; secret: boolean } | null>(null);
   const reduceMotion = useWindowsReducedMotion();
 
-  const vars = useWatch({ control: form.control, name: `projects.${projectIndex}.vars` }) ?? [];
-  const secretVars = useWatch({ control: form.control, name: `projects.${projectIndex}.secretVars` }) ?? [];
+  const vars = useFormValue(form, `projects[${projectIndex}].vars`) ?? [];
+  const secretVars = useFormValue(form, `projects[${projectIndex}].secretVars`) ?? [];
   const [rowIdentity, setRowIdentity] = useState(() => ({
     keys: vars.map((_, index) => index),
     next: vars.length,
@@ -42,12 +43,12 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
   }
 
   const setVarValue = (varIndex: number, value: string) => {
-    setValue(`projects.${projectIndex}.vars.${varIndex}`, value, { shouldDirty: true });
+    setValue(`projects[${projectIndex}].vars[${varIndex}]`, value, { dontUpdateMeta: false });
   };
 
   const normalizeVarOnBlur = (varIndex: number, rawValue: string) => {
     const normalized = rawValue.trim().toUpperCase();
-    const stored = getValues(`projects.${projectIndex}.vars.${varIndex}`) ?? "";
+    const stored = getValues(`projects[${projectIndex}].vars[${varIndex}]`) ?? "";
     const prevNormalized = focusedVar.current?.name ?? stored.trim().toUpperCase();
 
     if (normalized !== stored) {
@@ -55,12 +56,15 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
     }
 
     if (prevNormalized && prevNormalized !== normalized) {
-      let nextSecrets = [...(getValues(`projects.${projectIndex}.secretVars`) ?? [])];
+      let nextSecrets = [...(getValues(`projects[${projectIndex}].secretVars`) ?? [])];
       if (focusedVar.current?.secret || nextSecrets.includes(prevNormalized)) {
-        nextSecrets = nextSecrets.filter((v) => v !== prevNormalized);
-        if (normalized) nextSecrets.push(normalized);
+        const previousNameRemains = getValues(`projects[${projectIndex}].vars`).some(
+          (name, index) => index !== varIndex && name.trim().toUpperCase() === prevNormalized,
+        );
+        nextSecrets = nextSecrets.filter((v) => v !== prevNormalized || previousNameRemains);
+        if (normalized && !nextSecrets.includes(normalized)) nextSecrets.push(normalized);
       }
-      setValue(`projects.${projectIndex}.secretVars`, nextSecrets, { shouldDirty: true });
+      setValue(`projects[${projectIndex}].secretVars`, nextSecrets, { dontUpdateMeta: false });
     }
     focusedVar.current = null;
   };
@@ -68,16 +72,19 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
   const removeVar = (varIndex: number) => {
     if (vars.length <= 1) return;
     const removed = vars[varIndex]?.trim().toUpperCase() ?? "";
-    const nextSecrets = (getValues(`projects.${projectIndex}.secretVars`) ?? []).filter((v) => v !== removed);
     const nextVars = vars.filter((_, i) => i !== varIndex);
-    setRowIdentity((previous) => ({ ...previous, keys: previous.keys.filter((_, i) => i !== varIndex) }));
-    setValue(`projects.${projectIndex}.vars`, nextVars, { shouldDirty: true });
-    setValue(
-      `projects.${projectIndex}.originalVars`,
-      (getValues(`projects.${projectIndex}.originalVars`) ?? []).filter((_, i) => i !== varIndex),
-      { shouldDirty: true },
+    const nameRemains = nextVars.some((name) => name.trim().toUpperCase() === removed);
+    const nextSecrets = (getValues(`projects[${projectIndex}].secretVars`) ?? []).filter(
+      (v) => v !== removed || nameRemains,
     );
-    setValue(`projects.${projectIndex}.secretVars`, nextSecrets, { shouldDirty: true });
+    setRowIdentity((previous) => ({ ...previous, keys: previous.keys.filter((_, i) => i !== varIndex) }));
+    setValue(`projects[${projectIndex}].vars`, nextVars, { dontUpdateMeta: false });
+    setValue(
+      `projects[${projectIndex}].originalVars`,
+      (getValues(`projects[${projectIndex}].originalVars`) ?? []).filter((_, i) => i !== varIndex),
+      { dontUpdateMeta: false },
+    );
+    setValue(`projects[${projectIndex}].secretVars`, nextSecrets, { dontUpdateMeta: false });
   };
 
   const toggleSecret = (varName: string, enabled: boolean) => {
@@ -89,14 +96,14 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
     } else {
       nextSecrets = nextSecrets.filter((v) => v !== name);
     }
-    setValue(`projects.${projectIndex}.secretVars`, nextSecrets, { shouldDirty: true });
+    setValue(`projects[${projectIndex}].secretVars`, nextSecrets, { dontUpdateMeta: false });
   };
 
   const applySuggestedSecrets = () => {
-    const vars = getValues(`projects.${projectIndex}.vars`)
+    const vars = getValues(`projects[${projectIndex}].vars`)
       .map((v) => v.trim().toUpperCase())
       .filter(Boolean);
-    setValue(`projects.${projectIndex}.secretVars`, suggestSecretVars(vars), { shouldDirty: true });
+    setValue(`projects[${projectIndex}].secretVars`, suggestSecretVars(vars), { dontUpdateMeta: false });
   };
 
   return (
@@ -116,24 +123,31 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
             const secret = secretVars.includes(normalized);
             const row = (
               <div className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
-                <div className="sm:flex-1">
-                  <Input
-                    value={varName ?? ""}
-                    placeholder="MY_API_KEY"
-                    className="font-mono"
-                    aria-label={`变量名 ${vi + 1}`}
-                    onFocus={() => {
-                      focusedVar.current = { name: normalized, secret };
-                    }}
-                    onChange={(e) => setVarValue(vi, e.target.value)}
-                    onBlur={(e) => normalizeVarOnBlur(vi, e.target.value)}
-                  />
-                  {form.formState.errors.projects?.[projectIndex]?.vars?.[vi]?.message && (
-                    <p className="text-destructive text-sm" role="alert">
-                      {form.formState.errors.projects[projectIndex]?.vars?.[vi]?.message}
-                    </p>
+                <FormField
+                  form={form}
+                  name={`projects[${projectIndex}].vars[${vi}]`}
+                  render={({ field }) => (
+                    <FormItem className="sm:flex-1">
+                      <FormControl>
+                        <Input
+                          value={varName ?? ""}
+                          placeholder="MY_API_KEY"
+                          className="font-mono"
+                          aria-label={`变量名 ${vi + 1}`}
+                          onFocus={() => {
+                            focusedVar.current = { name: normalized, secret };
+                          }}
+                          onChange={(e) => setVarValue(vi, e.target.value)}
+                          onBlur={(e) => {
+                            normalizeVarOnBlur(vi, e.target.value);
+                            field.onBlur();
+                          }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
                   )}
-                </div>
+                />
                 <label
                   htmlFor={`env-secret-${projectIndex}-${vi}`}
                   className="flex shrink-0 items-center gap-2 text-sm"
@@ -182,11 +196,11 @@ function EnvProjectVars({ form, projectIndex }: { form: UseFormReturn<EnvProject
         variant="outline"
         size="sm"
         onClick={() => {
-          setValue(`projects.${projectIndex}.vars`, [...vars, ""], { shouldDirty: true });
+          setValue(`projects[${projectIndex}].vars`, [...vars, ""], { dontUpdateMeta: false });
           setValue(
-            `projects.${projectIndex}.originalVars`,
-            [...(getValues(`projects.${projectIndex}.originalVars`) ?? vars.map(() => "")), ""],
-            { shouldDirty: true },
+            `projects[${projectIndex}].originalVars`,
+            [...(getValues(`projects[${projectIndex}].originalVars`) ?? vars.map(() => "")), ""],
+            { dontUpdateMeta: false },
           );
         }}
       >
@@ -202,7 +216,7 @@ function EnvProjectPanel({
   projectIndex,
   onRemove,
 }: {
-  form: UseFormReturn<EnvProjectsFormValues>;
+  form: FormModel<EnvProjectsFormValues>;
   projectIndex: number;
   onRemove: () => void;
 }) {
@@ -211,15 +225,15 @@ function EnvProjectPanel({
       <ConfigFormSection title="项目信息" hint="各 Profile 的值请在「Profile 管理」中维护。">
         <div className="responsive-fields gap-3">
           <FormTextField
-            control={form.control}
-            name={`projects.${projectIndex}.id`}
+            form={form}
+            name={`projects[${projectIndex}].id`}
             label="项目 ID"
             placeholder="anthropic"
             className="font-mono"
           />
           <FormTextField
-            control={form.control}
-            name={`projects.${projectIndex}.label`}
+            form={form}
+            name={`projects[${projectIndex}].label`}
             label="显示名称"
             placeholder="Anthropic"
           />
@@ -240,25 +254,21 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
   { initialData },
   ref,
 ) {
-  const form = useForm<EnvProjectsFormValues>({
-    resolver: zodResolver(envProjectsFormSchema),
+  const { form, reset } = useValidatedForm<EnvProjectsFormValues>({
+    schema: envProjectsFormSchema,
     defaultValues: { projects: parseEnvProjectsFormData(initialData) },
     mode: "onBlur",
   });
 
-  const { fields, append, remove } = useFieldArray({
-    control: form.control,
-    name: "projects",
-    keyName: "key",
-  });
+  const { fields, append, remove } = useFormArray(form, "projects");
 
   const [activeTab, setActiveTab] = useState("0");
-  const projects = useWatch({ control: form.control, name: "projects" });
+  const projects = useFormValue(form, "projects");
 
-  useValidatedConfigFormRef(ref, form, envProjectsFormSchema, (data) => serializeEnvProjectsForm(data.projects));
+  useValidatedConfigFormRef(ref, form, envProjectsFormSchema, (data) => serializeEnvProjectsForm(data.projects), reset);
 
   const addProject = () => {
-    const ids = form.getValues("projects").map((p) => p.id);
+    const ids = form.getFieldValue("projects").map((p) => p.id);
     const project = createEmptyEnvProjectDef(ids);
     append(project);
     setActiveTab(String(fields.length));
@@ -266,13 +276,13 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
 
   const removeProject = (index: number) => {
     remove(index);
-    const remaining = form.getValues("projects");
+    const remaining = form.getFieldValue("projects");
     const selected = Number(activeTab);
     setActiveTab(String(Math.max(0, Math.min(selected > index ? selected - 1 : selected, remaining.length - 1))));
   };
 
   return (
-    <Form {...form}>
+    <Form form={form}>
       <div className="space-y-4">
         <p className="text-muted-foreground text-sm">
           在此定义自定义环境变量项目：包含哪些变量、哪些存入凭据管理器。Profile 具体取值请前往「Profile 管理」。

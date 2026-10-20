@@ -19,7 +19,10 @@ const report = {
   adapters: { data: [{ name: "mock adapter", status: "Up", description: "", addresses: ["127.0.0.1"] }], error: null },
   routes: { data: null, error: "route denied" },
   dns: { data: [], error: null },
-  proxy: { data: { enabled: false, server: "", bypass: "", pac_url: "" }, error: null },
+  proxy: {
+    data: { enabled: false, server: "", bypass: "", pac_url: "", use_setup_script: false, auto_detect: false },
+    error: null,
+  },
 };
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => {

@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { vectorRows, type CorpusLine, type VectorCollection } from "./nlp-vector-lab";
 import { isTauri } from "@tauri-apps/api/core";
 import { acquireEmbeddingLease, refreshEmbeddingCache, getEmbeddingModel } from "./nlp-embedding-models";
 import { runEmbeddingSession } from "./nlp-embedding-session";
@@ -54,4 +56,75 @@ export async function encodeEmbeddingBatch(
   } finally {
     release();
   }
+}
+
+export async function createEmbeddingCollection(options: {
+  rows: CorpusLine[];
+  name: string;
+  source: string;
+  model: string;
+  allowTruncation: boolean;
+  signal: AbortSignal;
+  progress: (detail: string, completed?: number, total?: number) => void;
+  committing: () => void;
+  executionDevice: "CPU" | "GPU";
+}): Promise<VectorCollection> {
+  const { rows, name, source, model, signal, progress, executionDevice, allowTruncation } = options;
+  const descriptor = getEmbeddingModel(model);
+  if (descriptor && "backend" in descriptor.protocol) {
+    const release = acquireEmbeddingLease("语料向量化与建库");
+    try {
+      const cached = await refreshEmbeddingCache();
+      signal.throwIfAborted();
+      if (!cached.some((item) => item.model === model && item.ready)) throw new Error("所选模型缓存不完整，请先修复。");
+      const result = await runEmbeddingSession<{ inferenceMs: number; collection: VectorCollection }>({
+        model,
+        descriptor,
+        signal,
+        source: "hf-mirror",
+        nativeCollection: { name, source, rows },
+        progress: (message) => {
+          if (message.phase === "commit") options.committing();
+          progress(message.detail || "加载本地模型…", message.completed, message.total);
+        },
+        message: {
+          config: {
+            model,
+            source: "hf-mirror",
+            mode: "retrieval",
+            units: "lines",
+            allowTruncation,
+            offline: true,
+            executionDevice,
+          },
+        },
+      });
+      return result.collection;
+    } finally {
+      release();
+    }
+  }
+  const encoded = await encodeEmbeddingBatch(
+    rows.map((row) => ({ text: row.text, index: row.line - 1 })),
+    model,
+    "passage",
+    allowTruncation,
+    signal,
+    progress,
+    executionDevice,
+  );
+  signal.throwIfAborted();
+  options.committing();
+  progress("写入本地向量库…");
+  return invoke<VectorCollection>("nlp_vector_create", {
+    input: {
+      name,
+      source,
+      model,
+      revision: encoded.revision,
+      fingerprint: encoded.fingerprint,
+      embeddingConfig: encoded.modelSpec,
+      rows: vectorRows(rows, encoded.units),
+    },
+  });
 }

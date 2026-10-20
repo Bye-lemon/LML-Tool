@@ -18,6 +18,24 @@ vi.mock("@/components/agent-trace/TraceOverview", () => ({
   ),
 }));
 vi.mock("@/components/agent-trace/TraceTokens", () => ({ TraceTokens: () => <div>成本读取器</div> }));
+vi.mock("@/components/agent-trace/TraceResources", () => ({
+  TraceResources: ({
+    turnId,
+    onLocate,
+    onTurn,
+  }: {
+    turnId: string | null;
+    onLocate: (focus: { start: number; end: number; line: number; nonce: number }) => void;
+    onTurn: (id: string | null) => void;
+  }) => (
+    <div>
+      资源地图范围：{turnId ?? "全会话"}
+      <button onClick={() => onLocate({ start: begin, end: begin + 1000, line: 5, nonce: 1 })}>定位资源调用</button>
+      <button onClick={() => onTurn("a")}>仅查看资源 Turn</button>
+      <button onClick={() => onTurn(null)}>返回全部资源 Turn</button>
+    </div>
+  ),
+}));
 vi.mock("@/components/agent-trace/TraceDiagnostics", () => ({ TraceDiagnostics: () => <div>诊断读取器</div> }));
 vi.mock("@/components/agent-trace/TraceTimeline", () => ({
   TraceTimeline: ({ turnId }: { turnId: string | null }) => <div>轨迹范围：{turnId ?? "全会话"}</div>,
@@ -46,6 +64,10 @@ function show(search = "?session=fixture") {
     </QueryClientProvider>,
   );
 }
+vi.mock("@/lib/agent-trace/native-pricing", async (original) => ({
+  ...(await original<typeof import("@/lib/agent-trace/native-pricing")>()),
+  calculateTracePricing: vi.fn().mockResolvedValue({ rows: [], usd: null, complete: false, coverage: null }),
+}));
 beforeEach(() => {
   vi.spyOn(traceApi, "scan").mockResolvedValue({ sessions: [analysis.session], sources: [], warnings: [] });
   vi.spyOn(traceApi, "analyze").mockResolvedValue(analysis);
@@ -57,10 +79,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("offers six analysis views, mounts readers on demand, and retains visited view state", async () => {
+it("offers seven analysis views, mounts readers on demand, and retains visited view state", async () => {
   show("?session=fixture&tab=overview");
   await screen.findByRole("button", { name: "选择轮次" });
-  expect(screen.getAllByRole("tab")).toHaveLength(6);
+  expect(traceApi.prices).not.toHaveBeenCalled();
+  expect(traceApi.pricePolicy).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("tab")).toHaveLength(7);
   expect(screen.getByRole("region", { name: "诊断摘要" })).toHaveTextContent("同参数重试");
   expect(screen.queryByText("成本读取器")).not.toBeInTheDocument();
   expect(screen.queryByText("诊断读取器")).not.toBeInTheDocument();
@@ -77,6 +101,7 @@ it.each([
   ["tokens", "Token 与成本", "成本读取器"],
   ["diagnostics", "诊断", "诊断读取器"],
   ["agents", "Agent 关系", "定位子代理"],
+  ["resources", "资源地图", "资源地图范围：全会话"],
 ])("keeps the existing %s URL on its dedicated analysis view", async (tab, workspace, content) => {
   show(`?session=fixture&tab=${tab}`);
   expect(await screen.findByText(content)).toBeInTheDocument();
@@ -98,5 +123,28 @@ it("clears the old Turn when locating a different agent session", async () => {
   await userEvent.setup().click(await screen.findByRole("button", { name: "定位子代理" }));
   await waitFor(() => expect(traceApi.analyze).toHaveBeenCalledWith("child", null));
   expect(screen.getByLabelText("当前位置")).toHaveTextContent("session=child&tab=timeline");
+  expect(screen.getByLabelText("当前位置")).not.toHaveTextContent("turn=");
+});
+
+it("returns from a resource call to the same map and Turn", async () => {
+  show("?session=fixture&turn=a&tab=resources");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "定位资源调用" }));
+  expect(await screen.findByText("轨迹范围：a")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "返回资源地图" }));
+  expect(await screen.findByText("资源地图范围：a")).toBeInTheDocument();
+  expect(screen.getByLabelText("当前位置")).toHaveTextContent("turn=a");
+  expect(screen.getByRole("tab", { name: "资源地图" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("scopes a resource Turn without leaving the resource map", async () => {
+  show("?session=fixture&tab=resources");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "仅查看资源 Turn" }));
+  expect(await screen.findByText("资源地图范围：a")).toBeInTheDocument();
+  expect(screen.getByLabelText("当前位置")).toHaveTextContent("turn=a");
+  expect(screen.getByRole("tab", { name: "资源地图" })).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("button", { name: "返回全部资源 Turn" }));
+  expect(await screen.findByText("资源地图范围：全会话")).toBeInTheDocument();
   expect(screen.getByLabelText("当前位置")).not.toHaveTextContent("turn=");
 });

@@ -300,7 +300,10 @@ export default function HomePage() {
                     <p className="text-destructive">代理检测失败：{formatError(proxy.error)}</p>
                   ) : proxy.data ? (
                     <p className="break-all">
-                      {proxy.data.enabled ? `已启用 · ${proxyDisplay(proxy.data.server)}` : "已关闭"}
+                      {proxy.data.enabled ? `手动代理开启 · ${proxyDisplay(proxy.data.server)}` : "手动代理关闭"}
+                      {" · "}
+                      {proxy.data.use_setup_script ? "设置脚本开启" : "设置脚本关闭"}
+                      {proxy.data.auto_detect && " · 自动检测开启"}
                     </p>
                   ) : (
                     <p>代理状态未确认</p>

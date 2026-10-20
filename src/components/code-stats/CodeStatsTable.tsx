@@ -1,17 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CODE_STATS_PAGE_SIZE,
@@ -57,7 +57,7 @@ export function CodeStatsTable({
     const active = sort.key === key;
     const Icon = active ? (sort.direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
     return (
-      <TableHead
+      <DataGridHead
         key={key}
         scope="col"
         className={numeric ? "text-right" : ""}
@@ -76,7 +76,7 @@ export function CodeStatsTable({
           {label}
           <Icon className="size-3" aria-hidden />
         </Button>
-      </TableHead>
+      </DataGridHead>
     );
   };
 
@@ -163,32 +163,21 @@ export function CodeStatsTable({
               {formatCount(report.totals.files)} 个文件。
             </p>
           )}
-          <TableScrollRegion
+          <DataGridScrollRegion
             label={kind === "languages" ? "语言汇总表，可横向滚动" : "文件明细表，可横向滚动"}
             axis="horizontal"
             focusable={visible.length > 0}
             className="rounded-md border"
           >
-            <Table unwrapped aria-label={kind === "languages" ? "语言汇总表" : "文件明细表"} className="min-w-[700px]">
-              <TableHeader>
-                <TableRow>
-                  {sortHeader("name", kind === "languages" ? "语言" : "相对路径", false)}
-                  {kind === "languages" ? sortHeader("files", "文件数") : <TableHead scope="col">语言</TableHead>}
-                  {sortHeader("code", "代码行")}
-                  {sortHeader("comments", "注释行")}
-                  {sortHeader("blanks", "空白行")}
-                  {sortHeader("lines", "总行数")}
-                  {kind === "languages" && (
-                    <TableHead scope="col" className="text-right">
-                      代码占比
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visible.map((row) => (
-                  <TableRow key={"path" in row ? row.path : row.language}>
-                    <TableHead scope="row" className="h-auto px-2 py-2 font-normal">
+            <DataGridRecords
+              unwrapped
+              aria-label={kind === "languages" ? "语言汇总表" : "文件明细表"}
+              className="min-w-[700px]"
+              records={visible.map((row, __gridIndex) => {
+                return {
+                  id: String("path" in row ? row.path : row.language),
+                  cells: [
+                    <DataGridHead scope="row" className="h-auto px-2 py-2 font-normal">
                       {"path" in row ? (
                         <span className="block max-w-[24rem] truncate font-mono text-xs" title={row.path}>
                           {row.path}
@@ -210,42 +199,70 @@ export function CodeStatsTable({
                           {row.language}
                         </Button>
                       )}
-                    </TableHead>
-                    <TableCell
+                    </DataGridHead>,
+                    <DataGridCell
                       className={"files" in row ? "text-right font-mono tabular-nums" : "text-muted-foreground text-xs"}
                     >
                       {"files" in row ? formatCount(row.files) : row.language}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-medium tabular-nums">
+                    </DataGridCell>,
+                    <DataGridCell className="text-right font-mono font-medium tabular-nums">
                       {formatCount(row.code)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-right font-mono tabular-nums">
+                    </DataGridCell>,
+                    <DataGridCell className="text-muted-foreground text-right font-mono tabular-nums">
                       {formatCount(row.comments)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-right font-mono tabular-nums">
+                    </DataGridCell>,
+                    <DataGridCell className="text-muted-foreground text-right font-mono tabular-nums">
                       {formatCount(row.blanks)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{formatCount(row.lines)}</TableCell>
-                    {"files" in row && (
-                      <TableCell className="text-right font-mono text-xs tabular-nums">
+                    </DataGridCell>,
+                    <DataGridCell className="text-right font-mono tabular-nums">{formatCount(row.lines)}</DataGridCell>,
+                    "files" in row && (
+                      <DataGridCell className="text-right font-mono text-xs tabular-nums">
                         {percentage(row.code, report.totals.code).toFixed(1)}%
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-                {!visible.length && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={kind === "languages" ? 7 : 6}
-                      className="text-muted-foreground h-28 text-center"
-                    >
-                      没有匹配的记录，请调整搜索或语言筛选。
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                      </DataGridCell>
+                    ),
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                };
+              })}
+              header={
+                <>
+                  <DataGridHeader>
+                    <DataGridRow>
+                      {sortHeader("name", kind === "languages" ? "语言" : "相对路径", false)}
+                      {kind === "languages" ? (
+                        sortHeader("files", "文件数")
+                      ) : (
+                        <DataGridHead scope="col">语言</DataGridHead>
+                      )}
+                      {sortHeader("code", "代码行")}
+                      {sortHeader("comments", "注释行")}
+                      {sortHeader("blanks", "空白行")}
+                      {sortHeader("lines", "总行数")}
+                      {kind === "languages" && (
+                        <DataGridHead scope="col" className="text-right">
+                          代码占比
+                        </DataGridHead>
+                      )}
+                    </DataGridRow>
+                  </DataGridHeader>
+                </>
+              }
+              afterRows={
+                <>
+                  {!visible.length && (
+                    <DataGridRow>
+                      <DataGridCell
+                        colSpan={kind === "languages" ? 7 : 6}
+                        className="text-muted-foreground h-28 text-center"
+                      >
+                        没有匹配的记录，请调整搜索或语言筛选。
+                      </DataGridCell>
+                    </DataGridRow>
+                  )}
+                </>
+              }
+            />
+          </DataGridScrollRegion>
           <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-xs">
             <span role="status" aria-live="polite" aria-atomic="true">
               共 {formatCount(rows.length)} 条 · 每页 {CODE_STATS_PAGE_SIZE} 条

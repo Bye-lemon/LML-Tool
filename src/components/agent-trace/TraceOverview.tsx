@@ -1,10 +1,12 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import { GitBranch, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { TableScrollRegion } from "@/components/ui/table";
+import { DataGridScrollRegion } from "@/components/ui/data-grid";
 import { StaggerList } from "@/components/layout/motion";
-import { TracePanel, chartTick, chartTooltip } from "./TraceCommon";
+import { TracePanel } from "./TraceCommon";
 import { count, duration, dateTime, statusLabels, tokenParts, percent } from "@/lib/agent-trace/metrics";
 import type { TraceAnalysis, TraceSession } from "@/lib/generated/ipc-types";
 
@@ -39,63 +41,74 @@ export function TraceOverview({
         >
           {s.toolGroups.length ? (
             <div className="h-56" role="img" aria-label="调用次数最多的 10 个工具">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={s.toolGroups.slice(0, 10)} layout="vertical" margin={{ left: 0, right: 18 }}>
-                  <CartesianGrid stroke="var(--border)" horizontal={false} />
-                  <XAxis type="number" tick={chartTick} allowDecimals={false} />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={115}
-                    tick={{ ...chartTick, fontSize: 10 }}
-                    tickFormatter={(v) => (String(v).length > 17 ? `${String(v).slice(0, 16)}…` : String(v))}
-                  />
-                  <Tooltip contentStyle={chartTooltip} />
-                  <Bar
-                    dataKey="count"
-                    name="调用次数"
-                    fill="var(--chart-1)"
-                    radius={[0, 3, 3, 0]}
-                    isAnimationActive={false}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+              <CartesianChart
+                data={s.toolGroups.slice(0, 10)}
+                x={{
+                  key: "name",
+                  numeric: false,
+                  format: (v) => (String(v).length > 17 ? `${String(v).slice(0, 16)}…` : String(v)),
+                }}
+                y={{
+                  numeric: true,
+                  integer: true,
+                }}
+                series={[
+                  {
+                    key: "count",
+                    label: "调用次数",
+                    kind: "bar",
+                    color: "var(--chart-1)",
+                    fill: "var(--chart-1)",
+                  },
+                ]}
+                references={[]}
+                horizontal={true}
+              />
             </div>
           ) : (
             <p className="text-muted-foreground py-12 text-center text-sm">当前范围没有工具调用。</p>
           )}
           <details className="mt-2 text-xs">
             <summary className="text-muted-foreground cursor-pointer">全部工具统计（{s.toolGroups.length} 类）</summary>
-            <TableScrollRegion
+            <DataGridScrollRegion
               label="全部工具统计，可横向和纵向滚动"
               className="mt-2 max-h-60 rounded-md border"
               focusable={s.toolGroups.length > 0}
             >
-              <table aria-label="Agent 工具调用统计" className="w-full text-left">
-                <thead>
-                  <tr>
-                    <th scope="col" className="py-2">
-                      工具
-                    </th>
-                    <th scope="col">调用</th>
-                    <th scope="col">失败</th>
-                    <th scope="col">累计耗时</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.toolGroups.map((g) => (
-                    <tr key={g.name} className="border-t">
+              <DataGridRecords
+                aria-label="Agent 工具调用统计"
+                className="w-full text-left"
+                unwrapped
+                records={s.toolGroups.map((g, __gridIndex) => {
+                  return {
+                    id: String(g.name),
+                    cells: [
                       <th scope="row" className="py-2 text-left font-normal break-all">
                         {g.name}
-                      </th>
-                      <td>{count(g.count)}</td>
-                      <td>{g.failed}</td>
-                      <td>{duration(g.durationMs)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScrollRegion>
+                      </th>,
+                      <td>{count(g.count)}</td>,
+                      <td>{g.failed}</td>,
+                      <td>{duration(g.durationMs)}</td>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => <tr className="border-t">{__gridCells}</tr>,
+                  };
+                })}
+                header={
+                  <>
+                    <thead>
+                      <tr>
+                        <th scope="col" className="py-2">
+                          工具
+                        </th>
+                        <th scope="col">调用</th>
+                        <th scope="col">失败</th>
+                        <th scope="col">累计耗时</th>
+                      </tr>
+                    </thead>
+                  </>
+                }
+              />
+            </DataGridScrollRegion>
           </details>
         </TracePanel>
         <TracePanel title="Token 构成" help="输入总量包含缓存读取和缓存写入；输出总量包含推理输出。组成项不重复相加。">

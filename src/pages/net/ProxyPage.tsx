@@ -1,10 +1,11 @@
-import { TableColumns, Table, TableCaption, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { DataGridColumns, DataGridCaption, DataGridRow, DataGridHead, DataGridCell } from "@/components/ui/data-grid";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
 import { TabsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
-import { EmptyState } from "@/components/layout/EmptyState";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { BypassRulesDialogButton } from "@/components/proxy/BypassRulesDialog";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
@@ -12,18 +13,27 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { ChevronDown } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useApplyProxyMutation, useDisableProxyMutation } from "@/hooks/useMutations";
+import { useApplyProxyMutation } from "@/hooks/useMutations";
 import { useProxyConfigQuery, useProxyStateQuery } from "@/hooks/useQueries";
 import { ProxyStatusCard } from "./shared";
 import { Link } from "react-router-dom";
-import { proxyOverridePreview } from "@/lib/proxy-preview";
+import { proxyOverridePreview, setupScriptAddressError } from "@/lib/proxy-preview";
 
 export default function ProxyPage({ embedded = false }: { embedded?: boolean }) {
   const [selectedServerProfile, setSelectedServerProfile] = useState("");
   const [selectedBypassProfiles, setSelectedBypassProfiles] = useState<string[]>([]);
   const [bypassLocal, setBypassLocal] = useState(false);
   const [applyingProxy, setApplyingProxy] = useState(false);
+  const [manualEnabled, setManualEnabled] = useState(false);
+  const [useSetupScript, setUseSetupScript] = useState(false);
+  const [setupScriptUrl, setSetupScriptUrl] = useState("");
+  const [edited, setEdited] = useState({ manual: false, script: false });
+  const markManualEdited = () => setEdited((current) => ({ ...current, manual: true }));
+  const markScriptEdited = () => setEdited((current) => ({ ...current, script: true }));
   const operationLock = useRef(false);
 
   const {
@@ -40,7 +50,24 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
   } = useProxyStateQuery();
 
   const applyProxy = useApplyProxyMutation();
-  const disableProxy = useDisableProxyMutation();
+  const actualKey =
+    proxyState && !proxyStateError
+      ? JSON.stringify([
+          proxyState.enabled,
+          proxyState.server,
+          proxyState.proxy_override,
+          proxyState.use_setup_script,
+          proxyState.setup_script_url,
+        ])
+      : null;
+  const [previousActual, setPreviousActual] = useState<string | null>(null);
+  if (actualKey !== null && actualKey !== previousActual && proxyState) {
+    setPreviousActual(actualKey);
+    setManualEnabled(proxyState.enabled);
+    setUseSetupScript(proxyState.use_setup_script ?? false);
+    setSetupScriptUrl(proxyState.setup_script_url ?? "");
+    setEdited({ manual: false, script: false });
+  }
 
   const serverProfiles = useMemo(() => proxyCfg?.server_profiles ?? [], [proxyCfg?.server_profiles]);
   const bypassProfiles = useMemo(() => proxyCfg?.bypass_profiles ?? [], [proxyCfg?.bypass_profiles]);
@@ -65,9 +92,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
     const defaults = (proxyCfg?.default_bypass_profiles ?? []).filter((id) =>
       bypassProfiles.some((p) => p.profile_id === id),
     );
-    setSelectedBypassProfiles(
-      valid.length ? valid : defaults.length ? defaults : bypassProfiles[0] ? [bypassProfiles[0].profile_id] : [],
-    );
+    setSelectedBypassProfiles(valid.length ? valid : defaults);
     if (proxyCfg) setBypassLocal(proxyCfg.bypass_local);
   }
 
@@ -80,18 +105,22 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
     successTitle: string,
     errorTitle: string,
   ) => {
-    if (operationLock.current || applyProxy.isPending || disableProxy.isPending) return;
+    if (operationLock.current || applyProxy.isPending || proxyStateFetching || proxyStateError || !proxyState) return;
     operationLock.current = true;
     setApplyingProxy(true);
     try {
       const msg = await operation();
-      if (msg !== null) notifyOperationSuccess(successTitle, msg);
+      if (msg !== null) {
+        setEdited({ manual: false, script: false });
+        notifyOperationSuccess(successTitle, msg);
+      }
     } catch (err) {
       notifyOperationError(errorTitle, err);
     } finally {
       // A failed write may have partially applied; read actual state before another write.
       try {
-        await refetchProxyState();
+        const result = await refetchProxyState();
+        if (result.error) notifyOperationError("读取代理状态失败", result.error);
       } catch (err) {
         notifyOperationError("读取代理状态失败", err);
       } finally {
@@ -102,29 +131,32 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
   };
 
   const applyCurrentProxySelection = async (): Promise<string | null> => {
-    if (!selectedServerProfile) {
+    if (!edited.manual && !edited.script) return null;
+    if (edited.manual && manualEnabled && !selectedServerProfile) {
       notifyOperationError("请选择配置", "请选择代理 Profile。");
       return null;
     }
-    if (selectedBypassProfiles.length === 0 && !bypassLocal) {
-      notifyOperationError("请选择配置", "请至少选择一个排除 Profile，或启用「本地地址不走代理」。");
+    const scriptError = edited.script && useSetupScript ? setupScriptAddressError(setupScriptUrl) : null;
+    if (scriptError) {
+      notifyOperationError("脚本地址无效", scriptError);
       return null;
     }
     return applyProxy.mutateAsync({
       serverProfileId: selectedServerProfile,
       bypassProfileIds: selectedBypassProfiles,
       bypassLocal,
+      settings: {
+        enabled: manualEnabled,
+        use_setup_script: useSetupScript,
+        setup_script_url: setupScriptUrl.trim(),
+        apply_manual: edited.manual,
+        apply_setup_script: edited.script,
+      },
     });
   };
 
-  const handleProxyToggle = (enabled: boolean) =>
-    runProxyOperation(
-      enabled ? applyCurrentProxySelection : () => disableProxy.mutateAsync(),
-      enabled ? "已启用代理" : "已关闭代理",
-      enabled ? "启用代理失败" : "关闭代理失败",
-    );
-
   const toggleBypassProfile = (profileId: string, enabled: boolean) => {
+    markManualEdited();
     setSelectedBypassProfiles((prev) => {
       if (enabled) return prev.includes(profileId) ? prev : [...prev, profileId];
       return prev.filter((id) => id !== profileId);
@@ -135,8 +167,15 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
 
   const selectedServer = serverProfiles.find((p) => p.profile_id === selectedServerProfile);
   const desiredOverride = proxyOverridePreview(bypassProfiles, selectedBypassProfiles, bypassLocal);
-  const canApplyProxy = serverProfiles.length > 0 && (selectedBypassProfiles.length > 0 || bypassLocal);
-  const proxyToggling = applyingProxy || disableProxy.isPending || applyProxy.isPending;
+  const scriptError = edited.script && useSetupScript ? setupScriptAddressError(setupScriptUrl) : null;
+  const canApplyProxy =
+    !!proxyState &&
+    !proxyStateError &&
+    !proxyStateFetching &&
+    (edited.manual || edited.script) &&
+    (!edited.manual || !manualEnabled || !!selectedServer) &&
+    !scriptError;
+  const proxyToggling = applyingProxy || applyProxy.isPending;
 
   if (proxyCfgLoading) {
     return <TabsPageSkeleton />;
@@ -160,150 +199,264 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
         />
       )}
 
-      <div className="space-y-4">
+      <div className="@container/proxy space-y-4">
         {proxyStateError && (
           <QueryErrorState title="读取代理状态失败" error={proxyStateError} onRetry={refreshProxyState} />
         )}
-        <FadeIn>
-          <ProxyStatusCard
-            state={proxyStateError ? null : (proxyState ?? null)}
-            refreshing={proxyStateFetching}
-            toggling={proxyToggling}
-            canEnable={canApplyProxy}
-            onToggle={(enabled) => void handleProxyToggle(enabled)}
-            onRefresh={refreshProxyState}
-          />
-        </FadeIn>
-
-        <div className="overflow-x-auto rounded-lg border">
-          <Table unwrapped aria-label="系统代理实际值与待应用值" className="w-full table-fixed text-left text-sm">
-            <TableCaption className="text-muted-foreground p-3 text-left">
-              实际状态与点击「应用」后的目标值；修改选择不会立即写入系统。
-            </TableCaption>
-            <TableColumns rowClassName="border-b" headClassName="p-3" labels={["项目", "当前实际值", "待应用值"]} />
-            <TableBody>
-              {[
-                ["状态", proxyState?.enabled ? "启用" : "关闭", "启用"],
-                ["代理服务器", proxyState?.server || "未设置", selectedServer?.server || "未选择"],
-                ["排除规则", proxyState?.proxy_override || "无", desiredOverride || "无"],
-              ].map(([label, actual, desired]) => (
-                <TableRow key={label} className="border-b last:border-0">
-                  <TableHead scope="row" className="h-auto p-3 font-medium">
-                    {label}
-                  </TableHead>
-                  <TableCell className="p-3 break-all">
-                    {proxyStateError || !proxyState ? "状态未知" : actual}
-                  </TableCell>
-                  <TableCell className="p-3 break-all">
-                    {desired}
-                    {!proxyStateError && proxyState && actual !== desired && (
-                      <span className="text-muted-foreground ml-2 text-xs">有变更</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="bg-background/95 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 py-2 backdrop-blur-sm">
+          <p className="text-muted-foreground text-sm" role="status">
+            {proxyToggling ? "正在应用并确认系统状态…" : "修改选择后点击应用生效"}
+          </p>
+          <Button type="button" disabled={!canApplyProxy || proxyToggling} onClick={() => void handleApplyProxy()}>
+            {applyingProxy ? (
+              <>
+                <Spinner size="sm" />
+                应用中…
+              </>
+            ) : (
+              "应用"
+            )}
+          </Button>
         </div>
-
-        <FadeIn delay={40}>
-          <Card>
-            <CardContent className="responsive-panels p-4">
-              <div className="space-y-2">
-                <Label htmlFor="proxy-server-profile">代理 Profile</Label>
-                <Select
-                  value={selectedServerProfile}
-                  onValueChange={setSelectedServerProfile}
-                  disabled={serverProfiles.length === 0}
-                >
-                  <SelectTrigger id="proxy-server-profile">
-                    <SelectValue placeholder={serverProfiles.length === 0 ? "未配置" : "选择代理 Profile"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {serverProfiles.map((p) => (
-                      <SelectItem key={p.profile_id} value={p.profile_id}>
-                        {p.name || p.profile_id} ({p.server})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {selectedServer && <p className="text-muted-foreground font-mono text-xs">{selectedServer.server}</p>}
-              </div>
-
-              <div className="space-y-3" role="group" aria-label="排除 Profile（可多选组合）">
-                <Label>排除 Profile（可多选组合）</Label>
-                {bypassProfiles.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">未配置排除 Profile。</p>
-                ) : (
-                  <StaggerList className="space-y-2">
-                    {bypassProfiles.map((p) => (
-                      <div
-                        key={p.profile_id}
-                        className="flex flex-row items-center justify-between rounded-lg border p-3"
-                      >
-                        <div className="min-w-0 pr-3">
-                          <p className="font-medium">{p.name || p.profile_id}</p>
-                          <p className="text-muted-foreground text-xs">{p.entries.length} 条排除规则</p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <BypassRulesDialogButton title={p.name || p.profile_id} entries={p.entries} />
-                          <Switch
-                            checked={selectedBypassProfiles.includes(p.profile_id)}
-                            aria-label={`使用排除 Profile ${p.name || p.profile_id}`}
-                            onCheckedChange={(checked) => toggleBypassProfile(p.profile_id, checked)}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </StaggerList>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </FadeIn>
-
-        <FadeIn delay={80}>
-          <Card>
-            <CardContent className="flex flex-row items-center justify-between p-4">
-              <div className="space-y-0.5">
-                <Label htmlFor="proxy-bypass-local" className="font-medium">
-                  本地(Intranet)地址不走代理
-                </Label>
-                <p className="text-muted-foreground text-xs">独立于排除 Profile，应用时写入系统代理排除列表。</p>
-              </div>
-              <Switch id="proxy-bypass-local" checked={bypassLocal} onCheckedChange={setBypassLocal} />
-            </CardContent>
-          </Card>
-        </FadeIn>
-
-        <FadeIn delay={120}>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" disabled={!canApplyProxy || proxyToggling} onClick={() => void handleApplyProxy()}>
-              {applyingProxy ? (
-                <>
-                  <Spinner size="sm" />
-                  应用中…
-                </>
-              ) : (
-                "应用"
-              )}
-            </Button>
-            <p className="text-muted-foreground text-sm">
-              配置来自 <code>~/.lml-tool/config.toml</code> 的 [proxy] 段；在设置中分别管理两类 Profile。
-            </p>
-          </div>
-        </FadeIn>
-
-        {serverProfiles.length === 0 && (
-          <EmptyState
-            title="未配置代理 Profile"
-            action={
-              <Button asChild>
-                <Link to="/net/proxy/manage">配置代理 Profile</Link>
-              </Button>
-            }
-          />
+        {!proxyStateError && (
+          <FadeIn>
+            <ProxyStatusCard
+              state={proxyStateError ? null : (proxyState ?? null)}
+              refreshing={proxyStateFetching}
+              toggling={proxyToggling}
+              onRefresh={refreshProxyState}
+            />
+          </FadeIn>
         )}
+        <fieldset
+          disabled={proxyToggling || !proxyState || !!proxyStateError || proxyStateFetching}
+          className="grid items-start gap-4 @min-[48rem]/proxy:grid-cols-2"
+        >
+          <FadeIn delay={40}>
+            <Card>
+              <CardContent className="space-y-5 p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="proxy-manual-enabled" className="text-base font-semibold">
+                    使用代理服务器
+                  </Label>
+                  <Switch
+                    id="proxy-manual-enabled"
+                    checked={manualEnabled}
+                    onCheckedChange={(value) => {
+                      markManualEdited();
+                      setManualEnabled(value);
+                    }}
+                  />
+                </div>
+                <fieldset disabled={!manualEnabled} className="space-y-5">
+                  <div className="space-y-2">
+                    <Label htmlFor="proxy-server-profile">代理 Profile</Label>
+                    <Select
+                      value={selectedServerProfile}
+                      onValueChange={(value) => {
+                        markManualEdited();
+                        setSelectedServerProfile(value);
+                      }}
+                      disabled={serverProfiles.length === 0 || !manualEnabled || proxyToggling}
+                    >
+                      <SelectTrigger id="proxy-server-profile">
+                        <SelectValue placeholder={serverProfiles.length === 0 ? "未配置" : "选择代理 Profile"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {serverProfiles.map((p) => (
+                          <SelectItem key={p.profile_id} value={p.profile_id}>
+                            {p.name || p.profile_id} ({p.server})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <details className="group">
+                    <summary
+                      aria-label="选择排除规则"
+                      className="focus-windows cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-sm font-medium">排除规则</h2>
+                        <span className="text-muted-foreground flex items-center gap-2 text-sm">
+                          已选 {selectedBypassProfiles.length} 组
+                          <ChevronDown className="duration-ui h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground mt-1 truncate text-sm">
+                        {bypassProfiles
+                          .filter((profile) => selectedBypassProfiles.includes(profile.profile_id))
+                          .map((profile) => profile.name || profile.profile_id)
+                          .join("、") || "未选择排除 Profile"}
+                      </p>
+                    </summary>
+                    <div role="group" aria-label="排除 Profile（可多选组合）" className="mt-2">
+                      {bypassProfiles.length === 0 ? (
+                        <p className="text-muted-foreground mt-3 text-sm">未配置排除 Profile。</p>
+                      ) : (
+                        <StaggerList className="divide-y">
+                          {bypassProfiles.map((p) => (
+                            <div key={p.profile_id} className="flex items-center justify-between gap-3 py-3">
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium">{p.name || p.profile_id}</p>
+                                <p className="text-muted-foreground text-sm">{p.entries.length} 条规则</p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <BypassRulesDialogButton title={p.name || p.profile_id} entries={p.entries} />
+                                <Switch
+                                  checked={selectedBypassProfiles.includes(p.profile_id)}
+                                  aria-label={`使用排除 Profile ${p.name || p.profile_id}`}
+                                  onCheckedChange={(checked) => toggleBypassProfile(p.profile_id, checked)}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </StaggerList>
+                      )}
+                    </div>
+                  </details>
+                  <div className="flex items-center justify-between gap-3 border-t pt-4">
+                    <div className="flex items-center gap-2">
+                      <Label htmlFor="proxy-bypass-local">本地(Intranet)地址不走代理</Label>
+                      <HelpTooltip label="本地地址排除规则">
+                        使用 Windows 的 &lt;local&gt; 规则，排除不含点的主机名；其他内网地址由排除 Profile 决定。
+                      </HelpTooltip>
+                    </div>
+                    <Switch
+                      id="proxy-bypass-local"
+                      checked={bypassLocal}
+                      onCheckedChange={(value) => {
+                        markManualEdited();
+                        setBypassLocal(value);
+                      }}
+                    />
+                  </div>
+                </fieldset>
+                {serverProfiles.length === 0 && (
+                  <Button variant="link" asChild>
+                    <Link to="/net/proxy/manage">配置代理 Profile</Link>
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          </FadeIn>
+          <FadeIn delay={80}>
+            <Card>
+              <CardContent className="space-y-5 p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="proxy-setup-script" className="text-base font-semibold">
+                      使用设置脚本
+                    </Label>
+                    <HelpTooltip label="PAC 设置脚本">
+                      PAC 根据访问地址自动选择代理；手动排除规则不覆盖脚本规则。
+                    </HelpTooltip>
+                  </div>
+                  <Switch
+                    id="proxy-setup-script"
+                    checked={useSetupScript}
+                    onCheckedChange={(value) => {
+                      markScriptEdited();
+                      setUseSetupScript(value);
+                    }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="proxy-script-url">脚本地址</Label>
+                  <Input
+                    id="proxy-script-url"
+                    type="url"
+                    value={setupScriptUrl}
+                    disabled={!useSetupScript}
+                    placeholder="HTTP 或 HTTPS 地址"
+                    aria-describedby={scriptError ? "proxy-script-error" : undefined}
+                    aria-invalid={!!scriptError}
+                    onChange={(event) => {
+                      markScriptEdited();
+                      setSetupScriptUrl(event.target.value);
+                    }}
+                  />
+                  {scriptError && (
+                    <p id="proxy-script-error" className="text-destructive text-sm">
+                      {scriptError}
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </FadeIn>
+        </fieldset>
+        <details className="group rounded-lg border">
+          <summary className="focus-windows flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            查看应用前后对照
+            <ChevronDown className="duration-ui h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <div className="overflow-x-auto border-t">
+            <DataGridRecords
+              unwrapped
+              aria-label="系统代理实际值与待应用值"
+              className="w-full table-fixed text-left text-sm"
+              records={[
+                [
+                  "使用代理服务器",
+                  proxyState?.enabled ? "开启" : "关闭",
+                  (edited.manual ? manualEnabled : proxyState?.enabled) ? "开启" : "关闭",
+                ],
+                [
+                  "代理服务器",
+                  proxyState?.server || "未设置",
+                  edited.manual && manualEnabled ? selectedServer?.server || "未选择" : proxyState?.server || "未设置",
+                ],
+                [
+                  "排除规则",
+                  proxyState?.proxy_override || "无",
+                  edited.manual && manualEnabled ? desiredOverride || "无" : proxyState?.proxy_override || "无",
+                ],
+                [
+                  "使用设置脚本",
+                  proxyState?.use_setup_script ? "开启" : "关闭",
+                  (edited.script ? useSetupScript : proxyState?.use_setup_script) ? "开启" : "关闭",
+                ],
+                [
+                  "脚本地址",
+                  proxyState?.setup_script_url || "未设置",
+                  (edited.script ? setupScriptUrl.trim() : proxyState?.setup_script_url) || "未设置",
+                ],
+              ].map(([label, actual, desired], __gridIndex) => {
+                return {
+                  id: String(label),
+                  cells: [
+                    <DataGridHead scope="row" className="h-auto p-3 font-medium">
+                      {label}
+                    </DataGridHead>,
+                    <DataGridCell className="p-3 break-all">
+                      {proxyStateError || !proxyState ? "状态未知" : actual}
+                    </DataGridCell>,
+                    <DataGridCell className="p-3 break-all">
+                      {desired}
+                      {!proxyStateError && proxyState && actual !== desired && (
+                        <span className="text-muted-foreground ml-2 text-sm">有变更</span>
+                      )}
+                    </DataGridCell>,
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => (
+                    <DataGridRow className="border-b last:border-0">{__gridCells}</DataGridRow>
+                  ),
+                };
+              })}
+              header={
+                <>
+                  <DataGridCaption className="sr-only">当前系统设置与待应用设置</DataGridCaption>
+                  <DataGridColumns
+                    rowClassName="border-b"
+                    headClassName="p-3"
+                    labels={["项目", "当前实际值", "待应用值"]}
+                  />
+                </>
+              }
+            />
+          </div>
+        </details>
       </div>
     </>
   );

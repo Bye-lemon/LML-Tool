@@ -17,7 +17,7 @@ const PopoverContent = React.forwardRef<
       sideOffset={sideOffset}
       collisionPadding={collisionPadding}
       className={cn(
-        "windows-flyout bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-[60] max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100dvw-2rem)] overflow-y-auto overscroll-contain rounded-xl border p-4 shadow-[var(--shadow-popover)] duration-200 outline-none",
+        "windows-flyout bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 duration-ui z-[60] max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100dvw-2rem)] overflow-y-auto overscroll-contain rounded-xl border p-4 shadow-[var(--shadow-popover)] outline-none",
         className,
       )}
       {...props}

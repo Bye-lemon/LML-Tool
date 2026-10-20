@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { EmbeddingProfileDetails, KnnSimilarityChart } from "./EmbeddingProfileDetails";
 import { EmbeddingThresholdProfile } from "./EmbeddingThresholdProfile";
 import { EmbeddingMultiscaleProfile } from "./EmbeddingMultiscaleProfile";
@@ -5,41 +7,20 @@ import { MetricHeading } from "./EmbeddingMetricHelp";
 import { Metric } from "./VectorMetric";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridHeader,
+  DataGridRow,
+  DataGridHead,
+  DataGridCell,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { ChartWorkbench as Plot } from "./ChartWorkbench";
 import { useState, type ReactNode } from "react";
 import "./analysis-workspace.css";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import { Button } from "@/components/ui/button";
 import type { Histogram, ProjectionPoint, VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { histogramLines } from "@/lib/nlp-vector-projection";
 
-const tick = { fill: "var(--muted-foreground)", fontSize: 11 };
-const tooltipStyle = {
-  background: "var(--popover)",
-  color: "var(--popover-foreground)",
-  border: "1px solid var(--border)",
-  borderRadius: 6,
-  fontSize: 12,
-};
 const colors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 const number = (value: number) => Number(value.toFixed(3)).toString();
 const percent = (value: number) => `${(value * 100).toFixed(0)}%`;
@@ -102,33 +83,43 @@ function HistogramChart({
         help={help}
       >
         {({ data: viewData, inspect, hidden }) => (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart onClick={inspect} data={viewData} margin={{ left: -20, right: 8, top: 8, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="var(--border)" />
-              <XAxis dataKey="x" tick={tick} tickFormatter={number} />
-              <YAxis tick={tick} allowDecimals={false} />
-              <Tooltip contentStyle={tooltipStyle} labelFormatter={(v) => `区间中心 ${number(Number(v))}`} />
-              <Bar
-                name="样本数"
-                dataKey="count"
-                hide={hidden.has("count")}
-                fill={colors[0]}
-                isAnimationActive={false}
-                cursor={onBinSelect ? "pointer" : undefined}
-              />
-              {threshold != null && (
-                <ReferenceLine
-                  x={data.reduce(
-                    (best, b) => (Math.abs(b.x - threshold) < Math.abs(best - threshold) ? b.x : best),
-                    data[0]?.x ?? 0,
-                  )}
-                  stroke="var(--foreground)"
-                  strokeDasharray="4 3"
-                  label={{ value: "P1", fill: "var(--foreground)", fontSize: 10 }}
-                />
-              )}
-            </BarChart>
-          </ResponsiveContainer>
+          <CartesianChart
+            data={viewData}
+            x={{
+              key: "x",
+              format: number,
+            }}
+            y={{
+              integer: true,
+            }}
+            series={[
+              {
+                key: "count",
+                label: "样本数",
+                kind: "bar",
+                color: colors[0],
+                hidden: hidden.has("count"),
+                fill: colors[0],
+              },
+            ]}
+            references={[
+              threshold != null && {
+                x: data.reduce(
+                  (best, b) => (Math.abs(b.x - threshold) < Math.abs(best - threshold) ? b.x : best),
+                  data[0]?.x ?? 0,
+                ),
+                color: "var(--foreground)",
+                dash: "4 3",
+                label: {
+                  value: "P1",
+                  fill: "var(--foreground)",
+                  fontSize: 10,
+                },
+              },
+            ]}
+            onSelect={inspect}
+            formatLabel={(v) => `区间中心 ${number(Number(v))}`}
+          />
         )}
       </Plot>
       {onBinSelect && (
@@ -232,34 +223,38 @@ function VectorAnalysisChartsView({
           )}
         >
           {({ data: viewData, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart onClick={inspect} data={viewData} margin={{ left: -20, right: 12 }}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis dataKey="pc" tick={tick} />
-                <YAxis tick={tick} tickFormatter={percent} domain={[0, 1]} />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(v) => (typeof v === "number" ? `${(v * 100).toFixed(2)}%` : "不适用")}
-                />
-                <Line
-                  name="单个主成分"
-                  dataKey="ratio"
-                  hide={hidden.has("ratio")}
-                  stroke={colors[0]}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-                <Line
-                  name="累计解释方差"
-                  dataKey="cumulative"
-                  hide={hidden.has("cumulative")}
-                  stroke={colors[1]}
-                  strokeDasharray="5 3"
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={viewData}
+              x={{
+                key: "pc",
+              }}
+              y={{
+                domain: [0, 1],
+                format: percent,
+              }}
+              series={[
+                {
+                  key: "ratio",
+                  label: "单个主成分",
+                  kind: "line",
+                  color: colors[0],
+                  hidden: hidden.has("ratio"),
+                  points: false,
+                },
+                {
+                  key: "cumulative",
+                  label: "累计解释方差",
+                  kind: "line",
+                  color: colors[1],
+                  hidden: hidden.has("cumulative"),
+                  points: false,
+                  dash: "5 3",
+                },
+              ]}
+              references={[]}
+              onSelect={inspect}
+              formatValue={(v) => (typeof v === "number" ? `${(v * 100).toFixed(2)}%` : "不适用")}
+            />
           )}
         </Plot>
       </div>
@@ -329,39 +324,47 @@ function VectorAnalysisChartsView({
           )}
         >
           {({ data: viewData, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart onClick={inspect} data={viewData} margin={{ left: -20, right: 12 }}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis
-                  dataKey="population"
-                  type="number"
-                  domain={[viewData[0]?.population ?? 0, viewData.at(-1)?.population ?? 1]}
-                  tick={tick}
-                  tickFormatter={percent}
-                />
-                <YAxis domain={[0, 1]} tick={tick} tickFormatter={percent} />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(v) => (typeof v === "number" ? percent(v) : "不适用")}
-                />
-                <ReferenceLine
-                  segment={[
-                    { x: viewData[0]?.population ?? 0, y: viewData[0]?.population ?? 0 },
-                    { x: viewData.at(-1)?.population ?? 1, y: viewData.at(-1)?.population ?? 1 },
-                  ]}
-                  stroke="var(--muted-foreground)"
-                  strokeDasharray="4 3"
-                />
-                <Line
-                  name="近邻位置占比"
-                  dataKey="share"
-                  hide={hidden.has("share")}
-                  stroke={colors[0]}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={viewData}
+              x={{
+                key: "population",
+                numeric: true,
+                domain: [viewData[0]?.population ?? 0, viewData.at(-1)?.population ?? 1],
+                format: percent,
+              }}
+              y={{
+                domain: [0, 1],
+                format: percent,
+              }}
+              series={[
+                {
+                  key: "share",
+                  label: "近邻位置占比",
+                  kind: "line",
+                  color: colors[0],
+                  hidden: hidden.has("share"),
+                  points: false,
+                },
+              ]}
+              references={[
+                {
+                  segment: [
+                    {
+                      x: viewData[0]?.population ?? 0,
+                      y: viewData[0]?.population ?? 0,
+                    },
+                    {
+                      x: viewData.at(-1)?.population ?? 1,
+                      y: viewData.at(-1)?.population ?? 1,
+                    },
+                  ],
+                  color: "var(--muted-foreground)",
+                  dash: "4 3",
+                },
+              ]}
+              onSelect={inspect}
+              formatValue={(v) => (typeof v === "number" ? percent(v) : "不适用")}
+            />
           )}
         </Plot>
       </div>
@@ -386,28 +389,34 @@ function VectorAnalysisChartsView({
           )}
         >
           {({ data: viewData, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart onClick={inspect} data={viewData} margin={{ left: -20, right: 12 }}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="x" tick={tick} tickFormatter={number} />
-                <YAxis tick={tick} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar
-                  name="组内"
-                  dataKey="intra"
-                  hide={hidden.has("intra")}
-                  fill={colors[0]}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  name="组间"
-                  dataKey="inter"
-                  hide={hidden.has("inter")}
-                  fill={colors[1]}
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={viewData}
+              x={{
+                key: "x",
+                format: number,
+              }}
+              y={{}}
+              series={[
+                {
+                  key: "intra",
+                  label: "组内",
+                  kind: "bar",
+                  color: colors[0],
+                  hidden: hidden.has("intra"),
+                  fill: colors[0],
+                },
+                {
+                  key: "inter",
+                  label: "组间",
+                  kind: "bar",
+                  color: colors[1],
+                  hidden: hidden.has("inter"),
+                  fill: colors[1],
+                },
+              ]}
+              references={[]}
+              onSelect={inspect}
+            />
           )}
         </Plot>
         <Plot
@@ -420,21 +429,28 @@ function VectorAnalysisChartsView({
           help={embeddingMetricHelp("purity", "有标签锚点的邻居中，与自身同标签的比例；缺失标签邻居不进入分母。")}
         >
           {({ data: viewData, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart onClick={inspect} data={viewData} margin={{ left: -20, right: 12 }}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis dataKey="k" tick={tick} />
-                <YAxis domain={[0, 1]} tick={tick} tickFormatter={percent} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Line
-                  name="邻域纯度"
-                  dataKey="purity"
-                  hide={hidden.has("purity")}
-                  stroke={colors[0]}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={viewData}
+              x={{
+                key: "k",
+              }}
+              y={{
+                domain: [0, 1],
+                format: percent,
+              }}
+              series={[
+                {
+                  key: "purity",
+                  label: "邻域纯度",
+                  kind: "line",
+                  color: colors[0],
+                  hidden: hidden.has("purity"),
+                  points: true,
+                },
+              ]}
+              references={[]}
+              onSelect={inspect}
+            />
           )}
         </Plot>
         <Plot
@@ -450,21 +466,25 @@ function VectorAnalysisChartsView({
           )}
         >
           {({ data: viewData, inspect, hidden }) => (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart onClick={inspect} data={viewData} margin={{ left: -20, right: 12 }}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis dataKey="k" tick={tick} />
-                <YAxis tick={tick} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Line
-                  name="标签熵（bit）"
-                  dataKey="entropy"
-                  hide={hidden.has("entropy")}
-                  stroke={colors[1]}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            <CartesianChart
+              data={viewData}
+              x={{
+                key: "k",
+              }}
+              y={{}}
+              series={[
+                {
+                  key: "entropy",
+                  label: "标签熵（bit）",
+                  kind: "line",
+                  color: colors[1],
+                  hidden: hidden.has("entropy"),
+                  points: true,
+                },
+              ]}
+              references={[]}
+              onSelect={inspect}
+            />
           )}
         </Plot>
       </div>
@@ -499,27 +519,16 @@ export function VectorNeighborhoodTable({
           </Button>
         </div>
       </div>
-      <TableScrollRegion label="邻域样本明细，可键盘滚动" className="max-h-80" focusable={rows.length > 0}>
-        <Table unwrapped aria-label="邻域样本明细" className="w-full text-left text-xs">
-          <TableHeader>
-            <TableRow className="border-b">
-              <TableHead scope="col" className="p-2">
-                源行
-              </TableHead>
-              <TableHead scope="col">分组</TableHead>
-              <TableHead scope="col">
-                <MetricHeading metric="density">密度</MetricHeading>
-              </TableHead>
-              <TableHead scope="col">
-                <MetricHeading metric="hubDistribution">Hub</MetricHeading>
-              </TableHead>
-              <TableHead scope="col">语料</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((p) => (
-              <TableRow key={p.line} className="border-b">
-                <TableHead scope="row" className="h-auto p-2 font-normal">
+      <DataGridScrollRegion label="邻域样本明细，可键盘滚动" className="max-h-80" focusable={rows.length > 0}>
+        <DataGridRecords
+          unwrapped
+          aria-label="邻域样本明细"
+          className="w-full text-left text-xs"
+          records={rows.map((p, __gridIndex) => {
+            return {
+              id: String(p.line),
+              cells: [
+                <DataGridHead scope="row" className="h-auto p-2 font-normal">
                   <Button
                     variant="ghost"
                     size="bare"
@@ -528,19 +537,41 @@ export function VectorNeighborhoodTable({
                   >
                     {p.line}
                   </Button>
-                </TableHead>
-                <TableCell className="max-w-28 break-all">{p.label ?? "—"}</TableCell>
-                <TableCell className="p-2 tabular-nums">
+                </DataGridHead>,
+                <DataGridCell className="max-w-28 break-all">{p.label ?? "—"}</DataGridCell>,
+                <DataGridCell className="p-2 tabular-nums">
                   {p.density?.toFixed(4) ?? "—"}
                   {p.outlier && " · P1"}
-                </TableCell>
-                <TableCell className="p-2">{p.hub}</TableCell>
-                <TableCell className="max-w-xl p-2 break-words">{p.text}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridCell>,
+                <DataGridCell className="p-2">{p.hub}</DataGridCell>,
+                <DataGridCell className="max-w-xl p-2 break-words">{p.text}</DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => (
+                <DataGridRow className="border-b">{__gridCells}</DataGridRow>
+              ),
+            };
+          })}
+          header={
+            <>
+              <DataGridHeader>
+                <DataGridRow className="border-b">
+                  <DataGridHead scope="col" className="p-2">
+                    源行
+                  </DataGridHead>
+                  <DataGridHead scope="col">分组</DataGridHead>
+                  <DataGridHead scope="col">
+                    <MetricHeading metric="density">密度</MetricHeading>
+                  </DataGridHead>
+                  <DataGridHead scope="col">
+                    <MetricHeading metric="hubDistribution">Hub</MetricHeading>
+                  </DataGridHead>
+                  <DataGridHead scope="col">语料</DataGridHead>
+                </DataGridRow>
+              </DataGridHeader>
+            </>
+          }
+        />
+      </DataGridScrollRegion>
     </section>
   );
 }

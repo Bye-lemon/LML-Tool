@@ -1,7 +1,9 @@
+import { Batcher } from "@tanstack/pacer/batcher";
+import { Throttler } from "@tanstack/pacer/throttler";
 import { Channel } from "@tauri-apps/api/core";
 import { invokeCommand } from "@/lib/command-error";
 import { isTauriRuntime } from "@/lib/tools-constants";
-import type { ToolCallMessagePartProps } from "@assistant-ui/react";
+import { resolveChatModel } from "@/lib/minimax-models";
 
 export type ChatMessage = {
   reasoning?: string;
@@ -16,11 +18,13 @@ export type ChatMessage = {
 export type ChatTool = {
   id: string;
   name: string;
-  args: ToolCallMessagePartProps["args"];
+  args: Record<string, unknown>;
   status: "pending" | "running" | "complete" | "error";
   result?: string;
 };
+export type ChatVersionGroup = { variants: ChatMessage[][] };
 export type ChatThread = {
+  versions?: ChatVersionGroup[];
   toolsEnabled?: boolean;
   id: string;
   title: string;
@@ -59,6 +63,8 @@ export async function chatGenerate(
   receive: (text: string, details?: { reasoning: string; tools: ChatTool[] }) => void,
 ) {
   desktop();
+  const model = await resolveChatModel(input.model);
+  signal.throwIfAborted();
   const requestId = await invokeCommand<string>("minimax_chat_prepare");
   let cancellation: Promise<void> | undefined;
   const cancel = () => {
@@ -76,7 +82,10 @@ export async function chatGenerate(
     }
   };
   try {
-    const result = await invokeCommand<string>("minimax_chat_stream", { input: { ...input, requestId }, onText });
+    const result = await invokeCommand<string>("minimax_chat_stream", {
+      input: { ...input, model, requestId },
+      onText,
+    });
     await cancellation;
     return result;
   } catch (error) {
@@ -154,13 +163,50 @@ function parseArchive(value: ChatArchive): ChatArchive {
           }
         : m;
     });
-    return { ...t, messages };
+    let versions: ChatVersionGroup[] | undefined;
+    if (t.versions !== undefined) {
+      if (!Array.isArray(t.versions)) throw new Error("会话版本格式不正确，未覆盖原文件。");
+      const heads = new Set<string>();
+      versions = t.versions.map((group) => {
+        if (!group || !Array.isArray(group.variants) || group.variants.length < 2)
+          throw new Error("会话版本格式不正确，未覆盖原文件。");
+        const variants = group.variants.map((branch) => {
+          const parsed = parseArchive({ version: 1, threads: [{ ...t, versions: undefined, messages: branch }] })
+            .threads[0].messages;
+          if (!parsed.length || heads.has(parsed[0].id)) throw new Error("会话版本格式不正确，未覆盖原文件。");
+          heads.add(parsed[0].id);
+          return parsed;
+        });
+        if (variants.some((branch) => branch[0].role !== variants[0][0].role))
+          throw new Error("会话版本格式不正确，未覆盖原文件。");
+        return { variants };
+      });
+    }
+    return { ...t, messages, versions };
   });
   return {
     version: 1,
     threads,
     activeId: threads.some((t) => t.id === value.activeId) ? value.activeId : threads[0]?.id,
   };
+}
+
+/** Each variant keeps its own continuation; the visible messages are the active path. */
+function forkVersion(thread: ChatThread, index: number, head: ChatMessage): ChatThread {
+  const versions = [...(thread.versions ?? [])];
+  const groupIndex = versions.findIndex((group) =>
+    group.variants.some((branch) => branch[0].id === thread.messages[index].id),
+  );
+  const variants =
+    groupIndex < 0
+      ? [thread.messages.slice(index)]
+      : versions[groupIndex].variants.map((branch) =>
+          branch[0].id === thread.messages[index].id ? thread.messages.slice(index) : branch,
+        );
+  const group = { variants: [...variants, [head]] };
+  if (groupIndex < 0) versions.push(group);
+  else versions[groupIndex] = group;
+  return { ...thread, versions, messages: [...thread.messages.slice(0, index), head], updatedAt: Date.now() };
 }
 
 export function createChatController(api: {
@@ -171,12 +217,23 @@ export function createChatController(api: {
   let state: ChatState = { version: 1, threads: [], loading: false, loaded: false, loadError: "", saveError: "" };
   const listeners = new Set<() => void>();
   const runs = new Map<string, AbortController>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const notify = () => listeners.forEach((listener) => listener());
+  const streamNotifications = new Throttler(notify, { wait: 40, leading: true, trailing: true });
+  const checkpoints = new Batcher<undefined>(
+    () => {
+      void flush();
+    },
+    { wait: 450 },
+  );
   let pending: ChatArchive | undefined;
   let saving = false;
-  const publish = (next: ChatState) => {
+  const publish = (next: ChatState, streaming = false) => {
     state = next;
-    listeners.forEach((listener) => listener());
+    if (streaming) streamNotifications.maybeExecute();
+    else {
+      streamNotifications.cancel();
+      notify();
+    }
   };
   const archive = (): ChatArchive => ({ version: 1, threads: state.threads, activeId: state.activeId });
   async function flush() {
@@ -198,19 +255,17 @@ export function createChatController(api: {
     if (!state.loaded) return;
     pending = archive();
     if (immediate) {
-      clearTimeout(timer);
-      timer = undefined;
+      checkpoints.cancel();
+      checkpoints.clear();
       void flush();
-    } else if (!timer) {
-      // Periodic checkpoints during continuous streaming, rather than waiting for a quiet gap.
-      timer = setTimeout(() => {
-        timer = undefined;
-        void flush();
-      }, 450);
+    } else if (!checkpoints.store.state.isPending) {
+      // First-deadline checkpoints persist continuous streams without waiting for silence.
+      checkpoints.addItem(undefined);
     }
   }
-  function change(id: string, update: (thread: ChatThread) => ChatThread, immediate = false) {
-    publish({ ...state, threads: state.threads.map((t) => (t.id === id ? update(t) : t)) });
+
+  function change(id: string, update: (thread: ChatThread) => ChatThread, immediate = false, streaming = false) {
+    publish({ ...state, threads: state.threads.map((t) => (t.id === id ? update(t) : t)) }, streaming);
     persist(immediate);
   }
   const controller = {
@@ -237,7 +292,7 @@ export function createChatController(api: {
         id: crypto.randomUUID(),
         title: "新会话",
         updatedAt: Date.now(),
-        model: "MiniMax-M3",
+        model: "",
         system: "",
         maxTokens: 4096,
         temperature: 1,
@@ -266,6 +321,7 @@ export function createChatController(api: {
     },
     stop(id: string) {
       runs.get(id)?.abort();
+      streamNotifications.flush();
     },
     async send(id: string, text: string) {
       if (!text.trim() || runs.has(id) || !state.loaded) return;
@@ -286,6 +342,24 @@ export function createChatController(api: {
       }));
       await run(id);
     },
+    edit(id: string, messageId: string, text: string) {
+      if (!state.loaded || runs.has(id) || !text.trim() || text.length > 100000) return false;
+      const source = state.threads.find((thread) => thread.id === id);
+      const index = source?.messages.findIndex((message) => message.id === messageId && message.role === "user") ?? -1;
+      if (!source || index < 0 || index >= 998) return false;
+      change(id, () => ({
+        ...forkVersion(source, index, {
+          ...source.messages[index],
+          id: crypto.randomUUID(),
+          text,
+          createdAt: Date.now(),
+        }),
+        title: index === 0 ? Array.from(text.trim()).slice(0, 30).join("") : source.title,
+      }));
+      persist(true);
+      void run(id);
+      return true;
+    },
     async reload(id: string, parentId: string | null) {
       if (runs.has(id)) return;
       const thread = state.threads.find((t) => t.id === id);
@@ -293,16 +367,47 @@ export function createChatController(api: {
       const index = thread.messages.findIndex((m) => m.id === parentId && m.role === "user");
       // Only regenerate the latest answer, so existing later turns are never silently discarded.
       if (index < 0 || thread.messages.slice(index + 1).some((m) => m.role === "user")) return;
-      change(id, (t) => ({ ...t, messages: t.messages.slice(0, index + 1) }));
-      await run(id);
+      const previous = thread.messages[index + 1];
+      const nextId = crypto.randomUUID();
+      if (previous?.role === "assistant") {
+        const head: ChatMessage = { id: nextId, role: "assistant", text: "", createdAt: Date.now(), status: "running" };
+        change(id, (t) => ({ ...forkVersion(t, index + 1, head), messages: t.messages.slice(0, index + 1) }));
+      } else change(id, (t) => ({ ...t, messages: t.messages.slice(0, index + 1) }));
+      await run(id, nextId);
+    },
+    switchVersion(id: string, messageId: string, target: number) {
+      if (!state.loaded || runs.has(id) || !Number.isInteger(target)) return false;
+      const thread = state.threads.find((t) => t.id === id);
+      const index = thread?.messages.findIndex((m) => m.id === messageId) ?? -1;
+      if (!thread || index < 0) return false;
+      const groupIndex =
+        thread.versions?.findIndex((group) => group.variants.some((branch) => branch[0].id === messageId)) ?? -1;
+      const group = thread.versions?.[groupIndex];
+      if (!group || target < 0 || target >= group.variants.length || group.variants[target][0].id === messageId)
+        return false;
+      const variants = group.variants.map((branch) =>
+        branch[0].id === messageId ? thread.messages.slice(index) : branch,
+      );
+      const messages = [...thread.messages.slice(0, index), ...variants[target]];
+      change(
+        id,
+        (t) => ({
+          ...t,
+          messages,
+          title: index === 0 ? Array.from(messages[0].text.trim()).slice(0, 30).join("") : t.title,
+          versions: t.versions!.map((value, i) => (i === groupIndex ? { variants } : value)),
+          updatedAt: Date.now(),
+        }),
+        true,
+      );
+      return true;
     },
   };
-  async function run(id: string) {
+  async function run(id: string, messageId = crypto.randomUUID()) {
     const thread = state.threads.find((t) => t.id === id);
     if (!thread) return;
     const abort = new AbortController();
     runs.set(id, abort);
-    const messageId = crypto.randomUUID();
     const input: ChatRequest = {
       toolsEnabled: thread.toolsEnabled ?? false,
       model: thread.model,
@@ -320,17 +425,24 @@ export function createChatController(api: {
       createdAt: Date.now(),
       status: "running",
     };
-    const update = (patch: Partial<ChatMessage>) =>
-      change(id, (t) => ({
-        ...t,
-        updatedAt: Date.now(),
-        messages: t.messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m)),
-      }));
+    const update = (patch: Partial<ChatMessage>, streaming = false) =>
+      change(
+        id,
+        (t) => ({
+          ...t,
+          updatedAt: Date.now(),
+          messages: t.messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m)),
+        }),
+        false,
+        streaming,
+      );
     change(id, (t) => ({ ...t, messages: [...t.messages, assistant] }));
     try {
       const answer = await api.generate(input, abort.signal, (text, details) => {
-        if (!abort.signal.aborted)
-          update({ text, ...(details ? { reasoning: details.reasoning, tools: details.tools } : {}) });
+        if (abort.signal.aborted) return;
+        const previous = state.threads.find((t) => t.id === id)?.messages.find((m) => m.id === messageId);
+        const toolsChanged = details && JSON.stringify(previous?.tools ?? []) !== JSON.stringify(details.tools);
+        update({ text, ...(details ? { reasoning: details.reasoning, tools: details.tools } : {}) }, !toolsChanged);
       });
       update(abort.signal.aborted ? { status: "stopped", error: "已停止生成" } : { text: answer, status: "complete" });
     } catch (error) {

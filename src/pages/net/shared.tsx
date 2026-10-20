@@ -2,15 +2,16 @@ import { RefreshCw, Shield, ShieldAlert } from "lucide-react";
 import { BypassRulesDialogButton, parseProxyOverride } from "@/components/proxy/BypassRulesDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 export interface ProxyState {
   enabled: boolean;
   server: string;
   proxy_override: string;
+  use_setup_script: boolean;
+  setup_script_url: string;
+  auto_detect: boolean;
 }
 
 export interface NetworkProfile {
@@ -33,15 +34,11 @@ export function ProxyStatusCard({
   state,
   refreshing,
   toggling,
-  canEnable,
-  onToggle,
   onRefresh,
 }: {
   state: ProxyState | null;
   refreshing: boolean;
   toggling: boolean;
-  canEnable: boolean;
-  onToggle: (enabled: boolean) => void;
   onRefresh: () => void;
 }) {
   const bypassEntries = state?.proxy_override ? parseProxyOverride(state.proxy_override) : [];
@@ -51,28 +48,13 @@ export function ProxyStatusCard({
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <div className="space-y-1">
           <CardTitle className="text-base">当前系统代理</CardTitle>
-          <CardDescription>仅 Windows 可读取系统代理状态</CardDescription>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {state != null ? (
-            <div className="flex items-center gap-2">
-              <Label htmlFor="proxy-master-switch" className="text-muted-foreground text-xs">
-                总开关
-              </Label>
-              <Switch
-                id="proxy-master-switch"
-                checked={state.enabled}
-                disabled={toggling || refreshing || (!state.enabled && !canEnable)}
-                onCheckedChange={onToggle}
-                aria-label={state.enabled ? "关闭系统代理" : "启用系统代理"}
-              />
-            </div>
-          ) : null}
           <Button
             type="button"
             variant="outline"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="shrink-0"
             title="重新查询当前系统代理状态"
             aria-label="刷新代理状态"
             disabled={refreshing || toggling}
@@ -84,22 +66,47 @@ export function ProxyStatusCard({
       </CardHeader>
       <CardContent>
         {state == null ? (
-          <p className="text-muted-foreground text-sm">当前系统代理状态不可用。</p>
-        ) : state.enabled ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="success">已启用</Badge>
-            <span className="font-mono text-sm">{state.server}</span>
-            {bypassEntries.length > 0 ? (
-              <BypassRulesDialogButton
-                title="当前系统代理排除"
-                entries={bypassEntries}
-                summary={`排除 ${bypassEntries.length} 条`}
-                showSummary
-              />
-            ) : null}
-          </div>
+          <p className="text-muted-foreground text-sm">
+            {refreshing ? "正在读取系统代理…" : "当前系统代理状态不可用。"}
+          </p>
         ) : (
-          <Badge variant="secondary">未启用本地代理</Badge>
+          <dl className="grid grid-cols-2 gap-4 text-sm @min-[48rem]/proxy:grid-cols-3">
+            <div className="min-w-0 space-y-1">
+              <dt className="text-muted-foreground">手动代理</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <Badge variant={state.enabled ? "success" : "secondary"}>{state.enabled ? "开启" : "关闭"}</Badge>
+                {state.enabled && (
+                  <>
+                    <span className="font-mono break-all">{state.server}</span>
+                    {bypassEntries.length > 0 && (
+                      <BypassRulesDialogButton
+                        title="当前系统代理排除"
+                        entries={bypassEntries}
+                        summary={`排除 ${bypassEntries.length} 条`}
+                        showSummary
+                      />
+                    )}
+                  </>
+                )}
+              </dd>
+            </div>
+            <div className="min-w-0 space-y-1">
+              <dt className="text-muted-foreground">PAC 设置脚本</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <Badge
+                  variant={state.use_setup_script ? "success" : "secondary"}
+                  aria-label={`设置脚本${state.use_setup_script ? "开启" : "关闭"}`}
+                >
+                  {state.use_setup_script ? "开启" : "关闭"}
+                </Badge>
+                {state.use_setup_script && <span className="font-mono break-all">{state.setup_script_url}</span>}
+              </dd>
+            </div>
+            <div className="col-span-2 flex items-center gap-2 @min-[48rem]/proxy:col-span-1 @min-[48rem]/proxy:block @min-[48rem]/proxy:space-y-1">
+              <dt className="text-muted-foreground">自动检测设置</dt>
+              <dd>{state.auto_detect ? "开启" : "关闭"} · 保持不变</dd>
+            </div>
+          </dl>
         )}
       </CardContent>
     </Card>

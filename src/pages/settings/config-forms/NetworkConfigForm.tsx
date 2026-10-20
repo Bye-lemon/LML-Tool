@@ -1,11 +1,11 @@
+import { useFormArray, useValidatedForm } from "@/components/ui/form-model";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { forwardRef } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+
 import { ConfigFormSection } from "./ConfigFormSection";
 import { networkFormSchema, type NetworkFormValues } from "./schemas";
 import { nextUniqueId, parseNetworkFormData, serializeNetworkForm } from "./serialize";
@@ -18,7 +18,7 @@ function defaultNetworkProfiles(data: Record<string, unknown>) {
   const id = nextUniqueId("profile", []);
   return [
     {
-      key: `net-${Date.now()}`,
+      key: crypto.randomUUID(),
       id,
       name: "",
       mode: "dhcp" as const,
@@ -36,21 +36,21 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
   { initialData },
   ref,
 ) {
-  const form = useForm<NetworkFormValues>({
-    resolver: zodResolver(networkFormSchema),
+  const { form, reset } = useValidatedForm<NetworkFormValues>({
+    schema: networkFormSchema,
     defaultValues: { profiles: defaultNetworkProfiles(initialData) },
     mode: "onBlur",
   });
 
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "profiles", keyName: "key" });
+  const { fields, append, remove } = useFormArray(form, "profiles");
 
-  useValidatedConfigFormRef(ref, form, networkFormSchema, (data) => serializeNetworkForm(data.profiles));
+  useValidatedConfigFormRef(ref, form, networkFormSchema, (data) => serializeNetworkForm(data.profiles), reset);
 
   const addProfile = () => {
-    const ids = form.getValues("profiles").map((p) => p.id);
+    const ids = form.getFieldValue("profiles").map((p) => p.id);
     const id = nextUniqueId("profile", ids);
     append({
-      key: `net-${Date.now()}`,
+      key: crypto.randomUUID(),
       id,
       name: "",
       mode: "dhcp",
@@ -64,11 +64,11 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
   };
 
   return (
-    <Form {...form}>
+    <Form form={form}>
       <div className="space-y-4">
         {fields.map((field, index) => {
-          const mode = form.watch(`profiles.${index}.mode`);
-          const dnsMode = form.watch(`profiles.${index}.dnsMode`);
+          const mode = field.mode;
+          const dnsMode = field.dnsMode;
           return (
             <ConfigFormSection
               key={field.key}
@@ -83,25 +83,20 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
               }
             >
               <div className="responsive-fields gap-3">
-                <FormTextField
-                  control={form.control}
-                  name={`profiles.${index}.id`}
-                  label="配置 ID"
-                  placeholder="dhcp"
-                />
-                <FormTextField
-                  control={form.control}
-                  name={`profiles.${index}.name`}
-                  label="显示名称"
-                  placeholder="DHCP"
-                />
+                <FormTextField form={form} name={`profiles[${index}].id`} label="配置 ID" placeholder="dhcp" />
+                <FormTextField form={form} name={`profiles[${index}].name`} label="显示名称" placeholder="DHCP" />
                 <FormField
-                  control={form.control}
-                  name={`profiles.${index}.mode`}
+                  form={form}
+                  name={`profiles[${index}].mode`}
                   render={({ field: f }) => (
                     <FormItem>
                       <FormLabel>模式</FormLabel>
-                      <Select value={f.value} onValueChange={f.onChange}>
+                      <Select
+                        value={f.value}
+                        onValueChange={(value) => {
+                          if (value === "dhcp" || value === "static") f.onChange(value);
+                        }}
+                      >
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue />
@@ -119,32 +114,37 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                 {mode === "static" ? (
                   <>
                     <FormTextField
-                      control={form.control}
-                      name={`profiles.${index}.ip`}
+                      form={form}
+                      name={`profiles[${index}].ip`}
                       label="IP 地址"
                       placeholder="192.168.1.100"
                     />
                     <FormTextField
-                      control={form.control}
-                      name={`profiles.${index}.mask`}
+                      form={form}
+                      name={`profiles[${index}].mask`}
                       label="子网掩码"
                       placeholder="255.255.255.0"
                     />
                     <FormTextField
-                      control={form.control}
-                      name={`profiles.${index}.gateway`}
+                      form={form}
+                      name={`profiles[${index}].gateway`}
                       label="网关"
                       placeholder="192.168.1.1"
                     />
                   </>
                 ) : null}
                 <FormField
-                  control={form.control}
-                  name={`profiles.${index}.dnsMode`}
+                  form={form}
+                  name={`profiles[${index}].dnsMode`}
                   render={({ field: f }) => (
                     <FormItem>
                       <FormLabel>DNS</FormLabel>
-                      <Select value={f.value} onValueChange={f.onChange}>
+                      <Select
+                        value={f.value}
+                        onValueChange={(value) => {
+                          if (value === "auto" || value === "manual") f.onChange(value);
+                        }}
+                      >
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue />
@@ -161,18 +161,8 @@ export const NetworkConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(f
                 />
                 {dnsMode === "manual" ? (
                   <>
-                    <FormTextField
-                      control={form.control}
-                      name={`profiles.${index}.dns1`}
-                      label="DNS 1"
-                      placeholder="8.8.8.8"
-                    />
-                    <FormTextField
-                      control={form.control}
-                      name={`profiles.${index}.dns2`}
-                      label="DNS 2"
-                      placeholder="8.8.4.4"
-                    />
+                    <FormTextField form={form} name={`profiles[${index}].dns1`} label="DNS 1" placeholder="8.8.8.8" />
+                    <FormTextField form={form} name={`profiles[${index}].dns2`} label="DNS 2" placeholder="8.8.4.4" />
                   </>
                 ) : null}
               </div>

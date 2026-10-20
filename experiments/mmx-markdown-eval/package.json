@@ -1,0 +1,12 @@
+{
+  "name": "mmx-markdown-evaluation",
+  "private": true,
+  "type": "module",
+  "description": "Isolated TanStack Markdown/Highlight evaluation; not imported by production routes",
+  "dependencies": {
+    "@tanstack/highlight": "1.1.0",
+    "@tanstack/markdown": "1.0.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
+  }
+}

@@ -1,6 +1,9 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { EmbeddingMetricHelp, MetricHeading } from "./EmbeddingMetricHelp";
 import { InputTemplateHelp } from "@/components/nlp/InputTemplateHelp";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,14 +15,12 @@ import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
-  TableColumns,
-  Table,
-  TableRow,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridRow,
+  DataGridCell,
+  DataGridHead,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { useEmbeddingOwner } from "@/lib/nlp-embedding-models";
 import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
 import {
@@ -74,22 +75,12 @@ const initialSession = () => ({
   allowTruncation: false,
   report: null as ExplorationReport | null,
 });
-let session = initialSession();
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-};
-const snapshot = () => session;
+const sessionStore = createStore(initialSession());
 export function resetRetrievalExploration() {
-  session = initialSession();
-  listeners.forEach((fn) => fn());
+  sessionStore.setState(initialSession);
 }
-function update(patch: Partial<typeof session>) {
-  session = { ...session, ...patch };
-  listeners.forEach((fn) => fn());
+function update(patch: Partial<ReturnType<typeof initialSession>>) {
+  sessionStore.setState((previous) => ({ ...previous, ...patch }));
 }
 const number = (value: number | null | undefined, digits = 4) => (value == null ? "—" : value.toFixed(digits));
 const words = (text: string) => [...new Set(text.split(/\s+/u).filter(Boolean))];
@@ -108,7 +99,7 @@ export function RetrievalExplorer({
   onQueryChange?: (text: string) => void;
   executionDevice?: "CPU" | "GPU";
 }) {
-  const state = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const state = useSelector(sessionStore, (session) => session);
   const task = useEmbeddingLabTask();
   const owner = useEmbeddingOwner();
   const locked = task.running || !!owner;
@@ -152,7 +143,7 @@ export function RetrievalExplorer({
       return { strategy, won, tied, lost };
     });
   useEffect(() => {
-    if (queryText !== undefined && queryText !== session.input) update({ input: queryText });
+    if (queryText !== undefined && queryText !== sessionStore.get().input) update({ input: queryText });
   }, [queryText]);
   const setInput = (input: string) => {
     update({ input });
@@ -809,41 +800,49 @@ export function RetrievalExplorer({
                 setActiveDocument("");
               }}
             />
-            <TableScrollRegion
+            <DataGridScrollRegion
               label="检索策略汇总，可横向滚动"
               axis="horizontal"
               className="rounded-lg border"
               focusable={summaries.length > 0}
             >
-              <Table unwrapped aria-label="检索策略汇总">
-                <TableColumns
-                  labels={[
-                    "策略",
-                    <MetricHeading metric="evaluatedQueries">有效 Query</MetricHeading>,
-                    <MetricHeading metric="recall">Recall@K</MetricHeading>,
-                    <MetricHeading metric="precision">Precision@K</MetricHeading>,
-                    <MetricHeading metric="mrr">MRR@K</MetricHeading>,
-                    <MetricHeading metric="ndcg">nDCG@K</MetricHeading>,
-                  ]}
-                />
-                <TableBody>
-                  {summaries.map((s) => (
-                    <TableRow key={s.strategy}>
-                      <TableHead scope="row" className="h-auto font-normal">
+              <DataGridRecords
+                unwrapped
+                aria-label="检索策略汇总"
+                records={summaries.map((s, __gridIndex) => {
+                  return {
+                    id: String(s.strategy),
+                    cells: [
+                      <DataGridHead scope="row" className="h-auto font-normal">
                         {STRATEGY_NAMES[s.strategy]}
-                      </TableHead>
-                      <TableCell>
+                      </DataGridHead>,
+                      <DataGridCell>
                         {s.evaluated}/{queries.length}
-                      </TableCell>
-                      <TableCell>{number(s.recall)}</TableCell>
-                      <TableCell>{number(s.precision)}</TableCell>
-                      <TableCell>{number(s.mrr)}</TableCell>
-                      <TableCell>{number(s.ndcg)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableScrollRegion>
+                      </DataGridCell>,
+                      <DataGridCell>{number(s.recall)}</DataGridCell>,
+                      <DataGridCell>{number(s.precision)}</DataGridCell>,
+                      <DataGridCell>{number(s.mrr)}</DataGridCell>,
+                      <DataGridCell>{number(s.ndcg)}</DataGridCell>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                  };
+                })}
+                header={
+                  <>
+                    <DataGridColumns
+                      labels={[
+                        "策略",
+                        <MetricHeading metric="evaluatedQueries">有效 Query</MetricHeading>,
+                        <MetricHeading metric="recall">Recall@K</MetricHeading>,
+                        <MetricHeading metric="precision">Precision@K</MetricHeading>,
+                        <MetricHeading metric="mrr">MRR@K</MetricHeading>,
+                        <MetricHeading metric="ndcg">nDCG@K</MetricHeading>,
+                      ]}
+                    />
+                  </>
+                }
+              />
+            </DataGridScrollRegion>
             <p className="text-muted-foreground text-xs">
               未标注文档按 0 计分；没有正例的 Query 不计入均值。标注不完整时指标仅供探索，结果重合不代表相关性。
             </p>
@@ -894,31 +893,39 @@ export function RetrievalExplorer({
                   {!selected.result.queryTerms.length ? (
                     <p className="mt-2 text-sm">分词后没有可检索词项；BM25 不产生候选。</p>
                   ) : (
-                    <TableScrollRegion label="Query 词项与 IDF，可横向滚动" axis="horizontal" className="mt-2">
-                      <Table unwrapped aria-label="Query 词项与 IDF">
-                        <TableColumns
-                          labels={[
-                            "词项",
-                            <MetricHeading metric="documentFrequency">文档频率</MetricHeading>,
-                            <MetricHeading metric="idf">IDF</MetricHeading>,
-                          ]}
-                        />
-                        <TableBody>
-                          {selected.result.queryTerms.map((t) => (
-                            <TableRow key={t.term}>
-                              <TableHead scope="row" className="h-auto font-normal">
+                    <DataGridScrollRegion label="Query 词项与 IDF，可横向滚动" axis="horizontal" className="mt-2">
+                      <DataGridRecords
+                        unwrapped
+                        aria-label="Query 词项与 IDF"
+                        records={selected.result.queryTerms.map((t, __gridIndex) => {
+                          return {
+                            id: String(t.term),
+                            cells: [
+                              <DataGridHead scope="row" className="h-auto font-normal">
                                 {t.term}
-                              </TableHead>
-                              <TableCell>
+                              </DataGridHead>,
+                              <DataGridCell>
                                 {t.documentFrequency}
                                 {!t.documentFrequency && " · 未入词表"}
-                              </TableCell>
-                              <TableCell>{number(t.idf)}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </TableScrollRegion>
+                              </DataGridCell>,
+                              <DataGridCell>{number(t.idf)}</DataGridCell>,
+                            ],
+                            renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                          };
+                        })}
+                        header={
+                          <>
+                            <DataGridColumns
+                              labels={[
+                                "词项",
+                                <MetricHeading metric="documentFrequency">文档频率</MetricHeading>,
+                                <MetricHeading metric="idf">IDF</MetricHeading>,
+                              ]}
+                            />
+                          </>
+                        }
+                      />
+                    </DataGridScrollRegion>
                   )}
                 </details>
                 <div className="responsive-cards">
@@ -999,28 +1006,36 @@ export function RetrievalExplorer({
                     </div>
                     <pre className="max-h-64 overflow-auto text-sm whitespace-pre-wrap">{selectedHit.text}</pre>
                     {selectedHit.terms.length > 0 && (
-                      <TableScrollRegion label="命中词评分贡献，可横向滚动" axis="horizontal">
-                        <Table unwrapped aria-label="命中词评分贡献">
-                          <TableColumns
-                            labels={[
-                              "命中词",
-                              <MetricHeading metric="termFrequency">词频</MetricHeading>,
-                              <MetricHeading metric="bm25">BM25 贡献</MetricHeading>,
-                            ]}
-                          />
-                          <TableBody>
-                            {selectedHit.terms.map((term) => (
-                              <TableRow key={term.term}>
-                                <TableHead scope="row" className="h-auto font-normal">
+                      <DataGridScrollRegion label="命中词评分贡献，可横向滚动" axis="horizontal">
+                        <DataGridRecords
+                          unwrapped
+                          aria-label="命中词评分贡献"
+                          records={selectedHit.terms.map((term, __gridIndex) => {
+                            return {
+                              id: String(term.term),
+                              cells: [
+                                <DataGridHead scope="row" className="h-auto font-normal">
                                   {term.term}
-                                </TableHead>
-                                <TableCell>{term.frequency}</TableCell>
-                                <TableCell>{number(term.score)}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </TableScrollRegion>
+                                </DataGridHead>,
+                                <DataGridCell>{term.frequency}</DataGridCell>,
+                                <DataGridCell>{number(term.score)}</DataGridCell>,
+                              ],
+                              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                            };
+                          })}
+                          header={
+                            <>
+                              <DataGridColumns
+                                labels={[
+                                  "命中词",
+                                  <MetricHeading metric="termFrequency">词频</MetricHeading>,
+                                  <MetricHeading metric="bm25">BM25 贡献</MetricHeading>,
+                                ]}
+                              />
+                            </>
+                          }
+                        />
+                      </DataGridScrollRegion>
                     )}
                     {selectedHit.explanation != null ? (
                       <details>

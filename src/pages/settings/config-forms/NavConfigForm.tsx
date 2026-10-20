@@ -1,10 +1,10 @@
+import { useFormArray, useValidatedForm, type FormModel } from "@/components/ui/form-model";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { forwardRef } from "react";
-import { useFieldArray, useForm, type Control } from "react-hook-form";
+
 import { ConfigFormSection } from "./ConfigFormSection";
 import { navFormSchema, type NavFormValues } from "./schemas";
 import { parseNavFormData, serializeNavForm } from "./serialize";
@@ -14,15 +14,11 @@ import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 function defaultNavGroups(data: Record<string, unknown>) {
   const parsed = parseNavFormData(data);
   if (parsed.length > 0) return parsed;
-  return [{ key: `nav-${Date.now()}`, name: "", links: [{ key: `link-${Date.now()}`, label: "", url: "" }] }];
+  return [{ key: crypto.randomUUID(), name: "", links: [{ key: crypto.randomUUID(), label: "", url: "" }] }];
 }
 
-function NavGroupLinks({ control, groupIndex }: { control: Control<NavFormValues>; groupIndex: number }) {
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: `groups.${groupIndex}.links`,
-    keyName: "key",
-  });
+function NavGroupLinks({ form: control, groupIndex }: { form: FormModel<NavFormValues>; groupIndex: number }) {
+  const { fields, append, remove } = useFormArray(control, `groups[${groupIndex}].links`);
 
   return (
     <div className="@container/nav-links space-y-3">
@@ -33,15 +29,15 @@ function NavGroupLinks({ control, groupIndex }: { control: Control<NavFormValues
           className="grid gap-2 rounded-lg border p-3 @min-[32rem]/nav-links:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
           <FormTextField
-            control={control}
-            name={`groups.${groupIndex}.links.${li}.label`}
+            form={control}
+            name={`groups[${groupIndex}].links[${li}].label`}
             label="标签"
             labelClassName="text-xs"
             placeholder="GitHub"
           />
           <FormTextField
-            control={control}
-            name={`groups.${groupIndex}.links.${li}.url`}
+            form={control}
+            name={`groups[${groupIndex}].links[${li}].url`}
             label="URL"
             labelClassName="text-xs"
             placeholder="https://github.com"
@@ -64,7 +60,7 @@ function NavGroupLinks({ control, groupIndex }: { control: Control<NavFormValues
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => append({ key: `link-${Date.now()}`, label: "", url: "" })}
+        onClick={() => append({ key: crypto.randomUUID(), label: "", url: "" })}
       >
         <Plus className="mr-1 h-4 w-4" />
         添加链接
@@ -77,26 +73,26 @@ export const NavConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   { initialData },
   ref,
 ) {
-  const form = useForm<NavFormValues>({
-    resolver: zodResolver(navFormSchema),
+  const { form, reset } = useValidatedForm<NavFormValues>({
+    schema: navFormSchema,
     defaultValues: { groups: defaultNavGroups(initialData) },
     mode: "onBlur",
   });
 
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "groups", keyName: "key" });
+  const { fields, append, remove } = useFormArray(form, "groups");
 
-  useValidatedConfigFormRef(ref, form, navFormSchema, (data) => serializeNavForm(data.groups));
+  useValidatedConfigFormRef(ref, form, navFormSchema, (data) => serializeNavForm(data.groups), reset);
 
   const addGroup = () => {
     append({
-      key: `nav-${Date.now()}`,
+      key: crypto.randomUUID(),
       name: "",
-      links: [{ key: `link-${Date.now()}`, label: "", url: "" }],
+      links: [{ key: crypto.randomUUID(), label: "", url: "" }],
     });
   };
 
   return (
-    <Form {...form}>
+    <Form form={form}>
       <div className="space-y-4">
         {fields.map((group, gi) => (
           <ConfigFormSection
@@ -111,8 +107,8 @@ export const NavConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
               ) : null
             }
           >
-            <FormTextField control={form.control} name={`groups.${gi}.name`} label="分组名称" placeholder="常用工具" />
-            <NavGroupLinks control={form.control} groupIndex={gi} />
+            <FormTextField form={form} name={`groups[${gi}].name`} label="分组名称" placeholder="常用工具" />
+            <NavGroupLinks form={form} groupIndex={gi} />
           </ConfigFormSection>
         ))}
         <Button type="button" variant="outline" onClick={addGroup}>

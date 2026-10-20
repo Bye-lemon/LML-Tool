@@ -1,17 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
@@ -428,42 +428,53 @@ export default function ThresholdContourPage() {
               {topContours.length === 0 ? (
                 <p className="text-muted-foreground text-sm">无符合面积条件的轮廓</p>
               ) : (
-                <TableScrollRegion label="轮廓面积排序结果，可横向滚动" axis="horizontal">
-                  <Table aria-label="按面积从大到小排列的轮廓结果" unwrapped className="w-full text-left text-xs">
-                    <TableHeader>
-                      <TableRow className="text-muted-foreground border-b">
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          排名
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          面积（像素²）
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 pr-2 font-medium">
-                          质心（像素）
-                        </TableHead>
-                        <TableHead scope="col" className="py-1.5 font-medium">
-                          外接框（像素）
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {topContours.map((c, index) => (
-                        <TableRow key={c.id} className="border-border/40 border-b last:border-0">
-                          <TableHead scope="row" className="h-auto py-1.5 pr-2 font-normal tabular-nums">
+                <DataGridScrollRegion label="轮廓面积排序结果，可横向滚动" axis="horizontal">
+                  <DataGridRecords
+                    aria-label="按面积从大到小排列的轮廓结果"
+                    unwrapped
+                    className="w-full text-left text-xs"
+                    records={topContours.map((c, index) => {
+                      return {
+                        id: String(c.id),
+                        cells: [
+                          <DataGridHead scope="row" className="h-auto py-1.5 pr-2 font-normal tabular-nums">
                             {index + 1}
-                          </TableHead>
-                          <TableCell className="py-1.5 pr-2 tabular-nums">{c.area}</TableCell>
-                          <TableCell className="py-1.5 pr-2 tabular-nums">
+                          </DataGridHead>,
+                          <DataGridCell className="py-1.5 pr-2 tabular-nums">{c.area}</DataGridCell>,
+                          <DataGridCell className="py-1.5 pr-2 tabular-nums">
                             {c.centroid.x.toFixed(1)}, {c.centroid.y.toFixed(1)}
-                          </TableCell>
-                          <TableCell className="py-1.5 tabular-nums">
+                          </DataGridCell>,
+                          <DataGridCell className="py-1.5 tabular-nums">
                             {c.bbox.x},{c.bbox.y} {c.bbox.width}×{c.bbox.height}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableScrollRegion>
+                          </DataGridCell>,
+                        ],
+                        renderRow: (__gridCells: DataGridRowContent) => (
+                          <DataGridRow className="border-border/40 border-b last:border-0">{__gridCells}</DataGridRow>
+                        ),
+                      };
+                    })}
+                    header={
+                      <>
+                        <DataGridHeader>
+                          <DataGridRow className="text-muted-foreground border-b">
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              排名
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              面积（像素²）
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 pr-2 font-medium">
+                              质心（像素）
+                            </DataGridHead>
+                            <DataGridHead scope="col" className="py-1.5 font-medium">
+                              外接框（像素）
+                            </DataGridHead>
+                          </DataGridRow>
+                        </DataGridHeader>
+                      </>
+                    }
+                  />
+                </DataGridScrollRegion>
               )}
             </CardContent>
           </Card>

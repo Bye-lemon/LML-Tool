@@ -107,3 +107,4 @@ $RECYCLE.BIN/
 
 # Local npm cache used for dependency installation
 .npm-cache/
+/.tmp/npm-cache/

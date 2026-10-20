@@ -6,6 +6,11 @@ import { PriceSettings } from "@/components/agent-trace/TracePriceSettings";
 import { traceApi } from "@/lib/agent-trace/api";
 import { analysis } from "./fixtures/agent-trace-data";
 import { fixturePrice } from "./fixtures/agent-trace-pricing";
+import * as nativePricing from "@/lib/agent-trace/native-pricing";
+import { beforeEach } from "vitest";
+beforeEach(() => {
+  vi.spyOn(nativePricing, "matchTracePrice").mockResolvedValue(null);
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -90,4 +95,14 @@ it("makes a long selected price card keyboard-scrollable with table semantics", 
   const table = within(region).getByRole("table", { name: "LiteLLM 价目分档规则" });
   expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
   expect(within(table).getAllByRole("rowheader")).toHaveLength(20);
+});
+
+it("prevents saving when native price matching fails", async () => {
+  vi.mocked(nativePricing.matchTracePrice).mockRejectedValue(new Error("价格配置不可读"));
+  const save = vi.spyOn(traceApi, "savePrices").mockResolvedValue();
+  show();
+  expect(await screen.findByText(/价格配置不可读/)).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByText("自定义固定单价"));
+  expect(screen.getByRole("button", { name: "保存自定义价格" })).toBeDisabled();
+  expect(save).not.toHaveBeenCalled();
 });

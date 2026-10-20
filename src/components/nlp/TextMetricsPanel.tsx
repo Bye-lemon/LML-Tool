@@ -1,17 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { StaggerList } from "@/components/layout/motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  TableColumns,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { downloadBlob } from "@/lib/browser-download";
 import { useNlpResource } from "@/lib/nlp-resources";
 import {
@@ -312,28 +312,41 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
             <h3 className="text-sm font-medium">输入表征 · {unitNames[report.parameters.unit]}</h3>
             <span className="text-muted-foreground font-mono text-xs">{report.elapsedMs.toFixed(1)} ms</span>
           </div>
-          <TableScrollRegion label="输入表征统计，可横向滚动" axis="horizontal">
-            <Table unwrapped aria-label="输入表征统计" className="w-full text-left text-xs">
-              <TableColumns
-                className="text-muted-foreground"
-                headClassName="p-2 font-medium"
-                labels={["输入", "原文码点", "序列长度", "不同单位数", "Type / Token"]}
-              />
-              <TableBody>
-                {(["before", "after"] as const).map((side) => (
-                  <TableRow key={side} className="border-t">
-                    <TableHead scope="row" className="h-auto p-2 font-medium">
+          <DataGridScrollRegion label="输入表征统计，可横向滚动" axis="horizontal">
+            <DataGridRecords
+              unwrapped
+              aria-label="输入表征统计"
+              className="w-full text-left text-xs"
+              records={(["before", "after"] as const).map((side, __gridIndex) => {
+                return {
+                  id: String(side),
+                  cells: [
+                    <DataGridHead scope="row" className="h-auto p-2 font-medium">
                       {side === "before" ? "文本 A" : "文本 B"}
-                    </TableHead>
-                    <TableCell className="p-2 font-mono">{report.input[side].sourceCodepoints}</TableCell>
-                    <TableCell className="p-2 font-mono">{report.input[side].units.length}</TableCell>
-                    <TableCell className="p-2 font-mono">{report.input[side].uniqueUnits}</TableCell>
-                    <TableCell className="p-2 font-mono">{metricPercent(report.input[side].typeTokenRatio)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                    </DataGridHead>,
+                    <DataGridCell className="p-2 font-mono">{report.input[side].sourceCodepoints}</DataGridCell>,
+                    <DataGridCell className="p-2 font-mono">{report.input[side].units.length}</DataGridCell>,
+                    <DataGridCell className="p-2 font-mono">{report.input[side].uniqueUnits}</DataGridCell>,
+                    <DataGridCell className="p-2 font-mono">
+                      {metricPercent(report.input[side].typeTokenRatio)}
+                    </DataGridCell>,
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => (
+                    <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                  ),
+                };
+              })}
+              header={
+                <>
+                  <DataGridColumns
+                    className="text-muted-foreground"
+                    headClassName="p-2 font-medium"
+                    labels={["输入", "原文码点", "序列长度", "不同单位数", "Type / Token"]}
+                  />
+                </>
+              }
+            />
+          </DataGridScrollRegion>
           <details className="rounded-lg border p-3">
             <summary className="cursor-pointer text-xs font-medium">检查实际预处理序列</summary>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -485,35 +498,48 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
                 tabIndex={0}
                 className="focus-windows max-h-[60dvh] overflow-auto rounded-lg border"
               >
-                <Table unwrapped aria-label="分布差异特征与统计值" className="w-full text-left text-xs">
-                  <TableHeader className="fluent-toolbar sticky top-0">
-                    <TableRow>
-                      {["特征单位数组", "A 频次", "B 频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
-                        <TableHead key={label} scope="col" className="p-3 font-medium whitespace-nowrap">
-                          {label}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {features.slice(0, visible).map((feature) => (
-                      <TableRow key={JSON.stringify(feature.feature)} className="border-t">
-                        <TableCell className="max-w-72 p-3 font-mono break-all whitespace-pre-wrap">
+                <DataGridRecords
+                  unwrapped
+                  aria-label="分布差异特征与统计值"
+                  className="w-full text-left text-xs"
+                  records={features.slice(0, visible).map((feature, __gridIndex) => {
+                    return {
+                      id: String(JSON.stringify(feature.feature)),
+                      cells: [
+                        <DataGridCell className="max-w-72 p-3 font-mono break-all whitespace-pre-wrap">
                           {JSON.stringify(feature.feature)}
-                        </TableCell>
-                        <TableCell className="p-3 font-mono">{feature.beforeCount}</TableCell>
-                        <TableCell className="p-3 font-mono">{feature.afterCount}</TableCell>
-                        <TableCell className="p-3 font-mono">{metricNumber(feature.beforeProbability)}</TableCell>
-                        <TableCell className="p-3 font-mono">{metricNumber(feature.afterProbability)}</TableCell>
-                        <TableCell className="p-3 font-mono">
+                        </DataGridCell>,
+                        <DataGridCell className="p-3 font-mono">{feature.beforeCount}</DataGridCell>,
+                        <DataGridCell className="p-3 font-mono">{feature.afterCount}</DataGridCell>,
+                        <DataGridCell className="p-3 font-mono">
+                          {metricNumber(feature.beforeProbability)}
+                        </DataGridCell>,
+                        <DataGridCell className="p-3 font-mono">{metricNumber(feature.afterProbability)}</DataGridCell>,
+                        <DataGridCell className="p-3 font-mono">
                           {feature.delta > 0 ? "+" : ""}
                           {metricNumber(feature.delta)}
-                        </TableCell>
-                        <TableCell className="p-3 font-mono">{metricNumber(feature.jsContribution)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                        </DataGridCell>,
+                        <DataGridCell className="p-3 font-mono">{metricNumber(feature.jsContribution)}</DataGridCell>,
+                      ],
+                      renderRow: (__gridCells: DataGridRowContent) => (
+                        <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                      ),
+                    };
+                  })}
+                  header={
+                    <>
+                      <DataGridHeader className="fluent-toolbar sticky top-0">
+                        <DataGridRow>
+                          {["特征单位数组", "A 频次", "B 频次", "P", "Q", "Δp = Q−P", "JS 贡献"].map((label) => (
+                            <DataGridHead key={label} scope="col" className="p-3 font-medium whitespace-nowrap">
+                              {label}
+                            </DataGridHead>
+                          ))}
+                        </DataGridRow>
+                      </DataGridHeader>
+                    </>
+                  }
+                />
                 {!features.length && (
                   <p className="text-muted-foreground p-4 text-xs">当前单位数小于 n，无法构造特征。</p>
                 )}

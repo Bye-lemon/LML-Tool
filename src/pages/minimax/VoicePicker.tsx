@@ -3,6 +3,12 @@ import { AudioLines, Check, Plus, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  loadSavedVoices,
+  saveSavedVoices,
+  validVoiceId as validId,
+  type SavedVoice as Voice,
+} from "@/lib/minimax-preferences";
+import {
   Dialog,
   DialogBody,
   DialogContent,
@@ -13,8 +19,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-type Voice = { id: string; name: string; source: "official" | "custom" };
-const storageKey = "lml-tool.minimax.voices.v1";
 const known: Record<string, [string, string]> = {
   "male-qn-qingse": ["青涩青年", "男声"],
   "male-qn-jingying": ["精英青年", "男声"],
@@ -26,27 +30,6 @@ const known: Record<string, [string, string]> = {
   "female-tianmei": ["甜美女声", "女声"],
 };
 const officialVoice = (id: string): Voice => ({ id, name: known[id]?.[0] ?? id, source: "official" });
-const validId = (id: string) => !!id && id.length <= 256 && !/\s/.test(id);
-function readVoices(): { items: Voice[]; error: string } {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-    if (
-      !Array.isArray(raw) ||
-      !raw.every(
-        (v) =>
-          v &&
-          typeof v.id === "string" &&
-          validId(v.id) &&
-          typeof v.name === "string" &&
-          ["official", "custom"].includes(v.source),
-      )
-    )
-      throw new Error();
-    return { items: raw, error: "" };
-  } catch {
-    return { items: [], error: "无法读取已保存音色，请检查应用存储权限或数据。" };
-  }
-}
 
 export function VoicePicker({
   value,
@@ -65,19 +48,17 @@ export function VoicePicker({
   refresh: () => void;
   disabled: boolean;
 }) {
-  const [stored, setStored] = useState(readVoices);
+  const [stored, setStored] = useState(loadSavedVoices);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<Voice | null>(null);
   const current =
     chosen?.id === value ? chosen : (stored.items.find((v) => v.id === value) ?? (value ? officialVoice(value) : null));
   function persist(items: Voice[]) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(items));
+    if (saveSavedVoices(items)) {
       setStored({ items, error: "" });
       return true;
-    } catch {
-      return false;
     }
+    return false;
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>

@@ -15,9 +15,10 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   refresh: vi.fn(),
   hydrate: vi.fn(),
-  clearTimer: vi.fn(),
-  assignTimer: vi.fn(),
+  listen: vi.fn(),
+  stop: vi.fn(),
 }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }));
 vi.mock("@/lib/tauri-commands", () => ({
   loadNavConfig: mocks.loadLocal,
   loadWebstackMirrorCache: mocks.loadMirror,
@@ -27,8 +28,6 @@ vi.mock("@/lib/tauri-commands", () => ({
 }));
 // No app timers, logo downloads, browser opening or native bridge are allowed in these tests.
 vi.mock("@/app/webstack", () => ({
-  clearWebstackMirrorSyncTimer: mocks.clearTimer,
-  assignWebstackMirrorSyncInterval: mocks.assignTimer,
   setRefreshWebstackMirrorView: mocks.refresh,
   scheduleMirrorLogoHydration: mocks.hydrate,
 }));
@@ -46,6 +45,7 @@ const clients: QueryClient[] = [];
 const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.listen.mockResolvedValue(mocks.stop);
   mocks.loadLocal.mockResolvedValue(local);
   mocks.loadMirror.mockResolvedValue(cached);
   mocks.settings.mockResolvedValue({ webstack_sync_interval_minutes: 0 });
@@ -101,14 +101,24 @@ it("shows mirror cache read errors and supports retry", async () => {
   expect(mocks.loadMirror).toHaveBeenCalledTimes(2);
 });
 
-it("keeps cached links visible and surfaces an automatic sync rejection", async () => {
+it("leaves automatic synchronization to the native scheduler", async () => {
   mocks.settings.mockResolvedValue({ webstack_sync_interval_minutes: 1 });
-  mocks.sync.mockRejectedValue(new Error("mock sync offline"));
   mount();
   await online();
-  expect(await screen.findByText(/mock sync offline/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Cached link" })).toBeInTheDocument();
-  expect(mocks.sync).toHaveBeenCalledOnce();
+  expect(await screen.findByRole("button", { name: "Cached link" })).toBeInTheDocument();
+  expect(mocks.sync).not.toHaveBeenCalled();
+  expect(mocks.listen).toHaveBeenCalledWith("webstack-mirror-updated", expect.any(Function));
+});
+
+it("refreshes the mirror after a native update and detaches on leaving the page", async () => {
+  const view = mount();
+  await online();
+  await waitFor(() => expect(mocks.listen).toHaveBeenCalled());
+  const prior = mocks.loadMirror.mock.calls.length;
+  await act(async () => mocks.listen.mock.calls[0][1]());
+  await waitFor(() => expect(mocks.loadMirror.mock.calls.length).toBeGreaterThan(prior));
+  view.unmount();
+  expect(mocks.stop).toHaveBeenCalledOnce();
 });
 
 it("keeps cached links usable alongside a persisted sync failure", async () => {

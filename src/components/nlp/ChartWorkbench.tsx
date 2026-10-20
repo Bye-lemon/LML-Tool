@@ -1,9 +1,11 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { useRef, useState, type ReactNode } from "react";
 import { Expand, Download, RotateCcw, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
-import { TableScrollRegion } from "@/components/ui/table";
+import { DataGridScrollRegion } from "@/components/ui/data-grid";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import {
   Dialog,
@@ -14,7 +16,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { exportVectorText } from "@/lib/nlp-vector-lab";
-import type { MouseHandlerDataParam } from "recharts";
+
 import "./analysis-workspace.css";
 
 /** The owner retains analysis state; only the viewport moves into the dialog. */
@@ -126,7 +128,7 @@ export function ChartWorkbench<T extends object>({
   columns: ChartColumn<T>[];
   children: (context: {
     data: T[];
-    inspect: (state: Pick<MouseHandlerDataParam, "activeTooltipIndex"> | null) => void;
+    inspect: (index: number | string | null) => void;
     hidden: Set<string>;
   }) => ReactNode;
   onSelect?: (index: number) => void;
@@ -253,8 +255,7 @@ export function ChartWorkbench<T extends object>({
                   children({
                     data: shown,
                     hidden,
-                    inspect: (state) => {
-                      const value = state?.activeTooltipIndex;
+                    inspect: (value) => {
                       const index = typeof value === "string" && value.trim() ? Number(value) : value;
                       if (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < shown.length)
                         choose(start + index);
@@ -378,27 +379,19 @@ export function ChartWorkbench<T extends object>({
           </div>
           {table && (
             <div className="space-y-2 rounded-lg border p-2">
-              <TableScrollRegion
+              <DataGridScrollRegion
                 label={`${title}数据表，可横向和纵向滚动`}
                 className="max-h-72 rounded-md border"
                 focusable={shown.length > 0}
               >
-                <table className="w-full text-left text-xs" aria-label={`${title}数据表`}>
-                  <thead className="fluent-toolbar sticky top-0">
-                    <tr>
-                      <th scope="col" className="p-2">
-                        检查
-                      </th>
-                      {columns.map((c) => (
-                        <th key={c.key} scope="col" className="p-2">
-                          {c.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.slice(page * 50, page * 50 + 50).map((item, index) => (
-                      <tr key={index} className="border-t">
+                <DataGridRecords
+                  className="w-full text-left text-xs"
+                  aria-label={`${title}数据表`}
+                  unwrapped
+                  records={shown.slice(page * 50, page * 50 + 50).map((item, index) => {
+                    return {
+                      id: String(index),
+                      cells: [
                         <th scope="row" className="p-2 text-left font-normal">
                           <Button
                             size="sm"
@@ -407,17 +400,34 @@ export function ChartWorkbench<T extends object>({
                           >
                             第 {start + page * 50 + index + 1} 项
                           </Button>
-                        </th>
-                        {columns.map((c) => (
+                        </th>,
+                        ...columns.map((c) => (
                           <td key={c.key} className="p-2 tabular-nums">
                             {value(item, c)}
                           </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </TableScrollRegion>
+                        )),
+                      ],
+                      renderRow: (__gridCells: DataGridRowContent) => <tr className="border-t">{__gridCells}</tr>,
+                    };
+                  })}
+                  header={
+                    <>
+                      <thead className="fluent-toolbar sticky top-0">
+                        <tr>
+                          <th scope="col" className="p-2">
+                            检查
+                          </th>
+                          {columns.map((c) => (
+                            <th key={c.key} scope="col" className="p-2">
+                              {c.label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                    </>
+                  }
+                />
+              </DataGridScrollRegion>
               {shown.length > 50 && (
                 <div className="flex items-center gap-2 text-xs">
                   <Button

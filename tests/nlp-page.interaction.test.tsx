@@ -1,6 +1,7 @@
 import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 let TokenizerManagerPage: (typeof import("@/pages/nlp/TokenizerManagerPage"))["default"];
 let NlpPage: (typeof import("@/pages/NlpPage"))["default"];
 
@@ -39,8 +40,13 @@ it("keeps one laboratory with two experiment tabs and selects cached models with
   expect(screen.getByRole("heading", { name: "分词实验室" })).toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: "Tokenizer 管理" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "加载 Tokenizer" })).not.toBeInTheDocument();
-  await screen.findByRole("option", { name: /org\/second/, hidden: true });
-  fireEvent.change(formControl(screen.getByLabelText("实验分词器")), { target: { value: "org/second" } });
+  const picker = screen.getByRole("combobox", { name: "实验分词器" });
+  await waitFor(() => expect(picker).toBeEnabled());
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "展开已缓存分词器" }));
+  await user.clear(picker);
+  await user.type(picker, "second");
+  await user.click(await screen.findByRole("option", { name: /org\/second/ }));
   await waitFor(() => expect(mocks.encode).toHaveBeenLastCalledWith("org/second", "", false));
   expect(mocks.load).not.toHaveBeenCalled();
   fireEvent.change(formControl(screen.getByLabelText("输入文本")), { target: { value: "shared input" } });
@@ -66,6 +72,15 @@ it("retains paging focus when the tokenizer's second page becomes the endpoint",
   await waitFor(() => expect(previous).toHaveFocus());
   fireEvent.click(previous);
   await waitFor(() => expect(next).toHaveFocus());
+});
+
+it("shows cache failures and retries without downloading a tokenizer", async () => {
+  mocks.list.mockRejectedValueOnce(new Error("缓存读取失败")).mockResolvedValueOnce([info]);
+  render(<NlpPage />);
+  await screen.findByText(/缓存读取失败/);
+  fireEvent.click(screen.getByRole("button", { name: "重试读取分词器" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "实验分词器" })).toHaveValue(info.model));
+  expect(mocks.load).not.toHaveBeenCalled();
 });
 
 it("continues a download across tabs and restores its completion on return", async () => {

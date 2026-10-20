@@ -1,3 +1,5 @@
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
+import { APP_HOTKEYS } from "@/lib/shortcuts";
 import { SETTINGS_SECTIONS } from "@/pages/settings/settingsConstants";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -10,6 +12,9 @@ import { queryClient } from "@/lib/query-client";
 import { ROUTES } from "@/lib/routes";
 import { lazy } from "react";
 import "./index.css";
+import { applyMotionTokens } from "@/lib/motion-tokens";
+
+applyMotionTokens();
 
 document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
 
@@ -219,7 +224,9 @@ createRoot(document.querySelector("#app")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <RouterProvider router={router} />
+        <HotkeysProvider appHotkeys={APP_HOTKEYS}>
+          <RouterProvider router={router} />
+        </HotkeysProvider>
       </ThemeProvider>
     </QueryClientProvider>
   </StrictMode>,

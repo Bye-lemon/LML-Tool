@@ -8,9 +8,11 @@ pub mod family;
 pub mod insights;
 pub mod parser;
 pub mod pricing;
+pub mod resources;
 pub mod review;
 pub mod review_rules;
 pub mod store;
 
+pub mod cost;
 #[cfg(test)]
 mod tests;

@@ -1,18 +1,17 @@
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import type { DatasetManifest, DatasetRecord } from "./nlp-dataset";
 import type { UnicodeDatasetReport } from "./nlp-unicode-dataset";
 
-let state: { busy: boolean; error: string | null; report: UnicodeDatasetReport | null } = {
+type State = { busy: boolean; error: string | null; report: UnicodeDatasetReport | null };
+const reportStore = createStore<State>({
   busy: false,
   error: null,
   report: null,
-};
-const listeners = new Set<() => void>();
+});
 let worker: Worker | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
-const publish = (next: Partial<typeof state>) => {
-  state = { ...state, ...next };
-  listeners.forEach((listener) => listener());
+const publish = (next: Partial<State>) => {
+  reportStore.setState((state) => ({ ...state, ...next }));
 };
 const finish = () => {
   worker?.terminate();
@@ -21,7 +20,7 @@ const finish = () => {
   timer = null;
 };
 export function startUnicodeDataset(records: DatasetRecord[], manifest: DatasetManifest) {
-  if (state.busy) return;
+  if (reportStore.get().busy) return;
   publish({ busy: true, error: null });
   try {
     worker = new Worker(new URL("./nlp-unicode-dataset.worker.ts", import.meta.url), { type: "module" });
@@ -55,16 +54,6 @@ export function cancelUnicodeDataset() {
   finish();
   publish({ busy: false, error: "已取消本次分析；保留上次完成的报告" });
 }
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
 export function useUnicodeDatasetReport() {
-  return useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => state,
-  );
+  return useSelector(reportStore, (state) => state);
 }

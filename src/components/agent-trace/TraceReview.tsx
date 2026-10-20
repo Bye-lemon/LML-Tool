@@ -1,6 +1,8 @@
+import { CodePreview } from "@/components/ui/code-highlight";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -388,12 +390,11 @@ export function TraceReview({
               <span className="text-muted-foreground text-xs">{turnId ? "当前 Turn" : "整个会话"}</span>
             </div>
             <label className="flex items-start gap-2 text-xs">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={family}
                 disabled={!!busy}
-                onChange={(e) => {
-                  setFamily(e.target.checked);
+                onCheckedChange={(checked) => {
+                  setFamily(checked === true);
                   resetPacket();
                 }}
               />
@@ -467,13 +468,14 @@ export function TraceReview({
                 )}
                 <details className="text-xs">
                   <summary>检查将发送的原文与规则</summary>
-                  <pre className="mt-2 max-h-80 overflow-auto break-all whitespace-pre-wrap">
-                    {JSON.stringify(
+                  <CodePreview
+                    className="mt-2 max-h-80 overflow-auto break-all whitespace-pre-wrap"
+                    text={JSON.stringify(
                       { evidence: packet.evidence, rules: packet.rules, relationships: packet.relationships },
                       null,
                       2,
                     )}
-                  </pre>
+                  />
                 </details>
                 <Button size="sm" disabled={!!busy} onClick={() => void run()}>
                   {busy === "run" ? "模型分析中…" : "发送并开始复盘"}
@@ -530,10 +532,9 @@ export function TraceReview({
                 <div className="space-y-2">
                   <p className="text-warning text-xs">导出包含模型结论，可能引用会话内容。</p>
                   <label className="flex items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={includeEvidence}
-                      onChange={(e) => setIncludeEvidence(e.target.checked)}
+                      onCheckedChange={(checked) => setIncludeEvidence(checked === true)}
                     />
                     附带发送的原文快照
                   </label>

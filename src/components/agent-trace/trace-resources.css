@@ -1,0 +1,160 @@
+.trace-resource-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 0.75rem;
+}
+.trace-resource-canvas {
+  container-type: inline-size;
+  container-name: resource-graph;
+  height: 650px;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.trace-resource-actions {
+  max-width: calc(100% - 24px);
+}
+.trace-resource-rings {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+  opacity: 0.25;
+}
+@container resource-graph (max-width: 760px) {
+  .trace-resource-flow .trace-resource-legend {
+    top: 88px;
+  }
+}
+@container resource-graph (max-width: 600px) {
+  .trace-resource-flow .react-flow__minimap {
+    display: none;
+  }
+}
+.trace-resource-point,
+.trace-resource-hub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  color: var(--foreground);
+  outline: none;
+}
+.trace-resource-point {
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 0;
+  cursor: grab;
+}
+.trace-resource-hub {
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: var(--card);
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.trace-resource-dot {
+  display: block;
+  border: 2px solid;
+  border-radius: 50%;
+  transition: border-color var(--motion-duration-micro) var(--ease-expo-out);
+}
+.trace-resource-flow .react-flow__edge-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    opacity var(--motion-duration-micro) var(--ease-expo-out),
+    stroke-width var(--motion-duration-micro) var(--ease-expo-out);
+}
+.trace-resource-point[aria-pressed="true"] .trace-resource-dot {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.trace-resource-label {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+}
+.trace-resource-expand {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: -15px;
+  right: -16px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.trace-resource-point:focus-visible,
+.trace-resource-hub:focus-visible,
+.trace-resource-expand:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.trace-resource-point:hover .trace-resource-label,
+.trace-resource-point:focus-visible .trace-resource-label {
+  text-decoration: underline;
+}
+.trace-resource-flow {
+  --xy-controls-button-background-color-default: var(--card);
+  --xy-controls-button-background-color-hover-default: var(--accent);
+  --xy-controls-button-color-default: var(--foreground);
+  --xy-controls-button-border-color-default: var(--border);
+  --xy-minimap-background-color-default: var(--card);
+}
+.trace-resource-flow .react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.trace-resource-flow .react-flow__attribution {
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+.trace-resource-event {
+  cursor: pointer;
+  outline: none;
+}
+.trace-resource-event:focus-visible rect {
+  stroke: var(--foreground);
+  stroke-width: 3;
+}
+.trace-resource-details {
+  max-height: 650px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 1100px) {
+  .trace-resource-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trace-resource-details {
+    max-height: 340px;
+  }
+}
+@container trace (max-width: 1000px) {
+  .trace-resource-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trace-resource-details {
+    max-height: 340px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-resource-dot,
+  .trace-resource-flow .react-flow__edge-path {
+    transition: none;
+  }
+}
+html[data-windows-reduced-motion="true"] .trace-resource-dot,
+html[data-windows-reduced-motion="true"] .trace-resource-flow .react-flow__edge-path {
+  transition: none;
+}

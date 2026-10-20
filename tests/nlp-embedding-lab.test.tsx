@@ -21,7 +21,37 @@ const mocks = vi.hoisted(() => ({
   models: null as EmbeddingModel[] | null,
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke, isTauri: () => mocks.desktop }));
-vi.mock("@/lib/nlp-embedding-batch", () => ({ encodeEmbeddingBatch: mocks.encode }));
+vi.mock("@/lib/nlp-embedding-batch", async () => {
+  const { vectorRows } = await import("@/lib/nlp-vector-lab");
+  return {
+    createEmbeddingCollection: async (
+      options: Parameters<typeof import("@/lib/nlp-embedding-batch").createEmbeddingCollection>[0],
+    ) => {
+      const encoded = await mocks.encode(
+        options.rows.map((row) => ({ text: row.text, index: row.line - 1 })),
+        options.model,
+        "passage",
+        options.allowTruncation,
+        options.signal,
+        options.progress,
+        options.executionDevice,
+      );
+      options.signal.throwIfAborted();
+      options.committing();
+      return mocks.invoke("nlp_vector_create", {
+        input: {
+          name: options.name,
+          source: options.source,
+          model: options.model,
+          revision: encoded.revision,
+          fingerprint: encoded.fingerprint,
+          embeddingConfig: encoded.modelSpec,
+          rows: vectorRows(options.rows, encoded.units),
+        },
+      });
+    },
+  };
+});
 vi.mock("@/lib/nlp-embedding-models", () => ({
   getEmbeddingModelOptions: () => mocks.models ?? EMBEDDING_MODELS,
   useEmbeddingSession: () => ({ model: null, busy: false }),

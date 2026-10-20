@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +9,7 @@ import { traceApi } from "@/lib/agent-trace/api";
 import { count, duration, percent } from "@/lib/agent-trace/metrics";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { TableScrollRegion } from "@/components/ui/table";
+import { DataGridScrollRegion } from "@/components/ui/data-grid";
 import { TraceMetric, TracePanel, TracePager } from "./TraceCommon";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
 
@@ -147,29 +149,24 @@ export function TraceInsightsPanel({
             <DurationPlot key={group.name} group={group} onSelect={(span) => locate(span.start, span.end, span.line)} />
           ))}
         </div>
-        <TableScrollRegion
+        <DataGridScrollRegion
           label="工具耗时分布与结果矩阵，可横向滚动"
           axis="horizontal"
           focusable={Boolean(data?.durations.slice(groupOffset, groupOffset + 10).length)}
           className="mt-4 rounded-md border"
         >
-          <table aria-label="工具耗时分布与结果矩阵" className="w-full min-w-[660px] text-xs">
-            <thead>
-              <tr className="text-muted-foreground border-b text-left">
-                {["工具", "调用", "成功", "失败", "未知", "待结果", "有效耗时", "P50", "P95", "P99"].map((s) => (
-                  <th key={s} scope="col" className="p-2 font-medium">
-                    {s}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data?.durations.slice(groupOffset, groupOffset + 10).map((g) => (
-                <tr key={g.name} className="border-b">
+          <DataGridRecords
+            aria-label="工具耗时分布与结果矩阵"
+            className="w-full min-w-[660px] text-xs"
+            unwrapped
+            records={data?.durations.slice(groupOffset, groupOffset + 10).map((g, __gridIndex) => {
+              return {
+                id: String(g.name),
+                cells: [
                   <th scope="row" className="max-w-48 truncate p-2 text-left font-normal" title={g.name}>
                     {g.name}
-                  </th>
-                  {[
+                  </th>,
+                  ...[
                     g.calls,
                     g.success,
                     g.failed,
@@ -183,12 +180,26 @@ export function TraceInsightsPanel({
                     <td key={i} className="p-2 font-mono">
                       {v}
                     </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableScrollRegion>
+                  )),
+                ],
+                renderRow: (__gridCells: DataGridRowContent) => <tr className="border-b">{__gridCells}</tr>,
+              };
+            })}
+            header={
+              <>
+                <thead>
+                  <tr className="text-muted-foreground border-b text-left">
+                    {["工具", "调用", "成功", "失败", "未知", "待结果", "有效耗时", "P50", "P95", "P99"].map((s) => (
+                      <th key={s} scope="col" className="p-2 font-medium">
+                        {s}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              </>
+            }
+          />
+        </DataGridScrollRegion>
         <TracePager offset={groupOffset} total={data?.durations.length ?? 0} size={10} onChange={setGroupOffset} />
       </TracePanel>
       <TracePanel

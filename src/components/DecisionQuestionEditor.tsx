@@ -11,6 +11,13 @@ import type { DecisionQuestion, QuestionType } from "@/lib/decision-lab";
 
 const types = [
   {
+    type: "box",
+    title: "目标定位",
+    name: "Box",
+    question: "要定位哪张图片中的哪个目标？",
+    hint: "返回一个定位框。目标不存在时也会返回框；请另加是非问题判断目标是否存在。",
+  },
+  {
     type: "noul",
     title: "是非判断",
     name: "Noul",
@@ -92,22 +99,28 @@ export function DecisionQuestionEditor({
   }
   return (
     <div className="space-y-3">
-      <div role="group" aria-label={`问题 ${index + 1} 类型`} className="grid grid-cols-3 gap-2">
-        {types.map((t) => (
-          <Button
-            key={t.type}
-            variant={q.type === t.type ? "default" : "outline"}
-            disabled={disabled}
-            aria-pressed={q.type === t.type}
-            className="h-auto min-h-9 min-w-0 flex-wrap gap-x-1.5 gap-y-0 px-2 py-1"
-            onClick={() => q.type !== t.type && changeType(t.type)}
-          >
-            <span>{t.title}</span>
-            <span className="text-xs opacity-80">
-              {protocol === "openai" && t.type === "noul" ? "Predicate" : t.name}
-            </span>
-          </Button>
-        ))}
+      <div
+        role="group"
+        aria-label={`问题 ${index + 1} 类型`}
+        className={`grid gap-2 ${protocol === "openai" ? "grid-cols-3" : "grid-cols-2"}`}
+      >
+        {types
+          .filter((t) => protocol !== "openai" || t.type !== "box")
+          .map((t) => (
+            <Button
+              key={t.type}
+              variant={q.type === t.type ? "default" : "outline"}
+              disabled={disabled}
+              aria-pressed={q.type === t.type}
+              className="h-auto min-h-9 min-w-0 flex-wrap gap-x-1.5 gap-y-0 px-2 py-1"
+              onClick={() => q.type !== t.type && changeType(t.type)}
+            >
+              <span>{t.title}</span>
+              <span className="text-xs opacity-80">
+                {protocol === "openai" && t.type === "noul" ? "Predicate" : t.name}
+              </span>
+            </Button>
+          ))}
       </div>
       <p className="text-muted-foreground text-xs">{config.hint}</p>
       <div className="space-y-1">
@@ -120,155 +133,159 @@ export function DecisionQuestionEditor({
           onChange={(e) => onChange({ instructions: e.target.value })}
         />
       </div>
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-medium">
-            {q.type === "choice"
-              ? "选项与判定说明"
-              : q.type === "score"
-                ? "评分等级（从低到高）"
-                : "是 / 否的判定说明（可选）"}
-          </h4>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={toggleMode}>
-            {jsonMode ? "使用表单" : "高级 JSON"}
-          </Button>
-        </div>
-        {error && (
-          <p role="alert" className="text-destructive text-xs">
-            {error}
-          </p>
-        )}
-        {jsonMode ? (
-          <div className="space-y-1">
-            <Label htmlFor={`${prefix}-criteria`}>判定标准 · criteria（JSON）</Label>
-            <Textarea
-              rows={2}
-              id={`${prefix}-criteria`}
-              className="min-h-32 font-mono"
-              value={q.criteria}
-              onChange={(e) => {
-                setError(null);
-                onChange({ criteria: e.target.value, criteriaForm: undefined, criteriaMode: "json" });
-              }}
-            />
+      {q.type !== "box" && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-medium">
+              {q.type === "choice"
+                ? "选项与判定说明"
+                : q.type === "score"
+                  ? "评分等级（从低到高）"
+                  : "是 / 否的判定说明（可选）"}
+            </h4>
+            <Button size="sm" variant="ghost" disabled={disabled} onClick={toggleMode}>
+              {jsonMode ? "使用表单" : "高级 JSON"}
+            </Button>
           </div>
-        ) : (
-          form &&
-          (q.type === "noul" ? (
-            <div className="grid gap-3 @min-[32rem]/question:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor={`${prefix}-yes`}>什么情况算“是”？</Label>
-                <Textarea
-                  rows={2}
-                  className="min-h-14"
-                  id={`${prefix}-yes`}
-                  value={form.yes}
-                  onChange={(e) => updateForm({ ...form, yes: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor={`${prefix}-no`}>什么情况算“否”？</Label>
-                <Textarea
-                  rows={2}
-                  className="min-h-14"
-                  id={`${prefix}-no`}
-                  value={form.no}
-                  onChange={(e) => updateForm({ ...form, no: e.target.value })}
-                />
-              </div>
+          {error && (
+            <p role="alert" className="text-destructive text-xs">
+              {error}
+            </p>
+          )}
+          {jsonMode ? (
+            <div className="space-y-1">
+              <Label htmlFor={`${prefix}-criteria`}>判定标准 · criteria（JSON）</Label>
+              <Textarea
+                rows={2}
+                id={`${prefix}-criteria`}
+                className="min-h-32 font-mono"
+                value={q.criteria}
+                onChange={(e) => {
+                  setError(null);
+                  onChange({ criteria: e.target.value, criteriaForm: undefined, criteriaMode: "json" });
+                }}
+              />
             </div>
           ) : (
-            <>
-              <StaggerList className="space-y-2">
-                {form.rows.map((row, rowIndex) => (
-                  <div key={row.id} className="bg-muted/20 space-y-2 rounded-md border p-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {q.type === "choice" ? (
-                        <>
-                          <Label htmlFor={`${prefix}-name-${rowIndex}`} className="w-24 shrink-0 text-xs">
-                            选项 {rowIndex + 1} 名称
-                          </Label>
-                          <Input
-                            id={`${prefix}-name-${rowIndex}`}
-                            className="min-w-24 flex-1 font-mono"
-                            value={row.name}
-                            onChange={(e) =>
-                              updateForm({
-                                ...form,
-                                rows: form.rows.map((r, i) => (i === rowIndex ? { ...r, name: e.target.value } : r)),
-                              })
-                            }
-                          />
-                        </>
-                      ) : (
-                        <span className="text-sm font-medium">等级 {rowIndex}</span>
-                      )}
-                      <div className="ml-auto flex shrink-0 gap-1">
-                        {q.type === "score" && (
+            form &&
+            (q.type === "noul" ? (
+              <div className="grid gap-3 @min-[32rem]/question:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor={`${prefix}-yes`}>什么情况算“是”？</Label>
+                  <Textarea
+                    rows={2}
+                    className="min-h-14"
+                    id={`${prefix}-yes`}
+                    value={form.yes}
+                    onChange={(e) => updateForm({ ...form, yes: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`${prefix}-no`}>什么情况算“否”？</Label>
+                  <Textarea
+                    rows={2}
+                    className="min-h-14"
+                    id={`${prefix}-no`}
+                    value={form.no}
+                    onChange={(e) => updateForm({ ...form, no: e.target.value })}
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                <StaggerList className="space-y-2">
+                  {form.rows.map((row, rowIndex) => (
+                    <div key={row.id} className="bg-muted/20 space-y-2 rounded-md border p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {q.type === "choice" ? (
                           <>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={disabled || rowIndex === 0}
-                              aria-label={`上移等级 ${rowIndex}`}
-                              onClick={() => move(rowIndex, rowIndex - 1)}
-                            >
-                              上移
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={disabled || rowIndex === form.rows.length - 1}
-                              aria-label={`下移等级 ${rowIndex}`}
-                              onClick={() => move(rowIndex, rowIndex + 1)}
-                            >
-                              下移
-                            </Button>
+                            <Label htmlFor={`${prefix}-name-${rowIndex}`} className="w-24 shrink-0 text-xs">
+                              选项 {rowIndex + 1} 名称
+                            </Label>
+                            <Input
+                              id={`${prefix}-name-${rowIndex}`}
+                              className="min-w-24 flex-1 font-mono"
+                              value={row.name}
+                              onChange={(e) =>
+                                updateForm({
+                                  ...form,
+                                  rows: form.rows.map((r, i) => (i === rowIndex ? { ...r, name: e.target.value } : r)),
+                                })
+                              }
+                            />
                           </>
+                        ) : (
+                          <span className="text-sm font-medium">等级 {rowIndex}</span>
                         )}
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          disabled={disabled || form.rows.length <= (q.type === "score" ? 2 : 1)}
-                          aria-label={`移除${q.type === "score" ? "等级" : "选项"} ${q.type === "score" ? rowIndex : rowIndex + 1}`}
-                          onClick={() => updateForm({ ...form, rows: form.rows.filter((_, i) => i !== rowIndex) })}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
+                        <div className="ml-auto flex shrink-0 gap-1">
+                          {q.type === "score" && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={disabled || rowIndex === 0}
+                                aria-label={`上移等级 ${rowIndex}`}
+                                onClick={() => move(rowIndex, rowIndex - 1)}
+                              >
+                                上移
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={disabled || rowIndex === form.rows.length - 1}
+                                aria-label={`下移等级 ${rowIndex}`}
+                                onClick={() => move(rowIndex, rowIndex + 1)}
+                              >
+                                下移
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            disabled={disabled || form.rows.length <= (q.type === "score" ? 2 : 1)}
+                            aria-label={`移除${q.type === "score" ? "等级" : "选项"} ${q.type === "score" ? rowIndex : rowIndex + 1}`}
+                            onClick={() => updateForm({ ...form, rows: form.rows.filter((_, i) => i !== rowIndex) })}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`${prefix}-description-${rowIndex}`} className="text-xs">
+                          {q.type === "choice" ? `选项 ${rowIndex + 1} 说明（可选）` : `等级 ${rowIndex} 判定说明`}
+                        </Label>
+                        <Textarea
+                          rows={3}
+                          className="min-h-20 resize-y"
+                          id={`${prefix}-description-${rowIndex}`}
+                          value={row.description}
+                          onChange={(e) =>
+                            updateForm({
+                              ...form,
+                              rows: form.rows.map((r, i) =>
+                                i === rowIndex ? { ...r, description: e.target.value } : r,
+                              ),
+                            })
+                          }
+                        />
                       </div>
                     </div>
-                    <div className="space-y-1">
-                      <Label htmlFor={`${prefix}-description-${rowIndex}`} className="text-xs">
-                        {q.type === "choice" ? `选项 ${rowIndex + 1} 说明（可选）` : `等级 ${rowIndex} 判定说明`}
-                      </Label>
-                      <Textarea
-                        rows={3}
-                        className="min-h-20 resize-y"
-                        id={`${prefix}-description-${rowIndex}`}
-                        value={row.description}
-                        onChange={(e) =>
-                          updateForm({
-                            ...form,
-                            rows: form.rows.map((r, i) => (i === rowIndex ? { ...r, description: e.target.value } : r)),
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                ))}
-              </StaggerList>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={disabled || form.rows.length >= (q.type === "score" ? 10 : 255)}
-                onClick={() => updateForm({ ...form, rows: [...form.rows, newCriteriaRow()] })}
-              >
-                {q.type === "score" ? "添加等级" : "添加选项"}
-              </Button>
-            </>
-          ))
-        )}
-      </div>
+                  ))}
+                </StaggerList>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled || form.rows.length >= (q.type === "score" ? 10 : 255)}
+                  onClick={() => updateForm({ ...form, rows: [...form.rows, newCriteriaRow()] })}
+                >
+                  {q.type === "score" ? "添加等级" : "添加选项"}
+                </Button>
+              </>
+            ))
+          )}
+        </div>
+      )}
       <details className="rounded-md border p-3">
         <summary className="cursor-pointer text-xs">高级设置 · 问题 ID 与结构化问题</summary>
         <div className="mt-3 space-y-3">

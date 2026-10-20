@@ -129,3 +129,46 @@ it("blocks actions after initialization failure and permits retry", async () => 
   await waitFor(() => expect(screen.getByRole("button", { name: "预览变更" })).toBeEnabled());
   expect(mocks.apply).not.toHaveBeenCalled();
 });
+
+it("saves PAC independently and rereads the saved mode without changing manual proxy", async () => {
+  view();
+  await selectScene();
+  await userEvent.click(screen.getByRole("combobox", { name: "PAC 设置脚本" }));
+  await userEvent.click(screen.getByRole("option", { name: "启用指定脚本" }));
+  expect(screen.getByRole("button", { name: "保存场景" })).toBeDisabled();
+  await userEvent.type(screen.getByLabelText("脚本地址"), "https://proxy.example/config");
+  const saved = { ...scene, setup_script: { enabled: true, url: "https://proxy.example/config" } };
+  mocks.list.mockResolvedValue({ scenes: [saved] });
+  await userEvent.click(screen.getByRole("button", { name: "保存场景" }));
+  await screen.findByText("场景已保存");
+  expect(mocks.save).toHaveBeenCalledWith(saved);
+  await selectScene();
+  expect(screen.getByLabelText("脚本地址")).toHaveValue("https://proxy.example/config");
+  await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+  expect(mocks.preview).toHaveBeenCalledWith(saved);
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+it("keeps PAC input and draft visible after save failure", async () => {
+  view();
+  await selectScene();
+  await userEvent.click(screen.getByRole("combobox", { name: "PAC 设置脚本" }));
+  await userEvent.click(screen.getByRole("option", { name: "启用指定脚本" }));
+  await userEvent.type(screen.getByLabelText("脚本地址"), "https://proxy.example/pac");
+  mocks.save.mockRejectedValue(new Error("mock save denied"));
+  await userEvent.click(screen.getByRole("button", { name: "保存场景" }));
+  await screen.findByText("mock save denied");
+  expect(screen.getByLabelText("脚本地址")).toHaveValue("https://proxy.example/pac");
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+it("supports disabling PAC without selecting a manual profile and returning to keep", async () => {
+  view();
+  await selectScene();
+  await userEvent.click(screen.getByRole("combobox", { name: "PAC 设置脚本" }));
+  await userEvent.click(screen.getByRole("option", { name: "关闭" }));
+  await userEvent.click(screen.getByRole("button", { name: "保存场景" }));
+  expect(mocks.save).toHaveBeenCalledWith({ ...scene, setup_script: { enabled: false, url: "" } });
+  await userEvent.click(screen.getByRole("combobox", { name: "PAC 设置脚本" }));
+  await userEvent.click(screen.getByRole("option", { name: "不修改" }));
+  await userEvent.click(screen.getByRole("button", { name: "保存场景" }));
+  expect(mocks.save).toHaveBeenLastCalledWith({ ...scene, setup_script: null });
+});

@@ -1,6 +1,7 @@
 import { quotaCounts } from "@/lib/minimax";
 import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { motion } from "motion/react";
+import { DURATION, EASE } from "@/lib/motion-tokens";
 import { HelpTooltip } from "@/components/ui/tooltip";
 
 export function QuotaChart({
@@ -45,7 +46,7 @@ export function QuotaChart({
               strokeDasharray={circumference}
               initial={reduced ? false : { strokeDashoffset: circumference }}
               animate={{ strokeDashoffset: circumference * (1 - remaining / 100) }}
-              transition={{ duration: reduced ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: reduced ? 0 : DURATION.ui, ease: EASE.expoOut }}
             />
           )}
         </svg>

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -24,13 +23,6 @@ vi.mock("@/lib/tools", () => ({ isTauriRuntime: mocks.desktop }));
 vi.mock("@/lib/code-stats", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   downloadCodeStats: mocks.download,
-}));
-// Give Recharts a measured canvas in jsdom; browser QA covers actual responsiveness.
-vi.mock("recharts", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  ResponsiveContainer: ({ children }: { children: ReactNode }) => (
-    <div style={{ width: 600, height: 320 }}>{children}</div>
-  ),
 }));
 
 const report: CodeStatsReport = {

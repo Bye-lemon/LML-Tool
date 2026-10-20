@@ -1,5 +1,7 @@
 # 前端设计规范（Design Spec）
 
+技术选型、组件入口与状态职责见 [工程统一规范](engineering-standards.md)；本文负责视觉、交互与平台语义。
+
 本项目统一采用 Windows 11 Fluent 视觉与交互：原生 Mica 窗口基底、轻量内容层、中性读写表面及临时浮层。浅色、深色和高对比度使用 Windows 语义配色，默认跟随系统主题与强调色。界面使用 Windows 字体栈与克制的减速动效，同时尊重系统减少动效设置。
 
 ---
@@ -23,7 +25,7 @@
 - 配置项键名、端口号、工具 ID 等使用 `font-family: var(--font-mono)`。
 - 数字输入建议加 `font-variant-numeric: tabular-nums` 避免抖动。
 - 正文默认 14px，标题使用 semibold + 紧凑字距。系统文本缩放通过根字号同步，新增控件使用 rem 并保证换行后可操作。
-- 标题栏、首页和设置导航使用 `WindowsGlyph`（Segoe Fluent Icons / Segoe MDL2 Assets）；工具领域图标保留 Lucide，避免无对应符号时错用系统字形。
+- 界面功能图标统一使用 `lucide-react`，包括标题栏窗口控制、首页、设置导航和工具领域图标；不使用 Segoe 字体字形。图标尺寸通过 `size-*` 控制，默认沿用 Lucide 的描边与 `currentColor`。应用品牌标识、用户素材及数据图表不属于功能图标。
 
 ---
 

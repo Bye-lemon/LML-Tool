@@ -4,6 +4,57 @@ use serde_json::Value;
 use std::time::{Duration, Instant};
 
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_IMAGE_REQUEST_BYTES: usize = 32 * 1024 * 1024;
+
+fn validate_image_assets(payload: &Value) -> Result<bool, String> {
+    use base64::Engine;
+    let Some(assets) = payload.get("assets") else {
+        return Ok(false);
+    };
+    if payload.get("input").is_some() {
+        return Err("图片 assets 仅用于 System One".into());
+    }
+    let assets = assets.as_object().ok_or("assets 须为对象")?;
+    let mut total = 0;
+    for (reference, asset) in assets {
+        if reference.trim().is_empty() || reference.len() > 1024 {
+            return Err("图片引用无效".into());
+        }
+        let format = match asset.get("format").and_then(Value::as_str) {
+            Some("png") => image::ImageFormat::Png,
+            Some("jpg" | "jpeg") => image::ImageFormat::Jpeg,
+            _ => return Err("Jev 图片仅支持 PNG、JPEG".into()),
+        };
+        let encoded = asset
+            .get("data_base64")
+            .and_then(Value::as_str)
+            .ok_or("图片缺少 base64 数据")?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .map_err(|_| "图片 base64 无效")?;
+        total += bytes.len();
+        if bytes.len() > 16 * 1024 * 1024 || total > MAX_IMAGE_REQUEST_BYTES {
+            return Err("图片超过大小限制".into());
+        }
+        if image::guess_format(&bytes).ok() != Some(format) {
+            return Err("图片格式与内容不一致".into());
+        }
+        let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format)
+            .into_dimensions()
+            .map_err(|_| "无法读取图片尺寸")?;
+        if !(280..=1568).contains(&width) || !(280..=1568).contains(&height) {
+            return Err("Jev 图片每边须为 280–1568 像素".into());
+        }
+        if format == image::ImageFormat::Png {
+            let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(&bytes))
+                .map_err(|_| "PNG 图片无效")?;
+            if decoder.is_apng().map_err(|_| "PNG 图片无效")? {
+                return Err("Jev 不支持动画 PNG".into());
+            }
+        }
+    }
+    Ok(!assets.is_empty())
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +88,7 @@ pub async fn run_decision_experiment(
     api_key: String,
     payload: Value,
     timeout_seconds: u64,
+    long_context: Option<bool>,
 ) -> Result<DecisionResponse, String> {
     let url = validate_endpoint(endpoint.trim())?;
     if !(1..=300).contains(&timeout_seconds) {
@@ -49,8 +101,26 @@ pub async fn run_decision_experiment(
         return Err("带 API Key 的接口须使用 HTTPS（localhost 可用 HTTP）".into());
     }
     let body = serde_json::to_vec(&payload).map_err(|_| "请求序列化失败")?;
-    if body.len() > MAX_BYTES {
-        return Err("请求不得超过 2 MiB".into());
+    let system_one = payload.get("state").is_some();
+    let request_limit = if system_one {
+        MAX_IMAGE_REQUEST_BYTES
+    } else {
+        MAX_BYTES
+    };
+    if body.len() > request_limit {
+        return Err(format!("请求不得超过 {} MiB", request_limit / 1024 / 1024));
+    }
+    let has_images = validate_image_assets(&payload)?;
+    let has_box = payload
+        .get("questions")
+        .and_then(Value::as_object)
+        .is_some_and(|questions| {
+            questions
+                .values()
+                .any(|q| q.get("type").and_then(Value::as_str) == Some("box"))
+        });
+    if has_box && !has_images {
+        return Err("Box 问题需要图片".into());
     }
     if payload
         .get("model")
@@ -79,6 +149,12 @@ pub async fn run_decision_experiment(
         .post(url)
         .header("Content-Type", "application/json")
         .body(body);
+    if has_images || has_box {
+        request = request.header("TypeSafe-Danger-Zone-Images", "true");
+    }
+    if system_one && long_context.unwrap_or(false) {
+        request = request.header("TypeSafe-Danger-Zone-Long-Context", "true");
+    }
     if !api_key.trim().is_empty() {
         request = request.bearer_auth(api_key.trim());
     }
@@ -123,6 +199,31 @@ pub async fn run_decision_experiment(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn image_payload(width: u32, height: u32) -> Value {
+        use base64::Engine;
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(width, height)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        serde_json::json!({"model":"jev-1.14.0", "state":{"photo":"image_test"}, "assets":{"image_test":{"type":"image", "format":"png", "data_base64":base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())}},"questions":{"target":{"type":"box","instructions":"target in photo"}}})
+    }
+
+    #[test]
+    fn validates_image_formats_dimensions_and_base64() {
+        assert!(validate_image_assets(&image_payload(280, 280)).unwrap());
+        assert!(validate_image_assets(&image_payload(279, 280)).is_err());
+        assert!(validate_image_assets(&image_payload(1569, 280)).is_err());
+        let mut invalid = image_payload(280, 280);
+        invalid["assets"]["image_test"]["format"] = serde_json::json!("jpeg");
+        assert!(validate_image_assets(&invalid).is_err());
+        invalid["assets"]["image_test"]["data_base64"] = serde_json::json!("not base64");
+        assert!(validate_image_assets(&invalid).is_err());
+    }
+
+    #[tokio::test]
+    async fn sends_image_assets_with_opt_in_headers() {
+        assert_transport(image_payload(280, 280)).await;
+    }
     #[test]
     fn exact_endpoint_and_credentials() {
         assert_eq!(
@@ -184,15 +285,25 @@ mod tests {
                 .to_lowercase()
                 .contains("authorization: bearer secret-test"));
             assert!(request.contains("\"questions\""));
+            let headers = request.to_lowercase();
+            assert_eq!(
+                headers.contains("typesafe-danger-zone-images: true"),
+                expected.get("assets").is_some()
+            );
+            assert_eq!(
+                headers.contains("typesafe-danger-zone-long-context: true"),
+                expected.get("state").is_some()
+            );
             let (_, body) = request.split_once("\r\n\r\n").unwrap();
             assert_eq!(serde_json::from_str::<Value>(body).unwrap(), expected);
             let body = "{\"error\":\"secret-test rate limited\"}";
             let response = format!("HTTP/1.1 429 Too Many Requests\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
             stream.write_all(response.as_bytes()).await.unwrap();
         });
-        let result = run_decision_experiment(endpoint, "secret-test".into(), payload, 10)
-            .await
-            .unwrap();
+        let result =
+            run_decision_experiment(endpoint, "secret-test".into(), payload, 10, Some(true))
+                .await
+                .unwrap();
         server.await.unwrap();
         assert_eq!(result.status, 429);
         assert!(result.body.contains("[REDACTED]"));

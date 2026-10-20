@@ -35,6 +35,173 @@ struct Fixture {
     path: PathBuf,
 }
 
+#[test]
+fn resource_map_extracts_files_from_codex_orchestration_calls() {
+    let mut events = start();
+    events.push(event("turn_context", json!({"cwd":"D:/repo"}), 2));
+    events.push(event("response_item", json!({"type":"custom_tool_call","call_id":"wrapped","name":"functions.exec","input":r#"await tools.exec_command({cmd: "Get-Content src/main.rs", workdir: "D:/repo"}); await tools.apply_patch("*** Begin Patch\n*** Update File: src/lib.rs\n*** End Patch");"#}), 3));
+    events.push(event(
+        "response_item",
+        json!({"type":"custom_tool_call_output","call_id":"wrapped","output":"done"}),
+        4,
+    ));
+    let fixture = Fixture::new(events);
+    let mut db = fixture.db();
+    let id = fixture.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let map = super::resources::query(&db, &id, None).unwrap();
+    let read = map
+        .resources
+        .iter()
+        .find(|r| r.label == "D:/repo/src/main.rs")
+        .unwrap();
+    assert_eq!(read.touches[0].operation, "read");
+    assert_eq!(read.touches[0].tool, "functions.exec");
+    assert!(map
+        .resources
+        .iter()
+        .any(|r| r.label == "D:/repo/src/lib.rs" && r.touches[0].operation == "write"));
+}
+
+#[test]
+fn resource_map_keeps_full_paths_turn_scope_and_result_status_after_reindex() {
+    let mut events = start();
+    let long_path = format!("src/{}.rs", "x".repeat(4010));
+    events.push(event("response_item", json!({"type":"function_call","call_id":"read","name":"read_file","arguments":json!({"file_path":long_path}).to_string()}), 2));
+    events.push(event("response_item", json!({"type":"function_call_output","call_id":"read","output":"Process exited with code 1"}), 3));
+    let fixture = Fixture::new(events);
+    let mut db = fixture.db();
+    let id = fixture.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let map = super::resources::query(&db, &id, Some("a")).unwrap();
+    let file = map.resources.iter().find(|r| r.kind == "file").unwrap();
+    assert!(file.label.ends_with(".rs"));
+    assert_eq!(file.touches.len(), 1);
+    assert_eq!(file.touches[0].status, "failed");
+    assert!(super::resources::query(&db, &id, Some("not-a-turn"))
+        .unwrap()
+        .resources
+        .is_empty());
+    assert!(super::resources::query(&db, "not-a-session", None).is_err());
+    let mut checkpoint = store::checkpoint(&db, &id).unwrap();
+    checkpoint.version = 0;
+    db.execute(
+        "UPDATE checkpoints SET data=?1 WHERE session=?2",
+        rusqlite::params![serde_json::to_string(&checkpoint).unwrap(), id],
+    )
+    .unwrap();
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let rebuilt = super::resources::query(&db, &id, None).unwrap();
+    assert_eq!(rebuilt.total_touches, map.total_touches);
+    assert_eq!(rebuilt.tool_count, 1);
+}
+
+#[test]
+fn replay_exposes_prompt_positions_without_copying_prompt_text() {
+    let mut events = start();
+    events.push(event(
+        "event_msg",
+        json!({"type":"user_message","message":"private-user-content"}),
+        2,
+    ));
+    let fixture = Fixture::new(events);
+    let mut db = fixture.db();
+    let id = fixture.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let timeline = explorer::query(
+        &db,
+        &TraceExplorerRequest {
+            session_id: id,
+            limit: 100,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let prompt = timeline.entries.iter().find(|e| e.kind == "user").unwrap();
+    assert_eq!(prompt.label, "用户输入");
+    assert!(!serde_json::to_string(prompt)
+        .unwrap()
+        .contains("private-user-content"));
+}
+
+#[test]
+fn resource_snapshot_keeps_full_history_and_call_time_directories() {
+    let mut events = start();
+    for i in 0..205 {
+        events.push(event("response_item", json!({"type":"function_call","call_id":format!("r{i}"),"name":"read_file","arguments":"{\"path\":\"src/main.rs\"}"}), 2));
+        events.push(event("response_item", json!({"type":"function_call_output","call_id":format!("r{i}"),"output":"Process exited with code 0"}), 3));
+    }
+    events.push(event(
+        "turn_context",
+        json!({"turn_id":"b","cwd":"D:/other"}),
+        4,
+    ));
+    events.push(event("response_item", json!({"type":"function_call","call_id":"other","name":"read_file","arguments":"{\"path\":\"src/main.rs\"}"}), 5));
+    // A later directory must not alter the resource recorded for the call.
+    events.push(event(
+        "turn_context",
+        json!({"turn_id":"b","cwd":"D:/later"}),
+        6,
+    ));
+    events.push(event("response_item", json!({"type":"function_call_output","call_id":"other","output":"Process exited with code 0"}), 7));
+    let fixture = Fixture::new(events);
+    let mut db = fixture.db();
+    let id = fixture.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let snapshot = super::resources::query(&db, &id, None).unwrap();
+    let file = snapshot
+        .resources
+        .iter()
+        .find(|r| r.label == "D:/project/src/main.rs")
+        .unwrap();
+    assert_eq!(file.calls, 205);
+    assert_eq!(file.touches.len(), 205);
+    assert!(snapshot
+        .resources
+        .iter()
+        .any(|r| r.label == "D:/other/src/main.rs"));
+    assert!(!snapshot
+        .resources
+        .iter()
+        .any(|r| r.label == "D:/later/src/main.rs"));
+    assert_eq!(
+        snapshot.revision,
+        analysis::analyze(&db, &id, None).unwrap().revision
+    );
+    assert_eq!(
+        snapshot
+            .replay
+            .entries
+            .iter()
+            .filter(|e| e.kind == "tool")
+            .count(),
+        206
+    );
+}
+
+#[test]
+fn resource_snapshot_collects_over_one_page_in_one_query() {
+    let mut events = start();
+    for i in 0..1100 {
+        events.push(event("response_item", json!({"type":"function_call","call_id":format!("r{i}"),"name":"read_file","arguments":"{\"path\":\"src/main.rs\"}"}), 2));
+    }
+    let fixture = Fixture::new(events);
+    let mut db = fixture.db();
+    let id = fixture.register(&db);
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let snapshot = super::resources::query(&db, &id, None).unwrap();
+    assert_eq!(
+        snapshot
+            .replay
+            .entries
+            .iter()
+            .filter(|e| e.kind == "tool")
+            .count(),
+        1100
+    );
+    assert_eq!(snapshot.replay.entries.len() as u64, snapshot.replay.total);
+}
+
 fn call(id: &str, args: Value, start_second: u64, end_second: u64, success: bool) -> Vec<Value> {
     vec![
         event(

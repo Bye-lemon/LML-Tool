@@ -13,6 +13,25 @@ import {
 } from "../src/pages/settings/config-forms/serialize.ts";
 
 describe("proxy config serialize", () => {
+  it("preserves script preferences when profiles are edited", () => {
+    const values = parseProxyFormData({
+      proxy: {
+        use_setup_script: true,
+        setup_script_url: "https://proxy.example/config",
+        server_profiles: { local: { name: "Local", server: "127.0.0.1:7890" } },
+      },
+    });
+    values.serverProfiles[0].server = "127.0.0.1:8080";
+    const saved = serializeProxyForm(values).proxy;
+    expect(saved.use_setup_script).toBe(true);
+    expect(saved.setup_script_url).toBe("https://proxy.example/config");
+    expect(saved.server_profiles.local.server).toBe("127.0.0.1:8080");
+  });
+  it("keeps missing script preferences absent in legacy configurations", () => {
+    const saved = serializeProxyForm(parseProxyFormData({})).proxy;
+    expect(saved).not.toHaveProperty("use_setup_script");
+    expect(saved).not.toHaveProperty("setup_script_url");
+  });
   it("roundtrips split profile data", () => {
     const src = {
       proxy: {

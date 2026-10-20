@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, PanelRightOpen, Pause, Play, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { traceApi } from "@/lib/agent-trace/api";
@@ -282,7 +283,7 @@ export function TraceExplorer({
             ))}
           </NativeSelect>
           <label className="flex items-center gap-2 px-2 text-xs">
-            <input type="checkbox" checked={onlyFailed} onChange={(e) => setOnlyFailed(e.target.checked)} />
+            <Checkbox checked={onlyFailed} onCheckedChange={(checked) => setOnlyFailed(checked === true)} />
             只看失败 / 错误
           </label>
         </div>

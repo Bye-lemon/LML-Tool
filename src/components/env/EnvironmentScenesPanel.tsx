@@ -33,6 +33,7 @@ import {
   type ProxyConfigDto,
 } from "@/lib/tauri-commands";
 import { formatError } from "@/lib/feedback";
+import { setupScriptAddressError } from "@/lib/proxy-preview";
 
 type EnvConfig = { managers: { manager: string; label: string; profiles: { profile_id: string; name: string }[] }[] };
 const blank = (): EnvironmentScene => ({
@@ -207,13 +208,13 @@ export default function EnvironmentScenesPanel({
     });
   };
   const keep = { value: "__keep", label: "不修改" };
+  const scriptError = draft.setup_script?.enabled ? setupScriptAddressError(draft.setup_script.url) : null;
   const Body = mode ? DialogBody : "div";
   return (
     <>
       <Body className="@container/scenes space-y-4">
         <p className="text-muted-foreground text-sm">
-          组合用户环境变量、镜像源、系统代理和网卡配置。更改 IP 或 DNS
-          可能中断连接；网卡最后执行，失败时尝试恢复此前步骤。
+          更改 IP 或 DNS 可能中断连接。网卡配置最后执行，失败时尝试恢复此前步骤。
         </p>
         {error && (
           <div role="alert" className="text-destructive flex items-center gap-2 text-sm">
@@ -314,7 +315,7 @@ export default function EnvironmentScenesPanel({
               </ModeGroup>
               <ModeGroup mode={!!mode} value="proxy">
                 <Choice
-                  label="系统代理"
+                  label="手动代理"
                   value={draft.proxy === null ? "__keep" : draft.proxy.enabled ? "enable" : "disable"}
                   options={[keep, { value: "disable", label: "关闭" }, { value: "enable", label: "启用指定配置" }]}
                   onChange={(value) =>
@@ -387,6 +388,46 @@ export default function EnvironmentScenesPanel({
                     </label>
                   </div>
                 )}
+                <div className="space-y-3 border-t pt-4">
+                  <Choice
+                    label="PAC 设置脚本"
+                    value={!draft.setup_script ? "__keep" : draft.setup_script.enabled ? "enable" : "disable"}
+                    options={[keep, { value: "disable", label: "关闭" }, { value: "enable", label: "启用指定脚本" }]}
+                    onChange={(value) =>
+                      edit({
+                        ...draft,
+                        setup_script:
+                          value === "__keep"
+                            ? null
+                            : {
+                                enabled: value === "enable",
+                                url: draft.setup_script?.url ?? proxy?.setup_script_url ?? "",
+                              },
+                      })
+                    }
+                  />
+                  {draft.setup_script?.enabled && (
+                    <div className="space-y-2">
+                      <Label htmlFor="scene-script-url">脚本地址</Label>
+                      <Input
+                        id="scene-script-url"
+                        type="url"
+                        value={draft.setup_script.url}
+                        placeholder="HTTP 或 HTTPS 地址"
+                        aria-invalid={!!scriptError}
+                        aria-describedby={scriptError ? "scene-script-error" : undefined}
+                        onChange={(event) =>
+                          edit({ ...draft, setup_script: { enabled: true, url: event.target.value } })
+                        }
+                      />
+                      {scriptError && (
+                        <p id="scene-script-error" className="text-destructive text-sm">
+                          {scriptError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </ModeGroup>
               <ModeGroup mode={!!mode} value="network">
                 <Choice
@@ -418,10 +459,12 @@ export default function EnvironmentScenesPanel({
             </Tabs>
             {!mode && (
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => void save()}>
+                <Button variant="outline" disabled={!!scriptError} onClick={() => void save()}>
                   保存场景
                 </Button>
-                <Button onClick={() => void requestPreview()}>预览变更</Button>
+                <Button disabled={!!scriptError} onClick={() => void requestPreview()}>
+                  预览变更
+                </Button>
               </div>
             )}
           </fieldset>
@@ -490,7 +533,7 @@ export default function EnvironmentScenesPanel({
       </Body>
       {mode && (
         <DialogFooter>
-          <Button disabled={busy || !ready} onClick={() => void save()}>
+          <Button disabled={busy || !ready || !!scriptError} onClick={() => void save()}>
             保存模式配置
           </Button>
         </DialogFooter>

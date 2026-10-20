@@ -1,8 +1,8 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { base64ToUint8Array } from "@/lib/base64";
+import { readPathBytes, writePathBytes } from "@/lib/native-file-io";
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
-import { bytesToBase64, downloadBytes } from "@/lib/visual/image-io";
+import { downloadBytes } from "@/lib/visual/image-io";
 
 export async function pickFontFile(): Promise<{ buffer: ArrayBuffer; name: string } | null> {
   const path = await open({
@@ -15,8 +15,7 @@ export async function pickFontFile(): Promise<{ buffer: ArrayBuffer; name: strin
 }
 
 export async function readFontPath(path: string): Promise<{ buffer: ArrayBuffer; name: string }> {
-  await api.syncFileReadAllowlist(path);
-  const bytes = base64ToUint8Array(await api.encodeFileAsBase64(path, false));
+  const bytes = await readPathBytes(path);
   return { buffer: Uint8Array.from(bytes).buffer, name: path.split(/[\\/]/).at(-1) || "font" };
 }
 
@@ -29,7 +28,7 @@ export async function saveFontArtifact(name: string, content: string | Uint8Arra
     if (!path) return false;
     await api.syncFileSaveAllowlist(path);
     if (typeof content === "string") await api.writeTextToFile(content, path);
-    else await api.writeBase64ToFile(bytesToBase64(content), path);
+    else await writePathBytes(path, content);
   } else return downloadBytes(typeof content === "string" ? new TextEncoder().encode(content) : content, mime, name);
   return true;
 }

@@ -1,6 +1,7 @@
 import { PDFDocument, PDFName, PDFString, StandardFonts } from "pdf-lib";
 import { loadPdfJs } from "../../src/lib/pdfjs";
-import { rasterizePdfPages } from "../../src/lib/look-scanned/load";
+import { createPdfDocument } from "../../src/lib/look-scanned/load";
+import { openScanPageSource } from "../../src/lib/look-scanned/page-source";
 
 const button = document.querySelector<HTMLButtonElement>("#run")!;
 const status = document.querySelector<HTMLElement>("#status")!;
@@ -66,19 +67,47 @@ button.addEventListener("click", async () => {
       }
     }
     for (const dpi of [72, 144]) {
-      const pages = await rasterizePdfPages(bytes, dpi);
-      if (pages.length !== 2 || pages[0].imageData.width !== (240 * dpi) / 72) throw new Error("扫描栅格化尺寸不匹配");
-      if (!pages[1].imageData.data.some((channel, index) => index % 4 !== 3 && channel < 200))
-        throw new Error("扫描栅格化结果为空");
-      checks.push({
-        scanningDpi: dpi,
-        pages: pages.length,
-        width: pages[0].imageData.width,
-        height: pages[0].imageData.height,
-      });
+      const signal = new AbortController().signal;
+      const source = await openScanPageSource(createPdfDocument(bytes, "smoke.pdf"), dpi, signal);
+      try {
+        const first = await source.get(0, signal),
+          second = await source.get(1, signal);
+        if (source.count !== 2 || first.imageData.width !== (240 * dpi) / 72) throw new Error("扫描栅格化尺寸不匹配");
+        if (!second.imageData.data.some((channel, index) => index % 4 !== 3 && channel < 200))
+          throw new Error("扫描栅格化结果为空");
+        checks.push({
+          scanningDpi: dpi,
+          pages: source.count,
+          width: first.imageData.width,
+          height: first.imageData.height,
+          cachedPages: source.cachedPages,
+        });
+      } finally {
+        await source.dispose();
+      }
+    }
+    const large = await PDFDocument.create();
+    for (let index = 0; index < 20; index++) large.addPage([595, 842]);
+    const scan = await openScanPageSource(
+      createPdfDocument(await large.save(), "twenty-pages.pdf"),
+      300,
+      new AbortController().signal,
+    );
+    let peakCachedPages = 0,
+      peakPreviewPixels = 0;
+    try {
+      for (let index = 0; index < scan.count; index++) {
+        const page = await scan.get(index, new AbortController().signal, true);
+        peakCachedPages = Math.max(peakCachedPages, scan.cachedPages);
+        peakPreviewPixels = Math.max(peakPreviewPixels, page.imageData.width * page.imageData.height);
+      }
+      if (peakCachedPages > 2 || peakPreviewPixels > 1000000) throw new Error("扫描预览超过缓存或像素预算");
+      checks.push({ traversalPages: scan.count, peakCachedPages, peakPreviewPixels });
+    } finally {
+      await scan.dispose();
     }
     results.textContent = JSON.stringify(checks, null, 2);
-    status.textContent = "通过：两轮真实 Worker 文本、注释、旋转渲染与销毁；两种 DPI 扫描栅格化";
+    status.textContent = "通过：两轮真实 Worker 文本、注释、旋转渲染与销毁；两种 DPI 扫描栅格化；20 页预览缓存上限";
   } catch (error) {
     status.textContent = `失败：${error instanceof Error ? error.message : String(error)}`;
   } finally {

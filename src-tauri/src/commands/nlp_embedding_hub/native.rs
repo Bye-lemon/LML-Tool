@@ -618,6 +618,8 @@ pub(super) async fn download(
 #[path = "native/gguf.rs"]
 mod gguf;
 use gguf::gguf_metadata;
+#[path = "native/resident.rs"]
+pub(super) mod resident;
 #[path = "native/runtime.rs"]
 pub(super) mod runtime;
 #[cfg(test)]

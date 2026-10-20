@@ -8,7 +8,7 @@ import type { CvOp } from "@/lib/cv-bench";
 import { OP_LABELS } from "@/lib/cv-bench/editor-model";
 import type { HsvRange } from "@/lib/hsv-threshold";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 export function OpEditor({
   op,
@@ -18,6 +18,7 @@ export function OpEditor({
   onMoveDown,
   moveUpDisabled,
   moveDownDisabled,
+  dragHandle,
 }: {
   op: CvOp;
   onChange: (op: CvOp) => void;
@@ -26,6 +27,7 @@ export function OpEditor({
   onMoveDown: () => void;
   moveUpDisabled: boolean;
   moveDownDisabled: boolean;
+  dragHandle?: ReactNode;
 }) {
   const moveUpRef = useRef<HTMLButtonElement>(null);
   const moveDownRef = useRef<HTMLButtonElement>(null);
@@ -61,6 +63,7 @@ export function OpEditor({
     <div role="group" aria-label={`算子 ${OP_LABELS[op.type]}`} className="border-border/60 rounded-md border p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
+          {dragHandle}
           <Switch
             ref={enableRef}
             aria-label={`启用 ${OP_LABELS[op.type]}`}

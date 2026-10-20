@@ -30,6 +30,10 @@ pub struct Proxy {
     pub server: String,
     pub bypass: String,
     pub pac_url: String,
+    #[serde(default)]
+    pub use_setup_script: bool,
+    #[serde(default)]
+    pub auto_detect: bool,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkDiagnostics {
@@ -107,27 +111,14 @@ pub(super) fn read_network() -> Result<NetworkDiagnostics, String> {
                 .collect()
         });
         let proxy = section(|| {
-            use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-            let key = RegKey::predef(HKEY_CURRENT_USER)
-                .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
-                .map_err(|e| e.to_string())?;
-            fn text(key: &RegKey, name: &str) -> Result<String, String> {
-                match key.get_value(name) {
-                    Ok(value) => Ok(value),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-                    Err(e) => Err(e.to_string()),
-                }
-            }
-            let enabled: u32 = match key.get_value("ProxyEnable") {
-                Ok(v) => v,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
-                Err(e) => return Err(e.to_string()),
-            };
+            let state = crate::proxy::get_current_proxy_state()?;
             Ok(Proxy {
-                enabled: enabled == 1,
-                server: text(&key, "ProxyServer")?,
-                bypass: text(&key, "ProxyOverride")?,
-                pac_url: text(&key, "AutoConfigURL")?,
+                enabled: state.enabled,
+                server: state.server,
+                bypass: state.proxy_override,
+                pac_url: state.setup_script_url,
+                use_setup_script: state.use_setup_script,
+                auto_detect: state.auto_detect,
             })
         });
         Ok(NetworkDiagnostics {

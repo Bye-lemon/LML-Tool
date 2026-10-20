@@ -1,19 +1,4 @@
-import type { TracePrice, TraceSummary, TraceTokens } from "@/lib/generated/ipc-types";
-
-export { costRows } from "./pricing";
-import { costRows } from "./pricing";
-export function costTotal(summary: TraceSummary, overrides: TracePrice[]) {
-  const rows = costRows(summary.models, overrides);
-  const known = rows.filter((r) => r.usd != null);
-  const pricedTokens = known.reduce((n, r) => n + r.pricedTokens, 0);
-  const totalTokens = summary.tokens.input + summary.tokens.output;
-  return {
-    rows,
-    usd: known.length ? known.reduce((n, r) => n + (r.usd ?? 0), 0) : null,
-    complete: summary.usagePoints > 0 && known.length === rows.length && rows.every((r) => !r.reason),
-    coverage: totalTokens > 0 ? pricedTokens / totalTokens : null,
-  };
-}
+import type { TraceTokens } from "@/lib/generated/ipc-types";
 export const count = (n: number) => new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 }).format(n);
 export const compact = (n: number) =>
   new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);

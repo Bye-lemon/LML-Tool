@@ -14,14 +14,25 @@ pub fn apply_proxy(
     server_profile_id: String,
     bypass_profile_ids: Vec<String>,
     bypass_local: bool,
+    settings: Option<proxy::ProxyApplySettings>,
 ) -> Result<String, String> {
     let bypass_ids_for_audit = bypass_profile_ids.clone();
-    let res = proxy::apply_proxy(
-        &proxy_config_path(),
-        &server_profile_id,
-        bypass_profile_ids,
-        bypass_local,
-    );
+    let res = if let Some(settings) = &settings {
+        proxy::apply_proxy_settings(
+            &proxy_config_path(),
+            &server_profile_id,
+            bypass_profile_ids,
+            bypass_local,
+            settings,
+        )
+    } else {
+        proxy::apply_proxy(
+            &proxy_config_path(),
+            &server_profile_id,
+            bypass_profile_ids,
+            bypass_local,
+        )
+    };
     match &res {
         Ok(msg) => audit_command_ok(
             "apply_proxy",
@@ -29,6 +40,8 @@ pub fn apply_proxy(
                 "server_profile_id": server_profile_id,
                 "bypass_profile_ids": bypass_ids_for_audit,
                 "bypass_local": bypass_local,
+                "manual_enabled": settings.as_ref().map(|s| s.enabled),
+                "use_setup_script": settings.as_ref().map(|s| s.use_setup_script),
                 "message": msg,
             }),
         ),
@@ -37,6 +50,8 @@ pub fn apply_proxy(
             json!({
                 "server_profile_id": server_profile_id,
                 "bypass_local": bypass_local,
+                "manual_enabled": settings.as_ref().map(|s| s.enabled),
+                "use_setup_script": settings.as_ref().map(|s| s.use_setup_script),
             }),
             err,
         ),

@@ -1,13 +1,16 @@
-// Windows 本地代理：读写 HKCU\...\Internet Settings，与系统「代理服务器」一致。
+// Windows 当前用户 LAN 代理：通过 WinINet 管理手动代理和设置脚本。
 // 配置为两类独立 profile：server_profiles（代理地址）、bypass_profiles（排除规则）。
 
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
-const REG_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+#[cfg(windows)]
+pub(crate) mod windows;
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ProxyConfigDto {
+    pub use_setup_script: Option<bool>,
+    pub setup_script_url: Option<String>,
     pub default_server_profile: String,
     pub default_bypass_profiles: Vec<String>,
     pub bypass_local: bool,
@@ -43,6 +46,8 @@ struct RawProxyToml {
 
 #[derive(Debug, Deserialize)]
 struct RawProxySection {
+    use_setup_script: Option<bool>,
+    setup_script_url: Option<String>,
     default_profile: Option<String>,
     default_server_profile: Option<String>,
     default_bypass_profile: Option<String>,
@@ -91,6 +96,8 @@ struct RawLegacyProfile {
 }
 
 struct ParsedProxyConfig {
+    use_setup_script: Option<bool>,
+    setup_script_url: Option<String>,
     default_server_profile: String,
     default_bypass_profiles: Vec<String>,
     bypass_local: bool,
@@ -196,6 +203,8 @@ fn parse_default_bypass_profiles(section: &RawProxySection) -> Vec<String> {
 
 fn parse_raw_config(raw: RawProxyToml) -> ParsedProxyConfig {
     let section = raw.proxy.unwrap_or(RawProxySection {
+        use_setup_script: None,
+        setup_script_url: None,
         default_profile: None,
         default_server_profile: None,
         default_bypass_profile: None,
@@ -235,6 +244,8 @@ fn parse_raw_config(raw: RawProxyToml) -> ParsedProxyConfig {
     let legacy_profiles = section.profiles.unwrap_or_default();
 
     ParsedProxyConfig {
+        use_setup_script: section.use_setup_script,
+        setup_script_url: section.setup_script_url,
         default_server_profile,
         default_bypass_profiles,
         bypass_local: section.bypass_local,
@@ -249,6 +260,8 @@ fn load_parsed_config(
 ) -> Result<ParsedProxyConfig, Box<dyn std::error::Error + Send + Sync>> {
     if !path.exists() {
         return Ok(ParsedProxyConfig {
+            use_setup_script: None,
+            setup_script_url: None,
             default_server_profile: String::new(),
             default_bypass_profiles: Vec::new(),
             bypass_local: false,
@@ -267,6 +280,8 @@ pub fn load_proxy_config(
 ) -> Result<ProxyConfigDto, Box<dyn std::error::Error + Send + Sync>> {
     let parsed = load_parsed_config(path)?;
     Ok(ProxyConfigDto {
+        use_setup_script: parsed.use_setup_script,
+        setup_script_url: parsed.setup_script_url,
         default_server_profile: parsed.default_server_profile,
         default_bypass_profiles: parsed.default_bypass_profiles,
         bypass_local: parsed.bypass_local,
@@ -305,26 +320,18 @@ fn set_proxy_registry(
     server: Option<&str>,
     override_list: Option<&str>,
 ) -> Result<(), String> {
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
-
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (key, _) = hkcu
-        .create_subkey(REG_SUBKEY)
-        .map_err(|error| format!("打开 Windows Internet Settings 失败：{error}"))?;
-    key.set_value("ProxyEnable", &u32::from(enable))
-        .map_err(|error| format!("设置 ProxyEnable 失败：{error}"))?;
+    let before = windows::read()?;
+    let mut target = before.clone();
+    target.set_manual(enable);
     if enable {
         let server = server.unwrap_or("").trim();
         if server.is_empty() {
             return Err("启用代理时必须提供 server (host:port)".to_string());
         }
-        key.set_value("ProxyServer", &server.to_string())
-            .map_err(|error| format!("设置 ProxyServer 失败：{error}"))?;
-        key.set_value("ProxyOverride", &override_list.unwrap_or("").to_string())
-            .map_err(|error| format!("设置 ProxyOverride 失败：{error}"))?;
+        target.server = server.to_string();
+        target.bypass = override_list.unwrap_or("").to_string();
     }
-    Ok(())
+    windows::apply(&before, &target)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -370,22 +377,27 @@ fn merge_bypass_entries(
 
 fn save_apply_preferences(
     config_path: &Path,
-    server_profile_id: &str,
-    bypass_profile_ids: &[String],
-    bypass_local: bool,
+    manual: Option<(&str, &[String], bool)>,
+    script: Option<(bool, &str)>,
 ) -> Result<(), String> {
-    if !config_path.exists() {
-        return Ok(());
-    }
     if config_path != crate::unified_config::config_path() {
         return Err("仅允许修改当前统一配置".into());
     }
-    crate::unified_config::update_config(|root| {
-        let proxy = root
-            .as_table_mut()
-            .and_then(|t| t.get_mut("proxy"))
-            .and_then(|v| v.as_table_mut())
-            .ok_or_else(|| "配置中缺少 [proxy] 段".to_string())?;
+    crate::unified_config::update_config(|root| update_apply_preferences(root, manual, script))
+}
+
+fn update_apply_preferences(
+    root: &mut toml::Value,
+    manual: Option<(&str, &[String], bool)>,
+    script: Option<(bool, &str)>,
+) -> Result<(), String> {
+    let table = root.as_table_mut().ok_or("统一配置格式无效")?;
+    let proxy = table
+        .entry("proxy")
+        .or_insert_with(|| toml::Value::Table(Default::default()))
+        .as_table_mut()
+        .ok_or("[proxy] 配置格式无效")?;
+    if let Some((server_profile_id, bypass_profile_ids, bypass_local)) = manual {
         proxy.insert(
             "default_server_profile".to_string(),
             toml::Value::String(server_profile_id.trim().to_string()),
@@ -404,8 +416,15 @@ fn save_apply_preferences(
             "bypass_local".to_string(),
             toml::Value::Boolean(bypass_local),
         );
-        Ok(())
-    })
+    }
+    if let Some((enabled, url)) = script {
+        proxy.insert("use_setup_script".into(), toml::Value::Boolean(enabled));
+        proxy.insert(
+            "setup_script_url".into(),
+            toml::Value::String(url.to_string()),
+        );
+    }
+    Ok(())
 }
 
 pub fn apply_proxy(
@@ -423,17 +442,14 @@ pub fn apply_proxy(
         .get(server_profile_id)
         .ok_or_else(|| format!("未找到代理 profile「{}」", server_profile_id))?;
     let entries = merge_bypass_entries(&parsed, &bypass_profile_ids)?;
-    if entries.is_empty() && !bypass_local {
-        return Err("请至少选择一个排除 profile，或启用「本地地址不走代理」".to_string());
-    }
     let override_list = build_proxy_override(&entries, bypass_local);
     set_proxy_registry(true, Some(&server.server), Some(&override_list))?;
     save_apply_preferences(
         config_path,
-        server_profile_id,
-        &bypass_profile_ids,
-        bypass_local,
-    )?;
+        Some((server_profile_id, &bypass_profile_ids, bypass_local)),
+        None,
+    )
+    .map_err(|error| format!("系统代理已应用，偏好保存失败：{error}"))?;
     let bypass_names: Vec<String> = bypass_profile_ids
         .iter()
         .filter_map(|id| parsed.bypass_profiles.get(id).map(|p| p.name.clone()))
@@ -447,6 +463,121 @@ pub fn apply_proxy(
         "已应用代理「{}」+ 排除 [{}]：{}",
         server.name, bypass_label, server.server
     ))
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ProxyApplySettings {
+    pub enabled: bool,
+    pub use_setup_script: bool,
+    pub setup_script_url: String,
+    #[serde(default = "apply_section_default")]
+    pub apply_manual: bool,
+    #[serde(default = "apply_section_default")]
+    pub apply_setup_script: bool,
+}
+
+fn apply_section_default() -> bool {
+    true
+}
+
+pub fn validate_setup_script_url(value: &str) -> Result<(), String> {
+    if value.chars().any(char::is_control) {
+        return Err("脚本地址不能包含控制字符".into());
+    }
+    let lower = value.trim().to_ascii_lowercase();
+    if !lower.starts_with("http://") && !lower.starts_with("https://") {
+        return Err("请输入完整的 HTTP 或 HTTPS 脚本地址".into());
+    }
+    let url =
+        reqwest::Url::parse(value.trim()).map_err(|_| "请输入完整的 HTTP 或 HTTPS 脚本地址")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err("脚本地址仅支持 HTTP 或 HTTPS".into());
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("脚本地址不支持内嵌账号密码".into());
+    }
+    Ok(())
+}
+
+pub fn apply_proxy_settings(
+    config_path: &Path,
+    server_profile_id: &str,
+    bypass_profile_ids: Vec<String>,
+    bypass_local: bool,
+    settings: &ProxyApplySettings,
+) -> Result<String, String> {
+    if !settings.apply_manual && !settings.apply_setup_script {
+        return Err("没有待应用的代理设置".into());
+    }
+    if settings.apply_setup_script && settings.setup_script_url.chars().any(char::is_control) {
+        return Err("脚本地址不能包含控制字符".into());
+    }
+    if settings.apply_setup_script && settings.use_setup_script {
+        validate_setup_script_url(&settings.setup_script_url)?;
+    }
+    let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+        .try_lock()
+        .map_err(|_| "已有系统变更正在运行")?;
+    let manual = if settings.apply_manual && settings.enabled {
+        let parsed = load_parsed_config(config_path).map_err(|error| error.to_string())?;
+        let server = parsed
+            .server_profiles
+            .get(server_profile_id)
+            .ok_or_else(|| format!("未找到代理 profile「{server_profile_id}」"))?;
+        if server.server.chars().any(char::is_control) {
+            return Err("代理地址不能包含控制字符".into());
+        }
+        let entries = merge_bypass_entries(&parsed, &bypass_profile_ids)?;
+        Some((
+            server.server.clone(),
+            build_proxy_override(&entries, bypass_local),
+        ))
+    } else {
+        None
+    };
+    #[cfg(windows)]
+    {
+        let before = windows::read()?;
+        let target = before.with_settings(settings, manual);
+        windows::apply(&before, &target)?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = manual;
+        return Err("本地代理管理仅支持 Windows".into());
+    }
+    #[cfg(windows)]
+    {
+        save_apply_preferences(
+            config_path,
+            settings.apply_manual.then_some((
+                server_profile_id,
+                bypass_profile_ids.as_slice(),
+                bypass_local,
+            )),
+            settings
+                .apply_setup_script
+                .then_some((settings.use_setup_script, settings.setup_script_url.trim())),
+        )
+        .map_err(|error| format!("系统代理已应用，偏好保存失败：{error}"))?;
+        Ok(format!(
+            "已应用系统代理设置：手动代理{}，设置脚本{}",
+            if !settings.apply_manual {
+                "保持原设置"
+            } else if settings.enabled {
+                "开启"
+            } else {
+                "关闭"
+            },
+            if !settings.apply_setup_script {
+                "保持原设置"
+            } else if settings.use_setup_script {
+                "开启"
+            } else {
+                "关闭"
+            }
+        ))
+    }
 }
 
 /// 兼容旧版单一 combined profile（[proxy.profiles.*] 内嵌 server + bypass）
@@ -500,7 +631,7 @@ pub fn disable_proxy() -> Result<String, String> {
         .try_lock()
         .map_err(|_| "已有系统变更正在运行")?;
     set_proxy_registry(false, None, None)?;
-    Ok("已关闭本地代理".to_string())
+    Ok("已关闭手动代理；设置脚本和自动检测保持原设置".to_string())
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -508,28 +639,14 @@ pub struct CurrentProxyStateDto {
     pub enabled: bool,
     pub server: String,
     pub proxy_override: String,
+    pub use_setup_script: bool,
+    pub setup_script_url: String,
+    pub auto_detect: bool,
 }
 
 #[cfg(target_os = "windows")]
 pub fn get_current_proxy_state() -> Result<CurrentProxyStateDto, String> {
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
-
-    let key = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(REG_SUBKEY)
-        .map_err(|error| format!("读取 Windows Internet Settings 失败：{error}"))?;
-    let enabled = key.get_value::<u32, _>("ProxyEnable").unwrap_or(0) != 0;
-    let server = key
-        .get_value::<String, _>("ProxyServer")
-        .unwrap_or_default();
-    let proxy_override = key
-        .get_value::<String, _>("ProxyOverride")
-        .unwrap_or_default();
-    Ok(CurrentProxyStateDto {
-        enabled,
-        server,
-        proxy_override,
-    })
+    windows::read().map(|snapshot| snapshot.state())
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -538,12 +655,121 @@ pub fn get_current_proxy_state() -> Result<CurrentProxyStateDto, String> {
         enabled: false,
         server: String::new(),
         proxy_override: String::new(),
+        use_setup_script: false,
+        setup_script_url: String::new(),
+        auto_detect: false,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn omitted_section_flags_preserve_legacy_full_apply() {
+        let settings: ProxyApplySettings = serde_json::from_value(serde_json::json!({
+            "enabled":true,"use_setup_script":false,"setup_script_url":""
+        }))
+        .unwrap();
+        assert!(settings.apply_manual && settings.apply_setup_script);
+    }
+
+    #[test]
+    fn preferences_only_update_the_selected_section() {
+        let original: toml::Value = toml::from_str(
+            r#"
+[proxy]
+default_server_profile = "saved"
+default_bypass_profile = "legacy"
+default_bypass_profiles = ["internal"]
+bypass_local = true
+use_setup_script = true
+setup_script_url = "https://old.example/pac"
+[proxy.server_profiles.saved]
+server = "localhost:7890"
+"#,
+        )
+        .unwrap();
+        let mut script_only = original.clone();
+        update_apply_preferences(
+            &mut script_only,
+            None,
+            Some((false, "https://new.example/pac")),
+        )
+        .unwrap();
+        for key in [
+            "default_server_profile",
+            "default_bypass_profile",
+            "default_bypass_profiles",
+            "bypass_local",
+            "server_profiles",
+        ] {
+            assert_eq!(script_only["proxy"][key], original["proxy"][key]);
+        }
+        assert_eq!(
+            script_only["proxy"]["use_setup_script"].as_bool(),
+            Some(false)
+        );
+        assert_eq!(
+            script_only["proxy"]["setup_script_url"].as_str(),
+            Some("https://new.example/pac")
+        );
+        let mut manual_only = original.clone();
+        let profiles = vec!["new".to_owned()];
+        update_apply_preferences(&mut manual_only, Some(("other", &profiles, false)), None)
+            .unwrap();
+        assert_eq!(
+            manual_only["proxy"]["use_setup_script"],
+            original["proxy"]["use_setup_script"]
+        );
+        assert_eq!(
+            manual_only["proxy"]["setup_script_url"],
+            original["proxy"]["setup_script_url"]
+        );
+        assert_eq!(
+            manual_only["proxy"]["default_server_profile"].as_str(),
+            Some("other")
+        );
+    }
+
+    #[test]
+    fn script_preferences_are_optional_for_legacy_configs() {
+        let old = parse_raw_config(toml::from_str("[proxy]\nbypass_local = true").unwrap());
+        assert_eq!(old.use_setup_script, None);
+        assert_eq!(old.setup_script_url, None);
+        let new = parse_raw_config(
+            toml::from_str(
+                "[proxy]\nuse_setup_script = false\nsetup_script_url = 'http://localhost/config'",
+            )
+            .unwrap(),
+        );
+        assert_eq!(new.use_setup_script, Some(false));
+        assert_eq!(
+            new.setup_script_url.as_deref(),
+            Some("http://localhost/config")
+        );
+    }
+
+    #[test]
+    fn validate_script_urls_without_fetching_or_requiring_pac_extension() {
+        for url in [
+            "http://127.0.0.1:8080/config",
+            " https://proxy.example/script?version=2 ",
+        ] {
+            assert!(validate_setup_script_url(url).is_ok());
+        }
+        for url in [
+            "",
+            "relative.pac",
+            "file:///C:/proxy.pac",
+            "ftp://proxy.example/pac",
+            "https://alice:secret@proxy.example/pac",
+            "https://proxy.example/\0pac",
+            "https://proxy.example/\npac",
+        ] {
+            assert!(validate_setup_script_url(url).is_err(), "{url:?}");
+        }
+    }
 
     #[test]
     fn load_split_profiles() {

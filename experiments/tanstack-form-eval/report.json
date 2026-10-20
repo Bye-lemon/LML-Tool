@@ -1,0 +1,53 @@
+{
+  "date": "2026-10-19",
+  "package": "@tanstack/react-form@1.33.5",
+  "recommendation": "Keep current production React Hook Form forms. Permit TanStack Form for a new form when subscription isolation or complex dynamic validation has measured value.",
+  "representativeForms": [
+    "src/pages/settings/config-forms/Ec2ConfigForm.tsx: nested tenants and machines arrays",
+    "src/pages/settings/config-forms/EnvProjectsConfigForm.tsx: flat primitive arrays, secret-variable synchronization and stable row identity"
+  ],
+  "verifiedBenefits": [
+    "Production Zod schema works directly as a Standard Schema validator without zodResolver.",
+    "Nested field paths infer their value types; the isolated TSX adapter passes TypeScript strict checks.",
+    "The isolated adapter compiles with React Compiler target 19 and panicThreshold all; memo cache code is generated.",
+    "Array mutations preserve supplied domain row keys and remaining source data."
+  ],
+  "migrationCosts": [
+    "Current UI form.tsx and form-text-field.tsx depend on RHF Controller, FormProvider, FieldPath and Control. They require a TanStack-specific adapter; input styling alone is reusable.",
+    "Use !state.isDefaultValue for existing unsaved-change semantics. state.isDirty remains true after reverting an edit.",
+    "Keep schema.safeParse at the save boundary: Standard Schema validation does not apply trims or transformations to form.state.values.",
+    "Keep the current serializer layer, stable row keys and cross-field secret-variable logic. Form state management cannot replace those domain contracts.",
+    "Existing useWatch usage already avoids RHF watch() Compiler incompatibility. There is no demonstrated production Compiler defect that forces migration."
+  ],
+  "actualVerification": {
+    "testsPassed": 3,
+    "contracts": [
+      "dirty/revert/saved baseline",
+      "nested remove and serialization",
+      "duplicate IDs and transformation boundary"
+    ],
+    "typecheck": "strict checks passed for contracts.test.ts and ContractForm.tsx",
+    "compiler": "Babel React Compiler target 19, panicThreshold all passed",
+    "notVerified": [
+      "browser input and focus",
+      "native WebView2",
+      "render counts",
+      "wall-clock performance",
+      "bundle size",
+      "async validator cancellation",
+      "full configuration UI parity"
+    ]
+  },
+  "adoptionConditions": [
+    "A new form needs several linked or asynchronous validators, or profiling identifies avoidable updates in large dynamic forms.",
+    "A local comparison demonstrates lower maintenance cost or fewer relevant renders while preserving behavior.",
+    "Existing accessibility, focus, stable row identity, saved baseline and serializer tests pass with the adapter."
+  ],
+  "sources": [
+    "https://tanstack.com/form/latest/docs/framework/react/guides/validation",
+    "https://tanstack.com/form/latest/docs/framework/react/guides/basic-concepts",
+    "https://tanstack.com/form/latest/docs/framework/react/guides/reactivity",
+    "https://tanstack.com/form/latest/docs/framework/react/guides/arrays"
+  ],
+  "scope": "Isolated experiment only; root dependencies and production src are unchanged. No performance benefit is claimed."
+}

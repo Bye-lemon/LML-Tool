@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { invoke } from "@tauri-apps/api/core";
 import { setDesktopTask } from "@/lib/desktop-tasks";
 import { showSystemNotification } from "@/lib/system-notification";
@@ -16,20 +16,13 @@ interface State {
   busy: boolean;
   error: string;
 }
-let state: State = { progress: null, report: null, busy: false, error: "" };
+const benchmarkStore = createStore<State>({ progress: null, report: null, busy: false, error: "" });
 let timer: ReturnType<typeof setTimeout> | undefined;
 let polling = false;
-const listeners = new Set<() => void>();
-const snapshot = () => state;
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
 function publish(patch: Partial<State>) {
-  const wasBusy = state.busy;
-  state = { ...state, ...patch };
+  const wasBusy = benchmarkStore.get().busy;
+  benchmarkStore.setState((state) => ({ ...state, ...patch }));
+  const state = benchmarkStore.get();
   setDesktopTask(
     "tokenizer-benchmark",
     state.busy
@@ -42,10 +35,9 @@ function publish(patch: Partial<State>) {
   if (wasBusy && !state.busy && state.progress?.phase === "complete") {
     void showSystemNotification("分词评估完成", "评估结果已就绪。", "/nlp");
   }
-  listeners.forEach((listener) => listener());
 }
 export function useTokenizerBenchmark() {
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useSelector(benchmarkStore, (state) => state);
 }
 
 /** Polling belongs to the module, so leaving a page never interrupts the Rust task. */
@@ -60,22 +52,22 @@ export async function refreshTokenizerBenchmark() {
       progress,
       busy,
       error: progress.error ?? "",
-      report: state.report?.id === progress.id ? state.report : null,
+      report: benchmarkStore.get().report?.id === progress.id ? benchmarkStore.get().report : null,
     });
-    if (!busy && progress.phase !== "failed" && state.report?.id !== progress.id) {
+    if (!busy && progress.phase !== "failed" && benchmarkStore.get().report?.id !== progress.id) {
       const report = await invoke<BenchmarkReport>("nlp_benchmark_result", { id: progress.id });
-      if (state.progress?.id === progress.id) publish({ report });
+      if (benchmarkStore.get().progress?.id === progress.id) publish({ report });
     }
   } catch (e) {
     publish({ error: String(e) });
   } finally {
     polling = false;
     if (timer) clearTimeout(timer);
-    if (state.busy) timer = setTimeout(() => void refreshTokenizerBenchmark(), 500);
+    if (benchmarkStore.get().busy) timer = setTimeout(() => void refreshTokenizerBenchmark(), 500);
   }
 }
 export async function startTokenizerBenchmark(request: BenchmarkRequest) {
-  if (state.busy) return;
+  if (benchmarkStore.get().busy) return;
   publish({ busy: true, error: "", report: null, progress: null });
   try {
     const id = await invoke<number>("nlp_benchmark_start", { request });
@@ -95,6 +87,7 @@ export async function startTokenizerBenchmark(request: BenchmarkRequest) {
   }
 }
 export async function cancelTokenizerBenchmark() {
+  const state = benchmarkStore.get();
   if (!state.progress) return;
   try {
     await invoke("nlp_benchmark_cancel", { id: state.progress.id });

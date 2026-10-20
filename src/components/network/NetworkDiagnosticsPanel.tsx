@@ -220,8 +220,14 @@ export function NetworkDiagnosticsPanel() {
                         <dd>{value.bypass || "无"}</dd>
                       </div>
                       <div>
-                        <dt>PAC 地址</dt>
-                        <dd>{value.pac_url || "未配置"}</dd>
+                        <dt>设置脚本</dt>
+                        <dd>
+                          {value.use_setup_script ? "已启用" : "已关闭"} · {value.pac_url || "未配置地址"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>自动检测设置</dt>
+                        <dd>{value.auto_detect ? "已启用" : "已关闭"}</dd>
                       </div>
                     </dl>
                   )}

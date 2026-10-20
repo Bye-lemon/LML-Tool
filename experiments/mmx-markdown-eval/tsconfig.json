@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@/*": ["../../src/*"],
+      "@eval/renderer": ["./Candidate.tsx"]
+    }
+  },
+  "include": ["./*.ts", "./*.tsx"]
+}

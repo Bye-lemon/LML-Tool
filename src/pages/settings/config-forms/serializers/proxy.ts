@@ -101,7 +101,10 @@ function parseBypassProfiles(data: Record<string, unknown>): BypassProfileRow[] 
 
 export function parseProxyFormData(data: Record<string, unknown>): ProxyFormValues {
   const root = parseProxyRoot(data);
+  const section = data.proxy as Record<string, unknown> | undefined;
   return {
+    use_setup_script: typeof section?.use_setup_script === "boolean" ? section.use_setup_script : undefined,
+    setup_script_url: typeof section?.setup_script_url === "string" ? section.setup_script_url : undefined,
     serverProfiles: parseServerProfiles(data),
     bypassProfiles: parseBypassProfiles(data),
     bypass_local: root.bypass_local,
@@ -148,6 +151,8 @@ export function serializeProxyForm(values: ProxyFormValues): Record<string, unkn
     default_server_profile: values.default_server_profile.trim(),
     default_bypass_profiles: values.default_bypass_profiles.map((id) => id.trim()).filter(Boolean),
   };
+  if (values.use_setup_script !== undefined) proxy.use_setup_script = values.use_setup_script;
+  if (values.setup_script_url !== undefined) proxy.setup_script_url = values.setup_script_url;
 
   return { proxy };
 }

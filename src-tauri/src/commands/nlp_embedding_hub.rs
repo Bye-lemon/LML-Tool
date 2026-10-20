@@ -10,6 +10,9 @@ const JSON_LIMIT: usize = 24 * 1024 * 1024;
 const WEIGHTS: [&str; 2] = ["onnx/model_quantized.onnx", "onnx/model_q8.onnx"];
 #[path = "nlp_embedding_hub/native.rs"]
 pub(super) mod native;
+pub(super) fn release_native_runtime() -> Result<(), String> {
+    native::resident::release_all()
+}
 
 #[tauri::command]
 pub async fn nlp_embedding_native_infer(
@@ -26,6 +29,90 @@ pub async fn nlp_embedding_native_infer(
         on_progress.map(|id| id.channel_on(webview)),
     )
     .await
+}
+
+#[tauri::command]
+pub async fn nlp_embedding_native_create_collection(
+    job: u64,
+    model: String,
+    mut message: Value,
+    name: String,
+    source: String,
+    rows: Vec<Value>,
+    on_progress: tauri::ipc::Channel<Value>,
+) -> Result<Value, String> {
+    if rows.is_empty()
+        || rows.len() > super::nlp_vectors::MAX_ROWS
+        || name.len() > 240
+        || source.len() > 512
+    {
+        return Err("向量库输入超过容量限制".into());
+    }
+    message["type"] = Value::String("encode".into());
+    message["role"] = Value::String("passage".into());
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let line = row["line"].as_u64().filter(|n| *n > 0).ok_or("源行无效")?;
+        let text = row["text"].as_str().ok_or("语料须为文本")?;
+        items.push(serde_json::json!({"text":text,"index":line-1}));
+    }
+    message["items"] = Value::Array(items);
+    let result =
+        native::runtime::infer(job, model.clone(), message, Some(on_progress.clone())).await?;
+    if let Err(error) = active(job) {
+        if let Some(session) = result["runtimeSession"].as_str() {
+            native::resident::release(session)?;
+        }
+        return Err(error);
+    }
+    let input = collection_input(model, name, source, rows, &result)?;
+    let _ = on_progress
+        .send(serde_json::json!({"type":"progress","phase":"commit","detail":"写入本地向量库…"}));
+    // Cancellation is checked before the atomic database commit. A successful commit is returned even if cancellation races with it.
+    let collection = super::nlp_vectors::nlp_vector_create(input).await?;
+    Ok(
+        serde_json::json!({"collection":collection,"inferenceMs":result["inferenceMs"],"timings":result["timings"],"runtimeSession":result["runtimeSession"]}),
+    )
+}
+
+fn collection_input(
+    model: String,
+    name: String,
+    source: String,
+    rows: Vec<Value>,
+    result: &Value,
+) -> Result<super::nlp_vectors::CreateCollection, String> {
+    let units = result["units"].as_array().ok_or("推理结果缺少向量")?;
+    if rows.len() != units.len() {
+        return Err("向量化返回数量与源行不一致".into());
+    }
+    let mut vectors = Vec::with_capacity(rows.len());
+    for (mut row, unit) in rows.into_iter().zip(units) {
+        if row["line"].as_u64().and_then(|n| n.checked_sub(1)) != unit["index"].as_u64()
+            || row["text"] != unit["text"]
+        {
+            return Err("向量化源行对应关系发生变化".into());
+        }
+        row["tokens"] = unit["tokens"].clone();
+        row["usedTokens"] = unit["usedTokens"].clone();
+        row["vector"] = unit["vector"].clone();
+        vectors.push(serde_json::from_value(row).map_err(|e| format!("向量化结果无效：{e}"))?);
+    }
+    Ok(super::nlp_vectors::CreateCollection {
+        model,
+        name,
+        source,
+        rows: vectors,
+        revision: result["revision"]
+            .as_str()
+            .ok_or("推理结果缺少版本")?
+            .into(),
+        fingerprint: result["fingerprint"]
+            .as_str()
+            .ok_or("推理结果缺少指纹")?
+            .into(),
+        embedding_config: Some(result["modelSpec"].clone()),
+    })
 }
 
 #[derive(Clone, Serialize)]
@@ -613,6 +700,34 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
+    fn native_collection_preserves_metadata_and_rejects_misaligned_output() {
+        let rows = vec![
+            json!({"line":3,"text":"原文","label":"分类","id":"row-1","documentId":"doc-1","metadata":{"category":"x"}}),
+        ];
+        let result = json!({"revision":"rev","fingerprint":"fp","modelSpec":{"id":"model"},"units":[{"index":2,"text":"原文","tokens":4,"usedTokens":3,"vector":[0.6,0.8]}]});
+        let input = collection_input(
+            "model".into(),
+            "name".into(),
+            "source".into(),
+            rows.clone(),
+            &result,
+        )
+        .unwrap();
+        assert_eq!(input.rows[0].line, 3);
+        assert_eq!(input.rows[0].document_id.as_deref(), Some("doc-1"));
+        assert_eq!(input.rows[0].metadata["category"], "x");
+        assert_eq!(input.rows[0].used_tokens, 3);
+        assert_eq!(input.fingerprint, "fp");
+        let mut wrong = result.clone();
+        wrong["units"][0]["index"] = json!(1);
+        assert!(
+            collection_input("model".into(), "n".into(), "s".into(), rows.clone(), &wrong).is_err()
+        );
+        wrong["units"] = json!([]);
+        assert!(collection_input("model".into(), "n".into(), "s".into(), rows, &wrong).is_err());
+    }
+
+    #[test]
     fn identifies_repositories_and_pins_downloads_to_commits() {
         assert_eq!(
             super::super::nlp::model_id(" https://huggingface.co/team/embedding ").unwrap(),
@@ -861,4 +976,9 @@ mod tests {
             preview.backend
         );
     }
+}
+
+#[tauri::command]
+pub async fn nlp_embedding_native_release(session: String) -> Result<(), String> {
+    crate::blocking::run(move || native::resident::release(&session)).await?
 }

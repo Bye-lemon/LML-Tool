@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import type { VectorAnalysis, VectorThresholdProfile } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -160,51 +160,43 @@ function ThresholdWorkbench({ profile }: { profile: VectorThresholdProfile }) {
       ]}
     >
       {({ data: shown, inspect, hidden }) => (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={shown} onClick={inspect} margin={{ top: 15, right: 20, left: 0 }}>
-            <CartesianGrid stroke="var(--border)" />
-            <XAxis
-              dataKey="threshold"
-              type="number"
-              domain={[shown[0]?.threshold ?? -1, shown.at(-1)?.threshold ?? 1]}
-              tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-            />
-            <YAxis
-              domain={rates ? [0, 1] : [0, "auto"]}
-              tickFormatter={rates ? percentage : undefined}
-              tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-            />
-            <Tooltip
-              formatter={(value) => (rates ? percentage(value) : value)}
-              contentStyle={{
-                background: "var(--popover)",
-                color: "var(--popover-foreground)",
-                border: "1px solid var(--border)",
-              }}
-            />
-            {current.threshold >= (shown[0]?.threshold ?? -1) &&
-              current.threshold <= (shown.at(-1)?.threshold ?? 1) && (
-                <ReferenceLine x={current.threshold} stroke="var(--foreground)" strokeDasharray="4 4" />
-              )}
-            {(rates
+        <CartesianChart
+          data={shown}
+          x={{
+            key: "threshold",
+            numeric: true,
+            domain: [shown[0]?.threshold ?? -1, shown.at(-1)?.threshold ?? 1],
+          }}
+          y={{
+            domain: rates ? [0, 1] : [0, "auto"],
+            format: rates ? percentage : undefined,
+          }}
+          series={[
+            (rates
               ? ["zeroRate", "fillRate"]
               : ["mean", "p50", "p90", "meanReturned", ...(profile.baselineAvailable ? ["randomMean"] : [])]
-            ).map((key, i) => (
-              <Line
-                key={key}
-                dataKey={key}
-                name={seriesNames[key]}
-                type="stepAfter"
-                stroke={key === "randomMean" ? "var(--muted-foreground)" : `var(--chart-${i + 1})`}
-                strokeDasharray={key === "randomMean" ? "5 4" : undefined}
-                hide={hidden.has(key)}
-                dot={false}
-                isAnimationActive={false}
-                connectNulls={false}
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
+            ).map((key, i) => ({
+              key: key,
+              label: seriesNames[key],
+              kind: "line",
+              color: key === "randomMean" ? "var(--muted-foreground)" : `var(--chart-${i + 1})`,
+              hidden: hidden.has(key),
+              curve: "stepAfter",
+              points: false,
+              dash: key === "randomMean" ? "5 4" : undefined,
+            })),
+          ]}
+          references={[
+            current.threshold >= (shown[0]?.threshold ?? -1) &&
+              current.threshold <= (shown.at(-1)?.threshold ?? 1) && {
+                x: current.threshold,
+                color: "var(--foreground)",
+                dash: "4 4",
+              },
+          ]}
+          onSelect={inspect}
+          formatValue={(value) => (rates ? percentage(value) : value)}
+        />
       )}
     </ChartWorkbench>
   );

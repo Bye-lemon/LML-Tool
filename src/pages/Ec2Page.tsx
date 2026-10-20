@@ -306,10 +306,10 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
                   return (
                     <div
                       className={cn(
-                        "inline-flex items-center justify-center gap-1.5 transition-opacity duration-200",
+                        "duration-ui inline-flex items-center justify-center gap-1.5 transition-opacity",
                         alwaysShowActions || actionKey
                           ? "opacity-100"
-                          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+                          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 [&:has([data-state=open])]:opacity-100",
                       )}
                     >
                       {isStopped && (

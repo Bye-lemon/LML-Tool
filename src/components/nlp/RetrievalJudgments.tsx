@@ -1,17 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { MetricHeading } from "./EmbeddingMetricHelp";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  TableColumns,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCell,
+  DataGridHead,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { coverage, diagnosticRows } from "@/lib/nlp-retrieval-diagnostics";
 import {
   STRATEGY_NAMES,
@@ -64,59 +64,75 @@ export function RetrievalJudgments({
   return (
     <details open className="space-y-3 rounded-xl border p-3">
       <summary className="cursor-pointer text-sm">联合候选补标 · {unjudged} 条未标注</summary>
-      <TableScrollRegion label="Top-K 标注覆盖，可横向滚动" axis="horizontal" focusable={stats.length > 0}>
-        <Table unwrapped aria-label="Top-K 标注覆盖">
-          <TableColumns
-            labels={[
-              "当前策略",
-              "已标注 / 返回",
-              <MetricHeading metric="judgmentCoverage">覆盖率</MetricHeading>,
-              "未标注",
-            ]}
-          />
-          <TableBody>
-            {stats.map((s) => (
-              <TableRow key={s.strategy}>
-                <TableHead scope="row" className="h-auto font-normal">
+      <DataGridScrollRegion label="Top-K 标注覆盖，可横向滚动" axis="horizontal" focusable={stats.length > 0}>
+        <DataGridRecords
+          unwrapped
+          aria-label="Top-K 标注覆盖"
+          records={stats.map((s, __gridIndex) => {
+            return {
+              id: String(s.strategy),
+              cells: [
+                <DataGridHead scope="row" className="h-auto font-normal">
                   {STRATEGY_NAMES[s.strategy]}
-                </TableHead>
-                <TableCell>
+                </DataGridHead>,
+                <DataGridCell>
                   {s.judged}/{s.retrieved}
-                </TableCell>
-                <TableCell>{s.rate == null ? "无命中" : `${(s.rate * 100).toFixed(0)}%`}</TableCell>
-                <TableCell>{s.unjudged}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridCell>,
+                <DataGridCell>{s.rate == null ? "无命中" : `${(s.rate * 100).toFixed(0)}%`}</DataGridCell>,
+                <DataGridCell>{s.unjudged}</DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+            };
+          })}
+          header={
+            <>
+              <DataGridColumns
+                labels={[
+                  "当前策略",
+                  "已标注 / 返回",
+                  <MetricHeading metric="judgmentCoverage">覆盖率</MetricHeading>,
+                  "未标注",
+                ]}
+              />
+            </>
+          }
+        />
+      </DataGridScrollRegion>
       <p className="text-muted-foreground text-xs">
         覆盖率分母是实际返回的 Top-K 文档数，0 分也算已标注。候选池包含所有参数组的
         Top-K；未标注优先，再按最高名次排序，同名次优先策略独有和参数新入选文档。标注在当前 Query 的各参数组共享。
       </p>
-      <TableScrollRegion label="优先补标列表，可键盘滚动" className="max-h-80" focusable={rows.length > 0}>
-        <Table unwrapped aria-label="优先补标列表">
-          <TableColumns labels={["文档", "补标依据", "相关性"]} />
-          <TableBody>
-            {rows.slice(0, visible).map((row) => (
-              <TableRow key={row.id}>
-                <TableHead scope="row" className="h-auto font-normal">
+      <DataGridScrollRegion label="优先补标列表，可键盘滚动" className="max-h-80" focusable={rows.length > 0}>
+        <DataGridRecords
+          unwrapped
+          aria-label="优先补标列表"
+          records={rows.slice(0, visible).map((row, __gridIndex) => {
+            return {
+              id: String(row.id),
+              cells: [
+                <DataGridHead scope="row" className="h-auto font-normal">
                   <details>
                     <summary className="cursor-pointer text-xs">{row.id}</summary>
                     <p className="max-w-md text-xs whitespace-pre-wrap">
                       {documentMap.get(row.id)?.text ?? row.hit?.text ?? "未保留原文"}
                     </p>
                   </details>
-                </TableHead>
-                <TableCell className="text-xs">
+                </DataGridHead>,
+                <DataGridCell className="text-xs">
                   {row.reasons.join(" · ") || (row.judged ? "已标注" : "待补标")}
-                </TableCell>
-                <TableCell>{select(row.id, `标注 ${row.id}`)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridCell>,
+                <DataGridCell>{select(row.id, `标注 ${row.id}`)}</DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+            };
+          })}
+          header={
+            <>
+              <DataGridColumns labels={["文档", "补标依据", "相关性"]} />
+            </>
+          }
+        />
+      </DataGridScrollRegion>
       {rows.length > visible && (
         <Button variant="outline" size="sm" onClick={() => setVisible((n) => n + 100)}>
           继续显示补标列表（{visible}/{rows.length}）

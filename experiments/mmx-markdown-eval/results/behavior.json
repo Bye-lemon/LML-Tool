@@ -1,0 +1,284 @@
+{
+  "gfm": {
+    "baseline": {
+      "text": "中文回复与 GFM 第一行中文 第二行中文 删除内容 https://example.com/docs 已完成 待处理 一级 二级 加粗 三级 项目数值中文42转义管道a|b 外部链接 const name: string = '中文'; console.log(name);",
+      "tables": 1,
+      "checkboxes": [
+        {
+          "checked": true,
+          "disabled": true
+        },
+        {
+          "checked": false,
+          "disabled": true
+        }
+      ],
+      "deletions": 1,
+      "links": [
+        {
+          "text": "https://example.com/docs",
+          "href": "https://example.com/docs",
+          "target": "_blank",
+          "rel": "noreferrer"
+        },
+        {
+          "text": "外部链接",
+          "href": "https://example.com/path?q=1&lang=zh",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 4,
+      "code": [
+        "const name: string = '中文';\nconsole.log(name);\n"
+      ],
+      "scripts": 0
+    },
+    "plain": {
+      "text": "中文回复与 GFM第一行中文 第二行中文删除内容 https://example.com/docs 已完成 待处理一级二级 加粗三级项目数值中文42转义管道a|b外部链接const name: string = '中文'; console.log(name);",
+      "tables": 1,
+      "checkboxes": [
+        {
+          "checked": true,
+          "disabled": true
+        },
+        {
+          "checked": false,
+          "disabled": true
+        }
+      ],
+      "deletions": 1,
+      "links": [
+        {
+          "text": "外部链接",
+          "href": "https://example.com/path?q=1&lang=zh",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 4,
+      "code": [
+        "const name: string = '中文';\nconsole.log(name);"
+      ],
+      "scripts": 0
+    },
+    "candidate": {
+      "text": "中文回复与 GFM第一行中文 第二行中文删除内容 https://example.com/docs 已完成 待处理一级二级 加粗三级项目数值中文42转义管道a|b外部链接const name: string = '中文'; console.log(name);",
+      "tables": 1,
+      "checkboxes": [
+        {
+          "checked": true,
+          "disabled": true
+        },
+        {
+          "checked": false,
+          "disabled": true
+        }
+      ],
+      "deletions": 1,
+      "links": [
+        {
+          "text": "外部链接",
+          "href": "https://example.com/path?q=1&lang=zh",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 4,
+      "code": [
+        "const name: string = '中文';\nconsole.log(name);"
+      ],
+      "scripts": 0
+    }
+  },
+  "unfinished": {
+    "baseline": {
+      "text": "正文 **未闭合强调 [未闭合链接](https://example.com const pending = '<span>';",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [
+        {
+          "text": "https://example.com",
+          "href": "https://example.com",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 0,
+      "code": [
+        "const pending = '<span>';\n"
+      ],
+      "scripts": 0
+    },
+    "plain": {
+      "text": "正文 **未闭合强调[未闭合链接](https://example.comconst pending = '<span>';",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 0,
+      "code": [
+        "const pending = '<span>';"
+      ],
+      "scripts": 0
+    },
+    "candidate": {
+      "text": "正文 **未闭合强调[未闭合链接](https://example.comconst pending = '<span>';",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 0,
+      "code": [
+        "const pending = '<span>';"
+      ],
+      "scripts": 0
+    }
+  },
+  "fences": {
+    "baseline": {
+      "text": "<script>alert('源码')</script> Get-Process | Select-Object -First 3",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 0,
+      "code": [
+        "<script>alert('源码')</script>\n",
+        "Get-Process | Select-Object -First 3\n"
+      ],
+      "scripts": 0
+    },
+    "plain": {
+      "text": "<script>alert('源码')</script>Get-Process | Select-Object -First 3",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 0,
+      "code": [
+        "<script>alert('源码')</script>",
+        "Get-Process | Select-Object -First 3"
+      ],
+      "scripts": 0
+    },
+    "candidate": {
+      "text": "<script>alert('源码')</script>Get-Process | Select-Object -First 3",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 0,
+      "code": [
+        "<script>alert('源码')</script>",
+        "Get-Process | Select-Object -First 3"
+      ],
+      "scripts": 0
+    }
+  },
+  "security": {
+    "baseline": {
+      "text": "<script>alert(1)</script> 危险 外部 正常正文",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [
+        {
+          "text": "危险",
+          "href": "",
+          "target": "_blank",
+          "rel": "noreferrer"
+        },
+        {
+          "text": "外部",
+          "href": "https://example.com",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 0,
+      "code": [],
+      "scripts": 0
+    },
+    "plain": {
+      "text": "<script>alert(1)</script>危险外部正常正文",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [
+        {
+          "text": "外部",
+          "href": "https://example.com",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 0,
+      "code": [],
+      "scripts": 0
+    },
+    "candidate": {
+      "text": "<script>alert(1)</script>危险外部正常正文",
+      "tables": 0,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [
+        {
+          "text": "外部",
+          "href": "https://example.com",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 0,
+      "code": [],
+      "scripts": 0
+    }
+  },
+  "boundaries": {
+    "baseline": {
+      "text": "title: 不应变成元数据 中文加粗结尾，中文_斜体_结尾 #标题无空格 www.example.com a@example.com 外层 内层 AB一二",
+      "tables": 1,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [
+        {
+          "text": "www.example.com",
+          "href": "http://www.example.com",
+          "target": "_blank",
+          "rel": "noreferrer"
+        },
+        {
+          "text": "a@example.com",
+          "href": "mailto:a@example.com",
+          "target": "_blank",
+          "rel": "noreferrer"
+        }
+      ],
+      "lists": 2,
+      "code": [],
+      "scripts": 0
+    },
+    "plain": {
+      "text": "title: 不应变成元数据中文加粗结尾，中文_斜体_结尾#标题无空格www.example.com a@example.com外层内层AB一二",
+      "tables": 1,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 2,
+      "code": [],
+      "scripts": 0
+    },
+    "candidate": {
+      "text": "title: 不应变成元数据中文加粗结尾，中文_斜体_结尾#标题无空格www.example.com a@example.com外层内层AB一二",
+      "tables": 1,
+      "checkboxes": [],
+      "deletions": 0,
+      "links": [],
+      "lists": 2,
+      "code": [],
+      "scripts": 0
+    }
+  }
+}

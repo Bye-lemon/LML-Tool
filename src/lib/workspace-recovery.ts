@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { Debouncer } from "@tanstack/pacer/debouncer";
+import { createStore, useSelector } from "@tanstack/react-store";
 
 export type SavedDrafts = { text: string; drafts: Record<string, { primary: string; secondary: string }> };
 export type RecoveryRecord = SavedDrafts & { version: 1; savedAt: number; tasks: string[] };
@@ -57,32 +58,19 @@ try {
   readFailed = true;
   error = "无法读取本机草稿，已暂停自动保存；当前输入仍可使用。可在设置中关闭草稿保存以清除旧记录后重新开启。";
 }
-let snapshot = { enabled, pending, error };
-const listeners = new Set<() => void>();
+const recoveryStore = createStore({ enabled, pending, error });
 let current: SavedDrafts = { text: "", drafts: {} };
 let tasks: string[] = [];
-let timer: ReturnType<typeof setTimeout> | undefined;
+const saveDebouncer = new Debouncer(flushRecovery, { wait: 400 });
 function notify() {
-  snapshot = { enabled, pending, error };
-  listeners.forEach((listener) => listener());
-}
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  recoveryStore.setState(() => ({ enabled, pending, error }));
 }
 export function useWorkspaceRecovery() {
-  return useSyncExternalStore(
-    subscribe,
-    () => snapshot,
-    () => snapshot,
-  );
+  return useSelector(recoveryStore, (state) => state);
 }
 
 export function flushRecovery() {
-  clearTimeout(timer);
-  timer = undefined;
+  saveDebouncer.cancel();
   if (!enabled || pending || readFailed) return;
   try {
     const raw = JSON.stringify({ version: 1, savedAt: Date.now(), ...current, tasks });
@@ -104,8 +92,7 @@ export function flushRecovery() {
 export function stageRecoveryDrafts(value: SavedDrafts) {
   current = value;
   if (!enabled || pending) return;
-  clearTimeout(timer);
-  timer = setTimeout(flushRecovery, 400);
+  saveDebouncer.maybeExecute();
 }
 export function stageRecoveryTasks(value: string[]) {
   if (tasks.length === value.length && tasks.every((task, index) => task === value[index])) return;
@@ -118,7 +105,7 @@ export function setRecoveryEnabled(value: boolean) {
     enabled = value;
     pending = null;
     if (!value) {
-      clearTimeout(timer);
+      saveDebouncer.cancel();
       localStorage.removeItem(RECOVERY_DATA_KEY);
     }
     readFailed = false;

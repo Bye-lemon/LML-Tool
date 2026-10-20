@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-pub const PARSER_VERSION: u32 = 4;
+pub const PARSER_VERSION: u32 = 7;
 pub const PREVIEW_CHARS: usize = 4000;
 
 pub fn short(value: &str, limit: usize) -> String {
@@ -106,6 +106,8 @@ impl TraceTokens {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ParserState {
     #[serde(default)]
+    pub cwd: String,
+    #[serde(default)]
     pub inherited: bool,
     pub version: u32,
     pub offset: u64,
@@ -189,7 +191,7 @@ fn read_tool(db: &Connection, session: &str, id: &str) -> Result<Option<TraceToo
     data.map(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
         .transpose()
 }
-fn category(name: &str) -> &'static str {
+pub(super) fn category(name: &str) -> &'static str {
     let name = name.to_ascii_lowercase();
     if name.contains("mcp") {
         "mcp"
@@ -375,6 +377,9 @@ pub(super) fn record_tool(
     if !completed {
         super::details::tool(db, session, &id, &tool.name, &arguments, None, v)?;
     }
+    if !completed || previous.is_none() {
+        super::resources::index_at(db, session, &id, &tool.name, &arguments, &state.cwd)?;
+    }
     db.execute("INSERT INTO tools(session,id,turn,line,fingerprint,status,data) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(session,id) DO UPDATE SET status=excluded.status,data=excluded.data",params![session,tool.id,tool.turn_id,tool.call_line,fingerprint,tool.status,serde_json::to_string(&tool).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     event.tool_id = Some(id);
     event.text = if completed {
@@ -410,6 +415,9 @@ pub fn consume(
         ..Default::default()
     };
     if outer == "session_meta" {
+        if let Some(cwd) = p["cwd"].as_str() {
+            state.cwd = cwd.into();
+        }
         state.recognized_application = true;
         event.kind = "metadata".into();
         if let Some(s) = p["model_provider"].as_str() {
@@ -420,6 +428,9 @@ pub fn consume(
         }
         event.text = short(&p.to_string(), PREVIEW_CHARS);
     } else if outer == "turn_context" {
+        if let Some(cwd) = p["cwd"].as_str() {
+            state.cwd = cwd.into();
+        }
         state.recognized_application = true;
         event.kind = "context".into();
         for (target, key) in [

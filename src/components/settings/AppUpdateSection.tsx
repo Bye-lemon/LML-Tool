@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import {
+  checkAppUpdate,
+  getUpdateChannelStatus,
+  installAppUpdate,
+  type UpdateInfo,
+  type UpdateProgress,
+  type UpdateChannelStatus,
+} from "@/lib/app-update-api";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -9,17 +16,8 @@ import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { openUrl } from "@/lib/tauri-commands";
 
-interface UpdateInfo {
-  version: string;
-  notes?: string;
-}
-interface UpdateProgress {
-  phase: "downloading" | "installing";
-  downloaded: number;
-  total?: number;
-}
 export function AppUpdateSection() {
-  const [channel, setChannel] = useState<{ current_version: string; configured: boolean } | null>(null);
+  const [channel, setChannel] = useState<UpdateChannelStatus | null>(null);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -32,7 +30,7 @@ export function AppUpdateSection() {
   useEffect(() => {
     if (!isTauriRuntime()) return;
     let active = true;
-    void invoke<{ current_version: string; configured: boolean }>("get_update_channel_status")
+    void getUpdateChannelStatus()
       .then((value) => {
         if (active) setChannel(value);
       })
@@ -47,7 +45,7 @@ export function AppUpdateSection() {
     setError("");
     setChecked(false);
     try {
-      setUpdate(await invoke<UpdateInfo | null>("check_app_update"));
+      setUpdate(await checkAppUpdate());
       setChecked(true);
     } catch (error) {
       setError(String(error));
@@ -67,10 +65,8 @@ export function AppUpdateSection() {
     setBusy(true);
     setInstalling(true);
     setError("");
-    const onProgress = new Channel<UpdateProgress>();
-    onProgress.onmessage = setProgress;
     try {
-      await invoke("install_app_update", { version: update.version, onProgress });
+      await installAppUpdate(update.version, setProgress);
     } catch (error) {
       setError(String(error));
     } finally {

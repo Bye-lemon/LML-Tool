@@ -1,3 +1,6 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { CodePreview } from "@/components/ui/code-highlight";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -5,24 +8,14 @@ import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { TableScrollRegion } from "@/components/ui/table";
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Legend,
-  CartesianGrid,
-} from "recharts";
+import { DataGridScrollRegion } from "@/components/ui/data-grid";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import { notifyOperationError, notifyOperationSuccess, formatError } from "@/lib/feedback";
 import {
   saveBenchmarkReport,
@@ -73,65 +66,49 @@ function BenchmarkChart({
   const hasValues = data.some((row) =>
     series.some((item) => typeof row[item.key] === "number" && Number.isFinite(row[item.key])),
   );
-  const Chart = kind === "line" ? LineChart : BarChart;
+
   return (
     <section className="min-w-0 space-y-2 rounded-lg border p-4" aria-label={title}>
       <h3 className="text-sm font-semibold">{title}</h3>
       <p className="text-muted-foreground text-xs">{description}</p>
       {hasValues ? (
         <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <Chart data={data} margin={{ top: 8, right: 16, bottom: 16, left: 8 }}>
-              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey={xKey}
-                height={56}
-                tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                label={{ value: xLabel, position: "insideBottom", offset: -8, fill: "var(--muted-foreground)" }}
-              />
-              <YAxis
-                width={64}
-                allowDecimals={unit !== "请求数"}
-                tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                label={{ value: unit, angle: -90, position: "insideLeft", fill: "var(--muted-foreground)" }}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "var(--popover)",
-                  color: "var(--popover-foreground)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-                labelFormatter={(value) => `${xLabel}：${value}`}
-                formatter={(value) => (typeof value === "number" ? `${number(value)} ${unit}` : "缺失")}
-              />
-              <Legend verticalAlign="top" height={36} wrapperStyle={{ fontSize: 12 }} />
-              {series.map((item) =>
-                kind === "line" ? (
-                  <Line
-                    key={item.key}
-                    type="linear"
-                    dataKey={item.key}
-                    name={item.name}
-                    stroke={item.color}
-                    dot={{ r: 2 }}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                ) : (
-                  <Bar
-                    key={item.key}
-                    dataKey={item.key}
-                    name={item.name}
-                    fill={item.color}
-                    stackId={kind === "stacked" ? "outcomes" : undefined}
-                    isAnimationActive={false}
-                  />
-                ),
-              )}
-            </Chart>
-          </ResponsiveContainer>
+          <CartesianChart
+            data={data}
+            x={{
+              key: xKey,
+              label: xLabel,
+            }}
+            y={{
+              label: unit,
+              integer: !(unit !== "请求数"),
+            }}
+            series={[
+              series.map((item) =>
+                kind === "line"
+                  ? {
+                      key: item.key,
+                      label: item.name,
+                      kind: "line",
+                      color: item.color,
+                      curve: "linear",
+                      points: true,
+                    }
+                  : {
+                      key: item.key,
+                      label: item.name,
+                      kind: "bar",
+                      color: item.color,
+                      stack: kind === "stacked" ? "outcomes" : undefined,
+                      fill: item.color,
+                    },
+              ),
+            ]}
+            references={[]}
+            formatLabel={(value) => `${xLabel}：${value}`}
+            formatValue={(value) => (typeof value === "number" ? `${number(value)} ${unit}` : "缺失")}
+            legend={true}
+          />
         </div>
       ) : (
         <p className="text-muted-foreground py-8 text-sm">{empty}</p>
@@ -208,47 +185,31 @@ function Results({ run }: { run: BenchmarkRun }) {
         预热不计入统计；成功请求的耗时采用最近秩分位数。Token 仅使用服务 usage；任一成功请求缺失 usage 时整档 Token
         吞吐不估算。吞吐在档位结束后显示。
       </p>
-      <TableScrollRegion label="并发档位测试结果，可横向滚动" axis="horizontal" className="rounded-lg border">
-        <table aria-label="并发档位测试结果" className="w-full min-w-[1050px] text-left text-sm whitespace-nowrap">
-          <thead>
-            <tr>
-              {[
-                "并发",
-                "已结束/计划",
-                "成功",
-                "失败/超时/取消",
-                "首正文 P50 ms（样本）",
-                "耗时 P50/P90/P95 ms",
-                "Token/s",
-                "字符/s",
-                "成功请求/s",
-                "usage 样本/成功",
-              ].map((t) => (
-                <th key={t} scope="col" className="p-2">
-                  {t}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {summary.map((s) => (
-              <tr key={s.concurrency} className="border-t">
+      <DataGridScrollRegion label="并发档位测试结果，可横向滚动" axis="horizontal" className="rounded-lg border">
+        <DataGridRecords
+          aria-label="并发档位测试结果"
+          className="w-full min-w-[1050px] text-left text-sm whitespace-nowrap"
+          unwrapped
+          records={summary.map((s, __gridIndex) => {
+            return {
+              id: String(s.concurrency),
+              cells: [
                 <th scope="row" className="p-2 text-left font-medium">
                   {s.concurrency}
-                </th>
+                </th>,
                 <td className="p-2">
                   {s.attempted}/{run.config.requests}
-                </td>
-                <td className="p-2">{s.success}</td>
+                </td>,
+                <td className="p-2">{s.success}</td>,
                 <td className="p-2">
                   {s.failed}/{s.timeout}/{s.cancelled}
-                </td>
+                </td>,
                 <td className="p-2">
                   {number(s.firstP50)}（{s.firstSamples}）
-                </td>
+                </td>,
                 <td className="p-2">
                   {number(s.p50)}/{number(s.p90)}/{number(s.p95)}
-                </td>
+                </td>,
                 <td className="p-2">
                   {!s.measured
                     ? run.state === "running"
@@ -257,17 +218,42 @@ function Results({ run }: { run: BenchmarkRun }) {
                     : s.tokensPerSecond === null
                       ? "usage 不足"
                       : number(s.tokensPerSecond)}
-                </td>
-                <td className="p-2">{!s.measured ? "无墙钟记录" : number(s.charactersPerSecond)}</td>
-                <td className="p-2">{!s.measured ? "无墙钟记录" : number(s.requestsPerSecond)}</td>
+                </td>,
+                <td className="p-2">{!s.measured ? "无墙钟记录" : number(s.charactersPerSecond)}</td>,
+                <td className="p-2">{!s.measured ? "无墙钟记录" : number(s.requestsPerSecond)}</td>,
                 <td className="p-2">
                   {s.usageSamples}/{s.success}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableScrollRegion>
+                </td>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <tr className="border-t">{__gridCells}</tr>,
+            };
+          })}
+          header={
+            <>
+              <thead>
+                <tr>
+                  {[
+                    "并发",
+                    "已结束/计划",
+                    "成功",
+                    "失败/超时/取消",
+                    "首正文 P50 ms（样本）",
+                    "耗时 P50/P90/P95 ms",
+                    "Token/s",
+                    "字符/s",
+                    "成功请求/s",
+                    "usage 样本/成功",
+                  ].map((t) => (
+                    <th key={t} scope="col" className="p-2">
+                      {t}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+            </>
+          }
+        />
+      </DataGridScrollRegion>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <BenchmarkChart
           title="完整请求延迟分位数"
@@ -361,68 +347,77 @@ function Results({ run }: { run: BenchmarkRun }) {
           本档墙钟秒数。单请求输出速度 = 输出量 ÷ 完整请求秒数（含首响应等待），不代表纯解码速度；服务 usage
           可能包含推理 Token。
         </p>
-        <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap">{JSON.stringify(run.config, null, 2)}</pre>
+        <CodePreview
+          className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap"
+          text={JSON.stringify(run.config, null, 2)}
+        />
       </details>
       <details className="rounded-lg border p-3 text-sm">
         <summary>逐请求记录（{run.samples.length}）</summary>
         {run.samples.length > 200 && (
           <p className="text-muted-foreground mt-2">页面仅显示最近 200 条；导出包含本次运行的完整记录。</p>
         )}
-        <TableScrollRegion
+        <DataGridScrollRegion
           label="逐请求性能明细，可横向和纵向滚动"
           className="mt-2 max-h-96 rounded-md border"
           focusable={run.samples.length > 0}
         >
-          <table
+          <DataGridRecords
             aria-label="逐请求性能明细（最近 200 条）"
             className="w-full min-w-[1000px] text-left whitespace-nowrap"
-          >
-            <thead>
-              <tr>
-                {[
-                  "并发/序号",
-                  "状态",
-                  "排队 ms",
-                  "首正文/推理 ms",
-                  "总耗时 ms",
-                  "生成 ms",
-                  "输出 Token",
-                  "请求 Token/s",
-                  "请求字符/s",
-                  "错误",
-                ].map((t) => (
-                  <th key={t} scope="col" className="p-2">
-                    {t}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {run.samples.slice(-200).map((s, i) => (
-                <tr key={i} className="border-t">
+            unwrapped
+            records={run.samples.slice(-200).map((s, i) => {
+              return {
+                id: String(i),
+                cells: [
                   <th scope="row" className="p-2 text-left font-medium">
                     {s.warmup ? "预热" : s.concurrency}/{s.index + 1}
-                  </th>
-                  <td className="p-2">{statusLabels[s.status]}</td>
-                  <td className="p-2">{number(s.queueMs)}</td>
+                  </th>,
+                  <td className="p-2">{statusLabels[s.status]}</td>,
+                  <td className="p-2">{number(s.queueMs)}</td>,
                   <td className="p-2">
                     {number(s.firstContentMs)}/{number(s.firstReasoningMs)}
-                  </td>
-                  <td className="p-2">{number(s.durationMs)}</td>
+                  </td>,
+                  <td className="p-2">{number(s.durationMs)}</td>,
                   <td className="p-2">
                     {number(
                       s.lastContentMs !== null && s.firstContentMs !== null ? s.lastContentMs - s.firstContentMs : null,
                     )}
-                  </td>
-                  <td className="p-2">{s.outputTokens ?? "未返回"}</td>
-                  <td className="p-2">{number(benchmarkSampleRates(s).tokensPerSecond)}</td>
-                  <td className="p-2">{number(benchmarkSampleRates(s).charactersPerSecond)}</td>
-                  <td className="max-w-72 p-2 break-words whitespace-normal">{s.error ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableScrollRegion>
+                  </td>,
+                  <td className="p-2">{s.outputTokens ?? "未返回"}</td>,
+                  <td className="p-2">{number(benchmarkSampleRates(s).tokensPerSecond)}</td>,
+                  <td className="p-2">{number(benchmarkSampleRates(s).charactersPerSecond)}</td>,
+                  <td className="max-w-72 p-2 break-words whitespace-normal">{s.error ?? "—"}</td>,
+                ],
+                renderRow: (__gridCells: DataGridRowContent) => <tr className="border-t">{__gridCells}</tr>,
+              };
+            })}
+            header={
+              <>
+                <thead>
+                  <tr>
+                    {[
+                      "并发/序号",
+                      "状态",
+                      "排队 ms",
+                      "首正文/推理 ms",
+                      "总耗时 ms",
+                      "生成 ms",
+                      "输出 Token",
+                      "请求 Token/s",
+                      "请求字符/s",
+                      "错误",
+                    ].map((t) => (
+                      <th key={t} scope="col" className="p-2">
+                        {t}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              </>
+            }
+          />
+        </DataGridScrollRegion>
       </details>
     </div>
   );
@@ -597,10 +592,9 @@ export default function LlmBenchmarkPage() {
                 />
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={config.includeUsage}
-                  onChange={(e) => update("includeUsage", e.target.checked)}
+                  onCheckedChange={(checked) => update("includeUsage", checked === true)}
                 />
                 请求流式 usage（服务不兼容时关闭）
               </label>

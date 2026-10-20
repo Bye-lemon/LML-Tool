@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>扫描导出验证</title>
+<button id="run">验证 Worker 导出与取消</button><pre id="result">等待执行</pre>
+<script type="module">
+import { PDFDocument } from "pdf-lib";
+import { exportScannedPdf } from "/src/lib/look-scanned/export-client.ts";
+import { processScanImage, hashScanBytes } from "/src/lib/look-scanned/preview-client.ts";
+import { runScanEffects } from "/src/lib/look-scanned/pipeline.ts";
+import { fnv1a64 } from "/src/lib/look-scanned/seed.ts";
+import { defaultScanParams } from "/src/lib/look-scanned/params.ts";
+document.querySelector("#run").onclick = async () => {
+  try {
+    const image = new ImageData(96, 128); image.data.fill(255);
+    const pages = [0, 1].map(index => ({ imageData: image, widthPt: 72, heightPt: 96, label: `page-${index}` }));
+    const content = new Uint8Array([1, 2, 3, 255]);
+    const hash = await hashScanBytes(content, new AbortController().signal);
+    const processed = await processScanImage(image, defaultScanParams(), "parity", new AbortController().signal);
+    const reference = runScanEffects(image, defaultScanParams(), "parity");
+    const previewMatches = processed.data.every((value, index) => value === reference.data[index]);
+    const seedMatches = hash === fnv1a64(content);
+    const abortPreview = new AbortController();
+    const oldPreview = processScanImage(image, defaultScanParams(), "obsolete", abortPreview.signal);
+    abortPreview.abort(); let previewCancelled = false;
+    try { await oldPreview; } catch (error) { previewCancelled = error.name === "AbortError"; }
+    const progress = [];
+    const bytes = await exportScannedPdf(pages, defaultScanParams(), "parity-seed", new AbortController().signal, (done, total) => progress.push([done, total]));
+    const pdf = await PDFDocument.load(bytes);
+    const controller = new AbortController();
+    const pending = exportScannedPdf(pages, defaultScanParams(), "seed", controller.signal, () => {});
+    controller.abort();
+    let cancelled = false; try { await pending; } catch (error) { cancelled = error.name === "AbortError"; }
+    const result = { previewMatches, seedMatches, previewCancelled, pageCount: pdf.getPageCount(), pageSize: pdf.getPage(0).getSize(), progress, cancelled, originalPreserved: image.data[0] === 255, bytes: bytes.length };
+    if (result.pageCount !== 2 || !cancelled || !result.originalPreserved || !previewMatches || !seedMatches || !previewCancelled) throw new Error(JSON.stringify(result));
+    document.querySelector("#result").textContent = JSON.stringify(result);
+  } catch (error) { document.querySelector("#result").textContent = `FAILED: ${error.stack || error}`; }
+};
+</script></html>

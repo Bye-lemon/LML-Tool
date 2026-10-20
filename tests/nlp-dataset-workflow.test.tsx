@@ -51,7 +51,7 @@ it("walks the three steps, previews eight records, computes scores and retains t
       <DatasetLabPage />
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole("button", { name: /1\s*准备数据/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /准备数据/ }));
   expect(screen.getByRole("button", { name: "下一步：选择分析" })).toBeDisabled();
   act(() =>
     setDatasetFiles("/nlp/datasets", [

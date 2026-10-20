@@ -16,7 +16,7 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "windows-switch-thumb bg-foreground data-[state=checked]:bg-primary-foreground pointer-events-none block h-3 w-3 rounded-full ring-0 transition-transform duration-200 data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0 motion-reduce:transition-none",
+        "windows-switch-thumb bg-foreground data-[state=checked]:bg-primary-foreground duration-ui pointer-events-none block h-3 w-3 rounded-full ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0 motion-reduce:transition-none",
       )}
       style={{ transitionTimingFunction: "var(--ease-expo-out)" }}
     />

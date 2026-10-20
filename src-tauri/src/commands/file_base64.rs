@@ -139,6 +139,82 @@ fn read_allowed_file(path: &str, allow: &FilePickAllowlist) -> Result<PathBuf, S
     Ok(requested_canon)
 }
 
+pub(super) fn read_binary(path: &str, allow: &FilePickAllowlist) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let target = read_allowed_file(path, allow)?;
+    let file = std::fs::File::open(target).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("文件过大（超过 64 MB）".into());
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+pub async fn read_binary_file(
+    path: String,
+    allow: tauri::State<'_, FilePickAllowlist>,
+) -> Result<tauri::ipc::Response, String> {
+    let allow = allow.inner().clone();
+    crate::blocking::run(move || read_binary(&path, &allow))
+        .await?
+        .map(tauri::ipc::Response::new)
+}
+
+fn binary_target(header: &str) -> Result<String, String> {
+    if header.len() > 32768 || !header.len().is_multiple_of(2) {
+        return Err("保存路径无效".into());
+    }
+    let bytes = header
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let value = std::str::from_utf8(pair).map_err(|_| "保存路径无效")?;
+            u8::from_str_radix(value, 16).map_err(|_| "保存路径无效")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    String::from_utf8(bytes).map_err(|_| "保存路径无效".into())
+}
+
+fn write_binary(
+    path: &str,
+    bytes: &[u8],
+    allow: &FileSaveAllowlist,
+) -> Result<Base64DecodeWriteResult, String> {
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("文件过大（超过 64 MB）".into());
+    }
+    let target = write_allowed_path(path, allow)?;
+    crate::atomic_file::write(&target, bytes)?;
+    Ok(Base64DecodeWriteResult {
+        path: target.to_string_lossy().into_owned(),
+        size_bytes: bytes.len() as u64,
+    })
+}
+
+#[tauri::command]
+pub async fn write_binary_file(
+    request: tauri::ipc::Request<'_>,
+    allow: tauri::State<'_, FileSaveAllowlist>,
+) -> Result<Base64DecodeWriteResult, String> {
+    let path = binary_target(
+        request
+            .headers()
+            .get("x-lml-path")
+            .and_then(|value| value.to_str().ok())
+            .ok_or("保存路径缺失")?,
+    )?;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() as u64 <= MAX_BYTES => bytes.clone(),
+        _ => return Err("须提供不超过 64 MB 的二进制数据".into()),
+    };
+    let allow = allow.inner().clone();
+    crate::blocking::run(move || write_binary(&path, &bytes, &allow)).await?
+}
+
 fn normalize_save_path(path: &Path) -> Result<PathBuf, String> {
     if path.as_os_str().is_empty() {
         return Err("保存路径无效".to_string());
@@ -306,7 +382,7 @@ pub fn write_base64_to_file(
             std::fs::create_dir_all(parent).map_err(|e| format!("无法创建目录：{e}"))?;
         }
     }
-    std::fs::write(&target, &bytes).map_err(|e| format!("写入文件失败：{e}"))?;
+    crate::atomic_file::write(&target, &bytes)?;
     Ok(Base64DecodeWriteResult {
         path: target.to_string_lossy().into_owned(),
         size_bytes: bytes.len() as u64,
@@ -353,7 +429,7 @@ pub fn write_text_to_file(
             std::fs::create_dir_all(parent).map_err(|e| format!("无法创建目录：{e}"))?;
         }
     }
-    std::fs::write(&target, content.as_bytes()).map_err(|e| format!("写入文件失败：{e}"))?;
+    crate::atomic_file::write(&target, content.as_bytes())?;
     Ok(Base64DecodeWriteResult {
         path: target.to_string_lossy().into_owned(),
         size_bytes: content.len() as u64,
@@ -365,6 +441,47 @@ mod tests {
     use super::*;
     use std::fs;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn binary_roundtrip_preserves_bytes_and_requires_authorization() {
+        let (allow, dir) = temp_save_allowlist();
+        let target = dir.join("中文.bin");
+        let path = target.to_str().unwrap();
+        assert!(write_binary(path, &[0, 255, 42], &allow).is_err());
+        register_save_path(path, &allow).unwrap();
+        assert_eq!(
+            write_binary(path, &[0, 255, 42], &allow)
+                .unwrap()
+                .size_bytes,
+            3
+        );
+        let read = FilePickAllowlist::default();
+        assert!(read_binary(path, &read).is_err());
+        *read.canonical_path.lock().unwrap() = Some(target.canonicalize().unwrap());
+        assert_eq!(read_binary(path, &read).unwrap(), vec![0, 255, 42]);
+        let header: String = path.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(binary_target(&header).unwrap(), path);
+        assert!(binary_target("zz").is_err());
+        assert!(binary_target("a").is_err());
+        assert!(binary_target("ff").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn binary_read_rejects_oversized_files() {
+        let (_, dir) = temp_save_allowlist();
+        let target = dir.join("large.bin");
+        std::fs::File::create(&target)
+            .unwrap()
+            .set_len(MAX_BYTES + 1)
+            .unwrap();
+        let allow = FilePickAllowlist::default();
+        *allow.canonical_path.lock().unwrap() = Some(target.canonicalize().unwrap());
+        assert!(read_binary(target.to_str().unwrap(), &allow)
+            .unwrap_err()
+            .contains("文件过大"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn temp_save_allowlist() -> (FileSaveAllowlist, PathBuf) {
         let dir = std::env::temp_dir().join(format!("lml-tool-test-{}", uuid_simple()));

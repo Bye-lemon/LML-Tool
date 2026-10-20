@@ -154,6 +154,37 @@ impl Drop for Workspace {
 }
 
 #[tauri::command]
+pub async fn minimax_models() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let cli = command()?;
+        let entry = PathBuf::from(cli.get_args().next().ok_or("MMX 路径不可用")?);
+        let sdk = entry.parent().ok_or("MMX SDK 路径不可用")?.join("sdk.mjs");
+        if !sdk.is_file() {
+            return Err("当前 MMX 不包含 SDK，请更新 mmx-cli。".into());
+        }
+        let workspace = Workspace::new()?;
+        let bridge = workspace.file("models.mjs");
+        std::fs::write(&bridge, include_str!("minimax_models.mjs")).map_err(|e| e.to_string())?;
+        let mut process = Command::new(cli.get_program());
+        process.arg(bridge).arg(sdk);
+        let output =
+            crate::process::run_observed(&mut process, Duration::from_secs(30), None, None)?;
+        if !output.status.success() {
+            return Err(match output.status.code() {
+                Some(3) => "获取模型失败：账号认证已失效，请重新登录 MMX。",
+                Some(4) => "获取模型失败：当前账号权限或订阅额度不足。",
+                Some(5) => "获取模型超时，请重试。",
+                _ => "无法获取当前账号的模型列表，请检查 MMX 登录与网络后重试。",
+            }
+            .into());
+        }
+        serde_json::from_slice(&output.stdout).map_err(|_| "模型列表格式无法识别。".into())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn minimax_status() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let version = run(&["--version".into()], false)?;

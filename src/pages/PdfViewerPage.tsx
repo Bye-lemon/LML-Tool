@@ -2,7 +2,7 @@
 import { FileDropzone } from "@/components/ui/file-dropzone";
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { readPdfPathBytes, pickPdfFile, consumeStartupPdf, revealPdfInExplorer } from "@/lib/pdf-api";
 import {
   loadPdfJs,
   MAX_PDF_INDEXED_ANNOTATIONS,
@@ -26,13 +26,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { isTauriRuntime } from "@/lib/tools";
-import { base64ToUint8Array } from "@/lib/base64";
+
 import { cn } from "@/lib/utils";
 import { PdfAnnotationList } from "@/components/pdf/PdfAnnotationList";
 import { useWindowDocument } from "@/lib/window-document";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
-
-export { base64ToUint8Array };
 
 export interface AnnotationItem {
   pageNum: number;
@@ -191,10 +189,9 @@ export default function PdfViewerPage() {
       const revision = ++loadRevision.current;
       setLoading(true);
       try {
-        await invoke("sync_pdf_read_allowlist", { path });
-        const base64 = await invoke<string>("read_file_as_base64", { path });
+        const bytes = await readPdfPathBytes(path);
         if (revision !== loadRevision.current) return;
-        if (await loadPdfFromBytes(base64ToUint8Array(base64), revision)) {
+        if (await loadPdfFromBytes(bytes, revision)) {
           if (revision !== loadRevision.current) return;
           setSourcePath(path);
           setDocumentName(path.split(/[\\/]/).pop() ?? "PDF");
@@ -218,7 +215,7 @@ export default function PdfViewerPage() {
         return;
       }
       // The custom native picker establishes the backend's PDF path grant.
-      const file = await invoke<string | { path?: string } | null>("pick_pdf_file");
+      const file = await pickPdfFile();
       if (file) await loadPdfFromPath(file);
     } catch (e) {
       await showAlert("选择文件失败", `选择文件失败：${String(e)}`);
@@ -230,7 +227,7 @@ export default function PdfViewerPage() {
     let disposed = false;
     const consume = async () => {
       try {
-        const path = await invoke<string | null>("consume_startup_pdf");
+        const path = await consumeStartupPdf();
         if (path && !disposed) await loadPdfFromPath(path);
       } catch (error) {
         if (!disposed) await showAlert("打开 PDF 失败", String(error));
@@ -455,9 +452,7 @@ export default function PdfViewerPage() {
                     disabled: !sourcePath,
                     onSelect: () => {
                       if (sourcePath)
-                        void invoke("reveal_in_explorer", { path: sourcePath }).catch((error) =>
-                          showAlert("无法定位文件", String(error)),
-                        );
+                        void revealPdfInExplorer(sourcePath).catch((error) => showAlert("无法定位文件", String(error)));
                     },
                   },
                   { label: "关闭文件", onSelect: closePdfFile },
@@ -486,9 +481,7 @@ export default function PdfViewerPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    void invoke("reveal_in_explorer", { path: sourcePath }).catch((error) =>
-                      showAlert("无法定位文件", String(error)),
-                    );
+                    void revealPdfInExplorer(sourcePath).catch((error) => showAlert("无法定位文件", String(error)));
                   }}
                 >
                   在文件夹中显示

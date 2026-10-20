@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { downloadBlob, downloadBytes } from "@/lib/browser-download";
 
 import Base64TextPanel from "@/components/Base64TextPanel";
@@ -83,7 +84,7 @@ function suggestBase64TextFilename(name: string): string {
 }
 
 export default function FileBase64Page() {
-  const inspectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inspectTimerRef = useRef<(() => void) | null>(null);
   const encodeRevision = useRef(0);
   const decodeRevision = useRef(0);
   const filenameEditedRef = useRef(false);
@@ -97,7 +98,7 @@ export default function FileBase64Page() {
       tasks.encode.current++;
       tasks.reader.current?.abort();
       tasks.decode.current++;
-      if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
+      inspectTimerRef.current?.();
     };
   }, []);
 
@@ -287,8 +288,8 @@ export default function FileBase64Page() {
       const revision = ++decodeRevision.current;
       setDecodePreview(null);
       setDecodeStatus(text.trim() ? "检查中…" : "等待输入…");
-      if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
-      if (text.trim()) inspectTimerRef.current = setTimeout(() => void inspectDecode(text, revision), 280);
+      inspectTimerRef.current?.();
+      if (text.trim()) inspectTimerRef.current = scheduleDebounced(() => void inspectDecode(text, revision), 280);
     },
     [inspectDecode],
   );
@@ -304,7 +305,7 @@ export default function FileBase64Page() {
 
   const beginDecodeImport = useCallback(() => {
     const revision = ++decodeRevision.current;
-    if (inspectTimerRef.current) clearTimeout(inspectTimerRef.current);
+    inspectTimerRef.current?.();
     setDecodePreview(null);
     setDecodeStatus("读取中…");
     return revision;
@@ -541,7 +542,7 @@ export default function FileBase64Page() {
                       aria-label="Base64 输出预览"
                       placeholder={encoding ? "正在编码…" : "选择文件后将在此显示 Base64…"}
                       className={cn(
-                        "h-full min-h-[min(280px,38dvh)] font-mono text-xs transition-opacity duration-300",
+                        "duration-ui h-full min-h-[min(280px,38dvh)] font-mono text-xs transition-opacity",
                         encoding && "opacity-40",
                       )}
                       spellCheck={false}

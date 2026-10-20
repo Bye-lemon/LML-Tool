@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { getEmbeddingExperiments, saveAnalysisReport } from "./nlp-embedding-experiments";
 import type { VectorAnalysis } from "./nlp-vector-lab";
 
@@ -13,27 +13,18 @@ export type AnalysisSettings = {
 export const analysisKey = (id: string, settings: AnalysisSettings) => `${id}::${JSON.stringify(settings)}`;
 type Status = { running: boolean; error: string };
 const idle: Status = { running: false, error: "" };
-let states: Record<string, Status> = {};
+const states = createStore<Record<string, Status>>({});
 const pending = new Map<string, Promise<VectorAnalysis>>();
 let queue: Promise<unknown> = Promise.resolve();
 const invalidated = new Set<string>();
 export function invalidateVectorAnalysis(id: string) {
   invalidated.add(id);
 }
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-};
-const snapshot = () => states;
 function setStatus(key: string, value: Status) {
-  states = { ...states, [key]: value };
-  listeners.forEach((fn) => fn());
+  states.setState((previous) => ({ ...previous, [key]: value }));
 }
 export function useVectorAnalysisStatus(key: string) {
-  return useSyncExternalStore(subscribe, snapshot, snapshot)[key] ?? idle;
+  return useSelector(states, (state) => state[key] ?? idle);
 }
 export function requestVectorAnalysis(id: string, settings: AnalysisSettings, force = false): Promise<VectorAnalysis> {
   const key = analysisKey(id, settings);

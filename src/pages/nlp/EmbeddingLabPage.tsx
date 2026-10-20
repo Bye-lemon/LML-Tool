@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -24,16 +26,14 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
-  TableColumns,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCell,
+  DataGridHead,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
-import { invokeCommand as invoke } from "@/lib/command-error";
+import { listVectorCollections, removeVectorCollection } from "@/lib/vector-pages";
 import { EMBEDDING_PROTOCOL } from "@/lib/nlp-embedding";
 import {
   analysisKey,
@@ -42,7 +42,7 @@ import {
   useVectorAnalysisStatus,
   type AnalysisSettings,
 } from "@/lib/nlp-embedding-analysis";
-import { encodeEmbeddingBatch } from "@/lib/nlp-embedding-batch";
+import { createEmbeddingCollection } from "@/lib/nlp-embedding-batch";
 import {
   cancelEmbeddingLabTask,
   flushEmbeddingExperiments,
@@ -64,7 +64,6 @@ import {
   parseVectorCorpus,
   VECTOR_TEXT_LIMIT,
   vectorMetadataFields,
-  vectorRows,
   type VectorCollection,
   type VectorDataset,
 } from "@/lib/nlp-vector-lab";
@@ -135,7 +134,7 @@ export default function EmbeddingLabPage() {
   }, [text, format]);
   const refreshCollections = useCallback(async () => {
     if (!desktop) return;
-    const values = await invoke<VectorCollection[]>("nlp_vector_list");
+    const values = await listVectorCollections();
     if (!mounted.current) return;
     setCollections(values);
     setLabDraft("collectionId", (id) => (values.some((c) => c.id === id) ? id : (values[0]?.id ?? "")));
@@ -225,28 +224,16 @@ export default function EmbeddingLabPage() {
       return;
     }
     void run(async (signal) => {
-      const encoded = await encodeEmbeddingBatch(
-        input.rows.map((r) => ({ text: r.text, index: r.line - 1 })),
-        effectiveModel,
-        "passage",
-        truncation,
+      const saved = await createEmbeddingCollection({
+        rows: input.rows,
+        model: effectiveModel,
+        name: buildName,
+        source: buildSource,
+        allowTruncation: truncation,
         signal,
-        onProgress,
-        journal.data.draft.executionDevice,
-      );
-      signal.throwIfAborted();
-      setCommitting(true);
-      onProgress("写入本地向量库…");
-      const saved = await invoke<VectorCollection>("nlp_vector_create", {
-        input: {
-          name: buildName,
-          model: effectiveModel,
-          revision: encoded.revision,
-          fingerprint: encoded.fingerprint,
-          embeddingConfig: encoded.modelSpec,
-          source: buildSource,
-          rows: vectorRows(input.rows, encoded.units),
-        },
+        progress: onProgress,
+        executionDevice: journal.data.draft.executionDevice,
+        committing: () => setCommitting(true),
       });
       setCollectionId(saved.id);
       setTab("analysis");
@@ -279,7 +266,7 @@ export default function EmbeddingLabPage() {
     setDeletePlan(null);
     void run(async () => {
       setCommitting(true);
-      await invoke("nlp_vector_remove", { id: plan.collection.id, expectedCount: plan.collection.count });
+      await removeVectorCollection(plan.collection.id, plan.collection.count);
       invalidateVectorAnalysis(plan.collection.id);
       updateEmbeddingExperiments((data) => ({
         ...data,
@@ -592,31 +579,40 @@ export default function EmbeddingLabPage() {
                   {!report.labelProfile && !!report.groupCoverage?.length && (
                     <details className="bg-card rounded-xl border p-4 text-xs">
                       <summary className="cursor-pointer font-medium">各分组抽样覆盖</summary>
-                      <TableScrollRegion label="各分组抽样覆盖，可键盘滚动" className="mt-3 max-h-64">
-                        <Table unwrapped aria-label="各分组抽样覆盖" className="w-full text-left">
-                          <TableColumns
-                            headClassName="p-2"
-                            labels={[
-                              "分组",
-                              "全库",
-                              "抽中",
-                              <MetricHeading metric="sampleCoverage">覆盖率</MetricHeading>,
-                            ]}
-                          />
-                          <TableBody>
-                            {report.groupCoverage.map((group) => (
-                              <TableRow key={group.group}>
-                                <TableHead scope="row" className="h-auto p-2 font-normal">
+                      <DataGridScrollRegion label="各分组抽样覆盖，可键盘滚动" className="mt-3 max-h-64">
+                        <DataGridRecords
+                          unwrapped
+                          aria-label="各分组抽样覆盖"
+                          className="w-full text-left"
+                          records={report.groupCoverage.map((group, __gridIndex) => {
+                            return {
+                              id: String(group.group),
+                              cells: [
+                                <DataGridHead scope="row" className="h-auto p-2 font-normal">
                                   {group.group}
-                                </TableHead>
-                                <TableCell className="p-2">{group.total}</TableCell>
-                                <TableCell className="p-2">{group.sampled}</TableCell>
-                                <TableCell className="p-2">{(group.coverage * 100).toFixed(1)}%</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </TableScrollRegion>
+                                </DataGridHead>,
+                                <DataGridCell className="p-2">{group.total}</DataGridCell>,
+                                <DataGridCell className="p-2">{group.sampled}</DataGridCell>,
+                                <DataGridCell className="p-2">{(group.coverage * 100).toFixed(1)}%</DataGridCell>,
+                              ],
+                              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                            };
+                          })}
+                          header={
+                            <>
+                              <DataGridColumns
+                                headClassName="p-2"
+                                labels={[
+                                  "分组",
+                                  "全库",
+                                  "抽中",
+                                  <MetricHeading metric="sampleCoverage">覆盖率</MetricHeading>,
+                                ]}
+                              />
+                            </>
+                          }
+                        />
+                      </DataGridScrollRegion>
                     </details>
                   )}
                   {report.pairReview && (

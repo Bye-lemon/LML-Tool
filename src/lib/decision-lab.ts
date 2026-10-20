@@ -1,9 +1,9 @@
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { invokeModelToolchain } from "./model-toolchain-command";
 import { writeCriteriaForm, type CriteriaForm } from "./decision-criteria";
 import { buildStateFields, newStateField, type DecisionStateField } from "./decision-state";
 
-export type QuestionType = "choice" | "score" | "noul";
+export type QuestionType = "choice" | "score" | "noul" | "box";
 export interface DecisionQuestion {
   key: string;
   type: QuestionType;
@@ -18,7 +18,8 @@ export interface DecisionQuestion {
 }
 export interface DecisionDraft {
   protocol?: "systemone" | "openai";
-  images?: { name: string; dataUrl: string }[];
+  images?: { name: string; dataUrl: string; reference?: string }[];
+  longContext?: boolean;
   endpoint: string;
   model: string;
   state: string;
@@ -56,6 +57,7 @@ export function buildDecisionQuestion(q: DecisionQuestion): Record<string, unkno
   const instructions = q.structuredInstructions ? parse(q.instructions, `${key} 的问题`) : q.instructions;
   if (!description(instructions) || (typeof instructions === "string" && !instructions.trim()))
     throw new Error(`${key} 的问题须为非空文本、对象或数组。`);
+  if (q.type === "box") return { type: "box", instructions };
   const criteriaText =
     q.criteriaForm && q.criteriaMode !== "json" ? writeCriteriaForm(q.type, q.criteriaForm) : q.criteria;
   const criteria = criteriaText.trim() ? parse(criteriaText, `${key} 的 criteria`) : undefined;
@@ -101,12 +103,21 @@ export function buildDecisionPayload(draft: DecisionDraft): Record<string, unkno
   if (!draft.model.trim() || draft.model.length > 512) throw new Error("模型 ID 必填，最多 512 个字符。");
   if (!Number.isInteger(draft.timeoutSeconds) || draft.timeoutSeconds < 1 || draft.timeoutSeconds > 300)
     throw new Error("超时须为 1–300 秒的整数。");
-  const images = draft.protocol === "openai" ? (draft.images ?? []) : [];
+  const images = draft.images ?? [];
   if (
     images.length > 128 ||
     images.some((image) => !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(image.dataUrl))
   )
     throw new Error("图片须为 PNG、JPEG、WebP 或 GIF 的内联数据，每次最多 128 张。");
+  if (draft.protocol !== "openai" && images.some((image) => !/^data:image\/(png|jpeg);base64,/.test(image.dataUrl)))
+    throw new Error("Jev 图片仅支持 PNG、JPEG。");
+  if (draft.protocol !== "openai" && new Set(images.map((image) => image.reference)).size !== images.length)
+    throw new Error("图片引用重复，请重新导入图片。");
+  if (draft.questions.some((q) => q.type === "box")) {
+    if (draft.protocol === "openai") throw new Error("Decision API 不支持 Box 问题。");
+    if (!images.length) throw new Error("Box 问题需要至少一张图片。");
+    if (/^jev-1\.(?:[0-9]|1[0-3])(?:\.|$)/.test(draft.model.trim())) throw new Error("Box 需要 Jev 1.14 或更新版本。");
+  }
   if (!draft.stateFields && !draft.state.trim() && !images.length) throw new Error("请填写状态。");
   const imageOnly =
     images.length > 0 &&
@@ -177,9 +188,32 @@ export function buildDecisionPayload(draft: DecisionDraft): Record<string, unkno
             };
           }),
         }
-      : { model: draft.model.trim(), state, questions };
-  if (new TextEncoder().encode(JSON.stringify(payload)).length > 2 * 1024 * 1024)
-    throw new Error("请求不得超过 2 MiB。");
+      : {
+          model: draft.model.trim(),
+          state: images.length ? { context: state, images: images.map((image) => image.reference) } : state,
+          questions,
+          ...(images.length
+            ? {
+                assets: Object.fromEntries(
+                  images.map((image) => {
+                    if (!image.reference || !/^[a-zA-Z0-9_-]{8,128}$/.test(image.reference))
+                      throw new Error("图片引用无效，请重新导入图片。");
+                    return [
+                      image.reference,
+                      {
+                        type: "image",
+                        format: image.dataUrl.startsWith("data:image/png") ? "png" : "jpeg",
+                        data_base64: image.dataUrl.split(",")[1],
+                      },
+                    ];
+                  }),
+                ),
+              }
+            : {}),
+        };
+  const limit = draft.protocol === "openai" ? 2 : 32;
+  if (new TextEncoder().encode(JSON.stringify(payload)).length > limit * 1024 * 1024)
+    throw new Error(`请求不得超过 ${limit} MiB。`);
   return payload;
 }
 
@@ -264,6 +298,9 @@ export function inspectDecisionResponse(run: DecisionRun): { data: Record<string
     if (answer.type !== q.type) issues.push(`${key}：返回类型与问题不一致。`);
     if (q.type === "noul") {
       if (!probability(answer.noul)) issues.push(`${key}：noul 缺失或超出 0–1。`);
+    } else if (q.type === "box") {
+      if (!probability(answer.confidence)) issues.push(`${key}：confidence 缺失或超出 0–1。`);
+      if (!validDecisionBox(answer.box)) issues.push(`${key}：Box 坐标缺失、越界或边界顺序错误。`);
     } else {
       if (!probability(answer.confidence)) issues.push(`${key}：confidence 缺失或超出 0–1。`);
       const criteria = (run.payload.questions as Record<string, { criteria: unknown }>)[key].criteria;
@@ -294,6 +331,19 @@ export function inspectDecisionResponse(run: DecisionRun): { data: Record<string
 export function probability(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
 }
+export function validDecisionBox(
+  value: unknown,
+): value is { left: number; right: number; top: number; bottom: number } {
+  return (
+    isRecord(value) &&
+    probability(value.left) &&
+    probability(value.right) &&
+    probability(value.top) &&
+    probability(value.bottom) &&
+    value.left < value.right &&
+    value.top < value.bottom
+  );
+}
 export const emptyQuestion = (key = "question_1"): DecisionQuestion => ({
   key,
   type: "noul",
@@ -304,7 +354,7 @@ export const emptyQuestion = (key = "question_1"): DecisionQuestion => ({
 export const initialDecisionDraft = (protocol: "systemone" | "openai" = "systemone"): DecisionDraft => ({
   protocol,
   endpoint: protocol === "openai" ? "https://api.openai.com/v1/decisions" : "https://api.typesafe.ai/v1/systemone",
-  model: protocol === "openai" ? "gpt-6-luna" : "jev-latest",
+  model: protocol === "openai" ? "gpt-6-luna" : "jev-1.14.0",
   state: "",
   structuredState: false,
   stateFields: [newStateField()],
@@ -324,19 +374,11 @@ interface LabState {
 }
 // Session memory only: keys, inputs and results are never written to storage.
 function createDecisionLab(protocol: "systemone" | "openai") {
-  const listeners = new Set<() => void>();
   function set(patch: Partial<LabState> | ((state: LabState) => Partial<LabState>)) {
-    session = { ...session, ...(typeof patch === "function" ? patch(session) : patch) };
-    listeners.forEach((listener) => listener());
+    store.setState((session) => ({ ...session, ...(typeof patch === "function" ? patch(session) : patch) }));
   }
-  const get = () => session;
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  };
-  let session: LabState = {
+  const get = () => store.get();
+  const store = createStore<LabState>({
     draft: initialDecisionDraft(protocol),
     apiKey: "",
     runs: [],
@@ -362,16 +404,17 @@ function createDecisionLab(protocol: "systemone" | "openai") {
           apiKey: get().apiKey,
           payload,
           timeoutSeconds: draft.timeoutSeconds,
+          ...(draft.protocol !== "openai" ? { longContext: draft.longContext ?? false } : {}),
         });
       } catch (e) {
         record.error = e instanceof Error ? e.message : String(e);
       }
       set((s) => ({ runs: [record, ...s.runs].slice(0, 20), selected: record.id, busy: false }));
     },
-  };
+  });
   return Object.assign(
     function useDecisionLabState() {
-      return useSyncExternalStore(subscribe, get);
+      return useSelector(store);
     },
     { getState: get, setState: set },
   );

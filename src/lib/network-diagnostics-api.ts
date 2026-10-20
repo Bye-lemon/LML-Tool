@@ -9,7 +9,14 @@ export interface NetworkDiagnostics {
   adapters: DiagnosticSection<Array<{ name: string; status: string; description: string; addresses: string[] }>>;
   routes: DiagnosticSection<Array<{ interface: string; destination: string; next_hop: string; metric: number }>>;
   dns: DiagnosticSection<Array<{ interface: string; servers: string[] }>>;
-  proxy: DiagnosticSection<{ enabled: boolean; server: string; bypass: string; pac_url: string }>;
+  proxy: DiagnosticSection<{
+    enabled: boolean;
+    server: string;
+    bypass: string;
+    pac_url: string;
+    use_setup_script: boolean;
+    auto_detect: boolean;
+  }>;
 }
 export interface NetworkProbeRequest {
   kind: "dns" | "tcp";
@@ -63,7 +70,7 @@ export function formatDiagnostics(report: NetworkDiagnostics, probe: NetworkProb
     "当前用户代理",
     report.proxy,
     (value) =>
-      `手动代理${value.enabled ? "启用" : "关闭"}；地址=${value.server || "未配置"}；绕过=${value.bypass || "无"}；PAC=${value.pac_url || "未配置"}`,
+      `手动代理${value.enabled ? "启用" : "关闭"}；地址=${value.server || "未配置"}；绕过=${value.bypass || "无"}；设置脚本${value.use_setup_script ? "启用" : "关闭"}；PAC=${value.pac_url || "未配置"}；自动检测${value.auto_detect ? "启用" : "关闭"}`,
   );
   if (probe)
     lines.push(

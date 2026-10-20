@@ -1,5 +1,5 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import GeneralSettings from "@/pages/settings/GeneralSettings";
@@ -42,6 +42,20 @@ beforeEach(() => {
   mocks.saveLlm.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
+it("re-enables and focuses an invalid sync URL without persisting settings", async () => {
+  render(
+    <TooltipProvider>
+      <NavSyncSettings />
+    </TooltipProvider>,
+  );
+  const input = screen.getByLabelText("镜像 URL");
+  fireEvent.change(input, { target: { value: "invalid-url" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存同步设置" }));
+  await waitFor(() => expect(input).toHaveAttribute("aria-invalid", "true"));
+  await waitFor(() => expect(input).toHaveFocus());
+  expect(input).toBeEnabled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
 it("saves startup preferences without validating or writing an LLM and preserves the latest other sections", async () => {
   render(
     <TooltipProvider>

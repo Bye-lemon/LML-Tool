@@ -1,5 +1,8 @@
+import { useAppShortcut } from "@/hooks/useAppShortcut";
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Bounded table result regions are focusable so keyboard users can scroll. */
-import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import {
@@ -206,40 +209,53 @@ function PeImageTable({
         aria-label={`${moduleName} ${analysisLabels[tab]}表格`}
         tabIndex={0}
       >
-        <table className="w-full border-collapse text-left text-sm" aria-label={`${moduleName} ${analysisLabels[tab]}`}>
-          <thead className="bg-muted/60 sticky top-0 z-10">
-            <tr>
-              {columns.map((column) => (
-                <th key={column} scope="col" className="border-b px-3 py-2 font-medium">
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.map((row) => (
-              <tr key={row.key} className="hover:bg-muted/40">
-                {row.values.map((value, index) => (
+        <DataGridRecords
+          className="w-full border-collapse text-left text-sm"
+          aria-label={`${moduleName} ${analysisLabels[tab]}`}
+          unwrapped
+          records={pageRows.map((row, __gridIndex) => {
+            return {
+              id: String(row.key),
+              cells: [
+                ...row.values.map((value, index) => (
                   <td
                     key={`${row.key}-${index}`}
                     className="max-w-[36rem] border-b px-3 py-2 font-mono text-xs break-all"
                   >
                     {value}
                   </td>
-                ))}
-              </tr>
-            ))}
-            {!pageRows.length && (
-              <tr>
-                <td colSpan={columns.length} className="text-muted-foreground px-4 py-12 text-center text-sm">
-                  {tab === "assemblies" && image.isManaged && !image.managedMetadataError
-                    ? "此托管模块没有 AssemblyRef 项。"
-                    : "没有匹配的记录。"}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+                )),
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <tr className="hover:bg-muted/40">{__gridCells}</tr>,
+            };
+          })}
+          header={
+            <>
+              <thead className="bg-muted/60 sticky top-0 z-10">
+                <tr>
+                  {columns.map((column) => (
+                    <th key={column} scope="col" className="border-b px-3 py-2 font-medium">
+                      {column}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+            </>
+          }
+          afterRows={
+            <>
+              {!pageRows.length && (
+                <tr>
+                  <td colSpan={columns.length} className="text-muted-foreground px-4 py-12 text-center text-sm">
+                    {tab === "assemblies" && image.isManaged && !image.managedMetadataError
+                      ? "此托管模块没有 AssemblyRef 项。"
+                      : "没有匹配的记录。"}
+                  </td>
+                </tr>
+              )}
+            </>
+          }
+        />
       </div>
       <div className="flex items-center justify-end gap-2 border-t p-2">
         <Button
@@ -643,18 +659,14 @@ export default function DllDependenciesPage() {
     }
   };
 
-  const refreshAnalysis = useEffectEvent(() => {
-    if (path && !busy) void runAnalysis();
-  });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "F5" || !path || busy) return;
+  useAppShortcut(
+    "dll-refresh",
+    (event) => {
       event.preventDefault();
-      refreshAnalysis();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, path]);
+      void runAnalysis();
+    },
+    { enabled: !!path && !busy, allowInputs: true },
+  );
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">

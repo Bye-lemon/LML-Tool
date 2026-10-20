@@ -1,3 +1,4 @@
+import { unknownFixtureCost } from "./fixtures/agent-trace-cost";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,18 +8,8 @@ import { TraceTokens } from "@/components/agent-trace/TraceTokens";
 import { traceApi } from "@/lib/agent-trace/api";
 import { analysis } from "./fixtures/agent-trace-data";
 import { fixturePrice, fixturePriceStatus } from "./fixtures/agent-trace-pricing";
-vi.mock("recharts", () => ({
-  ResponsiveContainer: () => null,
-  Area: () => null,
-  AreaChart: () => null,
-  CartesianGrid: () => null,
-  Line: () => null,
-  LineChart: () => null,
-  ReferenceLine: () => null,
-  Tooltip: () => null,
-  XAxis: () => null,
-  YAxis: () => null,
-}));
+import * as nativePricing from "@/lib/agent-trace/native-pricing";
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -35,7 +26,13 @@ it("updates only on request, retains the old status on failure, and invalidates 
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TraceTokens analysis={analysis} turnId={null} prices={[fixturePrice]} onEvidence={() => {}} />
+        <TraceTokens
+          analysis={analysis}
+          cost={unknownFixtureCost}
+          turnId={null}
+          prices={[fixturePrice]}
+          onEvidence={() => {}}
+        />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -70,7 +67,13 @@ it("exposes paged Token usage evidence as a keyboard-scrollable semantic table",
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TooltipProvider>
-        <TraceTokens analysis={analysis} turnId={null} prices={[fixturePrice]} onEvidence={vi.fn()} />
+        <TraceTokens
+          analysis={analysis}
+          cost={unknownFixtureCost}
+          turnId={null}
+          prices={[fixturePrice]}
+          onEvidence={vi.fn()}
+        />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -86,4 +89,24 @@ it("exposes paged Token usage evidence as a keyboard-scrollable semantic table",
       .every((header) => header.getAttribute("scope") === "col"),
   ).toBe(true);
   expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
+});
+
+it("loads the full price catalogue only when its settings are opened", async () => {
+  const prices = vi.spyOn(traceApi, "prices").mockResolvedValue([fixturePrice]);
+  vi.spyOn(traceApi, "usage").mockResolvedValue({ items: [], total: 0 });
+  vi.spyOn(traceApi, "priceStatus").mockResolvedValue(fixturePriceStatus);
+  vi.spyOn(traceApi, "pricePolicy").mockResolvedValue({ providerOrder: [], bindings: [] });
+  vi.spyOn(nativePricing, "matchTracePrice").mockResolvedValue(null);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TooltipProvider>
+        <TraceTokens analysis={analysis} cost={unknownFixtureCost} turnId={null} onEvidence={vi.fn()} />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/fixture-pric/);
+  expect(prices).not.toHaveBeenCalled();
+  await userEvent.setup().click(screen.getByRole("button", { name: "价格与映射" }));
+  expect(await screen.findByRole("dialog", { name: "价格与映射" })).toBeInTheDocument();
+  expect(prices).toHaveBeenCalledOnce();
 });

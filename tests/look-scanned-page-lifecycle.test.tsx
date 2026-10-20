@@ -1,15 +1,13 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import LookScannedPage from "@/pages/LookScannedPage";
 import { defaultScanParams, type ScanDocument, type ScanPage } from "@/lib/look-scanned";
 import { getVisualWorkbench, visualValueSetter } from "@/lib/visual/workspace";
-const mock = vi.hoisted(() => ({ build: vi.fn() }));
-vi.mock("@/lib/look-scanned", async (original) => ({
-  ...(await original<typeof import("@/lib/look-scanned")>()),
-  buildPagesFromDocument: mock.build,
-}));
+const mock = vi.hoisted(() => ({ open: vi.fn(), process: vi.fn(), hash: vi.fn() }));
+vi.mock("@/lib/look-scanned/page-source", () => ({ openScanPageSource: mock.open }));
+vi.mock("@/lib/look-scanned/preview-client", () => ({ processScanImage: mock.process, hashScanBytes: mock.hash }));
 vi.mock("@/lib/desktop-tasks", () => ({ setDesktopTask: vi.fn() }));
 vi.mock("@/components/look-scanned/LookScannedParamsForm", () => ({ LookScannedParamsForm: () => null }));
 vi.mock("@/components/look-scanned/LookScannedPreview", () => ({ LookScannedPreview: () => null }));
@@ -34,9 +32,17 @@ const page = (width: number): ScanPage => ({
 });
 const save = <T,>(key: string, value: T) => visualValueSetter("look-scanned", key, value)(value);
 const resources = () => getVisualWorkbench("look-scanned")!.resources;
+const source = (get: () => Promise<ScanPage>) => ({
+  count: 1,
+  cachedPages: 0,
+  get: vi.fn(get),
+  dispose: vi.fn().mockResolvedValue(undefined),
+});
 beforeEach(() => {
   vi.clearAllMocks();
-  mock.build.mockReset();
+  mock.open.mockReset();
+  mock.process.mockImplementation(async (image) => image);
+  mock.hash.mockResolvedValue("seed");
 });
 afterEach(cleanup);
 function mount() {
@@ -48,44 +54,51 @@ function mount() {
     </MemoryRouter>,
   );
 }
-it("hides pixels from the old DPI until the new rasterization is ready", async () => {
-  const source = doc("first");
-  const previous = page(2);
-  save("doc", source);
-  save("pages", [previous]);
-  save("pageSource", { doc: source, dpi: defaultScanParams().dpi });
-  const first = deferred<ScanPage[]>();
-  const second = deferred<ScanPage[]>();
-  mock.build.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+it("hides the old DPI immediately, disposes its decoder, and only exposes the new page", async () => {
+  const first = source(async () => page(2)),
+    pending = deferred<ScanPage>(),
+    second = source(() => pending.promise);
+  mock.open.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+  save("doc", doc("first"));
   mount();
-  expect(resources().find((item) => item.id === "source")?.image).toBe(previous.imageData);
+  await waitFor(() => expect(resources()[0]?.preview?.width).toBe(2));
   act(() => save("params", { ...defaultScanParams(), dpi: 600 }));
-  expect(mock.build.mock.calls[0][2].aborted).toBe(true);
-  expect(resources().find((item) => item.id === "source")?.image).toBeUndefined();
-  expect(resources().find((item) => item.id === "result")).toBeUndefined();
-  await act(async () => first.resolve([previous]));
-  expect(resources().find((item) => item.id === "source")?.image).toBeUndefined();
-  const next = page(4);
-  await act(async () => second.resolve([next]));
-  expect(resources().find((item) => item.id === "source")?.image).toBe(next.imageData);
+  expect(resources()).toEqual([]);
+  expect(mock.open.mock.calls[0][2].aborted).toBe(true);
+  await waitFor(() => expect(second.get).toHaveBeenCalled());
+  await act(async () => pending.resolve(page(4)));
+  await waitFor(() => expect(resources()[0]?.preview?.width).toBe(4));
+  expect(first.dispose).toHaveBeenCalled();
 });
-it("does not share pages belonging to a replaced document", async () => {
-  const firstDoc = doc("first");
-  const secondDoc = doc("second");
-  const previous = page(2);
-  save("doc", firstDoc);
-  save("pages", [previous]);
-  save("pageSource", { doc: firstDoc, dpi: defaultScanParams().dpi });
-  const first = deferred<ScanPage[]>();
-  const second = deferred<ScanPage[]>();
-  mock.build.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+it("ignores late previews from a replaced document and aborts on unmount", async () => {
+  const pending = deferred<ImageData>(),
+    first = source(async () => page(2)),
+    second = source(async () => page(5));
+  mock.open.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+  mock.process.mockImplementationOnce(() => pending.promise).mockImplementation(async (image) => image);
+  save("doc", doc("first"));
+  const view = mount();
+  await waitFor(() => expect(mock.process).toHaveBeenCalledOnce());
+  act(() => save("doc", doc("second")));
+  expect(resources()).toEqual([]);
+  await waitFor(() => expect(resources()[0]?.preview?.width).toBe(5));
+  await act(async () => pending.resolve(new ImageData(9, 1)));
+  expect(resources()[1].preview?.width).toBe(5);
+  expect(mock.process.mock.calls[0][3].aborted).toBe(true);
+  view.unmount();
+  expect(second.dispose).toHaveBeenCalled();
+});
+
+it("does not publish a placeholder seed on failure and recovers with an explicit seed", async () => {
+  mock.hash.mockRejectedValueOnce(new Error("hash failed"));
+  mock.open.mockResolvedValue(source(async () => page(2)));
+  save("doc", doc("failed"));
   mount();
-  act(() => save("doc", secondDoc));
-  expect(mock.build.mock.calls[0][2].aborted).toBe(true);
-  expect(resources().find((item) => item.id === "source")?.image).toBeUndefined();
-  await act(async () => first.resolve([previous]));
-  expect(resources().find((item) => item.id === "source")?.image).toBeUndefined();
-  const next = page(5);
-  await act(async () => second.resolve([next]));
-  expect(resources().find((item) => item.id === "source")?.image).toBe(next.imageData);
+  await waitFor(() => expect(screen.getByRole("button", { name: "清除" })).toBeEnabled());
+  expect(getVisualWorkbench("look-scanned")!.params).toBeNull();
+  expect(screen.getByRole("button", { name: "生成扫描 PDF" })).toBeDisabled();
+  act(() => save("seedInput", "manual"));
+  await waitFor(() => expect(resources()[1]?.preview?.width).toBe(2));
+  expect(getVisualWorkbench("look-scanned")!.params).toMatchObject({ seed: "manual" });
+  expect(screen.getByRole("button", { name: "生成扫描 PDF" })).toBeEnabled();
 });

@@ -60,6 +60,8 @@ mod job {
         fn ResumeThread(thread: *mut c_void) -> u32;
     }
     pub struct Job(*mut c_void);
+    // A kernel job handle has no thread affinity; ownership remains exclusive.
+    unsafe impl Send for Job {}
     impl Job {
         pub fn attach(child: &std::process::Child) -> std::io::Result<Self> {
             // SAFETY: null security/name arguments request an unnamed private job.
@@ -68,6 +70,20 @@ mod job {
                 return Err(std::io::Error::last_os_error());
             }
             let job = Self(handle);
+            let mut limits =
+                windows::Win32::System::JobObjects::JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags =
+                windows::Win32::System::JobObjects::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            // SAFETY: a live job handle and correctly sized initialized information buffer.
+            unsafe {
+                windows::Win32::System::JobObjects::SetInformationJobObject(
+                    windows::Win32::Foundation::HANDLE(handle),
+                    windows::Win32::System::JobObjects::JobObjectExtendedLimitInformation,
+                    &limits as *const _ as *const c_void,
+                    std::mem::size_of_val(&limits) as u32,
+                )
+                .map_err(std::io::Error::other)?;
+            }
             // SAFETY: both handles are live and owned for the duration of this call.
             if unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle()) } == 0 {
                 return Err(std::io::Error::last_os_error());
@@ -125,6 +141,57 @@ mod job {
                 CloseHandle(self.0);
             }
         }
+    }
+}
+
+pub(crate) struct ManagedProcess {
+    pub child: std::process::Child,
+    #[cfg(windows)]
+    job: Option<job::Job>,
+}
+impl Drop for ManagedProcess {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        drop(self.job.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+pub(crate) fn spawn_managed(command: &mut Command) -> Result<ManagedProcess, String> {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0004);
+    }
+    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        let job = match job::Job::attach(&child) {
+            Ok(job) => job,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error.to_string());
+            }
+        };
+        if let Err(error) = job.resume(&child) {
+            drop(job);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error.to_string());
+        }
+        Ok(ManagedProcess {
+            child,
+            job: Some(job),
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(ManagedProcess { child })
     }
 }
 

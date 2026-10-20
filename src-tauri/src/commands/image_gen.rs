@@ -17,8 +17,21 @@ pub fn stage_visual_image(input: String) -> Result<String, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(input)
         .map_err(|_| "共享图片编码无效".to_string())?;
-    validate_shared_png(&bytes)?;
-    let digest = format!("{:x}", Sha256::digest(&bytes));
+    stage_shared_image(&bytes)
+}
+
+#[tauri::command]
+pub async fn stage_visual_image_binary(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
+        _ => return Err("共享图片须为不超过 64 MB 的 PNG 数据".into()),
+    };
+    crate::blocking::run(move || stage_shared_image(&bytes)).await?
+}
+
+fn stage_shared_image(bytes: &[u8]) -> Result<String, String> {
+    validate_shared_png(bytes)?;
+    let digest = format!("{:x}", Sha256::digest(bytes));
     let directory = crate::paths::app_cache_dir().join("visual-resources");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let path = directory.join(format!("{digest}.png"));
@@ -28,7 +41,7 @@ pub fn stage_visual_image(input: String) -> Result<String, String> {
         .open(&path)
     {
         Ok(mut file) => {
-            if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+            if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
                 drop(file);
                 // Roll back only the new cache file created by this call.
                 let _ = std::fs::remove_file(&path);

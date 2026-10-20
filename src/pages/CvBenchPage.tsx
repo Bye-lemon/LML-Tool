@@ -1,4 +1,6 @@
+import { writePathBytes } from "@/lib/native-file-io";
 import { OpEditor } from "@/components/cv-bench/OpEditor";
+import { Sortable, SortableContent, SortableItem, SortableItemHandle } from "@/components/ui/sortable";
 import { pickSavePath } from "@/components/image-gen/downloadImage";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -34,7 +36,6 @@ import { isTauriRuntime } from "@/lib/tools";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import {
   basenameFromPath,
-  bytesToBase64,
   classifyImageName,
   decodeImageBytes,
   downloadBytes,
@@ -46,7 +47,7 @@ import { downsampleForPreview } from "@/lib/visual/preview";
 import { processVisualImage } from "@/lib/visual/processing";
 import { getVisualAsset, type VisualResourceKind } from "@/lib/visual/workspace";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ChevronLeft, ChevronRight, Download, FileCode, Plus, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileCode, GripVertical, Plus, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface LoadedImage {
@@ -239,7 +240,7 @@ export default function CvBenchPage() {
         controller.signal.throwIfAborted();
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.png`;
         if (finalPath !== savePath) await api.syncFileSaveAllowlist(finalPath);
-        await api.writeBase64ToFile(bytesToBase64(bytes), finalPath);
+        await writePathBytes(finalPath, bytes);
         notifyOperationSuccess("已保存", name);
       } else {
         await downloadBytes(bytes, "image/png", name);
@@ -513,20 +514,35 @@ export default function CvBenchPage() {
                   添加
                 </Button>
               </div>
-              <div className="flex flex-col gap-2">
-                {pipeline.ops.map((op, index) => (
-                  <OpEditor
-                    key={op.id}
-                    op={op}
-                    onChange={(next) => updateOp(op.id, next)}
-                    onRemove={() => removeOp(op.id)}
-                    onMoveUp={() => moveOp(op.id, -1)}
-                    onMoveDown={() => moveOp(op.id, 1)}
-                    moveUpDisabled={index === 0}
-                    moveDownDisabled={index === pipeline.ops.length - 1}
-                  />
-                ))}
-              </div>
+              <Sortable
+                value={pipeline.ops}
+                getItemValue={(op: CvOp) => op.id}
+                onValueChange={(ops) => setPipeline((current) => ({ ...current, ops }))}
+              >
+                <SortableContent className="flex flex-col gap-2">
+                  {pipeline.ops.map((op, index) => (
+                    <SortableItem key={op.id} value={op.id}>
+                      <OpEditor
+                        op={op}
+                        onChange={(next) => updateOp(op.id, next)}
+                        onRemove={() => removeOp(op.id)}
+                        onMoveUp={() => moveOp(op.id, -1)}
+                        onMoveDown={() => moveOp(op.id, 1)}
+                        moveUpDisabled={index === 0}
+                        moveDownDisabled={index === pipeline.ops.length - 1}
+                        dragHandle={
+                          <SortableItemHandle
+                            aria-label={`拖动排序 ${OP_LABELS[op.type]}`}
+                            className="focus-windows text-muted-foreground h-8 rounded px-2"
+                          >
+                            <GripVertical className="size-4" />
+                          </SortableItemHandle>
+                        }
+                      />
+                    </SortableItem>
+                  ))}
+                </SortableContent>
+              </Sortable>
             </CardContent>
           </Card>
         </div>

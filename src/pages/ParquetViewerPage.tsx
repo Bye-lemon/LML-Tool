@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Scrollable result regions are focusable so keyboard users can scroll. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
@@ -635,20 +637,15 @@ export default function ParquetViewerPage() {
                       tabIndex={0}
                       className="focus-windows min-h-0 flex-1 overflow-auto"
                     >
-                      <table aria-label="SQL 查询结果" className="w-full border-collapse text-left text-xs">
-                        <thead className="bg-muted/70 sticky top-0 z-10">
-                          <tr>
-                            {sqlResult.columns.map((column) => (
-                              <th key={column} scope="col" className="min-w-36 border-b px-3 py-2 font-medium">
-                                {column}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sqlResult.rows.map((row, index) => (
-                            <tr key={index} className="hover:bg-muted/35">
-                              {sqlResult.columns.map((column) => {
+                      <DataGridRecords
+                        aria-label="SQL 查询结果"
+                        className="w-full border-collapse text-left text-xs"
+                        unwrapped
+                        records={sqlResult.rows.map((row, index) => {
+                          return {
+                            id: String(index),
+                            cells: [
+                              ...sqlResult.columns.map((column) => {
                                 const value = rowValue(row, column);
                                 const media = parquetMediaValue(value, column);
                                 return (
@@ -672,11 +669,27 @@ export default function ParquetViewerPage() {
                                     )}
                                   </td>
                                 );
-                              })}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                              }),
+                            ],
+                            renderRow: (__gridCells: DataGridRowContent) => (
+                              <tr className="hover:bg-muted/35">{__gridCells}</tr>
+                            ),
+                          };
+                        })}
+                        header={
+                          <>
+                            <thead className="bg-muted/70 sticky top-0 z-10">
+                              <tr>
+                                {sqlResult.columns.map((column) => (
+                                  <th key={column} scope="col" className="min-w-36 border-b px-3 py-2 font-medium">
+                                    {column}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                          </>
+                        }
+                      />
                       {!sqlResult.rows.length && (
                         <div className="text-muted-foreground p-6 text-center text-sm">查询已完成，没有匹配记录。</div>
                       )}
@@ -721,56 +734,21 @@ export default function ParquetViewerPage() {
                     tabIndex={0}
                     className="focus-windows min-h-0 flex-1 overflow-auto"
                   >
-                    <table aria-label="Parquet 数据预览" className="w-full border-collapse text-left text-xs">
-                      <thead className="bg-muted/70 sticky top-0 z-10">
-                        <tr>
-                          <th
-                            scope="col"
-                            className="text-muted-foreground bg-muted/90 sticky left-0 z-20 border-b px-3 py-2 font-medium"
-                          >
-                            #
-                          </th>
-                          {columns.map((column) => (
-                            <th
-                              key={column.name}
-                              scope="col"
-                              aria-sort={
-                                sort?.column === column.name ? (sort.desc ? "descending" : "ascending") : undefined
-                              }
-                              className="min-w-36 border-b px-3 py-2 font-medium"
-                            >
-                              <button
-                                className="hover:text-primary inline-flex items-center gap-1"
-                                onClick={() => {
-                                  setSort((old) =>
-                                    old?.column === column.name
-                                      ? { column: column.name, desc: !old.desc }
-                                      : { column: column.name, desc: false },
-                                  );
-                                  setPage(0);
-                                }}
-                              >
-                                {column.name}
-                                {sort?.column === column.name &&
-                                  (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />)}
-                              </button>
-                              <div className="text-muted-foreground mt-1 font-normal">
-                                {column.logicalType || column.type}
-                              </div>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pageRows.map(({ row, index }) => (
-                          <tr key={index} className="hover:bg-muted/35">
+                    <DataGridRecords
+                      aria-label="Parquet 数据预览"
+                      className="w-full border-collapse text-left text-xs"
+                      unwrapped
+                      records={pageRows.map(({ row, index }, __gridIndex) => {
+                        return {
+                          id: String(index),
+                          cells: [
                             <th
                               scope="row"
                               className="bg-background/90 text-muted-foreground sticky left-0 border-b px-3 py-2 font-mono font-normal"
                             >
                               {index + 1}
-                            </th>
-                            {columns.map((column) => (
+                            </th>,
+                            ...columns.map((column) => (
                               <td key={column.name} className="max-w-96 border-b px-3 py-2 align-top">
                                 {(() => {
                                   const value = rowValue(row, column.name);
@@ -799,11 +777,57 @@ export default function ParquetViewerPage() {
                                   );
                                 })()}
                               </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                            )),
+                          ],
+                          renderRow: (__gridCells: DataGridRowContent) => (
+                            <tr className="hover:bg-muted/35">{__gridCells}</tr>
+                          ),
+                        };
+                      })}
+                      header={
+                        <>
+                          <thead className="bg-muted/70 sticky top-0 z-10">
+                            <tr>
+                              <th
+                                scope="col"
+                                className="text-muted-foreground bg-muted/90 sticky left-0 z-20 border-b px-3 py-2 font-medium"
+                              >
+                                #
+                              </th>
+                              {columns.map((column) => (
+                                <th
+                                  key={column.name}
+                                  scope="col"
+                                  aria-sort={
+                                    sort?.column === column.name ? (sort.desc ? "descending" : "ascending") : undefined
+                                  }
+                                  className="min-w-36 border-b px-3 py-2 font-medium"
+                                >
+                                  <button
+                                    className="hover:text-primary inline-flex items-center gap-1"
+                                    onClick={() => {
+                                      setSort((old) =>
+                                        old?.column === column.name
+                                          ? { column: column.name, desc: !old.desc }
+                                          : { column: column.name, desc: false },
+                                      );
+                                      setPage(0);
+                                    }}
+                                  >
+                                    {column.name}
+                                    {sort?.column === column.name &&
+                                      (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />)}
+                                  </button>
+                                  <div className="text-muted-foreground mt-1 font-normal">
+                                    {column.logicalType || column.type}
+                                  </div>
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                        </>
+                      }
+                    />
                     {!pageRows.length && (
                       <div className="text-muted-foreground p-8 text-center text-sm">没有匹配记录</div>
                     )}

@@ -1,6 +1,3 @@
-import { PDFDocument } from "pdf-lib";
-import type { ScanPage } from "./load";
-
 function getCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -40,33 +37,4 @@ export async function imageDataToPngBytes(img: ImageData): Promise<Uint8Array> {
   const canvas = imageDataToCanvas(img);
   const blob = await canvasToBlob(canvas, "image/png");
   return new Uint8Array(await blob.arrayBuffer());
-}
-
-export async function assembleScannedPdf(
-  pages: Array<Pick<ScanPage, "imageData" | "widthPt" | "heightPt">>,
-  jpegQuality: number,
-): Promise<Uint8Array> {
-  if (pages.length === 0) throw new Error("没有可导出的页面");
-  const pdf = await PDFDocument.create();
-  for (const page of pages) {
-    const jpeg = await imageDataToJpegBytes(page.imageData, jpegQuality);
-    const embedded = await pdf.embedJpg(jpeg);
-    const pdfPage = pdf.addPage([page.widthPt, page.heightPt]);
-    pdfPage.drawImage(embedded, {
-      x: 0,
-      y: 0,
-      width: page.widthPt,
-      height: page.heightPt,
-    });
-  }
-  return pdf.save();
-}
-
-export function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
 }

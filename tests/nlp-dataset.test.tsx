@@ -34,6 +34,25 @@ const source = () => [
   ),
 ];
 describe("shared dataset sampling and provenance", () => {
+  it("isolates dataset subscriptions and preserves state when switching scopes", () => {
+    let renders = 0;
+    const left = renderHook(
+      ({ scope }) => {
+        renders++;
+        return useNlpDataset(scope);
+      },
+      { initialProps: { scope: "store-left" } },
+    );
+    const right = renderHook(() => useNlpDataset("store-right"));
+    const before = renders;
+    act(() => right.result.current.setConfig({ seed: 99 }));
+    expect(renders).toBe(before);
+    expect(left.result.current.config.seed).toBe(42);
+    left.rerender({ scope: "store-right" });
+    expect(left.result.current.config.seed).toBe(99);
+    left.rerender({ scope: "store-left" });
+    expect(left.result.current.config.seed).toBe(42);
+  });
   it("defaults dataset text to a named text column or a non-ID field", () => {
     expect(defaultDatasetTextField(["id", "candidate", "reference"])).toBe("candidate");
     expect(defaultDatasetTextField(["record_id", "Text", "group"])).toBe("Text");

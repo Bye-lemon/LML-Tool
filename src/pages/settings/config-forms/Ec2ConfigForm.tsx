@@ -1,10 +1,10 @@
+import { useFormArray, useValidatedForm, type FormModel } from "@/components/ui/form-model";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { forwardRef } from "react";
-import { useFieldArray, useForm, type Control } from "react-hook-form";
+
 import { ConfigFormSection } from "./ConfigFormSection";
 import { ec2FormSchema, type Ec2FormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
@@ -18,24 +18,20 @@ function defaultEc2Tenants(data: Record<string, unknown>) {
   const id = nextUniqueId("tenant", []);
   return [
     {
-      key: `tenant-${Date.now()}`,
+      key: crypto.randomUUID(),
       id,
       awsAlias: "",
       region: "us-east-1",
       accessKeyId: "",
       secretAccessKey: "",
       sessionToken: "",
-      machines: [{ key: `m-${Date.now()}`, machineKey: "", id: "", alias: "" }],
+      machines: [{ key: crypto.randomUUID(), machineKey: "", id: "", alias: "" }],
     },
   ];
 }
 
-function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValues>; tenantIndex: number }) {
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: `tenants.${tenantIndex}.machines`,
-    keyName: "key",
-  });
+function TenantMachines({ form: control, tenantIndex }: { form: FormModel<Ec2FormValues>; tenantIndex: number }) {
+  const { fields, append, remove } = useFormArray(control, `tenants[${tenantIndex}].machines`);
 
   return (
     <div className="space-y-3 pt-2" role="group" aria-label={`租户 ${tenantIndex + 1} 的机器映射`}>
@@ -48,23 +44,23 @@ function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValu
           className="responsive-fields gap-2 rounded-lg border p-3"
         >
           <FormTextField
-            control={control}
-            name={`tenants.${tenantIndex}.machines.${mi}.machineKey`}
+            form={control}
+            name={`tenants[${tenantIndex}].machines[${mi}].machineKey`}
             label="键名"
             labelClassName="text-xs"
             placeholder="web"
           />
           <FormTextField
-            control={control}
-            name={`tenants.${tenantIndex}.machines.${mi}.id`}
+            form={control}
+            name={`tenants[${tenantIndex}].machines[${mi}].id`}
             label="实例 ID"
             labelClassName="text-xs"
             placeholder="i-0123456789abcdef0"
           />
           <div className="flex gap-2">
             <FormTextField
-              control={control}
-              name={`tenants.${tenantIndex}.machines.${mi}.alias`}
+              form={control}
+              name={`tenants[${tenantIndex}].machines[${mi}].alias`}
               label="别名"
               itemClassName="flex-1"
               labelClassName="text-xs"
@@ -89,7 +85,7 @@ function TenantMachines({ control, tenantIndex }: { control: Control<Ec2FormValu
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => append({ key: `m-${Date.now()}`, machineKey: "", id: "", alias: "" })}
+        onClick={() => append({ key: crypto.randomUUID(), machineKey: "", id: "", alias: "" })}
       >
         <Plus className="mr-1 h-4 w-4" />
         添加机器
@@ -102,33 +98,33 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   { initialData },
   ref,
 ) {
-  const form = useForm<Ec2FormValues>({
-    resolver: zodResolver(ec2FormSchema),
+  const { form, reset } = useValidatedForm<Ec2FormValues>({
+    schema: ec2FormSchema,
     defaultValues: { tenants: defaultEc2Tenants(initialData) },
     mode: "onBlur",
   });
 
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "tenants", keyName: "key" });
+  const { fields, append, remove } = useFormArray(form, "tenants");
 
-  useValidatedConfigFormRef(ref, form, ec2FormSchema, (data) => serializeEc2Form(data.tenants));
+  useValidatedConfigFormRef(ref, form, ec2FormSchema, (data) => serializeEc2Form(data.tenants), reset);
 
   const addTenant = () => {
-    const ids = form.getValues("tenants").map((t) => t.id);
+    const ids = form.getFieldValue("tenants").map((t) => t.id);
     const id = nextUniqueId("tenant", ids);
     append({
-      key: `tenant-${Date.now()}`,
+      key: crypto.randomUUID(),
       id,
       awsAlias: "",
       region: "us-east-1",
       accessKeyId: "",
       secretAccessKey: "",
       sessionToken: "",
-      machines: [{ key: `m-${Date.now()}`, machineKey: "", id: "", alias: "" }],
+      machines: [{ key: crypto.randomUUID(), machineKey: "", id: "", alias: "" }],
     });
   };
 
   return (
-    <Form {...form}>
+    <Form form={form}>
       <div className="space-y-4">
         {fields.map((tenant, ti) => (
           <ConfigFormSection
@@ -150,53 +146,48 @@ export const Ec2ConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
             }
           >
             <div className="responsive-fields gap-3">
-              <FormTextField control={form.control} name={`tenants.${ti}.id`} label="租户 ID" placeholder="default" />
-              <FormTextField
-                control={form.control}
-                name={`tenants.${ti}.awsAlias`}
-                label="AWS 别名"
-                placeholder="my-aws"
-              />
-              <FormTextField
-                control={form.control}
-                name={`tenants.${ti}.region`}
-                label="区域"
-                placeholder="us-east-1"
-              />
-              <FormTextField
-                control={form.control}
-                name={`tenants.${ti}.accessKeyId`}
-                label="Access Key ID"
-                autoComplete="off"
-              />
+              <FormTextField form={form} name={`tenants[${ti}].id`} label="租户 ID" placeholder="default" />
+              <FormTextField form={form} name={`tenants[${ti}].awsAlias`} label="AWS 别名" placeholder="my-aws" />
+              <FormTextField form={form} name={`tenants[${ti}].region`} label="区域" placeholder="us-east-1" />
+              <FormTextField form={form} name={`tenants[${ti}].accessKeyId`} label="Access Key ID" autoComplete="off" />
               <FormField
-                control={form.control}
-                name={`tenants.${ti}.secretAccessKey`}
+                form={form}
+                name={`tenants[${ti}].secretAccessKey`}
                 render={({ field }) => (
                   <FormItem className="min-w-0">
                     <FormLabel>Secret Access Key</FormLabel>
                     <FormControl>
-                      <SecretInput fieldLabel="Secret Access Key" value={field.value} onChange={field.onChange} />
+                      <SecretInput
+                        fieldLabel="Secret Access Key"
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
               <FormField
-                control={form.control}
-                name={`tenants.${ti}.sessionToken`}
+                form={form}
+                name={`tenants[${ti}].sessionToken`}
                 render={({ field }) => (
                   <FormItem className="min-w-0">
                     <FormLabel>Session Token（可选）</FormLabel>
                     <FormControl>
-                      <SecretInput fieldLabel="Session Token" value={field.value} onChange={field.onChange} />
+                      <SecretInput
+                        fieldLabel="Session Token"
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             </div>
-            <TenantMachines control={form.control} tenantIndex={ti} />
+            <TenantMachines form={form} tenantIndex={ti} />
           </ConfigFormSection>
         ))}
         <Button type="button" variant="outline" onClick={addTenant}>

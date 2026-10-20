@@ -59,11 +59,11 @@
   border-radius: 0 0 0.5rem 0.5rem;
 }
 .mmx-chat-settings[data-state="open"] {
-  animation: mmx-settings-enter 240ms ease-out;
+  animation: mmx-settings-enter var(--motion-duration-ui) var(--ease-expo-out);
 }
 @keyframes mmx-settings-enter {
   from {
-    transform: translateY(6px);
+    transform: translateY(var(--motion-enter-y));
   }
   to {
     transform: translateY(0);
@@ -73,6 +73,9 @@
   .mmx-chat-settings[data-state="open"] {
     animation: none;
   }
+}
+html[data-windows-reduced-motion="true"] .mmx-chat-settings[data-state="open"] {
+  animation: none;
 }
 .mmx-markdown :not(pre) > code {
   background: var(--muted);

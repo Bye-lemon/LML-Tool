@@ -1,4 +1,5 @@
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { scheduleDebounced } from "@/lib/pacing";
+import { TokenizerPicker } from "@/components/nlp/TokenizerPicker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NlpShareButton } from "@/components/nlp/NlpShareButton";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
@@ -39,6 +40,8 @@ export default function NlpPage() {
   const compare = labMode === "compare";
   const task = useNlpDownload();
   const [cached, setCached] = useState<TokenizerInfo[]>([]);
+  const [cacheLoading, setCacheLoading] = useState(true);
+  const [cacheRevision, setCacheRevision] = useState(0);
   const [model, setModel] = useState(previousModel);
   const [pageError, setError] = useState("");
   const active = cached.find((item) => item.model === model);
@@ -55,9 +58,14 @@ export default function NlpPage() {
   const [page, setPage] = useState(0);
   useEffect(() => {
     let alive = true;
-    void listTokenizers()
+    void Promise.resolve()
+      .then(() => {
+        if (!alive) return null;
+        setCacheLoading(true);
+        return listTokenizers();
+      })
       .then((items) => {
-        if (alive) {
+        if (alive && items) {
           setError("");
           setCached(items);
           setModel((current) => (items.some((item) => item.model === current) ? current : (items[0]?.model ?? "")));
@@ -65,11 +73,14 @@ export default function NlpPage() {
       })
       .catch((e) => {
         if (alive) setError(String(e));
+      })
+      .finally(() => {
+        if (alive) setCacheLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [task.info, labMode]);
+  }, [task.info, labMode, cacheRevision]);
   useEffect(() => {
     previousModel = model;
   }, [model]);
@@ -92,7 +103,7 @@ export default function NlpPage() {
     if (!active || labMode !== "single") {
       return;
     }
-    const timer = setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       void encodeTokens(active.model, text, special)
         .then((value) => {
           if (!cancelled) setResult(value);
@@ -106,7 +117,7 @@ export default function NlpPage() {
     }, 250);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      cancelScheduled();
     };
   }, [active, text, special, labMode]);
   const token = selected === null ? null : result?.tokens[selected];
@@ -132,30 +143,21 @@ export default function NlpPage() {
         <>
           {pageError && (
             <Alert>
-              <AlertDescription>{pageError}</AlertDescription>
+              <AlertDescription className="flex flex-wrap items-center gap-3">
+                <span>{pageError}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={cacheLoading}
+                  onClick={() => setCacheRevision((current) => current + 1)}
+                >
+                  重试读取分词器
+                </Button>
+              </AlertDescription>
             </Alert>
           )}
-          {!compare && (
-            <label className="flex flex-wrap items-center gap-3 text-sm">
-              分词器
-              <NativeSelect
-                aria-label="实验分词器"
-                className="bg-background h-9 max-w-full rounded-md border px-3"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-              >
-                <NativeSelectOption value="" disabled>
-                  请选择已缓存分词器
-                </NativeSelectOption>
-                {cached.map((item) => (
-                  <NativeSelectOption key={item.model} value={item.model}>
-                    {item.model} · {item.algorithm}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </label>
-          )}
-          {!cached.length && !pageError && (
+          {!compare && <TokenizerPicker items={cached} value={model} onValueChange={setModel} loading={cacheLoading} />}
+          {!cacheLoading && !cached.length && !pageError && (
             <p className="text-muted-foreground mt-3 text-sm">
               尚无可用分词器，请在资产中心的模型仓库中下载 Tokenizer。
             </p>

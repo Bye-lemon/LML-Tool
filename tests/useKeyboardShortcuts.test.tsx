@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeyboardShortcutsHelp, useKeyboardShortcuts } from "../src/hooks/useKeyboardShortcuts";
 import { KEYBOARD_SHORTCUTS } from "../src/lib/shortcuts";
 
-/** react-hotkeys-hook matches on KeyboardEvent.code (see library global keydown tracker). */
+/** Supply both logical key and physical code, as real browser events do. */
 function fireKey(code: string, init: Partial<KeyboardEventInit> = {}) {
   document.dispatchEvent(
     new KeyboardEvent("keydown", {

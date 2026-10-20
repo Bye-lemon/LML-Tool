@@ -33,7 +33,7 @@ function fixture(onSelect = vi.fn(), activeTooltipIndex: number | string | null 
           <output aria-label="实际绘制区间">
             {rows[0].x}–{rows.at(-1)!.x}
           </output>
-          <button onClick={() => inspect({ activeTooltipIndex })}>检查第三个可见数据点</button>
+          <button onClick={() => inspect(activeTooltipIndex)}>检查第三个可见数据点</button>
           <output aria-label="隐藏系列">{[...hidden].join(",")}</output>
         </div>
       )}

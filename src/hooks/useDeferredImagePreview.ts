@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface UseDeferredImagePreviewOptions {
@@ -66,7 +67,7 @@ export function useDeferredImagePreview<T>(
 
     const gen = ++genRef.current;
     let frame: number | undefined;
-    const timer = window.setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       frame = requestAnimationFrame(() => {
         if (gen !== genRef.current) return;
         try {
@@ -84,7 +85,7 @@ export function useDeferredImagePreview<T>(
 
     return () => {
       genRef.current++;
-      window.clearTimeout(timer);
+      cancelScheduled();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller supplies explicit deps list

@@ -1,5 +1,7 @@
+import { CodePreview } from "@/components/ui/code-highlight";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { AssetProgress } from "@/components/asset-progress";
+import { RepositoryFileActions } from "@/components/RepositoryFileActions";
 import TokenizerManagerPage from "@/pages/nlp/TokenizerManagerPage";
 import { EmbeddingAssets } from "@/components/nlp/EmbeddingAssets";
 import { ModelInventory } from "@/components/model-inventory";
@@ -9,6 +11,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/lib/toast";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -50,6 +53,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
   const [transferNote, setTransferNote] = useState("");
   const [listing, setListing] = useState<(HubListing & { repository: string }) | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const selectAllFiles = useRef<HTMLButtonElement>(null);
   const [endpoint, setEndpoint] = useState("");
   const [libraryModel, setLibraryModel] = useState("");
   const [library, setLibrary] = useState<LibraryPreview | null>(null);
@@ -66,6 +70,11 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
   const [progress, setProgress] = useState<ModelProgress | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  function clearFileSelection() {
+    if (pending.current) return;
+    setSelected([]);
+    selectAllFiles.current?.focus({ preventScroll: true });
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -351,17 +360,17 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                   <p className="font-mono text-xs break-all">固定版本：{listing.sha}</p>
                   <div className="flex items-center gap-3">
                     <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
+                      <Checkbox
+                        ref={selectAllFiles}
                         aria-label="全选仓库文件"
                         disabled={busy || listing.siblings.length === 0}
-                        checked={listing.siblings.length > 0 && selected.length === listing.siblings.length}
-                        ref={(node) => {
-                          if (node)
-                            node.indeterminate = selected.length > 0 && selected.length < listing.siblings.length;
-                        }}
-                        onChange={(event) =>
-                          setSelected(event.target.checked ? listing.siblings.map((file) => file.rfilename) : [])
+                        checked={
+                          selected.length > 0 && selected.length < listing.siblings.length
+                            ? "indeterminate"
+                            : listing.siblings.length > 0 && selected.length === listing.siblings.length
+                        }
+                        onCheckedChange={(checked) =>
+                          setSelected(checked === true ? listing.siblings.map((file) => file.rfilename) : [])
                         }
                       />
                       全选
@@ -383,14 +392,15 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                           role="listitem"
                           className="flex items-start gap-2 border-b p-2 text-sm"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             disabled={busy}
                             checked={selected.includes(file.rfilename)}
-                            onChange={(e) =>
+                            onCheckedChange={(checked) =>
                               setSelected((current) =>
-                                e.target.checked
-                                  ? [...current, file.rfilename]
+                                checked === true
+                                  ? current.includes(file.rfilename)
+                                    ? current
+                                    : [...current, file.rfilename]
                                   : current.filter((name) => name !== file.rfilename),
                               )
                             }
@@ -407,12 +417,16 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                       ))}
                     </StaggerList>
                   </div>
-                  <Button
-                    disabled={busy || selected.length === 0}
-                    onClick={() => void run(() => download(listing.repository, listing.sha, selected, listing.source))}
-                  >
-                    下载 / 恢复所选文件（{selected.length}）
-                  </Button>
+                  <RepositoryFileActions
+                    count={selected.length}
+                    total={listing.siblings.length}
+                    busy={busy}
+                    onDownload={() => {
+                      const files = [...selected];
+                      void run(() => download(listing.repository, listing.sha, files, listing.source));
+                    }}
+                    onClear={clearFileSelection}
+                  />
                 </>
               )}
             </section>
@@ -570,9 +584,10 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
             {details !== null && (
               <details open>
                 <summary className="text-sm">模型信息</summary>
-                <pre className="bg-background mt-2 max-h-80 overflow-auto rounded-md border p-3 text-xs">
-                  {JSON.stringify(details, null, 2)}
-                </pre>
+                <CodePreview
+                  className="bg-background mt-2 max-h-80 overflow-auto rounded-md border p-3 text-xs"
+                  text={JSON.stringify(details, null, 2)}
+                />
               </details>
             )}
           </section>

@@ -1,14 +1,14 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  TableColumns,
-  Table,
-  TableCaption,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCaption,
+  DataGridRow,
+  DataGridHead,
+  DataGridCell,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { type ReactNode } from "react";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -99,32 +99,43 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
             </div>
             <details className="text-xs">
               <summary className="text-muted-foreground cursor-pointer">字体度量、覆盖范围与可变轴</summary>
-              <TableScrollRegion label={`${label}度量，可横向滚动`} axis="horizontal">
-                <Table unwrapped aria-label={`${label}度量`} className="w-full text-left text-xs tabular-nums">
-                  <TableCaption className="text-muted-foreground mb-2 text-left">
-                    字体单位 · 换算像素（降部保留符号）
-                  </TableCaption>
-                  <TableColumns
-                    rowClassName="text-muted-foreground border-b"
-                    headClassName="pb-2 font-normal"
-                    labels={["度量来源", "升部", "降部", "行间隙"]}
-                  />
-                  <TableBody>
-                    {(["hhea", "typo", "win"] as const).map((source) => (
-                      <TableRow key={source} className="border-b last:border-0">
-                        <TableHead scope="row" className="h-auto py-2 font-medium">
+              <DataGridScrollRegion label={`${label}度量，可横向滚动`} axis="horizontal">
+                <DataGridRecords
+                  unwrapped
+                  aria-label={`${label}度量`}
+                  className="w-full text-left text-xs tabular-nums"
+                  records={(["hhea", "typo", "win"] as const).map((source, __gridIndex) => {
+                    return {
+                      id: String(source),
+                      cells: [
+                        <DataGridHead scope="row" className="h-auto py-2 font-medium">
                           {source === "hhea" ? "hhea" : source === "typo" ? "OS/2 Typo" : "OS/2 Win"}
-                        </TableHead>
-                        {(["ascent", "descent", "lineGap"] as const).map((field) => (
-                          <TableCell className="py-2 font-mono text-[11px]" key={field}>
+                        </DataGridHead>,
+                        ...(["ascent", "descent", "lineGap"] as const).map((field) => (
+                          <DataGridCell className="py-2 font-mono text-[11px]" key={field}>
                             {info.metrics[source] ? units(info.metrics[source]![field]) : "未提供"}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableScrollRegion>
+                          </DataGridCell>
+                        )),
+                      ],
+                      renderRow: (__gridCells: DataGridRowContent) => (
+                        <DataGridRow className="border-b last:border-0">{__gridCells}</DataGridRow>
+                      ),
+                    };
+                  })}
+                  header={
+                    <>
+                      <DataGridCaption className="text-muted-foreground mb-2 text-left">
+                        字体单位 · 换算像素（降部保留符号）
+                      </DataGridCaption>
+                      <DataGridColumns
+                        rowClassName="text-muted-foreground border-b"
+                        headClassName="pb-2 font-normal"
+                        labels={["度量来源", "升部", "降部", "行间隙"]}
+                      />
+                    </>
+                  }
+                />
+              </DataGridScrollRegion>
               <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 break-words">
                 <dt>大写高度</dt>
                 <dd className="font-mono">{units(info.capHeight)}</dd>

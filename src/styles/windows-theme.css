@@ -6,7 +6,7 @@
   --foreground: #1a1a1a;
   --card: #ffffff;
   --surface-inset: rgb(0 0 0 / 2%);
-  --surface-toolbar: var(--background);
+  --surface-toolbar: #ffffff;
   --solid-card: var(--card);
   --solid-background: var(--background);
   --card-foreground: var(--foreground);
@@ -69,6 +69,7 @@
   color-scheme: dark;
   --background: #272727;
   --shell: #202020;
+  --surface-toolbar: #2d2d2d;
   --surface-inset: rgb(0 0 0 / 12%);
   --content-layer: rgb(255 255 255 / 3%);
   --surface-stroke: rgb(255 255 255 / 8%);
@@ -122,6 +123,7 @@
    to the workspace so portalled dialogs and flyouts retain their own surfaces. */
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   html[data-window-backdrop="mica"] .app-content {
+    --surface-toolbar: rgb(255 255 255 / 65%);
     --background: rgb(255 255 255 / 18%);
     --card: rgb(255 255 255 / 55%);
     --muted: rgb(0 0 0 / 3%);
@@ -136,6 +138,7 @@
   }
 
   html.dark[data-window-backdrop="mica"] .app-content {
+    --surface-toolbar: rgb(255 255 255 / 6%);
     --background: rgb(255 255 255 / 2%);
     --card: rgb(255 255 255 / 5%);
     --muted: rgb(255 255 255 / 3%);
@@ -154,6 +157,7 @@
     :is(.cm-editor, .config-codemirror-wrap, [role="dialog"], [role="alertdialog"]) {
     --card: var(--solid-card);
     --background: var(--solid-background);
+    --surface-toolbar: var(--solid-card);
   }
 }
 

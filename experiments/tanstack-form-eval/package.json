@@ -1,0 +1,12 @@
+{
+  "name": "lml-tanstack-form-eval",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ../../node_modules/vitest/vitest.mjs run --config vitest.config.mjs --maxWorkers=1",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc --ignoreConfig --noEmit --strict --module esnext --moduleResolution bundler --target es2022 --skipLibCheck --jsx react-jsx contracts.test.ts ContractForm.tsx"
+  },
+  "dependencies": {
+    "@tanstack/react-form": "1.33.5"
+  }
+}

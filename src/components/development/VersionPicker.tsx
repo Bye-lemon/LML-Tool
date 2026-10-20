@@ -1,5 +1,7 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded version table region needs focus for keyboard scrolling. */
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { DataGridHeader, DataGridRow, DataGridHead, DataGridCell } from "@/components/ui/data-grid";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -44,27 +46,18 @@ export function VersionPicker({
         tabIndex={0}
         className="focus-windows max-h-[clamp(14rem,36dvh,32rem)] overflow-auto rounded-md border"
       >
-        <Table unwrapped aria-label="可选工具版本" className="w-full text-sm">
-          <TableHeader className="fluent-toolbar sticky top-0">
-            <TableRow>
-              <TableHead scope="col" className="p-2 text-left">
-                版本
-              </TableHead>
-              <TableHead scope="col" className="p-2 text-left">
-                状态
-              </TableHead>
-              <TableHead scope="col" className="p-2 text-right">
-                选择
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((row) => (
-              <TableRow key={row.version} className={value === row.version ? "bg-accent border-t" : "border-t"}>
-                <TableHead scope="row" className="text-foreground p-2 text-left font-mono">
+        <DataGridRecords
+          unwrapped
+          aria-label="可选工具版本"
+          className="w-full text-sm"
+          records={filtered.map((row, __gridIndex) => {
+            return {
+              id: String(row.version),
+              cells: [
+                <DataGridHead scope="row" className="text-foreground p-2 text-left font-mono">
                   {row.version}
-                </TableHead>
-                <TableCell className="p-2">
+                </DataGridHead>,
+                <DataGridCell className="p-2">
                   {row.statusLabel ??
                     (row.installed ? "已安装" : row.detected ? "检测到 · 安装归属待核验" : "可用 · 安装状态待核验")}
                   {row.default && (
@@ -77,8 +70,8 @@ export function VersionPicker({
                       当前使用
                     </Badge>
                   )}
-                </TableCell>
-                <TableCell className="p-2 text-right">
+                </DataGridCell>,
+                <DataGridCell className="p-2 text-right">
                   <Button
                     size="sm"
                     variant={value === row.version ? "secondary" : "outline"}
@@ -88,22 +81,48 @@ export function VersionPicker({
                   >
                     选择
                   </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {!filtered.length && (
-              <TableRow>
-                <TableCell colSpan={3} className="text-muted-foreground p-3">
-                  {rows.length
-                    ? "没有匹配的版本。"
-                    : output === null
-                      ? "暂无版本列表，请查询可用版本。"
-                      : "未识别到版本，请检查原始输出或手动指定。"}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+                </DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => (
+                <DataGridRow className={value === row.version ? "bg-accent border-t" : "border-t"}>
+                  {__gridCells}
+                </DataGridRow>
+              ),
+            };
+          })}
+          header={
+            <>
+              <DataGridHeader className="fluent-toolbar sticky top-0">
+                <DataGridRow>
+                  <DataGridHead scope="col" className="p-2 text-left">
+                    版本
+                  </DataGridHead>
+                  <DataGridHead scope="col" className="p-2 text-left">
+                    状态
+                  </DataGridHead>
+                  <DataGridHead scope="col" className="p-2 text-right">
+                    选择
+                  </DataGridHead>
+                </DataGridRow>
+              </DataGridHeader>
+            </>
+          }
+          afterRows={
+            <>
+              {!filtered.length && (
+                <DataGridRow>
+                  <DataGridCell colSpan={3} className="text-muted-foreground p-3">
+                    {rows.length
+                      ? "没有匹配的版本。"
+                      : output === null
+                        ? "暂无版本列表，请查询可用版本。"
+                        : "未识别到版本，请检查原始输出或手动指定。"}
+                  </DataGridCell>
+                </DataGridRow>
+              )}
+            </>
+          }
+        />
       </div>
     </div>
   );

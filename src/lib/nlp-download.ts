@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import { loadTokenizer, type TokenizerDownloadProgress } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenizerSource } from "@/types/nlp";
 
@@ -10,26 +10,24 @@ interface DownloadState {
   error: string;
   progress: TokenizerDownloadProgress | null;
 }
-let state: DownloadState = { model: "", source: null, busy: false, info: null, error: "", progress: null };
-const listeners = new Set<() => void>();
+const downloadStore = createStore<DownloadState>({
+  model: "",
+  source: null,
+  busy: false,
+  info: null,
+  error: "",
+  progress: null,
+});
 function publish(update: Partial<DownloadState>) {
-  state = { ...state, ...update };
-  listeners.forEach((listener) => listener());
+  downloadStore.setState((previous) => ({ ...previous, ...update }));
 }
-const snapshot = () => state;
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
 export function useNlpDownload() {
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
+  return useSelector(downloadStore, (state) => state);
 }
 
 /** Module-owned task: route unmounts only unsubscribe views, never cancel work. */
 export async function startNlpDownload(model: string, source: TokenizerSource) {
-  if (state.busy || !model.trim()) return;
+  if (downloadStore.get().busy || !model.trim()) return;
   publish({
     model,
     source,

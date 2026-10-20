@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import type {
   AxisProjections,
   ChannelStats,
@@ -8,10 +8,6 @@ import type {
   NoiseEstimate,
   PaletteSwatch,
 } from "@/lib/image-analytics";
-
-const axisTick = { fill: "var(--muted-foreground)", fontSize: 11 };
-const axisStroke = "var(--border)";
-const gridStroke = "var(--border)";
 
 function fmt(n: number, digits = 2): string {
   if (!Number.isFinite(n)) return "—";
@@ -100,46 +96,32 @@ function ChartBlock({
   return (
     <div className="flex flex-col gap-1">
       <p className="text-muted-foreground text-xs">{title}</p>
-      <ResponsiveContainer width="100%" height={180}>
-        <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="index" tick={axisTick} stroke={axisStroke} tickLine={false} />
-          <YAxis
-            domain={[0, 255]}
-            tick={axisTick}
-            stroke={axisStroke}
-            tickLine={false}
-            width={36}
-            label={{
-              value: "灰度",
-              angle: -90,
-              position: "insideLeft",
-              fill: "var(--muted-foreground)",
-              fontSize: 10,
-            }}
-          />
-          <Tooltip
-            content={({ active, payload, label }) => {
-              if (!active || !payload?.length) return null;
-              return (
-                <div className="border-border/60 bg-popover rounded-md border px-2 py-1 text-xs shadow-sm">
-                  {xLabel} {label}: {payload[0]?.value}
-                </div>
-              );
-            }}
-          />
-          <Area
-            type="monotone"
-            dataKey="value"
-            stroke="var(--foreground)"
-            fill="var(--foreground)"
-            fillOpacity={0.12}
-            strokeWidth={1.25}
-            isAnimationActive={false}
-            dot={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+      <CartesianChart
+        data={data}
+        formatLabel={(value) => `${xLabel} ${value}`}
+        x={{
+          key: "index",
+          numeric: true,
+          domain: [0, Math.max(0, data.length - 1)],
+        }}
+        y={{
+          domain: [0, 255],
+          label: "灰度",
+        }}
+        series={[
+          {
+            key: "value",
+            kind: "area",
+            color: "var(--foreground)",
+            curve: "monotone",
+            width: 1.25,
+            fill: "var(--foreground)",
+            fillOpacity: 0.12,
+          },
+        ]}
+        references={[]}
+        height={180}
+      />
     </div>
   );
 }
@@ -153,44 +135,32 @@ export function RoiHistChart({ bins }: { bins: Uint32Array | null }) {
     return <p className="text-muted-foreground text-sm">调整 ROI 后显示区域内直方图</p>;
   }
   return (
-    <ResponsiveContainer width="100%" height={200}>
-      <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="bin"
-          type="number"
-          domain={[0, 255]}
-          ticks={[0, 64, 128, 192, 255]}
-          tick={axisTick}
-          stroke={axisStroke}
-          tickLine={false}
-        />
-        <YAxis
-          tick={axisTick}
-          stroke={axisStroke}
-          tickLine={false}
-          width={48}
-          tickFormatter={(v: number) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
-          label={{
-            value: "计数",
-            angle: -90,
-            position: "insideLeft",
-            fill: "var(--muted-foreground)",
-            fontSize: 10,
-          }}
-        />
-        <Tooltip />
-        <Area
-          type="monotone"
-          dataKey="count"
-          stroke="var(--primary)"
-          fill="var(--primary)"
-          fillOpacity={0.25}
-          strokeWidth={1.5}
-          isAnimationActive={false}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <CartesianChart
+      data={data}
+      x={{
+        key: "bin",
+        numeric: true,
+        domain: [0, 255],
+        ticks: [0, 64, 128, 192, 255],
+      }}
+      y={{
+        format: (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)),
+        label: "计数",
+      }}
+      series={[
+        {
+          key: "count",
+          kind: "area",
+          color: "var(--primary)",
+          curve: "monotone",
+          width: 1.5,
+          fill: "var(--primary)",
+          fillOpacity: 0.25,
+        },
+      ]}
+      references={[]}
+      height={200}
+    />
   );
 }
 
@@ -204,50 +174,32 @@ export function HueHistChart({ hue }: { hue: HueHist | null }) {
   }, [hue]);
   if (!hue) return <p className="text-muted-foreground text-sm">加载图片后显示色相分布</p>;
   return (
-    <ResponsiveContainer width="100%" height={180}>
-      <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="h"
-          type="number"
-          domain={[0, 179]}
-          ticks={[0, 45, 90, 135, 179]}
-          tick={axisTick}
-          stroke={axisStroke}
-          tickLine={false}
-          label={{
-            value: "H (OpenCV 0–179)",
-            position: "insideBottomRight",
-            offset: -2,
-            fill: "var(--muted-foreground)",
-            fontSize: 10,
-          }}
-        />
-        <YAxis
-          tick={axisTick}
-          stroke={axisStroke}
-          tickLine={false}
-          width={44}
-          label={{
-            value: "占比",
-            angle: -90,
-            position: "insideLeft",
-            fill: "var(--muted-foreground)",
-            fontSize: 10,
-          }}
-        />
-        <Tooltip />
-        <Area
-          type="monotone"
-          dataKey="weight"
-          stroke="var(--primary)"
-          fill="var(--primary)"
-          fillOpacity={0.3}
-          strokeWidth={1.25}
-          isAnimationActive={false}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <CartesianChart
+      data={data}
+      x={{
+        key: "h",
+        numeric: true,
+        domain: [0, 179],
+        label: "H (OpenCV 0–179)",
+        ticks: [0, 45, 90, 135, 179],
+      }}
+      y={{
+        label: "占比",
+      }}
+      series={[
+        {
+          key: "weight",
+          kind: "area",
+          color: "var(--primary)",
+          curve: "monotone",
+          width: 1.25,
+          fill: "var(--primary)",
+          fillOpacity: 0.3,
+        },
+      ]}
+      references={[]}
+      height={180}
+    />
   );
 }
 

@@ -11,8 +11,11 @@ body:has(.voice-overlay-root) {
 
 @media (prefers-reduced-motion: no-preference) {
   .voice-overlay-pill {
-    animation: voice-overlay-appear 180ms ease-out;
+    animation: voice-overlay-appear var(--motion-duration-ui) var(--ease-expo-out);
   }
+}
+html[data-windows-reduced-motion="true"] .voice-overlay-pill {
+  animation: none;
 }
 
 @keyframes voice-overlay-appear {

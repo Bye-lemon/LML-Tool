@@ -1,3 +1,6 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { CodePreview } from "@/components/ui/code-highlight";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -5,15 +8,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCaption,
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { downloadBlob } from "@/lib/browser-download";
 import { useNlpDataset } from "@/lib/nlp-dataset";
 import { useNlpResource } from "@/lib/nlp-resources";
@@ -44,22 +45,22 @@ const percent = (value: number | null | undefined) => (value == null ? "不可�
 function SummaryCells({ stats }: { stats: BenchmarkSummary }) {
   return (
     <>
-      <TableCell className="p-2 font-mono">{number(stats.total_tokens)}</TableCell>
-      <TableCell className="p-2 font-mono">
+      <DataGridCell className="p-2 font-mono">{number(stats.total_tokens)}</DataGridCell>
+      <DataGridCell className="p-2 font-mono">
         {number(stats.characters_per_token, 2)} / {number(stats.bytes_per_token, 2)}
-      </TableCell>
-      <TableCell className="p-2 font-mono whitespace-nowrap">
+      </DataGridCell>
+      <DataGridCell className="p-2 font-mono whitespace-nowrap">
         {number(stats.mean, 2)} / {number(stats.p50)} / {number(stats.p95)} / {number(stats.p99)} / {number(stats.max)}
-      </TableCell>
-      <TableCell className="p-2 font-mono whitespace-nowrap">
+      </DataGridCell>
+      <DataGridCell className="p-2 font-mono whitespace-nowrap">
         {stats.over_budget} · {percent(stats.over_budget_ratio)}
-      </TableCell>
-      <TableCell className="p-2 font-mono whitespace-nowrap">
+      </DataGridCell>
+      <DataGridCell className="p-2 font-mono whitespace-nowrap">
         {stats.roundtrip_losses} / {stats.roundtrip_tested} · {percent(stats.roundtrip_loss_ratio)}
-      </TableCell>
-      <TableCell className="p-2 font-mono whitespace-nowrap">
+      </DataGridCell>
+      <DataGridCell className="p-2 font-mono whitespace-nowrap">
         {stats.success} / {stats.empty} / {stats.failed}
-      </TableCell>
+      </DataGridCell>
     </>
   );
 }
@@ -325,36 +326,47 @@ export function TokenizerCorpusBenchmark({
               </Button>
             </div>
           </div>
-          <TableScrollRegion
+          <DataGridScrollRegion
             label="语料分词评估统计，可横向滚动"
             axis="horizontal"
             className="rounded-lg border"
             focusable={report.models.length > 0}
           >
-            <Table unwrapped aria-label="语料分词评估统计" className="w-full text-left text-xs">
-              <TableCaption className="sr-only">语料分词评估统计</TableCaption>
-              <TableHeader className="bg-muted/40">
-                <TableRow>
-                  {["模型 / 算法", ...summaryHeaders].map((h) => (
-                    <TableHead key={h} scope="col" className="p-2 whitespace-nowrap">
-                      {h}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {report.models.map((model) => (
-                  <TableRow key={model.model} className="border-t">
-                    <TableHead scope="row" className="h-auto p-2 font-medium">
+            <DataGridRecords
+              unwrapped
+              aria-label="语料分词评估统计"
+              className="w-full text-left text-xs"
+              records={report.models.map((model, __gridIndex) => {
+                return {
+                  id: String(model.model),
+                  cells: [
+                    <DataGridHead scope="row" className="h-auto p-2 font-medium">
                       <span className="block">{model.model}</span>
                       <span className="text-muted-foreground font-normal">{model.algorithm}</span>
-                    </TableHead>
-                    <SummaryCells stats={model.summary} />
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                    </DataGridHead>,
+                    <SummaryCells stats={model.summary} />,
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => (
+                    <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                  ),
+                };
+              })}
+              header={
+                <>
+                  <DataGridCaption className="sr-only">语料分词评估统计</DataGridCaption>
+                  <DataGridHeader className="bg-muted/40">
+                    <DataGridRow>
+                      {["模型 / 算法", ...summaryHeaders].map((h) => (
+                        <DataGridHead key={h} scope="col" className="p-2 whitespace-nowrap">
+                          {h}
+                        </DataGridHead>
+                      ))}
+                    </DataGridRow>
+                  </DataGridHeader>
+                </>
+              }
+            />
+          </DataGridScrollRegion>
           <p className="text-muted-foreground text-xs">
             超预算：实际 Token 数 &gt; {report.request.context_budget}；比例分母为成功非空样本。分位数采用
             nearest-rank。往返变化分母为解码成功样本，按原文精确比较，跳过特殊 Token：
@@ -363,48 +375,59 @@ export function TokenizerCorpusBenchmark({
           {comparisons.length > 0 && (
             <details className="rounded-lg border p-4" open>
               <summary className="cursor-pointer text-sm font-medium">模型差异 · 仅比较共同编码成功样本</summary>
-              <TableScrollRegion label="分词模型差异统计，可横向滚动" axis="horizontal" className="mt-3">
-                <Table unwrapped aria-label="分词模型差异统计" className="w-full text-left text-xs">
-                  <TableHeader>
-                    <TableRow>
-                      {[
-                        "A → B",
-                        "共同样本",
-                        "总 Tokens A / B",
-                        "B / A",
-                        "平均每条 B−A",
-                        "B 更长 / 更短 / 相同",
-                        "超预算 A / B",
-                      ].map((h) => (
-                        <TableHead key={h} scope="col" className="p-2 whitespace-nowrap">
-                          {h}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {comparisons.map((pair) => (
-                      <TableRow key={`${pair.left}:${pair.right}`} className="border-t">
-                        <TableHead scope="row" className="h-auto p-2 font-normal">
+              <DataGridScrollRegion label="分词模型差异统计，可横向滚动" axis="horizontal" className="mt-3">
+                <DataGridRecords
+                  unwrapped
+                  aria-label="分词模型差异统计"
+                  className="w-full text-left text-xs"
+                  records={comparisons.map((pair, __gridIndex) => {
+                    return {
+                      id: String(`${pair.left}:${pair.right}`),
+                      cells: [
+                        <DataGridHead scope="row" className="h-auto p-2 font-normal">
                           {pair.left} → {pair.right}
-                        </TableHead>
-                        <TableCell className="p-2">{pair.common}</TableCell>
-                        <TableCell className="p-2">
+                        </DataGridHead>,
+                        <DataGridCell className="p-2">{pair.common}</DataGridCell>,
+                        <DataGridCell className="p-2">
                           {pair.leftTokens} / {pair.rightTokens}
-                        </TableCell>
-                        <TableCell className="p-2">{number(pair.ratio, 3)}×</TableCell>
-                        <TableCell className="p-2">{number(pair.meanDelta, 2)}</TableCell>
-                        <TableCell className="p-2">
+                        </DataGridCell>,
+                        <DataGridCell className="p-2">{number(pair.ratio, 3)}×</DataGridCell>,
+                        <DataGridCell className="p-2">{number(pair.meanDelta, 2)}</DataGridCell>,
+                        <DataGridCell className="p-2">
                           {pair.longer} / {pair.shorter} / {pair.equal}
-                        </TableCell>
-                        <TableCell className="p-2">
+                        </DataGridCell>,
+                        <DataGridCell className="p-2">
                           {pair.leftOver} / {pair.rightOver}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableScrollRegion>
+                        </DataGridCell>,
+                      ],
+                      renderRow: (__gridCells: DataGridRowContent) => (
+                        <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                      ),
+                    };
+                  })}
+                  header={
+                    <>
+                      <DataGridHeader>
+                        <DataGridRow>
+                          {[
+                            "A → B",
+                            "共同样本",
+                            "总 Tokens A / B",
+                            "B / A",
+                            "平均每条 B−A",
+                            "B 更长 / 更短 / 相同",
+                            "超预算 A / B",
+                          ].map((h) => (
+                            <DataGridHead key={h} scope="col" className="p-2 whitespace-nowrap">
+                              {h}
+                            </DataGridHead>
+                          ))}
+                        </DataGridRow>
+                      </DataGridHeader>
+                    </>
+                  }
+                />
+              </DataGridScrollRegion>
               <p className="text-muted-foreground mt-2 text-xs">
                 失败模型或失败行不会填成 0；不同模型的编码效率不能作为模型质量排名。
               </p>
@@ -467,33 +490,44 @@ export function TokenizerCorpusBenchmark({
                 <p className="text-muted-foreground text-xs">{activeModel.observability_note}</p>
                 <details className="rounded-lg border p-3">
                   <summary className="cursor-pointer text-sm">显式分组统计 · {activeModel.groups.length} 组</summary>
-                  <TableScrollRegion
+                  <DataGridScrollRegion
                     label="分词显式分组统计，可键盘滚动"
                     className="mt-3 max-h-72"
                     focusable={activeModel.groups.length > 0}
                   >
-                    <Table unwrapped aria-label="分词显式分组统计" className="w-full text-left text-xs">
-                      <TableHeader>
-                        <TableRow>
-                          {["分组", ...summaryHeaders].map((h) => (
-                            <TableHead key={h} scope="col" className="p-2 whitespace-nowrap">
-                              {h}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {activeModel.groups.map((item) => (
-                          <TableRow key={JSON.stringify(item.group)} className="border-t">
-                            <TableHead scope="row" className="h-auto p-2 font-normal">
+                    <DataGridRecords
+                      unwrapped
+                      aria-label="分词显式分组统计"
+                      className="w-full text-left text-xs"
+                      records={activeModel.groups.map((item, __gridIndex) => {
+                        return {
+                          id: String(JSON.stringify(item.group)),
+                          cells: [
+                            <DataGridHead scope="row" className="h-auto p-2 font-normal">
                               {item.group ?? "（未设置 / 缺失分组）"}
-                            </TableHead>
-                            <SummaryCells stats={item.summary} />
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableScrollRegion>
+                            </DataGridHead>,
+                            <SummaryCells stats={item.summary} />,
+                          ],
+                          renderRow: (__gridCells: DataGridRowContent) => (
+                            <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                          ),
+                        };
+                      })}
+                      header={
+                        <>
+                          <DataGridHeader>
+                            <DataGridRow>
+                              {["分组", ...summaryHeaders].map((h) => (
+                                <DataGridHead key={h} scope="col" className="p-2 whitespace-nowrap">
+                                  {h}
+                                </DataGridHead>
+                              ))}
+                            </DataGridRow>
+                          </DataGridHeader>
+                        </>
+                      }
+                    />
+                  </DataGridScrollRegion>
                 </details>
                 <details className="rounded-lg border p-3">
                   <summary className="cursor-pointer text-sm">
@@ -504,44 +538,55 @@ export function TokenizerCorpusBenchmark({
                     仅计非特殊编码位置，包含实际 UNK；频率降序、相同频率按 ID 升序。最多 200 项，词片段最多 256 UTF-8
                     字节。
                   </p>
-                  <TableScrollRegion
+                  <DataGridScrollRegion
                     label="分词 Token 频率，可键盘滚动"
                     className="mt-2 max-h-72"
                     focusable={activeModel.token_frequencies.length > 0}
                   >
-                    <Table unwrapped aria-label="分词 Token 频率" className="w-full text-left text-xs">
-                      <TableHeader>
-                        <TableRow>
-                          {["ID", "词表片段", "出现次数", "非特殊 Token 占比"].map((h) => (
-                            <TableHead key={h} scope="col" className="p-2">
-                              {h}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {activeModel.token_frequencies.map((token) => (
-                          <TableRow key={token.id} className="border-t">
-                            <TableHead scope="row" className="h-auto p-2 font-mono font-normal">
+                    <DataGridRecords
+                      unwrapped
+                      aria-label="分词 Token 频率"
+                      className="w-full text-left text-xs"
+                      records={activeModel.token_frequencies.map((token, __gridIndex) => {
+                        return {
+                          id: String(token.id),
+                          cells: [
+                            <DataGridHead scope="row" className="h-auto p-2 font-mono font-normal">
                               {token.id}
-                            </TableHead>
-                            <TableCell className="p-2 font-mono whitespace-pre-wrap">
+                            </DataGridHead>,
+                            <DataGridCell className="p-2 font-mono whitespace-pre-wrap">
                               {token.token}
                               {token.token_truncated ? "…（截断）" : ""}
-                            </TableCell>
-                            <TableCell className="p-2">{token.count}</TableCell>
-                            <TableCell className="p-2">
+                            </DataGridCell>,
+                            <DataGridCell className="p-2">{token.count}</DataGridCell>,
+                            <DataGridCell className="p-2">
                               {percent(
                                 activeModel.summary.content_tokens
                                   ? token.count / activeModel.summary.content_tokens
                                   : null,
                               )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableScrollRegion>
+                            </DataGridCell>,
+                          ],
+                          renderRow: (__gridCells: DataGridRowContent) => (
+                            <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                          ),
+                        };
+                      })}
+                      header={
+                        <>
+                          <DataGridHeader>
+                            <DataGridRow>
+                              {["ID", "词表片段", "出现次数", "非特殊 Token 占比"].map((h) => (
+                                <DataGridHead key={h} scope="col" className="p-2">
+                                  {h}
+                                </DataGridHead>
+                              ))}
+                            </DataGridRow>
+                          </DataGridHeader>
+                        </>
+                      }
+                    />
+                  </DataGridScrollRegion>
                 </details>
                 <div className="flex flex-wrap items-center gap-3">
                   <NativeSelect
@@ -648,8 +693,9 @@ export function TokenizerCorpusBenchmark({
             <summary className="cursor-pointer text-sm">
               实验元数据 · 文件 SHA-256、采样 seed、模型 commit 和参数
             </summary>
-            <pre className="mt-3 max-h-72 overflow-auto text-xs whitespace-pre-wrap">
-              {JSON.stringify(
+            <CodePreview
+              className="mt-3 max-h-72 overflow-auto text-xs whitespace-pre-wrap"
+              text={JSON.stringify(
                 {
                   dataset: report.request.dataset_manifest,
                   contextBudget: report.request.context_budget,
@@ -665,7 +711,7 @@ export function TokenizerCorpusBenchmark({
                 null,
                 2,
               )}
-            </pre>
+            />
           </details>
         </>
       )}

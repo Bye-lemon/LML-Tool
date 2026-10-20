@@ -79,7 +79,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
         <label className="space-y-1 text-xs">
           分词方式
           <NativeSelect
-            className="bg-background block h-9 w-full rounded-md border px-2"
+            className="w-full"
             value={settings.tokenization}
             onChange={(e) =>
               setSettings({ ...settings, tokenization: e.target.value as GenerationSettings["tokenization"] })
@@ -92,7 +92,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
         <label className="space-y-1 text-xs">
           BLEU 最高阶数
           <NativeSelect
-            className="bg-background block h-9 w-full rounded-md border px-2"
+            className="w-full"
             value={settings.order}
             onChange={(e) => setSettings({ ...settings, order: Number(e.target.value) as GenerationSettings["order"] })}
           >

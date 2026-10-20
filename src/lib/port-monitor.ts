@@ -1,3 +1,4 @@
+import { createStore } from "@tanstack/react-store";
 import type { PortMonitorSnapshot, PortObservation } from "@/lib/port-monitor-api";
 
 export type PortChange = {
@@ -75,7 +76,7 @@ export function comparePortSnapshots(previous: Baseline | null, snapshot: PortMo
 }
 
 export function createPortMonitor(capture: () => Promise<PortMonitorSnapshot>, historyLimit = 200) {
-  let state: PortMonitorState = {
+  const store = createStore<PortMonitorState>({
     running: false,
     sampling: false,
     baselineReady: false,
@@ -85,23 +86,21 @@ export function createPortMonitor(capture: () => Promise<PortMonitorSnapshot>, h
     events: [],
     discardedEvents: 0,
     error: null,
-  };
+  });
   let baseline: Baseline | null = null;
   let generation = 0;
   let sequence = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let interval = 5000;
   let inFlight = false;
-  const listeners = new Set<() => void>();
   const publish = (patch: Partial<PortMonitorState>) => {
-    state = { ...state, ...patch };
-    listeners.forEach((listener) => listener());
+    store.setState((state) => ({ ...state, ...patch }));
   };
   const schedule = (epoch: number) => {
-    if (state.running && generation === epoch) timer = setTimeout(() => void sample(epoch), interval);
+    if (store.get().running && generation === epoch) timer = setTimeout(() => void sample(epoch), interval);
   };
   async function sample(epoch: number) {
-    if (!state.running || epoch !== generation) return;
+    if (!store.get().running || epoch !== generation) return;
     if (inFlight) {
       schedule(epoch);
       return;
@@ -110,41 +109,40 @@ export function createPortMonitor(capture: () => Promise<PortMonitorSnapshot>, h
     publish({ sampling: true });
     try {
       const snapshot = await capture();
-      if (!state.running || epoch !== generation) return;
+      if (!store.get().running || epoch !== generation) return;
       const changes = comparePortSnapshots(baseline, snapshot);
       baseline = changes.next;
       const newEvents = changes.events.map((event) => ({ ...event, id: ++sequence })).reverse();
-      const merged = [...newEvents, ...state.events];
+      const merged = [...newEvents, ...store.get().events];
       publish({
         baselineReady: true,
         lastSample: snapshot.captured_at,
         listenerCount: snapshot.listeners.length,
         unknownIdentities: snapshot.listeners.filter((row) => !row.owner_id).length,
         events: merged.slice(0, historyLimit),
-        discardedEvents: state.discardedEvents + Math.max(0, merged.length - historyLimit),
+        discardedEvents: store.get().discardedEvents + Math.max(0, merged.length - historyLimit),
         error: null,
       });
     } catch (cause) {
-      if (state.running && epoch === generation)
+      if (store.get().running && epoch === generation)
         publish({ error: cause instanceof Error ? cause.message : String(cause) });
     } finally {
       inFlight = false;
-      if (state.running && epoch === generation) {
+      if (store.get().running && epoch === generation) {
         publish({ sampling: false });
         schedule(epoch);
       }
     }
   }
   return {
-    getSnapshot: () => state,
+    store,
+    getSnapshot: () => store.get(),
     subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      const subscription = store.subscribe(listener);
+      return () => subscription.unsubscribe();
     },
     start(intervalMs = 5000) {
-      if (state.running) return;
+      if (store.get().running) return;
       interval = Math.max(2000, Math.min(60000, intervalMs));
       baseline = null;
       const epoch = ++generation;

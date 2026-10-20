@@ -1,42 +1,36 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import { useSyncExternalStore } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 import type { EmbeddingModel, EmbeddingTimings } from "./nlp-embedding";
 
 type SessionState = { model: string | null; loadedAt: number | null; busy: boolean; idleExpiresAt: number | null };
-let state: SessionState = { model: null, loadedAt: null, busy: false, idleExpiresAt: null };
+const sessionStore = createStore<SessionState>({ model: null, loadedAt: null, busy: false, idleExpiresAt: null });
 let worker: Worker | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 let sessionEpoch = 0;
+let nativeSession: string | undefined;
 let invalidatedWhileBusy = false;
-const listeners = new Set<() => void>();
 const IDLE_MS = 5 * 60 * 1000;
 function publish(next: SessionState) {
-  state = next;
-  listeners.forEach((listener) => listener());
+  sessionStore.setState(() => next);
 }
 export function useEmbeddingSession() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => state,
-    () => state,
-  );
+  return useSelector(sessionStore, (state) => state);
 }
 export function unloadEmbeddingSession() {
-  if (state.busy) throw new Error("请先取消或等待当前推理任务，再释放内存模型。");
+  if (sessionStore.get().busy) throw new Error("请先取消或等待当前推理任务，再释放内存模型。");
   destroy();
 }
 export function invalidateEmbeddingSession(model?: string) {
-  if (!model || state.model === model) {
-    if (state.busy) invalidatedWhileBusy = true;
+  if (!model || sessionStore.get().model === model) {
+    if (sessionStore.get().busy) invalidatedWhileBusy = true;
     else destroy();
   }
 }
 function destroy() {
+  if (nativeSession) {
+    void invoke("nlp_embedding_native_release", { session: nativeSession }).catch(() => {});
+    nativeSession = undefined;
+  }
   sessionEpoch++;
   invalidatedWhileBusy = false;
   clearTimeout(idleTimer);
@@ -52,6 +46,7 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
   signal: AbortSignal;
   source: string;
   cacheMs?: number;
+  nativeCollection?: { name: string; source: string; rows: import("./nlp-vector-lab").CorpusLine[] };
   progress: (message: {
     detail?: string;
     phase?: string;
@@ -64,9 +59,9 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
 }): Promise<T> {
   const { signal, model, descriptor } = options;
   signal.throwIfAborted();
-  if (state.busy) throw new Error("已有本地模型推理正在运行。");
+  if (sessionStore.get().busy) throw new Error("已有本地模型推理正在运行。");
   clearTimeout(idleTimer);
-  if (state.model !== model) destroy();
+  if (sessionStore.get().model !== model) destroy();
   const started = performance.now();
   const native = isTauri();
   let job: number | null = null;
@@ -77,7 +72,7 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
     await invoke("nlp_embedding_cancel", { job: activeJob }).catch(() => {});
   };
   const epoch = ++sessionEpoch;
-  publish({ ...state, model, busy: true, idleExpiresAt: null });
+  publish({ ...sessionStore.get(), model, busy: true, idleExpiresAt: null });
   const abortPending = () => {
     if (epoch === sessionEpoch) destroy();
     void cancelJob();
@@ -92,25 +87,37 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
       onProgress.onmessage = (value) => {
         if (!signal.aborted && epoch === sessionEpoch) options.progress(value);
       };
-      const result = await invoke<T>("nlp_embedding_native_infer", {
-        job,
-        model,
-        message: options.message,
-        onProgress,
-      });
-      signal.throwIfAborted();
+      const result = await invoke<T & { runtimeSession?: string }>(
+        options.nativeCollection ? "nlp_embedding_native_create_collection" : "nlp_embedding_native_infer",
+        {
+          job,
+          model,
+          message: options.message,
+          onProgress,
+          ...options.nativeCollection,
+        },
+      );
+      if (!options.nativeCollection && signal.aborted) {
+        if (result.runtimeSession)
+          await invoke("nlp_embedding_native_release", { session: result.runtimeSession }).catch(() => {});
+        signal.throwIfAborted();
+      }
       const cacheMs = options.cacheMs ?? 0;
       result.timings = {
         loadMs: 0,
         tokenizeMs: 0,
         inferenceMs: result.inferenceMs,
-        ...result.timings,
         warm: false,
+        ...result.timings,
         cacheMs,
         totalMs: performance.now() - started + cacheMs,
       };
-      // Native process owns one complete batch and releases its model memory when it exits.
-      destroy();
+      nativeSession = result.runtimeSession;
+      if (invalidatedWhileBusy) destroy();
+      else {
+        publish({ model, busy: false, loadedAt: Date.now(), idleExpiresAt: Date.now() + IDLE_MS });
+        idleTimer = setTimeout(destroy, IDLE_MS);
+      }
       return result;
     }
     if (!worker) worker = new Worker(new URL("./nlp-embedding.worker.ts", import.meta.url), { type: "module" });
@@ -175,14 +182,19 @@ export async function runEmbeddingSession<T extends { inferenceMs: number; timin
       loadMs: 0,
       tokenizeMs: 0,
       inferenceMs: result.inferenceMs,
-      warm: state.loadedAt !== null,
+      warm: sessionStore.get().loadedAt !== null,
       ...result.timings,
       cacheMs,
       totalMs: performance.now() - started + cacheMs,
     };
     if (invalidatedWhileBusy) destroy();
     else {
-      publish({ model, busy: false, loadedAt: state.loadedAt ?? Date.now(), idleExpiresAt: Date.now() + IDLE_MS });
+      publish({
+        model,
+        busy: false,
+        loadedAt: sessionStore.get().loadedAt ?? Date.now(),
+        idleExpiresAt: Date.now() + IDLE_MS,
+      });
       idleTimer = setTimeout(destroy, IDLE_MS);
     }
     return result;

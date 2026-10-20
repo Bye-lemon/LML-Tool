@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { EmbeddingMetricHelp, MetricHeading } from "./EmbeddingMetricHelp";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import { ChartWorkbenchFrame } from "./ChartWorkbench";
@@ -5,15 +7,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  TableColumns,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridColumns,
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { sensitivity, parameterSets } from "@/lib/nlp-retrieval-diagnostics";
 import { STRATEGY_NAMES, type ExplorationReport, type RetrievalStrategy } from "@/lib/nlp-retrieval-explorer";
 
@@ -101,30 +101,23 @@ export function RetrievalSensitivity({
           {!hasLabels && (
             <p className="text-muted-foreground text-xs">本类别没有正例标注，仅展示排名稳定性；重合度不代表相关性。</p>
           )}
-          <TableScrollRegion label="BM25 参数热力图，可横向滚动" axis="horizontal">
-            <Table unwrapped aria-label="BM25 参数热力图">
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">k1 / b</TableHead>
-                  {bs.map((b) => (
-                    <TableHead scope="col" key={b}>
-                      {b}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {ks.map((k1) => (
-                  <TableRow key={k1}>
-                    <TableHead scope="row">{k1}</TableHead>
-                    {bs.map((b) => {
+          <DataGridScrollRegion label="BM25 参数热力图，可横向滚动" axis="horizontal">
+            <DataGridRecords
+              unwrapped
+              aria-label="BM25 参数热力图"
+              records={ks.map((k1, __gridIndex) => {
+                return {
+                  id: String(k1),
+                  cells: [
+                    <DataGridHead scope="row">{k1}</DataGridHead>,
+                    ...bs.map((b) => {
                       const item = data.find(
                         (d) =>
                           d.set.bm25.k1 === k1 && d.set.bm25.b === b && d.set.rrfConstant === chosen.set.rrfConstant,
                       );
                       const score = item ? value(item) : null;
                       return (
-                        <TableCell key={b}>
+                        <DataGridCell key={b}>
                           {item ? (
                             <Button
                               size="sm"
@@ -139,43 +132,68 @@ export function RetrievalSensitivity({
                           ) : (
                             "—"
                           )}
-                        </TableCell>
+                        </DataGridCell>
                       );
-                    })}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                    }),
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                };
+              })}
+              header={
+                <>
+                  <DataGridHeader>
+                    <DataGridRow>
+                      <DataGridHead scope="col">k1 / b</DataGridHead>
+                      {bs.map((b) => (
+                        <DataGridHead scope="col" key={b}>
+                          {b}
+                        </DataGridHead>
+                      ))}
+                    </DataGridRow>
+                  </DataGridHeader>
+                </>
+              }
+            />
+          </DataGridScrollRegion>
           <p className="text-muted-foreground text-xs">
             当前参数影响 {chosen.changed}/{chosen.details.length} 条 Query 的 Top-K 顺序；集合重合度{" "}
             {chosen.overlap == null ? "—" : chosen.overlap.toFixed(3)}。重合度按交并比计算，双方均无命中记为 1（
             {chosen.empty} 条）。指标仅适用于本批次标注。
           </p>
-          <TableScrollRegion
+          <DataGridScrollRegion
             label="参数变化 Query，可键盘滚动"
             className="max-h-60"
             focusable={chosen.details.some((d) => d.changed)}
           >
-            <Table unwrapped aria-label="参数变化 Query">
-              <TableColumns labels={["受影响 Query", "新入选", <MetricHeading metric="ndcg">Δ nDCG</MetricHeading>]} />
-              <TableBody>
-                {chosen.details
-                  .filter((d) => d.changed)
-                  .map((d) => (
-                    <TableRow key={d.id}>
-                      <TableHead scope="row" className="h-auto font-normal">
+            <DataGridRecords
+              unwrapped
+              aria-label="参数变化 Query"
+              records={chosen.details
+                .filter((d) => d.changed)
+                .map((d, __gridIndex) => {
+                  return {
+                    id: String(d.id),
+                    cells: [
+                      <DataGridHead scope="row" className="h-auto font-normal">
                         <Button variant="ghost" size="sm" onClick={() => onQuery(d.id)}>
                           {d.id} · {d.text.slice(0, 48)}
                         </Button>
-                      </TableHead>
-                      <TableCell>{d.entrants.length}</TableCell>
-                      <TableCell>{d.deltaNdcg == null ? "—" : d.deltaNdcg.toFixed(3)}</TableCell>
-                    </TableRow>
-                  ))}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                      </DataGridHead>,
+                      <DataGridCell>{d.entrants.length}</DataGridCell>,
+                      <DataGridCell>{d.deltaNdcg == null ? "—" : d.deltaNdcg.toFixed(3)}</DataGridCell>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                  };
+                })}
+              header={
+                <>
+                  <DataGridColumns
+                    labels={["受影响 Query", "新入选", <MetricHeading metric="ndcg">Δ nDCG</MetricHeading>]}
+                  />
+                </>
+              }
+            />
+          </DataGridScrollRegion>
         </div>
       )}
     </ChartWorkbenchFrame>

@@ -133,11 +133,13 @@ export function useApplyProxyMutation() {
       serverProfileId,
       bypassProfileIds,
       bypassLocal,
+      settings,
     }: {
       serverProfileId: string;
       bypassProfileIds: string[];
       bypassLocal: boolean;
-    }) => api.applyProxy(serverProfileId, bypassProfileIds, bypassLocal),
+      settings?: api.ProxyApplySettings;
+    }) => api.applyProxy(serverProfileId, bypassProfileIds, bypassLocal, settings),
     [queryKeys.net.proxyState, queryKeys.net.proxyConfig],
   );
 }

@@ -47,7 +47,7 @@ export default function VoiceOverlayPage() {
               {[0.6, 1, 0.8, 0.5].map((scale, index) => (
                 <span
                   key={index}
-                  className="bg-primary w-0.5 rounded-full transition-[height] duration-150 motion-reduce:transition-none"
+                  className="bg-primary duration-micro w-0.5 rounded-full transition-[height] motion-reduce:transition-none"
                   style={{ height: `${Math.max(3, Math.min(16, (status.data?.audio_level ?? 0) * 120 * scale))}px` }}
                 />
               ))}

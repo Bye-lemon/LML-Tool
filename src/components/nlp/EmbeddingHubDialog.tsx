@@ -157,7 +157,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
                   Pooling
                   <NativeSelect
                     aria-label="HF Pooling"
-                    className="bg-background block w-full rounded-md border p-2"
+                    className="w-full"
                     value={pooling}
                     disabled={task.running}
                     onChange={(e) => setPooling(e.target.value)}

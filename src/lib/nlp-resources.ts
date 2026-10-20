@@ -7,9 +7,9 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
 
 export interface NlpResourceRegistration {
   source: string;
@@ -37,28 +37,32 @@ type ResourceSnapshot = {
   selectionNotice: string;
 };
 const resources = new Map<string, NlpResource>();
-const listeners = new Set<() => void>();
 let activePath = "";
 let activeScopeId = "";
 let selection: NlpResource | null = null;
 let selectionNotice = "";
-let snapshot: ResourceSnapshot = { revision: 0, ownerPath: "", resources: [], selection: null, selectionNotice: "" };
+const resourceStore = createStore<ResourceSnapshot>({
+  revision: 0,
+  ownerPath: "",
+  resources: [],
+  selection: null,
+  selectionNotice: "",
+});
 const ScopeContext = createContext<{ path: string; id: string } | null>(null);
 const normalizePath = (path: string) => {
   const value = path.replace(/^#/, "").split("?")[0].replace(/\/$/, "");
   return value === "/nlp" || value.startsWith("/nlp/") ? value : "";
 };
 function publish() {
-  snapshot = {
-    revision: snapshot.revision + 1,
+  resourceStore.setState((previous) => ({
+    revision: previous.revision + 1,
     ownerPath: activePath,
     resources: [...resources.values()].filter(
       (resource) => resource.ownerPath === activePath && resource.scopeId === activeScopeId,
     ),
     selection: selection?.ownerPath === activePath && selection.scopeId === activeScopeId ? selection : null,
     selectionNotice,
-  };
-  listeners.forEach((listener) => listener());
+  }));
 }
 export function setNlpResourcePage(path: string, scopeId = "") {
   const next = normalizePath(path);
@@ -70,16 +74,10 @@ export function setNlpResourcePage(path: string, scopeId = "") {
   publish();
 }
 export function getNlpResourceSnapshot() {
-  return snapshot;
-}
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return resourceStore.get();
 }
 export function useNlpResources() {
-  return useSyncExternalStore(subscribe, getNlpResourceSnapshot, getNlpResourceSnapshot);
+  return useSelector(resourceStore, (state) => state);
 }
 
 export function NlpResourceScope({ path, children }: { path: string; children: ReactNode }) {

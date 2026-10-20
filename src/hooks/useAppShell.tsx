@@ -8,7 +8,6 @@ import {
   subscribeHomePageAgentPanelVisible,
 } from "@/app/page-agent";
 import { setupTray } from "@/app/tray";
-import { clearWebstackMirrorSyncTimer, setRefreshWebstackMirrorView } from "@/app/webstack";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { pathFromToolId, ROUTES, toolIdFromPath } from "@/lib/routes";
@@ -51,13 +50,6 @@ export function useAppShell(modals: ModalsApi) {
   }, [navigate]);
 
   useEffect(() => {
-    if (activeTool === "nav" && !location.pathname.startsWith("/nav")) {
-      clearWebstackMirrorSyncTimer();
-      setRefreshWebstackMirrorView(null);
-    }
-  }, [activeTool, location.pathname]);
-
-  useEffect(() => {
     if (activeTool !== "settings" && activeTool !== "home" && !enabledToolIds.has(activeTool)) {
       navigate("/home", { replace: true });
     }
@@ -67,13 +59,9 @@ export function useAppShell(modals: ModalsApi) {
     (id: string) => {
       const toolId = toolIdForNav(id);
       recordToolVisit(toolId);
-      if (location.pathname.startsWith("/nav") && toolId !== "nav") {
-        clearWebstackMirrorSyncTimer();
-        setRefreshWebstackMirrorView(null);
-      }
       navigate(pathFromToolId(id));
     },
-    [location.pathname, navigate],
+    [navigate],
   );
 
   const handleEnabledToolsChange = useCallback(

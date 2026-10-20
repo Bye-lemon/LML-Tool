@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ComponentPropsWithoutRef } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-interface SecretInputProps {
-  id?: string;
+interface SecretInputProps extends Omit<ComponentPropsWithoutRef<typeof Input>, "type" | "value" | "onChange"> {
   fieldLabel: string;
   value: string;
   placeholder?: string;
@@ -12,18 +12,26 @@ interface SecretInputProps {
   autoComplete?: string;
 }
 
-export function SecretInput({ id, fieldLabel, value, placeholder, onChange, autoComplete = "off" }: SecretInputProps) {
+export function SecretInput({
+  fieldLabel,
+  value,
+  placeholder,
+  onChange,
+  className,
+  autoComplete = "off",
+  ...inputProps
+}: SecretInputProps) {
   const [visible, setVisible] = useState(false);
 
   return (
     <div className="relative flex items-center gap-1">
       <Input
-        id={id}
+        {...inputProps}
         type={visible ? "text" : "password"}
         value={value}
         placeholder={placeholder}
         autoComplete={autoComplete}
-        className="pr-10"
+        className={cn("pr-10", className)}
         onChange={(e) => onChange(e.target.value)}
       />
       <Button
@@ -32,6 +40,7 @@ export function SecretInput({ id, fieldLabel, value, placeholder, onChange, auto
         size="icon"
         className="absolute right-0 h-8 w-8 shrink-0"
         aria-label={`${visible ? "隐藏" : "显示"} ${fieldLabel}`}
+        disabled={inputProps.disabled}
         onClick={() => setVisible((v) => !v)}
       >
         {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

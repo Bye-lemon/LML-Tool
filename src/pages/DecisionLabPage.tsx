@@ -1,4 +1,5 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Bounded JSON evidence regions need keyboard scrolling. */
+import { CodePreview } from "@/components/ui/code-highlight";
 import { BarChart3, Play, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -14,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
+import { Checkbox } from "@/components/ui/checkbox";
+import { readDecisionImage } from "@/lib/decision-images";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import {
   buildDecisionPayload,
@@ -21,6 +24,7 @@ import {
   inspectDecisionResponse,
   isRecord,
   probability,
+  validDecisionBox,
   useDecisionLab,
   useOpenAIDecisionLab,
   type DecisionQuestion,
@@ -28,9 +32,71 @@ import {
 } from "@/lib/decision-lab";
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
+const requestPreview = (value: unknown) =>
+  JSON.stringify(
+    value,
+    (key, item: unknown) => {
+      if (
+        typeof item === "string" &&
+        (key === "data_base64" || (key === "image_url" && item.startsWith("data:image/")))
+      )
+        return `[图片编码：${item.length} 个字符，预览已折叠]`;
+      return item;
+    },
+    2,
+  );
 const display = (value: unknown) =>
   value === undefined || value === null ? "未返回" : typeof value === "object" ? json(value) : String(value);
 const percent = (value: unknown) => (probability(value) ? `${(value * 100).toFixed(2)}%` : "未返回 / 无效");
+
+function BoxPreview({
+  run,
+  box,
+}: {
+  run: DecisionRun;
+  box: { left: number; right: number; top: number; bottom: number };
+}) {
+  const [index, setIndex] = useState(0);
+  const images = run.draft.images ?? [];
+  const image = images[index];
+  return (
+    <div className="space-y-2">
+      {images.length > 1 && (
+        <div className="space-y-1">
+          <Label>叠加查看图片（请按本题指令选择）</Label>
+          <Select value={String(index)} onValueChange={(value) => setIndex(Number(value))}>
+            <SelectTrigger aria-label="定位框预览图片">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {images.map((item, i) => (
+                <SelectItem key={i} value={String(i)}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {image && (
+        <div className="relative w-fit max-w-full">
+          <img src={image.dataUrl} alt={`定位预览：${image.name}`} className="block max-h-96 max-w-full" />
+          <div
+            aria-label="模型返回的定位框"
+            className="border-primary pointer-events-none absolute border-2"
+            style={{
+              left: `${box.left * 100}%`,
+              top: `${box.top * 100}%`,
+              width: `${(box.right - box.left) * 100}%`,
+              height: `${(box.bottom - box.top) * 100}%`,
+            }}
+          />
+        </div>
+      )}
+      <p className="text-muted-foreground text-xs">定位框不代表目标存在；请结合本题图片与是非判断结果确认。</p>
+    </div>
+  );
+}
 
 function Result({ run }: { run: DecisionRun }) {
   const { data, issues } = inspectDecisionResponse(run);
@@ -68,7 +134,13 @@ function Result({ run }: { run: DecisionRun }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-mono text-xs break-all">{key}</h3>
                   <span className="text-muted-foreground text-xs">
-                    {q.type === "noul" ? "是非判断" : q.type === "choice" ? "类别选择" : "等级评分"}
+                    {q.type === "noul"
+                      ? "是非判断"
+                      : q.type === "choice"
+                        ? "类别选择"
+                        : q.type === "box"
+                          ? "目标定位"
+                          : "等级评分"}
                   </span>
                 </div>
                 <p className="text-sm break-words whitespace-pre-wrap">{q.instructions}</p>
@@ -88,6 +160,9 @@ function Result({ run }: { run: DecisionRun }) {
                         : `Confidence：${percent(answer.confidence)}`}
                   </p>
                 </div>
+                {q.type === "box" && validDecisionBox(answer.box) && (
+                  <BoxPreview key={run.id} run={run} box={answer.box} />
+                )}
                 {Object.entries(probabilities).map(([option, value]) => (
                   <div key={option} className="space-y-1">
                     <div className="flex justify-between gap-3 text-xs">
@@ -131,7 +206,7 @@ function Result({ run }: { run: DecisionRun }) {
           tabIndex={0}
           className="focus-windows mt-3 max-h-72 overflow-auto"
         >
-          <pre className="font-mono text-xs break-all whitespace-pre-wrap">{json(run.payload)}</pre>
+          <CodePreview className="font-mono text-xs break-all whitespace-pre-wrap" text={requestPreview(run.payload)} />
         </div>
       </details>
       <details className="rounded-md border p-3">
@@ -188,20 +263,11 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
     setImageError(null);
     try {
       if ((draft.images?.length ?? 0) + files.length > 128) throw new Error("每次最多 128 张图片。");
+      const limit = protocol === "openai" ? 2 : 32;
       const existingBytes = (draft.images ?? []).reduce((sum, image) => sum + image.dataUrl.length, 0);
-      if (existingBytes + files.reduce((sum, file) => sum + Math.ceil(file.size / 3) * 4 + 64, 0) > 2 * 1024 * 1024)
-        throw new Error("图片编码后超过 2 MiB；请使用更小的图片。完整请求也须在 2 MiB 内。");
-      const images = await Promise.all(
-        files.map(
-          (file) =>
-            new Promise<{ name: string; dataUrl: string }>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve({ name: file.name, dataUrl: String(reader.result) });
-              reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`));
-              reader.readAsDataURL(file);
-            }),
-        ),
-      );
+      if (existingBytes + files.reduce((sum, file) => sum + Math.ceil(file.size / 3) * 4 + 64, 0) > limit * 1024 * 1024)
+        throw new Error(`图片编码后超过 ${limit} MiB；请减少图片或使用更小的图片。`);
+      const images = await Promise.all(files.map((file) => readDecisionImage(file, protocol)));
       update({ images: [...(draft.images ?? []), ...images] });
     } catch (error) {
       setImageError(error instanceof Error ? error.message : String(error));
@@ -221,7 +287,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
   }
   let preview: string;
   try {
-    preview = json(buildDecisionPayload(draft));
+    preview = requestPreview(buildDecisionPayload(draft));
   } catch (e) {
     preview = e instanceof Error ? e.message : String(e);
   }
@@ -261,7 +327,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                 <AlertDescription>{lab.error}</AlertDescription>
               </Alert>
             )}
-            {busy && (
+            {lab.busy && !importing && (
               <p role="status" className="text-sm">
                 正在等待接口响应，最长 {draft.timeoutSeconds} 秒。
               </p>
@@ -304,6 +370,15 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                       />
                     </div>
                   </div>
+                  {protocol === "systemone" && (
+                    <label className="flex items-start gap-2 text-sm">
+                      <Checkbox
+                        checked={draft.longContext ?? false}
+                        onCheckedChange={(value) => update({ longContext: value === true })}
+                      />
+                      长上下文（实验，最多 262k Token；速度与准确率可能下降）
+                    </label>
+                  )}
                   <div className="space-y-1">
                     <Label htmlFor="decision-key">API Key（Bearer，可留空）</Label>
                     <Input
@@ -316,16 +391,27 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                   </div>
                 </div>
               </details>
+              {protocol === "systemone" && (
+                <p className="text-muted-foreground text-xs">
+                  图片与 Box 为实验能力；Box 总会返回一个框，不能单凭定位框判断目标存在。
+                </p>
+              )}
               <DecisionStateEditor draft={draft} disabled={busy} onChange={update} />
-              {protocol === "openai" && (
+              {
                 <section className="space-y-2" aria-label="图片输入">
                   <FileDropzone
                     label="添加图片"
                     inputLabel="选择决策图片"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    accept={
+                      protocol === "openai" ? "image/png,image/jpeg,image/webp,image/gif" : "image/png,image/jpeg"
+                    }
                     multiple
                     disabled={busy}
-                    hint="PNG、JPEG、WebP、GIF；最多 128 张，完整请求（含图片编码）不得超过 2 MiB。"
+                    hint={
+                      protocol === "openai"
+                        ? "PNG、JPEG、WebP、GIF；最多 128 张，完整请求（含图片编码）不得超过 2 MiB。"
+                        : "PNG、JPEG；每边 280–1568 像素，单张最多 16 MiB，完整请求最多 32 MiB。图片会随运行发送到当前接口。"
+                    }
                     onFiles={(files) => void importImages(files)}
                   />
                   {importing && (
@@ -338,10 +424,20 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                       {imageError}
                     </p>
                   )}
+                  {protocol === "systemone" && !!draft.images?.length && (
+                    <p className="text-muted-foreground text-xs">
+                      图片按导入顺序放在 images[0] 等路径，原上下文放在 context 下。下方图片引用可用于问题和判定标准。
+                    </p>
+                  )}
                   {(draft.images ?? []).map((image, index) => (
                     <div key={index} className="flex items-center gap-2 rounded-md border p-2">
                       <img src={image.dataUrl} alt={image.name} className="size-12 rounded object-contain" />
-                      <span className="min-w-0 flex-1 truncate text-sm">{image.name}</span>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="truncate text-sm">{image.name}</p>
+                        {image.reference && (
+                          <p className="text-muted-foreground font-mono text-xs break-all">{image.reference}</p>
+                        )}
+                      </div>
                       <Button
                         size="icon"
                         variant="ghost"
@@ -354,7 +450,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                     </div>
                   ))}
                 </section>
-              )}
+              }
               <section className="space-y-3 border-t pt-4" aria-label="问题列表">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">

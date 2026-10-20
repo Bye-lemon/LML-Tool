@@ -1,0 +1,70 @@
+{
+  "samples": [
+    {
+      "wallMs": 3338.7816000031307,
+      "cacheMs": 0,
+      "loadMs": 2016.2203999934718,
+      "tokenizeMs": 0.18110001110471785,
+      "inferenceMs": 538.3889999939129,
+      "totalMs": 2554.7949000028893,
+      "warm": false
+    },
+    {
+      "wallMs": 890.8050000027288,
+      "cacheMs": 0,
+      "loadMs": 0,
+      "tokenizeMs": 0.24449999909847975,
+      "inferenceMs": 880.0599999958649,
+      "totalMs": 880.4208000074141,
+      "warm": true
+    },
+    {
+      "wallMs": 355.03579999203794,
+      "cacheMs": 0,
+      "loadMs": 0,
+      "tokenizeMs": 0.2285000227857381,
+      "inferenceMs": 344.5664000173565,
+      "totalMs": 344.8729999945499,
+      "warm": true
+    }
+  ],
+  "vectorsEquivalent": true,
+  "coldBaseline": {
+    "cacheMs": 0,
+    "loadMs": 897.6876999950036,
+    "tokenizeMs": 0.15659999917261302,
+    "inferenceMs": 375.815400009742,
+    "totalMs": 1273.6631000007037,
+    "warm": false
+  },
+  "measuredAt": "2026-10-12",
+  "backend": "gguf",
+  "device": "CPU",
+  "modelWeightBytes": 639150592,
+  "dimensions": 1024,
+  "itemsPerRequest": 1,
+  "scope": "One cached local model; Python loader/protocol measurement, not an end-to-end desktop benchmark.",
+  "coldBaselineWallMs": 1934,
+  "structuralChecks": {
+    "pdfPreviewPixelsPerPage": 1000000,
+    "cachedPdfPreviewPages": 2,
+    "traversalTestPages": 20,
+    "evidence": "Real Chrome browser: PDF.js Worker text/annotation/rotation/disposal, 72/144 DPI rasterization and twenty-page preview traversal passed.",
+    "observedPeakCachedPages": 2,
+    "observedPeakPreviewPixels": 998760
+  },
+  "browserWorkerChecks": {
+    "previewMatchesReference": true,
+    "contentSeedMatchesReference": true,
+    "previewCancellation": true,
+    "exportCancellation": true,
+    "originalPixelsPreserved": true,
+    "exportedPages": 2,
+    "exportedPageSizePoints": {
+      "width": 72,
+      "height": 96
+    },
+    "exportedBytes": 3834,
+    "scope": "Real Chrome Worker execution; not native Tauri window acceptance."
+  }
+}

@@ -210,6 +210,10 @@ export async function stageVisualImage(input: string): Promise<string> {
   return invoke<string>("stage_visual_image", { input });
 }
 
+export async function stageVisualImageBytes(bytes: Uint8Array): Promise<string> {
+  return invoke<string>("stage_visual_image_binary", bytes);
+}
+
 export async function getImageGenServices(): Promise<ImageGenServicesResponseDto> {
   return invoke<ImageGenServicesResponseDto>("get_image_gen_services");
 }
@@ -293,6 +297,8 @@ export interface BypassProfileDto {
 }
 
 export interface ProxyConfigDto {
+  use_setup_script: boolean | null;
+  setup_script_url: string | null;
   default_server_profile: string;
   default_bypass_profiles: string[];
   bypass_local: boolean;
@@ -304,6 +310,18 @@ export interface ProxyStateDto {
   enabled: boolean;
   server: string;
   proxy_override: string;
+  use_setup_script: boolean;
+  setup_script_url: string;
+  auto_detect: boolean;
+}
+
+export interface ProxyApplySettings {
+  enabled: boolean;
+  use_setup_script: boolean;
+  setup_script_url: string;
+  /** Omitted by older callers: apply both sections. */
+  apply_manual?: boolean;
+  apply_setup_script?: boolean;
 }
 
 export async function loadProxyConfig(): Promise<ProxyConfigDto> {
@@ -322,8 +340,9 @@ export async function applyProxy(
   serverProfileId: string,
   bypassProfileIds: string[],
   bypassLocal: boolean,
+  settings?: ProxyApplySettings,
 ): Promise<string> {
-  return invoke<string>("apply_proxy", { serverProfileId, bypassProfileIds, bypassLocal });
+  return invoke<string>("apply_proxy", { serverProfileId, bypassProfileIds, bypassLocal, settings });
 }
 
 export async function applyProxyProfile(profileId: string): Promise<string> {

@@ -47,7 +47,7 @@ it("keeps cyclic family metadata finite and treats adjacent turn endpoints as no
 });
 
 it("executes the offline report and preserves filtering, zoom, evidence, and private defaults", () => {
-  const html = renderTraceWorkbook(bundle(), [], "整个会话", options);
+  const html = renderTraceWorkbook(bundle(), "整个会话", options);
   for (const privateValue of [
     analysis.session.path,
     analysis.session.title,
@@ -79,7 +79,7 @@ it("opt-in previews are inert text even when containing closing script tags", ()
   const b = bundle();
   const hostile = '</script><img src=x onerror="window.compromised=1">';
   b.previews[0].arguments = hostile;
-  const html = renderTraceWorkbook(b, [], "整个会话", { ...options, includePreviews: true });
+  const html = renderTraceWorkbook(b, "整个会话", { ...options, includePreviews: true });
   expect(html).not.toContain(hostile);
   const dom = new JSDOM(html, { runScripts: "dangerously" });
   (dom.window.document.querySelector("#trace-events button") as HTMLButtonElement).click();

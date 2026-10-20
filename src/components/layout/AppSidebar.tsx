@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { TOOL_ICONS } from "@/lib/tool-icons";
 import { cn } from "@/lib/utils";
-import { WindowsHomeIcon as Home, WindowsSettingsIcon as Settings } from "@/components/ui/windows-glyph";
+import { ShellHomeIcon as Home, ShellSettingsIcon as Settings } from "@/components/ui/shell-icon";
+import { DURATION, EASE } from "@/lib/motion-tokens";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -95,7 +96,7 @@ function SidebarNavItem({
           <motion.span
             layoutId="sidebar-nav-active"
             className="windows-nav-indicator absolute inset-0 rounded-md bg-[var(--selected)]"
-            transition={{ duration: 0.18, ease: [0.1, 0.9, 0.2, 1] }}
+            transition={{ duration: DURATION.ui, ease: EASE.expoOut }}
           />
         )}
         <Icon className={cn("relative shrink-0", indent ? "h-4 w-4" : "h-5 w-5")} />
@@ -274,7 +275,7 @@ export function AppSidebar({
       data-focus-region="导航"
       tabIndex={-1}
       className={cn(
-        "app-sidebar bg-card flex h-full shrink-0 flex-col border-r transition-[width] duration-200 ease-[cubic-bezier(0.1,0.9,0.2,1)]",
+        "app-sidebar bg-card duration-ui ease-fluent flex h-full shrink-0 flex-col border-r transition-[width]",
         expanded ? "w-[220px]" : "w-[76px]",
       )}
       style={{ width: expanded ? "var(--shell-sidebar-expanded-w)" : "var(--shell-sidebar-w)" }}

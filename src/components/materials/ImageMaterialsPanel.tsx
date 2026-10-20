@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -566,12 +567,11 @@ export function ImageMaterialsPanel({
                   <label
                     className={`flex min-h-9 items-center gap-2 text-xs ${view === "grid" ? "px-2 pb-2" : "shrink-0"}`}
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={`选择图片 ${item.title}`}
                       checked={checked}
                       disabled={loading || exporting || !item.downloadAllowed || (!checked && selected.length >= 20)}
-                      onChange={() => toggle(item)}
+                      onCheckedChange={() => toggle(item)}
                     />
                     加入下载
                   </label>

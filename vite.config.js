@@ -26,7 +26,7 @@ function vendorChunk(id) {
   )
     return "codemirror";
   if (id.includes("@tanstack/react-query") || id.includes("@tanstack/query-core")) return "query";
-  if (id.includes("recharts") || id.includes("d3-")) return "charts";
+  if (id.includes("@tanstack/charts") || id.includes("d3-")) return "charts";
   if (id.includes("embla-carousel")) return "carousel";
   if (id.includes("konva") || id.includes("react-konva")) return "konva";
   if (id.includes("zod")) return "zod";

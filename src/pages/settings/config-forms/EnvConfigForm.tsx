@@ -1,3 +1,4 @@
+import { useFormArray, useValidatedForm, useFormValue, type FormModel } from "@/components/ui/form-model";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
@@ -5,10 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isVarSecret, newProfileId } from "@/lib/envProjects";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { forwardRef, useState } from "react";
-import { useFieldArray, useForm, useWatch, type Control, type UseFormReturn } from "react-hook-form";
+
 import { ConfigFormSection } from "./ConfigFormSection";
 import { envFormSchema, type EnvFormValues } from "./schemas";
 import { SecretInput } from "./SecretInput";
@@ -17,13 +17,13 @@ import type { ConfigFormHandle, ConfigFormProps } from "./types";
 import { useValidatedConfigFormRef } from "./useValidatedConfigFormRef";
 
 function EnvProfileFields({
-  control,
+  form: control,
   projectIndex,
   profileIndex,
   vars,
   secretVars,
 }: {
-  control: Control<EnvFormValues>;
+  form: FormModel<EnvFormValues>;
   projectIndex: number;
   profileIndex: number;
   vars: string[];
@@ -36,8 +36,8 @@ function EnvProfileFields({
         return (
           <FormField
             key={varName}
-            control={control}
-            name={`projects.${projectIndex}.profiles.${profileIndex}.values.${varName}`}
+            form={control}
+            name={`projects[${projectIndex}].profiles[${profileIndex}].values.${varName}`}
             render={({ field }) => (
               <FormItem>
                 <FormLabel>{varName}</FormLabel>
@@ -48,6 +48,7 @@ function EnvProfileFields({
                       value={field.value ?? ""}
                       placeholder="留空=应用时清除"
                       onChange={field.onChange}
+                      onBlur={field.onBlur}
                     />
                   ) : (
                     <Input
@@ -69,15 +70,12 @@ function EnvProfileFields({
   );
 }
 
-function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFormValues>; projectIndex: number }) {
-  const { control, getValues } = form;
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: `projects.${projectIndex}.profiles`,
-    keyName: "key",
-  });
+function EnvProjectProfiles({ form, projectIndex }: { form: FormModel<EnvFormValues>; projectIndex: number }) {
+  const control = form;
+  const getValues = form.getFieldValue;
+  const { fields, append, remove } = useFormArray(control, `projects[${projectIndex}].profiles`);
 
-  const project = useWatch({ control, name: `projects.${projectIndex}` });
+  const project = useFormValue(control, `projects[${projectIndex}]`);
   const vars = (project?.vars ?? []).filter(Boolean);
   const secretVars = project?.secretVars ?? [];
   const label = project?.label;
@@ -86,7 +84,7 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
   const profileIdOptions = [...new Set(profiles.map((p) => p.id?.trim()).filter(Boolean))];
 
   const addProfile = () => {
-    const profiles = getValues(`projects.${projectIndex}.profiles`);
+    const profiles = getValues(`projects[${projectIndex}].profiles`);
     const existingIds = profiles.map((p) => p.id);
     const id = newProfileId("env_", existingIds);
     const values = Object.fromEntries(vars.map((v) => [v, ""]));
@@ -107,8 +105,8 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
 
       <div className="bg-muted/20 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
         <FormField
-          control={control}
-          name={`projects.${projectIndex}.active`}
+          form={control}
+          name={`projects[${projectIndex}].active`}
           render={({ field }) => (
             <FormItem className="flex flex-row items-center gap-3 space-y-0">
               <FormLabel className="shrink-0">记录的 Profile</FormLabel>
@@ -148,10 +146,10 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
                 size="sm"
                 onClick={() => {
                   if (
-                    getValues(`projects.${projectIndex}.active`) ===
-                    getValues(`projects.${projectIndex}.profiles.${pi}.id`)
+                    getValues(`projects[${projectIndex}].active`) ===
+                    getValues(`projects[${projectIndex}].profiles[${pi}].id`)
                   )
-                    form.setValue(`projects.${projectIndex}.active`, "", { shouldDirty: true });
+                    form.setFieldValue(`projects[${projectIndex}].active`, "", { dontUpdateMeta: false });
                   remove(pi);
                 }}
               >
@@ -163,8 +161,8 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
         >
           <div className="responsive-fields gap-3">
             <FormField
-              control={control}
-              name={`projects.${projectIndex}.profiles.${pi}.id`}
+              form={control}
+              name={`projects[${projectIndex}].profiles[${pi}].id`}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Profile ID</FormLabel>
@@ -173,8 +171,10 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
                       placeholder="official"
                       {...field}
                       onChange={(e) => {
-                        if (getValues(`projects.${projectIndex}.active`) === field.value)
-                          form.setValue(`projects.${projectIndex}.active`, e.target.value, { shouldDirty: true });
+                        if (getValues(`projects[${projectIndex}].active`) === field.value)
+                          form.setFieldValue(`projects[${projectIndex}].active`, e.target.value, {
+                            dontUpdateMeta: false,
+                          });
                         field.onChange(e);
                       }}
                     />
@@ -184,14 +184,14 @@ function EnvProjectProfiles({ form, projectIndex }: { form: UseFormReturn<EnvFor
               )}
             />
             <FormTextField
-              control={control}
-              name={`projects.${projectIndex}.profiles.${pi}.name`}
+              form={control}
+              name={`projects[${projectIndex}].profiles[${pi}].name`}
               label="显示名称"
               placeholder="可选"
             />
           </div>
           <EnvProfileFields
-            control={control}
+            form={control}
             projectIndex={projectIndex}
             profileIndex={pi}
             vars={vars}
@@ -212,18 +212,18 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   { initialData },
   ref,
 ) {
-  const form = useForm<EnvFormValues>({
-    resolver: zodResolver(envFormSchema),
+  const { form, reset } = useValidatedForm<EnvFormValues>({
+    schema: envFormSchema,
     defaultValues: { projects: parseEnvFormData(initialData) },
     mode: "onBlur",
   });
 
-  const { fields } = useFieldArray({ control: form.control, name: "projects", keyName: "key" });
-  const projects = useWatch({ control: form.control, name: "projects" });
+  const { fields } = useFormArray(form, "projects");
+  const projects = useFormValue(form, "projects");
 
   const [activeTab, setActiveTab] = useState(fields[0]?.id ?? "");
 
-  useValidatedConfigFormRef(ref, form, envFormSchema, (data) => serializeEnvForm(data.projects));
+  useValidatedConfigFormRef(ref, form, envFormSchema, (data) => serializeEnvForm(data.projects), reset);
 
   if (fields.length === 0) {
     return (
@@ -236,7 +236,7 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   const tabValue = activeTab || fields[0]?.id;
 
   return (
-    <Form {...form}>
+    <Form form={form}>
       <div className="space-y-4">
         <p className="text-muted-foreground text-sm">
           维护各项目 Profile 的环境变量取值；变量定义在「项目管理」中维护。

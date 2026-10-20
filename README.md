@@ -1,101 +1,114 @@
-# lml-tool
+<p align="center">
+  <img src="./assets/readme/banner.svg" width="100%" alt="英平的工具箱 · lml-tool：集中管理 Windows 开发环境、模型资产与分析工具，提供桌面和 CLI 入口。">
+</p>
 
-个人工具箱：基于 **Tauri 2** 的 Windows 桌面端（**官方仅支持 Windows**），提供 **EC2** 管理、**网络** profile 切换、**网页导航** 等功能。配置统一存放在 `~/.lml-tool/`。
+<h1 align="center">英平的工具箱 · lml-tool</h1>
 
-**本仓库以根目录为主入口**，克隆后从根目录阅读文档与执行开发/构建命令。
+<p align="center">在一个 Windows 工作台中管理开发环境、模型资产，分析文本、图像与 Agent 会话。</p>
 
-## 桌面架构
+<p align="center">
+  <a href="#开始使用">开始使用</a> ·
+  <a href="#主要工作区">主要工作区</a> ·
+  <a href="#命令行与-ai-集成">CLI 与 AI 集成</a> ·
+  <a href="#开发与构建">开发与构建</a> ·
+  <a href="#文档索引">文档索引</a>
+</p>
 
-以 React + Tauri 2 为唯一桌面主线。系统管理由 Rust 直接调用 Windows API、COM/WMI 和注册表；工具链命令保留 Git、npm、uv 等官方入口。实现边界与验证说明见 [Windows 系统接口](docs/windows-system-api.md)。
+**仅支持 Windows。** 桌面端采用 Tauri 2 + React，界面遵循 Windows 11 Fluent，支持原生 Mica、深浅主题、系统强调色与高对比度。配置目录为 `%USERPROFILE%\.lml-tool\`。
 
-## 快速开始
+## 主要工作区
 
-### Windows 下载与安装
+### 环境与系统
 
-当前源码版本为 **3.0.13**。下表的公开发布与下载状态沿用 **2026-10-10** 的核查记录：
+在工作台切换工作 / 居家模式，将环境变量、软件镜像源、系统代理和 IP / DNS 组合为一套配置。管理 EC2 实例、网络配置、端口、开发工具链和 DLL 依赖，也可按分组维护常用网页导航。
 
-| 状态               | 版本                                                                     | 说明                                                                                                                                           |
-| ------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前源码           | `3.0.13`                                                                 | `package.json`、`src-tauri/Cargo.toml` 和 `src-tauri/tauri.conf.json` 的版本一致；不代表安装包已发布                                           |
-| 最新已发布版本     | [`v0.2.9`](https://github.com/Bye-lemon/lml-tookits/releases/tag/v0.2.9) | 2026-08-09 发布，提供下列 Windows x64 安装包                                                                                                   |
-| 尚未发布的源码版本 | `v3.0.8`                                                                 | [2026-09-30 的 Release 工作流失败](https://github.com/Bye-lemon/lml-tookits/actions/runs/36739259537)，截至上述日期没有已发布的 Windows 安装包 |
+切换模式会修改所选系统配置；更改 IP 或 DNS 可能中断网络连接。首次使用请先检查模式中的项目与参数。见 [工作台与环境模式](docs/workbench-home.md)、[Windows 系统接口](docs/windows-system-api.md)。
 
-- [下载 v0.2.9 NSIS 安装程序：lml-tool_0.2.9_x64-setup.exe](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64-setup.exe)：双击安装。
-- [下载 v0.2.9 MSI 安装程序：lml-tool_0.2.9_x64_zh-CN.msi](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64_zh-CN.msi)：用于 Windows Installer 部署。
+### 资产中心
 
-以上链接对应已发布 Release 的实际附件。仓库当前为私有仓库，下载需要登录具有仓库访问权限的 GitHub 账号。后续版本请从 [Releases](https://github.com/Bye-lemon/lml-tookits/releases) 的已发布条目及其 Assets 获取；源码标签、工作流运行和草稿 Release 都不等于已发布版本。旧版安装包不包含当前源码的全部功能，下文功能说明以当前源码为准。
+集中管理模型仓库、Tokenizer 与 Embedding 缓存、容器镜像、商店软件和素材搜索。模型文件支持选择下载、进度查看与校验；NLP 实验从已有缓存中选择资源。
 
-无需自行构建即可安装已发布版本；需要运行当前源码时，请按下列步骤开发或构建。
+Ollama Library 模型和公开容器镜像可直接从 Registry 下载，无需本机 Ollama 或容器服务。容器镜像保存为 OCI archive，不自动导入或启动容器；模型下载完成也不等于具备推理兼容性。见 [模型仓库与工具链](docs/model-toolchain-workbench.md)、[容器镜像下载](docs/podman-images.md)。
 
-### 前置要求
+### 文本与数据
 
-- [Node.js](https://nodejs.org/)（22.12.0 或更新版本；Vite 8 / Vitest 5 工具链要求）
-- [Rust](https://www.rust-lang.org/tools/install)
-- [Tauri 依赖](https://v2.tauri.app/start/prerequisites/)（如 Windows 上需 WebView2）
+使用分词可视化与分词器对比、Unicode 检查、文本差异与指标、正则实验、Embedding 分析和数据集实验室；查看 Parquet 文件、统计代码量，或转换文件与 Base64。
 
-### 开发运行
+Tokenizer 与 Embedding 模型的下载、转换和注册统一在资产中心完成。见 [NLP 工具箱](docs/nlp-toolbox.md)、[Embedding 实验室](docs/embedding-lab.md)、[代码量统计](docs/code-stats.md)。
 
-在**项目根目录**执行：
+### 图像与文档
+
+查看 PDF，制作扫描效果，进行颜色、阈值、轮廓、边缘、形态学和几何变换实验。字体排版实验室支持系统字体与本地字体导入、CJK / 西文字体组合及 SVG、PNG 和度量数据导出；图像生成使用已配置的服务。
+
+见 [视觉工具箱](docs/visual-toolbox-p0.md)、[字体排版实验室](docs/font-lab-research-and-design.md)、[图像生成配置](docs/配置/image-gen.md)。
+
+### AI 与 Agent
+
+分析 Codex、WorkBuddy、AI4SE 与 DSH 的本地会话日志，查看执行轨迹、诊断、Agent 关系、Token 与成本，并定位原始事件。接口压测面向 OpenAI 兼容服务，记录流式延迟与吞吐；MMX 工具箱提供智能输入、转录与合成入口。
+
+成本依赖日志中的用量与价格配置，缺失值不等于零。接口压测、图像生成及语音服务需要各自的服务配置或登录，调用可能消耗额度。见 [Agent 分析](docs/agent-trace-analysis.md)、[成本计算](docs/agent-trace-pricing.md)、[MMX 工作台](docs/minimax-workbench.md)。
+
+## 开始使用
+
+### 下载 Windows 安装包
+
+从 [GitHub Releases](https://github.com/Bye-lemon/lml-tookits/releases) 的已发布条目中选择 Windows x64 安装包：NSIS 用于常规安装，MSI 用于 Windows Installer 部署。
+
+**当前源码版本为 `3.0.14`，不代表对应安装包已发布。** 下列下载沿用 **2026-10-10** 的核查记录，本次 README 整理未重新核验远端发布状态：
+
+- [v0.2.9 · NSIS 安装程序](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64-setup.exe)
+- [v0.2.9 · MSI 安装程序](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64_zh-CN.msi)
+
+该记录中的仓库为私有仓库，下载需要有访问权限的 GitHub 账号。旧安装包不包含当前源码的全部功能；本文功能说明以当前源码为准。运行当前源码请使用下方开发步骤。
+
+<details>
+<summary>发布记录与安装后 CLI</summary>
+
+原核查记录中，最新已发布版本为 [v0.2.9](https://github.com/Bye-lemon/lml-tookits/releases/tag/v0.2.9)，发布于 2026-08-09。[v3.0.8 的 Release 工作流](https://github.com/Bye-lemon/lml-tookits/actions/runs/36739259537) 于 2026-09-30 失败，截至记录日期没有对应的已发布 Windows 安装包。源码标签、工作流运行及草稿 Release 均不等于已发布版本。
+
+- NSIS 安装会生成 `lml-tool.exe`，并将安装目录加入当前用户 `PATH`；卸载时移除该条目。
+- MSI 也包含 `lml-tool.exe`，但添加 `PATH` 为可选步骤，默认不勾选。静默安装可用 `ADDCLIINSTALLDIRTOPATH=1` 启用。
+- 安装后新开终端，再运行 `lml-tool --help`。
+
+发布与安装验收说明见 [Windows 安装与更新](docs/windows-release.md)。
+
+</details>
+
+### 从源码运行
+
+准备 [Node.js 22.12.0 或更新版本](https://nodejs.org/)、[Rust](https://www.rust-lang.org/tools/install) 及 [Tauri 的 Windows 开发依赖](https://v2.tauri.app/start/prerequisites/)（包括 C++ 构建工具与 WebView2）。
+
+在仓库根目录执行：
 
 ```powershell
 npm install
 npm run tauri:dev
 ```
 
-开发模式使用 `tauri.dev.conf.json` 放宽 CSP（Vite HMR）；生产构建使用 `tauri.conf.json` 中的严格 CSP。
+首次启动需要编译 Rust。开发模式使用 `src-tauri/tauri.dev.conf.json` 支持 Vite 热更新；生产构建使用 `src-tauri/tauri.conf.json` 的 CSP 配置。
 
-依赖升级后的配置与开发约定见 [依赖迁移与开发约定](docs/dependency-migration.md)。
+## 命令行与 AI 集成
 
-首次会编译 Rust 并启动前端开发服务器；修改前端会热更新，修改 Rust 后需重新运行上述命令。
-
-### 测试
+CLI 提供 EC2、网络、代理、环境变量、配置、工具链和镜像源命令。查看本机配置与状态：
 
 ```powershell
-npm test
-cd src-tauri; cargo test --lib
+lml-tool --help
+lml-tool config path
+lml-tool network interfaces
+lml-tool proxy state
+lml-tool --json env state
 ```
 
-### 构建安装包（含 Windows 可安装包）
-
-在**项目根目录**执行：
-
-```powershell
-npm run tauri build
-```
-
-构建成功后，产物位于以下目录（路径相对于仓库根目录）：
-
-| 类型               | 路径                                            | 说明                                     |
-| ------------------ | ----------------------------------------------- | ---------------------------------------- |
-| **NSIS 安装程序**  | `src-tauri/target/release/bundle/nsis/`         | 双击安装，带开始菜单快捷方式与卸载项     |
-| **MSI 安装程序**   | `src-tauri/target/release/bundle/msi/`          | Windows Installer 部署用                 |
-| **桌面可执行文件** | `src-tauri/target/release/lml-tool-desktop.exe` | 本地构建产物；分发时需核对运行依赖与资源 |
-
-当前 Tauri 配置的产品名为「英平的工具箱」。未来 Windows x64 构建的预期命名模式为 `英平的工具箱_<版本>_x64-setup.exe` 和 `英平的工具箱_<版本>_x64_zh-CN.msi`；这些是命名预期，不是已存在的下载附件。最终文件名以成功构建后的目录内容和已发布 Release 的 Assets 为准，不应通过替换旧版下载链接中的版本或产品名来推测新链接。
-
-本地构建不会自动发布到 GitHub。首次构建会编译 Rust 与前端，耗时较长。发布流程与验收边界见 [Windows 安装与更新](docs/windows-release.md)。
-
-## 日常工作台
-
-首页为日常工作台，展示环境摘要、日期时间、最近操作，并提供工作模式和居家模式切换。模式可组合环境变量、镜像源、Windows 系统代理及 IP / DNS；首次确认后可记住配置用于一键切换。详见 [工作台与环境模式](docs/workbench-home.md)。
-
-## 代码量统计
-
-桌面端 **工具 → 代码量统计** 使用内嵌 tokei 提供语言/文件明细、分布图及 CSV/JSON 导出，详见 [代码量统计说明](docs/code-stats.md)。
-
-## 字体排版实验室
-
-桌面端 **视觉工具箱 → 字体排版实验室** 支持搜索并选择 Windows 系统字体，或导入 TTF / OTF / TTC / OTC / WOFF / WOFF2。查看字符覆盖、字形数量、文件大小与升降部度量，组合 CJK 和西文字体，调整基线、字面高度、字号比例与偏移，并导出 SVG、PNG、度量 JSON 和 Pillow / OpenCV 复现脚本。详见 [需求调研与实现说明](docs/font-lab-research-and-design.md)。
-
-## CLI 使用
-
-从源码直接运行 CLI（在项目根目录）：
+尚未安装 CLI 时，可从源码查看帮助：
 
 ```powershell
 cargo run --manifest-path src-tauri/Cargo.toml --bin lml-tool -- --help
 ```
 
-常用命令示例：
+<details>
+<summary>配置变更与 EC2 命令示例</summary>
+
+以下命令需要先配置对应租户或 profile。`network apply`、`proxy apply` 会修改本机网络或代理设置，`ec2 start` 会向 AWS 发送开机请求。
 
 ```powershell
 # EC2
@@ -103,124 +116,122 @@ lml-tool ec2 list-tenants
 lml-tool ec2 list-instances --tenant tenant-dev
 lml-tool ec2 start --tenant tenant-dev --instance i-0123456789
 
-# 网络
-lml-tool network interfaces
+# 网络与代理
 lml-tool network profiles
 lml-tool network apply --profile office --interface "Ethernet"
-
-# 代理
 lml-tool proxy profiles
-lml-tool proxy apply --profile corp
-lml-tool proxy state
+lml-tool proxy apply --server-profile corp
 
-# 配置
-lml-tool config path
+# 初始化配置
 lml-tool config init
 ```
 
-可选参数：
+`--json` 为全局参数，用于结构化输出。各命令的完整参数以 `lml-tool <命令> --help` 为准。
 
-- `--json`：以 JSON 输出结果，便于脚本调用
+</details>
 
-### Windows 安装后 PATH 说明
+### 为 AI 客户端接入工具
 
-- 使用 **NSIS** 安装程序安装后，会在安装目录生成 `lml-tool.exe`（CLI 入口），并**自动**将安装目录写入当前用户 `PATH`；卸载时会移除该条目。
-- 使用 **MSI**（WiX）安装程序安装后，安装目录同样包含 `lml-tool.exe`；安装向导在「选择安装目录」之后提供**可选**步骤「将安装目录添加到 PATH」（默认不勾选）。静默安装可通过 `ADDCLIINSTALLDIRTOPATH=1` 启用。
-- 新开终端后 `lml-tool` 命令才会生效。
+在 **设置 → AI 集成** 中安装 CLI Skill，或将本机 MCP HTTP 服务写入客户端配置。Skill 支持 Cursor、Codex、Hermes 和 Claude Code；MCP 额外支持 Claude Desktop。
 
-## AI 集成
+<details>
+<summary>Skill 与 MCP 的写入位置</summary>
 
-设置页 **AI 集成** 提供 Skill 与 MCP 一键写入，支持 Cursor、Codex、Hermes、Claude Code、Claude Desktop。
+| 客户端 | CLI Skill | MCP 配置 |
+| --- | --- | --- |
+| Cursor | `~/.cursor/skills/lml-cli/SKILL.md` | `~/.cursor/mcp.json` |
+| Codex | `~/.codex/skills/lml-cli/SKILL.md` | `~/.codex/config.toml` |
+| Hermes | `~/.hermes/skills/lml-cli/SKILL.md` | `~/.hermes/config.yaml` |
+| Claude Code | `~/.claude/skills/lml-cli/SKILL.md` | `~/.claude.json` |
+| Claude Desktop | — | 平台对应的 `claude_desktop_config.json` |
 
-### Skill 一键集成
+Skill 提供 CLI 使用指引，不包含 MCP。MCP 集成仅更新 `lml-tool` 条目；其认证 Token 也会写入所选客户端配置。
 
-写入 `lml-tool` CLI 使用指引（不含 MCP），帮助 AI 优先通过命令行执行任务：
+写入后重启或重载客户端。Hermes 可使用 `/reload-mcp`，Codex 可使用 `/mcp` 检查连接。
 
-| 智能体      | 技能路径                                                    |
-| ----------- | ----------------------------------------------------------- |
-| Cursor      | `~/.cursor/skills/lml-cli/SKILL.md`（可用 `/lml-cli` 调用） |
-| Codex       | `~/.codex/skills/lml-cli/SKILL.md`                          |
-| Hermes      | `~/.hermes/skills/lml-cli/SKILL.md`                         |
-| Claude Code | `~/.claude/skills/lml-cli/SKILL.md`（可用 `/lml-cli` 调用） |
+</details>
 
-### MCP 一键集成
+## 架构与配置
 
-将本机 MCP HTTP 服务写入各智能体配置文件（仅修改 `lml-tool` 条目）：
+<p align="center">
+  <img src="./assets/readme/architecture.svg" width="100%" alt="React 桌面界面在本地处理文本与图像，通过 Tauri IPC 调用 Rust 服务；CLI 也调用 Rust 功能。Rust 对接 Windows 系统接口、外部服务及本机配置与凭据。">
+</p>
 
-| 智能体         | 配置文件                              |
-| -------------- | ------------------------------------- |
-| Cursor         | `~/.cursor/mcp.json`                  |
-| Codex          | `~/.codex/config.toml`                |
-| Hermes         | `~/.hermes/config.yaml`               |
-| Claude Code    | `~/.claude.json`                      |
-| Claude Desktop | 平台对应 `claude_desktop_config.json` |
+React 负责桌面界面与浏览器端文本、图像处理；Tauri IPC 连接 Rust 后端，CLI 也提供部分后端功能的命令入口。系统管理优先直接调用 Windows API、COM / WMI 和注册表；Git、npm、uv 等保留官方工具链入口。具体边界见 [Windows 系统接口](docs/windows-system-api.md)。
 
-集成后请重启或重载对应客户端（Hermes 使用 `/reload-mcp`，Codex 使用 `/mcp` 验证）。
+应用配置集中在 `%USERPROFILE%\.lml-tool\config.toml`。缓存、会话索引和历史报告按功能单独存放，位置与迁移方式见 [存储管理](docs/storage-management.md)。
 
-### 外观主题
+<details>
+<summary>配置段与字段说明</summary>
 
-应用采用 [Vercel Geist](https://vercel.com/design) 设计系统，通过 CSS 变量（`--background`、`--primary` 等）实现。亮暗模式在 **设置 → 通用 → 外观主题** 中切换。详见 [docs/design-spec.md](docs/design-spec.md)。
+| 功能 | 配置段 |
+| --- | --- |
+| 通用 / MCP | `[general]` |
+| 页面自动化 LLM | `[llm]` |
+| EC2 租户 | `[tenants.*]` |
+| 网络 / 代理 | `[network.*]` / `[proxy.*]` |
+| 网页导航 | `[[nav.groups]]` |
+| 环境变量 | `[env.*]` |
+| 自定义软件源 | `[development_sources]` |
+| 应用下载代理 | `[network_proxy]` |
+| NLP 缓存目录 | `[nlp_cache]` |
+| 项目会话预设 | `[[project_sessions]]` |
 
-## 项目结构
+字段总览见 [统一配置说明](docs/配置/config.md)，旧 JSON 迁移规则见 [应用配置统一存储](docs/配置/application-config.md)。
 
-| 路径            | 说明                                 |
-| --------------- | ------------------------------------ |
-| **/**（根目录） | 项目主入口，桌面应用源码即位于根目录 |
-| **src/**        | 前端（Vite）代码                     |
-| **src-tauri/**  | Tauri 后端（Rust）与配置             |
-| **docs/**       | 项目规范与配置说明文档               |
-| **docs/配置/**  | 各子功能配置规范（EC2、网络、导航）  |
+</details>
 
-更多桌面端说明与扩展方式见 **[docs/desktop-development.md](docs/desktop-development.md)**。
+### 凭据存储
 
-## 配置文件
+AWS `secret_access_key` / `session_token`、页面自动化 LLM 的 `api_key`、MCP 的 `mcp_auth_token`，以及环境变量管理中的 OpenAI `api_key` 与项目 `secret_vars`，保存时写入 **Windows 凭据管理器**（服务名 `lml-tool`），对应 TOML 字段置空。`access_key_id` 等非密钥字段仍保存在 TOML 中。
 
-所有配置位于 **`~/.lml-tool/config.toml`**（Windows 为 `%USERPROFILE%\.lml-tool\config.toml`），各功能对应文件内的一个段：
+MCP 一键集成也会将认证 Token 写入对应客户端配置。含密钥的备份、导出文件及客户端配置不应提交到 Git。见 [敏感信息存储](docs/配置/config.md#敏感信息凭据管理器)。
 
-| 功能         | config.toml 段          | 说明                                   |
-| ------------ | ----------------------- | -------------------------------------- |
-| 通用 / MCP   | `[general]`             | 关闭行为、自启动、主题模式、MCP 服务等 |
-| 页面自动化   | `[llm]`                 | OpenAI 兼容 LLM                        |
-| EC2          | `[tenants.*]`           | 租户与 AWS 凭证、机器列表              |
-| 网络         | `[network.*]`           | 网络 profile（DHCP/固定 IP、DNS）      |
-| 代理         | `[proxy.*]`             | 本地代理 profile（仅 Windows）         |
-| 导航         | `[[nav.groups]]`        | 分组与链接                             |
-| 环境变量     | `[env.*]`               | npm/pip/uv/rustup/openai 等 profile    |
-| 自定义软件源 | `[development_sources]` | 命名镜像库                             |
-| 应用下载代理 | `[network_proxy]`       | 下载请求的代理设置                     |
-| NLP 缓存目录 | `[nlp_cache]`           | 缓存位置                               |
-| 项目会话预设 | `[[project_sessions]]`  | 项目目录、命令与环境变量               |
+## 开发与构建
 
-总览见 **[统一配置说明](docs/配置/config.md)**，旧 JSON 迁移规则见 **[应用配置统一存储](docs/配置/application-config.md)**。
+桌面应用源码位于仓库根目录，以 React + Tauri 2 为唯一桌面主线。
 
-### 敏感凭据存储
+| 路径 | 内容 |
+| --- | --- |
+| `src/` | React 界面、路由与浏览器端工具 |
+| `src-tauri/` | Rust 服务、CLI、Windows 接口与打包配置 |
+| `tests/` | 前端与交互测试 |
+| `docs/` | 功能说明、设计规范与验收记录 |
+| `docs/配置/` | 各功能配置格式 |
 
-以下密钥/Token 保存时写入 **Windows 凭据管理器**（服务名 `lml-tool`），`config.toml` 中对应字段为**空字符串**：
+### 检查与测试
 
-| 类型     | 配置段 / 字段 | 说明                                                            |
-| -------- | ------------- | --------------------------------------------------------------- |
-| AWS      | `[tenants.*]` | `secret_access_key`、`session_token`                            |
-| LLM      | `[llm]`       | `api_key`（页面自动化）                                         |
-| MCP      | `[general]`   | `mcp_auth_token`；一键集成时也会写入 Cursor/Claude 等客户端配置 |
-| 环境变量 | `[env.*]`     | OpenAI `api_key`、自定义项目 `secret_vars` 中的变量             |
+在仓库根目录执行：
 
-`access_key_id` 等非密钥字段仍保存在 TOML 中。详见 [统一配置说明](docs/配置/config.md#敏感信息凭据管理器)。
+```powershell
+npm run typecheck
+npm run lint:ci
+npm run lint:compiler
+npm run format:check
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+```
 
-请勿将含密钥的备份或导出的配置文件提交到 Git。本机请限制对 `.lml-tool` 目录的读取权限。
+### 构建 Windows 安装包
 
-配置格式与字段说明见 **docs/配置/**：
+```powershell
+npm run tauri:build
+```
 
-- [统一配置（config.toml）](docs/配置/config.md)
-- [EC2 配置规范](docs/配置/ec2.md)
-- [网络配置规范](docs/配置/network.md)
-- [本地代理配置规范](docs/配置/proxy.md)
-- [导航配置规范](docs/配置/nav.md)
-- [环境变量配置规范](docs/配置/env.md)
-- [通用配置规范](docs/配置/general.md)
+| 产物 | 本地路径 |
+| --- | --- |
+| NSIS 安装程序 | `src-tauri/target/release/bundle/nsis/` |
+| MSI 安装程序 | `src-tauri/target/release/bundle/msi/` |
+| 桌面可执行文件 | `src-tauri/target/release/lml-tool-desktop.exe` |
 
-## 开发与规范
+产品名为「英平的工具箱」，安装包文件名以成功构建的产物为准。本地构建不会自动发布至 GitHub；签名、更新和安装生命周期的验收见 [Windows 安装与更新](docs/windows-release.md)。
 
-- 开发流程、目录约定、Tauri 命令与前端调用方式见 **[docs/desktop-development.md](docs/desktop-development.md)**。
-- 项目协作与配置约定见 **[docs/项目规范.md](docs/项目规范.md)**。
+## 文档索引
 
-存储占用分析、缓存优化和数据目录迁移见 [存储管理](docs/storage-management.md)。
+| 主题 | 文档 |
+| --- | --- |
+| 开发与协作 | [桌面开发](docs/desktop-development.md) · [依赖迁移](docs/dependency-migration.md) · [项目规范](docs/项目规范.md) · [CodeGraph](docs/codegraph.md) |
+| 界面与系统 | [Fluent 设计规范](docs/design-spec.md) · [Windows 系统接口](docs/windows-system-api.md) |
+| 安装与存储 | [安装与更新](docs/windows-release.md) · [存储管理](docs/storage-management.md) |
+| 模型与实验 | [模型仓库](docs/model-toolchain-workbench.md) · [NLP 工具箱](docs/nlp-toolbox.md) · [Embedding 分析](docs/embedding-lab.md) |
+| 配置 | [统一配置](docs/配置/config.md) · [EC2](docs/配置/ec2.md) · [网络](docs/配置/network.md) · [代理](docs/配置/proxy.md) · [导航](docs/配置/nav.md) · [环境变量](docs/配置/env.md) · [通用](docs/配置/general.md) |

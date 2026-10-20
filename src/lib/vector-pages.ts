@@ -1,7 +1,14 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invokeCommand as invoke } from "@/lib/command-error";
 import type { VectorCollection, VectorDataset, VectorRow } from "@/lib/nlp-vector-lab";
 
 type VectorPage = { collection: VectorCollection; rows: VectorRow[]; nextOffset: number | null; snapshot: string };
+
+export function listVectorCollections() {
+  return invoke<VectorCollection[]>("nlp_vector_list");
+}
+export function removeVectorCollection(id: string, expectedCount: number) {
+  return invoke<void>("nlp_vector_remove", { id, expectedCount });
+}
 /** Bound each IPC payload and stop requesting chunks when the view changes. */
 export async function readVectorPages(id: string, signal: AbortSignal): Promise<VectorDataset> {
   let offset = 0;

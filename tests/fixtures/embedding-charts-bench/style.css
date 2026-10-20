@@ -1,0 +1,53 @@
+.bench-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.bench-button,
+.bench-controls select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--foreground);
+}
+.bench-button:hover {
+  background: var(--muted);
+}
+.bench-button:disabled {
+  opacity: 0.5;
+}
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.bench-plot {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--card);
+}
+.bench-plot h2 {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.bench-plot {
+  --ts-chart-tooltip-background: var(--popover);
+  --ts-chart-tooltip-color: var(--popover-foreground);
+}
+@media (max-width: 1000px) {
+  .bench-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .bench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

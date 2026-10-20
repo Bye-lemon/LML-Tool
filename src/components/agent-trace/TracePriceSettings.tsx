@@ -1,14 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { matchTracePrice } from "@/lib/agent-trace/native-pricing";
 import { TracePricePolicySettings } from "./TracePricePolicySettings";
 import type { PriceContext } from "@/lib/agent-trace/price-policy";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TraceModelUsage, TracePrice } from "@/lib/generated/ipc-types";
 import { traceApi, traceQuery } from "@/lib/agent-trace/api";
-import { matchPrice, priceLabel } from "@/lib/agent-trace/pricing";
+import { priceLabel } from "@/lib/agent-trace/pricing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TableScrollRegion } from "@/components/ui/table";
+import { DataGridScrollRegion } from "@/components/ui/data-grid";
 import {
   Dialog,
   DialogContent,
@@ -37,7 +40,13 @@ export function PriceSettings({
   const [tier, setTier] = useState("standard");
   const [draft, setDraft] = useState({ input: "", cached: "", write: "", output: "" });
   const [error, setError] = useState("");
-  const matched = matchPrice({ model, provider }, prices);
+  const matching = useQuery({
+    queryKey: ["agent-trace", "match-price", model, provider, context],
+    queryFn: () => matchTracePrice(model, provider, context),
+    enabled: !!model.trim(),
+    retry: false,
+  });
+  const matched = matching.data ?? null;
   const catalogue = useMemo(() => prices.filter((p) => p.source !== "custom" && p.source !== "binding"), [prices]);
   const candidates = useMemo(
     () => catalogue.filter((p) => `${p.provider} ${p.model}`.toLowerCase().includes(search.toLowerCase())).slice(0, 50),
@@ -47,10 +56,16 @@ export function PriceSettings({
     mutationFn: traceApi.savePrices,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: traceQuery.prices });
+      await client.invalidateQueries({ queryKey: ["agent-trace", "valuation"] });
+      await client.invalidateQueries({ queryKey: ["agent-trace", "match-price"] });
       onClose();
     },
   });
   function commit(p: TracePrice) {
+    if (!matching.isSuccess) {
+      setError(matching.error ? String(matching.error) : "正在读取适用价格，请稍后保存。");
+      return;
+    }
     if (matched?.binding) {
       setError("请先移除当前适用的目录绑定，再保存固定价格。");
       return;
@@ -153,9 +168,13 @@ export function PriceSettings({
             </label>
           </div>
           <p className="text-muted-foreground text-xs">
-            {matched
-              ? `${matched.binding || provider.trim() ? "当前匹配" : "回退估算价目"}：${priceLabel(matched)} · ${matched.provider} / ${matched.model}`
-              : "当前未匹配到唯一价目。旧版未绑定服务商的自定义价格需要重新保存。"}
+            {matching.isPending && model.trim()
+              ? "正在读取适用价格…"
+              : matching.error
+                ? String(matching.error)
+                : matched
+                  ? `${matched.binding || provider.trim() ? "当前匹配" : "回退估算价目"}：${priceLabel(matched)} · ${matched.provider} / ${matched.model}`
+                  : "当前未匹配到唯一价目。旧版未绑定服务商的自定义价格需要重新保存。"}
           </p>
           <div className="space-y-3 rounded-md border p-3">
             <label className="block space-y-2 text-sm">
@@ -188,40 +207,49 @@ export function PriceSettings({
                     {w}
                   </p>
                 ))}
-                <TableScrollRegion
+                <DataGridScrollRegion
                   label="LiteLLM 价目规则，可键盘滚动"
                   className="max-h-40 rounded-md border text-xs"
                   focusable={selected.rates.length > 0}
                 >
-                  <table aria-label="LiteLLM 价目分档规则" className="w-full text-left">
-                    <thead>
-                      <tr>
-                        <th scope="col">计费项</th>
-                        <th scope="col">等级</th>
-                        <th scope="col">上下文范围</th>
-                        <th scope="col">USD / 百万</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selected.rates.map((r, i) => (
-                        <tr key={i}>
+                  <DataGridRecords
+                    aria-label="LiteLLM 价目分档规则"
+                    className="w-full text-left"
+                    unwrapped
+                    records={selected.rates.map((r, i) => {
+                      return {
+                        id: String(i),
+                        cells: [
                           <th scope="row" className="text-left font-normal">
                             {r.kind}
-                          </th>
-                          <td>{r.tier}</td>
+                          </th>,
+                          <td>{r.tier}</td>,
                           <td>
                             {r.aboveTokens === 0 ? "0" : `>${r.aboveTokens}`} — {r.upToTokens ?? "不限"}
-                          </td>
-                          <td>{r.usdPerMillion}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </TableScrollRegion>
+                          </td>,
+                          <td>{r.usdPerMillion}</td>,
+                        ],
+                        renderRow: (__gridCells: DataGridRowContent) => <tr>{__gridCells}</tr>,
+                      };
+                    })}
+                    header={
+                      <>
+                        <thead>
+                          <tr>
+                            <th scope="col">计费项</th>
+                            <th scope="col">等级</th>
+                            <th scope="col">上下文范围</th>
+                            <th scope="col">USD / 百万</th>
+                          </tr>
+                        </thead>
+                      </>
+                    }
+                  />
+                </DataGridScrollRegion>
               </>
             )}
             <Button
-              disabled={!selected || save.isPending || !!matched?.binding}
+              disabled={!selected || save.isPending || !matching.isSuccess || !!matched?.binding}
               onClick={() => {
                 if (selected) commit(selected);
               }}
@@ -271,7 +299,7 @@ export function PriceSettings({
                   </label>
                 ))}
               </div>
-              <Button disabled={save.isPending || !!matched?.binding} onClick={manual}>
+              <Button disabled={save.isPending || !matching.isSuccess || !!matched?.binding} onClick={manual}>
                 保存自定义价格
               </Button>
             </div>

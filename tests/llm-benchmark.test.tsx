@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { cloneElement, type ReactElement } from "react";
+
 import LlmBenchmarkPage from "@/pages/LlmBenchmarkPage";
 import {
   benchmarkReport,
@@ -28,11 +28,7 @@ vi.mock("@/lib/feedback", () => ({
   notifyOperationError: files.error,
   formatError: (error: unknown) => (error instanceof Error ? error.message : String(error)),
 }));
-vi.mock("recharts", async (original) => ({
-  ...(await original<object>()),
-  ResponsiveContainer: ({ children }: { children: ReactElement }) =>
-    cloneElement(children as ReactElement<{ width: number; height: number }>, { width: 600, height: 280 }),
-}));
+
 vi.mock("@/lib/llm-benchmark", async (original) => ({
   ...(await original<object>()),
   startBenchmark: api.start,

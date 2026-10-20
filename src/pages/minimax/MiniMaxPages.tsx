@@ -1,3 +1,4 @@
+import { CodePreview } from "@/components/ui/code-highlight";
 import { useState } from "react";
 import { AudioLines, FileAudio, FileText, RefreshCw, Download, CheckCircle2 } from "lucide-react";
 import { VoicePicker } from "./VoicePicker";
@@ -125,9 +126,10 @@ export function MiniMaxSubscriptionPage() {
               <p className="text-muted-foreground text-sm">套餐及有效期请在账户官网查看；配额重置不代表订阅到期。</p>
               <details>
                 <summary className="cursor-pointer">接口返回详情</summary>
-                <pre className="max-h-96 overflow-auto text-xs break-all whitespace-pre-wrap">
-                  {JSON.stringify(quota, null, 2)}
-                </pre>
+                <CodePreview
+                  className="max-h-96 overflow-auto text-xs break-all whitespace-pre-wrap"
+                  text={JSON.stringify(quota, null, 2)}
+                />
               </details>
             </section>
           )}

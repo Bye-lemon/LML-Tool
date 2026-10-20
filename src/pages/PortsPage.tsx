@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded port list is focusable for keyboard scrolling. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, Skull } from "lucide-react";
@@ -36,7 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableHead, TableHeader, TableScrollRegion } from "@/components/ui/table";
+import { DataGridHead, DataGridHeader, DataGridScrollRegion } from "@/components/ui/data-grid";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PortMonitorPanel } from "@/components/ports/PortMonitorPanel";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -488,82 +490,88 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                 }
               />
             ) : (
-              <TableScrollRegion label="端口监听列表，可横向滚动" axis="horizontal">
-                <Table unwrapped aria-label="端口监听列表">
-                  <TableHeader>
-                    <DataTableHeaderRow>
-                      <DataTableHead align="left">协议</DataTableHead>
-                      <DataTableHead align="left">地址</DataTableHead>
-                      <DataTableHead>端口</DataTableHead>
-                      <DataTableHead>服务</DataTableHead>
-                      <DataTableHead>风险</DataTableHead>
-                      <DataTableHead>PID</DataTableHead>
-                      <DataTableHead>进程名</DataTableHead>
-                      <DataTableHead align="right">操作</DataTableHead>
-                    </DataTableHeaderRow>
-                  </TableHeader>
-                  <TableBody>
-                    {pageRows.map((row, rowIndex) => {
-                      const isMcp = row.port === mcpPort || row.category === "mcp";
-                      const rowKey = `${row.protocol}-${row.local_address}-${row.port}-${row.pid}`;
-                      const rowVariant =
-                        row.risk_level === "critical"
-                          ? "critical"
-                          : row.risk_level === "warning"
-                            ? "warning"
-                            : "default";
-                      return (
-                        <DataTableRow key={rowKey} variant={rowVariant} staggerIndex={rowIndex}>
-                          <DataTableCell align="left" className="font-mono text-xs">
-                            {row.protocol}
-                          </DataTableCell>
-                          <DataTableCell align="left" className="font-mono text-xs">
-                            {row.local_address}
-                          </DataTableCell>
-                          <TableHead scope="row" className="px-3 py-2 text-center font-mono text-xs">
-                            <span className="inline-flex items-center justify-center gap-1.5">
-                              {row.port}
-                              {isMcp && (
-                                <Badge variant="secondary" className="text-[10px]">
-                                  MCP
-                                </Badge>
-                              )}
-                            </span>
-                          </TableHead>
-                          <DataTableCell className="text-xs">
-                            <span className="inline-flex flex-wrap items-center justify-center gap-1">
-                              {row.service_name && <span className="font-mono">{row.service_name}</span>}
-                              {categoryBadge(row.category)}
-                            </span>
-                          </DataTableCell>
-                          <DataTableCell className="text-xs">
-                            {riskBadge(row.risk_level, row.risk_reason)}
-                            {row.risk_reason && row.risk_level !== "critical" && row.risk_level !== "warning" && (
-                              <span className="text-muted-foreground ml-1 text-[10px]">{row.risk_reason}</span>
+              <DataGridScrollRegion label="端口监听列表，可横向滚动" axis="horizontal">
+                <DataGridRecords
+                  unwrapped
+                  aria-label="端口监听列表"
+                  records={pageRows.map((row, rowIndex) => {
+                    const isMcp = row.port === mcpPort || row.category === "mcp";
+                    const rowKey = `${row.protocol}-${row.local_address}-${row.port}-${row.pid}`;
+                    const rowVariant =
+                      row.risk_level === "critical" ? "critical" : row.risk_level === "warning" ? "warning" : "default";
+                    return {
+                      id: String(rowKey),
+                      cells: [
+                        <DataTableCell align="left" className="font-mono text-xs">
+                          {row.protocol}
+                        </DataTableCell>,
+                        <DataTableCell align="left" className="font-mono text-xs">
+                          {row.local_address}
+                        </DataTableCell>,
+                        <DataGridHead scope="row" className="px-3 py-2 text-center font-mono text-xs">
+                          <span className="inline-flex items-center justify-center gap-1.5">
+                            {row.port}
+                            {isMcp && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                MCP
+                              </Badge>
                             )}
-                          </DataTableCell>
-                          <DataTableCell className="font-mono text-xs">{row.pid}</DataTableCell>
-                          <DataTableCell align="left" className="font-mono text-xs">
-                            {row.process_name}
-                          </DataTableCell>
-                          <DataTableCell align="right">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:text-destructive"
-                              disabled={row.pid < 100 || killMutation.isPending || previewing}
-                              onClick={() => void handlePreviewKill(row)}
-                            >
-                              <Skull className="mr-1 size-3.5" />
-                              结束进程
-                            </Button>
-                          </DataTableCell>
+                          </span>
+                        </DataGridHead>,
+                        <DataTableCell className="text-xs">
+                          <span className="inline-flex flex-wrap items-center justify-center gap-1">
+                            {row.service_name && <span className="font-mono">{row.service_name}</span>}
+                            {categoryBadge(row.category)}
+                          </span>
+                        </DataTableCell>,
+                        <DataTableCell className="text-xs">
+                          {riskBadge(row.risk_level, row.risk_reason)}
+                          {row.risk_reason && row.risk_level !== "critical" && row.risk_level !== "warning" && (
+                            <span className="text-muted-foreground ml-1 text-[10px]">{row.risk_reason}</span>
+                          )}
+                        </DataTableCell>,
+                        <DataTableCell className="font-mono text-xs">{row.pid}</DataTableCell>,
+                        <DataTableCell align="left" className="font-mono text-xs">
+                          {row.process_name}
+                        </DataTableCell>,
+                        <DataTableCell align="right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            disabled={row.pid < 100 || killMutation.isPending || previewing}
+                            onClick={() => void handlePreviewKill(row)}
+                          >
+                            <Skull className="mr-1 size-3.5" />
+                            结束进程
+                          </Button>
+                        </DataTableCell>,
+                      ],
+                      renderRow: (__gridCells: DataGridRowContent) => (
+                        <DataTableRow variant={rowVariant} staggerIndex={rowIndex}>
+                          {__gridCells}
                         </DataTableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </TableScrollRegion>
+                      ),
+                    };
+                  })}
+                  header={
+                    <>
+                      <DataGridHeader>
+                        <DataTableHeaderRow>
+                          <DataTableHead align="left">协议</DataTableHead>
+                          <DataTableHead align="left">地址</DataTableHead>
+                          <DataTableHead>端口</DataTableHead>
+                          <DataTableHead>服务</DataTableHead>
+                          <DataTableHead>风险</DataTableHead>
+                          <DataTableHead>PID</DataTableHead>
+                          <DataTableHead>进程名</DataTableHead>
+                          <DataTableHead align="right">操作</DataTableHead>
+                        </DataTableHeaderRow>
+                      </DataGridHeader>
+                    </>
+                  }
+                />
+              </DataGridScrollRegion>
             )}
           </div>
         </DataTableCard>

@@ -11,6 +11,48 @@ use std::{
 use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
+pub async fn agent_trace_pricing(
+    summary: TraceSummary,
+    context: Option<crate::agent_trace::cost::PriceContext>,
+) -> Result<crate::agent_trace::cost::CostTotal, String> {
+    if summary.models.len() > 10000 {
+        return Err("计价输入超过容量限制".into());
+    }
+    crate::blocking::run(move || {
+        let db = store::open()?;
+        let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+        let index = crate::agent_trace::cost::snapshot(&tx, context.as_ref())?;
+        Ok(crate::agent_trace::cost::calculate_indexed(
+            &summary, &index,
+        ))
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn agent_trace_match_price(
+    model: String,
+    provider: String,
+    context: Option<crate::agent_trace::cost::PriceContext>,
+) -> Result<Option<crate::agent_trace::cost::ResolvedPrice>, String> {
+    if model.len() > 1024 || provider.len() > 1024 {
+        return Err("模型或服务商名称过长".into());
+    }
+    crate::blocking::run(move || {
+        let db = store::open()?;
+        let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+        let index = crate::agent_trace::cost::snapshot(&tx, context.as_ref())?;
+        let usage = TraceModelUsage {
+            model,
+            provider,
+            ..Default::default()
+        };
+        Ok(index.select(&usage).cloned())
+    })
+    .await?
+}
+
+#[tauri::command]
 pub async fn agent_trace_tool(session_id: String, line: u64) -> Result<TraceTool, String> {
     crate::blocking::run(move || {
         let db = store::open()?;
@@ -151,6 +193,19 @@ pub async fn agent_trace_review_reports(
     session_id: String,
 ) -> Result<Vec<TraceReviewReport>, String> {
     crate::blocking::run(move || review::reports(&store::open()?, &session_id)).await?
+}
+
+#[tauri::command]
+pub async fn agent_trace_resources(
+    session_id: String,
+    turn_id: Option<String>,
+) -> Result<TraceResources, String> {
+    crate::blocking::run(move || {
+        let db = store::open()?;
+        let tx = db.unchecked_transaction().map_err(|e| e.to_string())?;
+        crate::agent_trace::resources::query(&tx, &session_id, turn_id.as_deref())
+    })
+    .await?
 }
 
 #[tauri::command]

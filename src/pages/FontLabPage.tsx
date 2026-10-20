@@ -1,9 +1,12 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
+import { scheduleDebounced } from "@/lib/pacing";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded font preview and metrics table need keyboard scroll targets. */
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { DataGridHeader, DataGridRow, DataGridHead, DataGridCell } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCode2, FlaskConical, RotateCcw } from "lucide-react";
@@ -168,7 +171,7 @@ export default function FontLabPage() {
   useEffect(() => {
     if (!ready || busy) return;
     let cancelled = false;
-    const timer = setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       const engine = client.current;
       if (!engine) return;
       void engine
@@ -182,7 +185,7 @@ export default function FontLabPage() {
     }, 120);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      cancelScheduled();
     };
   }, [key, params, ready, busy]);
 
@@ -497,37 +500,48 @@ export default function FontLabPage() {
                     tabIndex={0}
                     className="focus-windows mt-3 max-h-72 overflow-auto"
                   >
-                    <Table unwrapped aria-label="字体排版分段度量" className="w-full text-left text-xs">
-                      <TableHeader className="text-muted-foreground">
-                        <TableRow>
-                          {["文本／字形数", "字体", "推进宽 px", "基线 y", "字面高度 px"].map((title) => (
-                            <TableHead scope="col" className="pb-2 font-normal" key={title}>
-                              {title}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {result.adjusted.runs.map((r, i) => (
-                          <TableRow className="border-t" key={i}>
-                            <TableCell className="max-w-40 truncate py-2" title={r.text}>
+                    <DataGridRecords
+                      unwrapped
+                      aria-label="字体排版分段度量"
+                      className="w-full text-left text-xs"
+                      records={result.adjusted.runs.map((r, i) => {
+                        return {
+                          id: String(i),
+                          cells: [
+                            <DataGridCell className="max-w-40 truncate py-2" title={r.text}>
                               {r.text || "空白"}
                               <span className="text-muted-foreground ml-2">{r.glyphs.length}</span>
-                            </TableCell>
-                            <TableCell>
+                            </DataGridCell>,
+                            <DataGridCell>
                               {r.slot}
                               {r.fallback ? " · 回退" : ""}
                               {r.missing.length ? " · 缺字" : ""}
-                            </TableCell>
-                            <TableCell className="font-mono">{(r.advance * r.scale).toFixed(2)}</TableCell>
-                            <TableCell className="font-mono">{r.baseline.toFixed(2)}</TableCell>
-                            <TableCell className="font-mono">
+                            </DataGridCell>,
+                            <DataGridCell className="font-mono">{(r.advance * r.scale).toFixed(2)}</DataGridCell>,
+                            <DataGridCell className="font-mono">{r.baseline.toFixed(2)}</DataGridCell>,
+                            <DataGridCell className="font-mono">
                               {r.bounds ? ((r.bounds.maxY - r.bounds.minY) * r.scale).toFixed(2) : "0.00"}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                            </DataGridCell>,
+                          ],
+                          renderRow: (__gridCells: DataGridRowContent) => (
+                            <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+                          ),
+                        };
+                      })}
+                      header={
+                        <>
+                          <DataGridHeader className="text-muted-foreground">
+                            <DataGridRow>
+                              {["文本／字形数", "字体", "推进宽 px", "基线 y", "字面高度 px"].map((title) => (
+                                <DataGridHead scope="col" className="pb-2 font-normal" key={title}>
+                                  {title}
+                                </DataGridHead>
+                              ))}
+                            </DataGridRow>
+                          </DataGridHeader>
+                        </>
+                      }
+                    />
                   </div>
                 </details>
               )}

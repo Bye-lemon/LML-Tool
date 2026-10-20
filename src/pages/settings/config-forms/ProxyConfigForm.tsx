@@ -1,6 +1,6 @@
+import { useValidatedForm } from "@/components/ui/form-model";
 import { forwardRef } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Form } from "@/components/ui/form";
 import { BypassProfileListEditor } from "@/components/proxy/BypassProfileEditor";
@@ -14,16 +14,16 @@ export const ProxyConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(fun
   { initialData },
   ref,
 ) {
-  const form = useForm({
-    resolver: zodResolver(proxyFormSchema),
+  const { form, reset } = useValidatedForm({
+    schema: proxyFormSchema,
     defaultValues: parseProxyFormData(initialData),
     mode: "onBlur",
   });
 
-  useValidatedConfigFormRef(ref, form, proxyFormSchema, serializeProxyForm);
+  useValidatedConfigFormRef(ref, form, proxyFormSchema, serializeProxyForm, reset);
 
   return (
-    <Form {...form}>
+    <Form form={form}>
       <Tabs defaultValue="server" className="space-y-4">
         <TabsList>
           <TabsTrigger value="server">代理 Profile</TabsTrigger>
@@ -31,11 +31,11 @@ export const ProxyConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(fun
         </TabsList>
 
         <TabsContent value="server">
-          <ProxyServerListEditor control={form.control} />
+          <ProxyServerListEditor form={form} />
         </TabsContent>
 
         <TabsContent value="bypass">
-          <BypassProfileListEditor control={form.control} />
+          <BypassProfileListEditor form={form} />
         </TabsContent>
       </Tabs>
     </Form>

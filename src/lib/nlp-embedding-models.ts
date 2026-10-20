@@ -1,6 +1,9 @@
-import { invoke, isTauri, Channel } from "@tauri-apps/api/core";
+import { isTauri, Channel } from "@tauri-apps/api/core";
+import { invokeCommand as invoke } from "@/lib/command-error";
 import type { EmbeddingDownload } from "@/lib/generated/ipc-types";
-import { useEffect, useSyncExternalStore } from "react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { createStore, useSelector } from "@tanstack/react-store";
+import { queryClient, queryKeys } from "./query-client";
 import { EMBEDDING_MODELS, type EmbeddingConfig, type EmbeddingModel } from "./nlp-embedding";
 import { invalidateEmbeddingSession, runEmbeddingSession } from "./nlp-embedding-session";
 
@@ -18,18 +21,27 @@ export type EmbeddingCache = {
   inference_verified?: boolean;
   files_verified?: boolean;
 };
-let cacheState: { models: EmbeddingCache[]; error: string; loading: boolean } = {
-  models: [],
-  error: "",
-  loading: false,
-};
-const cacheListeners = new Set<() => void>();
-let pendingRefresh: Promise<EmbeddingCache[]> | null = null;
-function publishCache(next: typeof cacheState) {
-  cacheState = next;
-  cacheListeners.forEach((fn) => fn());
+function cachedModels() {
+  return queryClient.getQueryData<EmbeddingCache[]>(queryKeys.assets.embeddingModels) ?? [];
 }
-export function getEmbeddingModelOptions(models: EmbeddingCache[] = cacheState.models): EmbeddingModel[] {
+function embeddingCacheOptions(verify = false) {
+  return queryOptions({
+    queryKey: queryKeys.assets.embeddingModels,
+    staleTime: 0,
+    gcTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      if (verify) invalidateEmbeddingSession();
+      const models = await invoke<EmbeddingCache[]>("nlp_embedding_cache_list", { verify });
+      for (const old of cachedModels()) {
+        const next = models.find((model) => model.model === old.model);
+        if (!next?.ready || next.fingerprint !== old.fingerprint) invalidateEmbeddingSession(old.model);
+      }
+      return models;
+    },
+  });
+}
+export function getEmbeddingModelOptions(models: EmbeddingCache[] = cachedModels()): EmbeddingModel[] {
   const options = new Map(EMBEDDING_MODELS.map((model) => [model.id, model]));
   models.forEach((cache) => {
     if (cache.descriptor) options.set(cache.model, cache.descriptor);
@@ -40,69 +52,41 @@ export function getEmbeddingModel(model: string) {
   return getEmbeddingModelOptions().find((item) => item.id === model);
 }
 export function refreshEmbeddingCache(verify = false): Promise<EmbeddingCache[]> {
-  if (pendingRefresh) return verify ? pendingRefresh.then(() => refreshEmbeddingCache(true)) : pendingRefresh;
   if (!isTauri()) return Promise.resolve([]);
-  publishCache({ ...cacheState, loading: true });
-  if (verify) invalidateEmbeddingSession();
-  pendingRefresh = invoke<EmbeddingCache[]>("nlp_embedding_cache_list", { verify })
-    .then((models) => {
-      cacheState.models.forEach((old) => {
-        const next = models.find((model) => model.model === old.model);
-        if (!next?.ready || next.fingerprint !== old.fingerprint) invalidateEmbeddingSession(old.model);
-      });
-      publishCache({ models, error: "", loading: false });
-      return models;
-    })
-    .catch((e) => {
-      publishCache({ ...cacheState, loading: false, error: String(e) });
-      throw e;
-    })
+  if (!verify) return queryClient.fetchQuery(embeddingCacheOptions());
+  // A normal read already in flight must not satisfy an explicit full verification.
+  // This barrier only orders verification; Query owns all data and fetch/error state.
+  if (pendingVerification) return pendingVerification;
+  const ongoing = queryClient.getQueryCache().find({ queryKey: queryKeys.assets.embeddingModels })?.promise;
+  pendingVerification = Promise.resolve(ongoing)
+    .catch(() => {})
+    .then(() => queryClient.fetchQuery(embeddingCacheOptions(true)))
     .finally(() => {
-      pendingRefresh = null;
+      pendingVerification = null;
     });
-  return pendingRefresh;
+  return pendingVerification;
 }
-const subscribeCache = (fn: () => void) => {
-  cacheListeners.add(fn);
-  return () => {
-    cacheListeners.delete(fn);
-  };
-};
-const getCache = () => cacheState;
+let pendingVerification: Promise<EmbeddingCache[]> | null = null;
 export function useEmbeddingModels() {
-  const state = useSyncExternalStore(subscribeCache, getCache, getCache);
-  useEffect(() => {
-    void refreshEmbeddingCache().catch(() => {});
-  }, []);
-  return state;
+  const query = useQuery({ ...embeddingCacheOptions(), enabled: isTauri() }, queryClient);
+  return { models: query.data ?? [], error: query.error ? String(query.error) : "", loading: query.isFetching };
 }
 
-let owner = "";
-const leaseListeners = new Set<() => void>();
-function publishOwner(value: string) {
-  owner = value;
-  leaseListeners.forEach((fn) => fn());
-}
+const leaseStore = createStore("");
 export function acquireEmbeddingLease(label: string) {
+  const owner = leaseStore.get();
   if (owner) throw new Error(`请先等待或取消当前任务：${owner}`);
-  publishOwner(label);
+  leaseStore.setState(() => label);
   let released = false;
   return () => {
     if (!released) {
       released = true;
-      publishOwner("");
+      leaseStore.setState(() => "");
     }
   };
 }
-const subscribeLease = (fn: () => void) => {
-  leaseListeners.add(fn);
-  return () => {
-    leaseListeners.delete(fn);
-  };
-};
-const getOwner = () => owner;
 export function useEmbeddingOwner() {
-  return useSyncExternalStore(subscribeLease, getOwner, getOwner);
+  return useSelector(leaseStore, (owner) => owner);
 }
 
 export async function downloadEmbeddingModel(

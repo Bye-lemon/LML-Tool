@@ -1,17 +1,19 @@
+import { type FormModel, useFormArray } from "@/components/ui/form-model";
 import { Button } from "@/components/ui/button";
 import { FormTextField } from "@/components/ui/form-text-field";
 import { ConfigFormSection } from "@/pages/settings/config-forms/ConfigFormSection";
 import { nextUniqueId } from "@/pages/settings/config-forms/serialize";
 import type { ProxyFormValues } from "@/pages/settings/config-forms/types";
 import { Plus, Trash2 } from "lucide-react";
-import { type Control, useFieldArray, useFormContext } from "react-hook-form";
 
-function BypassProfileEntries({ control, profileIndex }: { control: Control<ProxyFormValues>; profileIndex: number }) {
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: `bypassProfiles.${profileIndex}.entries`,
-    keyName: "key",
-  });
+function BypassProfileEntries({
+  form: control,
+  profileIndex,
+}: {
+  form: FormModel<ProxyFormValues>;
+  profileIndex: number;
+}) {
+  const { fields, append, remove } = useFormArray(control, `bypassProfiles[${profileIndex}].entries`);
 
   return (
     <div className="@container/rules space-y-3">
@@ -22,15 +24,15 @@ function BypassProfileEntries({ control, profileIndex }: { control: Control<Prox
           className="grid gap-2 rounded-lg border p-3 @min-[32rem]/rules:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
           <FormTextField
-            control={control}
-            name={`bypassProfiles.${profileIndex}.entries.${ei}.pattern`}
+            form={control}
+            name={`bypassProfiles[${profileIndex}].entries[${ei}].pattern`}
             label="地址/通配符"
             labelClassName="text-xs"
             placeholder="127.*"
           />
           <FormTextField
-            control={control}
-            name={`bypassProfiles.${profileIndex}.entries.${ei}.comment`}
+            form={control}
+            name={`bypassProfiles[${profileIndex}].entries[${ei}].comment`}
             label="说明（可选）"
             labelClassName="text-xs"
             placeholder="环回地址"
@@ -53,7 +55,7 @@ function BypassProfileEntries({ control, profileIndex }: { control: Control<Prox
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => append({ key: `entry-${Date.now()}`, pattern: "", comment: "" })}
+        onClick={() => append({ key: crypto.randomUUID(), pattern: "", comment: "" })}
       >
         <Plus className="mr-1 h-4 w-4" />
         添加规则
@@ -63,13 +65,13 @@ function BypassProfileEntries({ control, profileIndex }: { control: Control<Prox
 }
 
 export function BypassProfileEditor({
-  control,
+  form: control,
   profileIndex,
   onRemove,
   canRemove,
   titled = true,
 }: {
-  control: Control<ProxyFormValues>;
+  form: FormModel<ProxyFormValues>;
   profileIndex: number;
   onRemove: () => void;
   canRemove: boolean;
@@ -79,19 +81,19 @@ export function BypassProfileEditor({
     <div className="space-y-3">
       <div className="responsive-fields gap-3">
         <FormTextField
-          control={control}
-          name={`bypassProfiles.${profileIndex}.id`}
+          form={control}
+          name={`bypassProfiles[${profileIndex}].id`}
           label="Profile ID"
           placeholder="local"
         />
         <FormTextField
-          control={control}
-          name={`bypassProfiles.${profileIndex}.name`}
+          form={control}
+          name={`bypassProfiles[${profileIndex}].name`}
           label="显示名称"
           placeholder="本地网络"
         />
       </div>
-      <BypassProfileEntries control={control} profileIndex={profileIndex} />
+      <BypassProfileEntries form={control} profileIndex={profileIndex} />
     </div>
   );
 
@@ -114,16 +116,16 @@ export function BypassProfileEditor({
   );
 }
 
-export function BypassProfileListEditor({ control }: { control: Control<ProxyFormValues> }) {
-  const { getValues } = useFormContext<ProxyFormValues>();
-  const { fields, append, remove } = useFieldArray({ control, name: "bypassProfiles", keyName: "key" });
+export function BypassProfileListEditor({ form: control }: { form: FormModel<ProxyFormValues> }) {
+  const getValues = control.getFieldValue;
+  const { fields, append, remove } = useFormArray(control, "bypassProfiles");
 
   return (
     <div className="space-y-4">
       {fields.map((field, index) => (
         <BypassProfileEditor
           key={field.key}
-          control={control}
+          form={control}
           profileIndex={index}
           onRemove={() => remove(index)}
           canRemove={true}
@@ -136,10 +138,10 @@ export function BypassProfileListEditor({ control }: { control: Control<ProxyFor
           const ids = getValues("bypassProfiles").map((p) => p.id);
           const id = nextUniqueId("bypass", ids);
           append({
-            key: `bypass-${Date.now()}`,
+            key: crypto.randomUUID(),
             id,
             name: "",
-            entries: [{ key: `entry-${Date.now()}`, pattern: "", comment: "" }],
+            entries: [{ key: crypto.randomUUID(), pattern: "", comment: "" }],
           });
         }}
       >

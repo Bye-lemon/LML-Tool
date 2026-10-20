@@ -1,17 +1,17 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadBlob } from "@/lib/browser-download";
 import { jsonDataset, type DatasetManifest, type useNlpDataset } from "@/lib/nlp-dataset";
@@ -545,26 +545,24 @@ export function DatasetComparison({
               />
               <span className="text-muted-foreground self-center text-xs">{visiblePairs.length} 对 · 每页 50 条</span>
             </div>
-            <TableScrollRegion
+            <DataGridScrollRegion
               label="逐行配对结果，可横向滚动"
               axis="horizontal"
               focusable={visiblePairs.length > 0}
               className="rounded-md border"
             >
-              <Table unwrapped aria-label="逐行配对复核结果" className="w-full text-left text-xs">
-                <TableHeader>
-                  <TableRow>
-                    {["选择 / 来源行", "状态 / 线索", "编辑距离", "编辑比例", "人工复核", "查看"].map((label) => (
-                      <TableHead key={label} scope="col" className="border-b p-2 font-medium whitespace-nowrap">
-                        {label}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visiblePairs.slice(page * 50, page * 50 + 50).map((pair) => (
-                    <TableRow key={pair.id} className="border-b last:border-b-0">
-                      <TableHead scope="row" className="h-auto max-w-48 p-2 text-left align-top font-normal break-all">
+              <DataGridRecords
+                unwrapped
+                aria-label="逐行配对复核结果"
+                className="w-full text-left text-xs"
+                records={visiblePairs.slice(page * 50, page * 50 + 50).map((pair, __gridIndex) => {
+                  return {
+                    id: String(pair.id),
+                    cells: [
+                      <DataGridHead
+                        scope="row"
+                        className="h-auto max-w-48 p-2 text-left align-top font-normal break-all"
+                      >
                         <label className="flex items-center gap-2">
                           <Checkbox
                             aria-label={`选择配对 ${pair.id}`}
@@ -573,8 +571,8 @@ export function DatasetComparison({
                           />
                           <span className="font-mono">{sourceLabels.get(pair.beforeKey) ?? pair.id}</span>
                         </label>
-                      </TableHead>
-                      <TableCell className="max-w-80 p-2">
+                      </DataGridHead>,
+                      <DataGridCell className="max-w-80 p-2">
                         <span>{statuses[pair.status]}</span>
                         <p className="text-muted-foreground mt-1">
                           {pair.reasons.join(" · ") ||
@@ -586,10 +584,10 @@ export function DatasetComparison({
                             {pair.json.after.valid ? `有效 ${pair.json.after.topLevelType}` : "无效"}
                           </p>
                         )}
-                      </TableCell>
-                      <TableCell className="p-2 font-mono">{pair.distance ?? "未算"}</TableCell>
-                      <TableCell className="p-2 font-mono">{ratio(pair.distanceRatio)}</TableCell>
-                      <TableCell className="p-2">
+                      </DataGridCell>,
+                      <DataGridCell className="p-2 font-mono">{pair.distance ?? "未算"}</DataGridCell>,
+                      <DataGridCell className="p-2 font-mono">{ratio(pair.distanceRatio)}</DataGridCell>,
+                      <DataGridCell className="p-2">
                         <NativeSelect
                           aria-label={`复核结论 ${pair.id}`}
                           className="bg-background rounded border p-1.5"
@@ -603,8 +601,8 @@ export function DatasetComparison({
                           <NativeSelectOption value="followup">需跟进</NativeSelectOption>
                           <NativeSelectOption value="issue">确认问题</NativeSelectOption>
                         </NativeSelect>
-                      </TableCell>
-                      <TableCell className="p-2">
+                      </DataGridCell>,
+                      <DataGridCell className="p-2">
                         <Button
                           size="sm"
                           variant="ghost"
@@ -613,12 +611,28 @@ export function DatasetComparison({
                         >
                           检查
                         </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableScrollRegion>
+                      </DataGridCell>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => (
+                      <DataGridRow className="border-b last:border-b-0">{__gridCells}</DataGridRow>
+                    ),
+                  };
+                })}
+                header={
+                  <>
+                    <DataGridHeader>
+                      <DataGridRow>
+                        {["选择 / 来源行", "状态 / 线索", "编辑距离", "编辑比例", "人工复核", "查看"].map((label) => (
+                          <DataGridHead key={label} scope="col" className="border-b p-2 font-medium whitespace-nowrap">
+                            {label}
+                          </DataGridHead>
+                        ))}
+                      </DataGridRow>
+                    </DataGridHeader>
+                  </>
+                }
+              />
+            </DataGridScrollRegion>
             {!report.pairs.length && (
               <p className="text-muted-foreground text-sm">
                 没有可唯一配对的 ID；请在两侧指定 ID 字段。仍可查看重复候选与新增、缺失记录。
@@ -786,40 +800,35 @@ export function DatasetComparison({
                 ))}
               </div>
             </details>
-            <TableScrollRegion
+            <DataGridScrollRegion
               label="近重复候选结果，可横向滚动"
               axis="horizontal"
               focusable={report.nearDuplicates.length > 0}
               className="rounded-md border"
             >
-              <Table unwrapped aria-label="近重复候选结果" className="w-full text-left text-xs">
-                <TableHeader>
-                  <TableRow>
-                    {["候选记录", "Jaccard", "共同 n-gram 证据", "回放"].map((label) => (
-                      <TableHead key={label} scope="col" className="border-b p-2 font-medium">
-                        {label}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {report.nearDuplicates.slice(0, duplicateLimit).map((candidate, index) => (
-                    <TableRow key={index} className="border-b">
-                      <TableHead scope="row" className="h-auto p-2 text-left align-top font-normal break-all">
+              <DataGridRecords
+                unwrapped
+                aria-label="近重复候选结果"
+                className="w-full text-left text-xs"
+                records={report.nearDuplicates.slice(0, duplicateLimit).map((candidate, index) => {
+                  return {
+                    id: String(index),
+                    cells: [
+                      <DataGridHead scope="row" className="h-auto p-2 text-left align-top font-normal break-all">
                         {candidate.left.side.toUpperCase()}:{candidate.left.file}:{candidate.left.line}
                         <br />
                         {candidate.right.side.toUpperCase()}:{candidate.right.file}:{candidate.right.line}
-                      </TableHead>
-                      <TableCell className="p-2 font-mono">
+                      </DataGridHead>,
+                      <DataGridCell className="p-2 font-mono">
                         {ratio(candidate.jaccard)}
                         <p className="text-muted-foreground">
                           {candidate.intersection}/{candidate.union}
                         </p>
-                      </TableCell>
-                      <TableCell className="max-w-96 p-2 font-mono break-all">
+                      </DataGridCell>,
+                      <DataGridCell className="max-w-96 p-2 font-mono break-all">
                         {candidate.sharedGrams.map((gram) => JSON.stringify(gram)).join(" · ")}
-                      </TableCell>
-                      <TableCell className="p-2">
+                      </DataGridCell>,
+                      <DataGridCell className="p-2">
                         <Button
                           size="sm"
                           variant="ghost"
@@ -827,12 +836,28 @@ export function DatasetComparison({
                         >
                           回放候选
                         </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableScrollRegion>
+                      </DataGridCell>,
+                    ],
+                    renderRow: (__gridCells: DataGridRowContent) => (
+                      <DataGridRow className="border-b">{__gridCells}</DataGridRow>
+                    ),
+                  };
+                })}
+                header={
+                  <>
+                    <DataGridHeader>
+                      <DataGridRow>
+                        {["候选记录", "Jaccard", "共同 n-gram 证据", "回放"].map((label) => (
+                          <DataGridHead key={label} scope="col" className="border-b p-2 font-medium">
+                            {label}
+                          </DataGridHead>
+                        ))}
+                      </DataGridRow>
+                    </DataGridHeader>
+                  </>
+                }
+              />
+            </DataGridScrollRegion>
             {!report.nearDuplicates.length && (
               <p className="text-muted-foreground text-xs">
                 在已检查范围与当前阈值下没有近重复候选；这不证明数据集中不存在近重复。
@@ -885,31 +910,42 @@ function IdIssues({ report }: { report: DatasetComparisonReport }) {
         新增/缺失按采样后 ID 集合判断，不表示原始文件全量变化。重复 ID 与一侧独有情况可能同时发生。显示前 100
         项，完整记录保留在报告。
       </p>
-      <TableScrollRegion label="ID 完整性明细，可键盘滚动" className="max-h-72">
-        <Table unwrapped aria-label="ID 完整性明细" className="w-full text-left text-xs">
-          <TableHeader>
-            <TableRow>
-              {["问题", "来源位置", "ID", "说明"].map((label) => (
-                <TableHead key={label} scope="col" className="p-2">
-                  {label}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {entries.slice(0, 100).map((entry, index) => (
-              <TableRow key={index} className="border-t">
-                <TableCell className="p-2">{entry.kind}</TableCell>
-                <TableHead scope="row" className="h-auto p-2 font-normal break-all">
+      <DataGridScrollRegion label="ID 完整性明细，可键盘滚动" className="max-h-72">
+        <DataGridRecords
+          unwrapped
+          aria-label="ID 完整性明细"
+          className="w-full text-left text-xs"
+          records={entries.slice(0, 100).map((entry, index) => {
+            return {
+              id: String(index),
+              cells: [
+                <DataGridCell className="p-2">{entry.kind}</DataGridCell>,
+                <DataGridHead scope="row" className="h-auto p-2 font-normal break-all">
                   {entry.location}
-                </TableHead>
-                <TableCell className="p-2 font-mono break-all">{entry.value}</TableCell>
-                <TableCell className="p-2">{entry.detail}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridHead>,
+                <DataGridCell className="p-2 font-mono break-all">{entry.value}</DataGridCell>,
+                <DataGridCell className="p-2">{entry.detail}</DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => (
+                <DataGridRow className="border-t">{__gridCells}</DataGridRow>
+              ),
+            };
+          })}
+          header={
+            <>
+              <DataGridHeader>
+                <DataGridRow>
+                  {["问题", "来源位置", "ID", "说明"].map((label) => (
+                    <DataGridHead key={label} scope="col" className="p-2">
+                      {label}
+                    </DataGridHead>
+                  ))}
+                </DataGridRow>
+              </DataGridHeader>
+            </>
+          }
+        />
+      </DataGridScrollRegion>
     </details>
   );
 }

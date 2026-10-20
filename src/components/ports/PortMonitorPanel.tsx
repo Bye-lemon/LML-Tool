@@ -1,6 +1,7 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded history region is focusable for keyboard scrolling. */
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSelector } from "@tanstack/react-store";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,7 +21,7 @@ function owners(rows: PortObservation[]) {
 
 export function PortMonitorPanel() {
   const monitor = useMemo(() => createPortMonitor(capturePortMonitorSnapshot), []);
-  const state = useSyncExternalStore(monitor.subscribe, monitor.getSnapshot, monitor.getSnapshot);
+  const state = useSelector(monitor.store, (state) => state);
   const [interval, setIntervalValue] = useState("5000");
   useEffect(() => () => monitor.pause(), [monitor]);
   return (

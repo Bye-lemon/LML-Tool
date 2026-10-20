@@ -34,7 +34,10 @@ export function asCommandError(error: unknown): CommandError {
     retryable: false,
   });
 }
-export async function invokeCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function invokeCommand<T>(
+  command: string,
+  args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
+): Promise<T> {
   try {
     return await (args === undefined ? invoke<T>(command) : invoke<T>(command, args));
   } catch (error) {

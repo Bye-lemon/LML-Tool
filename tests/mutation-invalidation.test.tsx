@@ -29,11 +29,27 @@ it("refreshes both proxy caches after success without awaiting the refreshes", a
   await act(async () => {
     expect(await result.current.mutateAsync(request)).toBe("applied");
   });
-  expect(apply).toHaveBeenCalledWith("local", ["lan"], true);
+  expect(apply).toHaveBeenCalledWith("local", ["lan"], true, undefined);
   expect(refresh.mock.calls).toEqual([
     [{ queryKey: queryKeys.net.proxyState }],
     [{ queryKey: queryKeys.net.proxyConfig }],
   ]);
+});
+
+it("forwards independent proxy section settings to the command", async () => {
+  apply.mockResolvedValue("applied");
+  const settings = {
+    enabled: true,
+    use_setup_script: true,
+    setup_script_url: "https://proxy.example/config",
+    apply_manual: false,
+    apply_setup_script: true,
+  };
+  const { result } = renderHook(useApplyProxyMutation, { wrapper });
+  await act(async () => {
+    await result.current.mutateAsync({ ...request, settings });
+  });
+  expect(apply).toHaveBeenCalledWith("local", ["lan"], true, settings);
 });
 
 it("keeps command failures visible and leaves the caches untouched", async () => {

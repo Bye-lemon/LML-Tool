@@ -1,0 +1,25 @@
+.fluent-chart {
+  --ts-chart-tooltip-background: var(--popover);
+  --ts-chart-tooltip-color: var(--popover-foreground);
+  --ts-chart-tooltip-border: 1px solid var(--border);
+  --ts-chart-tooltip-border-radius: 6px;
+}
+@media (forced-colors: active) {
+  .fluent-chart {
+    --primary: Highlight;
+    --destructive: LinkText;
+    --success: CanvasText;
+    --foreground: CanvasText;
+    --muted-foreground: CanvasText;
+    --border: GrayText;
+    --muted: ButtonFace;
+    --chart-1: Highlight;
+    --chart-2: LinkText;
+    --chart-3: CanvasText;
+    --chart-4: GrayText;
+    --chart-5: LinkText;
+    --chart-6: Highlight;
+    --chart-7: CanvasText;
+    --chart-8: GrayText;
+  }
+}

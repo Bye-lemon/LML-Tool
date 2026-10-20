@@ -175,8 +175,9 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                         print_json(&state);
                     } else {
                         println!(
-                            "enabled={}\nserver={}\nproxy_override={}",
-                            state.enabled, state.server, state.proxy_override
+                            "enabled={}\nserver={}\nproxy_override={}\nuse_setup_script={}\nsetup_script_url={}\nauto_detect={}",
+                            state.enabled, state.server, state.proxy_override,
+                            state.use_setup_script, state.setup_script_url, state.auto_detect
                         );
                     }
                 }

@@ -1,3 +1,4 @@
+import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, History, Image as ImageIcon, Layers, Loader2 } from "lucide-react";
@@ -108,8 +109,9 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
     document.addEventListener("lml-open-nlp-share", openNlpShare);
     return () => document.removeEventListener("lml-open-nlp-share", openNlpShare);
   }, [isNlp]);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+  useAppShortcut(
+    "resource-share",
+    (event) => {
       if ((!toolId && !isNlp) || !isVisualShareShortcut(event)) return;
       if (!open && document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
@@ -123,10 +125,9 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
         setError(null);
       } else cancelPreparation();
       setOpen((value) => !value);
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [toolId, isNlp, open, cancelPreparation]);
+    },
+    { capture: true, allowInputs: true, allowOverlays: true, enabled: !!toolId || isNlp },
+  );
   const [previousPath, setPreviousPath] = useState(pathname);
   if (previousPath !== pathname) {
     setPreviousPath(pathname);

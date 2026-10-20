@@ -14,7 +14,7 @@ import {
   RoiHistChart,
   StatsSummaryPanel,
 } from "@/components/visual/AnalyticsPanels";
-import { HistRecharts, ProfileLineChart } from "@/components/visual/HistRecharts";
+import { HistogramCharts, ProfileLineChart } from "@/components/visual/HistogramCharts";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useDeferredImagePreview } from "@/hooks/useDeferredImagePreview";
@@ -888,7 +888,7 @@ export default function AnalyticsLabPage() {
                 <CardTitle className="text-base">通道分布</CardTitle>
               </CardHeader>
               <CardContent>
-                <HistRecharts hists={hists} />
+                <HistogramCharts hists={hists} />
               </CardContent>
             </Card>
           </TabsContent>

@@ -1,8 +1,8 @@
+import { useValidatedForm, useFormValue, useFormStatus } from "@/components/ui/form-model";
 import { getGeneralSettings } from "@/lib/tauri-commands";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
@@ -13,6 +13,7 @@ import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
@@ -96,38 +97,39 @@ export default function McpSettings() {
     return typeof token === "string" && token ? token : null;
   });
 
-  const form = useForm<McpSettingsFormValues>({
-    resolver: zodResolver(mcpSettingsFormSchema),
+  const { form, reset } = useValidatedForm<McpSettingsFormValues>({
+    schema: mcpSettingsFormSchema,
     defaultValues: defaultMcpForm,
   });
+  const formStatus = useFormStatus(form);
 
-  const enabledToolIds = new Set(useWatch({ control: form.control, name: "enabledToolIds" }));
-  const mcpEnabled = useWatch({ control: form.control, name: "mcpEnabled" });
-  const authEnabled = useWatch({ control: form.control, name: "authEnabled" });
+  const enabledToolIds = new Set(useFormValue(form, "enabledToolIds"));
+  const mcpEnabled = useFormValue(form, "mcpEnabled");
+  const authEnabled = useFormValue(form, "authEnabled");
   const effectiveAuthEnabled = authEnabled || mcpEnabled;
   const [previousData, setPreviousData] = useState(generalData);
   if (previousData !== generalData) {
     setPreviousData(generalData);
-    if (generalData && !form.formState.isDirty) {
+    if (generalData && !formStatus.isDirty) {
       const token = (generalData as GeneralSettingsPayload).mcp_auth_token;
       setCurrentMcpAuthToken(typeof token === "string" && token ? token : null);
     }
   }
 
   useEffect(() => {
-    if (!generalData || typeof generalData !== "object" || form.formState.isDirty) return;
+    if (!generalData || typeof generalData !== "object" || !form.state.isDefaultValue) return;
     const cfg = generalData as GeneralSettingsPayload;
     const enabledSet = Array.isArray(cfg.mcp_tool_ids) ? cfg.mcp_tool_ids : getDefaultMcpToolIdsFromLegacy(cfg);
-    form.reset({
+    reset({
       mcpEnabled: !!cfg.mcp_enabled,
       mcpPort: typeof cfg.mcp_port === "number" ? cfg.mcp_port : 12806,
-      authEnabled: !!cfg.mcp_auth_token,
+      authEnabled: !!cfg.mcp_auth_token || !!cfg.mcp_enabled,
       enabledToolIds: enabledSet,
     });
-  }, [generalData, form]);
+  }, [generalData, form, reset]);
 
   useEffect(() => {
-    if (mcpEnabled && !authEnabled) form.setValue("authEnabled", true, { shouldDirty: false });
+    if (mcpEnabled && !authEnabled) form.setFieldValue("authEnabled", true, { dontUpdateMeta: true });
   }, [authEnabled, form, mcpEnabled]);
 
   const tabs = useMemo(
@@ -137,11 +139,11 @@ export default function McpSettings() {
 
   const toggleTool = useCallback(
     (toolId: string, checked: boolean) => {
-      const current = form.getValues("enabledToolIds");
+      const current = form.getFieldValue("enabledToolIds");
       const next = new Set(current);
       if (checked) next.add(toolId);
       else next.delete(toolId);
-      form.setValue("enabledToolIds", Array.from(next), { shouldDirty: true });
+      form.setFieldValue("enabledToolIds", Array.from(next), { dontUpdateMeta: false });
     },
     [form],
   );
@@ -150,17 +152,17 @@ export default function McpSettings() {
     (categoryId: string, action: "all" | "none") => {
       const cat = categories.find((c) => c.id === categoryId);
       if (!cat) return;
-      const next = new Set(form.getValues("enabledToolIds"));
+      const next = new Set(form.getFieldValue("enabledToolIds"));
       for (const t of cat.tools) {
         if (action === "all") next.add(t.id);
         else next.delete(t.id);
       }
-      form.setValue("enabledToolIds", Array.from(next), { shouldDirty: true });
+      form.setFieldValue("enabledToolIds", Array.from(next), { dontUpdateMeta: false });
     },
     [categories, form],
   );
 
-  useUnsavedChanges(form.formState.isDirty);
+  useUnsavedChanges(formStatus.isDirty);
 
   const handleGenerateToken = async () => {
     try {
@@ -177,32 +179,33 @@ export default function McpSettings() {
     await copyTextToClipboard(currentMcpAuthToken);
   };
 
-  const handleSave = form.handleSubmit(async (values) => {
-    const loadingId = toast.loading("正在保存 MCP 设置…");
+  const handleSave = () =>
+    form.handleSubmit(async (values) => {
+      const loadingId = toast.loading("正在保存 MCP 设置…");
 
-    try {
-      const current = await getGeneralSettings();
-      let authToken = currentMcpAuthToken || current.mcp_auth_token || null;
-      if (values.mcpEnabled && !authToken) {
-        authToken = await generateToken.mutateAsync();
-        setCurrentMcpAuthToken(authToken);
+      try {
+        const current = await getGeneralSettings();
+        let authToken = currentMcpAuthToken || current.mcp_auth_token || null;
+        if (values.mcpEnabled && !authToken) {
+          authToken = await generateToken.mutateAsync();
+          setCurrentMcpAuthToken(authToken);
+        }
+        const cfg: GeneralSettingsPayload = {
+          ...current,
+          mcp_enabled: values.mcpEnabled,
+          mcp_port: values.mcpPort,
+          mcp_tool_ids: values.enabledToolIds,
+          mcp_auth_token: values.mcpEnabled || values.authEnabled ? authToken : null,
+        };
+        await saveMcp.mutateAsync(cfg);
+        toast.dismiss(loadingId);
+        reset(values);
+        toast.success("MCP 设置已保存并应用");
+      } catch (e) {
+        toast.dismiss(loadingId);
+        toast.error("保存失败", String(e));
       }
-      const cfg: GeneralSettingsPayload = {
-        ...current,
-        mcp_enabled: values.mcpEnabled,
-        mcp_port: values.mcpPort,
-        mcp_tool_ids: values.enabledToolIds,
-        mcp_auth_token: values.mcpEnabled || values.authEnabled ? authToken : null,
-      };
-      await saveMcp.mutateAsync(cfg);
-      toast.dismiss(loadingId);
-      form.reset(values);
-      toast.success("MCP 设置已保存并应用");
-    } catch (e) {
-      toast.dismiss(loadingId);
-      toast.error("保存失败", String(e));
-    }
-  });
+    });
 
   if (generalLoading || categoriesLoading) {
     return <SettingsFormSkeleton />;
@@ -235,8 +238,8 @@ export default function McpSettings() {
         }
       />
 
-      <Form {...form}>
-        <fieldset disabled={form.formState.isSubmitting || saveMcp.isPending} className="min-w-0">
+      <Form form={form}>
+        <fieldset disabled={formStatus.isSubmitting || saveMcp.isPending} className="min-w-0">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
             <TabsList className="h-auto flex-wrap">
               {tabs.map((t) => (
@@ -250,7 +253,7 @@ export default function McpSettings() {
               <Card>
                 <CardContent className="space-y-4 p-4">
                   <FormField
-                    control={form.control}
+                    form={form}
                     name="mcpEnabled"
                     render={({ field }) => (
                       <FormItem className="settings-row">
@@ -262,9 +265,9 @@ export default function McpSettings() {
                     )}
                   />
                   <div className="flex flex-wrap items-center gap-3">
-                    <FormLabel htmlFor="mcp-port">端口</FormLabel>
+                    <Label htmlFor="mcp-port">端口</Label>
                     <FormField
-                      control={form.control}
+                      form={form}
                       name="mcpPort"
                       render={({ field }) => (
                         <FormItem>
@@ -286,7 +289,7 @@ export default function McpSettings() {
                     <span className="text-muted-foreground text-xs">1–65535</span>
                   </div>
                   <FormField
-                    control={form.control}
+                    form={form}
                     name="authEnabled"
                     render={({ field }) => (
                       <FormItem className="settings-row">
@@ -379,7 +382,7 @@ export default function McpSettings() {
         </fieldset>
       </Form>
 
-      <SettingsSaveBar saving={form.formState.isSubmitting || saveMcp.isPending} onSave={() => void handleSave()} />
+      <SettingsSaveBar saving={formStatus.isSubmitting || saveMcp.isPending} onSave={() => void handleSave()} />
     </>
   );
 }

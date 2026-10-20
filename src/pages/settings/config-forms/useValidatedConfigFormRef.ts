@@ -1,24 +1,26 @@
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useImperativeHandle } from "react";
 import type { Ref } from "react";
-import type { FieldValues, UseFormReturn } from "react-hook-form";
+import { useFormStatus, validateForm, type FormValues, type FormModel } from "@/components/ui/form-model";
 import type { z } from "zod";
 import type { ConfigFormHandle } from "./types";
 
-export function useValidatedConfigFormRef<T extends FieldValues>(
+export function useValidatedConfigFormRef<T extends FormValues>(
   ref: Ref<ConfigFormHandle>,
-  form: UseFormReturn<T>,
+  form: FormModel<T>,
   schema: z.ZodType<T>,
   serialize: (data: T) => Record<string, unknown>,
+  reset: (values: T) => void,
 ) {
-  useUnsavedChanges(form.formState.isDirty);
+  const { isDirty } = useFormStatus(form);
+  useUnsavedChanges(isDirty);
   useImperativeHandle(ref, () => ({
-    isDirty: () => form.formState.isDirty,
-    markSaved: () => form.reset(form.getValues()),
+    isDirty: () => !form.state.isDefaultValue,
+    markSaved: () => reset(form.state.values),
     getValue: () => {
-      const parsed = schema.safeParse(form.getValues());
+      const parsed = schema.safeParse(form.state.values);
       if (!parsed.success) {
-        void form.trigger();
+        void validateForm(form);
         const msg = parsed.error.issues[0]?.message ?? "表单校验失败";
         throw new Error(msg);
       }

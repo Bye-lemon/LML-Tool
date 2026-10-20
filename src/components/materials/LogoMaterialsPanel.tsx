@@ -1,3 +1,4 @@
+import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { StaggerList } from "@/components/layout/motion";
@@ -94,7 +95,7 @@ export function LogoMaterialsPanel({
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
+    const cancelScheduled = scheduleDebounced(() => {
       setLoading(true);
       setError("");
       setProgress({});
@@ -124,7 +125,7 @@ export function LogoMaterialsPanel({
         });
     }, 250);
     return () => {
-      clearTimeout(timer);
+      cancelScheduled();
       controller.abort();
     };
   }, [active, query, source, theme, offset, intent]);

@@ -101,7 +101,11 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"s
             aria-describedby={props["aria-describedby"]}
             aria-invalid={props["aria-invalid"]}
             aria-required={props.required}
-            className={cn("inline-flex w-auto max-w-full min-w-0 align-middle", className)}
+            className={cn(
+              "w-auto max-w-full min-w-0 align-middle",
+              className,
+              "inline-flex flex-row flex-nowrap items-center justify-between",
+            )}
             style={props.style}
           >
             <SelectValue>{current?.text ?? ""}</SelectValue>

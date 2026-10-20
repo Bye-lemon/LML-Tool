@@ -1,11 +1,5 @@
-import type {
-  TraceAnalysis,
-  TraceExplorer,
-  TraceFamily,
-  TraceInsights,
-  TracePrice,
-  TraceTool,
-} from "@/lib/generated/ipc-types";
+import { emptyNativeCost, type NativeCost } from "./native-pricing";
+import type { TraceAnalysis, TraceExplorer, TraceFamily, TraceInsights, TraceTool } from "@/lib/generated/ipc-types";
 import { traceApi } from "./api";
 import { renderTraceReport } from "./report";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -98,9 +92,9 @@ const escape = (value: unknown) =>
 
 export function renderTraceWorkbook(
   bundle: TraceWorkbook,
-  prices: TracePrice[],
   scope: string,
   options: TraceReportOptions,
+  cost: NativeCost = emptyNativeCost,
 ): string {
   const names = new Map(bundle.analysis.summary.toolGroups.map((g, i) => [g.name, `工具 ${i + 1}`]));
   const turns = new Map(bundle.analysis.turns.map((t, i) => [t.id, `Turn ${i + 1}`]));
@@ -183,7 +177,7 @@ export function renderTraceWorkbook(
       : [],
   };
   const nonce = crypto.randomUUID().replace(/-/g, "");
-  const base = renderTraceReport(bundle.analysis, prices, scope).replace(
+  const base = renderTraceReport(bundle.analysis, scope, cost).replace(
     "style-src 'unsafe-inline'",
     `style-src 'unsafe-inline'; script-src 'nonce-${nonce}'`,
   );
@@ -204,9 +198,9 @@ export function renderTraceWorkbook(
 
 export async function saveTraceWorkbook(
   bundle: TraceWorkbook,
-  prices: TracePrice[],
   scope: string,
   options: TraceReportOptions,
+  cost: NativeCost,
 ): Promise<boolean> {
   const path = await save({
     defaultPath: `agent-trace-workbook-${new Date().toISOString().slice(0, 10)}.html`,
@@ -214,7 +208,7 @@ export async function saveTraceWorkbook(
   });
   if (!path) return false;
   await syncFileSaveAllowlist(path);
-  await writeTextToFile(renderTraceWorkbook(bundle, prices, scope, options), path);
+  await writeTextToFile(renderTraceWorkbook(bundle, scope, options, cost), path);
   return true;
 }
 

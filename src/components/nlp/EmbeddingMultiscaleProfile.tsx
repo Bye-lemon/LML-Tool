@@ -1,40 +1,24 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { useState } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { CartesianChart } from "@/components/charts/CartesianChart";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableColumns,
-  TableHead,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCell,
+  DataGridColumns,
+  DataGridHead,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
 const fmt = (v: number | null | undefined) => (v == null ? "不适用" : v.toFixed(4));
 const pct = (v: number | null) => (v == null ? "不适用" : `${(v * 100).toFixed(2)}%`);
-const tick = { fill: "var(--muted-foreground)", fontSize: 11 };
-const tooltipStyle = {
-  background: "var(--popover)",
-  color: "var(--popover-foreground)",
-  border: "1px solid var(--border)",
-};
+
 const help = {
   density:
     "每条锚点最近 K 个邻居的平均余弦分布，排除自身。K 增大时密度通常下降，不代表质量变差。仅描述当前抽中的锚点。",
@@ -184,50 +168,70 @@ export function EmbeddingMultiscaleProfile({
         ]}
       >
         {({ data: shown, inspect, hidden }) => (
-          <ResponsiveContainer width="100%" height="100%">
+          <div className="h-full w-full">
             {view === "density" || view === "hubs" ? (
-              <BarChart data={shown} onClick={inspect}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis dataKey={x} tick={tick} tickFormatter={(v: number) => Number(v.toFixed(3)).toString()} />
-                <YAxis allowDecimals={false} tick={tick} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="count" hide={hidden.has("count")} fill="var(--chart-1)" isAnimationActive={false} />
-              </BarChart>
+              <CartesianChart
+                data={shown}
+                x={{
+                  key: x,
+                  format: (v: number) => Number(v.toFixed(3)).toString(),
+                }}
+                y={{
+                  integer: true,
+                }}
+                series={[
+                  {
+                    key: "count",
+                    kind: "bar",
+                    color: "var(--chart-1)",
+                    hidden: hidden.has("count"),
+                    fill: "var(--chart-1)",
+                  },
+                ]}
+                references={[]}
+                onSelect={inspect}
+              />
             ) : (
-              <LineChart data={shown} onClick={inspect}>
-                <CartesianGrid stroke="var(--border)" />
-                <XAxis dataKey={x} tick={tick} />
-                <YAxis
-                  domain={
-                    view === "rates" ? [0, (maximum: number) => Math.min(1, Math.max(0.01, maximum * 1.1))] : [0, 1]
-                  }
-                  tick={tick}
-                  tickFormatter={view === "rates" || view === "lorenz" ? pct : undefined}
-                />
-                <Tooltip contentStyle={tooltipStyle} />
-                {view === "lorenz" && (
-                  <ReferenceLine
-                    segment={[
-                      { x: shown[0]?.population ?? 0, y: shown[0]?.population ?? 0 },
-                      { x: shown.at(-1)?.population ?? 1, y: shown.at(-1)?.population ?? 1 },
-                    ]}
-                    stroke="var(--muted-foreground)"
-                    strokeDasharray="4 3"
-                  />
-                )}
-                {series.map(([key, label], i) => (
-                  <Line
-                    key={key}
-                    dataKey={key}
-                    name={label}
-                    hide={hidden.has(key)}
-                    stroke={`var(--chart-${i + 1})`}
-                    isAnimationActive={false}
-                  />
-                ))}
-              </LineChart>
+              <CartesianChart
+                data={shown}
+                x={{
+                  key: x,
+                }}
+                y={{
+                  domain:
+                    view === "rates" ? [0, (maximum: number) => Math.min(1, Math.max(0.01, maximum * 1.1))] : [0, 1],
+                  format: view === "rates" || view === "lorenz" ? (value) => pct(Number(value)) : undefined,
+                }}
+                series={[
+                  series.map(([key, label], i) => ({
+                    key: key,
+                    label: label,
+                    kind: "line",
+                    color: `var(--chart-${i + 1})`,
+                    hidden: hidden.has(key),
+                    points: true,
+                  })),
+                ]}
+                references={[
+                  view === "lorenz" && {
+                    segment: [
+                      {
+                        x: shown[0]?.population ?? 0,
+                        y: shown[0]?.population ?? 0,
+                      },
+                      {
+                        x: shown.at(-1)?.population ?? 1,
+                        y: shown.at(-1)?.population ?? 1,
+                      },
+                    ],
+                    color: "var(--muted-foreground)",
+                    dash: "4 3",
+                  },
+                ]}
+                onSelect={inspect}
+              />
             )}
-          </ResponsiveContainer>
+          </div>
         )}
       </ChartWorkbench>
       {view === "entropy" && !report.structure.purity.some((r) => r.normalizedEntropy != null) && (
@@ -241,21 +245,29 @@ export function EmbeddingMultiscaleProfile({
           为均值减三倍标准差，MAD 为中位数减 3.5×1.4826×MAD。归一化熵只使用已有标签，缺失值不作为类别。
         </HelpTooltip>
       </div>
-      <TableScrollRegion label="多 K 当前统计，可键盘滚动" className="max-h-80">
-        <Table unwrapped aria-label="多 K 当前统计">
-          <TableColumns labels={["指标", "当前值"]} />
-          <TableBody>
-            {metrics.map(([label, value]) => (
-              <TableRow key={label}>
-                <TableHead scope="row" className="h-auto font-normal">
+      <DataGridScrollRegion label="多 K 当前统计，可键盘滚动" className="max-h-80">
+        <DataGridRecords
+          unwrapped
+          aria-label="多 K 当前统计"
+          records={metrics.map(([label, value], __gridIndex) => {
+            return {
+              id: String(label),
+              cells: [
+                <DataGridHead scope="row" className="h-auto font-normal">
                   {label}
-                </TableHead>
-                <TableCell className="font-mono">{value}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridHead>,
+                <DataGridCell className="font-mono">{value}</DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+            };
+          })}
+          header={
+            <>
+              <DataGridColumns labels={["指标", "当前值"]} />
+            </>
+          }
+        />
+      </DataGridScrollRegion>
       <p className="text-muted-foreground text-xs">
         {profile.ciUnavailableReason
           ? `置信区间不适用：${profile.ciUnavailableReason}。`
@@ -314,13 +326,15 @@ export function EmbeddingMultiscaleProfile({
         )}
       </div>
       {review === "mad" && row.madRate == null && <p className="text-sm">MAD 为零，稳健异常不适用。</p>}
-      <TableScrollRegion label="多 K 语料明细，可键盘滚动" className="max-h-72" focusable={reviewRows.length > 0}>
-        <Table unwrapped aria-label="多 K 语料明细">
-          <TableColumns labels={["源行", review === "hubs" ? "引用次数" : "密度"]} />
-          <TableBody>
-            {reviewRows.slice(currentPage * 20, currentPage * 20 + 20).map((r) => (
-              <TableRow key={r.line}>
-                <TableHead scope="row" className="h-auto font-normal">
+      <DataGridScrollRegion label="多 K 语料明细，可键盘滚动" className="max-h-72" focusable={reviewRows.length > 0}>
+        <DataGridRecords
+          unwrapped
+          aria-label="多 K 语料明细"
+          records={reviewRows.slice(currentPage * 20, currentPage * 20 + 20).map((r, __gridIndex) => {
+            return {
+              id: String(r.line),
+              cells: [
+                <DataGridHead scope="row" className="h-auto font-normal">
                   {onSelectLines ? (
                     <Button size="sm" variant="ghost" onClick={() => onSelectLines([r.line])}>
                       源行 {r.line}
@@ -328,13 +342,19 @@ export function EmbeddingMultiscaleProfile({
                   ) : (
                     r.line
                   )}
-                </TableHead>
-                <TableCell>{review === "hubs" ? r.value : fmt(r.value)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableScrollRegion>
+                </DataGridHead>,
+                <DataGridCell>{review === "hubs" ? r.value : fmt(r.value)}</DataGridCell>,
+              ],
+              renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+            };
+          })}
+          header={
+            <>
+              <DataGridColumns labels={["源行", review === "hubs" ? "引用次数" : "密度"]} />
+            </>
+          }
+        />
+      </DataGridScrollRegion>
     </section>
   );
 }

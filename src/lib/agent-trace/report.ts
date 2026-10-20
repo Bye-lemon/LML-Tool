@@ -1,6 +1,7 @@
-import type { TraceAnalysis, TracePrice } from "@/lib/generated/ipc-types";
+import { emptyNativeCost, type NativeCost } from "./native-pricing";
+import type { TraceAnalysis } from "@/lib/generated/ipc-types";
 import { priceLabel } from "./pricing";
-import { costTotal, count, duration, percent, usd } from "./metrics";
+import { count, duration, percent, usd } from "./metrics";
 import { save } from "@tauri-apps/plugin-dialog";
 import { syncFileSaveAllowlist, writeTextToFile } from "@/lib/tauri-commands";
 
@@ -11,10 +12,9 @@ const escape = (value: unknown) =>
   );
 /** Aggregate-only report: prompts, commands, results, source paths and native IDs
  * are deliberately outside the export schema. Raw evidence stays in the viewer. */
-export function renderTraceReport(analysis: TraceAnalysis, prices: TracePrice[], scope: string): string {
+export function renderTraceReport(analysis: TraceAnalysis, scope: string, cost: NativeCost = emptyNativeCost): string {
   const s = analysis.summary;
   const d = analysis.diagnostics;
-  const cost = costTotal(s, prices);
   const metrics = [
     ["输入 Token", count(s.tokens.input)],
     ["缓存读取 Token", count(s.tokens.cached)],
@@ -57,17 +57,13 @@ export function renderTraceReport(analysis: TraceAnalysis, prices: TracePrice[],
       "",
     )}</tbody></table><p class="muted">字节覆盖不保证所有事件语义均被识别。时间指标来自日志时间戳；未配对工具的耗时保持未知。</p></main></body></html>`;
 }
-export async function exportTraceReport(
-  analysis: TraceAnalysis,
-  prices: TracePrice[],
-  scope: string,
-): Promise<boolean> {
+export async function exportTraceReport(analysis: TraceAnalysis, scope: string, cost: NativeCost): Promise<boolean> {
   const path = await save({
     defaultPath: `agent-trace-${new Date().toISOString().slice(0, 10)}.html`,
     filters: [{ name: "HTML 分析报告", extensions: ["html"] }],
   });
   if (!path) return false;
   await syncFileSaveAllowlist(path);
-  await writeTextToFile(renderTraceReport(analysis, prices, scope), path);
+  await writeTextToFile(renderTraceReport(analysis, scope, cost), path);
   return true;
 }

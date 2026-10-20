@@ -1,7 +1,10 @@
-# 本地代理配置（与系统「代理服务器」一致，仅 Windows）
+# 本地代理配置（当前 Windows 用户的手动代理与设置脚本）
 # 两类独立 profile；应用时可组合多个排除 profile；bypass_local 在 [proxy] 段单独配置
 
 [proxy]
+# 这两项由本地代理页成功应用后保存。旧配置缺失时保留系统脚本设置。
+use_setup_script = false
+setup_script_url = ""
 default_server_profile = "clash"
 default_bypass_profiles = ["local"]
 bypass_local = true

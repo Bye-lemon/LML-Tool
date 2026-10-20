@@ -1,3 +1,8 @@
+import { scheduleDebounced } from "@/lib/pacing";
+import { openScanPageSource, type ScanPageSource } from "@/lib/look-scanned/page-source";
+import { processScanImage, hashScanBytes } from "@/lib/look-scanned/preview-client";
+import { exportScannedPdf } from "@/lib/look-scanned/export-client";
+import { readPathBytes, writePathBytes } from "@/lib/native-file-io";
 import { downloadBytes } from "@/lib/browser-download";
 
 import { pickSavePath } from "@/components/image-gen/downloadImage";
@@ -12,23 +17,18 @@ import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { useLatestTask } from "@/hooks/useLatestTask";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { base64ToUint8Array, resolvePath } from "@/lib/base64";
+import { resolvePath } from "@/lib/base64";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   applyPreset,
-  assembleScannedPdf,
   buildLookScannedOpenCvScript,
-  buildPagesFromDocument,
-  bytesToBase64,
   classifyFileName,
   createImagesDocument,
   createPdfDocument,
   defaultScanParams,
-  fnv1a64,
   IMAGE_EXTENSIONS,
   imageDataToJpegBytes,
   PDF_EXTENSIONS,
-  runScanEffects,
   validateScanParams,
   type ScanDocument,
   type ScanPage,
@@ -38,22 +38,18 @@ import {
 import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
-import { invoke } from "@tauri-apps/api/core";
+import { readPdfPathBytes } from "@/lib/pdf-api";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Download, FileCode, ImageDown, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 async function readPathAsBytes(path: string): Promise<Uint8Array> {
-  await api.syncFileReadAllowlist(path);
-  const b64 = await api.encodeFileAsBase64(path, false);
-  return base64ToUint8Array(b64);
+  return readPathBytes(path);
 }
 
 async function readPdfPathAsBytes(path: string): Promise<Uint8Array> {
   try {
-    await invoke("sync_pdf_read_allowlist", { path });
-    const b64 = await invoke<string>("read_file_as_base64", { path });
-    return base64ToUint8Array(b64);
+    return await readPdfPathBytes(path);
   } catch {
     return readPathAsBytes(path);
   }
@@ -64,38 +60,68 @@ function basenameFromPath(path: string): string {
   return parts[parts.length - 1] || "file";
 }
 
-const EMPTY_SCAN_PAGES: ScanPage[] = [];
-
 export default function LookScannedPage() {
   const [params, setParams] = useVisualState<ScanParams>("look-scanned", "params", defaultScanParams);
   const [seedInput, setSeedInput] = useVisualState("look-scanned", "seedInput", "");
   const [doc, setDoc] = useVisualState<ScanDocument | null>("look-scanned", "doc", null);
-  const [storedPages, setPages] = useVisualState<ScanPage[]>("look-scanned", "pages", []);
-  const [pageSource, setPageSource] = useVisualState<{ doc: ScanDocument; dpi: number } | null>(
-    "look-scanned",
-    "pageSource",
-    null,
-  );
-  const pages = pageSource?.doc === doc && pageSource?.dpi === params.dpi ? storedPages : EMPTY_SCAN_PAGES;
   const [pageIndex, setPageIndex] = useVisualState("look-scanned", "pageIndex", 0);
-  const [preview, setPreview] = useState<ImageData | null>(null);
+  const [seedState, setSeedState] = useState<{ doc: ScanDocument; value: string } | null>(null);
+  const seedReady = !!seedInput.trim() || !doc || (seedState?.doc === doc && !!seedState.value);
+  const seedPending = !!doc && !seedInput.trim() && seedState?.doc !== doc;
+  const [raster, setRaster] = useState<{ doc: ScanDocument; dpi: number; source: ScanPageSource | null } | null>(null);
+  const source = raster?.doc === doc && raster?.dpi === params.dpi ? raster.source : null;
+  const [current, setCurrent] = useState<{ source: ScanPageSource; index: number; page: ScanPage } | null>(null);
+  const currentPage = current?.source === source && current?.index === pageIndex ? current.page : null;
+  const [previewState, setPreviewState] = useState<{
+    source: ScanPageSource;
+    index: number;
+    params: ScanParams;
+    seed: string;
+    image: ImageData;
+  } | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [importing, setLoading] = useState(false);
+  const loading = importing || seedPending || (!!doc && (raster?.doc !== doc || raster?.dpi !== params.dpi));
   const [exporting, setExporting] = useState(false);
+  const exportJob = useRef<AbortController | null>(null);
+  useEffect(() => () => exportJob.current?.abort(), []);
   const [status, setStatus] = useVisualState("look-scanned", "status", "选择 PDF 或图片开始");
-  const previewGen = useRef(0);
-  const dpiRerasterGen = useRef(0);
   const { begin: beginImport, cancel: cancelImport } = useLatestTask();
 
   const effectiveSeed = useCallback(() => {
     if (seedInput.trim()) return seedInput.trim();
     if (!doc) return "0";
-    return fnv1a64(doc.seedBytes);
-  }, [doc, seedInput]);
+    return seedState?.doc === doc ? seedState.value : "0";
+  }, [doc, seedInput, seedState]);
+
+  useEffect(() => {
+    if (!doc) return;
+    const controller = new AbortController();
+    void hashScanBytes(doc.seedBytes, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setSeedState({ doc, value });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setSeedState({ doc, value: "" });
+          setStatus(`默认种子计算失败：${String(error)}`);
+        }
+      });
+    return () => controller.abort();
+  }, [doc, setStatus]);
+
+  const preview =
+    previewState?.source === source &&
+    previewState?.index === pageIndex &&
+    previewState?.params === params &&
+    previewState?.seed === effectiveSeed()
+      ? previewState.image
+      : null;
+  const pageCount = source?.count ?? 0;
 
   useVisualWorkbench({
     toolId: "look-scanned",
-    params: { ...params, seed: effectiveSeed() },
+    params: seedReady ? { ...params, seed: effectiveSeed() } : null,
     inputs: [
       {
         id: "source",
@@ -106,140 +132,108 @@ export default function LookScannedPage() {
           const nextDoc: ScanDocument = {
             kind: "images",
             imagePages: [asset.image],
-            seedBytes: new Uint8Array(asset.image.data.buffer.slice(0)),
+            seedBytes: new Uint8Array(
+              asset.image.data.buffer,
+              asset.image.data.byteOffset,
+              asset.image.data.byteLength,
+            ),
             baseName: asset.label.replace(/\.[^.]+$/, "") || "image",
           };
           setDoc(nextDoc);
-          setPageSource({ doc: nextDoc, dpi: params.dpi });
           setPageIndex(0);
-          setPreview(null);
-          setPages([
-            {
-              imageData: asset.image,
-              widthPt: (asset.image.width * 72) / params.dpi,
-              heightPt: (asset.image.height * 72) / params.dpi,
-              label: asset.label,
-            },
-          ]);
         },
       },
     ],
-    resources: [
-      {
-        id: "source",
-        label: pages[pageIndex]?.label || "当前原始页",
-        kind: "image",
-        image: pages[pageIndex]?.imageData,
-      },
-      ...(pages[pageIndex]
+    resources:
+      source && currentPage && seedReady
         ? [
+            {
+              id: "source",
+              label: currentPage.label,
+              kind: "image",
+              preview: currentPage.imageData,
+              prepare: async (signal) => (await source.get(pageIndex, signal)).imageData,
+            },
             {
               id: "result",
               label: "当前扫描效果",
-              kind: "image" as const,
+              kind: "image",
               preview,
-              prepare: async () => {
-                const error = validateScanParams(params);
-                if (error) throw new Error(error);
-                return runScanEffects(pages[pageIndex].imageData, params, `${effectiveSeed()}:page:${pageIndex}`);
+              prepare: async (signal) => {
+                const page = await source.get(pageIndex, signal);
+                return processScanImage(page.imageData, params, `${effectiveSeed()}:page:${pageIndex}`, signal);
               },
             },
           ]
-        : []),
-    ],
+        : [],
   });
 
-  const refreshPreview = useCallback(
-    (sourcePages: ScanPage[], index: number, p: ScanParams, seed: string) => {
-      const page = sourcePages[index];
-      if (!page) {
-        setPreview(null);
-        return;
-      }
-      const err = validateScanParams(p);
-      if (err) {
-        setStatus(err);
-        return;
-      }
-      const gen = ++previewGen.current;
-      // Defer heavy work so slider stays responsive.
-      return requestAnimationFrame(() => {
-        if (gen !== previewGen.current) return;
-        try {
-          const out = runScanEffects(page.imageData, p, `${seed}:page:${index}`);
-          if (gen !== previewGen.current) return;
-          setPreview(out);
-          setStatus(`预览 · ${page.label} · seed ${seed.slice(0, 12)}${seed.length > 12 ? "…" : ""}`);
-        } catch (e) {
-          if (gen !== previewGen.current) return;
-          setStatus(`预览失败：${String(e)}`);
-        }
-      });
-    },
-    [setStatus],
-  );
-
-  // Debounced preview when params / page / seed change (no re-decode).
-  const hasPages = pages.length > 0;
-  const [previousHasPages, setPreviousHasPages] = useState(hasPages);
-  if (previousHasPages !== hasPages) {
-    setPreviousHasPages(hasPages);
-    if (!hasPages) setPreview(null);
-  }
-  useEffect(() => {
-    if (pages.length === 0) return;
-    const seed = effectiveSeed();
-    let frame: number | undefined;
-    const t = window.setTimeout(() => {
-      frame = refreshPreview(pages, pageIndex, params, seed);
-    }, 120);
-    return () => {
-      window.clearTimeout(t);
-      if (frame !== undefined) cancelAnimationFrame(frame);
-      previewGen.current += 1;
-    };
-  }, [pages, pageIndex, params, effectiveSeed, refreshPreview]);
-
-  // Re-rasterize PDF when DPI changes; for images only update pt sizes.
   useEffect(() => {
     if (!doc) return;
-    const gen = ++dpiRerasterGen.current;
     const controller = new AbortController();
-    void (async () => {
-      try {
-        setLoading(true);
-        const nextPages = await buildPagesFromDocument(doc, params.dpi, controller.signal);
-        if (controller.signal.aborted || gen !== dpiRerasterGen.current) return;
-        setPages(nextPages);
-        setPageSource({ doc, dpi: params.dpi });
-        setPageIndex((i) => Math.min(i, Math.max(0, nextPages.length - 1)));
-        setStatus(
-          doc.kind === "pdf"
-            ? `已就绪 · PDF ${nextPages.length} 页 · ${params.dpi} DPI`
-            : `已就绪 · ${nextPages.length} 张图片 · ${params.dpi} DPI`,
-        );
-      } catch (e) {
-        if (!controller.signal.aborted) notifyOperationError("重新渲染失败", e);
-      } finally {
-        if (!controller.signal.aborted && gen === dpiRerasterGen.current) setLoading(false);
-      }
-    })();
+    let opened: ScanPageSource | undefined;
+    void openScanPageSource(doc, params.dpi, controller.signal)
+      .then((next) => {
+        opened = next;
+        if (controller.signal.aborted) {
+          void next.dispose().catch(() => {});
+          return;
+        }
+        setRaster({ doc, dpi: params.dpi, source: next });
+        setPageIndex((index) => Math.min(index, Math.max(0, next.count - 1)));
+        setStatus(`已就绪 · ${next.count} 页 · ${params.dpi} DPI`);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setRaster({ doc, dpi: params.dpi, source: null });
+          notifyOperationError("加载页面失败", error);
+          setStatus(String(error));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => {
       controller.abort();
+      void opened?.dispose().catch(() => {});
     };
-  }, [doc, params.dpi, setPageIndex, setPages, setPageSource, setStatus]);
+  }, [doc, params.dpi, setPageIndex, setStatus]);
+
+  useEffect(() => {
+    if (!source || !seedReady) return;
+    const controller = new AbortController();
+    const seed = effectiveSeed();
+    const cancelScheduled = scheduleDebounced(() => {
+      void (async () => {
+        const page = await source.get(pageIndex, controller.signal, true);
+        controller.signal.throwIfAborted();
+        setCurrent({ source, index: pageIndex, page });
+        const image = await processScanImage(page.imageData, params, `${seed}:page:${pageIndex}`, controller.signal);
+        controller.signal.throwIfAborted();
+        setPreviewState({ source, index: pageIndex, params, seed, image });
+        setStatus(
+          `缩略预览 · ${page.label} · 保存使用所选 DPI · seed ${seed.slice(0, 12)}${seed.length > 12 ? "…" : ""}`,
+        );
+      })().catch((error) => {
+        if (!controller.signal.aborted) setStatus(`预览失败：${String(error)}`);
+      });
+    }, 120);
+    return () => {
+      cancelScheduled();
+      controller.abort();
+    };
+  }, [source, seedReady, pageIndex, params, effectiveSeed, setStatus]);
 
   const clearDocument = useCallback(() => {
     cancelImport();
-    previewGen.current += 1;
     setDoc(null);
-    setPages([]);
-    setPageSource(null);
+    setRaster(null);
+    setCurrent(null);
+    setPreviewState(null);
     setPageIndex(0);
-    setPreview(null);
     setLoading(false);
     setStatus("选择 PDF 或图片开始");
-  }, [cancelImport, setDoc, setPageIndex, setPages, setPageSource, setStatus]);
+  }, [cancelImport, setDoc, setPageIndex, setStatus]);
 
   const loadFromBrowserFiles = useCallback(
     async (fileList: FileList | File[]) => {
@@ -371,7 +365,7 @@ export default function LookScannedPage() {
   );
 
   const exportPdf = useCallback(async () => {
-    if (!doc || pages.length === 0) {
+    if (!doc || !source || source.count === 0 || !seedReady) {
       notifyOperationError("导出失败", "请先加载文件");
       return;
     }
@@ -382,21 +376,12 @@ export default function LookScannedPage() {
     }
     setExporting(true);
     setStatus("正在生成扫描 PDF…");
+    const controller = new AbortController();
+    exportJob.current = controller;
     try {
-      const seed = effectiveSeed();
-      const processed: ScanPage[] = [];
-      for (let i = 0; i < pages.length; i++) {
-        setStatus(`处理第 ${i + 1} / ${pages.length} 页…`);
-        // Yield between pages so progress and cancellation can be presented.
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        const page = pages[i]!;
-        processed.push({
-          ...page,
-          imageData: runScanEffects(page.imageData, params, `${seed}:page:${i}`),
-        });
-      }
-      setStatus("组装 PDF…");
-      const pdfBytes = await assembleScannedPdf(processed, params.jpegQuality);
+      const pdfBytes = await exportScannedPdf(source, params, effectiveSeed(), controller.signal, (completed, total) =>
+        setStatus(`处理第 ${completed} / ${total} 页…`),
+      );
       const filename = `${doc.baseName}.scanned.pdf`;
 
       if (isTauriRuntime()) {
@@ -413,8 +398,10 @@ export default function LookScannedPage() {
           setStatus("已取消保存");
           return;
         }
+        controller.signal.throwIfAborted();
         await api.syncFileSaveAllowlist(savePath);
-        await api.writeBase64ToFile(bytesToBase64(pdfBytes), savePath);
+        controller.signal.throwIfAborted();
+        await writePathBytes(savePath, pdfBytes);
         notifyOperationSuccess("已保存", filename);
         setStatus(`已保存 · ${filename}`);
       } else {
@@ -422,28 +409,43 @@ export default function LookScannedPage() {
         setStatus(dispatched ? `已提交浏览器下载 · ${filename}` : "下载未提交");
       }
     } catch (e) {
-      notifyOperationError("导出失败", e);
-      setStatus(`导出失败：${String(e)}`);
+      if (controller.signal.aborted) setStatus("已取消扫描 PDF 导出");
+      else {
+        notifyOperationError("导出失败", e);
+        setStatus(`导出失败：${String(e)}`);
+      }
     } finally {
+      if (exportJob.current === controller) exportJob.current = null;
       setExporting(false);
     }
-  }, [doc, pages, params, setStatus, effectiveSeed]);
+  }, [doc, source, seedReady, params, setStatus, effectiveSeed]);
 
   const exportCurrentImage = useCallback(async () => {
-    if (!doc || !preview) {
+    if (!doc || !source || !preview) {
       notifyOperationError("导出失败", "没有可保存的预览");
       return;
     }
     setExporting(true);
+    const controller = new AbortController();
+    exportJob.current = controller;
     try {
-      const jpeg = await imageDataToJpegBytes(preview, params.jpegQuality);
+      const page = await source.get(pageIndex, controller.signal);
+      const image = await processScanImage(
+        page.imageData,
+        params,
+        `${effectiveSeed()}:page:${pageIndex}`,
+        controller.signal,
+      );
+      const jpeg = await imageDataToJpegBytes(image, params.jpegQuality);
+      controller.signal.throwIfAborted();
       const filename = `${doc.baseName}-p${String(pageIndex + 1).padStart(3, "0")}.jpg`;
       if (isTauriRuntime()) {
         const savePath = await pickSavePath(filename, ["jpg", "jpeg"]);
         if (!savePath) return;
         const finalPath = savePath.includes(".") ? savePath : `${savePath}.jpg`;
         if (finalPath !== savePath) await api.syncFileSaveAllowlist(finalPath);
-        await api.writeBase64ToFile(bytesToBase64(jpeg), finalPath);
+        controller.signal.throwIfAborted();
+        await writePathBytes(finalPath, jpeg);
         notifyOperationSuccess("已保存", filename);
         setStatus(`已保存 · ${filename}`);
       } else {
@@ -451,18 +453,20 @@ export default function LookScannedPage() {
         setStatus(dispatched ? `已提交浏览器下载 · ${filename}` : "下载未提交");
       }
     } catch (e) {
-      notifyOperationError("保存图片失败", e);
+      if (controller.signal.aborted) setStatus("已取消图像导出");
+      else notifyOperationError("保存图片失败", e);
     } finally {
+      if (exportJob.current === controller) exportJob.current = null;
       setExporting(false);
     }
-  }, [doc, preview, params.jpegQuality, pageIndex, setStatus]);
+  }, [doc, source, preview, params, effectiveSeed, pageIndex, setStatus]);
 
   const busy = loading || exporting;
   useDesktopTask(busy);
   const fileLabel = doc
     ? doc.kind === "pdf"
-      ? `${doc.baseName}.pdf · ${pages.length} 页`
-      : `${doc.baseName} · ${pages.length} 张`
+      ? `${doc.baseName}.pdf · ${pageCount} 页`
+      : `${doc.baseName} · ${pageCount} 张`
     : null;
 
   return (
@@ -497,12 +501,17 @@ export default function LookScannedPage() {
             <Button
               type="button"
               size="sm"
-              disabled={!doc || pages.length === 0 || busy}
+              disabled={!doc || !source || source.count === 0 || !seedReady || busy}
               onClick={() => void exportPdf()}
             >
               <Download className="mr-1.5 h-3.5 w-3.5" />
               生成扫描 PDF
             </Button>
+            {exporting && (
+              <Button type="button" variant="outline" size="sm" onClick={() => exportJob.current?.abort()}>
+                取消导出
+              </Button>
+            )}
           </div>
         }
       />
@@ -543,7 +552,7 @@ export default function LookScannedPage() {
             <LookScannedPreview
               imageData={preview}
               pageIndex={pageIndex}
-              pageCount={pages.length}
+              pageCount={pageCount}
               loading={loading}
               status={status}
               onPageChange={setPageIndex}

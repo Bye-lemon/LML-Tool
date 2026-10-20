@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   config: vi.fn(),
   state: vi.fn(),
   apply: vi.fn(),
-  disable: vi.fn(),
   refresh: vi.fn(),
   retryConfig: vi.fn(),
   error: vi.fn(),
@@ -17,14 +16,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/hooks/useQueries", () => ({ useProxyConfigQuery: mocks.config, useProxyStateQuery: mocks.state }));
 vi.mock("@/hooks/useMutations", () => ({
   useApplyProxyMutation: () => ({ mutateAsync: mocks.apply, isPending: false }),
-  useDisableProxyMutation: () => ({ mutateAsync: mocks.disable, isPending: false }),
 }));
 vi.mock("@/lib/feedback", () => ({
   queryErrorDescription: (error: unknown) => String(error),
   notifyOperationError: mocks.error,
   notifyOperationSuccess: mocks.success,
 }));
-// Fail closed if a page accidentally bypasses the mocked hooks and invokes native commands.
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: () => {
     throw new Error("Native calls forbidden in proxy tests");
@@ -36,59 +33,215 @@ const config = {
   default_bypass_profiles: [],
   bypass_local: true,
 };
-function state(enabled = false, error?: Error) {
-  mocks.state.mockReturnValue({
-    data: { enabled, server: "127.0.0.1:9999", proxy_override: "" },
-    error,
-    isFetching: false,
-    refetch: mocks.refresh,
-  });
+const actual = {
+  enabled: true,
+  server: "127.0.0.1:9999",
+  proxy_override: "",
+  use_setup_script: false,
+  setup_script_url: "",
+  auto_detect: true,
+};
+function state(overrides = {}, error?: Error) {
+  mocks.state.mockReturnValue({ data: { ...actual, ...overrides }, error, isFetching: false, refetch: mocks.refresh });
 }
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.config.mockReturnValue({ data: config, isLoading: false, refetch: mocks.retryConfig });
   state();
-  mocks.refresh.mockResolvedValue({ data: {} });
+  mocks.refresh.mockResolvedValue({ data: actual });
   mocks.apply.mockResolvedValue("mock applied");
-  mocks.disable.mockResolvedValue("mock disabled");
 });
 afterEach(cleanup);
+
+it("keeps apply disabled and shows actual values until a section is edited", async () => {
+  state({ server: "127.0.0.1:8888", proxy_override: "*.internal" });
+  render(<ProxyPage />);
+  const apply = screen.getByRole("button", { name: "应用" });
+  expect(apply).toBeDisabled();
+  fireEvent.click(apply);
+  expect(mocks.apply).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText("查看应用前后对照"));
+  expect(within(screen.getByRole("table")).queryByText("有变更")).not.toBeInTheDocument();
+});
+
+it("applies only PAC even when the active manual proxy has no configured profile", async () => {
+  mocks.config.mockReturnValue({ data: { ...config, server_profiles: [] } });
+  state({ server: "127.0.0.1:8888", proxy_override: "*.internal" });
+  render(
+    <MemoryRouter>
+      <ProxyPage />
+    </MemoryRouter>,
+  );
+  await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+  fireEvent.change(screen.getByLabelText("脚本地址"), { target: { value: "https://proxy.example/pac" } });
+  await userEvent.click(screen.getByText("查看应用前后对照"));
+  expect(within(screen.getByRole("table")).getAllByText("127.0.0.1:8888")).toHaveLength(2);
+  expect(within(screen.getByRole("table")).getAllByText("*.internal")).toHaveLength(2);
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith(
+    expect.objectContaining({ settings: expect.objectContaining({ apply_manual: false, apply_setup_script: true }) }),
+  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "应用" })).toBeDisabled());
+});
+
+it("does not validate or rewrite an untouched PAC when applying manual changes", async () => {
+  state({ use_setup_script: true, setup_script_url: "file:///C:/existing.pac" });
+  render(<ProxyPage />);
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith(
+    expect.objectContaining({
+      settings: expect.objectContaining({ enabled: false, apply_manual: true, apply_setup_script: false }),
+    }),
+  );
+});
+
+it("applies both sections when both are edited", async () => {
+  state({ enabled: false });
+  render(<ProxyPage />);
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+  fireEvent.change(screen.getByLabelText("脚本地址"), { target: { value: "https://proxy.example/pac" } });
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith(
+    expect.objectContaining({ settings: expect.objectContaining({ apply_manual: true, apply_setup_script: true }) }),
+  );
+});
 
 it("shows configuration failures and retries without applying anything", async () => {
   mocks.config.mockReturnValue({ error: new Error("mock config unreadable"), refetch: mocks.retryConfig });
   render(<ProxyPage />);
-  expect(screen.getByText("初始化失败")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "重试" }));
   expect(mocks.retryConfig).toHaveBeenCalledOnce();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
-
-it("shows state failures instead of displaying a cached enabled status", async () => {
-  state(true, new Error("mock state read denied"));
+it("fails closed when actual state cannot be read", async () => {
+  state({}, new Error("mock read denied"));
   render(<ProxyPage />);
   expect(screen.getByText("读取代理状态失败")).toBeInTheDocument();
-  expect(screen.queryByText("已启用")).not.toBeInTheDocument();
-  expect(screen.queryByRole("switch", { name: "关闭系统代理" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "使用设置脚本" })).toBeDisabled();
+  await userEvent.click(screen.getByText("查看应用前后对照"));
+  const table = screen.getByRole("table", { name: "系统代理实际值与待应用值" });
+  expect(within(table).getAllByRole("rowheader")).toHaveLength(5);
+  expect(within(table).getAllByText("状态未知")).toHaveLength(5);
+  expect(within(table).queryByText("有变更")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "重试" }));
   expect(mocks.refresh).toHaveBeenCalledOnce();
 });
-
-it.each(["应用", "启用系统代理", "关闭系统代理"])(
-  "reports %s failure, refreshes actual state and unlocks",
-  async (action) => {
-    state(action === "关闭系统代理");
-    mocks.apply.mockRejectedValue(new Error("mock write denied"));
-    mocks.disable.mockRejectedValue(new Error("mock write denied"));
+it("only edits drafts until apply and preserves the script address when switching off", async () => {
+  state({ use_setup_script: true, setup_script_url: "https://proxy.example/config" });
+  render(<ProxyPage />);
+  await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+  expect(screen.getByLabelText("脚本地址")).toHaveValue("https://proxy.example/config");
+  expect(screen.getByLabelText("脚本地址")).toBeDisabled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith({
+    serverProfileId: "mock",
+    bypassProfileIds: [],
+    bypassLocal: true,
+    settings: {
+      enabled: true,
+      use_setup_script: false,
+      setup_script_url: "https://proxy.example/config",
+      apply_manual: false,
+      apply_setup_script: true,
+    },
+  });
+});
+it("uses actual PAC settings rather than absent or conflicting saved defaults", () => {
+  mocks.config.mockReturnValue({
+    data: { ...config, use_setup_script: false, setup_script_url: "https://old.example" },
+  });
+  state({ enabled: false, use_setup_script: true, setup_script_url: "http://localhost/config" });
+  render(<ProxyPage />);
+  expect(screen.getByRole("switch", { name: "使用设置脚本" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "使用代理服务器" })).not.toBeChecked();
+  expect(screen.getByLabelText("脚本地址")).toHaveValue("http://localhost/config");
+  expect(screen.getByLabelText("设置脚本开启")).toBeInTheDocument();
+});
+it("applies PAC without server profiles or bypass rules", async () => {
+  mocks.config.mockReturnValue({ data: { ...config, server_profiles: [], bypass_local: false } });
+  state({ enabled: false });
+  render(
+    <MemoryRouter>
+      <ProxyPage />
+    </MemoryRouter>,
+  );
+  await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+  expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
+  await userEvent.type(screen.getByLabelText("脚本地址"), "http://127.0.0.1:8080/config");
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith({
+    serverProfileId: "",
+    bypassProfileIds: [],
+    bypassLocal: false,
+    settings: {
+      enabled: false,
+      use_setup_script: true,
+      setup_script_url: "http://127.0.0.1:8080/config",
+      apply_manual: false,
+      apply_setup_script: true,
+    },
+  });
+});
+it.each(["ftp://proxy.example/config", "https://alice:secret@proxy.example/config", "not-a-url"])(
+  "blocks invalid script address %s",
+  async (address) => {
     render(<ProxyPage />);
-    await userEvent.click(screen.getByRole(action === "应用" ? "button" : "switch", { name: action }));
-    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining("失败"), expect.any(Error)));
-    expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "应用" })).toBeEnabled();
-    expect(mocks.success).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+    fireEvent.change(screen.getByLabelText("脚本地址"), { target: { value: address } });
+    expect(screen.getByLabelText("脚本地址")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
+    expect(mocks.apply).not.toHaveBeenCalled();
   },
 );
-
-it("prevents toggle/apply overlap and keeps locked until status reread completes", async () => {
+it("allows manual proxy with empty bypass rules", async () => {
+  mocks.config.mockReturnValue({ data: { ...config, bypass_local: false } });
+  state({ enabled: false });
+  render(<ProxyPage />);
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ bypassProfileIds: [], bypassLocal: false }));
+});
+it("keeps an explicitly empty bypass selection after preferences are reread", async () => {
+  const profile = { profile_id: "local", name: "Local", entries: [{ pattern: "localhost", comment: "" }] };
+  mocks.config.mockReturnValue({
+    data: { ...config, bypass_local: false, default_bypass_profiles: ["local"], bypass_profiles: [profile] },
+  });
+  const view = render(<ProxyPage />);
+  await userEvent.click(screen.getByLabelText("选择排除规则"));
+  await userEvent.click(screen.getByRole("switch", { name: "使用排除 Profile Local" }));
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ bypassProfileIds: [], bypassLocal: false }));
+  mocks.config.mockReturnValue({
+    data: { ...config, bypass_local: false, default_bypass_profiles: [], bypass_profiles: [profile] },
+  });
+  view.rerender(<ProxyPage />);
+  expect(screen.getByRole("switch", { name: "使用排除 Profile Local" })).not.toBeChecked();
+});
+it("disables manual configuration when manual proxy is off", async () => {
+  state({ enabled: false });
+  render(<ProxyPage />);
+  expect(screen.getByRole("combobox", { name: "代理 Profile" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "本地(Intranet)地址不走代理" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  expect(screen.getByRole("combobox", { name: "代理 Profile" })).toBeEnabled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+it("reports apply failures, refreshes actual state and unlocks", async () => {
+  mocks.apply.mockRejectedValue(new Error("mock write denied"));
+  state({ enabled: false });
+  render(<ProxyPage />);
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  await userEvent.click(screen.getByRole("button", { name: "应用" }));
+  await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("应用失败", expect.any(Error)));
+  expect(mocks.refresh).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "应用" })).toBeEnabled();
+  expect(mocks.success).not.toHaveBeenCalled();
+});
+it("prevents overlapping writes and freezes drafts until reread completes", async () => {
   let finish!: (value: string) => void;
   let finishRefresh!: (value: object) => void;
   mocks.apply.mockImplementation(
@@ -103,67 +256,41 @@ it("prevents toggle/apply overlap and keeps locked until status reread completes
         finishRefresh = resolve;
       }),
   );
+  state({ enabled: false });
   render(<ProxyPage />);
-  const toggle = screen.getByRole("switch", { name: "启用系统代理" });
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
   const apply = screen.getByRole("button", { name: "应用" });
   act(() => {
-    fireEvent.click(toggle);
     fireEvent.click(apply);
-    fireEvent.click(toggle);
+    fireEvent.click(apply);
   });
   expect(mocks.apply).toHaveBeenCalledOnce();
   expect(apply).toBeDisabled();
-  expect(toggle).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "使用设置脚本" })).toBeDisabled();
   await act(async () => finish("mock applied"));
   expect(apply).toBeDisabled();
-  await act(async () => finishRefresh({ data: {} }));
-  expect(screen.getByRole("button", { name: "应用" })).toBeEnabled();
+  await act(async () => finishRefresh({ data: actual }));
+  expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
 });
-
-it("prevents apply while disabling and allows retry after failure", async () => {
-  state(true);
-  let fail!: (reason: Error) => void;
-  mocks.disable.mockImplementation(
-    () =>
-      new Promise((_, reject) => {
-        fail = reject;
-      }),
-  );
+it.each(["reject", "query-error"])("reports post-write reread failure: %s", async (mode) => {
+  if (mode === "reject") mocks.refresh.mockRejectedValue(new Error("mock read failed"));
+  else mocks.refresh.mockResolvedValue({ error: new Error("mock read failed") });
+  state({ enabled: false });
   render(<ProxyPage />);
-  await userEvent.click(screen.getByRole("switch", { name: "关闭系统代理" }));
-  const apply = screen.getByRole("button", { name: /应用中/ });
-  expect(apply).toBeDisabled();
-  fireEvent.click(apply);
-  expect(mocks.apply).not.toHaveBeenCalled();
-  await act(async () => fail(new Error("mock disable failed")));
-  await userEvent.click(screen.getByRole("button", { name: "应用" }));
-  expect(mocks.apply).toHaveBeenCalledOnce();
-});
-
-it("releases lock if the post-write status read also rejects", async () => {
-  mocks.refresh.mockRejectedValue(new Error("mock read failed"));
-  render(<ProxyPage />);
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
   await userEvent.click(screen.getByRole("button", { name: "应用" }));
   await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("读取代理状态失败", expect.any(Error)));
-  expect(screen.getByRole("button", { name: "应用" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
 });
-
-it("shows unknown actual comparison values without false change markers when state cannot be read", () => {
-  state(true, new Error("mock actual unknown"));
-  render(<ProxyPage />);
-  const table = screen.getByRole("table", { name: "系统代理实际值与待应用值" });
-  expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
-  expect(
-    within(table)
-      .getAllByRole("columnheader")
-      .every((head) => head.getAttribute("scope") === "col"),
-  ).toBe(true);
-  expect(within(table).getAllByText("状态未知")).toHaveLength(3);
-  expect(within(table).queryByText("有变更")).not.toBeInTheDocument();
-  expect(mocks.apply).not.toHaveBeenCalled();
+it("updates draft switches and address when refreshed system values change", () => {
+  const view = render(<ProxyPage />);
+  state({ enabled: false, use_setup_script: true, setup_script_url: "https://new.example/pac" });
+  view.rerender(<ProxyPage />);
+  expect(screen.getByRole("switch", { name: "使用代理服务器" })).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "使用设置脚本" })).toBeChecked();
+  expect(screen.getByLabelText("脚本地址")).toHaveValue("https://new.example/pac");
 });
-
-it("previews merged bypass profiles in native selection order with exact deduplication", async () => {
+it("preserves selected order and merged bypass preview", async () => {
   mocks.config.mockReturnValue({
     data: {
       ...config,
@@ -187,52 +314,12 @@ it("previews merged bypass profiles in native selection order with exact dedupli
         },
       ],
     },
-    isLoading: false,
-    refetch: mocks.retryConfig,
   });
+  state({ enabled: false });
   render(<ProxyPage />);
-  const table = screen.getByRole("table");
-  expect(await within(table).findByText(/10\.\*;LOCALHOST;localhost;<local>/)).toBeInTheDocument();
-  expect(mocks.apply).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  await userEvent.click(screen.getByText("查看应用前后对照"));
+  expect(within(screen.getByRole("table")).getByText(/10\.\*;LOCALHOST;localhost;<local>/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "应用" }));
-  expect(mocks.apply).toHaveBeenCalledWith({
-    serverProfileId: "mock",
-    bypassProfileIds: ["second", "first"],
-    bypassLocal: true,
-  });
-});
-
-it("groups and labels each bypass profile switch by its profile name", () => {
-  mocks.config.mockReturnValue({
-    data: {
-      ...config,
-      bypass_profiles: [
-        { profile_id: "private", name: "内网地址", entries: [{ pattern: "10.*", comment: "" }] },
-        { profile_id: "local", name: "本机服务", entries: [{ pattern: "localhost", comment: "" }] },
-      ],
-    },
-    isLoading: false,
-    refetch: mocks.retryConfig,
-  });
-  render(<ProxyPage />);
-  const group = screen.getByRole("group", { name: "排除 Profile（可多选组合）" });
-  expect(within(group).getByRole("switch", { name: "使用排除 Profile 内网地址" })).toBeInTheDocument();
-  expect(within(group).getByRole("switch", { name: "使用排除 Profile 本机服务" })).toBeInTheDocument();
-});
-
-it("links empty proxy profiles to proxy settings without writing system state", () => {
-  mocks.config.mockReturnValue({
-    data: { ...config, server_profiles: [] },
-    isLoading: false,
-    refetch: mocks.retryConfig,
-  });
-  render(
-    <MemoryRouter>
-      <ProxyPage />
-    </MemoryRouter>,
-  );
-  expect(screen.getByRole("link", { name: "配置代理 Profile" })).toHaveAttribute("href", "/net/proxy/manage");
-  expect(screen.getByRole("button", { name: "应用" })).toBeDisabled();
-  expect(mocks.apply).not.toHaveBeenCalled();
-  expect(mocks.disable).not.toHaveBeenCalled();
+  expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ bypassProfileIds: ["second", "first"] }));
 });

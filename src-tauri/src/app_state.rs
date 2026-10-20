@@ -16,7 +16,7 @@ impl Default for McpState {
     }
 }
 
-/// 允许 `read_file_as_base64` 读取的 PDF 规范路径
+/// 允许 `read_pdf_binary` 读取的 PDF 规范路径
 #[derive(Clone, Default)]
 pub struct PdfPickAllowlist {
     pub canonical_path: Arc<Mutex<Option<PathBuf>>>,

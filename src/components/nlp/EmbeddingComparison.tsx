@@ -1,3 +1,5 @@
+import type { ReactNode as DataGridRowContent } from "react";
+import { DataGridRecords } from "@/components/ui/data-grid";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -5,15 +7,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableScrollRegion,
-} from "@/components/ui/table";
+  DataGridCaption,
+  DataGridCell,
+  DataGridHead,
+  DataGridHeader,
+  DataGridRow,
+  DataGridScrollRegion,
+} from "@/components/ui/data-grid";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadBlob } from "@/lib/browser-download";
 import { EMBEDDING_MODELS, nearestAlignment, vectorMetrics, type EmbeddingConfig } from "@/lib/nlp-embedding";
@@ -232,29 +232,20 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               导出向量与实验 JSON
             </Button>
           </div>
-          <TableScrollRegion label="逐行余弦相似度，可横向滚动" axis="horizontal" className="rounded-lg border">
-            <Table unwrapped aria-label="逐行余弦相似度" className="w-full text-xs">
-              <TableCaption className="sr-only">逐行余弦相似度，点击单元格检查对应文本</TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col" className="p-2">
-                    A / B
-                  </TableHead>
-                  {result.right.map((row, j) => (
-                    <TableHead scope="col" key={j} className="p-2">
-                      B{row.index + 1}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {result.matrix.map((row, i) => (
-                  <TableRow key={i}>
-                    <TableHead scope="row" className="h-auto p-2">
+          <DataGridScrollRegion label="逐行余弦相似度，可横向滚动" axis="horizontal" className="rounded-lg border">
+            <DataGridRecords
+              unwrapped
+              aria-label="逐行余弦相似度"
+              className="w-full text-xs"
+              records={result.matrix.map((row, i) => {
+                return {
+                  id: String(i),
+                  cells: [
+                    <DataGridHead scope="row" className="h-auto p-2">
                       A{result.left[i].index + 1}
-                    </TableHead>
-                    {row.map((score, j) => (
-                      <TableCell key={j} className="p-1">
+                    </DataGridHead>,
+                    ...row.map((score, j) => (
+                      <DataGridCell key={j} className="p-1">
                         <Button
                           variant="ghost"
                           size="bare"
@@ -265,13 +256,31 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
                         >
                           {score.toFixed(3)}
                         </Button>
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableScrollRegion>
+                      </DataGridCell>
+                    )),
+                  ],
+                  renderRow: (__gridCells: DataGridRowContent) => <DataGridRow>{__gridCells}</DataGridRow>,
+                };
+              })}
+              header={
+                <>
+                  <DataGridCaption className="sr-only">逐行余弦相似度，点击单元格检查对应文本</DataGridCaption>
+                  <DataGridHeader>
+                    <DataGridRow>
+                      <DataGridHead scope="col" className="p-2">
+                        A / B
+                      </DataGridHead>
+                      {result.right.map((row, j) => (
+                        <DataGridHead scope="col" key={j} className="p-2">
+                          B{row.index + 1}
+                        </DataGridHead>
+                      ))}
+                    </DataGridRow>
+                  </DataGridHeader>
+                </>
+              }
+            />
+          </DataGridScrollRegion>
           <div className="responsive-metrics">
             {[
               ["Cosine similarity", metrics.cosine.toFixed(6)],

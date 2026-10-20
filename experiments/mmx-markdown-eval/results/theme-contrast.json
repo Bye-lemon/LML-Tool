@@ -1,0 +1,56 @@
+[
+  {
+    "theme": "github-light",
+    "background": "#ffffff",
+    "ratios": {
+      "attr": 7.59,
+      "code-inline": 7.39,
+      "command": 5.05,
+      "comment": 4.55,
+      "deleted": 5.36,
+      "function": 5.05,
+      "heading": 7.59,
+      "inserted": 5.08,
+      "keyword": 5.36,
+      "link": 5.19,
+      "literal": 7.59,
+      "meta": 6.39,
+      "number": 7.59,
+      "operator": 5.05,
+      "property": 7.59,
+      "selector": 7.39,
+      "string": 4.96,
+      "tag": 7.39,
+      "token": 14.65,
+      "type": 7.39,
+      "variable": 7.39
+    }
+  },
+  {
+    "theme": "github-dark",
+    "background": "#0d1117",
+    "ratios": {
+      "attr": 9.73,
+      "code-inline": 9.77,
+      "command": 9.72,
+      "comment": 6.15,
+      "deleted": 7.51,
+      "function": 9.72,
+      "heading": 9.73,
+      "inserted": 12.32,
+      "keyword": 7.51,
+      "link": 7.49,
+      "literal": 9.73,
+      "meta": 6.15,
+      "number": 9.73,
+      "operator": 9.72,
+      "property": 9.73,
+      "selector": 12.32,
+      "string": 12.31,
+      "tag": 12.32,
+      "token": 12.26,
+      "type": 9.77,
+      "variable": 9.77
+    }
+  }
+]

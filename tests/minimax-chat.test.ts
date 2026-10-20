@@ -11,6 +11,165 @@ const deferred = <T>() => {
   });
   return { promise, resolve, reject };
 };
+it("edits an earlier user message in place and regenerates without later turns", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const generate = vi.fn().mockResolvedValue("回答");
+  const chat = createChatController({ load: async () => empty(), save, generate });
+  await chat.load();
+  chat.create();
+  const originalId = chat.snapshot().activeId!;
+  await chat.send(originalId, "原问题");
+  await chat.send(originalId, "后续问题");
+  const original = structuredClone(chat.snapshot().threads[0]);
+  expect(chat.edit(originalId, original.messages[0].id, "修改后的问题")).toBe(true);
+  const branchId = chat.snapshot().activeId!;
+  expect(branchId).toBe(originalId);
+  expect(chat.snapshot().threads).toHaveLength(1);
+  await vi.waitFor(() => expect(chat.running(branchId)).toBe(false));
+  expect(chat.snapshot().threads[0].versions![0].variants[0]).toEqual(original.messages);
+  expect(generate.mock.calls.at(-1)![0].messages).toEqual([{ role: "user", content: "修改后的问题" }]);
+  expect(chat.snapshot().threads.find((t) => t.id === branchId)?.messages).toHaveLength(2);
+  expect(chat.edit(originalId, original.messages[1].id, "不能编辑回答")).toBe(false);
+  expect(chat.edit(originalId, original.messages[0].id, " ")).toBe(false);
+});
+it("blocks editing an active run and allows in-place edits at the conversation limit", async () => {
+  const done = deferred<string>();
+  const chat = createChatController({
+    load: async () => empty(),
+    save: async () => undefined,
+    generate: () => done.promise,
+  });
+  await chat.load();
+  chat.create();
+  const id = chat.snapshot().activeId!;
+  const pending = chat.send(id, "问题");
+  const messageId = chat.snapshot().threads[0].messages[0].id;
+  expect(chat.edit(id, messageId, "修改")).toBe(false);
+  done.resolve("回答");
+  await pending;
+  for (let i = 1; i < 200; i++) chat.create();
+  expect(chat.edit(id, messageId, "修改")).toBe(true);
+  await vi.waitFor(() => expect(chat.running(id)).toBe(false));
+  expect(chat.snapshot().threads).toHaveLength(200);
+});
+it("keeps four edited versions, their continuations and selections after reloading", async () => {
+  let stored: ChatArchive = empty();
+  const generate = vi.fn(async (input: ChatRequest) => `回答：${input.messages.at(-1)!.content}`);
+  const api = {
+    load: async () => structuredClone(stored),
+    save: async (archive: ChatArchive) => {
+      stored = structuredClone(archive);
+    },
+    generate,
+  };
+  const chat = createChatController(api);
+  await chat.load();
+  chat.create();
+  const id = chat.snapshot().activeId!;
+  await chat.send(id, "版本1");
+  await chat.send(id, "版本1的后续");
+  const original = structuredClone(chat.snapshot().threads[0].messages);
+  for (let i = 2; i <= 4; i++) {
+    const head = chat.snapshot().threads[0].messages[0].id;
+    expect(chat.edit(id, head, `版本${i}`)).toBe(true);
+    await vi.waitFor(() => expect(chat.running(id)).toBe(false));
+    await chat.send(id, `版本${i}的后续`);
+  }
+  expect(chat.snapshot().threads).toHaveLength(1);
+  expect(chat.snapshot().threads[0].versions![0].variants).toHaveLength(4);
+  const latestHead = chat.snapshot().threads[0].messages[0].id;
+  expect(chat.switchVersion(id, latestHead, 0)).toBe(true);
+  expect(chat.snapshot().threads[0].messages).toEqual(original);
+  expect(chat.switchVersion(id, original[0].id, 1)).toBe(true);
+  expect(chat.snapshot().threads[0].messages.map((m) => m.text)).toEqual([
+    "版本2",
+    "回答：版本2",
+    "版本2的后续",
+    "回答：版本2的后续",
+  ]);
+  await chat.send(id, "沿版本2继续");
+  expect(generate.mock.calls.at(-1)![0].messages.map((m) => m.content)).toEqual([
+    "版本2",
+    "回答：版本2",
+    "版本2的后续",
+    "回答：版本2的后续",
+    "沿版本2继续",
+  ]);
+  await vi.waitFor(() => expect(stored.threads[0].messages).toHaveLength(6));
+  const restored = createChatController(api);
+  await restored.load();
+  expect(restored.snapshot().loadError).toBe("");
+  const secondHead = restored.snapshot().threads[0].messages[0].id;
+  expect(restored.switchVersion(id, secondHead, 3)).toBe(true);
+  expect(restored.snapshot().threads[0].messages[2].text).toBe("版本4的后续");
+  expect(restored.switchVersion(id, latestHead, 1)).toBe(true);
+  expect(restored.snapshot().threads[0].messages.at(-2)!.text).toBe("沿版本2继续");
+  expect(restored.switchVersion(id, secondHead, -1)).toBe(false);
+  expect(restored.switchVersion(id, secondHead, 99)).toBe(false);
+});
+it("preserves regenerated replies and nested message branches without generating on switch", async () => {
+  const generate = vi
+    .fn()
+    .mockResolvedValueOnce("初始回答")
+    .mockResolvedValueOnce("重试回答")
+    .mockResolvedValue("后续回答");
+  const chat = createChatController({ load: async () => empty(), save: async () => undefined, generate });
+  await chat.load();
+  chat.create();
+  const id = chat.snapshot().activeId!;
+  await chat.send(id, "问题");
+  const userId = chat.snapshot().threads[0].messages[0].id;
+  const firstReply = chat.snapshot().threads[0].messages[1].id;
+  await chat.reload(id, userId);
+  const secondReply = chat.snapshot().threads[0].messages[1].id;
+  await chat.send(id, "第二轮");
+  const secondTurn = chat.snapshot().threads[0].messages[2].id;
+  expect(chat.edit(id, secondTurn, "修改第二轮")).toBe(true);
+  await vi.waitFor(() => expect(chat.running(id)).toBe(false));
+  const editedTurn = chat.snapshot().threads[0].messages[2].id;
+  const calls = generate.mock.calls.length;
+  expect(chat.switchVersion(id, secondReply, 0)).toBe(true);
+  expect(chat.snapshot().threads[0].messages.map((m) => m.text)).toEqual(["问题", "初始回答"]);
+  expect(chat.switchVersion(id, firstReply, 1)).toBe(true);
+  expect(chat.snapshot().threads[0].messages[2].text).toBe("修改第二轮");
+  expect(chat.switchVersion(id, editedTurn, 0)).toBe(true);
+  expect(chat.snapshot().threads[0].messages[2].text).toBe("第二轮");
+  expect(chat.switchVersion(id, secondTurn, 1)).toBe(true);
+  expect(generate).toHaveBeenCalledTimes(calls);
+});
+it("blocks version switches during generation and restores stopped versions after reload", async () => {
+  const done = deferred<string>();
+  const generate = vi
+    .fn()
+    .mockResolvedValueOnce("初始回答")
+    .mockImplementationOnce(() => done.promise);
+  let stored: ChatArchive = empty();
+  const api = {
+    load: async () => stored,
+    save: async (archive: ChatArchive) => {
+      stored = structuredClone(archive);
+    },
+    generate,
+  };
+  const chat = createChatController(api);
+  await chat.load();
+  chat.create();
+  const id = chat.snapshot().activeId!;
+  await chat.send(id, "问题");
+  const userId = chat.snapshot().threads[0].messages[0].id;
+  expect(chat.edit(id, userId, "修改问题")).toBe(true);
+  const nextId = chat.snapshot().threads[0].messages[0].id;
+  expect(chat.switchVersion(id, nextId, 0)).toBe(false);
+  chat.stop(id);
+  done.resolve("中断");
+  await vi.waitFor(() => expect(chat.running(id)).toBe(false));
+  expect(chat.switchVersion(id, nextId, 0)).toBe(true);
+  await vi.waitFor(() => expect(stored.threads[0].messages[0].id).toBe(userId));
+  const restored = createChatController(api);
+  await restored.load();
+  expect(restored.switchVersion(id, userId, 1)).toBe(true);
+  expect(restored.snapshot().threads[0].messages[1].status).toBe("stopped");
+});
 it("keeps streamed answers attached to their original thread across switching and unsubscribe", async () => {
   const done = deferred<string>();
   let receive!: (text: string) => void;

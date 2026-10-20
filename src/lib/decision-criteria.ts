@@ -41,6 +41,7 @@ export function readCriteriaForm(type: QuestionType, text: string): CriteriaForm
 }
 
 export function writeCriteriaForm(type: QuestionType, form: CriteriaForm): string {
+  if (type === "box") return "";
   if (type === "noul") {
     const criteria = { ...(form.yes ? { true: form.yes } : {}), ...(form.no ? { false: form.no } : {}) };
     return Object.keys(criteria).length ? JSON.stringify(criteria, null, 2) : "";

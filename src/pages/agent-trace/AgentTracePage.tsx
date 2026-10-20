@@ -1,12 +1,7 @@
-import { resolvePrices } from "@/lib/agent-trace/price-policy";
+import { useAppShortcut } from "@/hooks/useAppShortcut";
+import { calculateTracePricing } from "@/lib/agent-trace/native-pricing";
 import { useNativeWatch } from "@/hooks/useNativeWatch";
-import {
-  APPLICATIONS,
-  applicationLabel,
-  applicationFilter,
-  loadApplicationFilter,
-  saveApplicationFilter,
-} from "@/lib/agent-trace/applications";
+import { APPLICATIONS, applicationLabel, applicationFilter } from "@/lib/agent-trace/applications";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,11 +38,18 @@ import { TraceDiagnostics } from "@/components/agent-trace/TraceDiagnostics";
 import { TraceReviewSummary } from "@/components/agent-trace/TraceReview";
 import { TraceEvidenceDialog } from "@/components/agent-trace/TraceEvidenceDialog";
 import { TraceAgents } from "@/components/agent-trace/TraceAgents";
-import { loadTraceLibraryOpen, saveTraceLibraryOpen, traceView } from "@/lib/agent-trace/workbench";
+import { TraceResources } from "@/components/agent-trace/TraceResources";
+import { traceView } from "@/lib/agent-trace/workbench";
+import {
+  loadApplicationFilter,
+  saveApplicationFilter,
+  loadTraceLibraryOpen,
+  saveTraceLibraryOpen,
+} from "@/lib/agent-trace/preferences";
 import "./agent-workbench.css";
 import type { TraceFocus } from "@/lib/agent-trace/timeline";
 import { traceApi, traceQuery } from "@/lib/agent-trace/api";
-import { costTotal, count, dateTime, duration, percent, statusLabels, usd } from "@/lib/agent-trace/metrics";
+import { count, dateTime, duration, percent, statusLabels, usd } from "@/lib/agent-trace/metrics";
 import { TraceReportDialog } from "@/components/agent-trace/TraceReportDialog";
 import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
@@ -55,6 +57,7 @@ import { cn } from "@/lib/utils";
 const TRACE_TAB_LABELS: Record<string, string> = {
   overview: "概览",
   timeline: "执行轨迹",
+  resources: "资源地图",
   diagnostics: "诊断",
   agents: "Agent 关系",
   tokens: "Token 与成本",
@@ -102,9 +105,9 @@ export default function AgentTracePage() {
     }
   }
   const libraryToggle = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!libraryOpen || compactLibrary) return;
-    const close = (event: KeyboardEvent) => {
+  useAppShortcut(
+    "trace-library-close",
+    (event) => {
       if (
         event.defaultPrevented ||
         event.key !== "Escape" ||
@@ -116,10 +119,9 @@ export default function AgentTracePage() {
       setDockedLibraryOpen(false);
       saveTraceLibraryOpen(false);
       libraryToggle.current?.focus();
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [libraryOpen, compactLibrary]);
+    },
+    { enabled: libraryOpen && !compactLibrary, allowInputs: true },
+  );
   function toggleLibrary() {
     setLibraryOpen(!libraryOpen);
     libraryToggle.current?.focus();
@@ -148,20 +150,6 @@ export default function AgentTracePage() {
     retry: false,
     staleTime: 30000,
     refetchOnWindowFocus: false,
-  });
-  const prices = useQuery({
-    queryKey: traceQuery.prices,
-    queryFn: traceApi.prices,
-    enabled: native,
-    retry: false,
-    staleTime: Infinity,
-  });
-  const policy = useQuery({
-    queryKey: traceQuery.pricePolicy,
-    queryFn: traceApi.pricePolicy,
-    enabled: native,
-    retry: false,
-    staleTime: Infinity,
   });
   const allSessions = useMemo(() => catalog.data?.sessions ?? [], [catalog.data?.sessions]);
   const sessions = useMemo(
@@ -210,11 +198,13 @@ export default function AgentTracePage() {
     refetchInterval: follow && !traceWatch.ready ? 3000 : false,
   });
   const data = analysis.data;
-  const resolvedPrices = useMemo(
-    () => (prices.data && policy.data ? resolvePrices(prices.data, policy.data, data?.session) : []),
-    [prices.data, policy.data, data?.session],
-  );
-  const pricingReady = prices.isSuccess && policy.isSuccess;
+  const valuation = useQuery({
+    queryKey: ["agent-trace", "valuation", data?.revision, data?.session.id, turnId],
+    queryFn: () => calculateTracePricing(data!.summary, data!.session),
+    enabled: native && !!data,
+    retry: false,
+  });
+  const pricingReady = valuation.isSuccess;
   const [previousScope, setPreviousScope] = useState({ sessionId, turnId });
   if (previousScope.sessionId !== sessionId || previousScope.turnId !== turnId) {
     setPreviousScope({ sessionId, turnId });
@@ -238,7 +228,7 @@ export default function AgentTracePage() {
     [sessions, project, source, query],
   );
   const projectList = useMemo(() => [...new Set(sessions.map((s) => s.project).filter(Boolean))].sort(), [sessions]);
-  const cost = data && pricingReady ? costTotal(data.summary, resolvedPrices) : null;
+  const cost = valuation.data ?? null;
   const activeTurn = turnId ? data?.turns.find((turn) => turn.id === turnId) : null;
   const activeTurnIndex = turnId ? (data?.turns.findIndex((turn) => turn.id === turnId) ?? -1) : -1;
   const activeScope = turnId
@@ -904,6 +894,7 @@ export default function AgentTracePage() {
                         执行轨迹
                       </TabsTrigger>
                       <TabsTrigger value="diagnostics">诊断</TabsTrigger>
+                      <TabsTrigger value="resources">资源地图</TabsTrigger>
                       <TabsTrigger value="agents">Agent 关系</TabsTrigger>
                       <TabsTrigger value="tokens">Token 与成本</TabsTrigger>
                       <TabsTrigger value="raw">原始事件</TabsTrigger>
@@ -970,6 +961,17 @@ export default function AgentTracePage() {
                     }}
                   />
                 </TabsContent>
+                <TabsContent value="resources" forceMount={visitedTabs.has("resources") ? true : undefined}>
+                  <TraceResources
+                    active={tab === "resources"}
+                    key={`${sessionId}:${turnId}`}
+                    analysis={data}
+                    turnId={turnId}
+                    onEvidence={setEvidence}
+                    onLocate={locateTrace}
+                    onTurn={(id) => selectTurn(id, "resources")}
+                  />
+                </TabsContent>
                 <TabsContent value="agents" forceMount={visitedTabs.has("agents") ? true : undefined}>
                   <p className="text-warning mb-3 text-xs">整个已发现家族 · 不受 Turn 筛选影响</p>
                   <Button
@@ -1020,19 +1022,18 @@ export default function AgentTracePage() {
                       key={sessionId + ":" + turnId}
                       analysis={data}
                       turnId={turnId}
-                      prices={resolvedPrices}
+                      cost={valuation.data!}
                       onEvidence={setEvidence}
                       onLocate={locateTrace}
                     />
                   ) : (
                     <div role="status">
-                      {prices.error || policy.error ? String(prices.error || policy.error) : "正在读取价格配置…"}
+                      {valuation.error ? String(valuation.error) : "正在读取价格配置并计价…"}
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          void prices.refetch();
-                          void policy.refetch();
+                          void valuation.refetch();
                         }}
                       >
                         重试
@@ -1076,7 +1077,7 @@ export default function AgentTracePage() {
         <TraceReportDialog
           analysis={data}
           turnId={turnId}
-          prices={resolvedPrices}
+          cost={valuation.data!}
           onClose={() => setReportOpen(false)}
         />
       )}

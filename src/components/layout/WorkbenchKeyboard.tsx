@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { handleWorkbenchKey } from "@/lib/workbench-keyboard";
 
 export function WorkbenchKeyboard() {
-  useEffect(() => {
-    document.addEventListener("keydown", handleWorkbenchKey);
-    return () => document.removeEventListener("keydown", handleWorkbenchKey);
-  }, []);
+  useAppShortcut("region-next", handleWorkbenchKey, { allowInputs: true });
+  useAppShortcut("region-previous", handleWorkbenchKey, { allowInputs: true });
+  useAppShortcut("open-file", handleWorkbenchKey, { allowInputs: true });
+  useAppShortcut("save-result", handleWorkbenchKey, { allowInputs: true });
   return null;
 }

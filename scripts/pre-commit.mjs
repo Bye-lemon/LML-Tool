@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import console from "node:console";
+import { resolve } from "node:path";
 import { ESLint } from "eslint";
 import * as prettier from "prettier";
 
@@ -50,7 +51,7 @@ try {
       const text = git(["show", `:${path}`]);
       if (/\.(ts|tsx|css)$/.test(path) || /^tests\/.*\.mjs$/.test(path)) {
         const options = (await prettier.resolveConfig(path)) ?? {};
-        if (!(await prettier.check(text, { ...options, filepath: path }))) {
+        if (!(await prettier.check(text, { ...options, filepath: resolve(path) }))) {
           console.error(`Formatting failed in staged file: ${path}`);
           formatFailed = true;
         }

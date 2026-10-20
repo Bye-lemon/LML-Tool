@@ -15,6 +15,8 @@ pub struct Scene {
     #[serde(default)]
     pub mirrors: Vec<MirrorSelection>,
     pub proxy: Option<ProxySelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_script: Option<SetupScriptSelection>,
     pub network: Option<NetworkSelection>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -34,6 +36,12 @@ pub struct ProxySelection {
     pub server_profile_id: String,
     pub bypass_profile_ids: Vec<String>,
     pub bypass_local: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SetupScriptSelection {
+    pub enabled: bool,
+    #[serde(default)]
+    pub url: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NetworkSelection {
@@ -67,6 +75,7 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
     if scene.environment.is_empty()
         && scene.mirrors.is_empty()
         && scene.proxy.is_none()
+        && scene.setup_script.is_none()
         && scene.network.is_none()
     {
         return Err("请选择至少一项变更".into());
@@ -91,11 +100,13 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
         crate::toolchain::workbench::sources::validate_source_value(&mirror.source, &mirror.value)?;
     }
     if let Some(proxy) = &scene.proxy {
-        if proxy.enabled
-            && (proxy.server_profile_id.is_empty()
-                || (proxy.bypass_profile_ids.is_empty() && !proxy.bypass_local))
-        {
-            return Err("启用代理需要服务器和排除规则".into());
+        if proxy.enabled && proxy.server_profile_id.is_empty() {
+            return Err("启用手动代理需要选择服务器".into());
+        }
+    }
+    if let Some(script) = &scene.setup_script {
+        if script.enabled {
+            crate::proxy::validate_setup_script_url(&script.url)?;
         }
     }
     if scene
@@ -300,6 +311,62 @@ pub mod native;
 mod tests {
     use super::*;
     #[test]
+    fn pac_mode_save_reads_back_address_and_resets_only_its_approval() {
+        let _config = crate::unified_config::tests::TestConfigDir::new();
+        crate::unified_config::write_full("[extension]\nkeep = true\n").unwrap();
+        let mut scene = Scene {
+            id: "pac-only".into(),
+            name: "脚本模式".into(),
+            setup_script: Some(SetupScriptSelection {
+                enabled: true,
+                url: "https://proxy.example/one".into(),
+            }),
+            ..Default::default()
+        };
+        save(scene.clone()).unwrap();
+        assert_eq!(load().unwrap().scenes, [scene.clone()]);
+        remember_approval(&scene, "first-address").unwrap();
+        scene.setup_script.as_mut().unwrap().url = "https://proxy.example/two".into();
+        save(scene.clone()).unwrap();
+        let saved = load().unwrap();
+        assert_eq!(saved.scenes, [scene.clone()]);
+        assert!(!is_approved(&scene, "first-address", &saved));
+        assert_eq!(
+            crate::unified_config::read_full_value().unwrap()["extension"]["keep"].as_bool(),
+            Some(true)
+        );
+    }
+    #[test]
+    fn pac_only_modes_validate_and_legacy_modes_preserve_their_serialized_shape() {
+        let legacy = r#"{"id":"old","name":"旧模式","environment":[],"mirrors":[],"proxy":null,"network":null}"#;
+        let old: Scene = serde_json::from_str(legacy).unwrap();
+        assert!(old.setup_script.is_none());
+        assert_eq!(serde_json::to_string(&old).unwrap(), legacy);
+        let mut scene = old.clone();
+        scene.setup_script = Some(SetupScriptSelection {
+            enabled: true,
+            url: "https://proxy.example/config".into(),
+        });
+        assert!(validate(&scene).is_ok());
+        let saved = Scenes {
+            scenes: vec![scene.clone()],
+            ..Default::default()
+        };
+        let encoded = toml::to_string(&saved).unwrap();
+        assert_eq!(
+            toml::from_str::<Scenes>(&encoded).unwrap().scenes,
+            [scene.clone()]
+        );
+        scene.setup_script.as_mut().unwrap().url.clear();
+        assert!(validate(&scene).is_err());
+        scene.setup_script.as_mut().unwrap().enabled = false;
+        assert!(validate(&scene).is_ok());
+        assert_ne!(
+            target_fingerprint(&[serde_json::to_string(&old).unwrap()]).unwrap(),
+            target_fingerprint(&[serde_json::to_string(&scene).unwrap()]).unwrap()
+        );
+    }
+    #[test]
     fn mirrors_only_modes_are_valid_but_duplicates_and_invalid_layers_are_rejected() {
         let mut scene = Scene {
             id: "workbench-home".into(),
@@ -479,6 +546,7 @@ mod tests {
                 bypass_local: false,
             }),
             network: None,
+            setup_script: None,
             mirrors: vec![],
         };
         let data = Scenes {
