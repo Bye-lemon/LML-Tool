@@ -1,5 +1,7 @@
 //! Application adapters normalize source records; queries and presentation share DTOs.
+mod claude;
 mod harness;
+mod opencode;
 mod workbuddy;
 
 use super::{
@@ -15,7 +17,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const APPLICATIONS: [&str; 4] = ["codex", "workbuddy", "deepseek-harness", "dsh"];
+pub const APPLICATIONS: [&str; 6] = [
+    "codex",
+    "workbuddy",
+    "deepseek-harness",
+    "dsh",
+    "claude",
+    "opencode",
+];
 pub fn validate(application: &str) -> Result<(), String> {
     if APPLICATIONS.contains(&application) {
         Ok(())
@@ -28,6 +37,8 @@ pub fn label(application: &str) -> &str {
         "workbuddy" => "WorkBuddy",
         "deepseek-harness" => "AI4SE",
         "dsh" => "DSH",
+        "claude" => "Claude",
+        "opencode" => "OpenCode",
         _ => "Codex",
     }
 }
@@ -93,6 +104,8 @@ pub fn describe(
         match application {
             "workbuddy" => recognized |= workbuddy::describe(&raw, &mut session),
             "deepseek-harness" | "dsh" => recognized |= harness::describe(&raw, &mut session),
+            "claude" => recognized |= claude::describe(&raw, &mut session),
+            "opencode" => recognized |= opencode::describe(&raw, &mut session),
             _ => unreachable!("application validated above"),
         }
     }
@@ -219,6 +232,8 @@ pub fn consume(
     let mut record = match session.application.as_str() {
         "workbuddy" => workbuddy::normalize(raw, line),
         "deepseek-harness" | "dsh" => harness::normalize(raw, state),
+        "claude" => claude::normalize(raw, line, state),
+        "opencode" => opencode::normalize(raw, line, state),
         _ => return Err("未知日志应用".into()),
     };
     let footprint_raw = record
