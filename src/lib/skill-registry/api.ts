@@ -3,7 +3,8 @@ import { invokeCommand } from "@/lib/command-error";
 /** 技能档位：自研、固定版本第三方、本机私有。 */
 export type SkillClass = "own" | "vendor" | "local";
 
-export type LinkTargetId = "dsh" | "claude" | "codex";
+/** 分发目标即 Harness 标识，取自后端 Harness 注册表。 */
+export type LinkTargetId = "ai4se" | "codex" | "claude" | "workbuddy" | "opencode";
 
 export type LinkState = "linked" | "missing" | "wrong" | "conflict" | "dangling";
 
@@ -118,6 +119,46 @@ export type SkillExportResult = {
   count: number;
 };
 
+/** 一个可导入候选：某个 Harness 技能目录下一层里含 SKILL.md 的子目录。 */
+export type ImportCandidate = {
+  harnessId: string;
+  harnessLabel: string;
+  skillsDir: string;
+  name: string;
+  path: string;
+  hasSkillFile: boolean;
+  isLink: boolean;
+  linkTarget: string | null;
+  files: number;
+  bytes: number;
+  frontmatterName: string | null;
+  description: string | null;
+  nameValid: boolean;
+  /** 仓库任何档已有同名技能。 */
+  duplicateInRegistry: boolean;
+  duplicateClass: SkillClass | null;
+  /** 四类拦截都不成立时才可导入；被拦下的原因见 reason。 */
+  eligible: boolean;
+  reason: string | null;
+};
+
+export type ImportAction = {
+  name: string;
+  ok: boolean;
+  /** import | invalid-name | missing-source | link-source | source-in-root | duplicate-name | destination-exists | bad-frontmatter | name-mismatch | missing-description */
+  action: string;
+  message: string;
+};
+
+export type ImportReport = {
+  dryRun: boolean;
+  actions: ImportAction[];
+  imported: number;
+  /** 只含 duplicate-name 与 destination-exists，目标位置未改动。 */
+  conflicts: number;
+  failed: number;
+};
+
 type LinkRequest = {
   /** 省略或空数组表示仓库内全部技能。 */
   names?: string[];
@@ -127,6 +168,12 @@ type LinkRequest = {
 
 type PruneRequest = {
   targets: string[];
+  dryRun: boolean;
+};
+
+type ImportRequest = {
+  harnessId: string;
+  names: string[];
   dryRun: boolean;
 };
 
@@ -146,8 +193,11 @@ export const skillRegistryApi = {
     }),
   exportSkills: (names: string[], destination: string) =>
     invokeCommand<SkillExportResult>("skill_registry_export", { req: { names, destination } }),
+  importCandidates: () => invokeCommand<ImportCandidate[]>("skill_registry_import_candidates"),
+  importSkills: (request: ImportRequest) => invokeCommand<ImportReport>("skill_registry_import", { req: request }),
 };
 
 export const skillRegistryQuery = {
   snapshot: ["skill-registry", "snapshot"] as const,
+  importCandidates: ["skill-registry", "import-candidates"] as const,
 };

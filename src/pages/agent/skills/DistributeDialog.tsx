@@ -40,10 +40,11 @@ export function DistributeDialog({
   onCompleted,
 }: DistributeDialogProps) {
   const [all, setAll] = useState(names === null);
+  const usable = targets.filter((target) => target.exists);
   const [picked, setPicked] = useState<string[]>(() => {
-    // 目标目录不存在也能分发：后端会建父目录，这里不预筛。
-    const preferred = (initialTargets ?? []).filter((id) => targets.some((target) => target.id === id));
-    return preferred.length > 0 ? preferred : targets.map((target) => target.id);
+    // 技能目录不存在时后端按跳过处理，这里也不预先勾上。
+    const preferred = (initialTargets ?? []).filter((id) => usable.some((target) => target.id === id));
+    return preferred.length > 0 ? preferred : usable.map((target) => target.id);
   });
   const [report, setReport] = useState<LinkReport | null>(null);
   const [error, setError] = useState("");
@@ -115,13 +116,15 @@ export function DistributeDialog({
               <label key={target.id} className="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2">
                 <Checkbox
                   checked={picked.includes(target.id)}
-                  disabled={busy}
+                  disabled={busy || !target.exists}
                   onCheckedChange={(value) => toggleTarget(target.id, value === true)}
                 />
                 <span className="min-w-0 space-y-0.5">
                   <span className="block text-sm">{target.label}</span>
                   <span className="text-muted-foreground block font-mono text-xs break-all">{target.path}</span>
-                  {!target.exists && <span className="text-muted-foreground block text-xs">将创建该目录</span>}
+                  {!target.exists && (
+                    <span className="text-muted-foreground block text-xs">技能目录不存在，分发会跳过</span>
+                  )}
                 </span>
               </label>
             ))}

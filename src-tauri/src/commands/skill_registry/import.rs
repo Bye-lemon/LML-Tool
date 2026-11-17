@@ -483,8 +483,8 @@ mod tests {
 
     fn target(base: &Path, id: &'static str, label: &'static str) -> Target {
         Target {
-            id,
-            label,
+            id: id.to_string(),
+            label: label.to_string(),
             dir: base.join(id),
             available: true,
         }
@@ -697,8 +697,8 @@ mod tests {
         let root = base.join("registry");
         skill(&root.join("tools").join("alpha"), &front("alpha"));
         let inside = Target {
-            id: "claude",
-            label: "Claude Code",
+            id: "claude".to_string(),
+            label: "Claude Code".to_string(),
             dir: root.join("tools"),
             available: true,
         };
@@ -776,32 +776,32 @@ mod tests {
         let home = dirs::home_dir().unwrap_or_default();
         let targets = vec![
             Target {
-                id: "ai4se",
-                label: "AI4SE",
+                id: "ai4se".to_string(),
+                label: "AI4SE".to_string(),
                 dir: home.join(".ai4se").join("skills"),
                 available: true,
             },
             Target {
-                id: "codex",
-                label: "Codex",
+                id: "codex".to_string(),
+                label: "Codex".to_string(),
                 dir: home.join(".codex").join("skills"),
                 available: true,
             },
             Target {
-                id: "claude",
-                label: "Claude Code",
+                id: "claude".to_string(),
+                label: "Claude Code".to_string(),
                 dir: home.join(".claude").join("skills"),
                 available: true,
             },
             Target {
-                id: "workbuddy",
-                label: "WorkBuddy",
+                id: "workbuddy".to_string(),
+                label: "WorkBuddy".to_string(),
                 dir: home.join(".workbuddy").join("skills"),
                 available: true,
             },
             Target {
-                id: "opencode",
-                label: "OpenCode",
+                id: "opencode".to_string(),
+                label: "OpenCode".to_string(),
                 dir: home.join(".config").join("opencode").join("skills"),
                 available: true,
             },

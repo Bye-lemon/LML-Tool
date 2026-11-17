@@ -316,6 +316,8 @@ pub fn run() {
             commands::skill_registry_unlink,
             commands::skill_registry_prune,
             commands::skill_registry_export,
+            commands::skill_registry_import_candidates,
+            commands::skill_registry_import,
             commands::harness_registry_list,
             commands::harness_registry_scan,
             commands::harness_registry_set_override,

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FolderOpen, Puzzle, RefreshCw, Search, Send, Unlink } from "lucide-react";
+import { Download, FolderOpen, Import, Puzzle, RefreshCw, Search, Send, Unlink } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -25,6 +25,7 @@ import { isTauriRuntime } from "@/lib/tools-constants";
 import { cn } from "@/lib/utils";
 import { DistributeDialog } from "@/pages/agent/skills/DistributeDialog";
 import { ExportDialog } from "@/pages/agent/skills/ExportDialog";
+import { ImportDialog } from "@/pages/agent/skills/ImportDialog";
 import { PruneDialog } from "@/pages/agent/skills/PruneDialog";
 import { SkillDetailSheet } from "@/pages/agent/skills/SkillDetailSheet";
 import { SkillTable } from "@/pages/agent/skills/SkillTable";
@@ -61,6 +62,7 @@ export default function SkillManagementPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [distributeScope, setDistributeScope] = useState<{ names: string[] | null; targets?: string[] } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [pruneOpen, setPruneOpen] = useState(false);
   const [rootBusy, setRootBusy] = useState(false);
 
@@ -156,6 +158,9 @@ export default function SkillManagementPage() {
           >
             <RefreshCw className={cn("size-4", snapshot.isFetching && "animate-spin")} />
             刷新
+          </Button>
+          <Button variant="outline" size="sm" disabled={!native} onClick={() => setImportOpen(true)}>
+            <Import className="size-4" />从 Harness 导入
           </Button>
           <Button
             variant="outline"
@@ -364,6 +369,18 @@ export default function SkillManagementPage() {
             if (!open) setPruneOpen(false);
           }}
           targets={targets}
+          onCompleted={() => {
+            void client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });
+          }}
+        />
+      )}
+
+      {importOpen && (
+        <ImportDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setImportOpen(false);
+          }}
           onCompleted={() => {
             void client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });
           }}

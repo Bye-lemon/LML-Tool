@@ -32,9 +32,11 @@ export const LINK_ACTION_LABELS: Record<string, string> = {
 };
 
 export const TARGET_FALLBACK_LABELS: Record<LinkTargetId, string> = {
-  dsh: "DSH",
-  claude: "Claude",
+  ai4se: "AI4SE",
   codex: "Codex",
+  claude: "Claude Code",
+  workbuddy: "WorkBuddy",
+  opencode: "OpenCode",
 };
 
 export function targetLabel(id: string, targets: RegistryTarget[]): string {

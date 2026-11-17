@@ -5,10 +5,11 @@
 //! 分发目标是 `commands::harness_registry` 的五个内置 Harness，目录取各自的 `skillsDir`。
 
 mod export;
-#[allow(dead_code)]
 mod import;
 mod link;
 mod repo;
+
+pub use import::{ImportCandidate, ImportReport, ImportRequest};
 
 use std::path::{Path, PathBuf};
 
@@ -407,6 +408,47 @@ pub async fn skill_registry_export(req: ExportRequest) -> Result<ExportResult, S
     .await?
 }
 
+/// 只读扫描：五台 Harness 技能目录下的导入候选。仓库缺根目录时仍返回候选，
+/// 因为候选只依赖各 Harness 的目录；导入阶段才要求仓库存在。
+#[tauri::command]
+pub async fn skill_registry_import_candidates() -> Result<Vec<ImportCandidate>, String> {
+    crate::blocking::run(|| Ok(import::import_candidates(&resolve_root(), &targets()))).await?
+}
+
+#[tauri::command]
+pub async fn skill_registry_import(req: ImportRequest) -> Result<ImportReport, String> {
+    crate::blocking::run(move || {
+        let root = resolve_root();
+        let outcome = import::import_skill(&root, &targets(), &req);
+        match &outcome {
+            Ok(report) => audit_command_ok(
+                "skill_registry_import",
+                json!({
+                    "root": root.to_string_lossy(),
+                    "harnessId": &req.harness_id,
+                    "names": &req.names,
+                    "dryRun": req.dry_run,
+                    "imported": report.imported,
+                    "conflicts": report.conflicts,
+                    "failed": report.failed,
+                }),
+            ),
+            Err(error) => audit_command_err(
+                "skill_registry_import",
+                json!({
+                    "root": root.to_string_lossy(),
+                    "harnessId": &req.harness_id,
+                    "names": &req.names,
+                    "dryRun": req.dry_run,
+                }),
+                error,
+            ),
+        }
+        outcome
+    })
+    .await?
+}
+
 fn audit_links(
     kind: &str,
     root: &Path,
@@ -505,6 +547,35 @@ mod tests {
         write_override(&config, None).unwrap();
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn import_request_and_report_use_camel_case_wire_names() {
+        let request: ImportRequest = serde_json::from_str(
+            r#"{ "harnessId": "claude", "names": ["alpha"], "dryRun": true }"#,
+        )
+        .unwrap();
+        assert_eq!(request.harness_id, "claude");
+        assert_eq!(request.names, vec!["alpha".to_string()]);
+        assert!(request.dry_run);
+
+        let report = ImportReport {
+            dry_run: false,
+            actions: vec![super::import::ImportAction {
+                name: "alpha".to_string(),
+                ok: true,
+                action: "import".to_string(),
+                message: "已导入".to_string(),
+            }],
+            imported: 1,
+            conflicts: 0,
+            failed: 0,
+        };
+        let value = serde_json::to_value(&report).unwrap();
+        assert_eq!(value["dryRun"].as_bool(), Some(false));
+        assert_eq!(value["imported"], 1);
+        assert_eq!(value["actions"][0]["name"], "alpha");
+        assert_eq!(value["actions"][0]["action"], "import");
     }
 
     #[test]
