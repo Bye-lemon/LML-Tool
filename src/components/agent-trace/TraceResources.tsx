@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { TraceLoading } from "./TraceLoading";
-import { TraceResourceGraph } from "./TraceResourceGraph";
+import { TraceResourceMap } from "./TraceResourceMap";
 import { resourceGraphPath } from "@/lib/agent-trace/resource-graph";
 import { TraceResourceTimeline } from "./TraceResourceTimeline";
 import { useResourceReplay } from "@/hooks/useResourceReplay";
@@ -33,6 +33,7 @@ export function TraceResources({
   onLocate,
   active = true,
   onTurn,
+  initialMapLayout = "structured",
 }: {
   analysis: TraceAnalysis;
   turnId: string | null;
@@ -40,6 +41,7 @@ export function TraceResources({
   onLocate: (focus: TraceFocus) => void;
   active?: boolean;
   onTurn?: (id: string | null) => void;
+  initialMapLayout?: "structured" | "radial";
 }) {
   const result = useQuery({
     queryKey: ["agent-trace", "resources", analysis.session.id, turnId, analysis.revision],
@@ -52,6 +54,7 @@ export function TraceResources({
     refetchOnWindowFocus: false,
   });
   const [query, setQuery] = useState("");
+  const [mapLayout, setMapLayout] = useState(initialMapLayout);
   const [kind, setKind] = useState("");
   const [branchId, setBranchId] = useState("root");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -276,12 +279,13 @@ export function TraceResources({
                 </Button>
               </div>
             </div>
-            <TraceResourceGraph
-              key={`${branch.id}:${currentPage}:${query}:${kind}:${graphReset}`}
+            <TraceResourceMap
+              layoutMode={mapLayout}
+              onLayoutModeChange={setMapLayout}
+              key={`${branch.id}:${query}:${kind}:${graphReset}`}
               resources={filtered}
               liveResources={atCursor}
               branch={branch}
-              page={currentPage}
               counts={liveCounts}
               currentCounts={currentCounts}
               selectedId={selectedId}
@@ -298,9 +302,7 @@ export function TraceResources({
               onPause={replay.pause}
             />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs">
-              <span className="text-muted-foreground">
-                {branch.children.length} 个直属节点 · 点击分支旁的加号可原位展开
-              </span>
+              <span className="text-muted-foreground">资源索引：{branch.children.length} 个直属节点</span>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="ghost" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>
                   上一页

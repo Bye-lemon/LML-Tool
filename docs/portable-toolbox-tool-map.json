@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed",
+  "snapshotDate": "2026-10-22",
+  "source": "src/lib/nav-groups.ts",
+  "scope": "Existing sidebar leaf IDs; nested routes and non-sidebar capabilities are detailed in the plan.",
+  "distribution": {
+    "preferredArtifact": "single-executable",
+    "installRequired": false,
+    "settingsRoot": "%USERPROFILE%/.lml-tool",
+    "productDataPath": "apps/<productId>",
+    "credentials": "windows-credential-manager",
+    "webviewRuntime": "system-webview2"
+  },
+  "products": [
+    {
+      "id": "lml-hub",
+      "name": "主工具箱",
+      "batch": "continuous",
+      "navIds": ["nav"]
+    },
+    {
+      "id": "lml-ai-eval",
+      "name": "AI 接口评测",
+      "batch": "B1",
+      "navIds": ["llm-benchmark", "decision-lab"]
+    },
+    {
+      "id": "lml-agent-trace",
+      "name": "Agent 分析",
+      "batch": "B2",
+      "navIds": ["agent-trace"]
+    },
+    {
+      "id": "lml-nlp",
+      "name": "文本与 NLP",
+      "batch": "B2",
+      "navIds": ["nlp-datasets", "nlp", "nlp-diff", "nlp-embedding", "nlp-regex", "nlp-unicode"]
+    },
+    {
+      "id": "lml-vision",
+      "name": "图像与视觉",
+      "batch": "B2",
+      "navIds": [
+        "font-lab",
+        "color-lab",
+        "analytics-lab",
+        "segment-lab",
+        "geom-lab",
+        "morphology",
+        "filter-lab",
+        "detect-lab",
+        "template-match",
+        "image-diff",
+        "webcam-capture",
+        "cv-bench"
+      ]
+    },
+    {
+      "id": "lml-files",
+      "name": "文件工具",
+      "batch": "B3",
+      "navIds": ["pdf-viewer", "look-scanned", "parquet-viewer", "file-base64"]
+    },
+    {
+      "id": "lml-imagegen",
+      "name": "ImageGen",
+      "batch": "B3",
+      "navIds": ["image-gen"]
+    },
+    {
+      "id": "lml-mmx",
+      "name": "MMX 工具箱",
+      "batch": "B3",
+      "navIds": ["minimax-chat", "smart-input", "minimax-transcribe", "minimax-synthesize", "minimax-subscription"]
+    },
+    {
+      "id": "lml-system",
+      "name": "Windows 开发环境",
+      "batch": "B4",
+      "navIds": [
+        "net-proxy",
+        "net-interface",
+        "env",
+        "ports",
+        "toolchains-dev",
+        "toolchains-install",
+        "dll-dependencies",
+        "mirrors",
+        "assets-store",
+        "code-stats"
+      ]
+    },
+    {
+      "id": "lml-assets",
+      "name": "资产工具箱",
+      "batch": "B4",
+      "navIds": ["assets-models", "assets-images", "assets-materials"]
+    },
+    {
+      "id": "lml-cloud",
+      "name": "云资源管理",
+      "batch": "B4",
+      "navIds": ["ec2"]
+    }
+  ]
+}

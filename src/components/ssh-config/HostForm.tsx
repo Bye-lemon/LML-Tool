@@ -1,0 +1,255 @@
+import { useState } from "react";
+import { AlertTriangle, Copy, FileText, Trash2 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  directiveOf,
+  directivesOf,
+  hostLabel,
+  isWildcardPattern,
+  parsePortValue,
+  splitPatterns,
+  type SshHostBlock,
+  type SshIssue,
+} from "@/lib/ssh-config";
+
+const FIELD_DIRECTIVES = {
+  hostName: "HostName",
+  user: "User",
+  port: "Port",
+  identityFile: "IdentityFile",
+  proxyJump: "ProxyJump",
+} as const;
+
+const MANAGED_LOWERCASE_KEYS = new Set(["hostname", "user", "port", "identityfile", "proxyjump"]);
+
+type DraftField = keyof typeof FIELD_DIRECTIVES;
+
+interface HostDraft {
+  patterns: string;
+  hostName: string;
+  user: string;
+  port: string;
+  identityFile: string;
+  proxyJump: string;
+}
+
+interface SshHostFormProps {
+  host: SshHostBlock;
+  issues: SshIssue[];
+  onChangeField: (key: string, value: string) => void;
+  onChangePatterns: (patterns: string[]) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  onShowSource: () => void;
+}
+
+function readDraft(host: SshHostBlock): HostDraft {
+  return {
+    patterns: host.patterns.join(" "),
+    hostName: directiveOf(host, "hostname")?.value ?? "",
+    user: directiveOf(host, "user")?.value ?? "",
+    port: directiveOf(host, "port")?.value ?? "",
+    identityFile: directiveOf(host, "identityfile")?.value ?? "",
+    proxyJump: directiveOf(host, "proxyjump")?.value ?? "",
+  };
+}
+
+export function SshHostForm({
+  host,
+  issues,
+  onChangeField,
+  onChangePatterns,
+  onDuplicate,
+  onDelete,
+  onShowSource,
+}: SshHostFormProps) {
+  const [draft, setDraft] = useState<HostDraft>(() => readDraft(host));
+  const [draftHostId, setDraftHostId] = useState(host.id);
+
+  if (draftHostId !== host.id) {
+    setDraftHostId(host.id);
+    setDraft(readDraft(host));
+  }
+
+  const locked = host.hasContinuation;
+  const identityCount = directivesOf(host, "identityfile").length;
+  const hostIssues = issues.filter(
+    (issue) => issue.line != null && issue.line >= host.startLine + 1 && issue.line <= host.endLine,
+  );
+  const hasError = hostIssues.some((issue) => issue.severity === "error");
+  const portInvalid = draft.port.trim() !== "" && parsePortValue(draft.port) === null;
+  const otherDirectives = host.directives.filter((directive) => !MANAGED_LOWERCASE_KEYS.has(directive.lowerKey));
+
+  const update = (field: DraftField, value: string) => {
+    setDraft((previous) => ({ ...previous, [field]: value }));
+    onChangeField(FIELD_DIRECTIVES[field], value);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate text-lg font-semibold">{hostLabel(host)}</h2>
+            {host.patterns.some(isWildcardPattern) && <Badge variant="outline">模式</Badge>}
+            {hostIssues.length > 0 && (
+              <Badge variant={hasError ? "destructive" : "warning"}>{hostIssues.length} 个提示</Badge>
+            )}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            第 {host.startLine + 1}–{host.endLine} 行 · {host.directives.length} 条指令
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={onShowSource}>
+            <FileText />
+            原文
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={onDuplicate}>
+            <Copy />
+            复制
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-destructive hover:text-destructive"
+            onClick={onDelete}
+          >
+            <Trash2 />
+            删除
+          </Button>
+        </div>
+      </div>
+
+      {hostIssues.length > 0 && (
+        <Alert variant={hasError ? "destructive" : "warning"}>
+          <AlertTriangle />
+          <AlertTitle>需要留意</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc space-y-1 pl-4">
+              {hostIssues.map((issue, index) => (
+                <li key={issue.code + "-" + index}>{issue.message}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="别名（Host）" description="多个模式用空格分隔；保存时只改这一行。" className="sm:col-span-2">
+          <Input
+            value={draft.patterns}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft((previous) => ({ ...previous, patterns: value }));
+              const patterns = splitPatterns(value);
+              if (patterns.length) onChangePatterns(patterns);
+            }}
+            onBlur={() => {
+              if (!draft.patterns.trim()) {
+                setDraft((previous) => ({ ...previous, patterns: host.patterns.join(" ") }));
+              }
+            }}
+            disabled={locked}
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono"
+          />
+        </Field>
+
+        <Field label="主机名（HostName）" description="留空时使用别名作为主机名。">
+          <Input
+            value={draft.hostName}
+            onChange={(event) => update("hostName", event.target.value)}
+            disabled={locked}
+            placeholder={host.patterns[0] ?? ""}
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono"
+          />
+        </Field>
+
+        <Field label="用户（User）" description="留空时使用 SSH 默认或当前 Windows 用户。">
+          <Input
+            value={draft.user}
+            onChange={(event) => update("user", event.target.value)}
+            disabled={locked}
+            placeholder="root"
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono"
+          />
+        </Field>
+
+        <Field
+          label="端口（Port）"
+          description="留空时使用 22。"
+          error={portInvalid ? "端口必须是 1–65535 的整数。" : undefined}
+        >
+          <Input
+            value={draft.port}
+            onChange={(event) => update("port", event.target.value)}
+            disabled={locked}
+            placeholder="22"
+            inputMode="numeric"
+            autoComplete="off"
+            className="font-mono"
+          />
+        </Field>
+
+        <Field
+          label="私钥（IdentityFile）"
+          description={
+            identityCount > 1
+              ? "存在多个 IdentityFile，表单只编辑第一个；其余请用原文维护。"
+              : "可写 ~/.ssh/ 下的文件名或绝对路径。"
+          }
+        >
+          <Input
+            value={draft.identityFile}
+            onChange={(event) => update("identityFile", event.target.value)}
+            disabled={locked || identityCount > 1}
+            placeholder="~/.ssh/id_ed25519"
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono"
+          />
+        </Field>
+
+        <Field label="跳板（ProxyJump）" description="可写 user@host 或 user@host:port。">
+          <Input
+            value={draft.proxyJump}
+            onChange={(event) => update("proxyJump", event.target.value)}
+            disabled={locked}
+            placeholder="bastion"
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono"
+          />
+        </Field>
+      </div>
+
+      {otherDirectives.length > 0 && (
+        <details className="rounded-lg border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">
+            其他指令 · {otherDirectives.length} 条
+            <span className="text-muted-foreground ml-2 font-normal">在原文中编辑</span>
+          </summary>
+          <dl className="mt-2 space-y-1 font-mono text-xs">
+            {otherDirectives.map((directive) => (
+              <div key={directive.line + "-" + directive.lowerKey} className="grid grid-cols-[10rem_1fr] gap-2">
+                <dt className="text-muted-foreground truncate">{directive.key}</dt>
+                <dd className="break-all">{directive.value || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </div>
+  );
+}

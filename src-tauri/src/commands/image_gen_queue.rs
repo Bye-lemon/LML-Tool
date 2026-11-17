@@ -1,4 +1,4 @@
-//! Durable, single-worker image queue. No request is automatically retried after restart.
+//! Durable, bounded-concurrency image queue. No request is automatically retried after restart.
 #[path = "image_gen_queue_delete.rs"]
 mod deletion;
 #[path = "image_gen_gallery.rs"]
@@ -41,9 +41,11 @@ pub struct ResultFile {
 #[derive(Default)]
 struct Queue {
     tasks: Vec<Task>,
-    worker: bool,
+    workers: usize,
+    halted: bool,
     directory: PathBuf,
 }
+const MAX_CONCURRENT_TASKS: usize = 3;
 const MAX_HISTORY: usize = 1000;
 const MAX_HISTORY_PAYLOAD: usize = 8 * 1024 * 1024;
 const MAX_DISK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -140,7 +142,8 @@ impl Queue {
         tasks.sort_by_key(|t| t.created_at);
         Ok(Self {
             tasks,
-            worker: false,
+            workers: 0,
+            halted: false,
             directory,
         })
     }
@@ -166,7 +169,9 @@ impl Queue {
         Ok(())
     }
     fn claim(&mut self) -> Result<Option<Task>, String> {
-        if self.tasks.iter().any(|t| t.state == "running") {
+        if self.halted
+            || self.tasks.iter().filter(|t| t.state == "running").count() >= MAX_CONCURRENT_TASKS
+        {
             return Ok(None);
         }
         let Some(mut task) = self.tasks.iter().find(|t| t.state == "queued").cloned() else {
@@ -185,14 +190,27 @@ impl Queue {
         }
         Ok(Some(task))
     }
+    fn claim_for_worker(&mut self) -> Result<Option<Task>, String> {
+        let next = self.claim();
+        if !matches!(&next, Ok(Some(_))) {
+            self.workers = self.workers.saturating_sub(1);
+            if next.is_err() {
+                self.halted = true;
+            }
+        }
+        next
+    }
     fn enqueue(
         &mut self,
         id: String,
         request: Request,
         retry_of: Option<String>,
-    ) -> Result<(Task, bool), String> {
+    ) -> Result<(Task, usize), String> {
         if let Some(existing) = self.tasks.iter().find(|t| t.id == id) {
-            return Ok((existing.clone(), false));
+            return Ok((existing.clone(), 0));
+        }
+        if self.halted {
+            return Err("队列因历史保存失败已停止，请核实已提交任务的结果后重启应用。".into());
         }
         if self.tasks.len() >= MAX_HISTORY {
             return Err("历史已达 1000 条上限，请备份清理历史目录后重启应用。".into());
@@ -237,8 +255,15 @@ impl Queue {
             results: vec![],
         };
         self.update(task.clone())?;
-        let spawn = !self.worker;
-        self.worker = true;
+        // Reserve every worker under the queue mutex, before any async task starts.
+        let demand = self
+            .tasks
+            .iter()
+            .filter(|task| matches!(task.state.as_str(), "queued" | "running"))
+            .count()
+            .min(MAX_CONCURRENT_TASKS);
+        let spawn = demand.saturating_sub(self.workers);
+        self.workers += spawn;
         Ok((task, spawn))
     }
     fn cancel(&mut self, id: &str) -> Result<(), String> {
@@ -481,16 +506,7 @@ fn save_results(
 fn start_worker() {
     crate::blocking::spawn(async {
         loop {
-            let claimed = crate::blocking::run(|| {
-                with_queue(|q| {
-                    let next = q.claim();
-                    if !matches!(&next, Ok(Some(_))) {
-                        q.worker = false;
-                    }
-                    next
-                })
-            })
-            .await;
+            let claimed = crate::blocking::run(|| with_queue(Queue::claim_for_worker)).await;
             let task = match claimed {
                 Ok(Ok(Some(task))) => task,
                 _ => return,
@@ -541,6 +557,8 @@ fn start_worker() {
                         }
                     }
                     if let Err(error) = q.update(finished.clone()) {
+                        // In-flight requests still finish, but no worker may claim more work.
+                        q.halted = true;
                         finished.state = "interrupted".into();
                         finished.error = Some(format!(
                         "请求已执行，但历史保存失败：{error}。队列已停止，请核实服务结果后再重试。"
@@ -556,7 +574,8 @@ fn start_worker() {
             .await;
             if !matches!(completed, Ok(Ok(()))) {
                 let _ = with_queue(|q| {
-                    q.worker = false;
+                    q.workers = q.workers.saturating_sub(1);
+                    q.halted = true;
                     Ok(())
                 });
                 return;
@@ -589,7 +608,7 @@ fn enqueue_task(id: String, request: Request, retry_of: Option<String>) -> Resul
     }
     validate_request(&request)?;
     let (task, spawn) = with_queue(|q| q.enqueue(id, request, retry_of))?;
-    if spawn {
+    for _ in 0..spawn {
         start_worker();
     }
     Ok(task)
@@ -619,7 +638,8 @@ pub async fn read_image_gen_task_results(id: String) -> Result<Vec<GeneratedImag
             Ok(Queue {
                 directory: q.directory.clone(),
                 tasks: vec![task],
-                worker: false,
+                workers: 0,
+                halted: false,
             })
         })?;
         read_results(&snapshot, &id)
@@ -688,6 +708,7 @@ mod queue_tests {
     fn request() -> Request {
         Request::Generate(ImageGenRequest {
             service_id: "mock-service".into(),
+            model: None,
             prompt: "mock prompt".into(),
             quality: "auto".into(),
             aspect_ratio: "auto".into(),
@@ -698,13 +719,12 @@ mod queue_tests {
         })
     }
     #[test]
-    fn serial_claim_and_pending_cancellation_are_persisted() {
+    fn concurrent_claim_and_pending_cancellation_are_persisted() {
         let dir = Fixture::new();
         let mut q = Queue::load(dir.0.clone()).unwrap();
         q.enqueue("task-0001".into(), request(), None).unwrap();
         q.enqueue("task-0002".into(), request(), None).unwrap();
         assert_eq!(q.claim().unwrap().unwrap().id, "task-0001");
-        assert!(q.claim().unwrap().is_none());
         assert!(q.cancel("task-0001").is_err());
         q.cancel("task-0002").unwrap();
         let restarted = Queue::load(dir.0.clone()).unwrap();
@@ -727,6 +747,123 @@ mod queue_tests {
             "cancelled"
         );
     }
+    #[test]
+    fn worker_slots_are_bounded_fifo_and_refilled_after_completion() {
+        let dir = Fixture::new();
+        let mut q = Queue::load(dir.0.clone()).unwrap();
+        for i in 0..6 {
+            let (_, spawned) = q.enqueue(format!("task-{i:04}"), request(), None).unwrap();
+            assert_eq!(spawned, usize::from(i < MAX_CONCURRENT_TASKS));
+        }
+        assert_eq!(q.workers, MAX_CONCURRENT_TASKS);
+        assert_eq!(q.enqueue("task-0000".into(), request(), None).unwrap().1, 0);
+        let first = q.claim_for_worker().unwrap().unwrap();
+        let mut second = q.claim_for_worker().unwrap().unwrap();
+        let third = q.claim_for_worker().unwrap().unwrap();
+        assert_eq!(
+            [first.id.as_str(), second.id.as_str(), third.id.as_str()],
+            ["task-0000", "task-0001", "task-0002"]
+        );
+        assert!(q.claim().unwrap().is_none());
+        q.cancel("task-0003").unwrap();
+        second.state = "succeeded".into();
+        q.update(second).unwrap();
+        assert_eq!(q.claim_for_worker().unwrap().unwrap().id, "task-0004");
+        assert!(q.claim().unwrap().is_none());
+        assert_eq!(
+            q.tasks.iter().filter(|t| t.state == "running").count(),
+            MAX_CONCURRENT_TASKS
+        );
+    }
+
+    #[test]
+    fn parallel_workers_overlap_and_drain_each_task_once() {
+        use std::sync::{mpsc, Arc};
+        use std::time::Duration;
+        let dir = Fixture::new();
+        let mut queue = Queue::load(dir.0.clone()).unwrap();
+        let mut spawned = 0;
+        for i in 0..12 {
+            spawned += queue
+                .enqueue(format!("task-{i:04}"), request(), None)
+                .unwrap()
+                .1;
+        }
+        assert_eq!(spawned, MAX_CONCURRENT_TASKS);
+        let queue = Arc::new(Mutex::new(queue));
+        let (started_tx, started_rx) = mpsc::channel();
+        let mut releases = Vec::new();
+        let mut workers = Vec::new();
+        for _ in 0..spawned {
+            let queue = Arc::clone(&queue);
+            let started = started_tx.clone();
+            let (release, wait) = mpsc::channel();
+            releases.push(release);
+            workers.push(std::thread::spawn(move || {
+                let mut completed = Vec::new();
+                loop {
+                    let Some(mut task) = queue.lock().unwrap().claim_for_worker().unwrap() else {
+                        break;
+                    };
+                    if completed.is_empty() {
+                        started.send(task.id.clone()).unwrap();
+                        wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                    }
+                    completed.push(task.id.clone());
+                    task.state = "succeeded".into();
+                    queue.lock().unwrap().update(task).unwrap();
+                }
+                completed
+            }));
+        }
+        let overlapping: Vec<_> = (0..spawned)
+            .map(|_| started_rx.recv_timeout(Duration::from_secs(3)))
+            .collect();
+        for release in releases.into_iter().rev() {
+            let _ = release.send(());
+        }
+        let mut completed: Vec<_> = workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect();
+        assert!(
+            overlapping.iter().all(Result::is_ok),
+            "all workers must start before any request completes"
+        );
+        completed.sort();
+        assert_eq!(
+            completed,
+            (0..12).map(|i| format!("task-{i:04}")).collect::<Vec<_>>()
+        );
+        let mut queue = queue.lock().unwrap();
+        assert_eq!(queue.workers, 0);
+        assert!(queue.tasks.iter().all(|task| task.state == "succeeded"));
+        assert_eq!(
+            queue
+                .enqueue("next-0001".into(), request(), None)
+                .unwrap()
+                .1,
+            1
+        );
+    }
+
+    #[test]
+    fn failed_claim_halts_other_workers_without_submitting_pending_tasks() {
+        let dir = Fixture::new();
+        let mut q = Queue::load(dir.0.clone()).unwrap();
+        q.enqueue("task-0001".into(), request(), None).unwrap();
+        q.enqueue("task-0002".into(), request(), None).unwrap();
+        // Force a manifest write failure without touching any real history.
+        q.directory = dir.0.join("not-a-directory");
+        std::fs::write(&q.directory, b"occupied").unwrap();
+        assert!(q.claim_for_worker().is_err());
+        assert!(q.halted);
+        assert!(q.claim_for_worker().unwrap().is_none());
+        assert_eq!(q.workers, 0);
+        assert_eq!(q.tasks[1].state, "queued");
+        assert!(q.enqueue("task-0003".into(), request(), None).is_err());
+    }
+
     #[test]
     fn enqueue_idempotence_capacity_and_retry_deduplication() {
         let dir = Fixture::new();
@@ -768,6 +905,7 @@ mod queue_tests {
         std::fs::write(&original, png).unwrap();
         let request = Request::Edit(ImageEditRequest {
             service_id: "mock".into(),
+            model: None,
             prompt: "edit".into(),
             quality: "auto".into(),
             aspect_ratio: "auto".into(),

@@ -29,7 +29,7 @@
 | 表单与校验           | TanStack Form + Zod                                    | `src/components/ui/form-model.ts`、`form.tsx`；保留领域序列化器                                   |
 | 通用统计图表         | TanStack Charts                                        | 笛卡尔图复用 `src/components/charts/CartesianChart.tsx`、`chart-model.ts`；极坐标等在领域组件组合 |
 | 数据表格             | Dice UI 适配层 + TanStack Table v9                     | `src/components/ui/data-grid.tsx`；第三方源代码在 `vendor/diceui`                                 |
-| 步骤与排序           | Dice UI 源码适配                                      | `src/components/ui/stepper.tsx`、`src/components/ui/sortable.tsx`；业务状态仍由页面持有            |
+| 步骤与排序           | Dice UI 源码适配                                       | `src/components/ui/stepper.tsx`、`src/components/ui/sortable.tsx`；业务状态仍由页面持有           |
 | 长列表虚拟化         | TanStack Virtual                                       | 通过 `useVirtualizerSnapshot` 读取可变实例；虚拟窗口不改变统计范围                                |
 | 防抖、节流和批处理   | TanStack Pacer                                         | 输入防抖复用 `src/lib/pacing.ts`；详见[接入范围](pacer-adoption.md)                               |
 | 应用级快捷键         | TanStack Hotkeys + 项目注册层                          | `src/lib/shortcuts.ts`、`useAppShortcut`；方向键和控件 Escape 仍由控件负责                        |
@@ -79,7 +79,7 @@
 
 以下是职责例外：
 
-- 关系图与节点交互：React Flow + ELK；D3 hierarchy 可计算层次布局。
+- 关系图与节点交互：统一使用 AntV G6，共享 `src/components/graphs/useG6Graph.ts` 与 `G6Controls`；D3 hierarchy 只计算层次坐标。资源地图与 DLL 依赖图共用主题、生命周期和视图控制，不引入第二套关系图引擎。
 - 正则结构图、向量投影、Trace 时间轴及证据关系：允许 SVG / Canvas，保留领域坐标和交互语义。
 - 图像掩膜编辑：React Konva；图像处理和标注不是统计图表。
 - 单值额度环和音频波形：允许局部 SVG，不为简单形状强加统计模型。

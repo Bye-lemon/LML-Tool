@@ -57,6 +57,7 @@ const VoiceOverlayPage = lazy(() => import("@/pages/VoiceOverlayPage"));
 const DiagnosticsPage = lazy(() => import("@/pages/toolchains/DiagnosticsPage"));
 const SourceDownloadsPage = lazy(() => import("@/pages/toolchains/SourceDownloadsPage"));
 const PortsPage = lazy(() => import("@/pages/PortsPage"));
+const SshConfigPage = lazy(() => import("@/pages/SshConfigPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
 const ParquetViewerPage = lazy(() => import("@/pages/ParquetViewerPage"));
@@ -159,6 +160,7 @@ const router = createHashRouter(
         <Route path="minimax/smart-input" element={<VoiceInputPage />} errorElement={routeErrorElement()} />
         <Route path="tools/voice-input" element={<Navigate to="/minimax/smart-input" replace />} />
         <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.ssh} element={<SshConfigPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.nav} element={<NavPage />} errorElement={routeErrorElement()}>
           <Route path="manage" element={null} />
           <Route path="sync" element={null} />

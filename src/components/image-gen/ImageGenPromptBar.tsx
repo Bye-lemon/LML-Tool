@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Pencil, Maximize2 } from "lucide-react";
+import { ImagePlus, Pencil, Maximize2, LoaderCircle } from "lucide-react";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +20,7 @@ const actionBtnClass = "press-feedback h-10 w-10 shrink-0 rounded-full";
 
 function usePromptKeyboard(onSubmit: () => void, canSubmit: boolean) {
   return (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       if (canSubmit) onSubmit();
     }
@@ -91,8 +91,14 @@ export function ImageGenPromptBar({
               onClick={handleSubmit}
               title={mode === "generate" ? "生成" : "修改"}
             >
-              {mode === "generate" ? <ImagePlus className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
-              {mode === "generate" ? "生成图片" : "修改图片"}
+              {busy ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : mode === "generate" ? (
+                <ImagePlus className="h-4 w-4" />
+              ) : (
+                <Pencil className="h-4 w-4" />
+              )}
+              {busy ? "正在提交…" : mode === "generate" ? "生成图片" : "修改图片"}
             </Button>
           </div>
         </div>
@@ -126,8 +132,14 @@ export function ImageGenPromptBar({
               onClick={handleSubmit}
               title={mode === "generate" ? "生成" : "修改"}
             >
-              {mode === "generate" ? <ImagePlus className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}
-              {mode === "generate" ? "生成图片" : "修改图片"}
+              {busy ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : mode === "generate" ? (
+                <ImagePlus className="h-4 w-4" />
+              ) : (
+                <Pencil className="h-4 w-4" />
+              )}
+              {busy ? "正在提交…" : mode === "generate" ? "生成图片" : "修改图片"}
             </Button>
           </DialogFooter>
         </DialogContent>

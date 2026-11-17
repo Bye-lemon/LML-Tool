@@ -40,6 +40,7 @@ const DISCOVERED_TOOLS = {
   "code-stats": "lml-tool-code-stats-discovered",
   "font-lab": "lml-tool-font-lab-discovered",
   "agent-trace": "lml-tool-agent-trace-discovered",
+  "ssh-config": "lml-tool-ssh-config-discovered",
 } as const;
 
 function markToolsDiscovered() {

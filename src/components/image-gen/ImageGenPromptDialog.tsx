@@ -94,6 +94,7 @@ export function ImageGenPromptDialog({
                 <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                   {[
                     ["服务", request.service_id],
+                    ["模型", request.model ?? "未记录（使用服务配置）"],
                     ["模式", task?.request.mode === "edit" ? "修改" : "生成"],
                     ["质量", QUALITY_OPTIONS.find((item) => item.value === request.quality)?.label ?? request.quality],
                     ["比例", request.aspect_ratio === "auto" ? "自动" : request.aspect_ratio],

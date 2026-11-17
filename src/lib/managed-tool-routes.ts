@@ -24,6 +24,7 @@ export const MANAGED_TOOL_ROUTES = {
   netInterface: route("net-interface"),
   env: route("env"),
   ports: route("ports"),
+  ssh: route("ssh-config"),
   nav: route("nav"),
   pdfViewer: route("pdf-viewer"),
   parquetViewer: route("parquet-viewer"),

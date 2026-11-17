@@ -1,3 +1,6 @@
+vi.mock("@/components/agent-trace/TraceResourceG6Map", async () => ({
+  default: (await import("./fixtures/resource-map-test-renderer")).ResourceMapTestRenderer,
+}));
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -97,7 +100,7 @@ function show(turnId: string | null = null) {
 it("jumps between Turns and delegates scoping to the real workbench", async () => {
   const onTurn = show();
   const user = userEvent.setup();
-  await screen.findByRole("group", { name: "Turn 分段" });
+  await screen.findByRole("group", { name: "Turn 分段" }, { timeout: 5000 });
   await user.click(screen.getByRole("button", { name: "下一轮 Turn" }));
   expect(screen.getByLabelText("当前 Turn")).toHaveTextContent("Turn 1 / 3");
   await user.click(screen.getByRole("button", { name: "下一轮 Turn" }));

@@ -71,6 +71,8 @@ pub struct ImageGenServicesResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageGenRequest {
     pub service_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub prompt: String,
     pub quality: String,
     pub aspect_ratio: String,
@@ -86,6 +88,8 @@ pub struct ImageGenRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageEditRequest {
     pub service_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub prompt: String,
     pub quality: String,
     pub aspect_ratio: String,
@@ -172,6 +176,14 @@ fn resolve_service<'a>(
         .services
         .get(id)
         .ok_or_else(|| format!("未找到服务「{id}」"))
+}
+
+fn resolve_model<'a>(requested: Option<&'a str>, configured: &'a str) -> Result<&'a str, String> {
+    let model = requested.unwrap_or(configured).trim();
+    if model.is_empty() {
+        return Err("请输入模型名称".into());
+    }
+    Ok(model)
 }
 
 fn normalize_openai_base(raw: &str) -> Result<String, String> {
@@ -496,6 +508,7 @@ pub async fn generate_images(req: &ImageGenRequest) -> Result<Vec<GeneratedImage
     if !references.is_empty() {
         let edit_req = ImageEditRequest {
             service_id: req.service_id.clone(),
+            model: req.model.clone(),
             prompt: req.prompt.clone(),
             quality: req.quality.clone(),
             aspect_ratio: req.aspect_ratio.clone(),
@@ -519,10 +532,7 @@ pub async fn generate_images(req: &ImageGenRequest) -> Result<Vec<GeneratedImage
     let count = validate_count(req.count)?;
     let background = validate_background(&req.background)?;
     let output_format = effective_output_format(&req.background, &req.output_format)?;
-    let model = svc.model.trim();
-    if model.is_empty() {
-        return Err("服务未配置 model".to_string());
-    }
+    let model = resolve_model(req.model.as_deref(), &svc.model)?;
 
     let url = normalize_images_url(&svc.base_url, "generations")?;
     validate_api_key_transport(&url, &svc.api_key)?;
@@ -588,10 +598,7 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
     let count = validate_count(req.count)?;
     let background = validate_background(&req.background)?;
     let output_format = effective_output_format(&req.background, &req.output_format)?;
-    let model = svc.model.trim();
-    if model.is_empty() {
-        return Err("服务未配置 model".to_string());
-    }
+    let model = resolve_model(req.model.as_deref(), &svc.model)?;
 
     let url = normalize_images_url(&svc.base_url, "edits")?;
     let key = svc.api_key.trim();
@@ -681,6 +688,22 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn request_model_overrides_service_and_legacy_requests_fall_back() {
+        assert_eq!(
+            super::resolve_model(Some(" gpt-image-2.5 "), "gpt-image-2").unwrap(),
+            "gpt-image-2.5"
+        );
+        assert_eq!(
+            super::resolve_model(None, "gpt-image-2").unwrap(),
+            "gpt-image-2"
+        );
+        assert!(super::resolve_model(Some("  "), "gpt-image-2").is_err());
+        let legacy = serde_json::json!({"service_id":"test", "prompt":"test", "quality":"auto", "aspect_ratio":"auto", "count":1});
+        let request: super::ImageGenRequest = serde_json::from_value(legacy).unwrap();
+        assert!(request.model.is_none());
+    }
+
     use super::*;
 
     #[tokio::test]

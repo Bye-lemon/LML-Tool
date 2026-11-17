@@ -62,3 +62,13 @@ it("offers deletion for finished tasks while active tasks can only be cancelled"
   expect(actions.onDelete).toHaveBeenCalledWith(task);
   expect(screen.getAllByRole("button", { name: "取消排队" })).toHaveLength(1);
 });
+
+it("shows the running and waiting task counts independently", () => {
+  history([
+    task,
+    { ...task, id: "running-1", state: "running", results: [] },
+    { ...task, id: "running-2", state: "running", results: [] },
+    { ...task, id: "queued-1", state: "queued", results: [] },
+  ]);
+  expect(screen.getByText("执行中 2 · 等待中 1")).toBeVisible();
+});

@@ -359,6 +359,7 @@ mod tests {
                 id: "task-0001".into(),
                 request: Request::Generate(ImageGenRequest {
                     service_id: "service".into(),
+                    model: None,
                     prompt: "test prompt".into(),
                     quality: "auto".into(),
                     aspect_ratio: "auto".into(),

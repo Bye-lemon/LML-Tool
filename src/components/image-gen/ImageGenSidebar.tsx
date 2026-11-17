@@ -1,5 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Paintbrush } from "lucide-react";
+import { Paintbrush, Cpu, SlidersHorizontal } from "lucide-react";
 import { ImageGenSidebarUpload } from "@/components/image-gen/ImageGenSidebarUpload";
 import {
   ASPECT_RATIO_OPTIONS,
@@ -9,6 +9,7 @@ import {
   OUTPUT_FORMAT_OPTIONS,
   QUALITY_OPTIONS,
 } from "@/components/image-gen/imageGenConstants";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,8 @@ interface ImageGenSidebarProps {
   serviceId: string;
   onServiceIdChange: (value: string) => void;
   services: Array<{ id: string; label: string; model: string }>;
+  model: string;
+  onModelChange: (value: string) => void;
   quality: string;
   onQualityChange: (value: string) => void;
   aspectRatio: string;
@@ -49,6 +52,8 @@ export function ImageGenSidebar({
   serviceId,
   onServiceIdChange,
   services,
+  model,
+  onModelChange,
   quality,
   onQualityChange,
   aspectRatio,
@@ -65,8 +70,6 @@ export function ImageGenSidebar({
   onMaskPathChange,
   disabled,
 }: ImageGenSidebarProps) {
-  const activeModel = services.find((s) => s.id === serviceId)?.model ?? "—";
-
   const pickMask = async () => {
     if (!isTauriRuntime()) {
       notifyOperationError("不可用", "请在 Tauri 桌面端使用文件选择。");
@@ -83,6 +86,10 @@ export function ImageGenSidebar({
 
   return (
     <aside className="bg-card flex max-h-72 min-h-0 w-full shrink-0 flex-col gap-4 overflow-y-auto rounded-xl border p-4 @min-[60rem]/page:max-h-none @min-[60rem]/page:w-60">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <SlidersHorizontal className="text-muted-foreground size-4" aria-hidden="true" />
+        生成设置
+      </div>
       <div className="space-y-2">
         <Label>服务</Label>
         <Select value={serviceId} onValueChange={onServiceIdChange} disabled={disabled}>
@@ -100,8 +107,22 @@ export function ImageGenSidebar({
       </div>
 
       <div className="space-y-2">
-        <Label>模型</Label>
-        <Input readOnly value={activeModel} className="bg-muted/40 font-mono text-xs" tabIndex={-1} />
+        <Label htmlFor="image-gen-model" className="flex items-center gap-1.5">
+          <Cpu className="size-3.5" aria-hidden="true" />
+          模型
+        </Label>
+        <Input
+          id="image-gen-model"
+          value={model}
+          onChange={(event) => onModelChange(event.target.value)}
+          disabled={disabled}
+          placeholder="输入服务支持的模型名称"
+          className="font-mono text-xs"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={!model.trim()}
+        />
+        {!model.trim() && <p className="text-destructive text-xs">请输入模型名称</p>}
       </div>
 
       <div className="space-y-2">
@@ -122,18 +143,29 @@ export function ImageGenSidebar({
 
       <div className="space-y-2">
         <Label>画质</Label>
-        <Select value={quality} onValueChange={onQualityChange} disabled={disabled}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {QUALITY_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ToggleGroup
+          type="single"
+          value={quality}
+          onValueChange={(value) => {
+            if (value) onQualityChange(value);
+          }}
+          disabled={disabled}
+          variant="outline"
+          size="sm"
+          aria-label="画质"
+          className="grid grid-cols-4"
+        >
+          {QUALITY_OPTIONS.map((opt) => (
+            <ToggleGroupItem
+              key={opt.value}
+              value={opt.value}
+              aria-label={`${opt.label}画质`}
+              className="min-w-0 px-1 whitespace-nowrap"
+            >
+              {opt.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
 
       <div className="space-y-2">
@@ -177,23 +209,30 @@ export function ImageGenSidebar({
 
       <div className="space-y-2">
         <Label>输出格式</Label>
-        <Select value={outputFormat} onValueChange={onOutputFormatChange} disabled={disabled}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {OUTPUT_FORMAT_OPTIONS.map((opt) => (
-              <SelectItem
-                key={opt.value}
-                value={opt.value}
-                disabled={background === "transparent" && opt.value === "jpeg"}
-              >
-                {opt.label}
-                {background === "transparent" && opt.value === "jpeg" ? "（不可用）" : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ToggleGroup
+          type="single"
+          value={outputFormat}
+          onValueChange={(value) => {
+            if (value) onOutputFormatChange(value);
+          }}
+          disabled={disabled}
+          variant="outline"
+          size="sm"
+          aria-label="输出格式"
+          className="grid grid-cols-3"
+        >
+          {OUTPUT_FORMAT_OPTIONS.map((opt) => (
+            <ToggleGroupItem
+              key={opt.value}
+              value={opt.value}
+              className="min-w-0 px-1 whitespace-nowrap"
+              disabled={background === "transparent" && opt.value === "jpeg"}
+              aria-label={background === "transparent" && opt.value === "jpeg" ? "JPEG（不支持透明背景）" : opt.label}
+            >
+              {opt.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
 
       {mode === "generate" ? (

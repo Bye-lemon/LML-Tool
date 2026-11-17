@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   deleteHistory: vi.fn(),
   tasks: [] as import("@/lib/image-gen-queue").QueuedImageTask[],
   query: {
-    data: { services: [{ id: "service" }], active: "service" } as unknown,
+    data: { services: [{ id: "service", model: "gpt-image-2" }], active: "service" } as unknown,
     isLoading: false,
     error: null as Error | null,
   },
@@ -71,13 +71,18 @@ vi.mock("@/components/image-gen/ImageGenPreview", () => ({
 vi.mock("@/components/image-gen/ImageGenSidebar", () => ({
   ImageGenSidebar: ({
     serviceId,
+    model,
+    onModelChange,
     onImagePathsChange,
   }: {
     serviceId: string;
+    model: string;
+    onModelChange: (value: string) => void;
     onImagePathsChange: (paths: string[]) => void;
   }) => (
     <>
       <span data-testid="selected-service">{serviceId}</span>
+      <input aria-label="模型" value={model} onChange={(event) => onModelChange(event.target.value)} />
       <button onClick={() => onImagePathsChange(["original.png"])}>选择原图</button>
       <button onClick={() => onImagePathsChange(["other.png"])}>更换原图</button>
     </>
@@ -147,7 +152,11 @@ beforeEach(() => {
   mocks.cancel.mockImplementation(async (id) => {
     mocks.tasks = mocks.tasks.map((task) => (task.id === id ? { ...task, state: "cancelled" } : task));
   });
-  mocks.query = { data: { services: [{ id: "service" }], active: "service" }, isLoading: false, error: null };
+  mocks.query = {
+    data: { services: [{ id: "service", model: "gpt-image-2" }], active: "service" },
+    isLoading: false,
+    error: null,
+  };
 });
 afterEach(cleanup);
 
@@ -706,4 +715,26 @@ it("Gallery shares the prompt and input dialog and edits the saved source", asyn
   expect(getVisualValue("image-gen", "editImagePaths", [])).toEqual(["gallery-source.png"]);
   expect(getVisualValue("image-gen", "view", "gallery")).toBe("workspace");
   expect(mocks.enqueue).not.toHaveBeenCalled();
+});
+
+it("persists the model override and snapshots it into new tasks", async () => {
+  const view = render(
+    <MemoryRouter>
+      <ImageGenPage />
+    </MemoryRouter>,
+  );
+  const model = screen.getByRole("textbox", { name: "模型" });
+  await userEvent.clear(model);
+  await userEvent.type(model, "gpt-image-2.5");
+  await userEvent.click(screen.getByRole("button", { name: "填写提示词" }));
+  await userEvent.click(screen.getByRole("button", { name: "提交" }));
+  await waitFor(() => expect(mocks.enqueue).toHaveBeenCalled());
+  expect(mocks.enqueue.mock.calls.at(-1)?.[1].request.model).toBe("gpt-image-2.5");
+  view.unmount();
+  render(
+    <MemoryRouter>
+      <ImageGenPage />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("textbox", { name: "模型" })).toHaveValue("gpt-image-2.5");
 });

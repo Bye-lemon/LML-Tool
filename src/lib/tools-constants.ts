@@ -36,6 +36,7 @@ export type ToolId =
   | "toolchains"
   | "mirrors"
   | "ports"
+  | "ssh-config"
   | "nav"
   | "pdf-viewer"
   | "parquet-viewer"
@@ -132,6 +133,13 @@ export const TOOLS: ToolDef[] = [
     label: "端口管理",
     tags: ["系统", "网络"],
     desc: "查看监听端口和占用进程，结束占用端口的进程",
+  },
+
+  {
+    id: "ssh-config",
+    label: "SSH 配置",
+    tags: ["系统", "SSH", "远程", "配置"],
+    desc: "管理 ~/.ssh/config 的主机条目，保留注释并自动备份",
   },
 
   { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "按分组管理常用网址，点击即可打开" },

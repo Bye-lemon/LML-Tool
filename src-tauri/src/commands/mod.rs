@@ -59,6 +59,7 @@ pub use public_ip::*;
 mod ports;
 mod proxy;
 mod settings;
+mod ssh_config;
 mod system;
 mod toolchain;
 pub use development_workbench::*;
@@ -96,6 +97,7 @@ pub use nlp_vectors::*;
 pub use ports::*;
 pub use proxy::*;
 pub use settings::*;
+pub use ssh_config::*;
 pub use system::*;
 pub use toolchain::*;
 

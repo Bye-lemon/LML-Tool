@@ -353,11 +353,13 @@ mod tests {
         fn queue(&self) -> Queue {
             Queue {
                 directory: self.0.clone(),
-                worker: false,
+                workers: 0,
+                halted: false,
                 tasks: vec![Task {
                     id: "task-0001".into(),
                     request: Request::Generate(ImageGenRequest {
                         service_id: "service".into(),
+                        model: None,
                         prompt: "prompt".into(),
                         quality: "auto".into(),
                         aspect_ratio: "auto".into(),

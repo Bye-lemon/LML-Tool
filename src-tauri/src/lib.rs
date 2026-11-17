@@ -29,6 +29,7 @@ mod ports;
 mod process;
 mod progress_channel;
 mod project_session;
+mod ssh_config;
 mod startup_nav;
 mod startup_protocol;
 mod task_manager;
@@ -390,6 +391,8 @@ pub fn run() {
             commands::list_mirror_backups_cmd,
             commands::apply_mirror_preset_cmd,
             commands::restore_mirror_backup_cmd,
+            commands::load_ssh_config,
+            commands::save_ssh_config,
             commands::list_port_listeners_cmd,
             commands::lookup_port_cmd,
             commands::kill_port_process_cmd,

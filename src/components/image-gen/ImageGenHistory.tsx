@@ -32,6 +32,8 @@ export function ImageGenHistory({
 }) {
   const [confirmRetry, setConfirmRetry] = useState<string | null>(null);
   const [limit, setLimit] = useState(20);
+  const runningCount = tasks.filter((task) => task.state === "running").length;
+  const queuedCount = tasks.filter((task) => task.state === "queued").length;
   return (
     <section
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-md border p-3"
@@ -51,6 +53,11 @@ export function ImageGenHistory({
           <RefreshCw className="h-4 w-4" />
         </Button>
       </div>
+      {(runningCount > 0 || queuedCount > 0) && (
+        <p role="status" className="text-muted-foreground shrink-0 text-xs tabular-nums">
+          执行中 {runningCount} · 等待中 {queuedCount}
+        </p>
+      )}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
         {error && (
           <Alert variant="destructive">

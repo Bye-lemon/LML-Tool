@@ -113,4 +113,8 @@ export const queryKeys = {
     listeners: ["ports", "listeners"] as const,
     lookup: (port: number) => ["ports", "lookup", port] as const,
   },
+
+  sshConfig: {
+    snapshot: ["ssh-config", "snapshot"] as const,
+  },
 } as const;

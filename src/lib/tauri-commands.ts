@@ -1,5 +1,6 @@
 export * from "./storage-api";
 export * from "./materials";
+export * from "./ssh-config-api";
 export interface PublicIpInfo {
   ip: string;
   country: string;
@@ -185,6 +186,7 @@ export interface ImageGenServicesResponseDto {
 
 export interface ImageGenRequestDto {
   service_id: string;
+  model?: string;
   prompt: string;
   quality: string;
   aspect_ratio: string;

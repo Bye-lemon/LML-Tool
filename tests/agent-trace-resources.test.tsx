@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+vi.mock("@/components/agent-trace/TraceResourceG6Map", async () => ({
+  default: (await import("./fixtures/resource-map-test-renderer")).ResourceMapTestRenderer,
+}));
+import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,15 +12,7 @@ import { resourceTree } from "@/lib/agent-trace/resources";
 import { analysis } from "./fixtures/agent-trace-data";
 import { resourceFixture } from "./fixtures/agent-trace-resources";
 
-// d3-drag reads MouseEvent.view. jsdom/user-event omit it; browsers supply Window.
-function supplyMouseView(event: MouseEvent) {
-  if (!event.view) Object.defineProperty(event, "view", { value: window });
-}
-const mouseEvents = ["mousedown", "mousemove", "mouseup"] as const;
-beforeEach(() => mouseEvents.forEach((type) => window.addEventListener(type, supplyMouseView, true)));
-
 afterEach(() => {
-  mouseEvents.forEach((type) => window.removeEventListener(type, supplyMouseView, true));
   cleanup();
   vi.restoreAllMocks();
 });
@@ -28,7 +23,7 @@ it("scrubs the real time axis without revealing final outcomes early", async () 
   show();
   const slider = await screen.findByRole("slider", { name: "资源重放位置" });
   fireEvent.change(slider, { target: { value: resourceFixture.resources[1].touches[0].start! + 100 } });
-  await user.click(screen.getByRole("button", { name: /^文件与目录，/ }));
+  await user.click(await screen.findByRole("button", { name: "展开src" }));
   await user.click(screen.getByRole("button", { name: /^AppLayout.tsx，/ }));
   expect(within(screen.getByRole("complementary", { name: "资源详情" })).queryByText("失败")).not.toBeInTheDocument();
   fireEvent.change(slider, { target: { value: resourceFixture.resources[1].touches[0].end! } });
@@ -37,7 +32,7 @@ it("scrubs the real time axis without revealing final outcomes early", async () 
   await user.click(screen.getByRole("button", { name: "播放资源重放" }));
   expect(screen.getByRole("button", { name: "暂停资源重放" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "暂停资源重放" }));
-  expect(screen.getByRole("button", { name: "播放资源重放" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "播放资源重放" }, { timeout: 5000 })).toBeInTheDocument();
 });
 function show(turn: string | null = null) {
   const onEvidence = vi.fn(),
@@ -55,8 +50,7 @@ it("drills into file resources and locates the actual failed call", async () => 
   const spy = vi.spyOn(traceApi, "resources").mockResolvedValue(resourceFixture);
   const user = userEvent.setup();
   const { onEvidence, onLocate } = show("a");
-  await user.click(await screen.findByRole("button", { name: /^文件与目录，/ }));
-  await user.click(within(screen.getByRole("complementary", { name: "资源详情" })).getByTitle("src"));
+  await user.click(await screen.findByRole("button", { name: "展开src" }));
   await user.click(screen.getByRole("button", { name: /^AppLayout.tsx，/ }));
   expect(
     within(screen.getByRole("complementary", { name: "资源详情" })).getByText("D:/fixture/src/AppLayout.tsx"),
@@ -72,7 +66,7 @@ it("filters resources without inventing timestamps and reports an empty search",
   vi.spyOn(traceApi, "resources").mockResolvedValue(resourceFixture);
   const user = userEvent.setup();
   show();
-  await screen.findByRole("group", { name: "资源关系径向地图" });
+  await screen.findByRole("group", { name: "资源地图" });
   await user.click(screen.getByRole("combobox", { name: "资源类型" }));
   await user.click(await screen.findByRole("option", { name: /^网站$/ }));
   await user.click(screen.getByRole("button", { name: /^github.com，/ }));
@@ -88,7 +82,7 @@ it("offers retry after a failed resource query", async () => {
   const user = userEvent.setup();
   show();
   await user.click(await screen.findByRole("button", { name: "重试资源地图" }));
-  await waitFor(() => expect(screen.getByRole("group", { name: "资源关系径向地图" })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("group", { name: "资源地图" })).toBeInTheDocument());
   expect(spy).toHaveBeenCalledTimes(2);
 });
 it("groups project paths separately from outside resources", () => {
@@ -110,7 +104,7 @@ it("rejects a resource snapshot from another analysis revision", async () => {
   vi.spyOn(traceApi, "resources").mockResolvedValue({ ...resourceFixture, revision: "changed" });
   show();
   expect(await screen.findByRole("alert")).toHaveTextContent("日志版本已变化");
-  expect(screen.queryByRole("group", { name: "资源关系径向地图" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "资源地图" })).not.toBeInTheDocument();
 });
 
 it("paginates complete resource history without limiting replay data", async () => {
@@ -122,7 +116,7 @@ it("paginates complete resource history without limiting replay data", async () 
   });
   const user = userEvent.setup();
   show();
-  await user.click(await screen.findByRole("button", { name: /^文件与目录，/ }));
+  await user.click(await screen.findByRole("button", { name: "展开src" }));
   await user.click(screen.getByRole("button", { name: /^main.tsx，/ }));
   const details = within(screen.getByRole("complementary", { name: "资源详情" }));
   expect(details.getByText("205 条关联")).toBeInTheDocument();

@@ -41,7 +41,7 @@ describe("tools persistence", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "invalid", "nav"]));
 
     expect(loadEnabledTools()).toEqual(
-      new Set(["ec2", "nav", "minimax", "code-stats", "font-lab", "agent-trace", ...UPGRADE_TOOL_IDS]),
+      new Set(["ec2", "nav", "minimax", "code-stats", "font-lab", "agent-trace", "ssh-config", ...UPGRADE_TOOL_IDS]),
     );
   });
 
@@ -79,6 +79,13 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("agent-trace")).toBe(true);
     saveEnabledTools(["ec2"]);
     expect(loadEnabledTools()?.has("agent-trace")).toBe(false);
+  });
+
+  it("introduces SSH config once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("ssh-config")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("ssh-config")).toBe(false);
   });
 
   it("preserves explicitly selected tools without re-enabling upgrade defaults", () => {

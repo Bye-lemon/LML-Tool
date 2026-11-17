@@ -11,7 +11,8 @@ import "@/index.css";
 traceApi.resources = async (_id, turnId) => turnResourceSnapshot(turnId);
 const client = new QueryClient();
 function Preview() {
-  const [dark, setDark] = useState(true);
+  const params = new URLSearchParams(location.search);
+  const [dark, setDark] = useState(params.get("theme") !== "light");
   const [message, setMessage] = useState("");
   const [turnId, setTurnId] = useState<string | null>(null);
   return (
@@ -25,6 +26,7 @@ function Preview() {
         </div>
         <p className="text-muted-foreground text-sm">组件验证 · 合成会话</p>
         <TraceResources
+          initialMapLayout={params.get("layout") === "radial" ? "radial" : "structured"}
           key={turnId ?? "all"}
           analysis={turnAnalysis}
           turnId={turnId}

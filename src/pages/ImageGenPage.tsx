@@ -1,3 +1,4 @@
+import { loadImageGenModels, saveImageGenModels } from "@/lib/image-gen-preferences";
 import { readPathBytes } from "@/lib/native-file-io";
 import { useNativeWatch } from "@/hooks/useNativeWatch";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
@@ -127,6 +128,19 @@ export default function ImageGenPage() {
 
   const [serviceId, setServiceId] = useVisualState("image-gen", "serviceId", "");
 
+  const [modelsByService, setModelsByService] = useVisualState<Record<string, string>>(
+    "image-gen",
+    "modelsByService",
+    loadImageGenModels,
+  );
+  useEffect(() => {
+    if (!saveImageGenModels(modelsByService)) {
+      notifyOperationError("模型偏好保存失败", "当前选择仍可使用，但重启后可能丢失。");
+    }
+  }, [modelsByService]);
+  const model = modelsByService[serviceId] ?? services.find((service) => service.id === serviceId)?.model ?? "";
+  const setModel = (value: string) => setModelsByService((previous) => ({ ...previous, [serviceId]: value }));
+
   const [quality, setQuality] = useVisualState("image-gen", "quality", "auto");
 
   const [aspectRatio, setAspectRatio] = useVisualState("image-gen", "aspectRatio", "auto");
@@ -171,7 +185,7 @@ export default function ImageGenPage() {
 
   useVisualWorkbench({
     toolId: "image-gen",
-    params: { mode, prompt, quality, aspectRatio, outputFormat, serviceId },
+    params: { mode, prompt, quality, aspectRatio, outputFormat, serviceId, model },
     inputs: [
       {
         id: "reference",
@@ -324,6 +338,7 @@ export default function ImageGenPage() {
   const sharedReq = useMemo(
     () => ({
       service_id: serviceId,
+      model: model.trim(),
 
       quality,
 
@@ -336,7 +351,7 @@ export default function ImageGenPage() {
       output_format: outputFormat,
     }),
 
-    [aspectRatio, background, count, outputFormat, quality, serviceId],
+    [aspectRatio, background, count, outputFormat, quality, serviceId, model],
   );
 
   const showMaskEditor = mode === "edit" && showEditDraft && !!sourceImageSrc;
@@ -504,6 +519,12 @@ export default function ImageGenPage() {
       }
       setMode(task.request.mode);
       setServiceId(req.service_id);
+      setModelsByService((previous) => {
+        const next = { ...previous };
+        if (req.model !== undefined) next[req.service_id] = req.model;
+        else delete next[req.service_id];
+        return next;
+      });
       setPrompt(req.prompt);
       setQuality(req.quality);
       setAspectRatio(req.aspect_ratio);
@@ -548,8 +569,8 @@ export default function ImageGenPage() {
   };
   const handleSubmit = async () => {
     if (busy || submitInFlight.current) return;
-    if (!serviceId || serviceUnavailable || !prompt.trim()) {
-      notifyOperationError("无法提交", "请配置服务并输入提示词。");
+    if (!serviceId || serviceUnavailable || !prompt.trim() || !model.trim()) {
+      notifyOperationError("无法提交", "请配置服务、模型并输入提示词。");
       return;
     }
     if (mode === "edit" && !editImagePaths.length) {
@@ -599,6 +620,8 @@ export default function ImageGenPage() {
           serviceId={serviceId}
           onServiceIdChange={setServiceId}
           services={services}
+          model={model}
+          onModelChange={setModel}
           quality={quality}
           onQualityChange={setQuality}
           aspectRatio={aspectRatio}
@@ -681,7 +704,7 @@ export default function ImageGenPage() {
         onSubmit={() => void handleSubmit()}
         requireSourceImage={mode === "edit"}
         hasSourceImage={editImagePaths.length > 0}
-        disabled={serviceUnavailable}
+        disabled={serviceUnavailable || !model.trim()}
         busy={busy}
       />
     </>

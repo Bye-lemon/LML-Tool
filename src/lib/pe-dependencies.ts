@@ -33,6 +33,17 @@ export interface PeDependencyEdge {
   missingSymbols: string[];
 }
 
+export const peResolutionLabels: Record<PeModule["resolution"], string> = {
+  root: "分析入口",
+  resolved: "已解析",
+  "resolved-cycle-or-shared": "共享或循环引用",
+  missing: "未找到 DLL",
+  "api-set-host-missing": "API Set 主机未找到",
+  "architecture-mismatch": "架构不匹配",
+  "missing-symbols": "缺少导出符号",
+  "invalid-pe": "文件不是有效 PE",
+};
+
 export interface PeImportSymbol {
   library: string;
   symbol: string | null;

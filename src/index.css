@@ -158,25 +158,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* React Flow's defaults assume a white canvas; bind its controls and overlays to the active Fluent theme. */
-.dll-dependency-graph {
-  --xy-background-color: var(--background);
-  --xy-background-pattern-dots-color: color-mix(in srgb, var(--muted-foreground) 38%, transparent);
-  --xy-node-color: var(--foreground);
-  --xy-node-background-color: transparent;
-  --xy-node-border: 0;
-  --xy-edge-stroke: var(--border);
-  --xy-edge-label-background-color: var(--background);
-  --xy-edge-label-color: var(--foreground);
-  --xy-minimap-background-color: var(--card);
-  --xy-minimap-mask-background-color: color-mix(in srgb, var(--muted-foreground) 28%, transparent);
-  --xy-controls-button-background-color: var(--card);
-  --xy-controls-button-background-color-hover: var(--control-hover);
-  --xy-controls-button-color: var(--foreground);
-  --xy-controls-button-color-hover: var(--foreground);
-  --xy-controls-button-border-color: var(--border);
-}
-
 /* Native Mica is the shell base; content and portalled controls stay readable.
    Include html to override the opaque background in public/startup.css. */
 html[data-window-backdrop="mica"] {
