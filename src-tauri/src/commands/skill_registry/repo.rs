@@ -609,16 +609,19 @@ mod tests {
                 id: "dsh",
                 label: "DSH",
                 dir: base.join("dsh"),
+                available: true,
             },
             Target {
                 id: "claude",
                 label: "Claude Code",
                 dir: base.join("claude"),
+                available: true,
             },
             Target {
                 id: "codex",
                 label: "Codex",
                 dir: base.join("codex"),
+                available: true,
             },
         ]
     }
@@ -1031,16 +1034,19 @@ description: 说明
                 id: "dsh",
                 label: "DSH",
                 dir: home.join(".ai4se").join("skills"),
+                available: true,
             },
             Target {
                 id: "claude",
                 label: "Claude Code",
                 dir: home.join(".claude").join("skills"),
+                available: true,
             },
             Target {
                 id: "codex",
                 label: "Codex",
                 dir: home.join(".codex").join("skills"),
+                available: true,
             },
         ];
         let snapshot = snapshot(&root, &target_dirs);

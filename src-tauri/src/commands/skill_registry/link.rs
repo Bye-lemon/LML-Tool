@@ -613,16 +613,19 @@ mod tests {
                 id: "dsh",
                 label: "DSH",
                 dir: base.join("dsh"),
+                available: true,
             },
             Target {
                 id: "claude",
                 label: "Claude Code",
                 dir: base.join("claude"),
+                available: true,
             },
             Target {
                 id: "codex",
                 label: "Codex",
                 dir: base.join("codex"),
+                available: true,
             },
         ]
     }
@@ -876,6 +879,7 @@ mod tests {
             id: "dsh",
             label: "DSH",
             dir: PathBuf::from("dsh"),
+            available: true,
         };
         let report = summarize(
             false,

@@ -5,6 +5,8 @@
 //! 分发目标固定三个：dsh、claude、codex。
 
 mod export;
+#[allow(dead_code)]
+mod import;
 mod link;
 mod repo;
 
@@ -179,32 +181,32 @@ pub struct ExportResult {
     pub count: u32,
 }
 
-/// 一个分发目标。`dir` 是技能目录，技能按名字挂在它下面。
+/// 一个分发目标。`id` 是 harness 标识，`label` 是展示名，`dir` 是技能目录，
+/// 技能按名字挂在它下面。`available` 表示该目标的技能目录可用；本轮由 `dir` 是否
+/// 存在推出，改造数据源后改为透传 harness_registry 的 `skills_exists`。
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
     pub id: &'static str,
     pub label: &'static str,
     pub dir: PathBuf,
+    pub available: bool,
+}
+
+fn target(id: &'static str, label: &'static str, dir: PathBuf) -> Target {
+    Target {
+        id,
+        label,
+        available: dir.is_dir(),
+        dir,
+    }
 }
 
 pub(crate) fn targets() -> Vec<Target> {
     let home = dirs::home_dir().unwrap_or_default();
     vec![
-        Target {
-            id: "dsh",
-            label: "DSH",
-            dir: home.join(".ai4se").join("skills"),
-        },
-        Target {
-            id: "claude",
-            label: "Claude Code",
-            dir: home.join(".claude").join("skills"),
-        },
-        Target {
-            id: "codex",
-            label: "Codex",
-            dir: home.join(".codex").join("skills"),
-        },
+        target("dsh", "DSH", home.join(".ai4se").join("skills")),
+        target("claude", "Claude Code", home.join(".claude").join("skills")),
+        target("codex", "Codex", home.join(".codex").join("skills")),
     ]
 }
 
@@ -272,7 +274,7 @@ pub(crate) fn registry_config(root: &Path) -> RegistryConfig {
                 id: target.id.to_string(),
                 label: target.label.to_string(),
                 path: target.dir.to_string_lossy().into_owned(),
-                exists: target.dir.is_dir(),
+                exists: target.available,
             })
             .collect(),
     }
