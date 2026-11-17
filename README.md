@@ -54,7 +54,7 @@ Tokenizer 与 Embedding 模型的下载、转换和注册统一在资产中心�
 
 从 [GitHub Releases](https://github.com/Bye-lemon/lml-tookits/releases) 的已发布条目中选择 Windows x64 安装包：NSIS 用于常规安装，MSI 用于 Windows Installer 部署。
 
-**当前源码版本为 `3.0.14`，不代表对应安装包已发布。** 下列下载沿用 **2026-10-10** 的核查记录，本次 README 整理未重新核验远端发布状态：
+**当前源码版本为 `3.0.15`，不代表对应安装包已发布。** 下列下载沿用 **2026-10-10** 的核查记录，本次 README 整理未重新核验远端发布状态：
 
 - [v0.2.9 · NSIS 安装程序](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64-setup.exe)
 - [v0.2.9 · MSI 安装程序](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64_zh-CN.msi)
