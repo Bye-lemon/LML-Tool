@@ -15,7 +15,7 @@ use super::{
 };
 
 pub(crate) const CLASSES: [&str; 3] = ["own", "vendor", "local"];
-const MAX_SKILL_BYTES: u64 = 10 * 1024 * 1024;
+pub(crate) const MAX_SKILL_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_DEPTH: usize = 32;
 
 #[derive(Debug, Clone)]

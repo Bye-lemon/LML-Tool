@@ -182,6 +182,11 @@ fn probe(root: &Path, existing: &[SkillEntry], target: &Target, name: &str) -> P
             "source-in-root",
             format!("源目录位于技能仓库内（{}），拒绝自引用", root.display()),
         )
+    } else if bytes > repo::MAX_SKILL_BYTES {
+        blocked(
+            "oversized",
+            format!("技能目录 {} 字节，超过 10 MiB 上限", bytes),
+        )
     } else if let Some(entry) = duplicate {
         blocked(
             "duplicate-name",
@@ -306,7 +311,7 @@ fn import_one(
             format!("{}；已删除已复制的 local/{name}", problem.message),
         );
     }
-    match register(root, name, target) {
+    match register(root, name, target, probe.files, probe.bytes) {
         Ok(()) => {
             let files = probe.files;
             let message = match probe.frontmatter_name {
@@ -369,23 +374,21 @@ fn copy_into(source: &Path, destination: &Path) -> Result<(), String> {
     outcome
 }
 
-/// 在 `sources.json` 增加一条登记，用原子写覆盖；解析不出对象时不动文件。
-fn register(root: &Path, name: &str, target: &Target) -> Result<(), String> {
-    let path = root.join("sources.json");
-    let mut value = match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .filter(|value| value.is_object())
-            .ok_or_else(|| "sources.json 内容不是 JSON 对象，未改动".to_string())?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            serde_json::Value::Object(serde_json::Map::new())
-        }
-        Err(error) => return Err(format!("无法读取 sources.json：{error}")),
-    };
-    let entries = value
-        .as_object_mut()
-        .ok_or_else(|| "sources.json 内容不是 JSON 对象，未改动".to_string())?;
-    entries.insert(
+/// 在 `sources.json` 与 `lock.json` 各补一条，用原子写覆盖；任一步失败回滚 sources.json。
+fn register(
+    root: &Path,
+    name: &str,
+    target: &Target,
+    files: u32,
+    bytes: u64,
+) -> Result<(), String> {
+    let sources_path = root.join("sources.json");
+    let lock_path = root.join("lock.json");
+    let sources_before = read_json_text(&sources_path)?;
+    let lock_before = read_json_text(&lock_path)?;
+    let mut sources = json_object(&sources_path, sources_before.as_deref())?;
+    let mut lock = json_object(&lock_path, lock_before.as_deref())?;
+    sources.insert(
         name.to_string(),
         json!({
             "owner": "registry",
@@ -395,10 +398,28 @@ fn register(root: &Path, name: &str, target: &Target) -> Result<(), String> {
             "license": "—",
         }),
     );
-    let mut text = serde_json::to_string_pretty(&value)
-        .map_err(|error| format!("无法序列化 sources.json：{error}"))?;
-    text.push('\n');
-    crate::atomic_file::write(&path, text.as_bytes())
+    lock.insert(
+        name.to_string(),
+        json!({
+            "class": "local",
+            "files": files,
+            "bytes": bytes,
+            "migrated_at": today(),
+            "upstream_ref": null,
+        }),
+    );
+    let sources_text = pretty_json(&sources, "sources.json")?;
+    let lock_text = pretty_json(&lock, "lock.json")?;
+    crate::atomic_file::write(&sources_path, sources_text.as_bytes())?;
+    if let Err(error) = crate::atomic_file::write(&lock_path, lock_text.as_bytes()) {
+        return Err(
+            match restore_json(&sources_path, sources_before.as_deref()) {
+                Ok(()) => format!("{error}；已还原 sources.json"),
+                Err(restore) => format!("{error}；还原 sources.json 失败：{restore}"),
+            },
+        );
+    }
+    Ok(())
 }
 
 fn summarize(dry_run: bool, actions: Vec<ImportAction>) -> ImportReport {
@@ -637,6 +658,16 @@ mod tests {
             "note 记来源 Harness"
         );
         assert!(text.ends_with("}\n"), "结尾换行与既有文件一致");
+
+        let lock_text = std::fs::read_to_string(root.join("lock.json")).unwrap();
+        let lock: serde_json::Value = serde_json::from_str(&lock_text).unwrap();
+        assert_eq!(lock["alpha"]["class"], "local");
+        assert_eq!(lock["alpha"]["files"], 2);
+        assert!(lock["alpha"]["bytes"].as_u64().unwrap() > 0);
+        assert!(
+            lock["alpha"].get("skm_sha256").is_none(),
+            "新条目不写未核实的摘要"
+        );
 
         let snapshot = repo::snapshot(&root, &[]);
         assert_eq!(snapshot.counts.total, 1);
