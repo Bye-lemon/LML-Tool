@@ -18,7 +18,7 @@
 
 ## 分发
 
-三个目标：DSH `~/.ai4se/skills`、Claude Code `~/.claude/skills`、Codex `~/.codex/skills`。分发通过 Win32 `FSCTL_SET_REPARSE_POINT` 建立目录 junction，**不复制文件**；撤销只删链接，不删仓库内容。
+五个目标取自 Harness 注册表（`%USERPROFILE%\.lml-tool\harnesses.json` 的 `skillsDir` 可覆盖）：AI4SE `~/.ai4se/skills`、Codex `~/.codex/skills`、Claude Code `~/.claude/skills`、WorkBuddy `~/.workbuddy/skills`、OpenCode `~/.config/opencode/skills`。技能目录不存在的目标仍列出，但分发与清理断链都会跳过，报告里按目标逐条写明。分发通过 Win32 `FSCTL_SET_REPARSE_POINT` 建立目录 junction，**不复制文件**；撤销只删链接，不删仓库内容。
 
 每个目标的链接状态：
 

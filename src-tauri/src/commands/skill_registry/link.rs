@@ -1,4 +1,4 @@
-//! 分发：三个目标、目录联接（junction）的建立、状态判定与删除。
+//! 分发：按注册表目标建立目录联接（junction）、状态判定与删除。
 //!
 //! 创建走 Win32（CreateFileW + DeviceIoControl/FSCTL_SET_REPARSE_POINT），
 //! 读取用 `std::fs::read_link` 与 symlink_metadata。删除只删链接本身，
@@ -95,6 +95,15 @@ fn outside_link(root: &Path, destination: &Path, current: Option<&str>) -> bool 
 const MISSING_SOURCE: &str = "仓库中缺少该技能目录或 SKILL.md";
 const FOREIGN_LINK: &str = "链接指向仓库外的目录（可能由其他工具管理），未改动";
 
+/// 目标不可用时的说明：写明目标名与目录，报告里不静默丢。
+fn unavailable(target: &Target) -> String {
+    format!(
+        "{} 的技能目录不存在：{}，未分发",
+        target.label,
+        target.dir.display()
+    )
+}
+
 fn ensure_root(root: &Path) -> Result<(), String> {
     if root.is_dir() {
         Ok(())
@@ -142,6 +151,11 @@ pub(crate) fn link(
                 ));
                 continue;
             };
+            // 目标不可用（Harness 没有这个技能目录）：不建目录、不写链接，但报告里要占一条。
+            if !target.available {
+                actions.push(action(name, target, "skip", false, unavailable(target)));
+                continue;
+            }
             let destination = target.dir.join(name);
             let (state, current) = inspect(&destination, &entry.path);
             match state.as_str() {
@@ -291,7 +305,8 @@ pub(crate) fn prune(
     let targets = select(all, &request.targets)?;
     let mut actions = Vec::new();
 
-    for target in &targets {
+    // 不可用的目标没有目录可清理，直接跳过。
+    for target in targets.iter().filter(|target| target.available) {
         let Ok(read) = std::fs::read_dir(&target.dir) else {
             continue;
         };
@@ -376,7 +391,7 @@ fn summarize(dry_run: bool, actions: Vec<LinkAction>) -> LinkReport {
 fn action(skill: &str, target: &Target, name: &str, ok: bool, message: String) -> LinkAction {
     LinkAction {
         skill: skill.to_string(),
-        target: target.id.to_string(),
+        target: target.id.clone(),
         action: name.to_string(),
         ok,
         message,
@@ -610,20 +625,20 @@ mod tests {
     fn targets_in(base: &Path) -> Vec<Target> {
         vec![
             Target {
-                id: "dsh",
-                label: "DSH",
+                id: "dsh".into(),
+                label: "DSH".into(),
                 dir: base.join("dsh"),
                 available: true,
             },
             Target {
-                id: "claude",
-                label: "Claude Code",
+                id: "claude".into(),
+                label: "Claude Code".into(),
                 dir: base.join("claude"),
                 available: true,
             },
             Target {
-                id: "codex",
-                label: "Codex",
+                id: "codex".into(),
+                label: "Codex".into(),
                 dir: base.join("codex"),
                 available: true,
             },
@@ -874,10 +889,41 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_target_is_reported_and_never_created() {
+        let base = temp_dir("unavailable");
+        let root = base.join("registry");
+        write_skill(&root, "own", "alpha");
+        let mut all = targets_in(&base);
+        all[0].available = false;
+        let missing = all[0].dir.clone();
+        assert!(!missing.exists());
+
+        let preview = link(&root, &all, &request(None, vec!["dsh"], true)).unwrap();
+        assert_eq!((preview.failed, preview.created), (1, 0));
+        assert_eq!(preview.actions[0].action, "skip");
+        assert!(!preview.actions[0].ok);
+        assert!(
+            preview.actions[0].message.contains("DSH")
+                && preview.actions[0].message.contains("不存在")
+                && preview.actions[0]
+                    .message
+                    .contains(&missing.to_string_lossy().into_owned()),
+            "报告要给出目标名与目录：{}",
+            preview.actions[0].message
+        );
+
+        let report = link(&root, &all, &request(None, vec!["dsh"], false)).unwrap();
+        assert_eq!((report.failed, report.created), (1, 0));
+        assert!(!missing.exists(), "不可用目标不建目录");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn summary_separates_conflicts_from_failures() {
         let target = Target {
-            id: "dsh",
-            label: "DSH",
+            id: "dsh".into(),
+            label: "DSH".into(),
             dir: PathBuf::from("dsh"),
             available: true,
         };
@@ -957,6 +1003,25 @@ description: 外部\n---\n",
         .unwrap();
         assert_eq!((report.repointed, report.conflicts), (1, 0));
         assert_eq!(inspect(&destination, &source).0, LINKED);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn prune_skips_unavailable_targets() {
+        let base = temp_dir("prune-unavailable");
+        let root = base.join("registry");
+        let live = write_skill(&root, "own", "live");
+        let mut all = targets_in(&base);
+        all[0].dir = base.join("not-installed");
+        all[0].available = false;
+        let missing = all[0].dir.clone();
+
+        let preview = prune(&root, &all, &prune_request(&["dsh"], true)).unwrap();
+        assert!(preview.actions.is_empty());
+        assert_eq!((preview.removed, preview.failed), (0, 0));
+        assert!(!missing.exists(), "剪枝不为不可用目标建目录");
+        assert!(live.join("SKILL.md").is_file());
 
         let _ = std::fs::remove_dir_all(&base);
     }

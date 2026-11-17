@@ -2,7 +2,7 @@
 //!
 //! 根目录解析顺序：`~/.lml-tool/skill-registry.json` 的 `root`（`crate::paths::config_dir`）
 //! → 环境变量 `LML_SKILLS_REGISTRY` → `D:\PlayGround\lml-skills-registry`。
-//! 分发目标固定三个：dsh、claude、codex。
+//! 分发目标是 `commands::harness_registry` 的五个内置 Harness，目录取各自的 `skillsDir`。
 
 mod export;
 #[allow(dead_code)]
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::audit::{audit_command_err, audit_command_ok};
+use crate::commands::harness_registry;
 
 const DEFAULT_ROOT: &str = r"D:\PlayGround\lml-skills-registry";
 const CONFIG_FILE: &str = "skill-registry.json";
@@ -182,32 +183,32 @@ pub struct ExportResult {
 }
 
 /// 一个分发目标。`id` 是 harness 标识，`label` 是展示名，`dir` 是技能目录，
-/// 技能按名字挂在它下面。`available` 表示该目标的技能目录可用；本轮由 `dir` 是否
-/// 存在推出，改造数据源后改为透传 harness_registry 的 `skills_exists`。
+/// 技能按名字挂在它下面。`dir` 与 `available` 都取自 harness_registry：目录不存在时
+/// 目标仍列出，只是 `available` 为 false，不参与分发与剪枝。
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
-    pub id: &'static str,
-    pub label: &'static str,
+    pub id: String,
+    pub label: String,
     pub dir: PathBuf,
     pub available: bool,
 }
 
-fn target(id: &'static str, label: &'static str, dir: PathBuf) -> Target {
-    Target {
-        id,
-        label,
-        available: dir.is_dir(),
-        dir,
-    }
+/// 注册表条目 → 分发目标。`store` 是 harnesses.json，`home` 只用于解析默认目录。
+fn targets_at(store: &Path, home: &Path) -> Vec<Target> {
+    harness_registry::skills_entries_at(store, home)
+        .into_iter()
+        .map(|entry| Target {
+            id: entry.id,
+            label: entry.label,
+            dir: PathBuf::from(entry.skills_dir),
+            available: entry.skills_exists,
+        })
+        .collect()
 }
 
 pub(crate) fn targets() -> Vec<Target> {
     let home = dirs::home_dir().unwrap_or_default();
-    vec![
-        target("dsh", "DSH", home.join(".ai4se").join("skills")),
-        target("claude", "Claude Code", home.join(".claude").join("skills")),
-        target("codex", "Codex", home.join(".codex").join("skills")),
-    ]
+    targets_at(&harness_registry::override_path(), &home)
 }
 
 fn override_path() -> PathBuf {
@@ -265,14 +266,19 @@ fn write_override(path: &Path, root: Option<&str>) -> Result<(), String> {
 }
 
 pub(crate) fn registry_config(root: &Path) -> RegistryConfig {
+    config_for(root, targets())
+}
+
+/// `exists` 与 `Target.available` 同义：目标的技能目录当前是否可用。
+fn config_for(root: &Path, targets: Vec<Target>) -> RegistryConfig {
     RegistryConfig {
         root: root.to_string_lossy().into_owned(),
         root_exists: root.is_dir(),
-        targets: targets()
+        targets: targets
             .into_iter()
             .map(|target| TargetInfo {
-                id: target.id.to_string(),
-                label: target.label.to_string(),
+                id: target.id,
+                label: target.label,
                 path: target.dir.to_string_lossy().into_owned(),
                 exists: target.available,
             })
@@ -502,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn config_reports_three_targets() {
+    fn config_reports_five_targets() {
         let base = temp_dir("config");
         let config = registry_config(&base);
         assert_eq!(config.root, base.to_string_lossy());
@@ -512,8 +518,91 @@ mod tests {
             .iter()
             .map(|target| target.id.as_str())
             .collect();
-        assert_eq!(ids, vec!["dsh", "claude", "codex"]);
-        assert!(config.targets.iter().all(|target| !target.path.is_empty()));
+        assert_eq!(
+            ids,
+            vec!["ai4se", "codex", "claude", "workbuddy", "opencode"]
+        );
+        for target in &config.targets {
+            assert!(!target.path.is_empty() && !target.label.is_empty());
+            assert_eq!(
+                target.exists,
+                Path::new(&target.path).is_dir(),
+                "exists 与技能目录实际是否存在一致：{}",
+                target.path
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn targets_follow_registry_order_and_override() {
+        let base = temp_dir("targets");
+        let home = base.join("home");
+        let store = base.join("harnesses.json");
+        std::fs::write(
+            &store,
+            r#"{ "version": 1, "overrides": { "codex": { "skillsDir": "D:\\codex-skills" } } }"#,
+        )
+        .unwrap();
+
+        let targets = targets_at(&store, &home);
+        let ids: Vec<&str> = targets.iter().map(|target| target.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec!["ai4se", "codex", "claude", "workbuddy", "opencode"]
+        );
+        assert_eq!(
+            targets[1].dir,
+            PathBuf::from(r"D:\codex-skills"),
+            "覆盖的 skillsDir 生效"
+        );
+        assert_eq!(targets[0].dir, home.join(r".ai4se").join("skills"));
+        assert_eq!(
+            targets[4].dir,
+            home.join(r".config").join("opencode").join("skills"),
+            "opencode 的默认目录不是 ~/.opencode"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn missing_skills_dir_marks_target_unavailable() {
+        let base = temp_dir("unavailable");
+        let home = base.join("home");
+        let store = base.join("harnesses.json");
+        std::fs::create_dir_all(home.join(r".workbuddy").join("skills")).unwrap();
+
+        let targets = targets_at(&store, &home);
+        let available: Vec<(&str, bool)> = targets
+            .iter()
+            .map(|target| (target.id.as_str(), target.available))
+            .collect();
+        assert_eq!(
+            available,
+            vec![
+                ("ai4se", false),
+                ("codex", false),
+                ("claude", false),
+                ("workbuddy", true),
+                ("opencode", false),
+            ],
+            "缺目录的目标仍列出，只标为不可用"
+        );
+        assert!(!home.join(".ai4se").exists(), "判可用性不建目录");
+
+        let config = config_for(&base, targets);
+        let exists: Vec<bool> = config.targets.iter().map(|target| target.exists).collect();
+        assert_eq!(
+            exists,
+            vec![false, false, false, true, false],
+            "exists 透传 available"
+        );
+        let value = serde_json::to_value(&config).unwrap();
+        assert_eq!(value["targets"][3]["id"], "workbuddy");
+        assert_eq!(value["targets"][3]["exists"], true);
+        assert!(value["targets"][3]["path"].is_string());
 
         let _ = std::fs::remove_dir_all(&base);
     }

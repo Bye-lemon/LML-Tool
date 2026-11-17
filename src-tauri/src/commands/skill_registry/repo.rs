@@ -251,7 +251,7 @@ pub(crate) fn snapshot(root: &Path, targets: &[Target]) -> RegistrySnapshot {
                 let destination = target.dir.join(&entry.name);
                 let (state, current_path) = link::inspect(&destination, &entry.path);
                 LinkInfo {
-                    target: target.id.to_string(),
+                    target: target.id.clone(),
                     state,
                     current_path,
                 }
@@ -592,7 +592,7 @@ fn akia_code(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::skill_registry::{temp_dir, Target};
+    use crate::commands::skill_registry::{targets as registry_targets, temp_dir, Target};
 
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -606,20 +606,20 @@ mod tests {
     fn targets(base: &Path) -> Vec<Target> {
         vec![
             Target {
-                id: "dsh",
-                label: "DSH",
+                id: "dsh".into(),
+                label: "DSH".into(),
                 dir: base.join("dsh"),
                 available: true,
             },
             Target {
-                id: "claude",
-                label: "Claude Code",
+                id: "claude".into(),
+                label: "Claude Code".into(),
                 dir: base.join("claude"),
                 available: true,
             },
             Target {
-                id: "codex",
-                label: "Codex",
+                id: "codex".into(),
+                label: "Codex".into(),
                 dir: base.join("codex"),
                 available: true,
             },
@@ -1028,27 +1028,8 @@ description: 说明
             eprintln!("跳过：{} 不存在", root.display());
             return;
         }
-        let home = dirs::home_dir().unwrap_or_default();
-        let target_dirs = vec![
-            Target {
-                id: "dsh",
-                label: "DSH",
-                dir: home.join(".ai4se").join("skills"),
-                available: true,
-            },
-            Target {
-                id: "claude",
-                label: "Claude Code",
-                dir: home.join(".claude").join("skills"),
-                available: true,
-            },
-            Target {
-                id: "codex",
-                label: "Codex",
-                dir: home.join(".codex").join("skills"),
-                available: true,
-            },
-        ];
+        let target_dirs = registry_targets();
+        assert_eq!(target_dirs.len(), 5, "分发目标来自 Harness 注册表");
         let snapshot = snapshot(&root, &target_dirs);
         let counts = &snapshot.counts;
         eprintln!(

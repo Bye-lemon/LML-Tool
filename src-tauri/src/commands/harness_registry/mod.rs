@@ -194,7 +194,7 @@ struct OverrideStore {
     overrides: BTreeMap<String, BTreeMap<String, String>>,
 }
 
-fn override_path() -> PathBuf {
+pub(crate) fn override_path() -> PathBuf {
     crate::paths::config_dir().join(CONFIG_FILE)
 }
 
@@ -344,6 +344,35 @@ pub(crate) fn sessions_entries_at(path: &Path, home: &Path) -> Vec<SessionsEntry
 pub(crate) fn sessions_entries() -> Vec<SessionsEntry> {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     sessions_entries_at(&override_path(), &home)
+}
+
+/// 技能分发需要的最小注册表视图：id、展示名与技能目录，不含可执行文件与版本。
+#[derive(Debug, Clone)]
+pub(crate) struct SkillsEntry {
+    pub id: String,
+    pub label: String,
+    pub skills_dir: String,
+    /// 技能目录当前是否存在；覆盖指向不存在的目录时为 false，不回落默认路径。
+    pub skills_exists: bool,
+}
+
+/// 与 snapshot 共用同一套覆盖合并规则，但不探测可执行文件与版本：
+/// 列举分发目标不需要为一次列举启动 --version 子进程。
+pub(crate) fn skills_entries_at(path: &Path, home: &Path) -> Vec<SkillsEntry> {
+    let (store, _) = read_store(path);
+    BUILTINS
+        .iter()
+        .map(|def| {
+            let fields = store.overrides.get(def.id);
+            let skills_dir = resolve_dir(fields, "skillsDir", def.skills_dir, home);
+            SkillsEntry {
+                id: def.id.to_string(),
+                label: def.label.to_string(),
+                skills_exists: Path::new(&skills_dir).is_dir(),
+                skills_dir,
+            }
+        })
+        .collect()
 }
 
 fn snapshot() -> HarnessRegistryView {
