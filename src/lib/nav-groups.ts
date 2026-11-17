@@ -40,8 +40,12 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   },
   {
     key: "agent-trace",
-    title: "Agent 分析",
-    items: [{ id: "agent-trace", toolId: "agent-trace", label: "Agent 分析", path: "/agent-trace" }],
+    title: "Agent 管理",
+    items: [
+      { id: "agent-trace", toolId: "agent-trace", label: "会话分析", path: "/agent-trace" },
+      { id: "agent-skills", toolId: "agent-skills", label: "Skill 管理", path: "/agent/skills" },
+      { id: "agent-harnesses", toolId: "agent-harnesses", label: "Harness 配置", path: "/agent/harnesses" },
+    ],
   },
   {
     key: "cloud",

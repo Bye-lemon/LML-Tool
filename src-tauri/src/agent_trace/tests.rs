@@ -1340,10 +1340,12 @@ fn catalog_default_sources_follow_the_registry_view() {
         catalog::HarnessSessions {
             application: "claude",
             sessions_dir: present.clone(),
+            label: None,
         },
         catalog::HarnessSessions {
             application: "opencode",
             sessions_dir: missing.clone(),
+            label: None,
         },
     ];
     let scan = catalog::scan(&db, || Ok(()), &view).unwrap();
@@ -1367,6 +1369,296 @@ fn catalog_default_sources_follow_the_registry_view() {
     drop(db);
     let _ = std::fs::remove_dir_all(&root);
 }
+/// OpenCode 的会话在数据目录的 SQLite 库里，按文件遍历得到 0 条；扫描要按库读。
+#[test]
+fn opencode_source_lists_sessions_from_its_database() {
+    let root = std::env::temp_dir().join(format!("lml-trace-open-{:032x}", rand::random::<u128>()));
+    let data = root.join("opencode");
+    std::fs::create_dir_all(&data).unwrap();
+    let database = data.join("opencode.db");
+    {
+        let db = rusqlite::Connection::open(&database).unwrap();
+        db.execute_batch(
+            "CREATE TABLE session (id TEXT PRIMARY KEY, title TEXT, directory TEXT, model TEXT, time_created INTEGER, time_updated INTEGER);
+             CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);
+             CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT);",
+        )
+        .unwrap();
+        for (id, title, model, created) in [
+            ("ses_a", "第一个", "plain-model", 1_789_799_419_000i64),
+            (
+                "ses_b",
+                "第二个",
+                r#"{"id":"deepseek-v4.1-flash","providerID":"dhc-htss"}"#,
+                1_789_799_420_000i64,
+            ),
+        ] {
+            db.execute(
+                "INSERT INTO session(id,title,directory,model,time_created,time_updated) VALUES (?1,?2,'/work/demo',?3,?4,?4)",
+                rusqlite::params![id, title, model, created],
+            )
+            .unwrap();
+        }
+        db.execute(
+            "INSERT INTO message(id,session_id,time_created,data) VALUES ('msg_a','ses_a',1789799419754,?1)",
+            rusqlite::params![
+                r#"{"role":"assistant","tokens":{"input":1000,"output":200,"reasoning":50,"cache":{"read":300,"write":40}}}"#
+            ],
+        )
+        .unwrap();
+    }
+
+    let index = store::open_at(&root.join("index")).unwrap();
+    let view = [catalog::HarnessSessions {
+        application: "opencode",
+        sessions_dir: data.clone(),
+        label: None,
+    }];
+    let scan = catalog::scan(&index, || Ok(()), &view).unwrap();
+    assert_eq!(scan.sessions.len(), 2, "{:?}", scan.warnings);
+    let source = scan
+        .sources
+        .iter()
+        .find(|source| source.application == "opencode")
+        .unwrap();
+    assert!(source.available);
+    assert_eq!(scan.sessions[0].native_id, "ses_b", "按修改时间倒序");
+    assert_eq!(scan.sessions[0].title, "第二个");
+    assert_eq!(scan.sessions[0].model, "deepseek-v4.1-flash");
+    assert_eq!(scan.sessions[0].provider, "dhc-htss");
+    assert_eq!(scan.sessions[0].source_id, source.id);
+    assert_eq!(scan.sessions[0].modified_at, 1_789_799_420_000);
+    assert_eq!(scan.sessions[1].native_id, "ses_a");
+    assert_eq!(scan.sessions[1].model, "plain-model");
+    assert_eq!(scan.sessions[1].provider, "");
+    assert_eq!(
+        PathBuf::from(&scan.sessions[1].path),
+        database.canonicalize().unwrap()
+    );
+    assert_eq!(
+        scan.sessions[1].original_path,
+        Some(scan.sessions[1].path.clone())
+    );
+
+    // 会话行只带元数据；Token 在 message 行里，经展开与归一后落进共享 Tokens 模型。
+    let connection = super::adapters::opencode::open(&database).unwrap();
+    let lines = super::adapters::opencode::lines(&connection, "ses_a").unwrap();
+    let mut state = super::parser::ParserState::default();
+    let mut tokens = TraceTokens::default();
+    for (index, raw) in lines.iter().enumerate() {
+        if let Some((_, folded)) =
+            super::adapters::opencode::normalize(raw, index as u64 + 1, &mut state).usage
+        {
+            tokens = folded;
+        }
+    }
+    assert_eq!(tokens.input, 1340);
+    assert_eq!(tokens.cached, 300);
+    assert_eq!(tokens.cache_write, 40);
+    assert_eq!(tokens.output, 250);
+    assert_eq!(tokens.reasoning, 50);
+
+    drop(index);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// OpenCode 没有按会话的日志文件：index 先展开成 decoded 快照，再走共享解析。
+#[test]
+fn opencode_session_indexes_through_a_decoded_snapshot() {
+    let root =
+        std::env::temp_dir().join(format!("lml-trace-oc-idx-{:032x}", rand::random::<u128>()));
+    let data = root.join("opencode");
+    std::fs::create_dir_all(&data).unwrap();
+    let database = data.join("opencode.db");
+    const CREATED: i64 = 1_789_799_419_754;
+    {
+        let db = rusqlite::Connection::open(&database).unwrap();
+        db.execute_batch(
+            "CREATE TABLE session (id TEXT PRIMARY KEY, title TEXT, directory TEXT, model TEXT, time_created INTEGER, time_updated INTEGER);
+             CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);
+             CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT);",
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO session(id,title,directory,model,time_created,time_updated) VALUES ('ses_index','索引测试','/work/demo',?1,?2,?2)",
+            rusqlite::params![r#"{"id":"deepseek-v4.1-flash","providerID":"dhc-htss"}"#, CREATED],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO message(id,session_id,time_created,data) VALUES ('msg_u','ses_index',?1,'{\"role\":\"user\"}')",
+            rusqlite::params![CREATED + 10],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO message(id,session_id,time_created,data) VALUES ('msg_a','ses_index',?1,?2)",
+            rusqlite::params![
+                CREATED + 20,
+                r#"{"role":"assistant","tokens":{"input":1000,"output":200,"reasoning":50,"cache":{"read":300,"write":40}}}"#
+            ],
+        )
+        .unwrap();
+        for (id, message, created, data) in [
+            ("prt_1".to_string(), "msg_u", CREATED + 11, r#"{"type":"text","text":"跑一下测试"}"#.to_string()),
+            ("prt_2".to_string(), "msg_a", CREATED + 21, r#"{"type":"text","text":"好的"}"#.to_string()),
+            (
+                "prt_3".to_string(),
+                "msg_a",
+                CREATED + 22,
+                r#"{"type":"tool","callID":"call_1","tool":"bash","state":{"status":"completed","input":{"command":"cargo test"},"output":"ok","time":{"start":1789799419773,"end":1789799419900}}}"#.to_string(),
+            ),
+        ] {
+            db.execute(
+                "INSERT INTO part(id,message_id,session_id,time_created,data) VALUES (?1,?2,'ses_index',?3,?4)",
+                rusqlite::params![format!("part-{id}"), message, created, data],
+            )
+            .unwrap();
+        }
+    }
+
+    let path = database.canonicalize().unwrap();
+    let descriptor = {
+        let connection = super::adapters::opencode::open(&path).unwrap();
+        super::adapters::opencode::sessions(&connection, &path).unwrap()[0].clone()
+    };
+    let mut index = store::open_at(&root.join("index")).unwrap();
+    catalog::register(&index, &descriptor).unwrap();
+    index_session(&mut index, &descriptor.id);
+
+    let events = count(&index, "events", &descriptor.id);
+    assert!(events >= 5, "events={events}");
+    let usage = count(&index, "usage", &descriptor.id);
+    assert_eq!(usage, 1);
+    let data: String = index
+        .query_row(
+            "SELECT data FROM usage WHERE session=?1",
+            [&descriptor.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let usage: TraceUsage = serde_json::from_str(&data).unwrap();
+    assert_eq!(usage.tokens.input, 1340);
+    assert_eq!(usage.tokens.cached, 300);
+    assert_eq!(usage.tokens.cache_write, 40);
+    assert_eq!(usage.tokens.output, 250);
+    assert_eq!(usage.tokens.reasoning, 50);
+    assert!(
+        super::analysis::analyze(&index, &descriptor.id, None)
+            .unwrap()
+            .summary
+            .tool_count
+            >= 1
+    );
+
+    let decoded = root.join("index").join("decoded");
+    let snapshots = snapshot_files(&decoded, &descriptor.id);
+    assert_eq!(snapshots.len(), 1, "{snapshots:?}");
+    let indexed = store::session(&index, &descriptor.id).unwrap();
+    assert!(
+        PathBuf::from(&indexed.path).ends_with(&snapshots[0]),
+        "{}",
+        indexed.path
+    );
+
+    // 数据库没变，第二次索引直接复用同一份快照与检查点。
+    index_session(&mut index, &descriptor.id);
+    assert_eq!(count(&index, "events", &descriptor.id), events);
+    assert_eq!(snapshot_files(&decoded, &descriptor.id).len(), 1);
+
+    // 库里追加一条消息后重新索引：快照换新的，旧快照与 .partial 都不留。
+    {
+        let db = rusqlite::Connection::open(&database).unwrap();
+        db.execute(
+            "INSERT INTO part(id,message_id,session_id,time_created,data) VALUES ('part-late','msg_a','ses_index',?1,'{\"type\":\"text\",\"text\":\"再补一句\"}')",
+            rusqlite::params![CREATED + 30],
+        )
+        .unwrap();
+    }
+    index_session(&mut index, &descriptor.id);
+    assert_eq!(count(&index, "events", &descriptor.id), events + 1);
+    let after = snapshot_files(&decoded, &descriptor.id);
+    assert_eq!(after.len(), 1, "{after:?}");
+    let grown = store::session(&index, &descriptor.id).unwrap();
+    assert!(
+        PathBuf::from(&grown.path).ends_with(&after[0]),
+        "{}",
+        grown.path
+    );
+
+    drop(index);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn index_session(db: &mut rusqlite::Connection, id: &str) {
+    store::index(db, id, |_, _| Ok(())).unwrap();
+}
+
+fn count(db: &rusqlite::Connection, table: &str, session: &str) -> u64 {
+    db.query_row(
+        &format!("SELECT COUNT(*) FROM {table} WHERE session=?1"),
+        [session],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+/// 该会话在 decoded 目录下的快照文件名；顺带确认没有 .partial 残留。
+fn snapshot_files(decoded: &std::path::Path, session: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(decoded)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(&format!("{session}-")))
+        .collect();
+    assert!(
+        !names.iter().any(|name| name.ends_with(".partial")),
+        "{names:?}"
+    );
+    names.sort();
+    names
+}
+
+/// Claude 走同一条共享路径：transcripts 的 JSONL 直接进解析器，没有 Token 行就不造用量。
+#[test]
+fn claude_transcript_indexes_through_the_shared_path() {
+    let root =
+        std::env::temp_dir().join(format!("lml-trace-claude-{:032x}", rand::random::<u128>()));
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("ses_0118a5a15ffexJBiA4FODYdOLz.jsonl");
+    let lines = [
+        r#"{"type":"user","timestamp":"2026-08-11T01:35:15.874Z","content":"帮我调查 Evomap"}"#,
+        r#"{"type":"tool_use","timestamp":"2026-08-11T01:36:23.580Z","tool_name":"web_search","tool_input":{"query":"Evomap"}}"#,
+        r#"{"type":"tool_result","timestamp":"2026-08-11T01:36:25.292Z","tool_name":"web_search","tool_input":{"query":"Evomap"},"tool_output":{"results":["evomap.ai"]}}"#,
+        r#"{"type":"user","timestamp":"2026-08-11T01:40:00.000Z","content":"再看他们的定价"}"#,
+    ];
+    std::fs::write(&file, format!("{}\n", lines.join("\n"))).unwrap();
+
+    let mut db = store::open_at(&root.join("index")).unwrap();
+    let descriptor = super::adapters::describe(&file, "test", "claude", false).unwrap();
+    assert_eq!(descriptor.native_id, "ses_0118a5a15ffexJBiA4FODYdOLz");
+    catalog::register(&db, &descriptor).unwrap();
+    index_session(&mut db, &descriptor.id);
+
+    let analyzed = super::analysis::analyze(&db, &descriptor.id, None).unwrap();
+    assert!(analyzed.summary.event_count >= 4, "{:?}", analyzed.summary);
+    assert!(analyzed.summary.tool_count >= 1);
+    assert_eq!(
+        analyzed.summary.usage_points, 0,
+        "transcripts 没有逐次 Token，不能造出用量"
+    );
+    assert!(analyzed
+        .diagnostics
+        .warnings
+        .iter()
+        .any(|w| w.contains("Token")));
+    assert!(store::evidence(&db, &descriptor.id, 1, 0)
+        .unwrap()
+        .text
+        .contains("Evomap"));
+
+    drop(db);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn applications_cover_six_log_kinds_and_report_usage_support() {
     assert_eq!(

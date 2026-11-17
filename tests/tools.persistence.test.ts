@@ -41,7 +41,18 @@ describe("tools persistence", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "invalid", "nav"]));
 
     expect(loadEnabledTools()).toEqual(
-      new Set(["ec2", "nav", "minimax", "code-stats", "font-lab", "agent-trace", "ssh-config", ...UPGRADE_TOOL_IDS]),
+      new Set([
+        "ec2",
+        "nav",
+        "minimax",
+        "code-stats",
+        "font-lab",
+        "agent-trace",
+        "agent-skills",
+        "agent-harnesses",
+        "ssh-config",
+        ...UPGRADE_TOOL_IDS,
+      ]),
     );
   });
 

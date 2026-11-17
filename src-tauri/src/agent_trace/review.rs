@@ -346,11 +346,16 @@ fn source_changed(db: &Connection, id: &str) -> bool {
     let Ok(state) = store::checkpoint(db, id) else {
         return true;
     };
-    let path = session.original_path.as_ref().unwrap_or(&session.path);
+    // 压缩日志的快照名编码了来源时间戳，可以直接比对；其它来源按快照文件自身判断。
+    let stamped = session
+        .original_path
+        .as_ref()
+        .filter(|path| super::adapters::compressed(std::path::Path::new(path)));
+    let path = stamped.unwrap_or(&session.path);
     let Ok(meta) = std::fs::metadata(path) else {
         return true;
     };
-    if session.original_path.is_some() {
+    if stamped.is_some() {
         let stamp = super::parser::digest(format!(
             "{}:{}:{}",
             session.id,

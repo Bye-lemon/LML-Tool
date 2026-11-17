@@ -29,6 +29,8 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
 export type ToolId =
   | "minimax"
   | "agent-trace"
+  | "agent-skills"
+  | "agent-harnesses"
   | "home"
   | "ec2"
   | "net"
@@ -80,9 +82,21 @@ export const TOOLS: ToolDef[] = [
   },
   {
     id: "agent-trace",
-    label: "Agent 分析",
+    label: "会话分析",
     tags: ["Codex", "WorkBuddy", "AI4SE", "DSH", "Trace", "Token", "开发"],
     desc: "查看会话记录、工具调用、Token 用量和估算费用",
+  },
+  {
+    id: "agent-skills",
+    label: "Skill 管理",
+    tags: ["Agent", "Skill", "仓库", "分发", "校验"],
+    desc: "管理本机技能仓库，校验内容并分发到各智能体的技能目录",
+  },
+  {
+    id: "agent-harnesses",
+    label: "Harness 配置",
+    tags: ["Agent", "Harness", "Codex", "Claude", "OpenCode", "路径"],
+    desc: "查看本机 AI 编程工具的安装状态、路径与版本，并覆盖探测路径",
   },
   {
     id: "font-lab",

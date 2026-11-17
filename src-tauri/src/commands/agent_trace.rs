@@ -245,28 +245,67 @@ pub async fn agent_trace_family(session_id: String) -> Result<TraceFamily, TaskE
         .await
 }
 
-/// 默认来源目录：与 Harness 注册表的五条内置定义一致，DSH 不在注册表内沿用既有目录。
+/// 注册表 id 到日志应用名的映射；注册表里没有的应用不猜名字，直接跳过。
+fn application_of(id: &str) -> Option<&'static str> {
+    match id {
+        "ai4se" => Some("deepseek-harness"),
+        "codex" => Some("codex"),
+        "claude" => Some("claude"),
+        "workbuddy" => Some("workbuddy"),
+        "opencode" => Some("opencode"),
+        _ => None,
+    }
+}
+
+/// 注册表条目 → 会话来源。纯函数：主目录与 CODEX_HOME 由调用方给，便于单测。
+/// CODEX_HOME 仍优先于注册表里的 Codex 会话目录；Claude 另加一条 transcripts 来源。
+fn harness_sessions_from(
+    entries: &[super::harness_registry::SessionsEntry],
+    codex_home: Option<&Path>,
+    home: Option<&Path>,
+) -> Vec<catalog::HarnessSessions> {
+    let mut sources = Vec::new();
+    for entry in entries {
+        let Some(application) = application_of(&entry.id) else {
+            continue;
+        };
+        let sessions_dir = match (entry.id.as_str(), codex_home) {
+            ("codex", Some(root)) => root.join("sessions"),
+            _ => PathBuf::from(&entry.sessions_dir),
+        };
+        sources.push(catalog::HarnessSessions {
+            application,
+            sessions_dir,
+            label: None,
+        });
+        if entry.id == "claude" {
+            // Claude Code 的会话写在配置目录的 transcripts 下，projects 常常是空的。
+            sources.push(catalog::HarnessSessions {
+                application,
+                sessions_dir: Path::new(&entry.config_dir).join("transcripts"),
+                label: Some("Claude transcripts"),
+            });
+        }
+    }
+    if let Some(home) = home {
+        // DSH 不在注册表内，沿用既有目录。
+        sources.push(catalog::HarnessSessions {
+            application: "dsh",
+            sessions_dir: home.join(".dsh"),
+            label: None,
+        });
+    }
+    sources
+}
+
 fn harness_sessions() -> Vec<catalog::HarnessSessions> {
-    let Some(home) = dirs::home_dir() else {
-        return Vec::new();
-    };
-    let codex = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".codex"));
-    [
-        ("codex", codex.join("sessions")),
-        ("workbuddy", home.join(".workbuddy/projects")),
-        ("deepseek-harness", home.join(".ai4se/sessions")),
-        ("claude", home.join(".claude/projects")),
-        ("opencode", home.join(".local/share/opencode")),
-        ("dsh", home.join(".dsh")),
-    ]
-    .into_iter()
-    .map(|(application, sessions_dir)| catalog::HarnessSessions {
-        application,
-        sessions_dir,
-    })
-    .collect()
+    let codex_home = std::env::var_os("CODEX_HOME").map(PathBuf::from);
+    let home = dirs::home_dir();
+    harness_sessions_from(
+        &super::harness_registry::sessions_entries(),
+        codex_home.as_deref(),
+        home.as_deref(),
+    )
 }
 
 #[tauri::command]
@@ -546,4 +585,114 @@ pub fn agent_trace_price_policy() -> Result<TracePricePolicy, String> {
 #[tauri::command]
 pub fn agent_trace_save_price_policy(policy: TracePricePolicy) -> Result<(), String> {
     crate::agent_trace::pricing::save_policy(&store::open()?, policy)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let unique = format!(
+            "lml-trace-sources-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_nanos())
+                .unwrap_or_default()
+        );
+        let path = std::env::temp_dir().join(unique);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn text(path: &std::path::Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    /// 写一份覆盖文件，按配置页保存的格式读回条目。
+    fn entries_from(
+        base: &Path,
+        overrides: &str,
+    ) -> Vec<super::super::harness_registry::SessionsEntry> {
+        let store = base.join("harnesses.json");
+        std::fs::write(
+            &store,
+            format!(r#"{{"version":1,"overrides":{overrides}}}"#),
+        )
+        .unwrap();
+        super::super::harness_registry::sessions_entries_at(&store, base)
+    }
+
+    #[test]
+    fn sessions_dir_override_reaches_the_scan_view() {
+        let base = temp_dir("override");
+        let custom = text(&base.join("ai4se-custom"));
+        let entries = entries_from(
+            &base,
+            &format!(
+                r#"{{"ai4se":{{"sessionsDir":"{}"}}}}"#,
+                custom.replace('\\', "\\\\")
+            ),
+        );
+        let sources = harness_sessions_from(&entries, None, Some(&base));
+        let ai4se = sources
+            .iter()
+            .find(|source| source.application == "deepseek-harness")
+            .unwrap();
+        assert_eq!(
+            text(&ai4se.sessions_dir),
+            custom,
+            "覆盖值必须直接成为会话来源"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn registry_ids_map_to_log_applications_and_keep_dsh() {
+        let base = temp_dir("mapping");
+        let entries = entries_from(&base, "{}");
+        let sources = harness_sessions_from(&entries, None, Some(&base));
+        assert_eq!(
+            sources
+                .iter()
+                .filter(|s| s.application == "deepseek-harness")
+                .count(),
+            1,
+            "ai4se 映射为 deepseek-harness"
+        );
+        for application in ["codex", "claude", "workbuddy", "opencode", "dsh"] {
+            assert!(
+                sources.iter().any(|s| s.application == application),
+                "缺少 {application} 来源"
+            );
+        }
+        assert!(!sources.iter().any(|s| s.application == "ai4se"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn codex_home_still_wins_and_claude_gains_transcripts() {
+        let base = temp_dir("codex-home");
+        let codex_home = base.join("codex-home");
+        let entries = entries_from(&base, "{}");
+        let sources = harness_sessions_from(&entries, Some(&codex_home), Some(&base));
+
+        let codex = sources.iter().find(|s| s.application == "codex").unwrap();
+        assert_eq!(codex.sessions_dir, codex_home.join("sessions"));
+
+        let claude: Vec<&catalog::HarnessSessions> = sources
+            .iter()
+            .filter(|s| s.application == "claude")
+            .collect();
+        assert_eq!(claude.len(), 2);
+        assert_eq!(
+            claude[0].sessions_dir,
+            base.join(r".claude").join("projects")
+        );
+        assert_eq!(
+            claude[1].sessions_dir,
+            base.join(r".claude").join("transcripts")
+        );
+        assert_eq!(claude[1].label, Some("Claude transcripts"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

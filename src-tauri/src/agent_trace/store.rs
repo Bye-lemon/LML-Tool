@@ -302,7 +302,13 @@ pub fn evidence(
 ) -> Result<TraceEvidence, String> {
     let descriptor = session(db, id)?;
     let state = checkpoint(db, id)?;
-    if let Some(original) = &descriptor.original_path {
+    // 只有压缩日志的快照名编码了来源的时间戳，能这样校验；OpenCode 的快照按库内容命名，
+    // 每次索引都会重新展开，这里依赖快照自身的哈希校验即可。
+    if let Some(original) = descriptor
+        .original_path
+        .as_ref()
+        .filter(|path| super::adapters::compressed(Path::new(path)))
+    {
         let original = Path::new(original);
         if original.canonicalize().map_err(|e| e.to_string())? != original {
             return Err("来源路径已改变，请重新扫描".into());

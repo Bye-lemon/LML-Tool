@@ -1,7 +1,8 @@
 //! Application adapters normalize source records; queries and presentation share DTOs.
 mod claude;
 mod harness;
-mod opencode;
+// 目录遍历读不到 SQLite 来源，catalog 与本模块的测试都要用到它。
+pub(super) mod opencode;
 mod workbuddy;
 
 use super::{
@@ -129,13 +130,17 @@ pub fn describe(
     Ok(session)
 }
 
-/// Decompress a bounded snapshot into the application's private index directory.
-/// Source logs are never rewritten. Unique outputs avoid invalidating readers.
+/// Decompress or expand a source into the application's private index directory.
+/// Compressed logs are copied; SQLite sources are flattened per session.
+/// Source evidence is never rewritten. Unique outputs avoid invalidating readers.
 pub fn materialize(
     db: &Connection,
     session: &mut TraceSession,
     check: impl Fn() -> Result<(), String>,
 ) -> Result<(), String> {
+    if session.application == "opencode" {
+        return opencode_snapshot(db, session, check);
+    }
     let Some(original) = session.original_path.clone() else {
         return Ok(());
     };
@@ -199,6 +204,75 @@ pub fn materialize(
         .to_string_lossy()
         .into();
     Ok(())
+}
+
+/// OpenCode 的会话在 SQLite 库里，没有按会话的日志文件：把该会话的行按时间展开成
+/// 索引目录下的 JSONL 快照，让共享解析器按行偏移续读。快照是索引产物，不是原始证据。
+/// 文件名带会话 id，旧快照就能按会话清理；digest 是内容寻址，内容没变就不重写，
+/// 索引因此能直接复用上次的检查点。
+fn opencode_snapshot(
+    db: &Connection,
+    session: &mut TraceSession,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    let index = PathBuf::from(db.path().ok_or("缺少索引路径")?);
+    let root = index.parent().ok_or("缺少索引目录")?.join("decoded");
+    // 第二次索引时 session.path 已经是上次的快照，库始终记在 original_path 上。
+    let source = session
+        .original_path
+        .clone()
+        .unwrap_or_else(|| session.path.clone());
+    let database = opencode::open(Path::new(&source))?;
+    let lines = opencode::lines(&database, &session.native_id)?;
+    if lines.is_empty() {
+        return Err("OpenCode 会话已不在数据库中，请重新扫描".into());
+    }
+    let mut text = String::with_capacity(lines.len() * 256);
+    for line in &lines {
+        text.push_str(&serde_json::to_string(line).map_err(|e| e.to_string())?);
+        text.push('\n');
+    }
+    check()?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let stamp = parser::digest(format!("opencode\0{}\0{}", session.id, text));
+    let name = format!("{}-{stamp}", session.id);
+    let output = root.join(format!("{name}.jsonl"));
+    if !output.is_file() {
+        let temporary = root.join(format!("{name}-{:032x}.partial", rand::random::<u128>()));
+        let written = std::fs::write(&temporary, text.as_bytes())
+            .map_err(|e| e.to_string())
+            .and_then(|()| std::fs::rename(&temporary, &output).map_err(|e| e.to_string()));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        written?;
+    }
+    retire_opencode_snapshots(&root, &session.id, &output);
+    session.path = output
+        .canonicalize()
+        .map_err(|e| e.to_string())?
+        .to_string_lossy()
+        .into();
+    Ok(())
+}
+
+/// 同一会话只保留当前快照：旧内容的快照与中断留下的 .partial 一并清掉。
+fn retire_opencode_snapshots(root: &Path, session: &str, keep: &Path) {
+    let prefix = format!("{session}-");
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == keep {
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(&prefix) && (name.ends_with(".jsonl") || name.ends_with(".partial")) {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
 }
 
 #[derive(Default)]

@@ -1,6 +1,6 @@
 # Agent Trace：LiteLLM 价格目录
 
-Codex、WorkBuddy、AI4SE 与 DSH 共用一个本地计价器。入口为 **Agent 分析 → Token 与成本**。
+Codex、WorkBuddy、AI4SE 与 DSH 共用一个本地计价器。入口为 **Agent 管理 → 会话分析 → Token 与成本**。
 
 ## 使用
 

@@ -7,10 +7,6 @@
 //!   {"type":"part", id, message_id, role, time_created, data:{type,text|tool,...}}
 //!   {"type":"tool_result", ...same as the tool part that has finished}
 
-// The database layer has no caller until the snapshot wiring node lands; only the
-// tests below use it, so dead-code analysis is silenced for this module alone.
-#![allow(dead_code)]
-
 use super::{string, Record};
 use crate::agent_trace::{
     dto::{TraceSession, TraceTokens},
@@ -205,6 +201,8 @@ fn session(row: &Row, source: &Path) -> TraceSession {
         application: "opencode".into(),
         id: parser::digest(format!("opencode\0{}\0{}", source.display(), native_id)),
         native_id,
+        // 库里没有按会话的文件：来源就是这个库，path 之后会被换成展开出的快照。
+        original_path: Some(source.to_string_lossy().into()),
         path: source.to_string_lossy().into(),
         title: parser::short(&text(row, "title").unwrap_or_default(), 160),
         project: text(row, "directory").unwrap_or_default(),

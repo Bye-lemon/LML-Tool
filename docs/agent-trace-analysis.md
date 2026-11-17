@@ -1,6 +1,6 @@
-# Agent 分析工作台
+# 会话分析工作台
 
-入口：**Agent 分析**，路由 `/agent-trace`。Codex、WorkBuddy、AI4SE 和 DSH 共用同一页面与分析模型。
+入口：**Agent 管理 → 会话分析**，路由 `/agent-trace`。Codex、WorkBuddy、AI4SE 和 DSH 共用同一页面与分析模型。
 
 ## 使用
 

@@ -162,6 +162,8 @@ fn titles(home: &Path) -> HashMap<String, String> {
 pub struct HarnessSessions {
     pub application: &'static str,
     pub sessions_dir: PathBuf,
+    /// 来源显示名；缺省按应用名生成「X 本机会话」。
+    pub label: Option<&'static str>,
 }
 /// 目录存在就登记来源，不存在时保留 available=false 的条目。
 fn default_source(
@@ -184,6 +186,45 @@ fn default_source(
     }
     Ok(())
 }
+/// OpenCode 没有按会话的日志文件：直接读数据目录里的 SQLite 库并逐条登记。
+/// 打不开时只记警告，其它来源照常扫描。
+fn opencode_sessions(
+    db: &Connection,
+    source: &TraceSource,
+    database: &Path,
+    sessions: &mut Vec<TraceSession>,
+    files_seen: &mut HashSet<String>,
+    warnings: &mut Vec<String>,
+    budget: &mut (usize, usize),
+) -> Result<(), String> {
+    let found = adapters::opencode::open(database)
+        .and_then(|connection| adapters::opencode::sessions(&connection, database));
+    let found = match found {
+        Ok(found) => found,
+        Err(error) => {
+            warnings.push(format!("{}：{error}", adapters::label(&source.application)));
+            return Ok(());
+        }
+    };
+    for mut descriptor in found {
+        if !files_seen.insert(descriptor.id.clone()) {
+            continue;
+        }
+        if budget.1 >= 10_000 {
+            warnings.push(format!(
+                "{} 扫描达到 10,000 个会话的上限；可选择更具体的来源目录",
+                adapters::label(&source.application)
+            ));
+            break;
+        }
+        descriptor.source_id = source.id.clone();
+        register(db, &descriptor)?;
+        budget.1 += 1;
+        sessions.push(descriptor);
+    }
+    Ok(())
+}
+
 pub fn scan(
     db: &Connection,
     check: impl Fn() -> Result<(), String>,
@@ -195,7 +236,10 @@ pub fn scan(
         name_index = titles(&home);
     }
     for harness in view {
-        let label = format!("{} 本机会话", adapters::label(harness.application));
+        let label = match harness.label {
+            Some(label) => label.to_string(),
+            None => format!("{} 本机会话", adapters::label(harness.application)),
+        };
         default_source(
             db,
             &mut sources,
@@ -238,6 +282,23 @@ pub fn scan(
             continue;
         }
         let budget = budgets.entry(source.application.clone()).or_default();
+        if source.application == "opencode" {
+            // OpenCode 把会话存在数据目录的 SQLite 库里；按文件遍历只会得到 0 条。
+            let database = Path::new(&source.path).join("opencode.db");
+            if database.is_file() {
+                check()?;
+                opencode_sessions(
+                    db,
+                    source,
+                    &database,
+                    &mut sessions,
+                    &mut files_seen,
+                    &mut warnings,
+                    budget,
+                )?;
+                continue;
+            }
+        }
         let root = PathBuf::from(&source.path);
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {

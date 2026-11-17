@@ -30,6 +30,8 @@ const MiniMaxSubscriptionPage = lazy(() =>
   import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxSubscriptionPage })),
 );
 const AgentTracePage = lazy(() => import("@/pages/agent-trace/AgentTracePage"));
+const SkillManagementPage = lazy(() => import("@/pages/agent/skills/SkillManagementPage"));
+const HarnessConfigPage = lazy(() => import("@/pages/agent/harnesses/HarnessConfigPage"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
 const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
@@ -106,6 +108,8 @@ const router = createHashRouter(
         <Route path="minimax/subscription" element={<MiniMaxSubscriptionPage />} errorElement={routeErrorElement()} />
         <Route path="agent-trace" element={<AgentTracePage />} errorElement={routeErrorElement()} />
         <Route path="agent-trace/codex" element={<AgentTracePage />} errorElement={routeErrorElement()} />
+        <Route path="agent/skills" element={<SkillManagementPage />} errorElement={routeErrorElement()} />
+        <Route path="agent/harnesses" element={<HarnessConfigPage />} errorElement={routeErrorElement()} />
         <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
           <Route index element={<NlpPage />} />
           <Route path="datasets" element={<DatasetLabPage />} />

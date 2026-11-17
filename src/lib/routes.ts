@@ -4,6 +4,8 @@ import { MANAGED_ROUTE_ENTRIES, MANAGED_TOOL_ROUTES } from "./managed-tool-route
 
 export const ROUTES = {
   agentTrace: "/agent-trace",
+  agentSkills: "/agent/skills",
+  agentHarnesses: "/agent/harnesses",
   home: "/home",
   nlp: "/nlp",
   nlpEmbedding: "/nlp/embedding",
@@ -63,6 +65,8 @@ export const ROUTES = {
 export const TOOL_ROUTE: Record<string, string> = {
   minimax: "/minimax/transcribe",
   "agent-trace": ROUTES.agentTrace,
+  "agent-skills": ROUTES.agentSkills,
+  "agent-harnesses": ROUTES.agentHarnesses,
   home: ROUTES.home,
   nlp: ROUTES.nlp,
   ec2: ROUTES.ec2,
@@ -102,8 +106,10 @@ const ROUTE_TITLES: Record<string, string> = {
   "minimax/transcribe": "MiniMax · 语音转录",
   "minimax/synthesize": "MiniMax · 语音合成",
   "minimax/subscription": "MiniMax · 订阅状态",
-  "agent-trace": "Agent 分析",
-  "agent-trace/codex": "Agent 分析",
+  "agent-trace": "会话分析",
+  "agent-trace/codex": "会话分析",
+  "agent/skills": "Skill 管理",
+  "agent/harnesses": "Harness 配置",
   ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.slice(1), entry.label])),
   home: "Home",
   ec2: "EC2 机器",

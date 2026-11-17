@@ -627,7 +627,7 @@ export default function AgentTracePage() {
         </p>
       )}
       <ToolPageHead
-        title="Agent 分析"
+        title="会话分析"
         className="trace-page-head"
         help="只读分析 Codex、WorkBuddy、AI4SE 与 DSH 本机会话日志。规则分析在本机完成；LLM 复盘仅在检查证据包并手动启动后发送日志片段。未记录的内容无法恢复。"
         actions={

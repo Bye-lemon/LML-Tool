@@ -103,3 +103,9 @@ pub use toolchain::*;
 
 mod storage;
 pub use storage::*;
+
+mod skill_registry;
+pub use skill_registry::*;
+
+mod harness_registry;
+pub use harness_registry::*;
