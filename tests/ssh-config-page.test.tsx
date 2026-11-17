@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SshConfigPage from "@/pages/SshConfigPage";
@@ -13,12 +13,14 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
   confirm: vi.fn(),
+  open: vi.fn(),
 }));
 
 vi.mock("@/hooks/useSshConfigQueries", () => ({
-  useSshConfigQuery: () => mocks.query(),
+  useSshConfigQuery: (path: string | null) => mocks.query(path),
   useSaveSshConfigMutation: () => ({ mutateAsync: mocks.save }),
 }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
 vi.mock("@/lib/feedback", () => ({
   notifyOperationSuccess: mocks.success,
   notifyOperationError: mocks.error,
@@ -78,6 +80,7 @@ beforeEach(() => {
   mocks.save.mockResolvedValue(savedResult);
   mocks.refetch.mockResolvedValue({ data: snapshot, error: null });
   mocks.confirm.mockResolvedValue(true);
+  mocks.open.mockResolvedValue(null);
 });
 
 afterEach(cleanup);
@@ -160,5 +163,114 @@ describe("SshConfigPage", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "覆盖保存" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
     expect(mocks.save.mock.calls[1][0]).toMatchObject({ force: true });
+  });
+
+  it("selects and edits one of several IdentityFile directives", async () => {
+    mocks.query.mockReturnValue({
+      data: {
+        ...snapshot,
+        content: ["Host alpha", "  HostName 10.0.0.1", "  IdentityFile ~/.ssh/a", "  IdentityFile ~/.ssh/b", ""].join(
+          "\n",
+        ),
+        revision: "rev-multiple",
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: mocks.refetch,
+    });
+    renderPage();
+
+    const picker = await screen.findByRole("combobox", { name: "选择要编辑的 IdentityFile" });
+    await userEvent.click(picker);
+    await userEvent.click(await screen.findByRole("option", { name: /IdentityFile 2/ }));
+
+    const identity = await screen.findByLabelText("私钥（IdentityFile）");
+    expect(identity).toHaveValue("~/.ssh/b");
+    await userEvent.clear(identity);
+    await userEvent.type(identity, "~/.ssh/c");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+
+    const content = (mocks.save.mock.calls[0][0] as { content: string }).content;
+    expect(content).toContain("IdentityFile ~/.ssh/a");
+    expect(content).toContain("IdentityFile ~/.ssh/c");
+    expect(content).not.toContain("IdentityFile ~/.ssh/b");
+  });
+
+  it("switches to a selected SSH config file", async () => {
+    const selectedPath = "C:\\Users\\tester\\.ssh\\config-work";
+    mocks.query.mockImplementation((path: string | null) => ({
+      data: path
+        ? {
+            ...snapshot,
+            path,
+            content: "Host work\n  HostName work.example.com\n",
+            revision: "rev-work",
+          }
+        : snapshot,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: mocks.refetch,
+    }));
+    mocks.open.mockResolvedValue(selectedPath);
+    renderPage();
+
+    await screen.findByRole("heading", { level: 2, name: "alpha" });
+    await userEvent.click(screen.getByRole("button", { name: "选择文件" }));
+
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("heading", { level: 2, name: "work" })).toBeInTheDocument();
+    expect(mocks.query).toHaveBeenLastCalledWith(selectedPath);
+    expect(screen.getByText(selectedPath)).toBeInTheDocument();
+
+    const hostName = await screen.findByLabelText("主机名（HostName）");
+    await userEvent.clear(hostName);
+    await userEvent.type(hostName, "work.internal");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ path: selectedPath });
+  });
+
+  it("keeps the conflict dialog open and disabled while reloading", async () => {
+    mocks.save.mockResolvedValueOnce({
+      status: "conflict",
+      revision: "rev-disk",
+      backupPath: null,
+      bytes: 99,
+      created: false,
+    });
+    let resolveReload!: (value: unknown) => void;
+    mocks.refetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveReload = resolve;
+      }),
+    );
+    renderPage();
+
+    const hostName = await screen.findByLabelText("主机名（HostName）");
+    await userEvent.clear(hostName);
+    await userEvent.type(hostName, "10.0.0.4");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    expect(await screen.findByText("配置文件已被外部修改")).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "重新加载" }));
+    expect(within(dialog).getByRole("button", { name: "正在重新加载…" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "覆盖保存" })).toBeDisabled();
+
+    await act(async () => {
+      resolveReload({ data: snapshot, error: null });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

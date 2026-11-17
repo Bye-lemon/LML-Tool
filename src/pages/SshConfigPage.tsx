@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, FolderOpen, KeyRound, RefreshCw, Save } from "lucide-react";
+import { AlertTriangle, FileText, FolderOpen, KeyRound, RefreshCw, Save } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { AddHostDialog } from "@/components/ssh-config/AddHostDialog";
 import { SshHostForm } from "@/components/ssh-config/HostForm";
@@ -24,10 +25,14 @@ import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import {
   appendHost,
   duplicateHost,
+  hostBlockEnd,
   hostLabel,
   normalizeSshConfig,
   parseSshConfig,
+  removeEmptyDirectives,
   removeHost,
+  replaceDirectiveValueAtLine,
+  replaceHostPatternsAtLine,
   setHostField,
   setHostPatterns,
   validateSshConfig,
@@ -40,13 +45,16 @@ import type { SshConfigSnapshot } from "@/types/ssh-config";
 type EditorTab = "form" | "source";
 
 export default function SshConfigPage() {
-  const query = useSshConfigQuery();
+  const [configPath, setConfigPath] = useState<string | null>(null);
+  const query = useSshConfigQuery(configPath);
   const saveMutation = useSaveSshConfigMutation();
   const { showConfirm } = useModals();
   const client = useQueryClient();
 
   const [snapshot, setSnapshot] = useState<SshConfigSnapshot | null>(null);
   const [text, setText] = useState("");
+  const textRef = useRef("");
+  const [analysisText, setAnalysisText] = useState("");
   const [baseline, setBaseline] = useState("");
   const [eol, setEol] = useState<"\n" | "\r\n">("\n");
   const [selectedAlias, setSelectedAlias] = useState<string | null>(null);
@@ -56,13 +64,16 @@ export default function SshConfigPage() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
-  const appliedRevision = useRef<string | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const appliedKey = useRef<string | null>(null);
 
   const applySnapshot = useCallback((data: SshConfigSnapshot) => {
     const normalized = normalizeSshConfig(data.content);
-    appliedRevision.current = data.revision;
+    appliedKey.current = data.path + "\0" + data.revision;
     setSnapshot(data);
+    textRef.current = normalized.text;
     setText(normalized.text);
+    setAnalysisText(normalized.text);
     setBaseline(normalized.text);
     setEol(normalized.eol);
     setSelectedAlias(null);
@@ -71,11 +82,19 @@ export default function SshConfigPage() {
 
   useEffect(() => {
     const data = query.data;
-    if (!data || data.revision === appliedRevision.current) return;
+    if (!data || data.path + "\0" + data.revision === appliedKey.current) return;
     applySnapshot(data);
   }, [query.data, applySnapshot]);
 
-  const document = useMemo(() => parseSshConfig(text), [text]);
+  // 输入先落到 text；解析与校验延后合并，避免大文件每次击键都重扫全文。
+  useEffect(() => {
+    if (analysisText === text) return;
+    const timer = window.setTimeout(() => setAnalysisText(text), 120);
+    return () => window.clearTimeout(timer);
+  }, [analysisText, text]);
+
+  const document = useMemo(() => parseSshConfig(analysisText), [analysisText]);
+  const baselineDocument = useMemo(() => parseSshConfig(baseline), [baseline]);
   const issues = useMemo(() => validateSshConfig(document), [document]);
   const dirty = snapshot !== null && text !== baseline;
   useUnsavedChanges(dirty);
@@ -120,47 +139,113 @@ export default function SshConfigPage() {
     }
   }, [snapshot]);
 
-  const changeField = useCallback(
-    (key: string, value: string) => {
-      if (selectedIndex < 0) return;
-      setText((current) => setHostField(current, selectedIndex, key, value));
+  const chooseConfigFile = useCallback(async () => {
+    if (dirty) {
+      const confirmed = await showConfirm("切换配置文件", "未保存的修改将丢失，选择另一个文件会替换当前编辑器内容。", {
+        danger: true,
+        confirmText: "继续选择",
+      });
+      if (!confirmed) return;
+    }
+    try {
+      const selected = await open({
+        title: "选择 SSH 配置文件",
+        defaultPath: snapshot?.directory,
+        multiple: false,
+        directory: false,
+      });
+      if (typeof selected !== "string" || selected === snapshot?.path) return;
+      setConfigPath(selected);
+    } catch (error) {
+      notifyOperationError("选择配置文件失败", error);
+    }
+  }, [dirty, showConfirm, snapshot]);
+
+  const resetToDefaultConfig = useCallback(async () => {
+    if (configPath === null) return;
+    if (dirty) {
+      const confirmed = await showConfirm(
+        "使用默认配置",
+        "未保存的修改将丢失，编辑器会切换回当前用户的 ~/.ssh/config。",
+        {
+          danger: true,
+          confirmText: "切换",
+        },
+      );
+      if (!confirmed) return;
+    }
+    setConfigPath(null);
+  }, [configPath, dirty, showConfirm]);
+
+  const updateText = useCallback((next: string) => {
+    textRef.current = next;
+    setText(next);
+  }, []);
+
+  const switchTab = useCallback(
+    (next: EditorTab) => {
+      if (next === "form" && analysisText !== text) setAnalysisText(text);
+      setTab(next);
     },
-    [selectedIndex],
+    [analysisText, text],
+  );
+
+  const changeField = useCallback(
+    (key: string, value: string, occurrenceIndex = 0, targetLine?: number) => {
+      if (selectedIndex < 0) return;
+      if (targetLine !== undefined) {
+        updateText(replaceDirectiveValueAtLine(textRef.current, targetLine, key, value));
+        return;
+      }
+      // 新增或删除指令会改变行号，立即重解析，让表单拿到新的行号。
+      const next = setHostField(textRef.current, selectedIndex, key, value, occurrenceIndex);
+      if (next === textRef.current) return;
+      updateText(next);
+      setAnalysisText(next);
+    },
+    [selectedIndex, updateText],
   );
 
   const changePatterns = useCallback(
-    (patterns: string[]) => {
+    (patterns: string[], headerLine?: number) => {
       if (selectedIndex < 0 || !patterns.length) return;
-      setText((current) => setHostPatterns(current, selectedIndex, patterns));
+      if (headerLine !== undefined) {
+        updateText(replaceHostPatternsAtLine(textRef.current, headerLine, patterns));
+      } else {
+        const next = setHostPatterns(textRef.current, selectedIndex, patterns);
+        updateText(next);
+        setAnalysisText(next);
+      }
       setSelectedAlias(patterns.join(" "));
     },
-    [selectedIndex],
+    [selectedIndex, updateText],
   );
 
   const addHost = useCallback(
     (draft: SshHostDraft) => {
-      const result = appendHost(text, draft);
+      const result = appendHost(textRef.current, draft);
       if (!result.alias) return;
-      setText(result.text);
+      updateText(result.text);
+      setAnalysisText(result.text);
       setSelectedAlias(result.alias);
       setAddOpen(false);
       setTab("form");
     },
-    [text],
+    [updateText],
   );
 
   const copyHost = useCallback(() => {
     if (selectedIndex < 0) return;
-    const result = duplicateHost(text, selectedIndex);
+    const result = duplicateHost(textRef.current, selectedIndex);
     if (!result.alias) return;
-    setText(result.text);
+    updateText(result.text);
+    setAnalysisText(result.text);
     setSelectedAlias(result.alias);
-  }, [selectedIndex, text]);
+  }, [selectedIndex, updateText]);
 
   const deleteHost = useCallback(async () => {
     if (!selectedHost || selectedIndex < 0) return;
-    const last = selectedHost.directives[selectedHost.directives.length - 1];
-    const end = last ? last.line + 1 : selectedHost.headerLine + 1;
+    const end = hostBlockEnd(document, selectedHost);
     const confirmed = await showConfirm(
       "删除主机",
       "将删除 Host " +
@@ -171,28 +256,39 @@ export default function SshConfigPage() {
       { danger: true, confirmText: "删除" },
     );
     if (!confirmed) return;
-    setText((current) => removeHost(current, selectedIndex));
+    const next = removeHost(textRef.current, selectedIndex);
+    updateText(next);
+    setAnalysisText(next);
     setSelectedAlias(null);
-  }, [selectedHost, selectedIndex, showConfirm]);
+  }, [document, selectedHost, selectedIndex, showConfirm, updateText]);
 
   const openSave = useCallback(() => {
     if (!dirty) return;
-    if (hasErrors) {
-      const error = issues.find((issue) => issue.severity === "error");
-      notifyOperationError("还有错误未修正", error?.message ?? "请先修正配置错误。");
+    // 多 IdentityFile 清空时表单会保留占位行；保存前统一删除，避免写回空指令。
+    const current = removeEmptyDirectives(textRef.current, "IdentityFile");
+    if (current !== textRef.current) {
+      updateText(current);
+    }
+    if (analysisText !== current) setAnalysisText(current);
+    const currentIssues = validateSshConfig(parseSshConfig(current));
+    const error = currentIssues.find((issue) => issue.severity === "error");
+    if (error) {
+      notifyOperationError("还有错误未修正", error.message);
       return;
     }
     setConflict(false);
     setSaveOpen(true);
-  }, [dirty, hasErrors, issues]);
+  }, [analysisText, dirty, updateText]);
 
   const save = useCallback(
     async (force: boolean) => {
       if (!snapshot) return;
       setSaving(true);
       try {
-        const content = eol === "\r\n" ? text.replace(/\n/g, "\r\n") : text;
+        const current = textRef.current;
+        const content = eol === "\r\n" ? current.replace(/\n/g, "\r\n") : current;
         const result = await saveMutation.mutateAsync({
+          path: configPath,
           content,
           expectedRevision: snapshot.revision,
           force,
@@ -208,12 +304,12 @@ export default function SshConfigPage() {
           exists: true,
           size: result.bytes,
         };
-        appliedRevision.current = result.revision;
+        appliedKey.current = next.path + "\0" + result.revision;
         setSnapshot(next);
-        setBaseline(text);
+        setBaseline(current);
         setConflict(false);
         setSaveOpen(false);
-        client.setQueryData(queryKeys.sshConfig.snapshot, next);
+        client.setQueryData(queryKeys.sshConfig.snapshot(configPath), next);
         notifyOperationSuccess(
           "已保存 SSH 配置",
           result.backupPath ? "备份：" + result.backupPath : result.created ? "已创建新文件" : "内容未变化",
@@ -224,24 +320,31 @@ export default function SshConfigPage() {
         setSaving(false);
       }
     },
-    [client, eol, saveMutation, snapshot, text],
+    [client, configPath, eol, saveMutation, snapshot],
   );
 
   const reloadAfterConflict = useCallback(async () => {
-    setSaveOpen(false);
-    setConflict(false);
-    const result = await query.refetch();
-    if (result.error) {
-      notifyOperationError("重新加载失败", result.error);
-      return;
+    if (reloading) return;
+    setReloading(true);
+    try {
+      const result = await query.refetch();
+      if (result.error) {
+        notifyOperationError("重新加载失败", result.error);
+        return;
+      }
+      if (result.data) {
+        applySnapshot(result.data);
+        setSaveOpen(false);
+      }
+    } finally {
+      setReloading(false);
     }
-    if (result.data) applySnapshot(result.data);
-  }, [applySnapshot, query]);
+  }, [applySnapshot, query, reloading]);
 
   if (query.isPending) {
     return (
       <PageShell wide>
-        <ToolPageHead title="SSH 配置" lead="正在读取 ~/.ssh/config…" />
+        <ToolPageHead title="SSH 配置" lead="正在读取 SSH 配置…" />
         <div className="text-muted-foreground flex items-center gap-2 p-4 text-sm">
           <Spinner />
           读取中…
@@ -253,7 +356,23 @@ export default function SshConfigPage() {
   if (query.isError) {
     return (
       <PageShell wide>
-        <ToolPageHead title="SSH 配置" lead="管理 ~/.ssh/config 的主机条目。" />
+        <ToolPageHead
+          title="SSH 配置"
+          lead="无法读取当前 SSH 配置文件。"
+          actions={
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => void chooseConfigFile()}>
+                <FileText />
+                选择文件
+              </Button>
+              {configPath !== null && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => void resetToDefaultConfig()}>
+                  默认配置
+                </Button>
+              )}
+            </>
+          }
+        />
         <QueryErrorState title="无法读取 SSH 配置" error={query.error} onRetry={() => void query.refetch()} />
       </PageShell>
     );
@@ -263,13 +382,40 @@ export default function SshConfigPage() {
     <PageShell wide>
       <ToolPageHead
         title="SSH 配置"
-        lead="管理 ~/.ssh/config 的主机条目。表单只修改涉及的指令，注释和其他指令保持原样。"
-        help="读取和写入当前 Windows 用户的 OpenSSH 配置。Include 指向的其他文件不在本页编辑；保存前会备份到 ~/.lml-tool/backups/ssh-config。"
+        lead="管理当前 SSH 配置文件的主机条目。表单只修改涉及的指令，注释和其他指令保持原样。"
+        help="默认读取当前用户的 ~/.ssh/config，也可以选择其他 OpenSSH 配置文件。Include 指向的其他文件不在本页编辑；保存前会备份。"
         note={snapshot?.path}
         actions={
           <>
             {dirty && <Badge variant="warning">未保存</Badge>}
-            <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void chooseConfigFile()}
+              disabled={saving || reloading}
+            >
+              <FileText />
+              选择文件
+            </Button>
+            {configPath !== null && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void resetToDefaultConfig()}
+                disabled={saving || reloading}
+              >
+                默认配置
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void reload()}
+              disabled={saving || reloading}
+            >
               <RefreshCw />
               重新加载
             </Button>
@@ -277,7 +423,7 @@ export default function SshConfigPage() {
               <FolderOpen />
               打开目录
             </Button>
-            <Button type="button" size="sm" onClick={openSave} disabled={!dirty || saving}>
+            <Button type="button" size="sm" onClick={openSave} disabled={!dirty || saving || reloading}>
               <Save />
               保存
             </Button>
@@ -353,7 +499,7 @@ export default function SshConfigPage() {
           <CardContent className="flex min-h-0 flex-1 flex-col p-3">
             <Tabs
               value={tab}
-              onValueChange={(value) => setTab(value as EditorTab)}
+              onValueChange={(value) => switchTab(value as EditorTab)}
               className="flex min-h-0 flex-1 flex-col"
             >
               <div className="flex items-center justify-between gap-2">
@@ -393,7 +539,7 @@ export default function SshConfigPage() {
               </TabsContent>
 
               <TabsContent value="source" className="mt-3 min-h-0 flex-1">
-                <SshSourceEditor value={text} onChange={setText} />
+                <SshSourceEditor value={text} onChange={updateText} />
               </TabsContent>
             </Tabs>
           </CardContent>
@@ -412,17 +558,18 @@ export default function SshConfigPage() {
         open={saveOpen}
         onOpenChange={(open) => {
           setSaveOpen(open);
-          if (!open && !saving) setConflict(false);
+          if (!open && !saving && !reloading) setConflict(false);
         }}
         path={snapshot?.path ?? ""}
         backupDirectory={snapshot?.backupDirectory ?? ""}
         before={baseline}
         after={text}
-        beforeHosts={parseSshConfig(baseline).hosts.length}
+        beforeHosts={baselineDocument.hosts.length}
         afterHosts={document.hosts.length}
         issueCount={issues.length}
         conflict={conflict}
         saving={saving}
+        reloading={reloading}
         onSave={(force) => void save(force)}
         onReload={() => void reloadAfterConflict()}
       />

@@ -144,6 +144,7 @@ export function DataGrid<T extends object>({
                   <DataGridHead
                     key={item.id}
                     scope="col"
+                    aria-label={typeof column.header === "string" ? column.header : undefined}
                     className={cn("relative", column.pin && "bg-background")}
                     style={cellStyle(index)}
                     aria-sort={

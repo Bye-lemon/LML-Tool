@@ -4,7 +4,11 @@ import {
   buildSshDiffPreview,
   directiveOf,
   duplicateHost,
+  hostBlockEnd,
   normalizeSshConfig,
+  removeEmptyDirectives,
+  replaceDirectiveValueAtLine,
+  replaceHostPatternsAtLine,
   parsePortValue,
   parseSshConfig,
   removeHost,
@@ -144,6 +148,14 @@ describe("setHostField", () => {
     expect(setHostField("Host a\n  User old", 0, "User", "new")).toBe("Host a\n  User new");
   });
 
+  it("updates or removes the selected occurrence of a duplicate directive", () => {
+    const text = "Host a\n  IdentityFile ~/.ssh/a\n  IdentityFile ~/.ssh/b\n";
+    expect(setHostField(text, 0, "IdentityFile", "~/.ssh/c", 1)).toBe(
+      "Host a\n  IdentityFile ~/.ssh/a\n  IdentityFile ~/.ssh/c\n",
+    );
+    expect(setHostField(text, 0, "IdentityFile", "", 1)).toBe("Host a\n  IdentityFile ~/.ssh/a\n");
+  });
+
   it("skips blocks containing continuation lines", () => {
     const text = "Host a\n  ProxyCommand ssh \\\n    bastion\n";
     expect(setHostField(text, 0, "User", "root")).toBe(text);
@@ -214,6 +226,29 @@ describe("removeHost", () => {
     const text = ["Host a", "  ProxyCommand ssh -W %h:%p \\", "    bastion", "", "Host b", ""].join("\n");
     const next = removeHost(text, 0);
     expect(next).toBe("Host b\n");
+    const document = parseSshConfig(text);
+    expect(hostBlockEnd(document, document.hosts[0])).toBe(3);
+  });
+
+  it("replaces one known directive line without reparsing the block", () => {
+    const text = ["Host a", "  HostName old.example", "  IdentityFile ~/.ssh/a", ""].join("\n");
+    expect(replaceDirectiveValueAtLine(text, 1, "HostName", "new.example")).toBe(
+      ["Host a", "  HostName new.example", "  IdentityFile ~/.ssh/a", ""].join("\n"),
+    );
+    expect(replaceDirectiveValueAtLine(text, 1, "HostName", " ")).toBe(
+      ["Host a", "  HostName ", "  IdentityFile ~/.ssh/a", ""].join("\n"),
+    );
+    expect(replaceHostPatternsAtLine(text, 0, ["b", "c"])).toBe(
+      ["Host b c", "  HostName old.example", "  IdentityFile ~/.ssh/a", ""].join("\n"),
+    );
+  });
+
+  it("removes empty directive placeholders before save", () => {
+    const text = ["Host a", "  HostName old.example", "  IdentityFile ", "  User root", ""].join("\n");
+    expect(removeEmptyDirectives(text, "IdentityFile")).toBe(
+      ["Host a", "  HostName old.example", "  User root", ""].join("\n"),
+    );
+    expect(removeEmptyDirectives(text, "ProxyJump")).toBe(text);
   });
 });
 

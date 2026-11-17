@@ -54,7 +54,7 @@ export function validateSshConfig(document: SshConfigDocument): SshIssue[] {
           line +
           " 行所在的主机有 " +
           identities.length +
-          " 个 IdentityFile；表单只编辑第一个，其余请在原文中维护。",
+          " 个 IdentityFile；可在表单中选择其中一个编辑，其余保持原文。",
         line,
       });
     }

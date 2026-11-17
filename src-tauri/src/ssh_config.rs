@@ -1,4 +1,4 @@
-//! 用户 OpenSSH 配置（~/.ssh/config）：读取、版本校验、备份与原子写入。
+//! 用户 OpenSSH 配置：默认 ~/.ssh/config，也支持选择其他配置文件。
 //!
 //! 这里不解析配置内容。解析与编辑由前端完成，后端只保证字节级读写安全：
 //! 外部修改检测、保存前备份、同目录临时文件替换。
@@ -14,6 +14,30 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub(crate) const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 
 const DEFAULT_MAX_BACKUPS: usize = 20;
+
+fn default_config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".ssh")
+        .join("config")
+}
+
+fn default_backup_dir() -> PathBuf {
+    crate::paths::config_dir()
+        .join("backups")
+        .join("ssh-config")
+}
+
+fn path_key(path: &Path) -> String {
+    use std::fmt::Write;
+
+    let digest = Sha256::digest(path_text(path).to_lowercase().as_bytes());
+    let mut output = String::with_capacity(12);
+    for byte in digest.iter().take(6) {
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,14 +71,37 @@ pub(crate) struct Store {
 
 impl Store {
     pub(crate) fn user() -> Self {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
         Self {
-            config_path: home.join(".ssh").join("config"),
-            backup_dir: crate::paths::config_dir()
-                .join("backups")
-                .join("ssh-config"),
+            config_path: default_config_path(),
+            backup_dir: default_backup_dir(),
             max_backups: DEFAULT_MAX_BACKUPS,
         }
+    }
+
+    /// 默认使用当前用户的 ~/.ssh/config；指定路径时必须是绝对路径且指向文件。
+    pub(crate) fn for_path(path: Option<&str>) -> Result<Self, String> {
+        let Some(raw) = path.map(str::trim).filter(|value| !value.is_empty()) else {
+            return Ok(Self::user());
+        };
+        let config_path = PathBuf::from(raw);
+        if !config_path.is_absolute() {
+            return Err("请选择绝对路径的 SSH 配置文件。".to_string());
+        }
+        if let Ok(meta) = fs::metadata(&config_path) {
+            if !meta.is_file() {
+                return Err("选择的路径不是 SSH 配置文件。".to_string());
+            }
+        }
+        let backup_dir = if config_path == default_config_path() {
+            default_backup_dir()
+        } else {
+            default_backup_dir().join(path_key(&config_path))
+        };
+        Ok(Self {
+            config_path,
+            backup_dir,
+            max_backups: DEFAULT_MAX_BACKUPS,
+        })
     }
 
     fn read_bytes(&self) -> Result<Option<Vec<u8>>, String> {
@@ -217,7 +264,7 @@ impl Store {
             if path.exists() {
                 continue;
             }
-            fs::write(&path, bytes)
+            crate::atomic_file::write(&path, bytes)
                 .map_err(|error| format!("创建备份失败，已取消保存：{error}"))?;
             self.prune_backups();
             return Ok(path);
@@ -245,16 +292,17 @@ impl Store {
     }
 }
 
-pub(crate) fn load() -> Result<SshConfigSnapshot, String> {
-    Store::user().snapshot()
+pub(crate) fn load(path: Option<&str>) -> Result<SshConfigSnapshot, String> {
+    Store::for_path(path)?.snapshot()
 }
 
 pub(crate) fn save(
+    path: Option<&str>,
     content: &str,
     expected_revision: &str,
     force: bool,
 ) -> Result<SshConfigSaveResult, String> {
-    Store::user().save(content, expected_revision, force)
+    Store::for_path(path)?.save(content, expected_revision, force)
 }
 
 fn path_text(path: &Path) -> String {
@@ -304,6 +352,26 @@ mod tests {
         assert_eq!(snapshot.content, "");
         assert_eq!(snapshot.revision, revision_of(b""));
         assert_eq!(snapshot.size, 0);
+    }
+
+    #[test]
+    fn loads_an_explicit_absolute_config_path() {
+        let (_root, store) = store(20);
+        fs::write(&store.config_path, "Host selected\n  User root\n").unwrap();
+
+        let selected = Store::for_path(Some(store.config_path.to_str().unwrap())).unwrap();
+        let snapshot = selected.snapshot().unwrap();
+
+        assert_eq!(snapshot.path, path_text(&store.config_path));
+        assert_eq!(snapshot.content, "Host selected\n  User root\n");
+    }
+
+    #[test]
+    fn rejects_relative_paths_and_directories() {
+        let (root, store) = store(20);
+        assert!(Store::for_path(Some("config")).is_err());
+        assert!(Store::for_path(Some(root.0.to_str().unwrap())).is_err());
+        let _ = store;
     }
 
     #[test]

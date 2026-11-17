@@ -26,6 +26,7 @@ interface SavePreviewDialogProps {
   issueCount: number;
   conflict: boolean;
   saving: boolean;
+  reloading?: boolean;
   onSave: (force: boolean) => void;
   onReload: () => void;
 }
@@ -42,9 +43,11 @@ export function SavePreviewDialog({
   issueCount,
   conflict,
   saving,
+  reloading = false,
   onSave,
   onReload,
 }: SavePreviewDialogProps) {
+  const busy = saving || reloading;
   const preview = useMemo(() => {
     if (!open) return null;
     if (before.length + after.length > 300_000) return null;
@@ -52,7 +55,7 @@ export function SavePreviewDialog({
   }, [open, before, after]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} busy={saving}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={busy}>
       <DialogContent size="wide">
         <DialogHeader>
           <DialogTitle>{conflict ? "配置文件已被外部修改" : "保存 SSH 配置"}</DialogTitle>
@@ -110,20 +113,20 @@ export function SavePreviewDialog({
         </DialogBody>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             取消
           </Button>
           {conflict ? (
             <>
-              <Button type="button" variant="outline" onClick={onReload} disabled={saving}>
-                重新加载
+              <Button type="button" variant="outline" onClick={onReload} disabled={busy}>
+                {reloading ? "正在重新加载…" : "重新加载"}
               </Button>
-              <Button type="button" variant="destructive" onClick={() => onSave(true)} disabled={saving}>
+              <Button type="button" variant="destructive" onClick={() => onSave(true)} disabled={busy}>
                 {saving ? "正在保存…" : "覆盖保存"}
               </Button>
             </>
           ) : (
-            <Button type="button" onClick={() => onSave(false)} disabled={saving}>
+            <Button type="button" onClick={() => onSave(false)} disabled={busy}>
               {saving ? "正在保存…" : "保存"}
             </Button>
           )}

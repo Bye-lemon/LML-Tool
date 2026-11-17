@@ -1,12 +1,18 @@
 import { invokeCommand } from "@/lib/command-error";
 import type { SshConfigSaveResult, SshConfigSnapshot } from "@/types/ssh-config";
 
-export function loadSshConfig(): Promise<SshConfigSnapshot> {
-  return invokeCommand<SshConfigSnapshot>("load_ssh_config");
+export function loadSshConfig(path?: string | null): Promise<SshConfigSnapshot> {
+  return invokeCommand<SshConfigSnapshot>("load_ssh_config", path ? { path } : {});
 }
 
-export function saveSshConfig(content: string, expectedRevision: string, force = false): Promise<SshConfigSaveResult> {
+export function saveSshConfig(
+  path: string | null,
+  content: string,
+  expectedRevision: string,
+  force = false,
+): Promise<SshConfigSaveResult> {
   return invokeCommand<SshConfigSaveResult>("save_ssh_config", {
+    ...(path ? { path } : {}),
     content,
     expectedRevision,
     force,

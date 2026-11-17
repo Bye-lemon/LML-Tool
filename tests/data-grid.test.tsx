@@ -113,6 +113,7 @@ describe("DataGrid reporting migration", () => {
     await waitFor(() => expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["10", "2"]));
     fireEvent.click(screen.getByRole("button", { name: "数值" }));
     await waitFor(() => expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["2", "10"]));
+    expect(screen.getByRole("columnheader", { name: "数值" })).toHaveAttribute("scope", "col");
     const separator = screen.getByRole("slider", { name: "调整数值列宽" });
     fireEvent.keyDown(separator, { key: "ArrowRight" });
     await waitFor(() => expect(separator).toHaveAttribute("aria-valuenow", "166"));

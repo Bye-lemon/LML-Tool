@@ -115,6 +115,6 @@ export const queryKeys = {
   },
 
   sshConfig: {
-    snapshot: ["ssh-config", "snapshot"] as const,
+    snapshot: (path?: string | null) => ["ssh-config", "snapshot", path ?? "default"] as const,
   },
 } as const;

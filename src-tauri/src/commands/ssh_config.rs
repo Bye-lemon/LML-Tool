@@ -4,25 +4,29 @@ use crate::audit::{audit_command_err, audit_command_ok};
 use crate::ssh_config::{SshConfigSaveResult, SshConfigSnapshot};
 
 #[tauri::command]
-pub async fn load_ssh_config() -> Result<SshConfigSnapshot, String> {
-    crate::blocking::run(crate::ssh_config::load).await?
+pub async fn load_ssh_config(path: Option<String>) -> Result<SshConfigSnapshot, String> {
+    crate::blocking::run(move || crate::ssh_config::load(path.as_deref())).await?
 }
 
 #[tauri::command]
 pub async fn save_ssh_config(
+    path: Option<String>,
     content: String,
     expected_revision: String,
     force: bool,
 ) -> Result<SshConfigSaveResult, String> {
     let audit_revision = expected_revision.clone();
-    let result =
-        crate::blocking::run(move || crate::ssh_config::save(&content, &expected_revision, force))
-            .await?;
+    let audit_path = path.clone();
+    let result = crate::blocking::run(move || {
+        crate::ssh_config::save(path.as_deref(), &content, &expected_revision, force)
+    })
+    .await?;
 
     match &result {
         Ok(outcome) if outcome.status == "saved" => audit_command_ok(
             "save_ssh_config",
             json!({
+                "path": audit_path,
                 "bytes": outcome.bytes,
                 "created": outcome.created,
                 "backup": outcome.backup_path,
@@ -30,11 +34,11 @@ pub async fn save_ssh_config(
         ),
         Ok(outcome) => audit_command_ok(
             "save_ssh_config_conflict",
-            json!({ "bytes": outcome.bytes }),
+            json!({ "path": audit_path, "bytes": outcome.bytes }),
         ),
         Err(error) => audit_command_err(
             "save_ssh_config",
-            json!({ "expectedRevision": audit_revision }),
+            json!({ "path": audit_path, "expectedRevision": audit_revision }),
             error,
         ),
     }

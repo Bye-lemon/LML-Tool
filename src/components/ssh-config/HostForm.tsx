@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   directiveOf,
   directivesOf,
@@ -40,20 +41,20 @@ interface HostDraft {
 interface SshHostFormProps {
   host: SshHostBlock;
   issues: SshIssue[];
-  onChangeField: (key: string, value: string) => void;
-  onChangePatterns: (patterns: string[]) => void;
+  onChangeField: (key: string, value: string, occurrenceIndex?: number, targetLine?: number) => void;
+  onChangePatterns: (patterns: string[], headerLine?: number) => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onShowSource: () => void;
 }
 
-function readDraft(host: SshHostBlock): HostDraft {
+function readDraft(host: SshHostBlock, identityIndex = 0): HostDraft {
   return {
     patterns: host.patterns.join(" "),
     hostName: directiveOf(host, "hostname")?.value ?? "",
     user: directiveOf(host, "user")?.value ?? "",
     port: directiveOf(host, "port")?.value ?? "",
-    identityFile: directiveOf(host, "identityfile")?.value ?? "",
+    identityFile: directivesOf(host, "identityfile")[identityIndex]?.value ?? "",
     proxyJump: directiveOf(host, "proxyjump")?.value ?? "",
   };
 }
@@ -69,14 +70,23 @@ export function SshHostForm({
 }: SshHostFormProps) {
   const [draft, setDraft] = useState<HostDraft>(() => readDraft(host));
   const [draftHostId, setDraftHostId] = useState(host.id);
+  const [identityIndex, setIdentityIndex] = useState(0);
 
   if (draftHostId !== host.id) {
     setDraftHostId(host.id);
     setDraft(readDraft(host));
+    setIdentityIndex(0);
   }
 
   const locked = host.hasContinuation;
-  const identityCount = directivesOf(host, "identityfile").length;
+  const identityFiles = directivesOf(host, "identityfile");
+  const identityCount = identityFiles.length;
+
+  if (identityIndex > 0 && identityIndex >= identityCount) {
+    const nextIndex = Math.max(0, identityCount - 1);
+    setIdentityIndex(nextIndex);
+    setDraft((previous) => ({ ...previous, identityFile: identityFiles[nextIndex]?.value ?? "" }));
+  }
   const hostIssues = issues.filter(
     (issue) => issue.line != null && issue.line >= host.startLine + 1 && issue.line <= host.endLine,
   );
@@ -86,7 +96,23 @@ export function SshHostForm({
 
   const update = (field: DraftField, value: string) => {
     setDraft((previous) => ({ ...previous, [field]: value }));
-    onChangeField(FIELD_DIRECTIVES[field], value);
+    const directiveKey = FIELD_DIRECTIVES[field];
+    const occurrence = field === "identityFile" ? identityIndex : 0;
+    const target = directivesOf(host, directiveKey.toLowerCase())[occurrence];
+    // IdentityFile 清空时先保留空行，避免多私钥选择在输入过程中被重置。
+    const keepLine = field === "identityFile" || value.trim().length > 0;
+    onChangeField(
+      directiveKey,
+      value,
+      field === "identityFile" ? identityIndex : undefined,
+      keepLine ? target?.line : undefined,
+    );
+  };
+
+  const selectIdentity = (value: string) => {
+    const nextIndex = Number(value);
+    setIdentityIndex(nextIndex);
+    setDraft((previous) => ({ ...previous, identityFile: identityFiles[nextIndex]?.value ?? "" }));
   };
 
   return (
@@ -148,7 +174,7 @@ export function SshHostForm({
               const value = event.target.value;
               setDraft((previous) => ({ ...previous, patterns: value }));
               const patterns = splitPatterns(value);
-              if (patterns.length) onChangePatterns(patterns);
+              if (patterns.length) onChangePatterns(patterns, host.headerLine);
             }}
             onBlur={() => {
               if (!draft.patterns.trim()) {
@@ -202,24 +228,40 @@ export function SshHostForm({
           />
         </Field>
 
-        <Field
-          label="私钥（IdentityFile）"
-          description={
-            identityCount > 1
-              ? "存在多个 IdentityFile，表单只编辑第一个；其余请用原文维护。"
-              : "可写 ~/.ssh/ 下的文件名或绝对路径。"
-          }
-        >
-          <Input
-            value={draft.identityFile}
-            onChange={(event) => update("identityFile", event.target.value)}
-            disabled={locked || identityCount > 1}
-            placeholder="~/.ssh/id_ed25519"
-            autoComplete="off"
-            spellCheck={false}
-            className="font-mono"
-          />
-        </Field>
+        <div className="space-y-2">
+          {identityCount > 1 && (
+            <Select value={String(identityIndex)} onValueChange={selectIdentity} disabled={locked}>
+              <SelectTrigger aria-label="选择要编辑的 IdentityFile">
+                <SelectValue placeholder="选择 IdentityFile" />
+              </SelectTrigger>
+              <SelectContent>
+                {identityFiles.map((directive, index) => (
+                  <SelectItem key={directive.line} value={String(index)}>
+                    IdentityFile {index + 1} · {directive.value || "（空）"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Field
+            label="私钥（IdentityFile）"
+            description={
+              identityCount > 1
+                ? "存在多个 IdentityFile；选择其中一个编辑，其余保持原文。"
+                : "可写 ~/.ssh/ 下的文件名或绝对路径。"
+            }
+          >
+            <Input
+              value={draft.identityFile}
+              onChange={(event) => update("identityFile", event.target.value)}
+              disabled={locked}
+              placeholder="~/.ssh/id_ed25519"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+            />
+          </Field>
+        </div>
 
         <Field label="跳板（ProxyJump）" description="可写 user@host 或 user@host:port。">
           <Input
