@@ -1,4 +1,4 @@
-use super::{dto::*, parser::PARSER_VERSION, store};
+use super::{adapters, dto::*, parser::PARSER_VERSION, store};
 use rusqlite::{params, Connection};
 use std::collections::BTreeMap;
 
@@ -236,7 +236,14 @@ pub fn analyze(db: &Connection, id: &str, turn_id: Option<&str>) -> Result<Trace
     if summary.usage_points == 0 {
         diagnostics
             .warnings
-            .push("当前范围没有可用 Token 记录；用量及费用未知".into());
+            .push(if adapters::records_usage(&session.application) {
+                "当前范围没有可用 Token 记录；用量及费用未知".into()
+            } else {
+                format!(
+                    "{} 的会话日志不含 Token 与费用字段；用量与成本保持未知",
+                    adapters::label(&session.application)
+                )
+            });
     }
     if diagnostics.malformed_lines + diagnostics.oversized_lines > 0 {
         diagnostics

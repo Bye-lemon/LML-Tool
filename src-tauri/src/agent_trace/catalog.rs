@@ -12,9 +12,6 @@ fn default_home() -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| dirs::home_dir().map(|p| p.join(".codex")))
 }
-pub fn add_source(db: &Connection, path: &Path, label: &str) -> Result<String, String> {
-    add_source_for(db, path, label, "codex")
-}
 pub fn add_source_for(
     db: &Connection,
     path: &Path,
@@ -161,51 +158,55 @@ fn titles(home: &Path) -> HashMap<String, String> {
     }
     map
 }
+/// 一台 Harness 的默认会话目录；条目由调用方按注册表构造。
+pub struct HarnessSessions {
+    pub application: &'static str,
+    pub sessions_dir: PathBuf,
+}
+/// 目录存在就登记来源，不存在时保留 available=false 的条目。
+fn default_source(
+    db: &Connection,
+    sources: &mut Vec<TraceSource>,
+    application: &str,
+    label: &str,
+    path: &Path,
+) -> Result<(), String> {
+    if path.is_dir() {
+        add_source_for(db, path, label, application)?;
+    } else {
+        sources.push(TraceSource {
+            application: application.into(),
+            id: path.to_string_lossy().into_owned(),
+            label: label.into(),
+            path: path.to_string_lossy().into_owned(),
+            available: false,
+        });
+    }
+    Ok(())
+}
 pub fn scan(
     db: &Connection,
     check: impl Fn() -> Result<(), String>,
+    view: &[HarnessSessions],
 ) -> Result<TraceCatalog, String> {
     let mut sources = Vec::new();
     let mut name_index = HashMap::new();
     if let Some(home) = default_home() {
         name_index = titles(&home);
-        for (name, folder) in [
-            ("Codex 本机会话", "sessions"),
-            ("Codex 已归档", "archived_sessions"),
-        ] {
-            let path = home.join(folder);
-            if path.is_dir() {
-                add_source(db, &path, name)?;
-            } else {
-                sources.push(TraceSource {
-                    application: "codex".into(),
-                    id: folder.into(),
-                    label: name.into(),
-                    path: path.to_string_lossy().into_owned(),
-                    available: false,
-                });
-            }
-        }
     }
-    if let Some(home) = dirs::home_dir() {
-        for (application, folder) in [
-            ("workbuddy", ".workbuddy/projects"),
-            ("deepseek-harness", ".ai4se/sessions"),
-            ("dsh", ".dsh"),
-        ] {
-            let path = home.join(folder);
-            let label = format!("{} 本机会话", adapters::label(application));
-            if path.is_dir() {
-                add_source_for(db, &path, &label, application)?;
-            } else {
-                sources.push(TraceSource {
-                    application: application.into(),
-                    id: application.into(),
-                    label,
-                    path: path.to_string_lossy().into(),
-                    available: false,
-                });
-            }
+    for harness in view {
+        let label = format!("{} 本机会话", adapters::label(harness.application));
+        default_source(
+            db,
+            &mut sources,
+            harness.application,
+            &label,
+            &harness.sessions_dir,
+        )?;
+        if harness.application == "codex" {
+            // 归档目录与 sessions 同级，注册表只登记 sessionsDir。
+            let archived = harness.sessions_dir.with_file_name("archived_sessions");
+            default_source(db, &mut sources, "codex", "Codex 已归档", &archived)?;
         }
     }
     let mut stmt = db

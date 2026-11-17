@@ -42,6 +42,10 @@ pub fn label(application: &str) -> &str {
         _ => "Codex",
     }
 }
+/// 日志是否自带 Token 与费用字段；为 false 时用量与金额只能显示为未知。
+pub fn records_usage(application: &str) -> bool {
+    application != "claude"
+}
 pub fn compressed(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("zstd") || e.eq_ignore_ascii_case("zst"))

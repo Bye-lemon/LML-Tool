@@ -1,7 +1,7 @@
 import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { calculateTracePricing } from "@/lib/agent-trace/native-pricing";
 import { useNativeWatch } from "@/hooks/useNativeWatch";
-import { APPLICATIONS, applicationLabel, applicationFilter } from "@/lib/agent-trace/applications";
+import { APPLICATIONS, applicationLabel, applicationNote, applicationFilter } from "@/lib/agent-trace/applications";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -214,6 +214,7 @@ export default function AgentTracePage() {
     setFollow(false);
   }
   const selected = sessions.find((s) => s.id === sessionId) ?? data?.session;
+  const selectedNote = selected ? applicationNote(selected.application) : undefined;
   const filtered = useMemo(
     () =>
       sessions.filter(
@@ -712,14 +713,9 @@ export default function AgentTracePage() {
           </aside>
         )}
         <section className="trace-main min-w-0 space-y-3" aria-label="Agent Trace 工作区">
-          {selected?.application === "workbuddy" && (
+          {selectedNote && (
             <p className="text-muted-foreground text-xs" role="note">
-              WorkBuddy 的 Turn 按用户消息推导；未记录的任务终态保持未知。
-            </p>
-          )}
-          {(selected?.application === "deepseek-harness" || selected?.application === "dsh") && (
-            <p className="text-muted-foreground text-xs" role="note">
-              AI4SE / DSH 使用日志中的 Turn；流式片段和继承历史保留为证据，不重复计入统计。
+              {selectedNote}
             </p>
           )}
           {selected && (

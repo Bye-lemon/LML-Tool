@@ -1326,6 +1326,97 @@ fn application_sources_and_families_do_not_collide() {
     assert!(catalog::add_source_for(&db, &f.root, "Unknown", "unknown").is_err());
 }
 #[test]
+fn catalog_default_sources_follow_the_registry_view() {
+    let root = std::env::temp_dir().join(format!("lml-trace-view-{:032x}", rand::random::<u128>()));
+    let present = root.join("sessions");
+    let missing = root.join("absent");
+    let registered = root.join("registered");
+    for path in [&present, &registered] {
+        std::fs::create_dir_all(path).unwrap();
+    }
+    let db = store::open_at(&root).unwrap();
+    catalog::add_source_for(&db, &registered, "用户目录", "opencode").unwrap();
+    let view = [
+        catalog::HarnessSessions {
+            application: "claude",
+            sessions_dir: present.clone(),
+        },
+        catalog::HarnessSessions {
+            application: "opencode",
+            sessions_dir: missing.clone(),
+        },
+    ];
+    let scan = catalog::scan(&db, || Ok(()), &view).unwrap();
+    let claude = scan
+        .sources
+        .iter()
+        .find(|s| s.application == "claude")
+        .unwrap();
+    assert!(claude.available);
+    assert_eq!(PathBuf::from(&claude.path), present.canonicalize().unwrap());
+    let opencode = scan
+        .sources
+        .iter()
+        .find(|s| s.application == "opencode")
+        .unwrap();
+    assert!(!opencode.available);
+    assert_eq!(PathBuf::from(&opencode.path), missing);
+    let user = scan.sources.iter().find(|s| s.label == "用户目录").unwrap();
+    assert!(user.available);
+    assert_eq!(user.application, "opencode");
+    drop(db);
+    let _ = std::fs::remove_dir_all(&root);
+}
+#[test]
+fn applications_cover_six_log_kinds_and_report_usage_support() {
+    assert_eq!(
+        super::adapters::APPLICATIONS,
+        [
+            "codex",
+            "workbuddy",
+            "deepseek-harness",
+            "dsh",
+            "claude",
+            "opencode"
+        ]
+    );
+    for application in super::adapters::APPLICATIONS {
+        assert!(super::adapters::validate(application).is_ok());
+        assert!(!super::adapters::label(application).is_empty());
+    }
+    assert!(!super::adapters::records_usage("claude"));
+    assert!(super::adapters::records_usage("opencode"));
+}
+#[test]
+fn claude_session_without_usage_prices_as_unknown() {
+    let f = Fixture::new(vec![
+        json!({"type":"user","timestamp":"2026-09-15T00:00:01.000Z","content":"检查日志"}),
+        json!({"type":"tool_use","timestamp":"2026-09-15T00:00:02.000Z","tool_name":"Read","tool_input":{"path":"a.jsonl"}}),
+        json!({"type":"tool_result","timestamp":"2026-09-15T00:00:03.000Z","tool_name":"Read","tool_input":{"path":"a.jsonl"},"tool_output":"ok"}),
+    ]);
+    let mut db = f.db();
+    let id = f.register_application(&db, "claude");
+    store::index(&mut db, &id, |_, _| Ok(())).unwrap();
+    let analyzed = analysis::analyze(&db, &id, None).unwrap();
+    assert_eq!(analyzed.summary.usage_points, 0);
+    assert_eq!(
+        analyzed.summary.tokens.input + analyzed.summary.tokens.output,
+        0
+    );
+    assert!(analyzed
+        .diagnostics
+        .warnings
+        .iter()
+        .any(|w| w.contains("Token")));
+    let cost = super::cost::calculate_indexed(
+        &analyzed.summary,
+        &super::cost::PriceIndex::new(Vec::new()),
+    );
+    assert_eq!(cost.usd, None);
+    assert!(!cost.complete);
+    assert!(cost.rows.is_empty());
+}
+#[test]
 fn legacy_codex_catalog_rows_remain_readable() {
     let f = Fixture::new(start());
     let db = f.db();

@@ -245,12 +245,40 @@ pub async fn agent_trace_family(session_id: String) -> Result<TraceFamily, TaskE
         .await
 }
 
+/// 默认来源目录：与 Harness 注册表的五条内置定义一致，DSH 不在注册表内沿用既有目录。
+fn harness_sessions() -> Vec<catalog::HarnessSessions> {
+    let Some(home) = dirs::home_dir() else {
+        return Vec::new();
+    };
+    let codex = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"));
+    [
+        ("codex", codex.join("sessions")),
+        ("workbuddy", home.join(".workbuddy/projects")),
+        ("deepseek-harness", home.join(".ai4se/sessions")),
+        ("claude", home.join(".claude/projects")),
+        ("opencode", home.join(".local/share/opencode")),
+        ("dsh", home.join(".dsh")),
+    ]
+    .into_iter()
+    .map(|(application, sessions_dir)| catalog::HarnessSessions {
+        application,
+        sessions_dir,
+    })
+    .collect()
+}
+
 #[tauri::command]
 pub async fn agent_trace_scan() -> Result<TraceCatalog, TaskError> {
     manager()?
         .submit(TaskKind::AgentTrace, |ctx| {
             let db = store::open().map_err(TaskError::failed)?;
-            let result = catalog::scan(&db, || ctx.checkpoint().map_err(|e| e.message));
+            let result = catalog::scan(
+                &db,
+                || ctx.checkpoint().map_err(|e| e.message),
+                &harness_sessions(),
+            );
             ctx.checkpoint()?;
             result.map_err(TaskError::failed)
         })?
