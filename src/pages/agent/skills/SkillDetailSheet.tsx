@@ -23,6 +23,7 @@ interface SkillDetailSheetProps {
   onClose: () => void;
   onDistribute: (name: string) => void;
   onUnlink: (skill: SkillInfo) => void;
+  onRecordBaseline: (skill: SkillInfo) => void;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -43,7 +44,15 @@ function Fact({ label, value, mono }: { label: string; value: ReactNode; mono?: 
   );
 }
 
-export function SkillDetailSheet({ skill, issues, targets, onClose, onDistribute, onUnlink }: SkillDetailSheetProps) {
+export function SkillDetailSheet({
+  skill,
+  issues,
+  targets,
+  onClose,
+  onDistribute,
+  onUnlink,
+  onRecordBaseline,
+}: SkillDetailSheetProps) {
   const removable = skill ? skill.links.filter((link) => link.state !== "missing") : [];
 
   return (
@@ -158,6 +167,11 @@ export function SkillDetailSheet({ skill, issues, targets, onClose, onDistribute
                 <Send className="size-4" />
                 分发到…
               </Button>
+              {skill.drift && (
+                <Button type="button" size="sm" variant="outline" onClick={() => onRecordBaseline(skill)}>
+                  记录基线
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

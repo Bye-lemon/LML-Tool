@@ -46,8 +46,24 @@
 
 多选技能导出 `tar.gz`，归档内保留 `<class>/<name>/<相对路径>` 层级，技能内容原样打包。先写同目录 `.part`，成功后才替换目标文件；失败不会截断已有归档。
 
+## 添加上游技能
+
+输入四项：仓库地址、仓库内子路径（留空表示仓库根）、技能名（留空取子路径末段，根路径取仓库名）、许可说明（留空写「见上游仓库」），另有可选的 ref。仓库地址接受 `https://github.com/owner/repo`、`git@github.com:owner/repo.git`、`owner/repo` 三种写法，带凭据的地址直接拒绝——它会原样落进 `sources.json`。
+
+流程是浅克隆（depth 1、120 秒超时、临时目录用完即删）→ 取 HEAD 提交作 `upstream_ref` → 校验子路径在克隆目录内且含 `SKILL.md`、frontmatter 的 `name` 与技能名一致 → 复制到 `vendor/<name>.partial-<随机>` 再改名 → 写登记表。任一步失败都删掉已复制的目录，目标位置保持原状。
+
+写入顺序是先 `lock.json` 后 `sources.json`：后者失败时把前者还原，避免留下会被快照判成 `orphan-source` 的孤儿条目。
+
+## 从本地目录导入
+
+与「从 Harness 导入」的差别只在来源：这里接受任意绝对路径的技能目录，落到 `local/<name>`，`note` 记下来源路径。拒绝条件一致——目录名不合规、缺 `SKILL.md`、`name` 与目录不一致、源在仓库根内、单技能超 10 MB、Markdown 里命中密钥正则、任一档已有同名。
+
+## 记录基线
+
+`lock.json` 记录文件数与字节数；内容变化后快照报 `lock-drift`。详情页的「记录基线」按当前内容重算这两个值并更新 `migrated_at`，**不改** `skm_sha256` 与 `upstream_ref`。本工具不写 `skm_sha256`：该字段的算法未核实（仓库自带的 `scripts/verify.ps1` 也不校验它），写一个假摘要比留空更糟。新增条目的 `skm_sha256` 为空，详情页显示为「—」。
+
 ## 代码位置
 
-- Rust：`src-tauri/src/commands/skill_registry/{mod,repo,link,export,import}.rs`
+- Rust：`src-tauri/src/commands/skill_registry/{mod,repo,link,export,import,upstream,version}.rs`
 - 前端：`src/pages/agent/skills/`、`src/lib/skill-registry/api.ts`
-- IPC：`skill_registry_config`、`skill_registry_set_root`、`skill_registry_snapshot`、`skill_registry_link`、`skill_registry_unlink`、`skill_registry_prune`、`skill_registry_export`、`skill_registry_import_candidates`、`skill_registry_import`
+- IPC：`skill_registry_config`、`skill_registry_set_root`、`skill_registry_snapshot`、`skill_registry_link`、`skill_registry_unlink`、`skill_registry_prune`、`skill_registry_export`、`skill_registry_import_candidates`、`skill_registry_import`、`skill_registry_add_upstream`、`skill_registry_import_path`、`skill_registry_record_baseline`

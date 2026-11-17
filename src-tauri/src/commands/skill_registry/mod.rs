@@ -8,6 +8,8 @@ mod export;
 mod import;
 mod link;
 mod repo;
+mod upstream;
+mod version;
 
 pub use import::{ImportCandidate, ImportReport, ImportRequest};
 
@@ -677,4 +679,89 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&base);
     }
+}
+
+/// 按契约从 GitHub 添加上游 Skill 到 `vendor/<name>`。
+#[tauri::command]
+pub async fn skill_registry_add_upstream(
+    req: upstream::AddUpstreamRequest,
+) -> Result<upstream::AddUpstreamReport, String> {
+    crate::blocking::run(move || {
+        let root = resolve_root();
+        let outcome = upstream::add_upstream(&root, &req);
+        match &outcome {
+            Ok(report) => audit_command_ok(
+                "skill_registry_add_upstream",
+                json!({
+                    "root": root.to_string_lossy(),
+                    "url": &req.url,
+                    "path": &req.path,
+                    "name": &report.name,
+                    "upstreamRef": &report.upstream_ref,
+                }),
+            ),
+            Err(error) => audit_command_err(
+                "skill_registry_add_upstream",
+                json!({ "root": root.to_string_lossy(), "url": &req.url, "path": &req.path }),
+                error,
+            ),
+        }
+        outcome
+    })
+    .await?
+}
+
+/// 记录 lock.json 基线：按当前内容重算 files/bytes，不动 skm_sha256。
+#[tauri::command]
+pub async fn skill_registry_record_baseline(
+    req: version::BaselineRequest,
+) -> Result<version::BaselineReport, String> {
+    crate::blocking::run(move || {
+        let root = resolve_root();
+        let outcome = version::record_baseline(&root, &req);
+        match &outcome {
+            Ok(report) => audit_command_ok(
+                "skill_registry_record_baseline",
+                json!({ "root": root.to_string_lossy(), "names": &req.names, "recorded": report.recorded }),
+            ),
+            Err(error) => audit_command_err(
+                "skill_registry_record_baseline",
+                json!({ "root": root.to_string_lossy(), "names": &req.names }),
+                error,
+            ),
+        }
+        outcome
+    })
+    .await?
+}
+
+/// 从任意本地目录导入 Skill 到 `local/<name>`。
+#[tauri::command]
+pub async fn skill_registry_import_path(
+    req: import::ImportPathRequest,
+) -> Result<import::ImportReport, String> {
+    crate::blocking::run(move || {
+        let root = resolve_root();
+        let outcome = import::import_from_path(&root, &req);
+        match &outcome {
+            Ok(report) => audit_command_ok(
+                "skill_registry_import_path",
+                json!({
+                    "root": root.to_string_lossy(),
+                    "source": &req.source,
+                    "dryRun": req.dry_run,
+                    "imported": report.imported,
+                    "conflicts": report.conflicts,
+                    "failed": report.failed,
+                }),
+            ),
+            Err(error) => audit_command_err(
+                "skill_registry_import_path",
+                json!({ "root": root.to_string_lossy(), "source": &req.source, "dryRun": req.dry_run }),
+                error,
+            ),
+        }
+        outcome
+    })
+    .await?
 }

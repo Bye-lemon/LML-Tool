@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FolderOpen, Import, Puzzle, RefreshCw, Search, Send, Unlink } from "lucide-react";
+import {
+  Download,
+  FolderInput,
+  FolderOpen,
+  GitBranch,
+  Import,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Send,
+  Unlink,
+} from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -12,6 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MonospacePath } from "@/components/ui/path-display";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { notifyOperationError, notifyOperationSuccess, queryErrorDescription } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
 import {
@@ -23,18 +35,22 @@ import {
 } from "@/lib/skill-registry/api";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { cn } from "@/lib/utils";
+import { AddUpstreamDialog } from "@/pages/agent/skills/AddUpstreamDialog";
 import { DistributeDialog } from "@/pages/agent/skills/DistributeDialog";
 import { ExportDialog } from "@/pages/agent/skills/ExportDialog";
 import { ImportDialog } from "@/pages/agent/skills/ImportDialog";
+import { ImportPathDialog } from "@/pages/agent/skills/ImportPathDialog";
 import { PruneDialog } from "@/pages/agent/skills/PruneDialog";
 import { SkillDetailSheet } from "@/pages/agent/skills/SkillDetailSheet";
 import { SkillTable } from "@/pages/agent/skills/SkillTable";
-import { issueTotal, targetLabel } from "@/pages/agent/skills/labels";
+import { UpstreamTable } from "@/pages/agent/skills/UpstreamTable";
+import { formatBytes, groupUpstreams, issueTotal, targetLabel } from "@/pages/agent/skills/labels";
 
 const PAGE_HELP = "内容以仓库目录为准；分发只在目标目录建立或改指 junction，不复制文件；撤销链接不删除仓库内容。";
 
 type ClassFilter = "all" | SkillClass;
 type StatusFilter = "all" | "issues" | "unlinked";
+type SkillView = "skills" | "upstreams";
 
 function Metric({ label, value, tone }: { label: string; value: number; tone?: "warning" }) {
   return (
@@ -63,7 +79,10 @@ export default function SkillManagementPage() {
   const [distributeScope, setDistributeScope] = useState<{ names: string[] | null; targets?: string[] } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [importPathOpen, setImportPathOpen] = useState(false);
+  const [addUpstreamOpen, setAddUpstreamOpen] = useState(false);
   const [pruneOpen, setPruneOpen] = useState(false);
+  const [view, setView] = useState<SkillView>("skills");
   const [rootBusy, setRootBusy] = useState(false);
 
   const snapshot = useQuery({
@@ -88,15 +107,18 @@ export default function SkillManagementPage() {
   }
 
   const term = query.trim().toLowerCase();
-  const filtered = skills
+  const searched = term
+    ? skills.filter((skill) => `${skill.name} ${skill.description ?? ""}`.toLowerCase().includes(term))
+    : skills;
+  const filtered = searched
     .filter((skill) => {
       if (classFilter !== "all" && skill.class !== classFilter) return false;
       if (statusFilter === "issues" && issueTotal(skill) === 0) return false;
       if (statusFilter === "unlinked" && skill.links.some((link) => link.state === "linked")) return false;
-      if (!term) return true;
-      return `${skill.name} ${skill.description ?? ""}`.toLowerCase().includes(term);
+      return true;
     })
     .sort((left, right) => left.name.localeCompare(right.name));
+  const upstreamGroups = groupUpstreams(searched);
   const repositoryIssues = (data?.issues ?? []).filter((issue) => issue.skill === null);
   const activeSkill = skills.find((skill) => skill.name === selected) ?? null;
 
@@ -144,6 +166,30 @@ export default function SkillManagementPage() {
     }
   }
 
+  async function recordBaseline(skill: SkillInfo) {
+    const ok = await showConfirm(
+      "记录基线",
+      `将按「${skill.name}」当前的文件数与体积重写 lock.json 记录；此后内容再变化会重新标记为「与 lock 不一致」。`,
+      { confirmText: "记录基线" },
+    );
+    if (!ok) return;
+    try {
+      const report = await skillRegistryApi.recordBaseline([skill.name]);
+      await client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });
+      const action = report.actions[0];
+      if (report.failed > 0 || !action?.ok) {
+        toast.error("记录基线失败", action?.message ?? "lock.json 未写入");
+        return;
+      }
+      notifyOperationSuccess(
+        "已记录基线",
+        `${action.beforeFiles} → ${action.afterFiles} 个文件 · ${formatBytes(action.beforeBytes)} → ${formatBytes(action.afterBytes)}`,
+      );
+    } catch (failure) {
+      notifyOperationError("记录基线失败", failure);
+    }
+  }
+
   const head = (
     <ToolPageHead
       title="Skill 管理"
@@ -161,6 +207,14 @@ export default function SkillManagementPage() {
           </Button>
           <Button variant="outline" size="sm" disabled={!native} onClick={() => setImportOpen(true)}>
             <Import className="size-4" />从 Harness 导入
+          </Button>
+          <Button variant="outline" size="sm" disabled={!native} onClick={() => setImportPathOpen(true)}>
+            <FolderInput className="size-4" />
+            导入本地
+          </Button>
+          <Button variant="outline" size="sm" disabled={!native} onClick={() => setAddUpstreamOpen(true)}>
+            <GitBranch className="size-4" />
+            添加上游
           </Button>
           <Button
             variant="outline"
@@ -280,6 +334,20 @@ export default function SkillManagementPage() {
       ) : (
         <>
           <div className="mb-2 flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              type="single"
+              value={view}
+              onValueChange={(value) => {
+                if (value) setView(value as SkillView);
+              }}
+              variant="outline"
+              size="sm"
+              aria-label="视图"
+              className="shrink-0"
+            >
+              <ToggleGroupItem value="skills">技能</ToggleGroupItem>
+              <ToggleGroupItem value="upstreams">上游</ToggleGroupItem>
+            </ToggleGroup>
             <div className="relative min-w-52 flex-1">
               <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4" />
               <Input
@@ -290,27 +358,31 @@ export default function SkillManagementPage() {
                 className="pl-9"
               />
             </div>
-            <Select value={classFilter} onValueChange={(value) => setClassFilter(value as ClassFilter)}>
-              <SelectTrigger className="w-[8.5rem]" aria-label="按档位筛选">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部档位</SelectItem>
-                <SelectItem value="own">自研</SelectItem>
-                <SelectItem value="vendor">第三方</SelectItem>
-                <SelectItem value="local">本地</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-              <SelectTrigger className="w-[9.5rem]" aria-label="按状态筛选">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部状态</SelectItem>
-                <SelectItem value="issues">有校验问题</SelectItem>
-                <SelectItem value="unlinked">未分发</SelectItem>
-              </SelectContent>
-            </Select>
+            {view === "skills" && (
+              <>
+                <Select value={classFilter} onValueChange={(value) => setClassFilter(value as ClassFilter)}>
+                  <SelectTrigger className="w-[8.5rem]" aria-label="按档位筛选">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部档位</SelectItem>
+                    <SelectItem value="own">自研</SelectItem>
+                    <SelectItem value="vendor">第三方</SelectItem>
+                    <SelectItem value="local">本地</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
+                  <SelectTrigger className="w-[9.5rem]" aria-label="按状态筛选">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部状态</SelectItem>
+                    <SelectItem value="issues">有校验问题</SelectItem>
+                    <SelectItem value="unlinked">未分发</SelectItem>
+                  </SelectContent>
+                </Select>
+              </>
+            )}
             <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-muted-foreground shrink-0 text-xs">仓库</span>
               {config ? (
@@ -324,9 +396,15 @@ export default function SkillManagementPage() {
               </Button>
             </div>
           </div>
-          <SkillTable skills={filtered} targets={targets} onSelect={setSelected} />
+          {view === "skills" ? (
+            <SkillTable skills={filtered} targets={targets} onSelect={setSelected} />
+          ) : (
+            <UpstreamTable groups={upstreamGroups} />
+          )}
           <p role="status" className="text-muted-foreground mt-2 text-xs">
-            显示 {filtered.length} / {skills.length} 个技能
+            {view === "skills"
+              ? `显示 ${filtered.length} / ${skills.length} 个技能`
+              : `显示 ${upstreamGroups.length} 个来源 · ${searched.length} 个技能`}
           </p>
         </>
       )}
@@ -344,6 +422,7 @@ export default function SkillManagementPage() {
           requestAnimationFrame(() => setDistributeScope({ names: [name], targets: pending }));
         }}
         onUnlink={(skill) => void unlinkSkill(skill)}
+        onRecordBaseline={(skill) => void recordBaseline(skill)}
       />
 
       {distributeScope && (
@@ -380,6 +459,30 @@ export default function SkillManagementPage() {
           open
           onOpenChange={(open) => {
             if (!open) setImportOpen(false);
+          }}
+          onCompleted={() => {
+            void client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });
+          }}
+        />
+      )}
+
+      {importPathOpen && (
+        <ImportPathDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setImportPathOpen(false);
+          }}
+          onCompleted={() => {
+            void client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });
+          }}
+        />
+      )}
+
+      {addUpstreamOpen && (
+        <AddUpstreamDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setAddUpstreamOpen(false);
           }}
           onCompleted={() => {
             void client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });

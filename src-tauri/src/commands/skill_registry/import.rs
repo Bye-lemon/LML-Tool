@@ -3,11 +3,12 @@
 //! 候选是目标技能目录下一层里含 `SKILL.md` 的子目录；扫描只读，不改任何文件。
 //! 导入把源目录复制到 `local/<name>`，再在 `sources.json` 登记一条溯源。
 //! 复制走同卷暂存目录再改名；任何一步失败都删掉已复制的目录并逐条报告。
+//! `import_from_path` 从任意本地目录导入，同时补 `lock.json` 基线（不写 `skm_sha256`）。
 //!
 //! 四类源一律拒绝：名字不合规、缺 `SKILL.md`、目录联接（内容属于其他工具）、
 //! 位于技能仓库内（复制只会得到一份分叉副本）。frontmatter 缺 `name` 时按目录名登记。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -880,6 +881,789 @@ mod tests {
         let error =
             import_skill(&root, &[claude], &request("nope", &["alpha"], false)).unwrap_err();
         assert_eq!(error, "未知分发目标：nope");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+// ---- 从任意本地目录导入 ----
+
+/// 从任意本地目录导入的请求。`source` 必须是绝对路径；`name` 省略时取目录名。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPathRequest {
+    pub source: String,
+    pub name: Option<String>,
+    pub dry_run: bool,
+}
+
+/// 与 `repo::MAX_SKILL_BYTES` 同口径。
+const MAX_SKILL_BYTES: u64 = 10 * 1024 * 1024;
+
+/// 从 `req.source` 导入一个技能到 `local/<name>`，复用 `ImportReport` / `ImportAction`。
+///
+/// 校验顺序：源路径 → 仓库内 → 大小 → 密钥 → 名字 → frontmatter → 同名。
+/// 除仓库不存在外，每种拒绝都落到一条 `ImportAction`：`conflicts` 只计 duplicate-name，
+/// 其余 `ok == false` 计入 `failed`，与 `summarize` 的既有口径一致。
+pub(crate) fn import_from_path(
+    root: &Path,
+    req: &ImportPathRequest,
+) -> Result<ImportReport, String> {
+    if !root.is_dir() {
+        return Err(format!("技能仓库不存在：{}", root.display()));
+    }
+    Ok(summarize(req.dry_run, vec![import_path_one(root, req)]))
+}
+
+fn import_path_one(root: &Path, req: &ImportPathRequest) -> ImportAction {
+    let source_text = req.source.trim();
+    let explicit = req
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let leaf = leaf_name(source_text);
+    let label = explicit
+        .map(str::to_string)
+        .or_else(|| leaf.clone())
+        .unwrap_or_else(|| source_text.to_string());
+
+    if source_text.is_empty() {
+        return action(&label, false, "invalid-source", "源路径为空".to_string());
+    }
+    let source = Path::new(source_text);
+    if !source.is_absolute() {
+        return action(
+            &label,
+            false,
+            "invalid-source",
+            format!("源必须是绝对路径：{source_text}"),
+        );
+    }
+    if !source.is_dir() {
+        return action(
+            &label,
+            false,
+            "missing-source",
+            format!("源目录不存在或不是目录：{source_text}"),
+        );
+    }
+    let source = match source.canonicalize() {
+        Ok(path) => path,
+        Err(error) => {
+            return action(
+                &label,
+                false,
+                "invalid-source",
+                format!("无法解析源路径：{error}"),
+            )
+        }
+    };
+    if inside_root(root, &source) {
+        return action(
+            &label,
+            false,
+            "source-in-root",
+            format!(
+                "源目录位于技能仓库内（{}），拒绝自引用",
+                display_path(&source)
+            ),
+        );
+    }
+    if !source.join("SKILL.md").is_file() {
+        return action(
+            &label,
+            false,
+            "missing-source",
+            "源目录缺少 SKILL.md".to_string(),
+        );
+    }
+    let files = repo::file_list(&source);
+    let bytes = files
+        .iter()
+        .filter_map(|(_, path)| std::fs::metadata(path).ok())
+        .map(|meta| meta.len())
+        .sum::<u64>();
+    if bytes > MAX_SKILL_BYTES {
+        return action(
+            &label,
+            false,
+            "oversized",
+            format!(
+                "技能总大小超过 10 MB：{:.1} MB",
+                bytes as f64 / (1024.0 * 1024.0)
+            ),
+        );
+    }
+    if let Some(relative) = secret_hit(&files) {
+        return action(
+            &label,
+            false,
+            "secret-pattern",
+            format!("疑似密钥：{relative}"),
+        );
+    }
+    let Some(name) = explicit.map(str::to_string).or(leaf) else {
+        return action(
+            &label,
+            false,
+            "invalid-name",
+            format!("无法从源路径得到技能名：{source_text}"),
+        );
+    };
+    if !valid_name(&name) {
+        return action(
+            &name,
+            false,
+            "invalid-name",
+            format!("技能名不合规：{name}"),
+        );
+    }
+    if let Some(problem) = frontmatter_problem(&source, &name) {
+        return action(&name, false, problem.code, problem.message);
+    }
+    if let Some(class) = duplicate_class(root, &name) {
+        return action(
+            &name,
+            false,
+            "duplicate-name",
+            format!("仓库已存在同名技能：{name}（{class}）"),
+        );
+    }
+    let destination = root.join("local").join(&name);
+    if req.dry_run {
+        return action(
+            &name,
+            true,
+            "import",
+            format!(
+                "将复制 {} 个文件到 local/{name} 并登记 sources.json 与 lock.json",
+                files.len()
+            ),
+        );
+    }
+    if let Err(error) = std::fs::create_dir_all(root.join("local")) {
+        return action(
+            &name,
+            false,
+            "import",
+            format!("无法创建 local 目录：{error}"),
+        );
+    }
+    let staging = root
+        .join("local")
+        .join(format!("{name}.partial-{:032x}", rand::random::<u128>()));
+    if let Err(error) = commit_copy(&files, &staging, &destination) {
+        return action(&name, false, "import", error);
+    }
+    match register_path(root, &name, &source, files.len() as u32, bytes) {
+        Ok(()) => action(
+            &name,
+            true,
+            "import",
+            format!(
+                "已从 {} 导入 local/{name}（{} 个文件）",
+                display_path(&source),
+                files.len()
+            ),
+        ),
+        Err(error) => {
+            // 目录已改名到位，登记失败必须把它删掉，仓库里不留没有来源的技能。
+            let _ = std::fs::remove_dir_all(&destination);
+            action(
+                &name,
+                false,
+                "import",
+                format!("{error}；已删除已复制的 local/{name}"),
+            )
+        }
+    }
+}
+
+/// 复制到 `local/<name>.partial-<随机>` 再整目录改名；失败清掉暂存目录，目标位置不留半成品。
+fn commit_copy(
+    files: &[(String, PathBuf)],
+    staging: &Path,
+    destination: &Path,
+) -> Result<(), String> {
+    let outcome = (|| -> Result<(), String> {
+        std::fs::create_dir_all(staging).map_err(|error| format!("无法创建暂存目录：{error}"))?;
+        for (relative, path) in files {
+            let staged = staging.join(relative);
+            if let Some(parent) = staged.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("无法创建目录 {relative}：{error}"))?;
+            }
+            std::fs::copy(path, &staged)
+                .map_err(|error| format!("复制 {relative} 失败：{error}"))?;
+        }
+        if !staging.join("SKILL.md").is_file() {
+            return Err("复制后缺少 SKILL.md".to_string());
+        }
+        std::fs::rename(staging, destination).map_err(|error| format!("无法移动到位：{error}"))
+    })();
+    if outcome.is_err() {
+        let _ = std::fs::remove_dir_all(staging);
+    }
+    outcome
+}
+
+/// 在 sources.json 与 lock.json 各补一条。
+///
+/// 两份 JSON 先读后写：读不出来就一条都不写；lock.json 写失败时把 sources.json 还原。
+/// lock.json 不写 `skm_sha256`（算法未核实），也不碰其他条目。
+fn register_path(
+    root: &Path,
+    name: &str,
+    source: &Path,
+    files: u32,
+    bytes: u64,
+) -> Result<(), String> {
+    let sources_path = root.join("sources.json");
+    let lock_path = root.join("lock.json");
+    let sources_before = read_json_text(&sources_path)?;
+    let lock_before = read_json_text(&lock_path)?;
+    let mut sources = json_object(&sources_path, sources_before.as_deref())?;
+    let mut lock = json_object(&lock_path, lock_before.as_deref())?;
+
+    sources.insert(
+        name.to_string(),
+        json!({
+            "owner": "registry",
+            "class": "local",
+            "upstream": { "url": null, "path": null },
+            "license": "—",
+            "note": format!("从 {} 导入", display_path(source)),
+        }),
+    );
+    lock.insert(
+        name.to_string(),
+        json!({
+            "class": "local",
+            "files": files,
+            "bytes": bytes,
+            "migrated_at": today(),
+            "upstream_ref": null,
+        }),
+    );
+
+    let sources_text = pretty_json(&sources, "sources.json")?;
+    let lock_text = pretty_json(&lock, "lock.json")?;
+    crate::atomic_file::write(&sources_path, sources_text.as_bytes())?;
+    if let Err(error) = crate::atomic_file::write(&lock_path, lock_text.as_bytes()) {
+        return Err(
+            match restore_json(&sources_path, sources_before.as_deref()) {
+                Ok(()) => format!("{error}；已还原 sources.json"),
+                Err(restore) => format!("{error}；还原 sources.json 失败：{restore}"),
+            },
+        );
+    }
+    Ok(())
+}
+
+/// 读现有 JSON 文本：文件缺失按空表处理；其余读失败都报错，不覆盖读不出来的文件。
+fn read_json_text(path: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("无法读取 {}：{error}", file_label(path))),
+    }
+}
+
+/// 解析成 JSON 对象；数组或标量一律拒绝，不猜结构。
+fn json_object(
+    path: &Path,
+    text: Option<&str>,
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    match text {
+        None => Ok(serde_json::Map::new()),
+        Some(text) => serde_json::from_str::<serde_json::Value>(text)
+            .ok()
+            .and_then(|value| match value {
+                serde_json::Value::Object(object) => Some(object),
+                _ => None,
+            })
+            .ok_or_else(|| format!("{} 内容不是 JSON 对象，未改动", file_label(path))),
+    }
+}
+
+/// 与既有登记表同格式：两空格缩进，结尾换行。
+fn pretty_json(value: &impl Serialize, label: &str) -> Result<String, String> {
+    let mut text = serde_json::to_string_pretty(value)
+        .map_err(|error| format!("无法序列化 {label}：{error}"))?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// 把 sources.json 还原成写之前读到的内容；原本没有这个文件就删掉。
+fn restore_json(path: &Path, before: Option<&str>) -> Result<(), String> {
+    match before {
+        Some(text) => crate::atomic_file::write(path, text.as_bytes()),
+        None => match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        },
+    }
+}
+
+fn file_label(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+}
+
+/// 名字必须落在 frontmatter 里且完全一致；缺 name 按不成立处理，仓库扫描同样报 missing-name。
+/// 这里不拦缺 description，与契约一致（此类技能导入后会在扫描里报 missing-description）。
+fn frontmatter_problem(dir: &Path, name: &str) -> Option<Blocked> {
+    let text = match std::fs::read_to_string(dir.join("SKILL.md")) {
+        Ok(text) => text,
+        Err(error) => return blocked("bad-frontmatter", format!("无法读取 SKILL.md：{error}")),
+    };
+    let Some(parsed) = repo::parse_frontmatter(&text) else {
+        return blocked("bad-frontmatter", "SKILL.md 缺 frontmatter");
+    };
+    match parsed.name.as_deref() {
+        None => blocked("missing-name", "SKILL.md frontmatter 缺 name"),
+        Some(found) if found != name => blocked(
+            "name-mismatch",
+            format!("frontmatter name 与技能名不一致：{name} -> {found}"),
+        ),
+        Some(_) => None,
+    }
+}
+
+/// own、vendor、local 任一档已有同名条目就算冲突；同名的普通文件也会挡住改名。
+fn duplicate_class(root: &Path, name: &str) -> Option<&'static str> {
+    repo::CLASSES
+        .into_iter()
+        .find(|class| std::fs::symlink_metadata(root.join(*class).join(name)).is_ok())
+}
+
+fn leaf_name(source: &str) -> Option<String> {
+    Path::new(source)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+}
+
+/// 去掉 Windows 逐字前缀，消息与 sources.json 的 note 里只留可读路径。
+fn display_path(path: &Path) -> String {
+    let text = path.to_string_lossy().into_owned();
+    match text.strip_prefix(r"\\?\") {
+        Some(stripped) => stripped.to_string(),
+        None => text,
+    }
+}
+
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// 对 `.md` 跑 `scripts/verify.ps1` 的同一组密钥特征。`repo::has_secret` 是私有函数，
+/// 这里按同一口径复制一份；改动其中一处必须同步另一处。
+fn secret_hit(files: &[(String, PathBuf)]) -> Option<String> {
+    for (relative, path) in files {
+        if !relative.to_ascii_lowercase().ends_with(".md") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        if has_secret(&text) {
+            return Some(relative.clone());
+        }
+    }
+    None
+}
+
+fn has_secret(text: &str) -> bool {
+    prefixed_code(text, "sk-", 16)
+        || prefixed_code(text, "ghp_", 20)
+        || akia_code(text)
+        || text.contains("BEGIN PRIVATE KEY")
+        || text.contains("BEGIN RSA PRIVATE KEY")
+        || text.contains("BEGIN EC PRIVATE KEY")
+}
+
+fn prefixed_code(text: &str, prefix: &str, minimum: usize) -> bool {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < text.len() {
+        let Some(offset) = text[index..].find(prefix) else {
+            return false;
+        };
+        let start = index + offset + prefix.len();
+        let mut end = start;
+        while end < bytes.len() && bytes[end].is_ascii_alphanumeric() {
+            end += 1;
+        }
+        if end - start >= minimum {
+            return true;
+        }
+        index = start;
+    }
+    false
+}
+
+fn akia_code(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < text.len() {
+        let Some(offset) = text[index..].find("AKIA") else {
+            return false;
+        };
+        let start = index + offset + 4;
+        if start + 16 <= bytes.len()
+            && bytes[start..start + 16]
+                .iter()
+                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+        {
+            return true;
+        }
+        index = start;
+    }
+    false
+}
+
+#[cfg(test)]
+mod import_path_tests {
+    use super::*;
+    use crate::commands::skill_registry::temp_dir;
+
+    fn skill(dir: &Path, text: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), text).unwrap();
+    }
+
+    fn front(name: &str) -> String {
+        format!("---\nname: {name}\ndescription: 说明\n---\n\n正文\n")
+    }
+
+    fn request(source: &Path, name: Option<&str>, dry_run: bool) -> ImportPathRequest {
+        ImportPathRequest {
+            source: source.to_string_lossy().into_owned(),
+            name: name.map(str::to_string),
+            dry_run,
+        }
+    }
+
+    fn read_json(path: &Path) -> serde_json::Value {
+        let text = std::fs::read_to_string(path).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn local_date() -> String {
+        chrono::Local::now().format("%Y-%m-%d").to_string()
+    }
+
+    #[test]
+    fn request_uses_camel_case_wire_names() {
+        let request: ImportPathRequest = serde_json::from_str(
+            r#"{ "source": "D:\\drop\\alpha", "name": "alpha", "dryRun": true }"#,
+        )
+        .unwrap();
+        assert_eq!(request.source, r"D:\drop\alpha");
+        assert_eq!(request.name.as_deref(), Some("alpha"));
+        assert!(request.dry_run);
+    }
+
+    #[test]
+    fn import_copies_files_and_writes_both_json() {
+        let base = temp_dir("import-path-success");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let source = base.join("drop").join("alpha");
+        skill(&source, &front("alpha"));
+        std::fs::create_dir_all(source.join("scripts")).unwrap();
+        std::fs::write(source.join("scripts").join("run.md"), "步骤\n").unwrap();
+
+        let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+        assert_eq!(
+            (report.imported, report.conflicts, report.failed),
+            (1, 0, 0)
+        );
+        assert_eq!(report.actions[0].action, "import");
+        assert!(report.actions[0].ok);
+        assert!(
+            report.actions[0].message.contains("2 个文件"),
+            "{}",
+            report.actions[0].message
+        );
+
+        let copied = root.join("local").join("alpha");
+        assert!(copied.join("SKILL.md").is_file());
+        assert_eq!(
+            std::fs::read_to_string(copied.join("scripts").join("run.md")).unwrap(),
+            "步骤\n",
+            "子目录一并复制"
+        );
+        assert_eq!(
+            std::fs::read_dir(root.join("local")).unwrap().count(),
+            1,
+            "提交后不留 .partial 暂存目录"
+        );
+
+        let sources = read_json(&root.join("sources.json"));
+        let entry = &sources["alpha"];
+        assert_eq!(entry["owner"], "registry");
+        assert_eq!(entry["class"], "local");
+        assert!(entry["upstream"]["url"].is_null());
+        assert!(entry["upstream"]["path"].is_null());
+        assert_eq!(entry["license"], "—");
+        let note = entry["note"].as_str().unwrap();
+        assert!(note.contains("导入"), "{note}");
+        assert!(note.contains("alpha"), "note 记来源目录：{note}");
+
+        let lock = read_json(&root.join("lock.json"));
+        let locked = &lock["alpha"];
+        assert_eq!(locked["class"], "local");
+        assert_eq!(locked["files"], 2);
+        let bytes = std::fs::metadata(copied.join("SKILL.md")).unwrap().len()
+            + std::fs::metadata(copied.join("scripts").join("run.md"))
+                .unwrap()
+                .len();
+        assert_eq!(locked["bytes"], bytes);
+        assert_eq!(locked["migrated_at"], local_date());
+        assert!(locked["upstream_ref"].is_null());
+        assert!(
+            locked.get("skm_sha256").is_none(),
+            "算法未核实，绝不写 skm_sha256"
+        );
+
+        let snapshot = repo::snapshot(&root, &[]);
+        assert_eq!(snapshot.counts.local, 1);
+        assert!(snapshot.issues.is_empty(), "{:?}", snapshot.issues);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn dry_run_previews_without_writing() {
+        let base = temp_dir("import-path-dry");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let source = base.join("drop").join("alpha");
+        skill(&source, &front("alpha"));
+
+        let report = import_from_path(&root, &request(&source, None, true)).unwrap();
+        assert!(report.dry_run);
+        assert_eq!((report.imported, report.failed), (1, 0));
+        assert_eq!(report.actions[0].action, "import");
+        assert!(report.actions[0].message.starts_with("将"));
+        assert!(!root.join("local").join("alpha").exists());
+        assert!(!root.join("sources.json").exists());
+        assert!(!root.join("lock.json").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn duplicate_name_in_any_class_is_rejected() {
+        let base = temp_dir("import-path-duplicate");
+        let source = base.join("drop").join("alpha");
+        skill(&source, &front("alpha"));
+
+        for class in repo::CLASSES {
+            let root = base.join(format!("registry-{class}"));
+            skill(&root.join(class).join("alpha"), &front("alpha"));
+            let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+            assert_eq!(
+                (report.imported, report.conflicts, report.failed),
+                (0, 1, 0),
+                "{class} 档同名必须计为冲突"
+            );
+            assert_eq!(report.actions[0].action, "duplicate-name");
+            assert!(
+                report.actions[0].message.contains(class),
+                "{}",
+                report.actions[0].message
+            );
+            if class != "local" {
+                assert!(!root.join("local").join("alpha").exists());
+            }
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn invalid_sources_are_rejected() {
+        let base = temp_dir("import-path-source");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let bare = base.join("drop").join("bare");
+        std::fs::create_dir_all(&bare).unwrap();
+
+        let report = import_from_path(&root, &request(&bare, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "missing-source");
+        assert_eq!(report.failed, 1);
+        assert!(report.actions[0].message.contains("SKILL.md"));
+
+        let relative = ImportPathRequest {
+            source: "drop/bare".to_string(),
+            name: None,
+            dry_run: false,
+        };
+        let report = import_from_path(&root, &relative).unwrap();
+        assert_eq!(report.actions[0].action, "invalid-source");
+        assert_eq!(report.failed, 1);
+
+        let missing = base.join("drop").join("nope");
+        let report = import_from_path(&root, &request(&missing, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "missing-source");
+        assert_eq!(report.failed, 1);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn name_must_be_valid_and_match_frontmatter() {
+        let base = temp_dir("import-path-name");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+
+        let source = base.join("drop").join("alpha");
+        skill(&source, &front("alpha"));
+        let report = import_from_path(&root, &request(&source, Some("beta"), false)).unwrap();
+        assert_eq!(report.actions[0].action, "name-mismatch");
+        assert_eq!(report.failed, 1);
+        assert!(report.actions[0].message.contains("beta"));
+
+        let spaced = base.join("drop").join("Bad Name");
+        skill(&spaced, &front("Bad Name"));
+        let report = import_from_path(&root, &request(&spaced, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "invalid-name");
+        assert_eq!(report.failed, 1);
+
+        let nameless = base.join("drop").join("gamma");
+        skill(&nameless, "---\ndescription: 无 name\n---\n");
+        let report = import_from_path(&root, &request(&nameless, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "missing-name");
+        assert_eq!(report.failed, 1);
+
+        assert!(!root.join("local").join("alpha").exists());
+        assert!(!root.join("local").join("Bad Name").exists());
+        assert!(!root.join("local").join("gamma").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn source_inside_registry_is_rejected() {
+        let base = temp_dir("import-path-inside");
+        let root = base.join("registry");
+        let source = root.join("tools").join("alpha");
+        skill(&source, &front("alpha"));
+
+        let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "source-in-root");
+        assert_eq!(report.failed, 1);
+        assert!(!root.join("local").join("alpha").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn oversized_source_is_rejected() {
+        let base = temp_dir("import-path-oversized");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let source = base.join("drop").join("big");
+        skill(&source, &front("big"));
+        std::fs::File::create(source.join("blob.bin"))
+            .unwrap()
+            .set_len(MAX_SKILL_BYTES + 1)
+            .unwrap();
+
+        let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "oversized");
+        assert_eq!(report.failed, 1);
+        assert!(report.actions[0].message.contains("10 MB"));
+        assert!(!root.join("local").join("big").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn secret_in_markdown_is_rejected() {
+        let base = temp_dir("import-path-secret");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let source = base.join("drop").join("leaky");
+        skill(
+            &source,
+            "---\nname: leaky\ndescription: 说明\n---\nAKIAABCDEFGHIJKLMNOP\n",
+        );
+
+        let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+        assert_eq!(report.actions[0].action, "secret-pattern");
+        assert_eq!(report.failed, 1);
+        assert!(report.actions[0].message.contains("SKILL.md"));
+        assert!(!root.join("local").join("leaky").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn json_failure_rolls_back_directory() {
+        let base = temp_dir("import-path-rollback");
+        let source = base.join("drop").join("alpha");
+        skill(&source, &front("alpha"));
+
+        // lock.json 是目录：读不出也写不了，属于「JSON 不可用」。
+        let root = base.join("registry");
+        std::fs::create_dir_all(root.join("lock.json")).unwrap();
+        let before = "{\"other\": {\"owner\": \"registry\", \"class\": \"local\"}}";
+        std::fs::write(root.join("sources.json"), before).unwrap();
+
+        let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+        assert_eq!(
+            (report.imported, report.conflicts, report.failed),
+            (0, 0, 1)
+        );
+        assert_eq!(report.actions[0].action, "import");
+        assert!(!report.actions[0].ok);
+        assert!(
+            report.actions[0].message.contains("lock.json"),
+            "失败原因必须点明是登记表：{}",
+            report.actions[0].message
+        );
+        assert!(
+            report.actions[0]
+                .message
+                .contains("已删除已复制的 local/alpha"),
+            "{}",
+            report.actions[0].message
+        );
+        assert!(
+            !root.join("local").join("alpha").exists(),
+            "复制已发生，失败后必须回滚"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("sources.json")).unwrap(),
+            before,
+            "先读后写：lock.json 读不出时 sources.json 一条都不写"
+        );
+        let leftovers: Vec<String> = std::fs::read_dir(root.join("local"))
+            .map(|read| {
+                read.flatten()
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            leftovers.is_empty(),
+            "不留 .partial 暂存目录：{leftovers:?}"
+        );
+
+        // sources.json 本身不可用：同样必须回滚已复制的目录。
+        let root = base.join("registry-sources-dir");
+        std::fs::create_dir_all(root.join("sources.json")).unwrap();
+        let report = import_from_path(&root, &request(&source, None, false)).unwrap();
+        assert_eq!(report.failed, 1);
+        assert!(report.actions[0].message.contains("sources.json"));
+        assert!(!root.join("local").join("alpha").exists());
+
         let _ = std::fs::remove_dir_all(&base);
     }
 }

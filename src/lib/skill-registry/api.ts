@@ -177,6 +177,52 @@ type ImportRequest = {
   dryRun: boolean;
 };
 
+/** 仓库地址支持 `owner/repo`、https 与 git@ 三种写法；后端归一成 https 地址后写入 sources.json。 */
+export type AddUpstreamRequest = {
+  url: string;
+  /** 仓库内子路径；省略或 `.` 表示仓库根。 */
+  path?: string | null;
+  /** 技能名；省略时取子路径末段，根路径取仓库名。 */
+  name?: string | null;
+  /** 许可说明；省略时后端记为「见上游仓库」。 */
+  license?: string | null;
+  /** 分支、标签或提交；省略时用默认分支 HEAD。 */
+  reference?: string | null;
+};
+
+export type AddUpstreamReport = {
+  name: string;
+  url: string;
+  path: string;
+  upstreamRef: string;
+  files: number;
+  bytes: number;
+};
+
+/** before_* 是 lock.json 原有记录，after_* 是本次实测值；条目失败时 after_* 为 0。 */
+export type BaselineAction = {
+  name: string;
+  ok: boolean;
+  message: string;
+  beforeFiles: number;
+  beforeBytes: number;
+  afterFiles: number;
+  afterBytes: number;
+};
+
+export type BaselineReport = {
+  actions: BaselineAction[];
+  recorded: number;
+  failed: number;
+};
+
+type ImportPathRequest = {
+  /** 绝对路径；源目录须含 SKILL.md 且不在技能仓库内。 */
+  source: string;
+  name?: string | null;
+  dryRun: boolean;
+};
+
 export const skillRegistryApi = {
   config: () => invokeCommand<RegistryConfig>("skill_registry_config"),
   setRoot: (root: string | null) => invokeCommand<RegistryConfig>("skill_registry_set_root", { req: { root } }),
@@ -195,6 +241,22 @@ export const skillRegistryApi = {
     invokeCommand<SkillExportResult>("skill_registry_export", { req: { names, destination } }),
   importCandidates: () => invokeCommand<ImportCandidate[]>("skill_registry_import_candidates"),
   importSkills: (request: ImportRequest) => invokeCommand<ImportReport>("skill_registry_import", { req: request }),
+  importPath: (request: ImportPathRequest) =>
+    invokeCommand<ImportReport>("skill_registry_import_path", {
+      req: { source: request.source, name: request.name ?? null, dryRun: request.dryRun },
+    }),
+  addUpstream: (request: AddUpstreamRequest) =>
+    invokeCommand<AddUpstreamReport>("skill_registry_add_upstream", {
+      req: {
+        url: request.url,
+        path: request.path ?? null,
+        name: request.name ?? null,
+        license: request.license ?? null,
+        reference: request.reference ?? null,
+      },
+    }),
+  recordBaseline: (names: string[]) =>
+    invokeCommand<BaselineReport>("skill_registry_record_baseline", { req: { names } }),
 };
 
 export const skillRegistryQuery = {
