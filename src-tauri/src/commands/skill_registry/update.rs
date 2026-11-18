@@ -2,14 +2,21 @@
 //!
 //! 真实登记表里 `upstream_ref` 几乎全是 null，只比 ref 会把每条都判成 unknown。
 //! 判定改为比内容：按 `sources.json` 的 `upstream.url` 分组，每个 url 只浅克隆一次
-//! （`git clone --depth 1 --single-branch --no-tags`，30 秒超时），再按 `upstream.path`
-//! 定位技能子路径，统计该路径下的文件数与字节数，与 lock.json 的 `files`/`bytes`
-//! 比对；两者相同而 `upstream_ref` 与克隆 HEAD 不同，仍判有新提交。克隆经
-//! `check_updates_with` 注入，测试用手写实现；只有真机用例落到本机 git。本模块
-//! 不写登记表：克隆落在临时目录，检查结束即删。
+//! （`git clone --depth 1 --single-branch --no-tags`，180 秒超时），最多 4 个仓库
+//! 同时克隆（`std::thread::scope` 共用一个队列），结果收齐后统一判定。
+//!
+//! 技能目录不能直接取 `upstream.path`：真实登记表里它多为 `.`，而技能常放在子目录，
+//! 按仓库根统计会报出「记录 297 文件/5.3 MB，上游 763 文件/31.5 MB」这类假更新。
+//! 改成两步定位：先看 `upstream.path` 指向的目录有没有 `SKILL.md`；没有就在克隆结果里
+//! 按 frontmatter 的 `name` 找同名技能目录（跳过 `.git` 与 `node_modules`），多个命中
+//! 取相对路径最小的那个，一个都没有判 unknown。
+//!
+//! 克隆经 `check_updates_with` 注入，测试用手写实现；只有真机用例落到本机 git。
+//! 本模块不写登记表：克隆落在临时目录，检查结束即删。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -17,12 +24,16 @@ use serde_json::{Map, Value};
 
 use super::repo;
 
-/// 一次 git 调用的上限。
-const GIT_TIMEOUT: Duration = Duration::from_secs(30);
+/// 一次 git 调用的上限。真机浅克隆 40–80 秒，留到此值才不会把慢仓库判成不可访问。
+const GIT_TIMEOUT: Duration = Duration::from_secs(180);
+/// 同时克隆的仓库数上限。
+const MAX_CLONES: usize = 4;
 /// `remoteRef` 的短哈希长度。
 const SHORT_HASH: usize = 8;
 /// 消息里提交号的长度。
 const COMMIT_HASH: usize = 7;
+/// 按名字扫 SKILL.md 时整棵跳过的目录名。
+const SKIPPED: [&str; 2] = [".git", "node_modules"];
 
 /// 判定结果。线上写字符串，内部用枚举，拼错状态名就编不过。
 #[derive(Debug, Clone, Copy)]
@@ -45,7 +56,7 @@ impl Status {
 }
 
 /// 一条技能的更新判定。`local_ref` 是 lock.json 记的原值（可能是标签），
-/// `remote_ref` 是克隆 HEAD 的短哈希；无法访问时为空。
+/// `remote_ref` 是克隆 HEAD 的短哈希，无法访问时为空。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheck {
@@ -102,21 +113,37 @@ pub struct UpdateReport {
     pub problem: Option<String>,
 }
 
-/// 上游子路径的一次快照：克隆 HEAD、文件数与字节数。
+/// 上游技能目录的一次快照：克隆 HEAD、仓库内相对目录、文件数与字节数。
 #[derive(Debug)]
 pub(crate) struct Snapshot {
     pub head: String,
+    /// 仓库内相对路径；`.` 表示仓库根。判定消息里带上它，路径记错时能直接看出来。
+    pub directory: String,
     pub files: u32,
     pub bytes: u64,
 }
 
-/// 取上游快照的注入点：输入仓库 url 与已规范化的子路径。实现方负责
-/// 「每个 url 只克隆一次」，调用方按技能逐条来问。
-pub(crate) trait Upstream {
-    fn snapshot(&mut self, url: &str, path: &str) -> Result<Snapshot, String>;
+/// 取快照的结果。`Missing` 表示克隆到了、但上游没有名为该技能的 SKILL.md：
+/// 无从比对，这既不是「内容一致」也不是「访问不到」。
+#[derive(Debug)]
+pub(crate) enum Resolved {
+    Found(Snapshot),
+    Missing { head: String, message: String },
 }
 
-type Fetch = Box<dyn FnMut(&str) -> Result<PathBuf, String>>;
+/// 取上游快照的注入点。`prefetch` 先收到这一轮要查的全部 url（去重、按技能名顺序），
+/// 实现方可以并行克隆；随后 `snapshot` 按技能逐条问，只读已取回的结果。默认什么都不做。
+pub(crate) trait Upstream {
+    fn prefetch(&mut self, _urls: &[String]) {}
+
+    fn snapshot(&mut self, url: &str, path: &str, name: &str) -> Result<Resolved, String>;
+}
+
+/// 克隆一个 url：并行时由多个线程同时调用，所以要求 `Send + Sync`。
+type Fetch = Box<dyn Fn(&str) -> Result<PathBuf, String> + Send + Sync>;
+
+/// 一次克隆的结果，随 url 一起交回；顺序不影响判定。
+type Fetched = (String, Result<Cloned, String>);
 
 /// 一次检查内克隆出来的仓库：目录随 `GitUpstream` 一起删。
 struct Cloned {
@@ -147,23 +174,18 @@ impl GitUpstream {
         }
     }
 
+    /// 记下克隆结果：成功的目录要在 Drop 时删掉；失败的结果同样留着，同一 url 不重试。
+    fn remember(&mut self, url: String, outcome: Result<Cloned, String>) {
+        if let Ok(cloned) = &outcome {
+            self.scratch.push(cloned.dir.clone());
+        }
+        self.repos.insert(url, outcome);
+    }
+
     fn cloned(&mut self, url: &str) -> Result<&Cloned, String> {
         if !self.repos.contains_key(url) {
-            let fetched = (self.fetch)(url);
-            let opened = match fetched {
-                Err(error) => Err(error),
-                Ok(dir) => match read_head(&dir) {
-                    Ok(head) => {
-                        self.scratch.push(dir.clone());
-                        Ok(Cloned { dir, head })
-                    }
-                    Err(error) => {
-                        let _ = std::fs::remove_dir_all(&dir);
-                        Err(error)
-                    }
-                },
-            };
-            self.repos.insert(url.to_string(), opened);
+            let outcome = clone_one(url, &self.fetch);
+            self.remember(url.to_string(), outcome);
         }
         match self.repos.get(url).expect("刚写进去的克隆记录") {
             Ok(cloned) => Ok(cloned),
@@ -173,15 +195,38 @@ impl GitUpstream {
 }
 
 impl Upstream for GitUpstream {
-    fn snapshot(&mut self, url: &str, path: &str) -> Result<Snapshot, String> {
+    fn prefetch(&mut self, urls: &[String]) {
+        let mut pending: Vec<String> = Vec::new();
+        for url in urls {
+            if self.repos.contains_key(url) || pending.contains(url) {
+                continue;
+            }
+            pending.push(url.clone());
+        }
+        for (url, outcome) in clone_all(&pending, &self.fetch) {
+            self.remember(url, outcome);
+        }
+    }
+
+    fn snapshot(&mut self, url: &str, path: &str, name: &str) -> Result<Resolved, String> {
         let cloned = self.cloned(url)?;
-        let directory = resolve(&cloned.dir, path)?;
+        let located = match recorded(&cloned.dir, path)? {
+            Some(located) => Some(located),
+            None => scan(&cloned.dir, name),
+        };
+        let Some((directory, relative)) = located else {
+            return Ok(Resolved::Missing {
+                head: cloned.head.clone(),
+                message: format!("上游找不到名为 {name} 的 SKILL.md（记录路径 {path}）"),
+            });
+        };
         let (files, bytes) = measure(&directory)?;
-        Ok(Snapshot {
+        Ok(Resolved::Found(Snapshot {
             head: cloned.head.clone(),
+            directory: relative,
             files,
             bytes,
-        })
+        }))
     }
 }
 
@@ -197,7 +242,8 @@ pub(crate) fn check_updates(root: &Path) -> UpdateReport {
     check_updates_with(root, &mut GitUpstream::default())
 }
 
-/// `checks` 按技能名排序；同一个 url 在第一次遇到时克隆，后续技能复用。
+/// 分两段：先把这一轮要查的技能列清、把去重后的 url 交给上游（由此并行克隆），
+/// 再按技能名逐条判定。`checks` 因此按技能名排序，与克隆完成顺序无关。
 pub(crate) fn check_updates_with(root: &Path, upstream: &mut impl Upstream) -> UpdateReport {
     let sources = match read_entries(&root.join("sources.json")) {
         Ok(entries) => entries,
@@ -211,8 +257,7 @@ pub(crate) fn check_updates_with(root: &Path, upstream: &mut impl Upstream) -> U
     let mut names: Vec<&String> = sources.keys().collect();
     names.sort_unstable();
 
-    let mut checks: Vec<UpdateCheck> = Vec::new();
-    let mut counts: Vec<UrlCounts> = Vec::new();
+    let mut jobs: Vec<Job> = Vec::new();
     for name in names {
         let Some(entry) = sources.get(name) else {
             continue;
@@ -220,8 +265,28 @@ pub(crate) fn check_updates_with(root: &Path, upstream: &mut impl Upstream) -> U
         let Some(url) = upstream_url(entry) else {
             continue;
         };
-        let locked = lock_entry(&lock, name);
-        let outcome = subpath(entry).and_then(|path| upstream.snapshot(&url, &path));
+        jobs.push(Job {
+            name: name.clone(),
+            url,
+            path: subpath(entry),
+        });
+    }
+
+    // 子路径不合规的技能不必克隆，所以只有合规的那些 url 交给上游。
+    let mut urls: Vec<String> = Vec::new();
+    for job in &jobs {
+        if job.path.is_ok() && !urls.contains(&job.url) {
+            urls.push(job.url.clone());
+        }
+    }
+    upstream.prefetch(&urls);
+
+    let mut checks: Vec<UpdateCheck> = Vec::with_capacity(jobs.len());
+    let mut counts: Vec<UrlCounts> = Vec::new();
+    for job in jobs {
+        let Job { name, url, path } = job;
+        let outcome = path.and_then(|path| upstream.snapshot(&url, &path, &name));
+        let locked = lock_entry(&lock, &name);
         let (status, remote_ref, message) = judge(locked.as_ref(), &outcome);
         match counts.iter_mut().find(|item| item.url == url) {
             Some(item) => item.add(status),
@@ -233,7 +298,7 @@ pub(crate) fn check_updates_with(root: &Path, upstream: &mut impl Upstream) -> U
         }
         checks.push(UpdateCheck {
             url,
-            name: name.clone(),
+            name,
             status: status.as_str().to_string(),
             local_ref: locked.and_then(|locked| locked.reference),
             remote_ref,
@@ -248,6 +313,13 @@ pub(crate) fn check_updates_with(root: &Path, upstream: &mut impl Upstream) -> U
     }
 }
 
+/// 一条待查的技能：名字、仓库 url、已归一的子路径（子路径不合规时直接是错误）。
+struct Job {
+    name: String,
+    url: String,
+    path: Result<String, String>,
+}
+
 /// lock.json 里该技能记录的内容口径；`reference` 是 `upstream_ref`，可能为 null。
 struct Locked {
     files: u32,
@@ -256,21 +328,30 @@ struct Locked {
 }
 
 /// 由上游快照与 lock 记录定状态，返回 `(status, remote_ref, message)`。
+/// 找得到技能时消息末尾补「上游目录」，便于核对记录的子路径指到了哪一层。
 fn judge(
     locked: Option<&Locked>,
-    outcome: &Result<Snapshot, String>,
+    outcome: &Result<Resolved, String>,
 ) -> (Status, Option<String>, String) {
     let snapshot = match outcome {
         Err(problem) => return (Status::Unreachable, None, problem.clone()),
-        Ok(snapshot) => snapshot,
+        Ok(Resolved::Missing { head, message }) => {
+            return (
+                Status::Unknown,
+                Some(short(head, SHORT_HASH).to_string()),
+                message.clone(),
+            )
+        }
+        Ok(Resolved::Found(snapshot)) => snapshot,
     };
     let remote = short(&snapshot.head, SHORT_HASH).to_string();
     let upstream = format!("{} 文件/{}", snapshot.files, size_text(snapshot.bytes));
+    let note = format!("上游目录：{}", snapshot.directory);
     let Some(locked) = locked else {
         return (
             Status::Unknown,
             Some(remote),
-            "lock.json 无记录".to_string(),
+            format!("lock.json 无记录；{note}"),
         );
     };
     if locked.files != snapshot.files || locked.bytes != snapshot.bytes {
@@ -278,7 +359,7 @@ fn judge(
             Status::UpdateAvailable,
             Some(remote),
             format!(
-                "记录 {} 文件/{}，上游 {upstream}",
+                "记录 {} 文件/{}，上游 {upstream}；{note}",
                 locked.files,
                 size_text(locked.bytes)
             ),
@@ -288,12 +369,15 @@ fn judge(
         Some(reference) if !reference.eq_ignore_ascii_case(&snapshot.head) => (
             Status::UpdateAvailable,
             Some(remote),
-            format!("上游有新提交 {}", short(&snapshot.head, COMMIT_HASH)),
+            format!(
+                "上游有新提交 {}；{note}",
+                short(&snapshot.head, COMMIT_HASH)
+            ),
         ),
         _ => (
             Status::UpToDate,
             Some(remote),
-            format!("内容一致：{upstream}"),
+            format!("内容一致：{upstream}；{note}"),
         ),
     }
 }
@@ -328,6 +412,49 @@ fn git_clone(url: &str) -> Result<PathBuf, String> {
     }
 }
 
+/// 克隆一个 url 并读出 HEAD；读不到就删掉克隆结果。
+fn clone_one(url: &str, fetch: &Fetch) -> Result<Cloned, String> {
+    let dir = fetch(url)?;
+    match read_head(&dir) {
+        Ok(head) => Ok(Cloned { dir, head }),
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            Err(error)
+        }
+    }
+}
+
+/// 并行克隆：`MAX_CLONES` 个线程共用一个游标，谁空了谁补位，取完即退出。
+/// 每个 url 只克隆一次；结果按 url 交回，与完成顺序无关。
+fn clone_all(urls: &[String], fetch: &Fetch) -> Vec<Fetched> {
+    let cursor = AtomicUsize::new(0);
+    let workers = urls.len().min(MAX_CLONES);
+    let batches: Vec<Vec<Fetched>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    while let Some(index) = next(&cursor, urls.len()) {
+                        done.push((urls[index].clone(), clone_one(&urls[index], fetch)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("克隆线程不应崩溃"))
+            .collect()
+    });
+    batches.into_iter().flatten().collect()
+}
+
+/// 队列取号：号码越界就说明 url 分完了。
+fn next(cursor: &AtomicUsize, len: usize) -> Option<usize> {
+    let index = cursor.fetch_add(1, Ordering::Relaxed);
+    (index < len).then_some(index)
+}
+
 /// 克隆目录的 HEAD 提交。读不到就按失败处理：没有提交号也算不出新提交。
 fn read_head(directory: &Path) -> Result<String, String> {
     let mut command = crate::process::hidden_command("git");
@@ -360,9 +487,10 @@ fn scratch_dir() -> PathBuf {
     ))
 }
 
-/// 子路径必须在克隆目录内且是目录；`..` 在规范化阶段已被拒，
-/// 这里再拦一次符号链接指到仓库外的情形。
-fn resolve(root: &Path, path: &str) -> Result<PathBuf, String> {
+/// 记录路径下的技能目录：路径存在、且根上有 SKILL.md 时给 (目录, 仓库内相对路径)。
+/// 路径不存在、越界或不是目录都是硬错误——登记表与上游对不上，要人看一眼；
+/// 只有「目录在、但没有 SKILL.md」才交给按名字扫。
+fn recorded(root: &Path, path: &str) -> Result<Option<(PathBuf, String)>, String> {
     let root = root
         .canonicalize()
         .map_err(|error| format!("无法打开克隆目录：{error}"))?;
@@ -376,7 +504,46 @@ fn resolve(root: &Path, path: &str) -> Result<PathBuf, String> {
     if !directory.is_dir() {
         return Err(format!("上游子路径不存在：{path}"));
     }
-    Ok(directory)
+    if !directory.join("SKILL.md").is_file() {
+        return Ok(None);
+    }
+    Ok(Some((directory, path.to_string())))
+}
+
+/// 按 frontmatter 的 `name` 找同名技能目录：名字完全相等才算，取相对路径最小的那个。
+fn scan(root: &Path, name: &str) -> Option<(PathBuf, String)> {
+    skill_dirs(root)
+        .into_iter()
+        .find_map(|(relative, directory)| {
+            let text = std::fs::read_to_string(directory.join("SKILL.md")).ok()?;
+            let frontmatter = repo::parse_frontmatter(&text)?;
+            (frontmatter.name.as_deref() == Some(name)).then_some((directory, relative))
+        })
+}
+
+/// 克隆目录里的全部技能目录：仓库内相对路径（`.` 是仓库根）与绝对路径，按相对路径排序。
+/// 跳过 `.git` 与 `node_modules`，多命中时「第一个」因此是确定的。
+fn skill_dirs(root: &Path) -> Vec<(String, PathBuf)> {
+    let mut found: Vec<(String, PathBuf)> = Vec::new();
+    for (relative, _) in repo::file_list(root) {
+        let (directory, file) = match relative.rsplit_once('/') {
+            Some((directory, file)) => (directory, file),
+            None => (".", relative.as_str()),
+        };
+        if file != "SKILL.md" {
+            continue;
+        }
+        if directory.split('/').any(|part| SKIPPED.contains(&part)) {
+            continue;
+        }
+        let path = match directory {
+            "." => root.to_path_buf(),
+            directory => root.join(directory),
+        };
+        found.push((directory.to_string(), path));
+    }
+    found.sort_by(|left, right| left.0.cmp(&right.0));
+    found
 }
 
 /// 统计目录下的文件数与字节数；`.git` 分量来自克隆本身，不算技能内容。
@@ -453,7 +620,7 @@ fn normalize(raw: &str) -> Result<String, String> {
     Ok(parts.join("/"))
 }
 
-/// 同一个卷内比前缀：去掉 `\\?\` 与尾部分隔符，大小写不敏感。
+/// 同一个卷内比前缀：去掉 `\\?\` 前缀与尾部分隔符，大小写不敏感。
 fn within(root: &Path, path: &Path) -> bool {
     fn flat(path: &Path) -> String {
         let text = path.to_string_lossy().into_owned();
@@ -539,24 +706,27 @@ mod tests {
     use super::*;
     use crate::commands::skill_registry::temp_dir;
     use serde_json::json;
+    use std::sync::{Arc, Mutex};
 
     const HEAD: &str = "2222222222222222222222222222222222222222";
     const OLD: &str = "1111111111111111111111111111111111111111";
 
-    /// 假上游：按 (url, path) 回答，同时记下问过的顺序。缓存不是它的职责，
+    /// 假上游：按 (url, 子路径) 回答，记下问过的顺序与预取批次。缓存不是它的职责，
     /// 那是 GitUpstream 的事，所以同一个 url 会被问多次。
     struct Fake<F> {
         asked: Vec<String>,
+        prefetched: Vec<Vec<String>>,
         respond: F,
     }
 
     impl<F> Fake<F>
     where
-        F: FnMut(&str, &str) -> Result<Snapshot, String>,
+        F: FnMut(&str, &str) -> Result<Resolved, String>,
     {
         fn new(respond: F) -> Self {
             Self {
                 asked: Vec::new(),
+                prefetched: Vec::new(),
                 respond,
             }
         }
@@ -564,20 +734,26 @@ mod tests {
 
     impl<F> Upstream for Fake<F>
     where
-        F: FnMut(&str, &str) -> Result<Snapshot, String>,
+        F: FnMut(&str, &str) -> Result<Resolved, String>,
     {
-        fn snapshot(&mut self, url: &str, path: &str) -> Result<Snapshot, String> {
+        fn prefetch(&mut self, urls: &[String]) {
+            self.prefetched.push(urls.to_vec());
+        }
+
+        fn snapshot(&mut self, url: &str, path: &str, _name: &str) -> Result<Resolved, String> {
             self.asked.push(format!("{url}#{path}"));
             (self.respond)(url, path)
         }
     }
 
-    fn found(files: u32, bytes: u64) -> Snapshot {
-        Snapshot {
+    /// 假上游的「找到了」：目录就是记录的那条子路径，文件数与字节数照给的算。
+    fn found(path: &str, files: u32, bytes: u64) -> Result<Resolved, String> {
+        Ok(Resolved::Found(Snapshot {
             head: HEAD.to_string(),
+            directory: path.to_string(),
             files,
             bytes,
-        }
+        }))
     }
 
     /// lock 的一行：(名字, files, bytes, upstream_ref)。两个数字与 ref 都可以缺。
@@ -647,41 +823,33 @@ mod tests {
         String::from_utf8_lossy(&output.stdout).trim().to_string()
     }
 
-    fn size(paths: &[&Path]) -> u64 {
-        paths
-            .iter()
-            .map(|path| std::fs::metadata(path).unwrap().len())
-            .sum()
-    }
-
-    /// 建一个仓库：SKILL.md 必有，extra 非空时再多一个文件。`.gitattributes` 关掉
+    /// 建仓库并提交：`files` 是 (仓库内相对路径, 内容) 清单。`.gitattributes` 关掉
     /// 换行转换，克隆出来的字节数与源目录一致，结论不随本机 git 配置变。
-    /// 返回 (路径, HEAD, 文件数, 字节数)，只算内容文件，不算 .git。
-    fn repository(base: &Path, name: &str, extra: Option<&str>) -> (String, String, u64, u64) {
+    fn commit_repository(base: &Path, name: &str, files: &[(&str, &str)]) -> (String, String) {
         let directory = base.join(name);
         std::fs::create_dir_all(&directory).unwrap();
         git(&directory, &["init", "-q", "-b", "main"]);
         std::fs::write(directory.join(".gitattributes"), "* -text\n").unwrap();
-        std::fs::write(
-            directory.join("SKILL.md"),
-            "---\nname: alpha\ndescription: 上游\n---\n",
-        )
-        .unwrap();
-        let mut files = vec![directory.join(".gitattributes"), directory.join("SKILL.md")];
-        if let Some(extra) = extra {
-            let path = directory.join(extra);
-            std::fs::write(&path, "新增\n").unwrap();
-            files.push(path);
+        for (relative, text) in files {
+            let path = directory.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
         }
         git(&directory, &["add", "-A"]);
         git(&directory, &["commit", "-q", "-m", "fixture"]);
-        let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
-        (
-            directory.to_string_lossy().into_owned(),
-            head(&directory),
-            files.len() as u64,
-            size(&paths),
-        )
+        (directory.to_string_lossy().into_owned(), head(&directory))
+    }
+
+    /// 仓库根就是一个技能的仓库：SKILL.md 必有，extra 非空时再多一个文件。
+    /// 返回 (路径, HEAD, 文件数, 字节数)，口径同 `measure`：只算内容文件，不算 .git。
+    fn repository(base: &Path, name: &str, extra: Option<&str>) -> (String, String, u64, u64) {
+        let mut files = vec![("SKILL.md", "---\nname: alpha\ndescription: 上游\n---\n")];
+        if let Some(extra) = extra {
+            files.push((extra, "新增\n"));
+        }
+        let (path, commit) = commit_repository(base, name, &files);
+        let (count, bytes) = measure(Path::new(&path)).unwrap();
+        (path, commit, u64::from(count), bytes)
     }
 
     #[test]
@@ -694,7 +862,7 @@ mod tests {
             &[("alpha", Some(2), Some(2048), Some(HEAD))],
         );
 
-        let mut upstream = Fake::new(|_, _| Ok(found(2, 2048)));
+        let mut upstream = Fake::new(|_, path| found(path, 2, 2048));
         let report = check_updates_with(&base, &mut upstream);
         assert!(report.problem.is_none(), "{:?}", report.problem);
         assert_eq!(
@@ -706,7 +874,7 @@ mod tests {
         assert_eq!(check.status, "up-to-date", "{}", check.message);
         assert_eq!(check.local_ref.as_deref(), Some(HEAD));
         assert_eq!(check.remote_ref.as_deref(), Some(&HEAD[..SHORT_HASH]));
-        assert_eq!(check.message, "内容一致：2 文件/2.0 KB");
+        assert_eq!(check.message, "内容一致：2 文件/2.0 KB；上游目录：.");
         assert_eq!(report.counts[0].up_to_date, 1);
         assert_eq!(report.counts[0].update_available, 0);
 
@@ -723,12 +891,15 @@ mod tests {
             &[("alpha", Some(5), Some(81510), None)],
         );
 
-        let mut upstream = Fake::new(|_, _| Ok(found(6, 84070)));
+        let mut upstream = Fake::new(|_, path| found(path, 6, 84070));
         let report = check_updates_with(&base, &mut upstream);
         assert_eq!(upstream.asked, vec![format!("{url}#skills/alpha")]);
         let check = &report.checks[0];
         assert_eq!(check.status, "update-available");
-        assert_eq!(check.message, "记录 5 文件/79.6 KB，上游 6 文件/82.1 KB");
+        assert_eq!(
+            check.message,
+            "记录 5 文件/79.6 KB，上游 6 文件/82.1 KB；上游目录：skills/alpha"
+        );
         assert_eq!(check.local_ref, None, "lock 里 upstream_ref 为 null");
         assert_eq!(check.remote_ref.as_deref(), Some(&HEAD[..SHORT_HASH]));
         assert_eq!(report.counts[0].update_available, 1);
@@ -746,16 +917,51 @@ mod tests {
             &[("alpha", Some(1), Some(10), Some(OLD))],
         );
 
-        let mut upstream = Fake::new(|_, _| Ok(found(1, 10)));
+        let mut upstream = Fake::new(|_, path| found(path, 1, 10));
         let report = check_updates_with(&base, &mut upstream);
         let check = &report.checks[0];
         assert_eq!(check.status, "update-available", "{}", check.message);
         assert_eq!(
             check.message,
-            format!("上游有新提交 {}", &HEAD[..COMMIT_HASH])
+            format!("上游有新提交 {}；上游目录：.", &HEAD[..COMMIT_HASH])
         );
         assert_eq!(check.local_ref.as_deref(), Some(OLD), "本地 ref 原样给出");
         assert_eq!(check.remote_ref.as_deref(), Some(&HEAD[..SHORT_HASH]));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn nothing_named_upstream_is_unknown() {
+        let base = temp_dir("update-missing-name");
+        let url = "https://example.com/owner/repo";
+        registry(
+            &base,
+            &[("ghost", Some(url), None)],
+            &[("ghost", Some(1), Some(1), Some(OLD))],
+        );
+
+        let mut upstream = Fake::new(|_, _| {
+            Ok(Resolved::Missing {
+                head: HEAD.to_string(),
+                message: "上游找不到名为 ghost 的 SKILL.md（记录路径 .）".to_string(),
+            })
+        });
+        let report = check_updates_with(&base, &mut upstream);
+        let check = &report.checks[0];
+        assert_eq!(check.status, "unknown", "{}", check.message);
+        assert_eq!(
+            check.message,
+            "上游找不到名为 ghost 的 SKILL.md（记录路径 .）"
+        );
+        assert_eq!(
+            check.remote_ref.as_deref(),
+            Some(&HEAD[..SHORT_HASH]),
+            "克隆成功，HEAD 照给"
+        );
+        assert_eq!(check.local_ref.as_deref(), Some(OLD));
+        assert_eq!(report.counts[0].unknown, 1);
+        assert_eq!(report.counts[0].update_available, 0);
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -774,7 +980,7 @@ mod tests {
             &[("alpha", None, None, None)],
         );
 
-        let mut upstream = Fake::new(|_, _| Ok(found(1, 10)));
+        let mut upstream = Fake::new(|_, path| found(path, 1, 10));
         let report = check_updates_with(&base, &mut upstream);
         assert_eq!(report.checks.len(), 3);
         for check in &report.checks {
@@ -784,7 +990,11 @@ mod tests {
                 continue;
             }
             assert_eq!(check.status, "unknown", "{}", check.name);
-            assert_eq!(check.message, "lock.json 无记录");
+            assert!(
+                check.message.starts_with("lock.json 无记录"),
+                "{}",
+                check.message
+            );
             assert_eq!(check.local_ref, None);
             assert_eq!(
                 check.remote_ref.as_deref(),
@@ -822,7 +1032,7 @@ mod tests {
             if url == shared {
                 Err("克隆失败：fatal: 无法访问；fatal: 仓库不存在".to_string())
             } else {
-                Ok(found(1, 10))
+                found(".", 1, 10)
             }
         });
         let report = check_updates_with(&base, &mut upstream);
@@ -858,18 +1068,23 @@ mod tests {
             &base,
             &[
                 ("alpha", Some(url), Some("../alpha")),
-                ("beta", Some(url), Some(r"skills\beta")),
+                ("beta", Some(url), Some("skills\\beta")),
                 ("gamma", Some(url), Some("/absolute")),
             ],
             &[],
         );
 
-        let mut upstream = Fake::new(|_, path| Ok(found(1, 10 * path.len() as u64)));
+        let mut upstream = Fake::new(|_, path| found(path, 1, 10 * path.len() as u64));
         let report = check_updates_with(&base, &mut upstream);
         assert_eq!(
             upstream.asked,
             vec![format!("{url}#skills/beta")],
             "只问合规的那条"
+        );
+        assert_eq!(
+            upstream.prefetched,
+            vec![vec![url.to_string()]],
+            "不合规的子路径不交给上游"
         );
         let find = |name: &str| {
             report
@@ -907,7 +1122,7 @@ mod tests {
             &[],
         );
 
-        let mut upstream = Fake::new(|_, _| Ok(found(1, 10)));
+        let mut upstream = Fake::new(|_, path| found(path, 1, 10));
         check_updates_with(&base, &mut upstream);
         assert_eq!(
             upstream.asked,
@@ -932,7 +1147,7 @@ mod tests {
             &[],
         );
 
-        let mut upstream = Fake::new(|_, _| Ok(found(1, 10)));
+        let mut upstream = Fake::new(|_, path| found(path, 1, 10));
         let report = check_updates_with(&base, &mut upstream);
         assert_eq!(
             upstream.asked,
@@ -1025,16 +1240,16 @@ mod tests {
             ],
         );
 
-        let clones = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let clones = Arc::new(AtomicUsize::new(0));
         let counter = clones.clone();
         let directory = PathBuf::from(&source);
         let mut upstream = GitUpstream::new(Box::new(move |_| {
-            counter.set(counter.get() + 1);
+            counter.fetch_add(1, Ordering::SeqCst);
             Ok(directory.clone())
         }));
         let report = check_updates_with(&root, &mut upstream);
 
-        assert_eq!(clones.get(), 1, "同一个 url 只克隆一次");
+        assert_eq!(clones.load(Ordering::SeqCst), 1, "同一个 url 只克隆一次");
         assert!(report.problem.is_none(), "{:?}", report.problem);
         assert_eq!(report.checks.len(), 2);
         for check in &report.checks {
@@ -1069,19 +1284,291 @@ mod tests {
             &[],
         );
 
-        let clones = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let clones = Arc::new(AtomicUsize::new(0));
         let counter = clones.clone();
         let mut upstream = GitUpstream::new(Box::new(move |_| {
-            counter.set(counter.get() + 1);
+            counter.fetch_add(1, Ordering::SeqCst);
             Err("克隆失败：fatal: 仓库不存在".to_string())
         }));
         let report = check_updates_with(&root, &mut upstream);
 
-        assert_eq!(clones.get(), 1, "克隆失败的结果同样缓存，不重试");
+        assert_eq!(
+            clones.load(Ordering::SeqCst),
+            1,
+            "克隆失败的结果同样缓存，不重试"
+        );
         for check in &report.checks {
             assert_eq!(check.status, "unreachable");
             assert_eq!(check.message, "克隆失败：fatal: 仓库不存在");
         }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn prefetch_gets_each_url_once_in_first_seen_order() {
+        let base = temp_dir("update-prefetch");
+        let first = "https://example.com/owner/first";
+        let second = "https://example.com/owner/second";
+        registry(
+            &base,
+            &[
+                ("alpha", Some(first), None),
+                ("beta", Some(second), Some("skills/beta")),
+                ("gamma", Some(first), Some("../escape")),
+                ("delta", None, None),
+            ],
+            &[],
+        );
+
+        let mut upstream = Fake::new(|_, path| found(path, 1, 10));
+        let report = check_updates_with(&base, &mut upstream);
+        assert_eq!(
+            upstream.prefetched,
+            vec![vec![first.to_string(), second.to_string()]],
+            "一次性交出这一轮的全部 url：去重、按首次出现顺序、不合规子路径不交"
+        );
+        assert_eq!(
+            upstream.asked,
+            vec![format!("{first}#."), format!("{second}#skills/beta")],
+            "判定阶段只问合规的那两条"
+        );
+        let names: Vec<&str> = report
+            .checks
+            .iter()
+            .map(|check| check.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["alpha", "beta", "gamma"],
+            "没有上游的 delta 不产生判定"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn clones_run_in_parallel_within_the_cap() {
+        let base = temp_dir("update-parallel");
+        let (fixture, tip, files, bytes) = repository(&base, "fixture", None);
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let names: Vec<String> = (1..=8).map(|index| format!("skill-{index}")).collect();
+        let urls: Vec<String> = (1..=8)
+            .map(|index| format!("https://example.com/owner/repo-{index}"))
+            .collect();
+        let sources: Vec<(&str, Option<&str>, Option<&str>)> = names
+            .iter()
+            .zip(urls.iter())
+            .map(|(name, url)| (name.as_str(), Some(url.as_str()), None))
+            .collect();
+        let lock: Vec<LockedRow<'_>> = names
+            .iter()
+            .map(|name| (name.as_str(), Some(files), Some(bytes), Some(tip.as_str())))
+            .collect();
+        registry(&root, &sources, &lock);
+
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+        let directory = PathBuf::from(&fixture);
+        let mut upstream = GitUpstream::new(Box::new({
+            let in_flight = in_flight.clone();
+            let peak = peak.clone();
+            let asked = asked.clone();
+            move |url: &str| {
+                let running = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(running, Ordering::SeqCst);
+                asked.lock().unwrap().push(url.to_string());
+                std::thread::sleep(Duration::from_millis(60));
+                in_flight.fetch_sub(1, Ordering::SeqCst);
+                // 编号为奇数的 url 一律失败：结果必须跟着各自的 url 走，不能串。
+                let index: usize = url.rsplit('-').next().unwrap().parse().unwrap();
+                if index.is_multiple_of(2) {
+                    Ok(directory.clone())
+                } else {
+                    Err(format!("克隆失败：{url} 不存在"))
+                }
+            }
+        }));
+        let report = check_updates_with(&root, &mut upstream);
+        assert!(report.problem.is_none(), "{:?}", report.problem);
+
+        let ordered: Vec<&str> = report
+            .checks
+            .iter()
+            .map(|check| check.name.as_str())
+            .collect();
+        let mut sorted = ordered.clone();
+        sorted.sort_unstable();
+        assert_eq!(ordered, sorted, "判定按技能名排序，不随克隆完成顺序变");
+        for (index, check) in report.checks.iter().enumerate() {
+            assert_eq!(
+                check.url, urls[index],
+                "{} 的结果挂在它自己的 url 上",
+                check.name
+            );
+            if (index + 1).is_multiple_of(2) {
+                assert_eq!(check.status, "up-to-date", "{}", check.message);
+            } else {
+                assert_eq!(check.status, "unreachable", "{}", check.message);
+                assert_eq!(check.message, format!("克隆失败：{} 不存在", urls[index]));
+            }
+        }
+
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), urls.len(), "每个 url 只克隆一次：{asked:?}");
+        for url in &urls {
+            assert_eq!(asked.iter().filter(|seen| *seen == url).count(), 1, "{url}");
+        }
+        let peak = peak.load(Ordering::SeqCst);
+        assert!(peak > 1, "至少两个仓库同时在克隆：{peak}");
+        assert!(peak <= MAX_CLONES, "并发不超过 {MAX_CLONES}：{peak}");
+
+        drop(upstream);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn recorded_path_without_skill_file_falls_back_to_frontmatter_name() {
+        let base = temp_dir("update-subdir");
+        let (source, tip) = commit_repository(
+            &base,
+            "upstream",
+            &[
+                ("README.md", "仓库说明，不是技能\n"),
+                (
+                    "skills/diagram-design/SKILL.md",
+                    "---\nname: diagram-design\ndescription: 上游\n---\n",
+                ),
+                ("skills/diagram-design/notes.md", "子目录内容\n"),
+            ],
+        );
+        let skill = Path::new(&source).join("skills").join("diagram-design");
+        let (files, bytes) = measure(&skill).unwrap();
+        let (root_files, _) = measure(Path::new(&source)).unwrap();
+        assert!(root_files > files, "仓库根比技能目录多，正是假更新的来源");
+
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        registry(
+            &root,
+            &[("diagram-design", Some(source.as_str()), Some("."))],
+            &[(
+                "diagram-design",
+                Some(u64::from(files)),
+                Some(bytes),
+                Some(tip.as_str()),
+            )],
+        );
+
+        let report = check_updates(&root);
+        assert!(report.problem.is_none(), "{:?}", report.problem);
+        let check = &report.checks[0];
+        assert_eq!(check.status, "up-to-date", "{}", check.message);
+        assert!(
+            check.message.ends_with("上游目录：skills/diagram-design"),
+            "记录的是仓库根，实际用的是子目录：{}",
+            check.message
+        );
+        assert_eq!(check.remote_ref.as_deref(), Some(&tip[..SHORT_HASH]));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn upstream_without_matching_skill_file_is_unknown() {
+        let base = temp_dir("update-no-skill");
+        let (source, tip) = commit_repository(
+            &base,
+            "upstream",
+            &[
+                ("README.md", "仓库说明\n"),
+                (
+                    "skills/other/SKILL.md",
+                    "---\nname: other\ndescription: 上游\n---\n",
+                ),
+            ],
+        );
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        // 记录与上游完全对不上：真去比内容会判 update-available。
+        registry(
+            &root,
+            &[("ghost", Some(source.as_str()), Some("."))],
+            &[("ghost", Some(1), Some(1), Some(tip.as_str()))],
+        );
+
+        let report = check_updates(&root);
+        assert!(report.problem.is_none(), "{:?}", report.problem);
+        let check = &report.checks[0];
+        assert_eq!(check.status, "unknown", "{}", check.message);
+        assert_eq!(
+            check.message,
+            "上游找不到名为 ghost 的 SKILL.md（记录路径 .）"
+        );
+        assert_eq!(check.remote_ref.as_deref(), Some(&tip[..SHORT_HASH]));
+        assert_eq!(report.counts[0].unknown, 1);
+        assert_eq!(report.counts[0].update_available, 0);
+        assert!(
+            report
+                .checks
+                .iter()
+                .all(|check| check.status != "update-available"),
+            "{:?}",
+            report.checks
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn skill_dirs_skip_git_and_node_modules_and_sort() {
+        let base = temp_dir("update-scan");
+        let root = base.join("clone");
+        for relative in [
+            ".git/SKILL.md",
+            "node_modules/pkg/SKILL.md",
+            "skills/beta/SKILL.md",
+            "skills/alpha/SKILL.md",
+            "SKILL.md",
+        ] {
+            let path = root.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+        }
+
+        let directories: Vec<String> = skill_dirs(&root)
+            .into_iter()
+            .map(|(relative, _)| relative)
+            .collect();
+        assert_eq!(directories, vec![".", "skills/alpha", "skills/beta"]);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn scan_picks_the_first_directory_with_a_matching_name() {
+        let base = temp_dir("update-scan-name");
+        let root = base.join("clone");
+        for (relative, name) in [
+            ("skills/beta/SKILL.md", "target"),
+            ("skills/alpha/SKILL.md", "target"),
+            ("skills/other/SKILL.md", "other"),
+        ] {
+            let path = root.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                &path,
+                format!("---\nname: {name}\ndescription: 上游\n---\n"),
+            )
+            .unwrap();
+        }
+
+        let (directory, relative) = scan(&root, "target").unwrap();
+        assert_eq!(relative, "skills/alpha", "多命中取相对路径最小的那个");
+        assert_eq!(directory, root.join("skills").join("alpha"));
+        assert!(scan(&root, "absent").is_none());
 
         let _ = std::fs::remove_dir_all(&base);
     }
