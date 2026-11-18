@@ -210,7 +210,7 @@ export default function SkillManagementPage() {
       const available = report.counts.reduce((sum, item) => sum + item.updateAvailable, 0);
       const unreachable = report.counts.reduce((sum, item) => sum + item.unreachable, 0);
       if (available > 0) {
-        toast.info("发现可更新的技能", `${available} 个技能的上游有新提交`);
+        toast.info("发现可更新的技能", `${available} 个技能的上游内容与记录不同`);
       } else if (unreachable > 0) {
         toast.info("部分上游无法访问", `${unreachable} 个技能未能查询，其余与记录一致`);
       } else {

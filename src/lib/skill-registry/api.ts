@@ -218,7 +218,7 @@ export type BaselineReport = {
   failed: number;
 };
 
-/** 上游更新判定：本地 lock 记录的 ref 与远端 HEAD 的关系。 */
+/** 上游更新判定：浅克隆上游后，子路径的文件数与字节数与 lock 记录的比对结果。 */
 export type UpdateStatus = "up-to-date" | "update-available" | "unknown" | "unreachable";
 
 export type UpdateCheck = {
