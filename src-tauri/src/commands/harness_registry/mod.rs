@@ -359,8 +359,14 @@ pub(crate) struct SkillsEntry {
 /// 与 snapshot 共用同一套覆盖合并规则，但不探测可执行文件与版本：
 /// 列举分发目标不需要为一次列举启动 --version 子进程。
 pub(crate) fn skills_entries_at(path: &Path, home: &Path) -> Vec<SkillsEntry> {
-    let (store, _) = read_store(path);
-    BUILTINS
+    skills_targets_at(path, home).0
+}
+
+/// 技能目标与覆盖文件的读取告警：文件无法解析时改名备份，目标回落到默认目录，
+/// 并把提示带回给调用方；正常为 None。分发本身用不到告警，配置页需要它。
+pub(crate) fn skills_targets_at(path: &Path, home: &Path) -> (Vec<SkillsEntry>, Option<String>) {
+    let (store, warning) = read_store(path);
+    let entries = BUILTINS
         .iter()
         .map(|def| {
             let fields = store.overrides.get(def.id);
@@ -372,7 +378,8 @@ pub(crate) fn skills_entries_at(path: &Path, home: &Path) -> Vec<SkillsEntry> {
                 skills_dir,
             }
         })
-        .collect()
+        .collect();
+    (entries, warning)
 }
 
 fn snapshot() -> HarnessRegistryView {
@@ -724,6 +731,37 @@ mod tests {
         assert!(warning.is_none());
         assert!(backup_files(&base).is_empty());
         assert!(store.exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn corrupt_store_warns_and_falls_back_to_default_skills_dirs() {
+        let base = temp_dir("skills-corrupt");
+        let store = base.join(CONFIG_FILE);
+        let home = base.join("home");
+        std::fs::write(&store, "{ not json").unwrap();
+
+        let (entries, warning) = skills_targets_at(&store, &home);
+        let ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec!["ai4se", "codex", "claude", "workbuddy", "opencode"]
+        );
+        assert!(warning.is_some_and(|text| text.contains("harnesses.json.bak-")));
+        assert!(!store.exists(), "损坏文件应被改名备份");
+        assert_eq!(
+            entries[1].skills_dir,
+            path_of(home.join(r".codex\skills")),
+            "覆盖文件损坏时回落到默认目录"
+        );
+        assert_eq!(
+            entries[4].skills_dir,
+            path_of(home.join(r".config\opencode\skills"))
+        );
+
+        let (_, quiet) = skills_targets_at(&store, &home);
+        assert!(quiet.is_none(), "文件已备份，再读不再告警");
 
         let _ = std::fs::remove_dir_all(&base);
     }

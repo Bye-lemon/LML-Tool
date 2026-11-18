@@ -6,7 +6,8 @@
 //! `import_from_path` 从任意本地目录导入，同时补 `lock.json` 基线（不写 `skm_sha256`）。
 //!
 //! 四类源一律拒绝：名字不合规、缺 `SKILL.md`、目录联接（内容属于其他工具）、
-//! 位于技能仓库内（复制只会得到一份分叉副本）。frontmatter 缺 `name` 时按目录名登记。
+//! 位于技能仓库内（复制只会得到一份分叉副本）。frontmatter 缺 `name` 或 `name`
+//! 与目录名不精确相等都拒绝，与仓库扫描（`repo.rs`）同判。
 
 use std::path::{Path, PathBuf};
 
@@ -49,8 +50,8 @@ pub struct ImportRequest {
 }
 
 /// `action`：import（成功或复制失败）、invalid-name、missing-source、link-source、
-/// source-in-root、duplicate-name、destination-exists、bad-frontmatter、name-mismatch、
-/// missing-description。
+/// source-in-root、duplicate-name、destination-exists、bad-frontmatter、missing-name、
+/// name-mismatch、missing-description。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportAction {
@@ -91,8 +92,8 @@ struct Frontmatter {
     blocked: Option<Blocked>,
 }
 
-/// 读 `<dir>/SKILL.md` 的 frontmatter。`name` 缺失时按目录名处理，因此只拦三件事：
-/// 读不出或没有 frontmatter、name 与目录不一致、缺 description。
+/// 读 `<dir>/SKILL.md` 的 frontmatter。缺 `name` 按 missing-name 拦下，不按目录名兜底；
+/// 另拦三件事：读不出或没有 frontmatter、name 与目录名不精确相等、缺 description。
 fn frontmatter(dir: &Path, name: &str) -> Frontmatter {
     let text = match std::fs::read_to_string(dir.join("SKILL.md")) {
         Ok(text) => text,
@@ -112,7 +113,8 @@ fn frontmatter(dir: &Path, name: &str) -> Frontmatter {
         };
     };
     let problem = match parsed.name.as_deref() {
-        Some(found) if !found.eq_ignore_ascii_case(name) => blocked(
+        None => blocked("missing-name", "SKILL.md frontmatter 缺 name"),
+        Some(found) if found != name => blocked(
             "name-mismatch",
             format!("frontmatter name 与目录不一致：{name} -> {found}"),
         ),
@@ -312,16 +314,12 @@ fn import_one(
         );
     }
     match register(root, name, target, probe.files, probe.bytes) {
-        Ok(()) => {
-            let files = probe.files;
-            let message = match probe.frontmatter_name {
-                Some(_) => format!("已导入 local/{name}（{files} 个文件）"),
-                None => format!(
-                    "已导入 local/{name}（{files} 个文件；frontmatter 无 name，按目录名登记）"
-                ),
-            };
-            action(name, true, "import", message)
-        }
+        Ok(()) => action(
+            name,
+            true,
+            "import",
+            format!("已导入 local/{name}（{} 个文件）", probe.files),
+        ),
         Err(error) => {
             let _ = std::fs::remove_dir_all(&destination);
             action(
@@ -394,7 +392,12 @@ fn register(
             "owner": "registry",
             "class": "local",
             "upstream": { "url": null, "path": null },
-            "note": format!("从 {} 导入", target.label),
+            "note": format!(
+                "从 {} 导入：{}（{}）",
+                target.label,
+                display_path(&target.dir.join(name)),
+                today()
+            ),
             "license": "—",
         }),
     );
@@ -570,14 +573,67 @@ mod tests {
         assert_eq!(alpha.duplicate_class, None);
 
         let gamma = find("claude", "gamma");
-        assert!(gamma.eligible, "缺 name 时按目录名处理，不阻止导入");
+        assert!(
+            !gamma.eligible,
+            "缺 name 与仓库扫描同判：拒绝，不按目录名兜底"
+        );
         assert_eq!(gamma.frontmatter_name, None);
+        assert_eq!(
+            gamma.reason.as_deref(),
+            Some("SKILL.md frontmatter 缺 name")
+        );
 
         let mismatch = find("claude", "mismatch");
         assert!(!mismatch.eligible);
         assert!(mismatch.reason.as_deref().unwrap().contains("不一致"));
 
         assert_eq!(find("codex", "alpha").harness_label, "Codex");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn missing_name_and_case_mismatch_are_rejected() {
+        let base = temp_dir("import-name-rules");
+        let root = base.join("registry");
+        std::fs::create_dir_all(&root).unwrap();
+        let claude = target(&base, "claude", "Claude Code");
+        skill(
+            &claude.dir.join("gamma"),
+            "---\ndescription: 无 name\n---\n",
+        );
+        skill(&claude.dir.join("delta"), &front("Delta"));
+
+        let candidates = import_candidates(&root, std::slice::from_ref(&claude));
+        assert_eq!(candidates.len(), 2);
+        let gamma = candidates
+            .iter()
+            .find(|entry| entry.name == "gamma")
+            .unwrap();
+        assert!(!gamma.eligible, "缺 name 一律拒绝");
+        assert_eq!(
+            gamma.reason.as_deref(),
+            Some("SKILL.md frontmatter 缺 name")
+        );
+        let delta = candidates
+            .iter()
+            .find(|entry| entry.name == "delta")
+            .unwrap();
+        assert!(!delta.eligible, "Delta 与 delta 不算一致：比对要求精确相等");
+        assert!(delta.reason.as_deref().unwrap().contains("不一致"));
+
+        let report = import_skill(
+            &root,
+            &[claude],
+            &request("claude", &["gamma", "delta"], false),
+        )
+        .unwrap();
+        assert_eq!(report.actions[0].action, "missing-name");
+        assert_eq!(report.actions[0].message, "SKILL.md frontmatter 缺 name");
+        assert_eq!(report.actions[1].action, "name-mismatch");
+        assert_eq!((report.imported, report.failed), (0, 2));
+        assert!(!root.join("local").join("gamma").exists());
+        assert!(!root.join("local").join("delta").exists());
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -653,9 +709,15 @@ mod tests {
         assert!(entry["upstream"]["url"].is_null());
         assert!(entry["upstream"]["path"].is_null());
         assert_eq!(entry["license"], "—");
-        assert!(
-            entry["note"].as_str().unwrap().contains("Claude Code"),
-            "note 记来源 Harness"
+        let expected_note = format!(
+            "从 Claude Code 导入：{}（{}）",
+            display_path(&source),
+            today()
+        );
+        assert_eq!(
+            entry["note"].as_str(),
+            Some(expected_note.as_str()),
+            "note 记来源 Harness、源目录与日期"
         );
         assert!(text.ends_with("}\n"), "结尾换行与既有文件一致");
 
@@ -1163,7 +1225,7 @@ fn register_path(
             "class": "local",
             "upstream": { "url": null, "path": null },
             "license": "—",
-            "note": format!("从 {} 导入", display_path(source)),
+            "note": format!("从 {} 导入（{}）", display_path(source), today()),
         }),
     );
     lock.insert(
@@ -1441,9 +1503,13 @@ mod import_path_tests {
         assert!(entry["upstream"]["url"].is_null());
         assert!(entry["upstream"]["path"].is_null());
         assert_eq!(entry["license"], "—");
-        let note = entry["note"].as_str().unwrap();
-        assert!(note.contains("导入"), "{note}");
-        assert!(note.contains("alpha"), "note 记来源目录：{note}");
+        let canonical = source.canonicalize().unwrap();
+        let expected_note = format!("从 {} 导入（{}）", display_path(&canonical), local_date());
+        assert_eq!(
+            entry["note"].as_str(),
+            Some(expected_note.as_str()),
+            "note 记源目录与导入日期"
+        );
 
         let lock = read_json(&root.join("lock.json"));
         let locked = &lock["alpha"];

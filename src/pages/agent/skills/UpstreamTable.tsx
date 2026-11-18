@@ -1,18 +1,41 @@
 import { ExternalLink } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, DataGridCell, DataGridHead, DataGridRow, DataGridScrollRegion } from "@/components/ui/data-grid";
 import { notifyOperationError } from "@/lib/feedback";
 import { openUrl } from "@/lib/tauri-commands";
+import type { UpdateReport } from "@/lib/skill-registry/api";
 import type { UpstreamGroup } from "@/pages/agent/skills/labels";
 
 interface UpstreamTableProps {
   groups: UpstreamGroup[];
+  /** 最近一次检查结果；null 表示本次进入页面后还没查过。 */
+  updateReport?: UpdateReport | null;
 }
 
-const COLUMN_COUNT = 5;
+const COLUMN_COUNT = 6;
+
+function groupStatus(
+  group: UpstreamGroup,
+  report: UpdateReport | null | undefined,
+): { label: string; variant: "success" | "warning" | "outline"; detail: string } | null {
+  if (!group.url || !report || report.problem) return null;
+  const counts = report.counts.find((item) => item.url === group.url);
+  if (!counts) return null;
+  const detail = report.checks
+    .filter((check) => check.url === group.url)
+    .map((check) => `${check.name}：${check.localRef ?? "未记录"} → ${check.remoteRef ?? "—"}（${check.message}）`)
+    .join("\n");
+  if (counts.updateAvailable > 0) {
+    return { label: `可更新 ${counts.updateAvailable}`, variant: "warning", detail };
+  }
+  if (counts.unreachable > 0) return { label: "无法访问", variant: "outline", detail };
+  if (counts.unknown > 0) return { label: `未记录 ${counts.unknown}`, variant: "outline", detail };
+  return { label: "已是最新", variant: "success", detail };
+}
 
 /** 一组合并同名上游的技能，按仓库聚合；子路径与许可取组内出现过的值。 */
-export function UpstreamTable({ groups }: UpstreamTableProps) {
+export function UpstreamTable({ groups, updateReport }: UpstreamTableProps) {
   function open(group: UpstreamGroup) {
     if (!group.url) return;
     void openUrl(group.url).catch((failure: unknown) => notifyOperationError("打开链接失败", failure));
@@ -78,6 +101,25 @@ export function UpstreamTable({ groups }: UpstreamTableProps) {
                 {group.paths.length > 0 ? group.paths.join("、") : group.url ? "仓库根" : "—"}
               </DataGridCell>
             ),
+          },
+          {
+            id: "update",
+            header: "更新",
+            size: 110,
+            cell: (group) => {
+              const status = groupStatus(group, updateReport);
+              return (
+                <DataGridCell>
+                  {status ? (
+                    <Badge variant={status.variant} title={status.detail}>
+                      {status.label}
+                    </Badge>
+                  ) : (
+                    <span className="text-muted-foreground text-xs">—</span>
+                  )}
+                </DataGridCell>
+              );
+            },
           },
           {
             id: "link",

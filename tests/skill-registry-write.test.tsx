@@ -7,6 +7,7 @@ import type {
   ImportReport,
   RegistrySnapshot,
   SkillInfo,
+  UpdateReport,
 } from "@/lib/skill-registry/api";
 import { AddUpstreamDialog, UPSTREAM_LICENSE_CONFIRM } from "@/pages/agent/skills/AddUpstreamDialog";
 import { ImportPathDialog } from "@/pages/agent/skills/ImportPathDialog";
@@ -61,9 +62,9 @@ function skill(over: Partial<SkillInfo> = {}): SkillInfo {
   };
 }
 
-function snapshot(skills: SkillInfo[]): RegistrySnapshot {
+function snapshot(skills: SkillInfo[], warning: string | null = null): RegistrySnapshot {
   return {
-    config: { root: "C:\\skills", rootExists: true, targets: [] },
+    config: { root: "C:\\skills", rootExists: true, targets: [], warning },
     counts: {
       total: skills.length,
       own: 0,
@@ -233,4 +234,83 @@ it("records the baseline for a drifted skill after confirmation", async () => {
     expect(invoke).toHaveBeenCalledWith("skill_registry_record_baseline", { req: { names: ["alpha"] } }),
   );
   await waitFor(() => expect(notifications.success).toHaveBeenCalledWith("已记录基线", "1 → 2 个文件 · 60 B → 120 B"));
+});
+
+it("shows the corrupt registry warning and hides it on dismiss", async () => {
+  const warning = "覆盖文件无法解析，已备份为 harnesses.json.bak-1760000000，本次按空覆盖处理";
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "skill_registry_snapshot") return snapshot([skill()], warning);
+    throw new Error(`unexpected ${command}`);
+  });
+
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SkillManagementPage />
+    </QueryClientProvider>,
+  );
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("注册表配置损坏，已备份并回落到默认目录");
+  expect(alert).toHaveTextContent(warning);
+
+  fireEvent.click(within(alert).getByRole("button", { name: "关闭提示" }));
+
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+it("checks upstream updates from the upstream view and marks the repository", async () => {
+  const report: UpdateReport = {
+    checks: [
+      {
+        url: "https://github.com/acme/skills",
+        name: "alpha",
+        status: "update-available",
+        localRef: "abc1234",
+        remoteRef: "def5678",
+        message: "上游有新提交",
+      },
+    ],
+    counts: [
+      {
+        url: "https://github.com/acme/skills",
+        total: 1,
+        upToDate: 0,
+        updateAvailable: 1,
+        unknown: 0,
+        unreachable: 0,
+      },
+    ],
+    problem: null,
+  };
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "skill_registry_snapshot") {
+      return snapshot([
+        skill({
+          name: "alpha",
+          source: {
+            owner: null,
+            url: "https://github.com/acme/skills",
+            path: "tools/alpha",
+            license: "MIT",
+            note: null,
+          },
+        }),
+      ]);
+    }
+    if (command === "skill_registry_check_updates") return report;
+    throw new Error(`unexpected ${command}`);
+  });
+
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SkillManagementPage />
+    </QueryClientProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole("radio", { name: "上游" }));
+  fireEvent.click(await screen.findByRole("button", { name: "检查更新" }));
+
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("skill_registry_check_updates"));
+  expect(await screen.findByText("可更新 1")).toBeVisible();
+  expect(notifications.info).toHaveBeenCalledWith("发现可更新的技能", "1 个技能的上游有新提交");
 });

@@ -27,7 +27,10 @@ interface PruneDialogProps {
 }
 
 export function PruneDialog({ open, onOpenChange, targets, onCompleted }: PruneDialogProps) {
-  const [picked, setPicked] = useState<string[]>(() => targets.map((target) => target.id));
+  // 技能目录不存在的目标后端按跳过处理，这里也不预先勾上。
+  const [picked, setPicked] = useState<string[]>(() =>
+    targets.filter((target) => target.exists).map((target) => target.id),
+  );
   const [report, setReport] = useState<LinkReport | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,15 +86,24 @@ export function PruneDialog({ open, onOpenChange, targets, onCompleted }: PruneD
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">目标</legend>
             {targets.map((target) => (
-              <label key={target.id} className="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2">
+              <label
+                key={target.id}
+                className={cn(
+                  "flex items-start gap-2 rounded-md border px-3 py-2",
+                  target.exists ? "cursor-pointer" : "cursor-not-allowed opacity-60",
+                )}
+              >
                 <Checkbox
                   checked={picked.includes(target.id)}
-                  disabled={busy}
+                  disabled={busy || !target.exists}
                   onCheckedChange={(value) => toggleTarget(target.id, value === true)}
                 />
                 <span className="min-w-0 space-y-0.5">
                   <span className="block text-sm">{target.label}</span>
                   <span className="text-muted-foreground block font-mono text-xs break-all">{target.path}</span>
+                  {!target.exists && (
+                    <span className="text-muted-foreground block text-xs">技能目录不存在，清理会跳过</span>
+                  )}
                 </span>
               </label>
             ))}

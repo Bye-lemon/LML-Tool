@@ -8,6 +8,7 @@ mod export;
 mod import;
 mod link;
 mod repo;
+mod update;
 mod upstream;
 mod version;
 
@@ -31,6 +32,8 @@ pub struct RegistryConfig {
     pub root: String,
     pub root_exists: bool,
     pub targets: Vec<TargetInfo>,
+    /// Harness 覆盖文件损坏并被备份时的提示；正常为 null。
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -196,9 +199,9 @@ pub(crate) struct Target {
     pub available: bool,
 }
 
-/// 注册表条目 → 分发目标。`store` 是 harnesses.json，`home` 只用于解析默认目录。
-fn targets_at(store: &Path, home: &Path) -> Vec<Target> {
-    harness_registry::skills_entries_at(store, home)
+/// 注册表条目 → 分发目标。
+fn to_targets(entries: Vec<harness_registry::SkillsEntry>) -> Vec<Target> {
+    entries
         .into_iter()
         .map(|entry| Target {
             id: entry.id,
@@ -209,9 +212,25 @@ fn targets_at(store: &Path, home: &Path) -> Vec<Target> {
         .collect()
 }
 
+/// 分发只按目录走，不看覆盖文件是否损坏；`home` 只用于解析默认目录。
+fn targets_at(store: &Path, home: &Path) -> Vec<Target> {
+    to_targets(harness_registry::skills_entries_at(store, home))
+}
+
+/// 与 `targets_at` 同源，额外带回 harnesses.json 损坏被备份时的提示，供配置读取使用。
+fn targets_at_with_warning(store: &Path, home: &Path) -> (Vec<Target>, Option<String>) {
+    let (entries, warning) = harness_registry::skills_targets_at(store, home);
+    (to_targets(entries), warning)
+}
+
 pub(crate) fn targets() -> Vec<Target> {
     let home = dirs::home_dir().unwrap_or_default();
     targets_at(&harness_registry::override_path(), &home)
+}
+
+pub(crate) fn targets_with_warning() -> (Vec<Target>, Option<String>) {
+    let home = dirs::home_dir().unwrap_or_default();
+    targets_at_with_warning(&harness_registry::override_path(), &home)
 }
 
 fn override_path() -> PathBuf {
@@ -269,11 +288,12 @@ fn write_override(path: &Path, root: Option<&str>) -> Result<(), String> {
 }
 
 pub(crate) fn registry_config(root: &Path) -> RegistryConfig {
-    config_for(root, targets())
+    let (targets, warning) = targets_with_warning();
+    config_for(root, targets, warning)
 }
 
 /// `exists` 与 `Target.available` 同义：目标的技能目录当前是否可用。
-fn config_for(root: &Path, targets: Vec<Target>) -> RegistryConfig {
+fn config_for(root: &Path, targets: Vec<Target>, warning: Option<String>) -> RegistryConfig {
     RegistryConfig {
         root: root.to_string_lossy().into_owned(),
         root_exists: root.is_dir(),
@@ -286,6 +306,7 @@ fn config_for(root: &Path, targets: Vec<Target>) -> RegistryConfig {
                 exists: target.available,
             })
             .collect(),
+        warning,
     }
 }
 
@@ -665,7 +686,7 @@ mod tests {
         );
         assert!(!home.join(".ai4se").exists(), "判可用性不建目录");
 
-        let config = config_for(&base, targets);
+        let config = config_for(&base, targets, None);
         let exists: Vec<bool> = config.targets.iter().map(|target| target.exists).collect();
         assert_eq!(
             exists,
@@ -676,6 +697,34 @@ mod tests {
         assert_eq!(value["targets"][3]["id"], "workbuddy");
         assert_eq!(value["targets"][3]["exists"], true);
         assert!(value["targets"][3]["path"].is_string());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn config_carries_harness_store_warning() {
+        let base = temp_dir("config-warning");
+        let home = base.join("home");
+        let store = base.join("harnesses.json");
+        std::fs::write(&store, "{ not json").unwrap();
+
+        let (targets, warning) = targets_at_with_warning(&store, &home);
+        let config = config_for(&base, targets, warning);
+
+        assert!(config
+            .warning
+            .as_deref()
+            .is_some_and(|text| text.contains(".bak-")));
+        assert_eq!(
+            config.targets[1].path,
+            home.join(r".codex\skills").to_string_lossy().into_owned(),
+            "覆盖文件损坏时配置里的目标回落到默认目录"
+        );
+        let value = serde_json::to_value(&config).unwrap();
+        assert!(
+            value["warning"].is_string(),
+            "warning 以 camelCase 键序列化"
+        );
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -762,6 +811,25 @@ pub async fn skill_registry_import_path(
             ),
         }
         outcome
+    })
+    .await?
+}
+
+/// 对比 lock.json 的 upstream_ref 与上游最新提交，列出可更新的技能。
+#[tauri::command]
+pub async fn skill_registry_check_updates() -> Result<update::UpdateReport, String> {
+    crate::blocking::run(|| {
+        let root = resolve_root();
+        let report = update::check_updates(&root);
+        audit_command_ok(
+            "skill_registry_check_updates",
+            json!({
+                "root": root.to_string_lossy(),
+                "checked": report.checks.len(),
+                "problem": &report.problem,
+            }),
+        );
+        Ok(report)
     })
     .await?
 }

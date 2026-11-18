@@ -321,6 +321,7 @@ pub fn run() {
             commands::skill_registry_add_upstream,
             commands::skill_registry_record_baseline,
             commands::skill_registry_import_path,
+            commands::skill_registry_check_updates,
             commands::harness_registry_list,
             commands::harness_registry_scan,
             commands::harness_registry_set_override,

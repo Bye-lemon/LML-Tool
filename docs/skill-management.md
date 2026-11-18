@@ -36,9 +36,9 @@
 
 ## 从 Harness 导入
 
-候选来自五台 Harness 的技能目录：一层子目录里带 `SKILL.md` 的那些，同一技能出现在多个 Harness 时各算一条。导入把源目录复制到 `local/<name>`，并在 `sources.json` 登记 `owner=registry`、`class=local`、`note=从 <Harness> 导入`。仓库任何档已有同名技能、或 `local/<name>` 已存在时按冲突处理，目标位置保持原状。
+候选来自五台 Harness 的技能目录：一层子目录里带 `SKILL.md` 的那些，同一技能出现在多个 Harness 时各算一条。导入把源目录复制到 `local/<name>`，并在 `sources.json` 登记 `owner=registry`、`class=local`、`note=从 <Harness> 导入：<源目录>（<日期>）`。仓库任何档已有同名技能、或 `local/<name>` 已存在时按冲突处理，目标位置保持原状。
 
-四类源直接拦下：目录名不合规（小写字母或数字开头，只含小写字母、数字与连字符）、缺 `SKILL.md`、源是目录联接（内容属于其他工具）、源位于技能仓库内。frontmatter 缺 `name` 时按目录名登记；`name` 与目录不一致、或缺 `description` 时拦下。
+四类源直接拦下：目录名不合规（小写字母或数字开头，只含小写字母、数字与连字符）、缺 `SKILL.md`、源是目录联接（内容属于其他工具）、源位于技能仓库内。frontmatter 缺 `name`、`name` 与目录不一致、`name` 大小写不同、或缺 `description`，一律拦下——判定口径与仓库扫描一致，避免「导入成功但仓库立刻报错」。
 
 复制先写同卷暂存目录再整目录改名，任一步失败都删掉已复制的目录；`sources.json` 写入失败同样回滚，登记表保持原字节。
 
@@ -52,18 +52,31 @@
 
 流程是浅克隆（depth 1、120 秒超时、临时目录用完即删）→ 取 HEAD 提交作 `upstream_ref` → 校验子路径在克隆目录内且含 `SKILL.md`、frontmatter 的 `name` 与技能名一致 → 复制到 `vendor/<name>.partial-<随机>` 再改名 → 写登记表。任一步失败都删掉已复制的目录，目标位置保持原状。
 
-写入顺序是先 `lock.json` 后 `sources.json`：后者失败时把前者还原，避免留下会被快照判成 `orphan-source` 的孤儿条目。
+两条登记各自原子写，任一失败都回滚：已写的登记还原，已复制的目录删除。不会留下有目录无登记、或有登记无目录的半成品。
 
 ## 从本地目录导入
 
-与「从 Harness 导入」的差别只在来源：这里接受任意绝对路径的技能目录，落到 `local/<name>`，`note` 记下来源路径。拒绝条件一致——目录名不合规、缺 `SKILL.md`、`name` 与目录不一致、源在仓库根内、单技能超 10 MB、Markdown 里命中密钥正则、任一档已有同名。
+与「从 Harness 导入」的差别只在来源：这里接受任意绝对路径的技能目录，落到 `local/<name>`，`note` 记下来源路径与日期。拒绝条件一致——目录名不合规、缺 `SKILL.md`、`name` 与目录不一致、源在仓库根内、单技能超 10 MB、Markdown 里命中密钥正则、任一档已有同名。
 
 ## 记录基线
 
 `lock.json` 记录文件数与字节数；内容变化后快照报 `lock-drift`。详情页的「记录基线」按当前内容重算这两个值并更新 `migrated_at`，**不改** `skm_sha256` 与 `upstream_ref`。本工具不写 `skm_sha256`：该字段的算法未核实（仓库自带的 `scripts/verify.ps1` 也不校验它），写一个假摘要比留空更糟。新增条目的 `skm_sha256` 为空，详情页显示为「—」。
 
+## 检查更新
+
+上游视图的「检查更新」按 `sources.json` 的 `upstream.url` 归组，每个仓库执行一次 `git ls-remote <url> HEAD`（30 秒超时），把远端 HEAD 与 `lock.json` 的 `upstream_ref` 比对，逐技能给出四种结论：
+
+| 结论     | 含义                                                     |
+| -------- | -------------------------------------------------------- |
+| 已是最新 | 记录的 ref 与远端 HEAD 相同                              |
+| 可更新   | 远端 HEAD 与记录不同                                     |
+| 未记录   | `lock.json` 没有该技能的 `upstream_ref`，无法判断       |
+| 无法访问 | 查询失败（网络、权限或仓库不存在），附 `git` 输出末两行 |
+
+检查只读：不改两本登记表，也不下载内容。「可更新」只说明上游 HEAD 变了，子路径内容是否变化要等重新拉取才确认；反向不成立——本地内容漂移由 `lock-drift` 单独报。两本登记表有一本读不出来时不逐条猜 `未记录`，直接报错说明。
+
 ## 代码位置
 
-- Rust：`src-tauri/src/commands/skill_registry/{mod,repo,link,export,import,upstream,version}.rs`
+- Rust：`src-tauri/src/commands/skill_registry/{mod,repo,link,export,import,upstream,version,update}.rs`
 - 前端：`src/pages/agent/skills/`、`src/lib/skill-registry/api.ts`
-- IPC：`skill_registry_config`、`skill_registry_set_root`、`skill_registry_snapshot`、`skill_registry_link`、`skill_registry_unlink`、`skill_registry_prune`、`skill_registry_export`、`skill_registry_import_candidates`、`skill_registry_import`、`skill_registry_add_upstream`、`skill_registry_import_path`、`skill_registry_record_baseline`
+- IPC：`skill_registry_config`、`skill_registry_set_root`、`skill_registry_snapshot`、`skill_registry_link`、`skill_registry_unlink`、`skill_registry_prune`、`skill_registry_export`、`skill_registry_import_candidates`、`skill_registry_import`、`skill_registry_add_upstream`、`skill_registry_import_path`、`skill_registry_record_baseline`、`skill_registry_check_updates`

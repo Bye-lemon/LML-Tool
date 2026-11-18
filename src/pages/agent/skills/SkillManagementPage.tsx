@@ -12,6 +12,7 @@ import {
   Search,
   Send,
   Unlink,
+  X,
 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -32,6 +33,7 @@ import {
   type IssueInfo,
   type SkillClass,
   type SkillInfo,
+  type UpdateReport,
 } from "@/lib/skill-registry/api";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import { cn } from "@/lib/utils";
@@ -84,6 +86,9 @@ export default function SkillManagementPage() {
   const [pruneOpen, setPruneOpen] = useState(false);
   const [view, setView] = useState<SkillView>("skills");
   const [rootBusy, setRootBusy] = useState(false);
+  const [dismissedWarning, setDismissedWarning] = useState<string | null>(null);
+  const [updateReport, setUpdateReport] = useState<UpdateReport | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const snapshot = useQuery({
     queryKey: skillRegistryQuery.snapshot,
@@ -98,6 +103,8 @@ export default function SkillManagementPage() {
   const skills = data?.skills ?? [];
   const config = data?.config;
   const targets = config?.targets ?? [];
+  const deliveredWarning = config?.warning ?? null;
+  const warning = deliveredWarning && deliveredWarning !== dismissedWarning ? deliveredWarning : null;
   const issuesBySkill = new Map<string, IssueInfo[]>();
   for (const issue of data?.issues ?? []) {
     if (!issue.skill) continue;
@@ -129,6 +136,7 @@ export default function SkillManagementPage() {
       const root = Array.isArray(picked) ? picked[0] : picked;
       if (!root) return;
       await skillRegistryApi.setRoot(root);
+      setUpdateReport(null);
       await client.invalidateQueries({ queryKey: skillRegistryQuery.snapshot });
       notifyOperationSuccess("已切换技能仓库", root);
     } catch (failure) {
@@ -187,6 +195,31 @@ export default function SkillManagementPage() {
       );
     } catch (failure) {
       notifyOperationError("记录基线失败", failure);
+    }
+  }
+
+  async function checkUpdates() {
+    setChecking(true);
+    try {
+      const report = await skillRegistryApi.checkUpdates();
+      setUpdateReport(report);
+      if (report.problem) {
+        toast.error("无法检查更新", report.problem);
+        return;
+      }
+      const available = report.counts.reduce((sum, item) => sum + item.updateAvailable, 0);
+      const unreachable = report.counts.reduce((sum, item) => sum + item.unreachable, 0);
+      if (available > 0) {
+        toast.info("发现可更新的技能", `${available} 个技能的上游有新提交`);
+      } else if (unreachable > 0) {
+        toast.info("部分上游无法访问", `${unreachable} 个技能未能查询，其余与记录一致`);
+      } else {
+        notifyOperationSuccess("上游没有新提交", "带上游的技能都与 lock.json 记录一致");
+      }
+    } catch (failure) {
+      notifyOperationError("检查更新失败", failure);
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -289,6 +322,28 @@ export default function SkillManagementPage() {
   return (
     <PageShell wide>
       {head}
+      {warning && (
+        <div
+          role="alert"
+          className="border-warning/30 bg-warning-surface text-warning mb-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm"
+        >
+          <div className="min-w-0 flex-1">
+            <p>注册表配置损坏，已备份并回落到默认目录</p>
+            <p className="mt-1 text-xs break-words">{warning}</p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-6 shrink-0"
+            aria-label="关闭提示"
+            title="关闭提示"
+            onClick={() => setDismissedWarning(deliveredWarning)}
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+      )}
       {config && !config.rootExists && (
         <p role="alert" className="text-warning mb-3 rounded-lg border p-3 text-sm">
           仓库根目录不存在或不可读：
@@ -358,6 +413,12 @@ export default function SkillManagementPage() {
                 className="pl-9"
               />
             </div>
+            {view === "upstreams" && (
+              <Button variant="outline" size="sm" disabled={!native || checking} onClick={() => void checkUpdates()}>
+                <RefreshCw className={cn("size-4", checking && "animate-spin")} />
+                检查更新
+              </Button>
+            )}
             {view === "skills" && (
               <>
                 <Select value={classFilter} onValueChange={(value) => setClassFilter(value as ClassFilter)}>
@@ -399,12 +460,14 @@ export default function SkillManagementPage() {
           {view === "skills" ? (
             <SkillTable skills={filtered} targets={targets} onSelect={setSelected} />
           ) : (
-            <UpstreamTable groups={upstreamGroups} />
+            <UpstreamTable groups={upstreamGroups} updateReport={updateReport} />
           )}
           <p role="status" className="text-muted-foreground mt-2 text-xs">
             {view === "skills"
               ? `显示 ${filtered.length} / ${skills.length} 个技能`
-              : `显示 ${upstreamGroups.length} 个来源 · ${searched.length} 个技能`}
+              : updateReport && !updateReport.problem
+                ? `显示 ${upstreamGroups.length} 个来源 · 可更新 ${updateReport.counts.reduce((sum, item) => sum + item.updateAvailable, 0)} · 一致 ${updateReport.counts.reduce((sum, item) => sum + item.upToDate, 0)} · 未记录 ${updateReport.counts.reduce((sum, item) => sum + item.unknown, 0)} · 无法访问 ${updateReport.counts.reduce((sum, item) => sum + item.unreachable, 0)}`
+                : `显示 ${upstreamGroups.length} 个来源 · ${searched.length} 个技能`}
           </p>
         </>
       )}

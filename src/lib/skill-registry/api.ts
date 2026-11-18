@@ -22,6 +22,8 @@ export type RegistryConfig = {
   root: string;
   rootExists: boolean;
   targets: RegistryTarget[];
+  /** harnesses.json 损坏并被备份时的提示；正常为 null。 */
+  warning: string | null;
 };
 
 export type SkillSource = {
@@ -216,6 +218,36 @@ export type BaselineReport = {
   failed: number;
 };
 
+/** 上游更新判定：本地 lock 记录的 ref 与远端 HEAD 的关系。 */
+export type UpdateStatus = "up-to-date" | "update-available" | "unknown" | "unreachable";
+
+export type UpdateCheck = {
+  url: string;
+  name: string;
+  status: UpdateStatus;
+  /** lock.json 原值，可能是标签；未记录时为 null。 */
+  localRef: string | null;
+  /** 远端 HEAD 短哈希；查询失败时为 null。 */
+  remoteRef: string | null;
+  message: string;
+};
+
+export type UrlUpdateCounts = {
+  url: string;
+  total: number;
+  upToDate: number;
+  updateAvailable: number;
+  unknown: number;
+  unreachable: number;
+};
+
+/** problem 非空表示登记表读不出来，此时 checks 与 counts 为空。 */
+export type UpdateReport = {
+  checks: UpdateCheck[];
+  counts: UrlUpdateCounts[];
+  problem: string | null;
+};
+
 type ImportPathRequest = {
   /** 绝对路径；源目录须含 SKILL.md 且不在技能仓库内。 */
   source: string;
@@ -257,6 +289,7 @@ export const skillRegistryApi = {
     }),
   recordBaseline: (names: string[]) =>
     invokeCommand<BaselineReport>("skill_registry_record_baseline", { req: { names } }),
+  checkUpdates: () => invokeCommand<UpdateReport>("skill_registry_check_updates"),
 };
 
 export const skillRegistryQuery = {
