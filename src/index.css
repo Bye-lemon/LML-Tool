@@ -1,3 +1,4 @@
+@import "@ui-sdk/core/layer.css";
 @import "@fontsource/geist-mono/latin-400.css";
 @import "@fontsource/geist-mono/latin-500.css";
 @import "@fontsource/noto-sans-sc/chinese-simplified-400.css";
@@ -11,6 +12,29 @@
 @source "../vendor/diceui/action-bar.tsx";
 
 @custom-variant dark (&:is(.dark *));
+
+/* Segoe Fluent Icons through a pseudo-element: labels and table cells keep
+   clean textContent, while generated glyphs inherit color and size. */
+.fluent-icon {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: 1.15em;
+  line-height: 1;
+  vertical-align: -0.125em;
+}
+
+.fluent-icon::before {
+  content: var(--fluent-glyph);
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif;
+  font-size: 1em;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+}
 
 @theme inline {
   --default-transition-duration: var(--motion-duration-micro);
@@ -206,12 +230,6 @@ html[data-window-backdrop="mica"] .app-content {
   box-shadow: 0 0 0 2px var(--focus-inner);
 }
 
-.trace-chart svg .trace-chart-control:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  filter: drop-shadow(0 0 2px var(--focus-inner));
-}
-
 .fluent-svg-control:focus-visible {
   outline: none;
 }
@@ -227,13 +245,6 @@ html[data-window-backdrop="mica"] .app-content {
 }
 
 @media (forced-colors: active) {
-  .trace-chart svg .trace-chart-control:focus-visible {
-    outline: none;
-    filter: none;
-    stroke: Highlight !important;
-    stroke-width: 3px;
-  }
-
   .fluent-svg-control:focus-visible:is(circle, ellipse, path, polygon, rect),
   .fluent-svg-control:focus-visible > :is(circle, ellipse, path, polygon, rect) {
     stroke: Highlight !important;
@@ -505,7 +516,7 @@ a:not([role="button"]):not([class]):any-link {
 }
 
 .windows-input:focus-visible,
-.windows-input[data-state="open"] {
+.windows-input[data-open] {
   background-color: var(--card);
   border-bottom-color: var(--primary);
   box-shadow: inset 0 -1px var(--primary);
@@ -552,24 +563,6 @@ a:not([role="button"]):not([class]):any-link {
   background: var(--warning-surface);
   color: var(--warning);
   outline: 1px solid var(--warning);
-}
-
-[data-sonner-toaster] {
-  --normal-bg: var(--popover);
-  --normal-text: var(--popover-foreground);
-  --normal-border: var(--border);
-  --success-bg: var(--success-surface);
-  --success-text: var(--success);
-  --success-border: var(--success);
-  --error-bg: var(--destructive-surface);
-  --error-text: var(--destructive);
-  --error-border: var(--destructive);
-  --warning-bg: var(--warning-surface);
-  --warning-text: var(--warning);
-  --warning-border: var(--warning);
-  --info-bg: var(--card);
-  --info-text: var(--link);
-  --info-border: var(--link);
 }
 
 .cm-editor,
@@ -649,7 +642,7 @@ a:not([role="button"]):not([class]):any-link {
   [aria-pressed="true"],
   [aria-checked="true"],
   [role="tab"][data-state="active"],
-  :is(.windows-checkbox, .windows-radio, .windows-switch):is([data-state="checked"], [data-state="indeterminate"]),
+  :is(.windows-checkbox, .windows-radio, .windows-switch):is([data-checked], [data-indeterminate]),
   .windows-button-primary {
     forced-color-adjust: none;
     background: Highlight;
@@ -664,7 +657,7 @@ a:not([role="button"]):not([class]):any-link {
     background: ButtonText;
   }
 
-  .windows-switch[data-state="checked"] .windows-switch-thumb {
+  .windows-switch[data-checked] .windows-switch-thumb {
     background: HighlightText;
   }
 
@@ -728,7 +721,6 @@ a:not([role="button"]):not([class]):any-link {
   [role="listbox"],
   [role="tooltip"],
   [role="alert"],
-  [data-sonner-toast],
   .interactive-card {
     border: 1px solid CanvasText;
   }
@@ -907,10 +899,10 @@ html[data-windows-scrollbars="always"] .fluent-scrollbar[data-orientation="verti
 .windows-select-item {
   overflow-wrap: anywhere;
 }
-.windows-select-item[data-state="checked"] {
+.windows-select-item[data-selected] {
   background: var(--selected);
 }
-.windows-select-item[data-state="checked"]::before {
+.windows-select-item[data-selected]::before {
   content: "";
   position: absolute;
   left: 0;
@@ -926,12 +918,12 @@ html[data-windows-scrollbars="always"] .fluent-scrollbar[data-orientation="verti
 }
 @media (forced-colors: active) {
   .windows-menu-item[data-highlighted]:not([data-disabled]),
-  .windows-select-item[data-state="checked"] {
+  .windows-select-item[data-selected] {
     forced-color-adjust: none;
     color: HighlightText;
     background: Highlight;
   }
-  .windows-select-item[data-state="checked"]::before {
+  .windows-select-item[data-selected]::before {
     background: HighlightText;
   }
   .windows-menu-item[data-highlighted] {

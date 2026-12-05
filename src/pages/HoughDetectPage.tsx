@@ -30,15 +30,15 @@ import { isTauriRuntime } from "@/lib/tools";
 import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
-import { Download, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
+import { useCallback, useMemo } from "react";
 
 export default function HoughDetectPage() {
   const [params, setParams] = useVisualState<HoughParams>("hough-detect", "params", defaultHoughParams);
-  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
-    useVisualSource("hough-detect");
+  const { source, setSource, fileLabel, sourceKind, input, dropzone } = useVisualSource("hough-detect");
 
   const [showOverlay, setShowOverlay] = useVisualState("hough-detect", "showOverlay", true);
+  const paramsError = validateHoughParams(params);
 
   const result = useMemo(() => {
     if (!source) return null;
@@ -53,6 +53,15 @@ export default function HoughDetectPage() {
     return showOverlay ? overlayImage : source;
   }, [source, result, showOverlay, overlayImage]);
 
+  const resultSummary = result
+    ? [
+        params.mode === "lines" ? `${result.lines.length} 条直线` : `${result.circles.length} 个圆`,
+        result.scale < 1 ? `工作图 ${result.workingWidth}×${result.workingHeight}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
   useVisualWorkbench({
     toolId: "hough-detect",
     inputs: [input],
@@ -62,28 +71,6 @@ export default function HoughDetectPage() {
     ],
     params: params,
   });
-
-  useEffect(() => {
-    const err = validateHoughParams(params);
-    if (err) {
-      setStatus(err);
-      return;
-    }
-    if (!source) {
-      setStatus("");
-      return;
-    }
-    if (!result) {
-      setStatus("无法检测");
-      return;
-    }
-    const scaleNote = result.scale < 1 ? ` · 工作图 ${result.workingWidth}×${result.workingHeight}` : "";
-    if (params.mode === "lines") {
-      setStatus(`检测到 ${result.lines.length} 条直线${scaleNote}`);
-    } else {
-      setStatus(`检测到 ${result.circles.length} 个圆${scaleNote}`);
-    }
-  }, [params, source, result, setStatus]);
 
   const patch = (partial: Partial<HoughParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -170,10 +157,10 @@ export default function HoughDetectPage() {
 
       <VisualWorkbench storageKey="HoughDetect">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与参数</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone {...dropzone} />
 
             <div role="group" aria-label="霍夫检测模式" className="flex items-center justify-between gap-2">
@@ -203,7 +190,7 @@ export default function HoughDetectPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <p className="text-muted-foreground text-xs font-medium">Canny</p>
+              <p className="text-sm font-semibold">Canny</p>
               <NumericFields
                 value={params}
                 onPatch={patch}
@@ -237,7 +224,7 @@ export default function HoughDetectPage() {
 
             {params.mode === "lines" ? (
               <div className="flex flex-col gap-2">
-                <p className="text-muted-foreground text-xs font-medium">直线 Hough</p>
+                <p className="text-sm font-semibold">直线 Hough</p>
                 <NumericFields
                   value={params}
                   onPatch={patch}
@@ -270,7 +257,7 @@ export default function HoughDetectPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                <p className="text-muted-foreground text-xs font-medium">圆 Hough</p>
+                <p className="text-sm font-semibold">圆 Hough</p>
                 <NumericFields
                   value={params}
                   onPatch={patch}
@@ -352,17 +339,22 @@ export default function HoughDetectPage() {
                 {showOverlay ? "叠加中" : "原图"}
               </Button>
             </div>
-            {status && (
-              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
-                {status}
+            {paramsError ? (
+              <p role="alert" aria-live="assertive" className="text-destructive text-xs">
+                {paramsError}
               </p>
-            )}
+            ) : null}
           </CardContent>
         </Card>
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">预览</CardTitle>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <CardTitle>预览</CardTitle>
+              {resultSummary ? (
+                <span className="text-muted-foreground text-xs tabular-nums">{resultSummary}</span>
+              ) : null}
+            </div>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualCanvasPreview imageData={preview} canvasLabel="霍夫检测结果" />

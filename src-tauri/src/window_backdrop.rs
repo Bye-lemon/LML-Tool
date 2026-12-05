@@ -24,9 +24,12 @@ pub fn set_window_backdrop(
     #[cfg(windows)]
     {
         use windows::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMWA_SYSTEMBACKDROP_TYPE,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMNCRP_ENABLED,
+            DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT,
+            DWMWA_NCRENDERING_POLICY, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
         };
+        use windows::Win32::UI::Controls::MARGINS;
         let preferences = crate::windows_preferences::read();
         let enabled = enabled
             && preferences.transparency
@@ -42,8 +45,27 @@ pub fn set_window_backdrop(
             DWMSBT_NONE
         };
 
-        // SAFETY: hwnd belongs to the calling Tauri window. Both pointers refer
-        // to live, correctly sized DWM attribute values for these synchronous calls.
+        // Keep the DWM frame active for the custom chrome: this is what gives an
+        // undecorated window the Windows 11 rounded clip, border and drop shadow.
+        // Attribute 33/34 are Windows 11-only; older systems simply reject them.
+        let corner = DWMWCP_ROUND;
+        let border = if preferences.high_contrast {
+            DWMWA_COLOR_DEFAULT
+        } else if dark != 0 {
+            0x0033_3333
+        } else {
+            0x00E5_E5E5
+        };
+        let rendering = DWMNCRP_ENABLED.0;
+        let margins = MARGINS {
+            cxLeftWidth: 1,
+            cxRightWidth: 1,
+            cyTopHeight: 1,
+            cyBottomHeight: 1,
+        };
+
+        // SAFETY: hwnd belongs to the calling Tauri window. All pointers refer
+        // to live, correctly sized DWM values for these synchronous calls.
         let applied = unsafe {
             let theme = DwmSetWindowAttribute(
                 hwnd,
@@ -57,6 +79,25 @@ pub fn set_window_backdrop(
                 &backdrop as *const _ as *const std::ffi::c_void,
                 std::mem::size_of_val(&backdrop) as u32,
             );
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &corner as *const _ as *const std::ffi::c_void,
+                std::mem::size_of_val(&corner) as u32,
+            );
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_BORDER_COLOR,
+                (&border as *const u32).cast(),
+                std::mem::size_of_val(&border) as u32,
+            );
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_NCRENDERING_POLICY,
+                (&rendering as *const i32).cast(),
+                std::mem::size_of_val(&rendering) as u32,
+            );
+            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
             theme.is_ok() && material.is_ok()
         };
         Ok(enabled && applied)

@@ -4,6 +4,7 @@ import { StaggerList } from "@/components/layout/motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import {
   DataGridColumns,
   DataGridCell,
@@ -21,7 +22,7 @@ import {
   type TextMetricReport,
 } from "@/lib/nlp-text-metrics";
 import { runTextMetrics } from "@/lib/nlp-text-metrics-client";
-import { Download, Play, Square } from "lucide-react";
+import { Download, Play, Square } from "@/components/ui/fluent-icons";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded feature table needs a keyboard scroll target. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -120,7 +121,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
     generation.current++;
     controller.current?.abort();
     setRunning(false);
-    setStatus("计算已取消，后台 Worker 已终止。");
+    setStatus("计算已取消，后台任务已终止。");
   };
   const exportReport = () => {
     if (!report) return;
@@ -139,15 +140,15 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
     distribution = report?.distribution;
   const controlClass = "bg-background block h-9 w-full rounded-md border px-2 text-xs";
   return (
-    <section className="bg-card mt-4 space-y-5 rounded-xl border p-5" aria-busy={running}>
+    <section className="bg-card mt-4 space-y-4 rounded-xl border p-4" aria-busy={running}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">{mode === "distance" ? "序列距离与编辑代价" : "离散分布与词汇覆盖"}</h2>
-          <p className="text-muted-foreground mt-1 max-w-3xl text-xs leading-relaxed">
+        <div className="flex items-center gap-1">
+          <h2 className="text-sm font-semibold">{mode === "distance" ? "序列距离与编辑代价" : "离散分布与词汇覆盖"}</h2>
+          <HelpTooltip label="指标口径说明">
             {mode === "distance"
-              ? "计算最少编辑次数、最长公共子序列及短序列匹配分数。所有距离使用下方明确选择的序列单位，归一化分数方便比较不同长度。"
-              : "将序列转换成连续 n-gram 计数，比较频次、概率分布和出现过的特征集合。这里的 cosine 衡量词频结构，不是语义相似度。"}
-          </p>
+              ? "计算最少编辑次数、最长公共子序列及短序列匹配分数。所有距离按所选序列单位计算，归一化分数便于比较不同长度。"
+              : "将序列转换成连续 n-gram 计数，比较频次、概率分布和出现过的特征集合。cosine 衡量词频结构，不是语义相似度。"}
+          </HelpTooltip>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => void run()} disabled={running}>
@@ -167,7 +168,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
         </div>
       </div>
       <div className="responsive-fields">
-        <label className="space-y-1.5 text-xs">
+        <label className="space-y-2 text-xs">
           序列单位
           <NativeSelect
             className={controlClass}
@@ -180,7 +181,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
             <NativeSelectOption value="word">词</NativeSelectOption>
           </NativeSelect>
         </label>
-        <label className="space-y-1.5 text-xs">
+        <label className="space-y-2 text-xs">
           Unicode 规范化
           <NativeSelect
             className={controlClass}
@@ -195,7 +196,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
             ))}
           </NativeSelect>
         </label>
-        <label className="space-y-1.5 text-xs">
+        <label className="space-y-2 text-xs">
           空白处理
           <NativeSelect
             className={controlClass}
@@ -208,7 +209,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
             <NativeSelectOption value="remove">移除所有空白</NativeSelectOption>
           </NativeSelect>
         </label>
-        <label className="space-y-1.5 text-xs">
+        <label className="space-y-2 text-xs">
           大小写
           <NativeSelect
             className={controlClass}
@@ -222,7 +223,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
         </label>
         {options.unit === "word" && (
           <>
-            <label className="space-y-1.5 text-xs">
+            <label className="space-y-2 text-xs">
               词切分方法
               <NativeSelect
                 className={controlClass}
@@ -237,7 +238,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
               </NativeSelect>
             </label>
             {options.wordTokenizer === "intl" && (
-              <label className="space-y-1.5 text-xs">
+              <label className="space-y-2 text-xs">
                 分词语言
                 <NativeSelect
                   className={controlClass}
@@ -253,7 +254,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
           </>
         )}
         {mode === "distribution" && (
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             连续 n-gram
             <NativeSelect
               className={controlClass}
@@ -309,7 +310,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
       {report && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-            <h3 className="text-sm font-medium">输入表征 · {unitNames[report.parameters.unit]}</h3>
+            <h3 className="text-sm font-semibold">输入表征 · {unitNames[report.parameters.unit]}</h3>
             <span className="text-muted-foreground font-mono text-xs">{report.elapsedMs.toFixed(1)} ms</span>
           </div>
           <DataGridScrollRegion label="输入表征统计，可横向滚动" axis="horizontal">
@@ -477,7 +478,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-medium">差异特征 · {report.parameters.ngram}-gram</h3>
+                <h3 className="text-sm font-semibold">差异特征 · {report.parameters.ngram}-gram</h3>
                 <NativeSelect
                   aria-label="分布特征排序"
                   className="bg-background rounded-md border px-2 py-1.5 text-xs"

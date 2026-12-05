@@ -1,7 +1,7 @@
 import type { ReactNode as DataGridRowContent } from "react";
 import { DataGridRecords } from "@/components/ui/data-grid";
 import { useRef, useState, type ReactNode } from "react";
-import { Expand, Download, RotateCcw, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
+import { Expand, Download, RotateCcw, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -45,7 +45,7 @@ export function ChartWorkbenchFrame({
     <section className="chart-panel bg-card min-w-0 space-y-3 rounded-md border p-3" aria-label={title}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">{title}</h3>
+          <h3 className="text-sm font-semibold">{title}</h3>
           <HelpTooltip label={`${title}说明`}>
             <span className="whitespace-pre-line">{help}</span>
           </HelpTooltip>

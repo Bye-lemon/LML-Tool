@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Copy, FileText, Trash2 } from "lucide-react";
+import { AlertTriangle, Copy, FileText, Trash2 } from "@/components/ui/fluent-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,7 +120,7 @@ export function SshHostForm({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="truncate text-lg font-semibold">{hostLabel(host)}</h2>
+            <h2 className="truncate text-sm font-semibold">{hostLabel(host)}</h2>
             {host.patterns.some(isWildcardPattern) && <Badge variant="outline">模式</Badge>}
             {hostIssues.length > 0 && (
               <Badge variant={hasError ? "destructive" : "warning"}>{hostIssues.length} 个提示</Badge>

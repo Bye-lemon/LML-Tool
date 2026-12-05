@@ -147,17 +147,21 @@ function Results({ run }: { run: BenchmarkRun }) {
   const warmups = run.samples.filter((s) => s.warmup).length;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="min-w-0 break-all">{run.config.model}</strong>
-        <span>
-          {statusLabels[run.state] ?? run.state} · 在途 {run.inFlight} · 正式请求已结束 {finished}/{planned} · 预热{" "}
-          {warmups}/{run.config.warmup}
-        </span>
-        {(["json", "csv", "md"] as const).map((format) => (
-          <Button key={format} size="sm" variant="outline" disabled={exporting} onClick={() => void download(format)}>
-            导出 {format.toUpperCase()}
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <strong className="text-sm break-all">{run.config.model}</strong>
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {statusLabels[run.state] ?? run.state} · 在途 {run.inFlight} · 正式请求 {finished}/{planned} · 预热{" "}
+            {warmups}/{run.config.warmup}
+          </span>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {(["json", "csv", "md"] as const).map((format) => (
+            <Button key={format} size="sm" variant="outline" disabled={exporting} onClick={() => void download(format)}>
+              导出 {format.toUpperCase()}
+            </Button>
+          ))}
+        </div>
       </div>
       {exporting && (
         <p role="status" className="text-sm">
@@ -180,11 +184,6 @@ function Results({ run }: { run: BenchmarkRun }) {
           <AlertDescription>{run.error}</AlertDescription>
         </Alert>
       )}
-      <p className="text-muted-foreground text-xs">
-        {run.state === "running" ? "运行中每秒刷新。" : "以下为所选运行的历史快照。"}
-        预热不计入统计；成功请求的耗时采用最近秩分位数。Token 仅使用服务 usage；任一成功请求缺失 usage 时整档 Token
-        吞吐不估算。吞吐在档位结束后显示。
-      </p>
       <DataGridScrollRegion label="并发档位测试结果，可横向滚动" axis="horizontal" className="rounded-lg border">
         <DataGridRecords
           aria-label="并发档位测试结果"
@@ -257,7 +256,7 @@ function Results({ run }: { run: BenchmarkRun }) {
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <BenchmarkChart
           title="完整请求延迟分位数"
-          description="仅正式成功请求；按配置档位顺序比较 P50/P90/P95。运行中为已返回样本，未返回请求不参与计算。"
+          description="仅正式成功请求；按档位顺序比较 P50/P90/P95。"
           data={summary}
           unit="毫秒（ms）"
           series={[
@@ -268,7 +267,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="首正文响应延迟"
-          description="从发出请求至首正文增量；仅统计正式成功且返回正文的请求。无正文样本保持缺失，不按 0 计。"
+          description="发出请求至首正文增量；仅限成功且返回正文的请求，缺失不按 0 计。"
           data={summary}
           unit="毫秒（ms）"
           series={[
@@ -279,7 +278,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="输出 Token 吞吐"
-          description="成功请求的服务 usage 输出 Token 总量 ÷ 档位墙钟秒数。档位未结束或任一成功请求缺 usage 时留空；不按字符估算。"
+          description="成功请求 usage 输出 Token ÷ 档位墙钟秒数；缺 usage 或档位未结束留空。"
           data={summary}
           unit="Token/s"
           series={[{ key: "tokensPerSecond", name: "输出 Token/s", color: "var(--chart-1)" }]}
@@ -287,7 +286,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="正文字符吞吐"
-          description="成功请求正文字符总量 ÷ 档位墙钟秒数，不含推理文本。仅已结束且有成功样本的档位；字符数不等于 Token 数。"
+          description="成功请求正文字符 ÷ 档位墙钟秒数，不含推理文本；字符数不等于 Token。"
           data={summary}
           unit="字符/s"
           series={[{ key: "charactersPerSecond", name: "正文字符/s", color: "var(--chart-2)" }]}
@@ -295,7 +294,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="成功请求速率"
-          description="正式成功请求数 ÷ 档位墙钟秒数。窗口包含失败请求耗时；档位未结束保持缺失，已结束且无成功请求可为 0。"
+          description="成功请求数 ÷ 档位墙钟秒数；窗口包含失败请求耗时。"
           data={summary}
           unit="请求/s"
           series={[{ key: "requestsPerSecond", name: "成功请求/s", color: "var(--chart-3)" }]}
@@ -303,7 +302,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="请求结果组成"
-          description="各档位已返回的正式请求按结果堆叠；不含预热、在途及取消后尚未发出的请求。空档位不画为零请求。"
+          description="已返回的正式请求按结果堆叠；不含预热与在途。"
           data={summary.filter((s) => s.attempted > 0)}
           unit="请求数"
           kind="stacked"
@@ -316,7 +315,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="成功请求耗时分布"
-          description="合并所有并发档位的正式成功请求；按观测最小至最大耗时等宽分为 10 桶，左闭右开、末桶含最大值。相同耗时合并一桶。"
+          description="正式成功请求按耗时等宽分 10 桶，左闭右开、末桶含最大值。"
           data={benchmarkDistribution(run)}
           xKey="range"
           xLabel="完整请求耗时区间（ms）"
@@ -326,7 +325,7 @@ function Results({ run }: { run: BenchmarkRun }) {
         />
         <BenchmarkChart
           title="逐请求延迟趋势"
-          description="按请求返回顺序显示最近 200 个正式样本，不是发出时间轴。失败线包含失败、超时和取消；首正文仅取成功样本，缺失处断开。"
+          description="按返回顺序显示最近 200 个正式样本；失败线含失败、超时和取消，首正文缺失处断开。"
           data={benchmarkRequestTrend(run)}
           xKey="order"
           xLabel="正式请求返回序号"
@@ -340,6 +339,10 @@ function Results({ run }: { run: BenchmarkRun }) {
       </div>
       <details className="rounded-lg border p-3 text-sm">
         <summary>指标口径与配置快照</summary>
+        <p className="mt-2">
+          预热不计入统计；成功请求的耗时采用最近秩分位数。Token 吞吐仅使用服务 usage，任一成功请求缺失 usage
+          时整档留空，档位结束后显示。
+        </p>
         <p className="mt-2">
           排队时间从本档任务创建至发出请求；首正文和首推理从发出请求计时。生成阶段为首正文至最后正文；数据块间隔包含正文或推理增量，不等同逐
           Token 延迟。聚合吞吐 = 本档成功请求的输出总量 ÷
@@ -492,7 +495,7 @@ export default function LlmBenchmarkPage() {
     <PageShell>
       <ToolPageHead
         title="接口压测"
-        help="OpenAI 兼容 Chat Completions 流式接口；维持固定并发，完成后补发。失败不重试。配置独立于页面自动化。"
+        help="OpenAI 兼容 Chat Completions 流式接口；保持固定并发，空出的请求会补发，失败不自动重试。"
         actions={
           <>
             <Button variant="outline" disabled={history.isFetching} onClick={() => void history.refetch()}>
@@ -520,7 +523,7 @@ export default function LlmBenchmarkPage() {
         <TabsContent value="config">
           <div className="grid gap-4 lg:grid-cols-2">
             <fieldset disabled={starting || !!active} className="space-y-3 rounded-lg border p-4">
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="bench-endpoint">接口地址</Label>
                 <Input
                   id="bench-endpoint"
@@ -528,11 +531,11 @@ export default function LlmBenchmarkPage() {
                   onChange={(e) => update("endpoint", e.target.value)}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="bench-model">模型名</Label>
                 <Input id="bench-model" value={config.model} onChange={(e) => update("model", e.target.value)} />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="bench-key">API Key（仅本次会话，不落盘）</Label>
                 <Input
                   id="bench-key"
@@ -542,7 +545,7 @@ export default function LlmBenchmarkPage() {
                   onChange={(e) => setApiKey(e.target.value)}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="bench-prompt">测试文本</Label>
                 <Textarea
                   id="bench-prompt"
@@ -553,7 +556,7 @@ export default function LlmBenchmarkPage() {
               </div>
             </fieldset>
             <fieldset disabled={starting || !!active} className="space-y-3 rounded-lg border p-4">
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="bench-steps">并发阶梯（逗号分隔，1–64，最多 8 档）</Label>
                 <Input id="bench-steps" value={steps} onChange={(e) => setSteps(e.target.value)} />
               </div>
@@ -566,7 +569,7 @@ export default function LlmBenchmarkPage() {
                     { key: "maxTokens", label: "输出上限（Token）", min: 1, max: 131072 },
                   ] as const
                 ).map((f) => (
-                  <div key={f.key} className="space-y-1">
+                  <div key={f.key} className="space-y-2">
                     <Label htmlFor={`bench-${f.key}`}>{f.label}</Label>
                     <Input
                       id={`bench-${f.key}`}
@@ -579,7 +582,7 @@ export default function LlmBenchmarkPage() {
                   </div>
                 ))}
               </div>
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="bench-temperature">Temperature（空值使用服务默认）</Label>
                 <Input
                   id="bench-temperature"
@@ -599,7 +602,7 @@ export default function LlmBenchmarkPage() {
                 请求流式 usage（服务不兼容时关闭）
               </label>
               <p className="text-muted-foreground text-xs">
-                开始后将向所填服务发送测试文本，预热也会发起真实请求，可能产生费用。配置与测试文本会随历史报告保存在本机。
+                开始后向所填服务发送测试文本，预热也会产生真实请求与费用；配置与文本随报告保存在本机。
               </p>
               <Button
                 disabled={

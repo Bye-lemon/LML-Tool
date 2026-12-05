@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { suggestSecretVars } from "@/lib/envProjects";
 import { DURATION, EASE } from "@/lib/motion-tokens";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/fluent-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { forwardRef, useRef, useState } from "react";
 
@@ -222,7 +222,7 @@ function EnvProjectPanel({
 }) {
   return (
     <div className="space-y-4">
-      <ConfigFormSection title="项目信息" hint="各 Profile 的值请在「Profile 管理」中维护。">
+      <ConfigFormSection title="项目信息">
         <div className="responsive-fields gap-3">
           <FormTextField
             form={form}
@@ -284,13 +284,11 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
   return (
     <Form form={form}>
       <div className="space-y-4">
-        <p className="text-muted-foreground text-sm">
-          在此定义自定义环境变量项目：包含哪些变量、哪些存入凭据管理器。Profile 具体取值请前往「Profile 管理」。
-        </p>
+        <p className="text-muted-foreground text-sm">变量与凭据归属在此定义；Profile 取值在「Profile 管理」中维护。</p>
 
         {fields.length === 0 ? (
           <div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-            尚无自定义项目。点击下方按钮创建第一个。
+            尚无自定义项目。
           </div>
         ) : (
           <Tabs value={activeTab} onValueChange={setActiveTab}>

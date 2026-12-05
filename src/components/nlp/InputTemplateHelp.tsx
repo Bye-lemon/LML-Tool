@@ -1,4 +1,4 @@
-import { CircleHelp } from "lucide-react";
+import { CircleHelp } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { inputTemplateHelp, inputTemplates, type InputTemplateKind } from "@/lib/nlp-input-templates";

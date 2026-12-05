@@ -27,10 +27,10 @@ export const MANAGED_TOOL_ROUTES = {
   ssh: route("ssh-config"),
   nav: route("nav"),
   pdfViewer: route("pdf-viewer"),
-  parquetViewer: route("parquet-viewer"),
   fileBase64: route("file-base64"),
   codeStats: route("code-stats"),
   imageGen: route("image-gen"),
+  dshPlugins: route("dsh-plugins"),
 } satisfies Record<string, ManagedRoute & { toolId: ToolId }>;
 
 export const MANAGED_ROUTE_ENTRIES = Object.values(MANAGED_TOOL_ROUTES);

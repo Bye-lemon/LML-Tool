@@ -97,10 +97,10 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
       {!embedded && <ToolPageHead title="容器镜像" />}
 
       <section className="bg-card/70 space-y-3 rounded-lg border p-4" aria-labelledby="registry-download-title">
-        <h2 id="registry-download-title" className="font-semibold">
+        <h2 id="registry-download-title" className="text-sm font-semibold">
           公开镜像 → OCI archive
         </h2>
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <Label htmlFor="registry-reference">镜像地址</Label>
           <Input
             id="registry-reference"
@@ -115,7 +115,7 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="registry-platform">镜像平台</Label>
             <Select value={platform} onValueChange={setPlatform} disabled={busy}>
               <SelectTrigger id="registry-platform" className="w-48">
@@ -135,8 +135,8 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
           </Button>
         </div>
         <p className="text-muted-foreground text-xs">
-          将向所填 Registry 及其鉴权、镜像层下载服务发送镜像请求，使用应用代理设置。仅支持匿名可读镜像；不读取
-          Docker/Podman 登录凭据。下载校验 SHA-256 后保存本地 .tar，不导入或启动容器。
+          将向所填 Registry 及其鉴权、镜像层服务发起请求，使用应用代理；不读取 Docker/Podman
+          登录凭据，仅支持匿名可读镜像。校验 SHA-256 后保存本地 .tar，不导入或启动容器。
         </p>
         <details className="text-muted-foreground text-xs">
           <summary className="cursor-pointer">归档、限额与取消</summary>
@@ -150,7 +150,7 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
 
       <section className="bg-card/70 mt-3 space-y-3 rounded-lg border p-4" aria-label="镜像文件层">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">镜像文件层</h2>
+          <h2 className="text-sm font-semibold">镜像文件层</h2>
           {busy && (
             <Button variant="outline" disabled={cancelling} onClick={() => void cancel()}>
               {cancelling ? "正在取消…" : "取消任务"}
@@ -158,7 +158,7 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
           )}
         </div>
         <p role="status" className="min-h-5 text-sm">
-          {status || "读取镜像清单后显示各层下载与校验进度。"}
+          {status}
         </p>
         <div
           role="region"
@@ -180,6 +180,9 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
                 />
               </div>
             ))}
+            {!busy && Object.keys(layers).length === 0 && (
+              <p className="text-muted-foreground rounded border border-dashed p-4 text-xs">尚未开始下载镜像层。</p>
+            )}
           </div>
         </div>
         {error && (

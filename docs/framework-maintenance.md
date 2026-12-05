@@ -42,10 +42,12 @@ JSON 包含 EXE SHA-256、系统版本、CPU 逻辑核数、进程树私有内�
 
 这是一项编译阶段的契约检查，不代替 Rust 输入验证或运行时数据校验。当前白名单覆盖任务状态、结构化任务错误和两类模型下载进度，其他既有接口按模块逐步纳入。
 
-## shadcn 与上游组件更新
+## UI SDK 与行为层更新
 
-仓库内 `src/components/ui` 是应用维护的源码。更新以单个组件为单位，在临时参考目录获取上游版本，比较 API、依赖和行为，再合并所需差异；不要对现有目录批量覆盖。参考版本、变更原因与本地偏差写入 PR。
+仓库内 `src/components/ui` 是应用维护的 Fluent 适配层，行为、ARIA、焦点与键盘由 `@ui-sdk/react` 提供。`@ui-sdk/react` 与 `@ui-sdk/core` 锁定同一精确 beta 版本（当前 `0.1.0-beta.24`），不使用 `^`，不随 `npm update` 自动升级。升级以单个包版本为单位：先读 `node_modules/@ui-sdk/react/docs/llms.txt` 与受影响组件的 `docs/components/<name>.md`，在临时参考目录比较 API、`render` 合并、`data-*` 状态、top layer 行为和依赖，再在适配层合并差异；不要对现有目录批量覆盖。参考版本、变更原因与本地偏差写入 PR。
 
-必须保留 Windows 明/暗/高对比语义色、减少动画设置、焦点可见性、键盘操作、已有 `press-feedback` 和中文可访问名称。文件导入继续复用 `FileDropzone` 的格式校验与原生路径授权；表单继续兼容 React Hook Form/Zod，不能因更新字段外观而丢失错误关联或忙碌状态。
+必须保留 Windows 明/暗/高对比语义色、减少动画设置、焦点可见性、键盘操作、已有 `press-feedback` 和中文可访问名称。文件导入继续复用 `FileDropzone` 的格式校验与原生路径授权；表单继续兼容 React Hook Form/Zod，不能因更新字段外观而丢失错误关联或忙碌状态。不引入 `@ui-sdk/core/web.css`，视觉仍由 Tailwind 与 `windows-theme.css` 提供。
 
-新增组件先采用统一包装层，业务页面不复制第三方控件实现。Resizable 等交互组件记录持久化键、尺寸下限、键盘步长、重置行为及窄窗回退；右键菜单保留文本输入原生编辑操作。只测试修改涉及的交互，完整跨主题、缩放、键盘和桌面回归纳入统一验收。
+Beta 升级门槛：升级 PR 必须附上游版本与变更摘要、受影响组件的契约测试（ARIA、焦点、键盘、top layer）、浅/深/高对比度与窄窗走查、bundle 净增记录和单适配器回滚点；`npm run typecheck`、相关 Vitest 与 `npm run build` 通过。任一核心交互回归就回退该版本，不在业务页面加兼容分支；无法兼容时按 Apache-2.0 打补丁或回退单个适配器。
+
+新增组件先采用统一包装层，业务页面不复制 SDK parts 或第三方控件实现。Radix/shadcn 与 `components.json` 已在本轮迁移清退；新增代码禁止引入第二套通用控件或默认视觉。Resizable 等交互组件记录持久化键、尺寸下限、键盘步长、重置行为及窄窗回退；右键菜单保留文本输入原生编辑操作。只测试修改涉及的交互，完整跨主题、缩放、键盘和桌面回归纳入统一验收。

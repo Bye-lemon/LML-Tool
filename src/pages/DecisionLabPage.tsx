@@ -1,6 +1,6 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- Bounded JSON evidence regions need keyboard scrolling. */
 import { CodePreview } from "@/components/ui/code-highlight";
-import { BarChart3, Play, Plus, Trash2 } from "lucide-react";
+import { BarChart3, Play, Plus, Trash2 } from "@/components/ui/fluent-icons";
 import { useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DecisionQuestionEditor } from "@/components/DecisionQuestionEditor";
@@ -63,7 +63,7 @@ function BoxPreview({
     <div className="space-y-2">
       {images.length > 1 && (
         <div className="space-y-1">
-          <Label>叠加查看图片（请按本题指令选择）</Label>
+          <Label>叠加查看图片</Label>
           <Select value={String(index)} onValueChange={(value) => setIndex(Number(value))}>
             <SelectTrigger aria-label="定位框预览图片">
               <SelectValue />
@@ -93,7 +93,7 @@ function BoxPreview({
           />
         </div>
       )}
-      <p className="text-muted-foreground text-xs">定位框不代表目标存在；请结合本题图片与是非判断结果确认。</p>
+      <p className="text-muted-foreground text-xs">定位框不代表目标存在，需结合是非判断确认。</p>
     </div>
   );
 }
@@ -295,13 +295,10 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
   return (
     <div>
       {protocol === "openai" && (
-        <p className="text-muted-foreground mb-3 text-xs">
-          OpenAI Decisions 公开 Beta。结构化上下文与问题描述会转换为 JSON 文本；是 / 否判定说明合并到 Predicate
-          指令中。当前支持 gpt-6-luna。
-        </p>
+        <p className="text-muted-foreground mb-3 text-xs">OpenAI Decisions 公开 Beta，当前支持 gpt-6-luna。</p>
       )}
       <p className="text-muted-foreground mb-3 text-xs">
-        运行会将上下文与问题发送到填写的接口。草稿、密钥和最近 20 次记录仅保留在本次窗口会话中；关闭窗口后清除。
+        运行会把上下文、图片与问题发送到所填接口；草稿、密钥和最近 20 次记录仅存本窗口，关闭即清除。
       </p>
       <WorkbenchSplit
         storageKey={`decision-lab-${protocol}`}
@@ -315,7 +312,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
           aria-label="实验输入"
         >
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-            <h2 className="font-semibold">实验输入</h2>
+            <h2 className="text-sm font-semibold">实验输入</h2>
             <Button disabled={busy} onClick={() => void lab.run()}>
               <Play className="size-4" />
               {busy ? "请求中…" : "运行实验"}
@@ -332,13 +329,13 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                 正在等待接口响应，最长 {draft.timeoutSeconds} 秒。
               </p>
             )}
-            <fieldset disabled={busy} className="min-w-0 space-y-5">
+            <fieldset disabled={busy} className="min-w-0 space-y-4">
               <details className="rounded-md border p-3">
                 <summary className="cursor-pointer text-sm">
                   接口配置 <span className="text-muted-foreground ml-2 font-mono text-xs">{draft.model}</span>
                 </summary>
                 <div className="@container/config mt-3 grid min-w-0 gap-3">
-                  <div className="space-y-1">
+                  <div className="space-y-2">
                     <Label htmlFor="decision-endpoint">完整请求地址</Label>
                     <Input
                       id="decision-endpoint"
@@ -350,7 +347,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                     </p>
                   </div>
                   <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       <Label htmlFor="decision-model">模型 ID</Label>
                       <Input
                         id="decision-model"
@@ -358,7 +355,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                         onChange={(e) => update({ model: e.target.value })}
                       />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       <Label htmlFor="decision-timeout">超时（秒）</Label>
                       <Input
                         id="decision-timeout"
@@ -379,7 +376,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                       长上下文（实验，最多 262k Token；速度与准确率可能下降）
                     </label>
                   )}
-                  <div className="space-y-1">
+                  <div className="space-y-2">
                     <Label htmlFor="decision-key">API Key（Bearer，可留空）</Label>
                     <Input
                       id="decision-key"
@@ -392,9 +389,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                 </div>
               </details>
               {protocol === "systemone" && (
-                <p className="text-muted-foreground text-xs">
-                  图片与 Box 为实验能力；Box 总会返回一个框，不能单凭定位框判断目标存在。
-                </p>
+                <p className="text-muted-foreground text-xs">图片与 Box 为实验能力；Box 总会返回一个框。</p>
               )}
               <DecisionStateEditor draft={draft} disabled={busy} onChange={update} />
               {
@@ -425,9 +420,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                     </p>
                   )}
                   {protocol === "systemone" && !!draft.images?.length && (
-                    <p className="text-muted-foreground text-xs">
-                      图片按导入顺序放在 images[0] 等路径，原上下文放在 context 下。下方图片引用可用于问题和判定标准。
-                    </p>
+                    <p className="text-muted-foreground text-xs">图片引用路径可用于问题和判定标准。</p>
                   )}
                   {(draft.images ?? []).map((image, index) => (
                     <div key={index} className="flex items-center gap-2 rounded-md border p-2">
@@ -495,7 +488,6 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
                     </section>
                   ))}
                 </StaggerList>
-                {!draft.questions.length && <p className="text-muted-foreground text-sm">添加问题后运行实验。</p>}
               </section>
             </fieldset>
           </div>
@@ -505,8 +497,8 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
           aria-label="实验结果"
         >
           <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
-            <BarChart3 className="text-primary size-5" />
-            <h2 className="font-semibold">实验结果</h2>
+            <BarChart3 className="text-primary size-4" />
+            <h2 className="text-sm font-semibold">实验结果</h2>
             <HelpTooltip label="结果快照说明">
               结果对应运行时的输入快照。编辑左侧输入不会修改历史结果；加载到编辑区后需重新运行。
             </HelpTooltip>
@@ -540,7 +532,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
             )}
             {changed && (
               <p role="status" className="text-muted-foreground rounded-md border p-3 text-xs">
-                输入已修改，以下仍为所选记录的运行结果。重新运行后查看新结果。
+                输入已修改，以下仍为所选记录的结果。
               </p>
             )}
             {selected ? (
@@ -548,10 +540,9 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
             ) : (
               <div className="bg-muted/10 flex min-h-64 flex-col items-center justify-center gap-3 rounded-md border border-dashed p-6 text-center">
                 <div className="bg-primary/10 text-primary rounded-lg p-3">
-                  <BarChart3 className="size-7" />
+                  <BarChart3 className="size-6" />
                 </div>
                 <p className="font-medium">运行后在这里查看决策与概率</p>
-                <p className="text-muted-foreground max-w-64 text-sm">填写上下文和问题，选择“运行实验”。</p>
               </div>
             )}
             <details className="rounded-md border p-3">

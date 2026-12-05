@@ -1,6 +1,6 @@
 import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { Copy, Download, ExternalLink, RefreshCw, Search } from "@/components/ui/fluent-icons";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
@@ -210,7 +210,7 @@ export default function MaterialsPage() {
     <PageShell wide>
       <ToolPageHead
         title="素材搜索"
-        help="图标首次联网读取图标库，缓存后可离线使用。图片搜索需配置 Unsplash Access Key，搜索关键词与筛选条件会发送给 Unsplash。Logo 使用公开来源，品牌使用权须另外核对。"
+        help="图标首次联网读取图标库，缓存后可离线使用。图片搜索会把关键词与筛选条件发送给 Unsplash。"
         actions={
           tab === "icons" ? (
             <Button
@@ -321,10 +321,6 @@ export default function MaterialsPage() {
                 />
                 仅搜索本地缓存
               </label>
-              <span className="text-muted-foreground ml-auto flex min-h-9 items-center gap-1 text-xs">
-                <ShieldCheck className="size-4" />
-                允许商用 · 保留许可声明
-              </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="图标库状态">
               {MATERIAL_COLLECTIONS.filter((source) => collection === "all" || source.id === collection).map(
@@ -507,7 +503,7 @@ export default function MaterialsPage() {
                       返回图标结果
                     </Button>
                     <div>
-                      <h2 className="font-semibold break-all">{current.asset.name}</h2>
+                      <h2 className="text-sm font-semibold break-all">{current.asset.name}</h2>
                       <p className="text-muted-foreground mt-1 text-xs">
                         {current.asset.collection} · v{current.version}
                       </p>
@@ -520,8 +516,9 @@ export default function MaterialsPage() {
                       />
                     </div>
                     <div className="space-y-2 text-sm">
-                      <p>{current.license} · 允许商用</p>
-                      <p className="text-muted-foreground text-xs">分发时保留版权和许可声明。</p>
+                      <p className="text-muted-foreground text-xs">
+                        {current.license} · 允许商用；分发时保留版权和许可声明。
+                      </p>
                       <Button
                         variant="link"
                         size="sm"
@@ -536,7 +533,7 @@ export default function MaterialsPage() {
                     </div>
                   </>
                 ) : (
-                  <p className="text-muted-foreground text-sm">选择图标后查看预览与许可。</p>
+                  <p className="text-muted-foreground text-sm">尚未选择图标。</p>
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex min-w-0 flex-col gap-1">

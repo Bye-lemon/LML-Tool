@@ -1,5 +1,4 @@
-import { useId, type ReactElement, type ReactNode } from "react";
-import { Slot } from "@radix-ui/react-slot";
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
@@ -25,12 +24,18 @@ export function Field({
   const id = suppliedId ?? generatedId;
   const describedBy =
     [description ? `${id}-description` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+  const control = {
+    id,
+    "aria-describedby": describedBy,
+    "aria-invalid": Boolean(error),
+  };
+  const cloned = isValidElement(children)
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, control)
+    : children;
   return (
     <div className={cn("space-y-2", className)} aria-busy={busy || undefined}>
       <Label htmlFor={id}>{label}</Label>
-      <Slot id={id} aria-describedby={describedBy} aria-invalid={Boolean(error)}>
-        {children}
-      </Slot>
+      {cloned}
       {description && (
         <p id={`${id}-description`} className="text-muted-foreground text-xs">
           {description}

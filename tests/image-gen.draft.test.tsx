@@ -528,7 +528,7 @@ it("supports the delete confirmation while history is open in the right drawer",
 it("previews Gallery images in a dialog and edits the selected result only on request", async () => {
   setupDeletion();
   await screen.findByRole("button", { name: "查看结果" });
-  await userEvent.click(screen.getByRole("button", { name: "Gallery" }));
+  await userEvent.click(screen.getByRole("button", { name: "图库" }));
   expect(await screen.findByRole("region", { name: "图片 Gallery" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "查看结果图片 2" }));
   expect(await screen.findByText("结果预览：2 张")).toBeInTheDocument();
@@ -701,7 +701,7 @@ it("Gallery shares the prompt and input dialog and edits the saved source", asyn
     </MemoryRouter>,
   );
   await screen.findByRole("button", { name: "查看提示词与参数" });
-  await userEvent.click(screen.getByRole("button", { name: "Gallery" }));
+  await userEvent.click(screen.getByRole("button", { name: "图库" }));
   const gallery = screen.getByRole("region", { name: "图片 Gallery" });
   await userEvent.click(within(gallery).getAllByRole("button", { name: "查看提示词与参数" })[0]);
   expect(await screen.findByRole("textbox", { name: "完整提示词" })).toHaveValue("saved prompt");

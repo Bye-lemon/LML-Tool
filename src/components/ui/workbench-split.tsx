@@ -1,4 +1,5 @@
 import { Children, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Resizable, ResizableHandle, ResizablePanel } from "@ui-sdk/react/resizable";
 import { cn } from "@/lib/utils";
 
 /** A two-pane workspace; persisted preferences never override available pane width. */
@@ -60,73 +61,49 @@ export function WorkbenchSplit({
     }
   };
   const panels = Children.toArray(children);
+  const first = <div className="flex min-h-0 min-w-0 flex-col">{panels[0]}</div>;
+  const second = <div className="flex min-h-0 min-w-0 flex-col">{panels[1]}</div>;
   return (
     <div
       ref={container}
       data-layout={wide ? "horizontal" : "vertical"}
-      className={cn("group/workbench grid min-h-0 min-w-0", !wide && "gap-4", className)}
-      style={wide ? { gridTemplateColumns: `minmax(0,${actual}fr) 16px minmax(0,${100 - actual}fr)` } : undefined}
+      className={cn("group/workbench min-h-0 min-w-0", !wide && "grid gap-4", className)}
     >
-      <div id={`${id}-first`} className="flex min-h-0 min-w-0 flex-col">
-        {panels[0]}
-      </div>
-      {wide && (
-        // WAI-ARIA window splitter is an interactive separator when aria-valuenow is present.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-        <div
-          role="separator"
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Interactive WAI-ARIA window splitter.
-          tabIndex={0}
-          aria-label={label}
-          aria-orientation="vertical"
-          aria-controls={`${id}-first`}
-          aria-valuemin={minimum}
-          aria-valuemax={maximum}
-          aria-valuenow={Math.round(actual)}
-          aria-valuetext={`左侧 ${Math.round(actual)}%`}
-          title="拖动或使用左右方向键调整；Enter 或双击恢复默认比例"
-          className="group focus-visible:outline-ring flex min-h-16 cursor-col-resize touch-none items-center justify-center self-stretch rounded focus-visible:outline-2"
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            event.currentTarget.focus();
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            const bounds = container.current!.getBoundingClientRect();
-            update(((event.clientX - bounds.left - 8) / available) * 100);
-          }}
-          onPointerUp={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId))
-              event.currentTarget.releasePointerCapture(event.pointerId);
-          }}
-          onDoubleClick={() => update(defaultRatio)}
-          onKeyDown={(event) => {
-            if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-            const step = event.shiftKey ? 10 : 2;
-            const value =
-              event.key === "ArrowLeft"
-                ? actual - step
-                : event.key === "ArrowRight"
-                  ? actual + step
-                  : event.key === "Home"
-                    ? minimum
-                    : event.key === "End"
-                      ? maximum
-                      : event.key === "Enter"
-                        ? defaultRatio
-                        : null;
-            if (value !== null) {
-              event.preventDefault();
-              update(value);
-            }
-          }}
+      {wide ? (
+        <Resizable
+          orientation="horizontal"
+          layout={[actual, 100 - actual]}
+          onLayoutChange={(next) => update(next[0])}
+          step={2}
+          largeStep={10}
+          className="h-full min-h-0 min-w-0"
         >
-          <span className="bg-border group-hover:bg-primary h-12 w-1 rounded-full" />
-        </div>
+          <ResizablePanel id={`${id}-first`} minSize={`${minFirst}px`} maxSize={`${maximum}%`}>
+            {first}
+          </ResizablePanel>
+          <ResizableHandle
+            aria-label={label}
+            title="拖动或使用左右方向键调整；Enter 或双击恢复默认比例"
+            className="group focus-visible:outline-ring flex min-h-16 w-4 cursor-col-resize touch-none items-center justify-center self-stretch rounded focus-visible:outline-2"
+            onDoubleClick={() => update(defaultRatio)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              update(defaultRatio);
+            }}
+          >
+            <span className="bg-border group-hover:bg-primary h-12 w-1 rounded-full" />
+          </ResizableHandle>
+          <ResizablePanel id={`${id}-second`} minSize={`${minSecond}px`}>
+            {second}
+          </ResizablePanel>
+        </Resizable>
+      ) : (
+        <>
+          {first}
+          {second}
+        </>
       )}
-      <div className="flex min-h-0 min-w-0 flex-col">{panels[1]}</div>
     </div>
   );
 }

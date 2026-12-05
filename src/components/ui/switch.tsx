@@ -1,27 +1,26 @@
 import * as React from "react";
-import * as SwitchPrimitives from "@radix-ui/react-switch";
+import { Switch as UISwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { cn } from "@/lib/utils";
 
-const Switch = React.forwardRef<
-  React.ElementRef<typeof SwitchPrimitives.Root>,
-  React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
->(({ className, ...props }, ref) => (
-  <SwitchPrimitives.Root
-    className={cn(
-      "windows-switch peer data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=unchecked]:bg-control data-[state=unchecked]:border-input focus-windows disabled:border-text-disabled disabled:bg-control-disabled inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-[3px] transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-100",
-      className,
-    )}
-    {...props}
-    ref={ref}
-  >
-    <SwitchPrimitives.Thumb
+const Switch = React.forwardRef<HTMLButtonElement, React.ComponentProps<typeof UISwitch>>(
+  ({ className, ...props }, ref) => (
+    <UISwitch
       className={cn(
-        "windows-switch-thumb bg-foreground data-[state=checked]:bg-primary-foreground duration-ui pointer-events-none block h-3 w-3 rounded-full ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0 motion-reduce:transition-none",
+        "windows-switch peer data-checked:bg-primary data-checked:border-primary data-unchecked:bg-control data-unchecked:border-input focus-windows disabled:border-text-disabled disabled:bg-control-disabled inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-[3px] transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-100",
+        className,
       )}
-      style={{ transitionTimingFunction: "var(--ease-expo-out)" }}
-    />
-  </SwitchPrimitives.Root>
-));
-Switch.displayName = SwitchPrimitives.Root.displayName;
+      {...props}
+      ref={ref}
+    >
+      <SwitchThumb
+        className={cn(
+          "windows-switch-thumb bg-foreground data-checked:bg-primary-foreground duration-ui pointer-events-none block h-3 w-3 rounded-full ring-0 transition-transform data-checked:translate-x-5 data-unchecked:translate-x-0 motion-reduce:transition-none",
+        )}
+        style={{ transitionTimingFunction: "var(--ease-expo-out)" }}
+      />
+    </UISwitch>
+  ),
+);
+Switch.displayName = "Switch";
 
 export { Switch };

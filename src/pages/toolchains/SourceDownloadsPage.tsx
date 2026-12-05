@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, RefreshCw, Globe, History, ArrowRight } from "lucide-react";
+import { FolderOpen, RefreshCw, Globe, History, ArrowRight } from "@/components/ui/fluent-icons";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -74,12 +74,16 @@ function SourceDetail({
     <div className="@container/source space-y-3">
       <div className="space-y-2 rounded-md border p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold">{source.label}</h2>
-          <Badge className="shrink-0 whitespace-nowrap" variant={source.status === "unknown" ? "warning" : "outline"}>
-            {SOURCE_STATUS[source.status] ?? source.status}
-          </Badge>
+          <h2 className="text-sm font-semibold">{source.label}</h2>
+          {source.status === "verified" || source.status === "observed" ? (
+            <span className="text-muted-foreground text-xs">{SOURCE_STATUS[source.status] ?? source.status}</span>
+          ) : (
+            <Badge className="shrink-0 whitespace-nowrap" variant={source.status === "unknown" ? "warning" : "outline"}>
+              {SOURCE_STATUS[source.status] ?? source.status}
+            </Badge>
+          )}
           <Button className="ml-auto" size="sm" variant="ghost" onClick={() => setPanel("layers")}>
-            配置来源与覆盖线索
+            来源与覆盖
           </Button>
         </div>
         <p className="font-mono text-sm break-all">{source.value || "尚未确认地址"}</p>
@@ -169,7 +173,7 @@ function SourceDetail({
           <p className="text-muted-foreground text-xs">{SOURCE_PRESET_CONDITIONS[source.id]}</p>
         )}
         <div className="grid items-start gap-3 @min-[36rem]/source:grid-cols-[minmax(0,1fr)_200px]">
-          <div className="space-y-1.5 @min-[36rem]/source:order-2">
+          <div className="space-y-2 @min-[36rem]/source:order-2">
             <Label htmlFor="development-source-scope">修改一层配置</Label>
             <Select value={scope} onValueChange={setScope} disabled={!!busy}>
               <SelectTrigger id="development-source-scope">
@@ -181,7 +185,7 @@ function SourceDetail({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="development-source-value">新地址</Label>
             <Input
               id="development-source-value"
@@ -237,7 +241,7 @@ function SourceDetail({
             <DialogDescription>测试由应用客户端发起，结果不能替代包管理器自身的下载验证。</DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="development-test-url">待测地址</Label>
               <Input
                 id="development-test-url"
@@ -249,9 +253,7 @@ function SourceDetail({
                 disabled={!!busy}
                 className="font-mono text-xs"
               />
-              <p className="text-muted-foreground text-xs">
-                点击后向此地址发送 GET 请求，读取响应头和首段数据；不发送包管理器凭据，不自动跟随重定向。
-              </p>
+              <p className="text-muted-foreground text-xs">只发送测试请求，不携带包管理器凭据，不自动跟随重定向。</p>
             </div>
             <Button variant="outline" disabled={!!busy || !url.trim()} onClick={() => void test()}>
               {busy === "test" ? <Spinner size="sm" /> : <Globe className="h-4 w-4" />}测试此地址
@@ -417,7 +419,7 @@ export default function SourceDownloadsPage() {
           <QueryErrorState title="软件源扫描失败" error={query.error} onRetry={() => void query.refetch()} />
         )}
         {query.data && (
-          <div className="grid items-start gap-5 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
             <StaggerList className="responsive-cards gap-2 @min-[48rem]/page:grid-cols-1">
               {sources.map((source) => (
                 <Button
@@ -433,12 +435,18 @@ export default function SourceDownloadsPage() {
                     <span className="min-w-0 truncate text-sm font-medium" title={source.label}>
                       {source.label}
                     </span>
-                    <Badge
-                      className="shrink-0 whitespace-nowrap"
-                      variant={source.status === "unknown" ? "warning" : "outline"}
-                    >
-                      {SOURCE_STATUS[source.status]}
-                    </Badge>
+                    {source.status === "verified" || source.status === "observed" ? (
+                      <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap">
+                        {SOURCE_STATUS[source.status]}
+                      </span>
+                    ) : (
+                      <Badge
+                        className="shrink-0 whitespace-nowrap"
+                        variant={source.status === "unknown" ? "warning" : "outline"}
+                      >
+                        {SOURCE_STATUS[source.status]}
+                      </Badge>
+                    )}
                   </span>
                   <span className="text-muted-foreground block truncate font-mono text-xs">
                     {source.value ?? "地址待确认"}

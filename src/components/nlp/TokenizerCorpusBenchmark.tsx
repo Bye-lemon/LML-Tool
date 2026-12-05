@@ -31,7 +31,7 @@ import {
 import { downloadNlpJson } from "@/lib/nlp-tokenizer-report";
 import { isTauriRuntime } from "@/lib/tools-constants";
 import type { BenchmarkSummary, TokenizerInfo } from "@/types/nlp";
-import { Download, Play, Square } from "lucide-react";
+import { Download, Play, Square } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DatasetInput } from "./DatasetInput";
 import { TextTransfer } from "./TextTransfer";
@@ -173,12 +173,12 @@ export function TokenizerCorpusBenchmark({
     );
   }
   return (
-    <section className="mt-5 space-y-5" aria-label="数据集 Tokenizer 评估">
+    <section className="mt-4 space-y-4" aria-label="数据集 Tokenizer 评估">
       {showInput && <DatasetInput scope={scope} label="分词评估数据集" allowId allowGroup />}
-      <div className="bg-card space-y-4 rounded-xl border p-5">
+      <div className="bg-card space-y-4 rounded-xl border p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">评估参数</h2>
-          <span className="text-muted-foreground text-xs">固定 {dataset.records.length} 条样本 · Rust 后台批处理</span>
+          <h2 className="text-sm font-semibold">评估参数</h2>
+          <span className="text-muted-foreground text-xs tabular-nums">固定 {dataset.records.length} 条样本</span>
         </div>
         {!isTauriRuntime() && (
           <Alert role="note">
@@ -192,7 +192,7 @@ export function TokenizerCorpusBenchmark({
         )}
         <div className="responsive-panels">
           <div className="space-y-3">
-            <h3 className="text-sm font-medium">选择 1–4 个缓存模型</h3>
+            <h3 className="text-sm font-semibold">选择 1–4 个缓存模型</h3>
             <div className="max-h-48 space-y-2 overflow-auto">
               {cached.map((item) => (
                 <label key={item.model} className="flex items-center gap-2 text-sm">
@@ -208,11 +208,13 @@ export function TokenizerCorpusBenchmark({
                   <span className="text-muted-foreground text-xs">{item.algorithm}</span>
                 </label>
               ))}
-              {!cached.length && <p className="text-muted-foreground text-sm">请先在上方下载并缓存 Tokenizer。</p>}
+              {!cached.length && (
+                <p className="text-muted-foreground text-sm">请先在资产中心的模型仓库缓存 Tokenizer。</p>
+              )}
             </div>
           </div>
           <div className="space-y-3">
-            <label htmlFor="tokenizer-context-budget" className="block space-y-1 text-sm">
+            <label htmlFor="tokenizer-context-budget" className="block space-y-2 text-sm">
               <span>上下文预算（Tokens）</span>
               <Input
                 id="tokenizer-context-budget"
@@ -234,10 +236,7 @@ export function TokenizerCorpusBenchmark({
               />
               解码时跳过特殊 Token
             </label>
-            <p className="text-muted-foreground text-xs">
-              编码添加特殊 Token：{special ? "开启" : "关闭"}。预算包括实际编码中的特殊
-              Token，不预留回答空间，不自动读取模型上下文上限。
-            </p>
+            <p className="text-muted-foreground text-xs">预算包括编码中的特殊 Token，不预留回答空间。</p>
           </div>
         </div>
         <p className="text-muted-foreground text-xs">
@@ -309,7 +308,7 @@ export function TokenizerCorpusBenchmark({
             </Alert>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">
+            <h2 className="text-sm font-semibold">
               评估结果 · {report.request.samples.length} 条记录{report.cancelled ? " · 部分完成" : ""}
             </h2>
             <div className="flex flex-wrap gap-2">
@@ -433,9 +432,9 @@ export function TokenizerCorpusBenchmark({
               </p>
             </details>
           )}
-          <section className="bg-card space-y-4 rounded-xl border p-5" aria-label="模型详细指标">
+          <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="模型详细指标">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-medium">模型详情与样本检查</h3>
+              <h3 className="text-sm font-semibold">模型详情与样本检查</h3>
               <NativeSelect
                 aria-label="查看异常样本模型"
                 className="bg-background max-w-full rounded border p-2 text-sm"

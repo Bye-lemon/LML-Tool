@@ -2,7 +2,7 @@ import type { ReactNode as DataGridRowContent } from "react";
 import { DataGridRecords } from "@/components/ui/data-grid";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded port list is focusable for keyboard scrolling. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, Skull } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, Skull } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { FadeIn } from "@/components/layout/motion";
@@ -361,21 +361,6 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
   return (
     <TooltipProvider>
       <div>
-        <div className="mb-4 flex justify-end">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Switch id="ports-auto-refresh" checked={autoRefresh} onCheckedChange={setAutoRefresh} />
-              <Label htmlFor="ports-auto-refresh" className="cursor-pointer text-sm font-normal">
-                自动刷新（30s）
-              </Label>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-              {isFetching ? <Spinner className="mr-2 size-4" /> : <RefreshCw className="mr-2 size-4" />}
-              刷新
-            </Button>
-          </div>
-        </div>
-
         {error && (
           <QueryErrorState title="刷新端口失败，显示上次已知状态" error={error} onRetry={() => void refetch()} />
         )}
@@ -389,8 +374,8 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
 
         <FadeIn>
           <Card className="mb-4">
-            <CardContent className="flex flex-wrap items-end gap-3 pt-6">
-              <div className="min-w-[10rem] flex-1 space-y-1.5">
+            <CardContent className="flex flex-wrap items-end gap-3 p-4">
+              <div className="min-w-[10rem] flex-1 space-y-2">
                 <Label htmlFor="port-lookup">按端口查询</Label>
                 <div className="mcp-port-input-wrap max-w-[12rem]">
                   <Input
@@ -410,6 +395,18 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                 {lookupLoading ? <Spinner className="mr-2 size-4" /> : <Search className="mr-2 size-4" />}
                 查询
               </Button>
+              <div className="ml-auto flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <Switch id="ports-auto-refresh" checked={autoRefresh} onCheckedChange={setAutoRefresh} />
+                  <Label htmlFor="ports-auto-refresh" className="cursor-pointer text-sm font-normal">
+                    自动刷新（30s）
+                  </Label>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+                  {isFetching ? <Spinner className="mr-2 size-4" /> : <RefreshCw className="mr-2 size-4" />}
+                  刷新
+                </Button>
+              </div>
               {lookupResult && !lookupError && (
                 <p className="text-muted-foreground w-full text-sm">
                   端口 <span className="font-mono">{lookupResult.port}</span>
@@ -485,9 +482,6 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
               <EmptyState
                 className={dataTableLayout.emptyState}
                 title={listeners.length === 0 ? "暂无监听端口" : "无匹配结果"}
-                description={
-                  listeners.length === 0 ? "当前未检测到 TCP/UDP 监听端口，可点击刷新重试。" : "尝试调整筛选条件。"
-                }
               />
             ) : (
               <DataGridScrollRegion label="端口监听列表，可横向滚动" axis="horizontal">
@@ -539,6 +533,7 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                             variant="ghost"
                             size="sm"
                             className="text-destructive hover:text-destructive"
+                            data-agent-confirm={`结束进程 PID ${row.pid}（${row.process_name}）`}
                             disabled={row.pid < 100 || killMutation.isPending || previewing}
                             onClick={() => void handlePreviewKill(row)}
                           >
@@ -599,7 +594,7 @@ export default function PortsPage() {
   return (
     <PageShell wide>
       <ToolPageHead title="端口管理" />
-      <Tabs defaultValue="listeners" className="space-y-4">
+      <Tabs defaultValue="listeners">
         <TabsList>
           <TabsTrigger value="listeners">监听列表</TabsTrigger>
           <TabsTrigger value="monitor" disabled={busy}>

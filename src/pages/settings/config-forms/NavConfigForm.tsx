@@ -2,7 +2,7 @@ import { useFormArray, useValidatedForm, type FormModel } from "@/components/ui/
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { FormTextField } from "@/components/ui/form-text-field";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/fluent-icons";
 import { forwardRef } from "react";
 
 import { ConfigFormSection } from "./ConfigFormSection";

@@ -111,13 +111,13 @@ export function EmbeddingMultiscaleProfile({
   return (
     <section className="bg-card space-y-3 rounded-xl border p-4" aria-label="多 K 邻域诊断">
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-medium">多 K 邻域诊断</h3>
+        <h3 className="text-sm font-semibold">多 K 邻域诊断</h3>
         <HelpTooltip label="多 K 邻域诊断说明">
           复用同一组锚点和候选，以不同邻居数量观察密度、引用集中程度与低密度尾部。所有结果按当前锚点等权描述，分层抽样结果不代表全库加权估计。
         </HelpTooltip>
       </div>
       <div className="flex flex-wrap gap-4">
-        <label className="space-y-1 text-sm">
+        <label className="space-y-2 text-sm">
           邻居数量 K
           <NativeSelect
             aria-label="诊断邻居数量 K"
@@ -134,7 +134,7 @@ export function EmbeddingMultiscaleProfile({
             ))}
           </NativeSelect>
         </label>
-        <label className="space-y-1 text-sm">
+        <label className="space-y-2 text-sm">
           图表
           <NativeSelect aria-label="多 K 诊断图表" value={view} onChange={(e) => setView(e.target.value as View)}>
             {(

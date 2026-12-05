@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
@@ -34,7 +34,7 @@ export default function ActivityLogSettings() {
       <ToolPageHead
         headingLevel={2}
         title="操作日志"
-        help="操作日志写入 ~/.lml-tool/logs/operations.log。"
+        note={<span className="font-mono">~/.lml-tool/logs/operations.log</span>}
         actions={
           <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => refetch()}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
@@ -43,7 +43,7 @@ export default function ActivityLogSettings() {
         }
       />
 
-      <SettingsSection title="最近操作" note={`共 ${logs.length} 条（最多显示 150 条）`}>
+      <SettingsSection title="最近操作" note={`共 ${logs.length} 条 · 最多显示 150 条`}>
         {logs.length === 0 ? (
           <p className="text-muted-foreground text-sm">暂无操作记录。</p>
         ) : (

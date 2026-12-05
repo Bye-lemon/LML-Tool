@@ -93,7 +93,7 @@ export function DatasetInput({
       <div className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-medium">{label}</h2>
+            <h2 className="text-sm font-semibold">{label}</h2>
           </div>
           <div className="flex items-center gap-2">
             {dataset.files.length > 0 && (
@@ -211,7 +211,7 @@ export function DatasetInput({
             解析异常和空数据保留在分母中，由各分析明确成功范围。
           </HelpTooltip>
 
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             <span>采样方式</span>
             <NativeSelect
               className="w-full"
@@ -224,7 +224,7 @@ export function DatasetInput({
               <NativeSelectOption value="stratified">按分组均衡抽样</NativeSelectOption>
             </NativeSelect>
           </label>
-          <label htmlFor={`${id}-limit`} className="space-y-1 text-xs">
+          <label htmlFor={`${id}-limit`} className="space-y-2 text-xs">
             <span>最多记录数</span>
             <Input
               id={`${id}-limit`}
@@ -237,7 +237,7 @@ export function DatasetInput({
             />
           </label>
           {dataset.config.strategy !== "first" && (
-            <label htmlFor={`${id}-seed`} className="space-y-1 text-xs">
+            <label htmlFor={`${id}-seed`} className="space-y-2 text-xs">
               <span>随机种子</span>
               <Input
                 id={`${id}-seed`}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Pencil, Maximize2, LoaderCircle } from "lucide-react";
+import { ImagePlus, Pencil, Maximize2, LoaderCircle } from "@/components/ui/fluent-icons";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

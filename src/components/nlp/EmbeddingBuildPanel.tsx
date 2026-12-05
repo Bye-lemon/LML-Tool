@@ -9,7 +9,7 @@ import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import type { EmbeddingModel } from "@/lib/nlp-embedding";
 import { setLabDraft, type LabDraft } from "@/lib/nlp-embedding-experiments";
 import type { parseVectorCorpus } from "@/lib/nlp-vector-lab";
-import { Database } from "lucide-react";
+import { Database } from "@/components/ui/fluent-icons";
 import { EmbeddingDatasetInput } from "./EmbeddingDatasetInput";
 import { InputTemplateHelp } from "./InputTemplateHelp";
 
@@ -48,9 +48,9 @@ export function EmbeddingBuildPanel({
       minSecond={300}
       className="items-start"
     >
-      <section className="bg-card space-y-4 rounded-xl border p-5" aria-label="逐行语料输入">
+      <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="逐行语料输入">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-medium">语料</h2>
+          <h2 className="text-sm font-semibold">语料</h2>
           <HelpTooltip label="逐行语料格式">
             每个非空行生成一个向量，保留原始行号，空行忽略、重复文本保留。JSONL 每行需要字符串 text，可选字符串 label
             作为主题标签、document_id 作为来源文档，两者独立保存；其他标量字段保留为元数据。
@@ -74,7 +74,7 @@ export function EmbeddingBuildPanel({
             if (files[0]) void onImport(files[0]);
           }}
         />
-        <label className="block space-y-1 text-xs">
+        <label className="block space-y-2 text-xs">
           语料格式
           <NativeSelect
             aria-label="语料格式"
@@ -111,11 +111,11 @@ export function EmbeddingBuildPanel({
         )}
       </section>
       <section
-        className="bg-card space-y-5 rounded-xl border p-5 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto"
+        className="bg-card space-y-4 rounded-xl border p-4 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto"
         aria-label="向量化设置"
       >
-        <h2 className="font-medium">建立向量库</h2>
-        <label htmlFor="vector-collection-name" className="block space-y-1 text-xs">
+        <h2 className="text-sm font-semibold">建立向量库</h2>
+        <label htmlFor="vector-collection-name" className="block space-y-2 text-xs">
           向量库名称
           <Input
             id="vector-collection-name"
@@ -126,7 +126,7 @@ export function EmbeddingBuildPanel({
             maxLength={120}
           />
         </label>
-        <label className="block space-y-1 text-xs">
+        <label className="block space-y-2 text-xs">
           已缓存的 Embedding 模型
           <NativeSelect
             aria-label="建库模型"
@@ -147,7 +147,7 @@ export function EmbeddingBuildPanel({
           (() => {
             const selected = cachedModels.find((m) => m.id === effectiveModel);
             return selected && "backend" in selected.protocol && selected.protocol.backend === "gguf" ? (
-              <label className="block space-y-1 text-xs">
+              <label className="block space-y-2 text-xs">
                 GGUF 推理设备
                 <NativeSelect
                   aria-label="建库 GGUF 推理设备"
@@ -162,7 +162,9 @@ export function EmbeddingBuildPanel({
               </label>
             ) : null;
           })()}
-        {!cachedModels.length && <p className="text-muted-foreground text-xs">请在本页模型与缓存区下载或导入模型。</p>}
+        {!cachedModels.length && (
+          <p className="text-muted-foreground text-xs">请在资产中心的模型仓库下载或导入模型。</p>
+        )}
         <label className="flex items-start gap-2 text-sm">
           <Checkbox
             className="mt-1"

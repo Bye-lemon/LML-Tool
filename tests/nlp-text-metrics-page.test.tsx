@@ -82,7 +82,7 @@ it("aborts changed input and ignores a late worker report", async () => {
   expect(pending).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "取消计算" }));
   expect(pending[1].signal.aborted).toBe(true);
-  expect(screen.getByText("计算已取消，后台 Worker 已终止。")).toBeInTheDocument();
+  expect(screen.getByText("计算已取消，后台任务已终止。")).toBeInTheDocument();
 });
 
 it("surfaces capacity failures as callouts without a stale export", async () => {

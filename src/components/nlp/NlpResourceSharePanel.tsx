@@ -5,7 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { downloadBlob } from "@/lib/browser-download";
 import { clearNlpSelection, getNlpResourceSnapshot, useNlpResources } from "@/lib/nlp-resources";
 import { NLP_TOOLS, restoreNlpTransfer, transferNlpText, useNlpWorkspace } from "@/lib/nlp-workspace";
-import { ArrowRight, Check, Copy, Download, History } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, History } from "@/components/ui/fluent-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 /** Content for the shared application resource dialog. The host owns focus capture and the shortcut. */

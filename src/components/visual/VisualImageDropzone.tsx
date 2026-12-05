@@ -1,4 +1,4 @@
-import { FileImage } from "lucide-react";
+import { FileImage } from "@/components/ui/fluent-icons";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
 interface VisualImageDropzoneProps {

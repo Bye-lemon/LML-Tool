@@ -32,7 +32,7 @@ export function SystemFontPicker({
   const current = fonts.find((font) => (font.id ?? font.path) === selected);
   const label = slot === "cjk" ? "CJK 系统字体" : "西文系统字体";
   return (
-    <div className="space-y-2 rounded-md border p-3">
+    <div className="space-y-2">
       <label htmlFor={`system-font-${slot}`} className="text-xs font-medium">
         直接使用系统字体
       </label>

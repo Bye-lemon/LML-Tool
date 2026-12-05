@@ -48,20 +48,14 @@ export default function NetworkProxySettings() {
     }
   }
   return (
-    <section className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold">NLP 下载代理</h2>
-        <p className="text-muted-foreground mt-2 text-sm">
-          设置 Tokenizer 与 Embedding 模型下载使用的网络代理。保存后对新下载生效，进行中的下载继续使用原连接。
-        </p>
-      </div>
+    <section className="space-y-4">
       {!isTauri() && (
         <Alert>
           <AlertDescription>请在桌面应用中配置网络代理。</AlertDescription>
         </Alert>
       )}
       <fieldset disabled={!ready || busy} className="space-y-4">
-        <legend className="mb-3 text-sm font-medium">连接方式</legend>
+        <legend className="text-sm font-semibold">连接方式</legend>
         <RadioGroup
           aria-label="连接方式"
           value={settings.mode}
@@ -74,7 +68,7 @@ export default function NetworkProxySettings() {
           {(
             [
               ["system", "使用系统代理", "自动读取系统代理设置及代理环境变量；不支持 PAC 自动配置脚本。"],
-              ["custom", "使用指定代理", "通过下方填写的代理服务器连接。"],
+              ["custom", "使用指定代理", ""],
               ["direct", "不使用代理（直连）", "忽略系统代理和代理环境变量，直接连接下载源。"],
             ] as const
           ).map(([mode, label, description]) => (
@@ -87,14 +81,16 @@ export default function NetworkProxySettings() {
               <RadioGroupItem
                 id={`proxy-${mode}`}
                 value={mode}
-                aria-describedby={`proxy-${mode}-description`}
+                aria-describedby={description ? `proxy-${mode}-description` : undefined}
                 className="mt-1"
               />
               <span>
                 <span className="text-sm font-medium">{label}</span>
-                <span id={`proxy-${mode}-description`} className="text-muted-foreground mt-1 block text-sm">
-                  {description}
-                </span>
+                {description ? (
+                  <span id={`proxy-${mode}-description`} className="text-muted-foreground mt-0.5 block text-xs">
+                    {description}
+                  </span>
+                ) : null}
               </span>
             </label>
           ))}
@@ -113,14 +109,17 @@ export default function NetworkProxySettings() {
                 setSaved(false);
               }}
             />
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-xs leading-relaxed">
               支持 HTTP、HTTPS、SOCKS5、SOCKS5H，例如 socks5h://127.0.0.1:1080。暂不支持需要账号密码的代理。
             </p>
           </div>
         )}
-        <Button onClick={() => void save()} disabled={busy || !ready}>
-          {busy ? "保存中…" : "保存代理设置"}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-muted-foreground text-xs">保存后对新下载生效，进行中的下载继续使用原连接。</span>
+          <Button onClick={() => void save()} disabled={busy || !ready}>
+            {busy ? "保存中…" : "保存代理设置"}
+          </Button>
+        </div>
       </fieldset>
       {error && (
         <Alert variant="destructive">

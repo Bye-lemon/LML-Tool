@@ -17,18 +17,21 @@
 | -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | 桌面宿主             | Tauri 2 + Rust，Windows Only                           | 原生能力优先 Windows API / COM / 注册表；Git、npm、uv 等工具链按用途保留                          |
 | 页面与路由           | React + React Router `HashRouter`                      | `src/main.tsx`、`src/lib/routes.ts`；沿用懒加载，不另加路由系统                                   |
-| 通用 UI              | 项目 shadcn / Radix 适配层                             | `src/components/ui/`；业务页面复用项目控件                                                        |
+| 通用 UI              | UI SDK 行为层 + 项目 Fluent 适配层                      | `@ui-sdk/react/<component>` + `src/components/ui/`；业务页面只导入项目控件                        |
 | 页面结构             | `PageShell` + `ToolPageHead`                           | 内部复用 `WorkbenchSplit`、`SectionTabs` 等布局                                                   |
 | 样式与主题           | Tailwind + Fluent 语义 token                           | `src/index.css`、`cn()`；支持深浅色、系统强调色和高对比度                                         |
-| 功能图标             | Lucide                                                 | `lucide-react` 具名导入；工具身份集中于 `src/lib/tool-icons.ts`                                   |
+| 功能图标             | Segoe Fluent Icons                                     | `src/components/ui/fluent-icons.tsx` 具名导入；工具身份集中于 `src/lib/tool-icons.ts`；不引入 Lucide |
 | 组件编排动效         | Motion                                                 | `motion/react`、`src/components/layout/motion.tsx`、`PageTransition`                              |
 | 动效参数与偏好       | 共享 token + Windows 适配                              | `src/lib/motion-tokens.ts`、`useWindowsReducedMotion`；CSS 同样覆盖原生偏好                       |
 | 组件内部状态         | React `useState` / `useReducer`                        | 单个组件树的临时交互状态                                                                          |
 | 跨组件客户端会话状态 | TanStack Store                                         | `createStore`、`useSelector`、`setState`；按 scope / 任务 key 隔离                                |
 | 后端或远程数据缓存   | TanStack Query                                         | `src/lib/query-client.ts`、`src/hooks/useQueries.ts` 及领域 Query hooks；包括 IPC 可刷新快照      |
 | 表单与校验           | TanStack Form + Zod                                    | `src/components/ui/form-model.ts`、`form.tsx`；保留领域序列化器                                   |
+| 可搜索选择           | UI SDK Combobox                                        | `src/components/ui/combobox.tsx`；搜索、分组、空态和受控值走 SDK parts                           |
+| 批量操作栏           | UI SDK Toolbar                                         | `src/components/ui/action-bar.tsx`；选择状态仍由页面持有，Escape/焦点走 Toolbar                    |
+| 两栏工作台           | UI SDK Resizable                                       | `src/components/ui/workbench-split.tsx`；逻辑像素下限、窄窗上下回退和本地比例持久化在适配层        |
 | 通用统计图表         | TanStack Charts                                        | 笛卡尔图复用 `src/components/charts/CartesianChart.tsx`、`chart-model.ts`；极坐标等在领域组件组合 |
-| 数据表格             | Dice UI 适配层 + TanStack Table v9                     | `src/components/ui/data-grid.tsx`；第三方源代码在 `vendor/diceui`                                 |
+| 数据表格             | Dice UI 适配层 + TanStack Table v9                     | `src/components/ui/data-grid.tsx`；表格模型保留在 TanStack，行选择用 `TableAgent` 暴露稳定 ID，行内危险操作带 `data-agent-confirm` |
 | 步骤与排序           | Dice UI 源码适配                                       | `src/components/ui/stepper.tsx`、`src/components/ui/sortable.tsx`；业务状态仍由页面持有           |
 | 长列表虚拟化         | TanStack Virtual                                       | 通过 `useVirtualizerSnapshot` 读取可变实例；虚拟窗口不改变统计范围                                |
 | 防抖、节流和批处理   | TanStack Pacer                                         | 输入防抖复用 `src/lib/pacing.ts`；详见[接入范围](pacer-adoption.md)                               |
@@ -36,7 +39,7 @@
 | Markdown 展示        | TanStack Markdown                                      | 当前入口 `src/pages/minimax/ChatMessage.tsx`；流式解析与消息状态分离                              |
 | 只读代码高亮         | TanStack Highlight                                     | `src/lib/code-highlight.ts`、`src/components/ui/code-highlight.tsx`；按需注册语言                 |
 | 可编辑代码           | CodeMirror                                             | `@uiw/react-codemirror`；与只读高亮职责不同                                                       |
-| 提示与错误           | 项目 Sonner 包装 + 共享反馈                            | `src/lib/toast.ts`、`src/lib/feedback.ts`；查询失败优先 `QueryErrorState`                         |
+| 提示与错误           | UI SDK Toast + `OverlayHost` 适配层 + 共享反馈          | `src/components/ui/toast.tsx`、`src/lib/toast.ts`、`src/lib/feedback.ts`；查询失败优先 `QueryErrorState` |
 | 确认对话框           | `ConfirmProvider` / `useModals`                        | 不新增 `window.confirm`、`alert` 或独立全局确认状态                                               |
 | 文件导入             | `FileDropzone`                                         | 点击、键盘和拖拽共享校验；保留 Tauri 路径授权                                                     |
 | IPC 与错误契约       | 类型化领域 API + `invokeCommand`                       | `src/lib/tauri-commands.ts` 或领域 `*-api.ts`；DTO 由脚本生成                                     |
@@ -69,7 +72,7 @@
 
 ### 图标
 
-功能图标使用 Lucide 具名导入，尺寸用 `size-*`，颜色用 `currentColor` 与语义 token。纯图标按钮须有可访问名称。导航和可见性设置复用工具图标映射。Logo、素材、文件预览和数据图形不属于功能图标。
+功能图标使用 Segoe Fluent Icons 具名导入，尺寸用 `size-*`，颜色用 `currentColor` 与语义 token。Windows 10 回退 Segoe MDL2 Assets；纯图标按钮须有可访问名称。导航和可见性设置复用工具图标映射。Logo、素材、文件预览和数据图形不属于功能图标。
 
 ### 图表
 
@@ -79,7 +82,6 @@
 
 以下是职责例外：
 
-- 关系图与节点交互：统一使用 AntV G6，共享 `src/components/graphs/useG6Graph.ts` 与 `G6Controls`；D3 hierarchy 只计算层次坐标。资源地图与 DLL 依赖图共用主题、生命周期和视图控制，不引入第二套关系图引擎。
 - 正则结构图、向量投影、Trace 时间轴及证据关系：允许 SVG / Canvas，保留领域坐标和交互语义。
 - 图像掩膜编辑：React Konva；图像处理和标注不是统计图表。
 - 单值额度环和音频波形：允许局部 SVG，不为简单形状强加统计模型。
@@ -96,7 +98,9 @@
 
 普通按钮、复选框、输入和选择器使用 `components/ui`。原生元素允许存在于共享控件内部、隐藏文件输入、range / color 等专用控件、标题栏和图节点中，不能一概判为违规。自定义可见控件须明确热区、焦点、禁用、键盘和高对比度行为。
 
-`NativeSelect` 是兼容原生 value / change 契约的适配器，单选可见部分已使用 Radix，多选 / listbox 保留原生语义，不属于业务层混用两套选择器。
+通用控件的行为、ARIA、焦点与键盘由 `@ui-sdk/react` parts 提供；颜色、尺寸、材质和动效仍由 Tailwind 与 Windows token 提供。业务页面只从 `src/components/ui/` 导入，不直接引用 SDK parts；使用前先读 `node_modules/@ui-sdk/react/docs/llms.txt`，对应组件读 `docs/components/<name>.md`，自建 primitive 再读 `core.md` 与 `rendering.md`。不引入 `@ui-sdk/core/web.css`；浮层使用浏览器 top layer，需检查父级选择器和事件冒泡。迁移期 Radix/shadcn 仅作待清退存量，禁止新增；`@ui-sdk/react` 与 `@ui-sdk/core` 锁定同一精确版本（当前 `0.1.0-beta.24`），不使用 `^`。
+
+`NativeSelect` 是兼容原生 value / change 契约的适配器：单选保留原生表单值与 change 语义，可见弹层复用项目 `Select`；多选 / listbox 保留原生 `<select>`。复杂列表直接使用 `Select`（UI SDK Select 行为层）。
 
 ## 5. 数据访问、调度与反馈
 

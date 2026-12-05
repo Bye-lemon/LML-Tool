@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { createHashRouter, RouterProvider, Outlet, Link } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "sonner";
+import { OverlayHost } from "@ui-sdk/react/overlays";
 import { ThemeProvider } from "../../src/components/theme-provider";
 import { TooltipProvider } from "../../src/components/ui/tooltip";
 import { ConfirmProvider } from "../../src/components/layout/ConfirmProvider";
@@ -75,7 +75,7 @@ function Root() {
             <Link to="/nav/sync">导航同步</Link>
           </nav>
           <Outlet context={{ enabledToolIds: ids, onChangeEnabledTools: setIds }} />
-          <Toaster />
+          <OverlayHost />
         </UnsavedChangesProvider>
       </ConfirmProvider>
     </TooltipProvider>

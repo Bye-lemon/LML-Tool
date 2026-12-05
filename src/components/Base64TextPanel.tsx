@@ -30,9 +30,9 @@ export default function Base64TextPanel() {
     }
   };
   return (
-    <div className="space-y-4">
-      <p className="text-muted-foreground text-sm">
-        UTF-8 文本编解码；支持标准和 URL-safe 字符，解码接受省略填充。无效字符、混合字符集与非 UTF-8 字节将报错。
+    <div className="space-y-3">
+      <p className="text-muted-foreground text-xs">
+        上限 1 MiB UTF-8；解码接受 URL-safe 与省略填充；无效字符、混合字符集或非 UTF-8 字节会报错。
       </p>
       <div className="flex flex-wrap gap-4">
         <div className="flex items-center gap-2">

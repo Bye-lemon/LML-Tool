@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { ImageGenPromptDialog } from "./ImageGenPromptDialog";
 import type { QueuedImageTask } from "@/lib/image-gen-queue";

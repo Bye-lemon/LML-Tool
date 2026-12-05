@@ -16,10 +16,6 @@ pub(crate) fn config_dir() -> PathBuf {
         .join(".lml-tool")
 }
 
-pub(crate) fn agent_trace_dir() -> PathBuf {
-    config_dir().join("agent-trace")
-}
-
 /// 统一配置文件路径（~/.lml-tool/config.toml）
 pub(crate) fn config_path() -> PathBuf {
     config_dir().join("config.toml")

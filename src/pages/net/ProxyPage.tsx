@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { HelpTooltip } from "@/components/ui/tooltip";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/ui/fluent-icons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useApplyProxyMutation } from "@/hooks/useMutations";
 import { useProxyConfigQuery, useProxyStateQuery } from "@/hooks/useQueries";
@@ -203,10 +203,12 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
         {proxyStateError && (
           <QueryErrorState title="读取代理状态失败" error={proxyStateError} onRetry={refreshProxyState} />
         )}
-        <div className="bg-background/95 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 py-2 backdrop-blur-sm">
-          <p className="text-muted-foreground text-sm" role="status">
-            {proxyToggling ? "正在应用并确认系统状态…" : "修改选择后点击应用生效"}
-          </p>
+        <div className="bg-background/95 sticky top-0 z-10 flex flex-wrap items-center justify-end gap-3 py-2 backdrop-blur-sm">
+          {proxyToggling && (
+            <p className="text-muted-foreground text-sm" role="status">
+              正在应用并确认系统状态…
+            </p>
+          )}
           <Button type="button" disabled={!canApplyProxy || proxyToggling} onClick={() => void handleApplyProxy()}>
             {applyingProxy ? (
               <>
@@ -234,7 +236,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
         >
           <FadeIn delay={40}>
             <Card>
-              <CardContent className="space-y-5 p-5">
+              <CardContent className="space-y-4 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="proxy-manual-enabled" className="text-base font-semibold">
                     使用代理服务器
@@ -277,8 +279,8 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                       className="focus-windows cursor-pointer list-none [&::-webkit-details-marker]:hidden"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-sm font-medium">排除规则</h2>
-                        <span className="text-muted-foreground flex items-center gap-2 text-sm">
+                        <h2 className="text-sm font-semibold">排除规则</h2>
+                        <span className="text-muted-foreground flex items-center gap-2 text-xs tabular-nums">
                           已选 {selectedBypassProfiles.length} 组
                           <ChevronDown className="duration-ui h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                         </span>
@@ -342,7 +344,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
           </FadeIn>
           <FadeIn delay={80}>
             <Card>
-              <CardContent className="space-y-5 p-5">
+              <CardContent className="space-y-4 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Label htmlFor="proxy-setup-script" className="text-base font-semibold">

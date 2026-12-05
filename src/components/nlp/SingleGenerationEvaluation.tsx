@@ -76,7 +76,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
         )}
       </div>
       <div className="responsive-fields">
-        <label className="space-y-1 text-xs">
+        <label className="space-y-2 text-xs">
           分词方式
           <NativeSelect
             className="w-full"
@@ -89,7 +89,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
             <NativeSelectOption value="whitespace">空白分词（已分词文本）</NativeSelectOption>
           </NativeSelect>
         </label>
-        <label className="space-y-1 text-xs">
+        <label className="space-y-2 text-xs">
           BLEU 最高阶数
           <NativeSelect
             className="w-full"

@@ -290,5 +290,5 @@ it("blocks comparison until the lab has a complete model cache", () => {
   mocks.ready = false;
   render(<EmbeddingComparison left="left" right="right" />);
   expect(screen.getByRole("button", { name: "计算本地语义表征" })).toBeDisabled();
-  expect(screen.getByText(/请先在侧栏的 Embedding 实验室中下载模型/)).toBeInTheDocument();
+  expect(screen.getByText(/请先在资产中心的模型仓库中下载模型/)).toBeInTheDocument();
 });

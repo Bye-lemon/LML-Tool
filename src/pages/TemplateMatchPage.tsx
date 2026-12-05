@@ -32,7 +32,7 @@ import { savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const TEMPLATE_MATCH_TOOL_ID = "template-match";
@@ -116,12 +116,8 @@ export default function TemplateMatchPage() {
       setStatus("无法匹配");
       return;
     }
-    const scaleText =
-      matchedNeedleSize && matchedNeedleSize.scale !== 1 ? ` · 尺度 ${matchedNeedleSize.scale.toFixed(1)}` : "";
-    setStatus(
-      `最佳位置 (${matchResult.bestX}, ${matchResult.bestY}) · 分数 ${formatScore(method, matchResult.bestScore)}${scaleText}`,
-    );
-  }, [haystack, needle, matchResult, matchedNeedleSize, method, computing, templateTooLarge, setStatus]);
+    setStatus("匹配完成");
+  }, [haystack, needle, matchResult, computing, templateTooLarge, setStatus]);
 
   useVisualWorkbench({
     toolId: "template-match",
@@ -233,6 +229,7 @@ export default function TemplateMatchPage() {
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         title="模板匹配"
+        help="模板在主图范围内滑动匹配；归一化方法的分数通常越大越好。"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!haystack && !needle} onClick={clearAll}>
@@ -266,33 +263,27 @@ export default function TemplateMatchPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label className="text-muted-foreground text-xs">主图（搜索范围）</Label>
-              <VisualImageDropzone
-                active={hayDropActive}
-                hasImage={!!haystack}
-                label={hayLabel}
-                imageLabel="主图"
-                useNativePicker={isTauriRuntime()}
-                onNativePick={() => void pickNative("hay")}
-                onDragState={setHayDropActive}
-                onFiles={(f) => void loadFiles(f, "hay")}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label className="text-muted-foreground text-xs">模板</Label>
-              <VisualImageDropzone
-                active={needleDropActive}
-                hasImage={!!needle}
-                label={needleLabel}
-                imageLabel="模板"
-                useNativePicker={isTauriRuntime()}
-                onNativePick={() => void pickNative("needle")}
-                onDragState={setNeedleDropActive}
-                onFiles={(f) => void loadFiles(f, "needle")}
-              />
-            </div>
+          <CardContent className="flex flex-col gap-3">
+            <VisualImageDropzone
+              active={hayDropActive}
+              hasImage={!!haystack}
+              label={hayLabel}
+              imageLabel="主图"
+              useNativePicker={isTauriRuntime()}
+              onNativePick={() => void pickNative("hay")}
+              onDragState={setHayDropActive}
+              onFiles={(f) => void loadFiles(f, "hay")}
+            />
+            <VisualImageDropzone
+              active={needleDropActive}
+              hasImage={!!needle}
+              label={needleLabel}
+              imageLabel="模板"
+              useNativePicker={isTauriRuntime()}
+              onNativePick={() => void pickNative("needle")}
+              onDragState={setNeedleDropActive}
+              onFiles={(f) => void loadFiles(f, "needle")}
+            />
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="template-match-method" className="text-muted-foreground text-xs">

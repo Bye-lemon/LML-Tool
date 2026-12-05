@@ -152,7 +152,7 @@ export function TanStackCodeStatsCharts({
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>语言分布</CardTitle>
-          <CardDescription>按代码行占比 · 点击图例筛选下方明细</CardDescription>
+          <CardDescription className="text-xs">按代码行占比 · 点击图例筛选明细</CardDescription>
         </CardHeader>
         <CardContent>
           {report.totals.code > 0 ? (
@@ -208,7 +208,7 @@ export function TanStackCodeStatsCharts({
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>语言行数构成</CardTitle>
-          <CardDescription>代码量前 8 种语言 · 悬停查看各类行数</CardDescription>
+          <CardDescription className="text-xs">仅显示代码量前 8 种语言 · 悬停查看行数</CardDescription>
         </CardHeader>
         <CardContent>
           <Chart

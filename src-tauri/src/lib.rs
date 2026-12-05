@@ -1,4 +1,3 @@
-mod agent_trace;
 mod app_state;
 mod app_updates;
 mod audit;
@@ -8,7 +7,9 @@ mod bounded_http;
 mod code_stats;
 mod commands;
 mod config;
+mod crash;
 mod desktop_integration;
+mod dsh_plugins;
 mod dto;
 mod ec2;
 mod ec2_model;
@@ -85,6 +86,7 @@ pub use commands::{
 use tauri::{Emitter, Manager};
 
 pub fn run() {
+    crash::install();
     // Explicit Explorer/URI/Jump List launches should open their destination,
     // even when ordinary startup is configured to stay in the tray.
     let foreground_requested = startup_nav::has_pending_navigation();
@@ -112,8 +114,6 @@ pub fn run() {
             commands::read_pdf_binary,
             commands::nlp_embedding_native_create_collection,
             commands::nlp_embedding_native_release,
-            commands::agent_trace_pricing,
-            commands::agent_trace_match_price,
             commands::voice_input_settings,
             commands::voice_input_save_settings,
             commands::voice_input_status,
@@ -147,6 +147,19 @@ pub fn run() {
             commands::cleanup_storage_backup,
             commands::preview_image_gen_storage_optimization,
             commands::optimize_image_gen_storage,
+            commands::dsh_plugins_settings,
+            commands::dsh_plugins_settings_token,
+            commands::dsh_plugins_save_settings,
+            commands::dsh_plugins_inventory,
+            commands::dsh_plugins_versions,
+            commands::dsh_plugins_plan,
+            commands::dsh_plugins_processes,
+            commands::dsh_plugins_apply_token,
+            commands::dsh_plugins_apply,
+            commands::dsh_plugins_rollback_token,
+            commands::dsh_plugins_rollback,
+            commands::dsh_plugins_snapshots,
+            commands::dsh_plugins_home,
             task_manager::task_list,
             task_manager::task_get,
             task_manager::task_cancel,
@@ -157,6 +170,7 @@ pub fn run() {
             native_changes::native_watch_subscribe,
             native_changes::native_watch_unsubscribe,
             window_backdrop::set_window_backdrop,
+            crash::crash_report_dir,
             window_chrome::install_window_chrome,
             window_chrome::show_window_system_menu,
             windows_preferences::get_windows_preferences,
@@ -203,32 +217,6 @@ pub fn run() {
             commands::nlp_vector_state_save,
             commands::get_config_dir,
             commands::scan_code_stats,
-            commands::agent_trace_scan,
-            commands::agent_trace_tool,
-            commands::agent_trace_explorer,
-            commands::agent_trace_resources,
-            commands::agent_trace_insights,
-            commands::agent_trace_review_rules,
-            commands::agent_trace_review_prepare,
-            commands::agent_trace_review_run,
-            commands::agent_trace_review_cancel,
-            commands::agent_trace_review_reports,
-            commands::agent_trace_family,
-            commands::agent_trace_analyze,
-            commands::agent_trace_events,
-            commands::agent_trace_tools,
-            commands::agent_trace_usage,
-            commands::agent_trace_evidence,
-            commands::agent_trace_pick,
-            commands::agent_trace_upload_begin,
-            commands::agent_trace_upload_chunk,
-            commands::agent_trace_upload_finish,
-            commands::agent_trace_prices,
-            commands::agent_trace_price_status,
-            commands::agent_trace_update_prices,
-            commands::agent_trace_save_prices,
-            commands::agent_trace_price_policy,
-            commands::agent_trace_save_price_policy,
             commands::list_environment_scenes,
             commands::save_environment_scene,
             commands::delete_environment_scene,
@@ -309,23 +297,6 @@ pub fn run() {
             commands::integration::skill::get_skill_integration_targets,
             commands::integration::skill::skill_integration_apply,
             commands::integration::skill::skill_integration_remove,
-            commands::skill_registry_config,
-            commands::skill_registry_set_root,
-            commands::skill_registry_snapshot,
-            commands::skill_registry_link,
-            commands::skill_registry_unlink,
-            commands::skill_registry_prune,
-            commands::skill_registry_export,
-            commands::skill_registry_import_candidates,
-            commands::skill_registry_import,
-            commands::skill_registry_add_upstream,
-            commands::skill_registry_record_baseline,
-            commands::skill_registry_import_path,
-            commands::skill_registry_check_updates,
-            commands::harness_registry_list,
-            commands::harness_registry_scan,
-            commands::harness_registry_set_override,
-            commands::harness_registry_reset,
             commands::get_mcp_enabled,
             commands::toggle_mcp_server,
             commands::generate_mcp_auth_token,
@@ -350,8 +321,6 @@ pub fn run() {
             commands::run_decision_experiment,
             commands::cancel_llm_benchmark,
             commands::list_llm_benchmarks,
-            commands::analyze_pe_dependencies,
-            commands::inspect_pe_image,
             commands::model_resources::model_resources,
             commands::cancel_podman_operation,
             commands::download_registry_image,
@@ -363,17 +332,6 @@ pub fn run() {
             commands::detect_dev_environment_cmd,
             commands::scan_development_workbench,
             commands::minimax_status,
-            commands::minimax_models,
-            commands::minimax_voices,
-            commands::minimax_transcribe,
-            commands::minimax_synthesize,
-            commands::minimax_audio_prepare,
-            commands::minimax_audio_cancel,
-            commands::minimax_chat_prepare,
-            commands::minimax_chat_stream,
-            commands::minimax_chat_cancel,
-            commands::minimax_chat_load,
-            commands::minimax_chat_save,
             commands::preview_development_action,
             commands::start_development_action,
             commands::list_development_operations,

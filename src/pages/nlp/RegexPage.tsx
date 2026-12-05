@@ -17,7 +17,7 @@ import { type RegexRequest, type RegexResult } from "@/lib/nlp-regex";
 import { runRegexWorker } from "@/lib/nlp-regex-client";
 import { useNlpResource } from "@/lib/nlp-resources";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
-import { Play } from "lucide-react";
+import { Play } from "@/components/ui/fluent-icons";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 export default function RegexPage() {
@@ -118,7 +118,7 @@ function RegexWorkbench() {
       minSecond={440}
       className="items-start"
     >
-      <section className="bg-card space-y-4 rounded-xl border p-5 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto">
+      <section className="bg-card space-y-4 rounded-xl border p-4 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
           <LabModeTabs
             label="正则操作"
@@ -168,7 +168,7 @@ function RegexWorkbench() {
         <div className="grid items-start gap-4">
           <div className="space-y-2">
             {" "}
-            <label htmlFor="regex-input" className="font-medium">
+            <label htmlFor="regex-input" className="text-sm font-semibold">
               输入文本
             </label>
             <Textarea
@@ -252,16 +252,16 @@ function RegexWorkbench() {
           }}
         />
         {error && (
-          <Alert variant="destructive" className="mt-5">
+          <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
         {result && (
-          <section className="bg-card mt-5 space-y-4 rounded-xl border p-5">
+          <section className="bg-card space-y-4 rounded-xl border p-4">
             {result.replacement && (
               <div className="space-y-3 border-b pb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-medium">替换结果</h2>
+                  <h2 className="text-sm font-semibold">替换结果</h2>
                   <span className="text-muted-foreground text-xs">
                     {result.replacement.count} 处匹配 · 长度 {result.replacement.text.length.toLocaleString()} UTF-16
                   </span>
@@ -331,7 +331,7 @@ function RegexWorkbench() {
               </Alert>
             )}
             <div className="flex items-center justify-between">
-              <h2 className="font-medium">原文定位</h2>
+              <h2 className="text-sm font-semibold">原文定位</h2>
               {range && (
                 <Button variant="ghost" size="sm" onClick={() => setRange(null)}>
                   显示全部匹配

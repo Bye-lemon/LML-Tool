@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertCircle, ChartColumn, Code2, Download, FileCode2, FolderOpen, LoaderCircle } from "lucide-react";
+import { AlertCircle, ChartColumn, Download, FileCode2, FolderOpen, LoaderCircle } from "@/components/ui/fluent-icons";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { CodeStatsCharts } from "@/components/code-stats/CodeStatsCharts";
 import { CodeStatsTable } from "@/components/code-stats/CodeStatsTable";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -144,14 +143,9 @@ export default function CodeStatsPage() {
     <PageShell wide>
       <ToolPageHead
         title="代码量统计"
-        actions={
-          <Badge variant="secondary" className="gap-1.5 font-mono">
-            <Code2 className="size-3.5" />
-            tokei 14
-          </Badge>
-        }
+        help="本机读取目录，不上传文件；符号链接与无法识别的文件跳过。按文件主语言归组，嵌入语言并入所属文件。图表展示全项目，语言筛选只作用于明细表与导出。"
       />
-      <div className="space-y-6">
+      <div className="space-y-4">
         <Card>
           <CardContent className="space-y-4 pt-6">
             <form
@@ -234,12 +228,9 @@ export default function CodeStatsPage() {
                 </p>
               </div>
             </details>
-            <p className="text-muted-foreground text-xs">
-              {respectIgnore
-                ? "遵循 .gitignore、.ignore、.tokeignore 等忽略规则。"
-                : "忽略文件规则已关闭，依赖和生成文件可能计入。"}
-              仅在本机读取目录，跳过符号链接与无法识别的文件类型。
-            </p>
+            {!respectIgnore && (
+              <p className="text-muted-foreground text-xs">忽略文件规则已关闭：依赖与生成文件可能计入统计。</p>
+            )}
             {!desktop && (
               <p role="status" className="text-muted-foreground text-sm">
                 请在桌面应用中使用此工具，以读取本地项目目录。
@@ -280,17 +271,14 @@ export default function CodeStatsPage() {
         </Card>
 
         {!report && !busy && (
-          <div className="flex flex-col items-center rounded-md border border-dashed px-6 py-16 text-center">
+          <div className="flex flex-col items-center rounded-md border border-dashed px-6 py-12 text-center">
             <FileCode2 className="text-muted-foreground mb-4 size-9" />
             <h2 className="font-medium">从一个代码目录开始</h2>
-            <p className="text-muted-foreground mt-2 max-w-md text-sm leading-relaxed">
-              统计后查看代码、注释、空白行和文件数量，对比语言分布，并搜索或导出文件明细。
-            </p>
           </div>
         )}
 
         {report && (
-          <div className="space-y-6" aria-busy={busy}>
+          <div className="space-y-4" aria-busy={busy}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <p className="font-mono text-sm break-all">{report.root}</p>
@@ -343,7 +331,7 @@ export default function CodeStatsPage() {
                   note: `${percentage(report.totals.blanks, report.totals.lines).toFixed(1)}% 总行数`,
                 },
                 { label: "总行数", value: report.totals.lines, note: "代码 + 注释 + 空白" },
-                { label: "文件数", value: report.totals.files, note: `${report.languages.length} 种语言` },
+                { label: "文件数", value: report.totals.files, note: "" },
               ].map((item) => (
                 <Card key={item.label} className="h-full">
                   <CardContent className="p-4">
@@ -351,7 +339,7 @@ export default function CodeStatsPage() {
                     <p className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums">
                       {formatCount(item.value)}
                     </p>
-                    <p className="text-muted-foreground mt-1 text-xs">{item.note}</p>
+                    {item.note && <p className="text-muted-foreground mt-1 text-xs">{item.note}</p>}
                   </CardContent>
                 </Card>
               ))}
@@ -359,11 +347,6 @@ export default function CodeStatsPage() {
             {report.totals.files > 0 ? (
               <>
                 <CodeStatsCharts report={report} language={language} onLanguageChange={setLanguage} />
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  统计口径：由 tokei
-                  识别代码、注释与空白行。按文件的主语言归组，嵌入语言递归并入所属文件，每个文件仅计一次；未识别的文件不计入。图表展示全项目，筛选仅作用于明细表与
-                  CSV 导出。
-                </p>
                 <CodeStatsTable
                   key={report.scannedAt}
                   report={report}

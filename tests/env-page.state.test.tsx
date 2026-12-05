@@ -114,7 +114,7 @@ it("locks all profiles of the busy manager and preserves other pending managers"
 
 it("announces environment refresh without making every manager card a live region", () => {
   const { container } = renderPage();
-  expect(container.querySelector(".relative.space-y-5")).not.toHaveAttribute("aria-live");
+  expect(container.querySelector(".relative.space-y-4")).not.toHaveAttribute("aria-live");
 
   mocks.states = { ...mocks.states, isFetching: true };
   act(() => mocks.listeners.forEach((listener) => listener()));

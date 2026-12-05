@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type HTMLAttributes,
 } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "@/components/ui/fluent-icons";
 import { useTable, type ColumnDef } from "@tanstack/react-table";
 import { DataTableLayout, DataTableBody } from "../../../vendor/diceui/data-table";
 import { dataTableFeatures as features } from "../../../vendor/diceui/data-table-features";

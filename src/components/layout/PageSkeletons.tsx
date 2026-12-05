@@ -5,12 +5,10 @@ import { cn } from "@/lib/utils";
 
 function ToolPageHeadSkeleton() {
   return (
-    <header className="animate-fade-in mb-8 space-y-3 motion-reduce:animate-none">
-      <Skeleton className="h-3 w-14" />
-      <div className="space-y-2.5 border-b pb-4">
-        <Skeleton className="h-8 w-52 max-w-full" />
-        <Skeleton className="h-4 w-full max-w-2xl" />
-        <Skeleton className="h-4 w-4/5 max-w-xl" />
+    <header className="mb-3">
+      <div className="border-border/70 space-y-1.5 border-b pb-2.5">
+        <Skeleton className="h-7 w-40 max-w-full" />
+        <Skeleton className="h-3 w-4/5 max-w-xl" />
       </div>
     </header>
   );
@@ -76,7 +74,7 @@ export function TablePageSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <>
       <ToolPageHeadSkeleton />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Skeleton className="h-10 w-48" />
         <Skeleton className="h-9 w-24" />
       </div>
@@ -104,7 +102,7 @@ export function TabsPageSkeleton() {
   return (
     <>
       <ToolPageHeadSkeleton />
-      <Skeleton className="mb-6 h-10 w-full max-w-md rounded-lg" />
+      <Skeleton className="mb-4 h-9 w-full max-w-md rounded-lg" />
       <div className="space-y-3">
         <ProfileCardSkeleton />
         <ProfileCardSkeleton />
@@ -131,7 +129,7 @@ export function SettingsFormSkeleton() {
   return (
     <>
       <ToolPageHeadSkeleton />
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div className="space-y-3">
           <Skeleton className="h-4 w-24" />
           <div className="grid gap-3 sm:grid-cols-3">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ImageIcon, Star, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Star, Trash2 } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {

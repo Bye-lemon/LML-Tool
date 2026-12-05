@@ -16,7 +16,7 @@ export function ConfigFormSection({ title, hint, children, action }: ConfigFormS
           <h3 id={titleId} className="text-sm font-semibold">
             {title}
           </h3>
-          {hint ? <p className="text-muted-foreground text-sm">{hint}</p> : null}
+          {hint ? <p className="text-muted-foreground text-xs leading-relaxed">{hint}</p> : null}
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>

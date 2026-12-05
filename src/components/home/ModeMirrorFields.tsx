@@ -32,7 +32,7 @@ export function ModeMirrorFields({
   });
   return (
     <div className="space-y-3">
-      <p className="text-muted-foreground text-xs">镜像地址随模式保存。用户层设置仍可能被项目或终端配置覆盖。</p>
+      <p className="text-muted-foreground text-xs">随模式保存；项目或终端配置可能覆盖此处镜像。</p>
       {saved.isError && (
         <p role="alert" className="text-destructive text-sm">
           我的镜像未能加载；仍可选择内置地址或手动填写。
@@ -62,7 +62,7 @@ export function ModeMirrorFields({
               : []),
           ]);
         return (
-          <div key={id} className="space-y-2 rounded-md border p-3">
+          <div key={id} className="space-y-1.5 border-t pt-3 first:border-t-0 first:pt-0">
             <div className="responsive-fields gap-3">
               <div className="space-y-1">
                 <Label htmlFor={`mode-mirror-${id}`}>{label}</Label>

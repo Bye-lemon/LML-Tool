@@ -2,7 +2,7 @@ import type { ReactNode as DataGridRowContent } from "react";
 import { DataGridRecords } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -90,7 +90,7 @@ export function CodeStatsTable({
         setSort({ key: "code", direction: "desc" });
       }}
     >
-      <section className="space-y-4" aria-label="统计明细">
+      <section className="space-y-3" aria-label="统计明细">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList aria-label="统计明细视图">
             <TabsTrigger value="languages">语言汇总</TabsTrigger>
@@ -112,7 +112,7 @@ export function CodeStatsTable({
             导出当前筛选 CSV
           </Button>
         </div>
-        <TabsContent value={kind} className="space-y-4">
+        <TabsContent value={kind} className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-48 flex-1">
               <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4" />

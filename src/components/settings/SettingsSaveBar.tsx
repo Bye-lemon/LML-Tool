@@ -15,15 +15,17 @@ export function SettingsSaveBar({ saving, onSave, saveLabel = "保存", classNam
   return (
     <div
       className={cn(
-        "fluent-toolbar sticky bottom-0 z-10 mt-6 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3",
+        "fluent-toolbar sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3",
         className,
       )}
     >
       {extra}
-      <Button type="button" disabled={saving} onClick={onSave}>
-        {saving ? <Spinner size="sm" /> : null}
-        {saveLabel}
-      </Button>
+      <div className="ml-auto">
+        <Button type="button" disabled={saving} onClick={onSave}>
+          {saving ? <Spinner size="sm" /> : null}
+          {saveLabel}
+        </Button>
+      </div>
     </div>
   );
 }

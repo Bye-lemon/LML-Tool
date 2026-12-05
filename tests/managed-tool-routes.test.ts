@@ -16,10 +16,10 @@ describe("cloud, system and tools route metadata", () => {
       "/ssh",
       "/nav",
       "/pdf-viewer",
-      "/parquet-viewer",
       "/file-base64",
       "/code-stats",
       "/image-gen",
+      "/dsh-plugins",
     ]);
     for (const [key, entry] of Object.entries(MANAGED_TOOL_ROUTES)) {
       expect(ROUTES[key as keyof typeof MANAGED_TOOL_ROUTES]).toBe(entry.path);

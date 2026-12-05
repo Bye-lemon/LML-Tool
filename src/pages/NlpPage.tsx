@@ -6,7 +6,7 @@ import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { useNlpDownload } from "@/lib/nlp-download";
 
 import { Fragment, useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "@/components/ui/fluent-icons";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
 import { tokenTextGaps } from "@/lib/nlp-visual";
@@ -162,10 +162,10 @@ export default function NlpPage() {
               尚无可用分词器，请在资产中心的模型仓库中下载 Tokenizer。
             </p>
           )}
-          <div className={`mt-5 ${labMode === "single" ? "responsive-panels" : "grid gap-5"}`}>
-            <section className="bg-card space-y-4 rounded-xl border p-5">
+          <div className={`mt-4 ${labMode === "single" ? "responsive-panels" : "grid gap-5"}`}>
+            <section className="bg-card space-y-4 rounded-xl border p-4">
               <div className="flex items-center justify-between">
-                <label htmlFor="nlp-text" className="font-medium">
+                <label htmlFor="nlp-text" className="text-sm font-semibold">
                   输入文本
                 </label>
                 <Button variant="ghost" size="sm" onClick={() => setText("")}>
@@ -189,20 +189,24 @@ export default function NlpPage() {
                   {Array.from(text).length.toLocaleString()} 字符 ·{" "}
                   {new TextEncoder().encode(text).length.toLocaleString()} 字节 / 64 KiB
                 </span>
-                <label className="flex items-center gap-2">
-                  <Checkbox checked={special} onCheckedChange={(e) => setSpecial(e === true)} />
-                  添加特殊 Token
-                </label>
+                <div className="flex items-center gap-1">
+                  <label className="flex items-center gap-2">
+                    <Checkbox checked={special} onCheckedChange={(e) => setSpecial(e === true)} />
+                    添加特殊 Token
+                  </label>
+                  <HelpTooltip label="特殊 Token 说明">
+                    特殊 Token 遵循文件内的后处理配置；此处不应用聊天模板。
+                  </HelpTooltip>
+                </div>
               </div>
-              <p className="text-muted-foreground text-xs">
-                文本只在本机处理。特殊 Token 遵循文件内的后处理配置；此处不应用聊天模板。
-              </p>
             </section>
             {labMode === "single" && (
-              <section className="bg-card space-y-4 rounded-xl border p-5" aria-label="分词结果">
+              <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="分词结果">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1">
-                    <h2 className="font-medium">{result ? `${count.toLocaleString()} Tokens` : "分词可视化"}</h2>
+                    <h2 className="text-sm font-semibold">
+                      {result ? `${count.toLocaleString()} Tokens` : "分词可视化"}
+                    </h2>
                     <HelpTooltip label="分词可视化说明">
                       点击色块查看详情。字节级分词可能使多个 Token 对应同一汉字或
                       emoji；文本视图会重复显示对应字符，以保留每个 Token 的边界。

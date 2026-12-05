@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getRouteTitle, pathFromToolId, readHashPath, ROUTES, toolIdFromPath } from "../src/lib/routes";
 

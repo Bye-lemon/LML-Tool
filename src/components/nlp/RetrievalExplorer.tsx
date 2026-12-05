@@ -432,7 +432,7 @@ export function RetrievalExplorer({
       className="items-start"
     >
       <section className="bg-card space-y-4 rounded-xl border p-4 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto">
-        <label className="block space-y-1 text-xs">
+        <label className="block space-y-2 text-xs">
           语料来源
           <NativeSelect
             aria-label="探索语料来源"
@@ -447,7 +447,7 @@ export function RetrievalExplorer({
         </label>
         {state.source === "collection" ? (
           <>
-            <label className="block space-y-1 text-xs">
+            <label className="block space-y-2 text-xs">
               语料库
               <NativeSelect
                 aria-label="探索语料库"
@@ -513,7 +513,7 @@ export function RetrievalExplorer({
           </>
         )}
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-medium">Query</h2>
+          <h2 className="text-sm font-semibold">Query</h2>
           <HelpTooltip label="探索 Query 输入格式">
             单条文本或最多 200 条逐行查询。JSONL 使用 query，id、category 和 relevance 可选；relevance 为文档 ID 到 0–3
             相关等级的映射。
@@ -547,7 +547,7 @@ export function RetrievalExplorer({
           hint="UTF-8；最多 200 条、2 MiB。"
         />
         <div className="responsive-metrics">
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             Top-K
             <Input
               aria-label="探索 Top-K"
@@ -559,7 +559,7 @@ export function RetrievalExplorer({
               onChange={(e) => update({ topK: e.target.value })}
             />
           </label>
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             每路候选
             <Input
               aria-label="每路候选数"
@@ -571,7 +571,7 @@ export function RetrievalExplorer({
               onChange={(e) => update({ candidateK: e.target.value })}
             />
           </label>
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             RRF 常数
             <Input
               aria-label="RRF 常数"
@@ -587,7 +587,7 @@ export function RetrievalExplorer({
             RRF 常数可用逗号分隔，最多 6 个；当前批次复用 Query 向量，逐组检索并比较。
           </p>
         )}
-        <label className="block space-y-1 text-xs">
+        <label className="block space-y-2 text-xs">
           标签筛选（留空为全部）
           <Input
             aria-label="探索标签筛选"
@@ -598,14 +598,14 @@ export function RetrievalExplorer({
         </label>
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-medium">BM25 参数</h3>
+            <h3 className="text-sm font-semibold">BM25 参数</h3>
             <HelpTooltip label="BM25 参数含义">
               k1 控制词频饱和，越大时重复词频的影响持续越久；0 表示只考虑是否命中。b 控制长度归一化，0 不惩罚长文档，1
               完全按相对长度归一化。默认 k1=1.2、b=0.75。
             </HelpTooltip>
           </div>
           <div className="responsive-metrics">
-            <label className="space-y-1 text-xs">
+            <label className="space-y-2 text-xs">
               k1 · 0–100
               <Input
                 aria-label="BM25 k1"
@@ -618,7 +618,7 @@ export function RetrievalExplorer({
                 onChange={(e) => update({ k1: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-2 text-xs">
               b · 0–1
               <Input
                 aria-label="BM25 b"
@@ -641,7 +641,7 @@ export function RetrievalExplorer({
           </label>
           {state.grid && (
             <>
-              <label className="block space-y-1 text-xs">
+              <label className="block space-y-2 text-xs">
                 k1 取值
                 <Input
                   aria-label="网格 k1 取值"
@@ -650,7 +650,7 @@ export function RetrievalExplorer({
                   onChange={(e) => update({ gridK1: e.target.value })}
                 />
               </label>
-              <label className="block space-y-1 text-xs">
+              <label className="block space-y-2 text-xs">
                 b 取值
                 <Input
                   aria-label="网格 b 取值"
@@ -677,7 +677,7 @@ export function RetrievalExplorer({
               />
               忽略英文大小写
             </label>
-            <label className="block space-y-1 text-xs">
+            <label className="block space-y-2 text-xs">
               停用词（空白分隔）
               <Textarea
                 aria-label="BM25 停用词"
@@ -686,7 +686,7 @@ export function RetrievalExplorer({
                 onChange={(e) => update({ stopWords: e.target.value })}
               />
             </label>
-            <label className="block space-y-1 text-xs">
+            <label className="block space-y-2 text-xs">
               中文领域词（空白分隔）
               <Textarea
                 aria-label="BM25 领域词"
@@ -695,9 +695,7 @@ export function RetrievalExplorer({
                 onChange={(e) => update({ dictionary: e.target.value })}
               />
             </label>
-            <p className="text-muted-foreground text-xs">
-              中文使用 Jieba；英文标识符保留内部连字符与下划线。查询词去重，以 OR 匹配；语料统计基于全库。
-            </p>
+            <p className="text-muted-foreground text-xs">查询词去重后以 OR 匹配；语料统计基于全库。</p>
           </div>
         </details>
         {report && <p className="text-muted-foreground text-xs">再次运行将替换当前结果；需要留存请先导出。</p>}
@@ -723,9 +721,7 @@ export function RetrievalExplorer({
         aria-label="当前检索探索结果"
       >
         {!report ? (
-          <p className="text-muted-foreground rounded-xl border p-6 text-sm">
-            输入语料与 Query 后运行。结果仅保留当前探索，需要留存时导出。
-          </p>
+          <p className="text-muted-foreground rounded-xl border p-6 text-sm">结果仅保留当前探索，需要留存时导出。</p>
         ) : (
           <>
             {stale && (
@@ -935,7 +931,7 @@ export function RetrievalExplorer({
                       className="min-w-0 rounded-xl border p-3"
                       aria-label={`${STRATEGY_NAMES[strategy]} 排名`}
                     >
-                      <h3 className="mb-2 text-sm font-medium">
+                      <h3 className="mb-2 text-sm font-semibold">
                         <MetricHeading metric={strategy === "hybrid" ? "rrf" : strategy}>
                           {STRATEGY_NAMES[strategy]}
                         </MetricHeading>
@@ -991,7 +987,7 @@ export function RetrievalExplorer({
                 {selectedHit && (
                   <section className="bg-card space-y-3 rounded-xl border p-4" aria-label="检索文档解释">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-medium">
+                      <h3 className="text-sm font-semibold">
                         {selectedHit.id} · 源行 {selectedHit.line} · {selectedHit.documentLength} 词项
                       </h3>
                       {report.collectionId && (

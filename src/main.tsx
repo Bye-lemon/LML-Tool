@@ -12,6 +12,7 @@ import { queryClient } from "@/lib/query-client";
 import { ROUTES } from "@/lib/routes";
 import { lazy } from "react";
 import "./index.css";
+import "./agent";
 import { applyMotionTokens } from "@/lib/motion-tokens";
 
 applyMotionTokens();
@@ -19,19 +20,6 @@ applyMotionTokens();
 document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
 
 const DatasetLabPage = lazy(() => import("@/pages/nlp/DatasetLabPage"));
-const MiniMaxChatPage = lazy(() => import("@/pages/minimax/MiniMaxChatPage"));
-const MiniMaxTranscribePage = lazy(() =>
-  import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxTranscribePage })),
-);
-const MiniMaxSynthesizePage = lazy(() =>
-  import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxSynthesizePage })),
-);
-const MiniMaxSubscriptionPage = lazy(() =>
-  import("@/pages/minimax/MiniMaxPages").then((module) => ({ default: module.MiniMaxSubscriptionPage })),
-);
-const AgentTracePage = lazy(() => import("@/pages/agent-trace/AgentTracePage"));
-const SkillManagementPage = lazy(() => import("@/pages/agent/skills/SkillManagementPage"));
-const HarnessConfigPage = lazy(() => import("@/pages/agent/harnesses/HarnessConfigPage"));
 const NlpPage = lazy(() => import("@/pages/NlpPage"));
 const NlpLayout = lazy(() => import("@/pages/nlp/NlpLayout"));
 const UnicodePage = lazy(() => import("@/pages/nlp/UnicodePage"));
@@ -46,10 +34,10 @@ const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
 const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
 const ToolManagementPage = lazy(() => import("@/pages/toolchains/ToolManagementPage"));
-const DllDependenciesPage = lazy(() => import("@/pages/toolchains/DllDependenciesPage"));
 const StoreAppsPage = lazy(() => import("@/pages/StoreAppsPage"));
 const MaterialsPage = lazy(() => import("@/pages/MaterialsPage"));
 const ModelResourcesPage = lazy(() => import("@/pages/ModelResourcesPage"));
+const ModelMemoryPage = lazy(() => import("@/pages/ModelMemoryPage"));
 const PodmanImagesPage = lazy(() => import("@/pages/toolchains/PodmanImagesPage"));
 const AssetCenterPage = lazy(() => import("@/pages/AssetCenterPage"));
 const LlmBenchmarkPage = lazy(() => import("@/pages/LlmBenchmarkPage"));
@@ -62,9 +50,10 @@ const PortsPage = lazy(() => import("@/pages/PortsPage"));
 const SshConfigPage = lazy(() => import("@/pages/SshConfigPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
-const ParquetViewerPage = lazy(() => import("@/pages/ParquetViewerPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
+const DocLintPage = lazy(() => import("@/pages/DocLintPage"));
 const CodeStatsPage = lazy(() => import("@/pages/CodeStatsPage"));
+const DshPluginsPage = lazy(() => import("@/pages/DshPluginsPage"));
 const FontLabPage = lazy(() => import("@/pages/FontLabPage"));
 const ImageGenPage = lazy(() => import("@/pages/ImageGenPage"));
 const LookScannedPage = lazy(() => import("@/pages/LookScannedPage"));
@@ -87,6 +76,7 @@ const MeasureAnnotatePage = lazy(() => import("@/pages/MeasureAnnotatePage"));
 const HoughDetectPage = lazy(() => import("@/pages/HoughDetectPage"));
 const WebcamCapturePage = lazy(() => import("@/pages/WebcamCapturePage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
+const DesignIconComparisonPage = lazy(() => import("@/pages/DesignIconComparisonPage"));
 
 const GeomLabLayout = lazy(() => import("@/pages/visual/GeomLabLayout"));
 const ColorLabHubLayout = lazy(() => import("@/pages/visual/ColorLabHubLayout"));
@@ -101,15 +91,6 @@ const router = createHashRouter(
       <Route path="voice-overlay" element={<VoiceOverlayPage />} errorElement={routeErrorElement()} />
       <Route path="/" element={<AppLayout />} errorElement={routeErrorElement()}>
         <Route index element={<Navigate to="/home" replace />} />
-        <Route path="minimax" element={<Navigate to="/minimax/transcribe" replace />} />
-        <Route path="minimax/chat" element={<MiniMaxChatPage />} errorElement={routeErrorElement()} />
-        <Route path="minimax/transcribe" element={<MiniMaxTranscribePage />} errorElement={routeErrorElement()} />
-        <Route path="minimax/synthesize" element={<MiniMaxSynthesizePage />} errorElement={routeErrorElement()} />
-        <Route path="minimax/subscription" element={<MiniMaxSubscriptionPage />} errorElement={routeErrorElement()} />
-        <Route path="agent-trace" element={<AgentTracePage />} errorElement={routeErrorElement()} />
-        <Route path="agent-trace/codex" element={<AgentTracePage />} errorElement={routeErrorElement()} />
-        <Route path="agent/skills" element={<SkillManagementPage />} errorElement={routeErrorElement()} />
-        <Route path="agent/harnesses" element={<HarnessConfigPage />} errorElement={routeErrorElement()} />
         <Route path="nlp" element={<NlpLayout />} errorElement={routeErrorElement()}>
           <Route index element={<NlpPage />} />
           <Route path="datasets" element={<DatasetLabPage />} />
@@ -141,7 +122,6 @@ const router = createHashRouter(
           <Route index element={<Navigate to="dev" replace />} />
           <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
           <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
-          <Route path="dll-dependencies" element={<DllDependenciesPage />} errorElement={routeErrorElement()} />
         </Route>
         <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
         <Route
@@ -151,6 +131,7 @@ const router = createHashRouter(
         />
         <Route path="assets" element={<AssetCenterPage />} errorElement={routeErrorElement()} />
         <Route path="assets/models" element={<ModelResourcesPage />} errorElement={routeErrorElement()} />
+        <Route path="assets/memory" element={<ModelMemoryPage />} errorElement={routeErrorElement()} />
         <Route path="assets/images" element={<PodmanImagesPage />} errorElement={routeErrorElement()} />
         <Route path="assets/store" element={<StoreAppsPage />} errorElement={routeErrorElement()} />
         <Route path="assets/materials" element={<MaterialsPage />} errorElement={routeErrorElement()} />
@@ -170,10 +151,12 @@ const router = createHashRouter(
           <Route path="sync" element={null} />
         </Route>
         <Route path={ROUTES.pdfViewer} element={<PdfViewerPage />} errorElement={routeErrorElement()} />
-        <Route path={ROUTES.parquetViewer} element={<ParquetViewerPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.fileBase64} element={<FileBase64Page />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.docLint} element={<DocLintPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.codeStats} element={<CodeStatsPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.dshPlugins} element={<DshPluginsPage />} errorElement={routeErrorElement()} />
         <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />
+        <Route path="design/icons" element={<DesignIconComparisonPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.imageGen} element={<ImageGenPage />} errorElement={routeErrorElement()} />
         <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
 

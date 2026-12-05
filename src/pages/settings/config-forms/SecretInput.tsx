@@ -1,5 +1,5 @@
 import { useState, type ComponentPropsWithoutRef } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "@/components/ui/fluent-icons";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,8 @@ export function SecretInput({
     <div className="relative flex items-center gap-1">
       <Input
         {...inputProps}
+        data-agent-secret
+        aria-label={inputProps["aria-label"] ?? fieldLabel}
         type={visible ? "text" : "password"}
         value={value}
         placeholder={placeholder}

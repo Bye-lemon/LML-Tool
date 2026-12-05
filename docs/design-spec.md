@@ -25,7 +25,9 @@
 - 配置项键名、端口号、工具 ID 等使用 `font-family: var(--font-mono)`。
 - 数字输入建议加 `font-variant-numeric: tabular-nums` 避免抖动。
 - 正文默认 14px，标题使用 semibold + 紧凑字距。系统文本缩放通过根字号同步，新增控件使用 rem 并保证换行后可操作。
-- 界面功能图标统一使用 `lucide-react`，包括标题栏窗口控制、首页、设置导航和工具领域图标；不使用 Segoe 字体字形。图标尺寸通过 `size-*` 控制，默认沿用 Lucide 的描边与 `currentColor`。应用品牌标识、用户素材及数据图表不属于功能图标。
+- 界面功能图标统一使用 **Segoe Fluent Icons**，由 `src/components/ui/fluent-icons.tsx` 封装；包括标题栏窗口控制、首页、设置导航和工具领域图标。图标用单色 `currentColor`，默认 20px，紧凑工具栏 16px；组件内部用 SVG 视图缩放，业务代码只改 `size-*` / `className`。Windows 10 回退 Segoe MDL2 Assets。应用品牌标识、用户素材及数据图表不属于功能图标。
+
+图标规范页：`/#/design/icons`，展示业务 Segoe Fluent Icons 的码位、实际尺寸和回退规则；不作为生产导航入口。
 
 ---
 
@@ -130,9 +132,10 @@
 
 ### 6.6 下拉选择与命令菜单
 
-- 普通单选统一使用 `Select`；现有 `NativeSelect` 是兼容入口，展开时复用同一 Fluent 弹层，保留原生表单值和 change 事件。页面不要直接新增浏览器 `<select>` 下拉框。
+- 普通单选统一使用 `Select`（UI SDK Select 行为适配层）；现有 `NativeSelect` 是兼容入口，保留原生 form value / change 契约，单选的可见弹层复用同一 Fluent 弹层。多选 / listbox 保留原生 `<select>` 语义；页面不要直接新增浏览器 `<select>` 下拉框。
 - 触发器默认 36px 高，保留紧凑页面尺寸；弹层 8px 圆角、4px 内边距，菜单项至少 32px 高。选中项使用中性底色、系统强调色短竖线与勾选标记，悬停与键盘焦点独立反馈。
-- 弹层及子菜单通过 Portal 避免面板裁切，并根据可用视口翻转位置。长列表限制高度并提供滚动控制；长选项可换行，触发器保持单行截断。
+- 弹层及子菜单使用浏览器 top layer，内容仍在原 DOM 位置，避免面板裁切，并根据可用视口翻转位置。长列表限制高度并提供滚动控制；长选项可换行，触发器保持单行截断。
+- top layer 内容仍受原父级选择器影响：容器的 `> *`、`space-y-*`、`divide-y`、`*:` 会命中打开的浮层。含浮层的容器改用 `> :not([popover])`，或把内容渲染到 `container`。浮层内事件沿原 DOM 冒泡，包住浮层的卡片、表格行和链接需回归点击处理；关闭动画使用 `data-starting-style` / `data-ending-style`。
 - `PopoverContent` 默认保留 16px 视口边距，宽度与高度限制在当前可用空间内；内容过长时内部滚动，Tab 仍访问原控件，Escape 返回入口。动态验证错误应滚入可见区域并关联对应输入，保留输入焦点，不能只依赖离屏提示。
 - 保留空值选项、禁用项、分组、方向键、Home/End、输入定位、Esc 关闭与焦点恢复。高对比度使用系统色，材质规则沿用 §9。
 - 这里提供 WebView 内的 Fluent 风格控件，不声称是 WinUI 原生 ComboBox。`multiple` 或 `size > 1` 的原生列表框保留自身语义。
@@ -166,7 +169,7 @@
 
 - **样式入口**：`src/styles/windows-theme.css`（Windows token）；`src/index.css`（`.focus-windows`、`.interactive-card`、`.press-feedback`、材质与高对比度适配）。
 - **动效**：`src/lib/motion-tokens.ts`、`src/components/layout/motion.tsx`。
-- **UI 组件**：`src/components/ui/*`（Radix/shadcn + Windows 语义变体）。
+- **UI 组件**：`src/components/ui/*`（UI SDK 行为适配层 + Windows 语义变体；Radix/shadcn 已清退，新增代码不得引入第二套通用控件）。
 - **可访问性**：见 [ui-design.md](./ui-design.md)。
 
 新增或改版页面时，优先复用上述 token 与组件变体。
@@ -182,7 +185,7 @@
 | **构建产物**      | `tauri.conf.json` → `bundle.targets`: `nsis`、`msi`                                                                                                                                                                                 |
 | **窗口 chrome**   | `decorations: false` + `TitleBar`；原生最大化命中区支持 Snap，Alt+Space / 标题栏右键打开系统菜单。尺寸为 32px 标题栏、46px 窗口按钮，修改时同步 Rust 命中区。                                                                       |
 | **贴靠与恢复**    | 最小尺寸 500×480；960px 以下折叠应用侧栏。窗口几何信息独立保存在 `window-state.json`，恢复时按显示器工作区和 DPI 修正。                                                                                                             |
-| **滚动条**        | WebView2 使用 `fluentOverlay`，Radix 滚动条跟随系统自动隐藏偏好；旧运行时使用自身可用样式。                                                                                                                                         |
+| **滚动条**        | WebView2 使用 `fluentOverlay`，项目滚动区跟随系统自动隐藏偏好；旧运行时使用自身可用样式。                                                                                                                                           |
 | **窗口材质**      | Windows 11 22H2+ 使用原生 Mica；`MicaBackdrop` 同步应用明暗主题，成功后才开放标题栏、侧栏及内容层材质。内容层透出轻量材质，卡片和读写表面保留独立底色。Windows 10 / Windows 11 21H2、关闭透明效果、高对比度或调用失败使用实色背景。 |
 | **凭据**          | Windows Credential Manager（`src-tauri/src/secrets/`）                                                                                                                                                                              |
 | **PATH / 注册表** | 用户 PATH 治理、网络 profile 等假定 Win32 API                                                                                                                                                                                       |
@@ -194,7 +197,11 @@ Mica 由 `src-tauri/src/window_backdrop.rs` 调用 DWM 的公开 `DWMWA_SYSTEMBA
 
 下拉选择、弹出菜单（含子菜单）、Popover 与 Tooltip 统一使用 `.windows-flyout`：24px 背景模糊、86% 主题色遮罩、细描边和顶部微高光。这是 WebView 内的 Acrylic 风格毛玻璃，模糊应用内容；并非 WinUI `AcrylicBrush` 或桌面背景 Acrylic。它复用原生 Mica 可用标记，并要求浏览器支持模糊且没有请求减少透明效果。高对比度、关闭系统透明效果、节电模式、Mica 不可用或浏览器不支持时使用实色。主面板持久卡片与普通控件使用半透明填充，不额外叠加模糊；代码编辑器与模态对话框保持实色。材质不可用时全部回退为原有中性实色。
 
-材质分工参考 [Microsoft Acrylic 指南](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)：临时浮层适合 Acrylic，持久窗口基底使用 Mica。后续原生化建议与验收标准见 [Windows 原生体验路线图](./windows-native-roadmap.md)。
+材质分工参考 [Microsoft Acrylic 指南](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)：临时浮层适合 Acrylic，持久窗口基底使用 Mica。后续原生化建议与验收标准见 [Windows 原生体验路线图](./windows-native-roadmap.md)。浮层进入 top layer 后 DOM 位置不变，CSS 变量与 `.windows-flyout` 仍按原树继承，forced-colors 与材质回退继续生效。
+
+原生 Acrylic 的窗口级限制与取舍见 [原生 Acrylic 可行性](./native-acrylic.md)。
+
+窗口外框由 DWM 统一处理：Windows 11 设置圆角与非客户区渲染；浅色/深色使用对应语义边框，高对比度使用系统默认边框。Windows 10 或 DWM 拒绝属性时由系统默认窗口帧回退，不额外绘制不一致的 CSS 外框。
 
 ### 9.1 内容安全策略（CSP）
 
@@ -204,6 +211,8 @@ Mica 由 `src-tauri/src/window_backdrop.rs` 调用 DWM 的公开 `DWMWA_SYSTEMBA
 | **生产** | `src-tauri/tauri.conf.json`     | 无 localhost；`script-src` 仅 `self` + `wasm-unsafe-eval`（PDF.js）；`connect-src` 保留 `https:`（页面自动化 LLM）与 Tauri `ipc`/`asset` 协议 |
 
 本地开发请用 `npm run tauri:dev`，不要用未合并 dev CSP 的配置启动。
+
+UI SDK 在组件挂载时注入少量行为 CSS（关闭浮层隐藏、backdrop、浏览器 popover 边框复位），并可能写入元素 `style` 属性。当前生产 CSP 的 `style-src 'self' 'unsafe-inline'` 允许这种做法；若将来收紧，不能只删 `unsafe-inline`，需按 UI SDK 文档在 `<head>` 提供 `<meta property="csp-nonce" nonce="…">`，并确认 `style-src-attr` 允许 SDK 写入的内联样式（若走服务端渲染，该指令需保留 `'unsafe-inline'`），或走不依赖 nonce 的 constructed stylesheet 路径。`@ui-sdk/core/layer.css` 是静态 CSS，不依赖运行时注入；不要引入 `@ui-sdk/core/web.css`。
 
 # 文案与文件导入约定
 
@@ -218,7 +227,7 @@ Mica 由 `src-tauri/src/window_backdrop.rs` 调用 DWM 的公开 `DWMWA_SYSTEMBA
 
 `ToolPageHead.help` 承载必要的页面级补充说明；`lead` / `note` 只用于必须直接呈现的内容。问号不能放在另一个按钮、链接或表单 label 内；提供明确名称，保留 Hover 和键盘聚焦能力。
 
-文件导入使用 `src/components/ui/file-dropzone.tsx`，由项目 shadcn `Button` 与 `Input` 组成，不新增上传库。按钮负责打开选择器，虚线区域接受拖拽；两条路径使用相同的类型、数量校验与业务回调。支持忙碌禁用、同文件重选、内联格式错误和文件名换行。业务模块保留容量限制、解析错误和 Tauri 路径授权，不以文件名代替真实路径。仅能使用原生路径的入口，在未实现可靠拖拽授权前保留真实的原生选择按钮。
+文件导入使用 `src/components/ui/file-dropzone.tsx`，由项目 UI SDK 适配层 `Button` 与 `Input` 组合，不新增上传库；后续如需统一拖拽与文件清单，评估 UI SDK `FileInput`，仍由适配层封装校验和原生路径授权。按钮负责打开选择器，虚线区域接受拖拽；两条路径使用相同的类型、数量校验与业务回调。支持忙碌禁用、同文件重选、内联格式错误和文件名换行。业务模块保留容量限制、解析错误和 Tauri 路径授权，不以文件名代替真实路径。仅能使用原生路径的入口，在未实现可靠拖拽授权前保留真实的原生选择按钮。
 
 同一页面有多个文件输入时，按钮文字与可访问名称必须包含对应用途，加载同名文件后仍保留用途前缀。视觉双图输入使用 `VisualImageDropzone.imageLabel` 区分图 A/图 B、主图/模板；不能仅靠未关联的相邻文字区分入口。
 
@@ -230,7 +239,7 @@ Windows 主窗口配置 `dragDropEnabled: false`，使用 HTML5 File 内容导�
 
 - `Card` 提供 `fluent-card`；内嵌卡片采用 `--surface-inset`，避免半透明亮色反复叠加。固定工具栏、表头和保存栏使用 `fluent-toolbar` / `--surface-toolbar` 实色表面，滚动内容不会透出干扰阅读。
 - 系统透明度、节电、高对比度以及 `prefers-reduced-transparency` 都参与材质回退。只在 `windows-flyout` 统一入口使用受控模糊，业务页面不自行添加 backdrop blur。
-- 简单选择统一使用 `NativeSelect`，保留原生 select 的键盘和表单事件；复杂列表继续使用 Radix Select。页面不得直接添加裸 select。
+- 简单选择统一使用 `NativeSelect`，保留原生 select 的键盘和表单事件；复杂列表继续使用项目 `Select`（UI SDK 行为层）。页面不得直接添加裸 select。
 - 导航图标使用 Button 的 `tooltip` 属性，保留明确 aria-label；提示支持悬停与键盘聚焦，不再叠加浏览器 title 提示。
 - 外观与功能开关使用 `SettingsRow`；启动和 MCP 表单复用相同 settings-row 布局，标签在左、控件在右。标签与控件关联，容器不包裹可嵌套交互按钮；功能可见性不再依赖整张 div 卡片的鼠标点击。
-- 文本域默认不显示浏览器 resize 手柄；维持有界输入区和现有 WorkbenchSplit。系统自动隐藏滚动条使用细轨道，始终显示偏好保留宽轨道；Radix 轨道保留 12px 命中范围，悬停扩大滑块。
+- 文本域默认不显示浏览器 resize 手柄；维持有界输入区和现有 WorkbenchSplit。系统自动隐藏滚动条使用细轨道，始终显示偏好保留宽轨道；滚动区轨道保留 12px 命中范围，悬停扩大滑块。

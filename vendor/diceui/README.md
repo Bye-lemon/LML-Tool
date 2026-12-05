@@ -15,7 +15,7 @@ This is an adapted composition, not the unmodified complete Dice Data Table or D
 
 `stepper.tsx` and `sortable.tsx` are reproduced from the independent registry responses in
 `upstream/` using `scripts/prepare-dice-migration.mjs`. Stepper retains the local immutable Map and stable registration
-fixes documented there; the icon is replaced by Lucide Check. Both use Base UI internals.
+fixes documented there; the icon is replaced by the project Segoe Fluent Check. Both use Base UI internals.
 Stepper trigger pill variants are removed so the application Fluent corner radius applies.
 Production imports go through `src/components/ui/stepper.tsx` and `sortable.tsx`.
 The dataset workflow remains the owner of readiness and selected step; the image

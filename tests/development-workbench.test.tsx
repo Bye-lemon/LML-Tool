@@ -213,13 +213,14 @@ describe("development maintenance navigation and models", () => {
     expect(SIDEBAR_NAV_GROUPS.find((group) => group.key === "dev")?.items.map((entry) => entry.label)).toEqual([
       "环境诊断",
       "工具管理",
-      "DLL 依赖分析",
+      "DSH 插件更新",
       "接口压测",
       "决策模型试验台",
       "软件源与下载",
     ]);
     expect(SIDEBAR_NAV_GROUPS.find((group) => group.key === "assets")?.items).toEqual([
       { id: "assets-models", toolId: "toolchains", label: "模型仓库", path: "/assets/models" },
+      { id: "assets-memory", toolId: "toolchains", label: "显存估算", path: "/assets/memory" },
       { id: "assets-images", toolId: "toolchains", label: "容器镜像", path: "/assets/images" },
       { id: "assets-store", toolId: "toolchains", label: "商店软件", path: "/assets/store" },
       { id: "assets-materials", toolId: "toolchains", label: "素材搜索", path: "/assets/materials" },
@@ -250,7 +251,7 @@ describe("development maintenance navigation and models", () => {
     const resultStatus = screen.getByRole("status", { name: "当前筛选结果" });
     expect(resultStatus).toHaveAttribute("aria-live", "polite");
     await userEvent.type(screen.getByRole("textbox", { name: "搜索工具、版本或路径" }), "cargo");
-    expect(resultStatus).toHaveTextContent(/工具\s*1/);
+    expect(resultStatus).toHaveTextContent("显示 1 / 9 个工具");
   });
   it("shows a failed scan instead of treating it as a healthy empty system", async () => {
     mocks.scan.mockRejectedValueOnce(new Error("读取权限不足"));

@@ -12,6 +12,8 @@ use std::{
 mod hubs;
 #[path = "model_resources_library.rs"]
 mod library;
+#[path = "model_memory.rs"]
+mod memory;
 #[path = "model_resources_xet.rs"]
 mod xet;
 
@@ -592,6 +594,9 @@ async fn execute(
         }
         "hf-list" => return listing(&request).await,
         "hf-download" => return download(&request, on_progress).await,
+        "memory-estimate" => return memory::estimate(&request).await,
+        "memory-estimate-local" => return memory::estimate_local(&request).await,
+        "memory-files" => return memory::list_files(&request).await,
         "library-preview" => return library::preview(&request).await,
         "library-download" => return library::download(&request, on_progress).await,
         "cancel" => {

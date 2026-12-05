@@ -21,9 +21,9 @@ export const dataTableLayout = {
 
   toolbar: "mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3",
 
-  filterField: "min-w-[12rem] flex-1 space-y-1.5",
+  filterField: "min-w-[12rem] flex-1 space-y-2",
 
-  segmentedFilter: "ml-auto shrink-0 space-y-1.5",
+  segmentedFilter: "ml-auto shrink-0 space-y-2",
 
   tableShell: "overflow-x-auto",
 

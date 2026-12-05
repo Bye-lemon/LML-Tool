@@ -34,13 +34,14 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
     <Card className="h-full shadow-none">
       <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
         <div className="min-w-0 space-y-1">
-          {info && <p className="text-muted-foreground text-xs">{label}</p>}
           <CardTitle className="truncate text-base" title={info?.family}>
             {info?.family ?? label}
           </CardTitle>
-          <p className="text-muted-foreground truncate text-xs" title={info?.fileName}>
-            {info ? `${info.subfamily} · ${info.fileName}` : null}
-          </p>
+          {info ? (
+            <p className="text-muted-foreground truncate text-xs" title={info.fileName}>
+              {info.subfamily} · {info.fileName}
+            </p>
+          ) : null}
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -48,7 +49,7 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
           label={info ? `替换${label}` : `选择${label}`}
           inputLabel={`导入${label}`}
           accept=".ttf,.otf,.ttc,.otc,.woff,.woff2"
-          hint="TTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB，本机解析"
+          hint="TTF / OTF / TTC / OTC / WOFF / WOFF2 · 最大 64 MiB"
           disabled={busy}
           onNativePick={isTauriRuntime() ? onNativePick : undefined}
           onFiles={(files) => {
@@ -60,8 +61,8 @@ export function FontCard({ slot, info, size, busy, onFile, onNativePick, onFace,
           <>
             <div className="responsive-metrics gap-2 border-y py-3">
               {[
-                { label: "字符数 · cmap", value: info.characterCount.toLocaleString() },
-                { label: "字形数 · maxp", value: info.glyphCount.toLocaleString() },
+                { label: "字符数", value: info.characterCount.toLocaleString() },
+                { label: "字形数", value: info.glyphCount.toLocaleString() },
                 { label: "文件大小", value: formatFileSize(info.fileSize) },
               ].map((item) => (
                 <div key={item.label}>

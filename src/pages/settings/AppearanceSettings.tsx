@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { RadioOptionGroup } from "@/components/settings/RadioOptionGroup";
 import { SettingsRow } from "@/components/settings/SettingsRow";
-import { Palette, MousePointer2 } from "lucide-react";
+import { Palette, MousePointer2 } from "@/components/ui/fluent-icons";
 import { Switch } from "@/components/ui/switch";
 import { useAppTheme } from "@/components/theme-provider";
 import { getThemeMode, type ThemeMode } from "@/lib/tools";
@@ -41,7 +41,7 @@ export default function AppearanceSettings() {
           title="跟随 Windows 强调色"
           htmlFor="windows-system-accent"
           icon={<Palette className="size-5" />}
-          description="关闭时使用 Windows 默认蓝色；开启时随系统强调色变化。"
+          description="关闭时使用默认蓝色。"
         >
           <Switch
             id="windows-system-accent"
@@ -59,7 +59,7 @@ export default function AppearanceSettings() {
           title="始终显示表格操作按钮"
           htmlFor="windows-table-actions"
           icon={<MousePointer2 className="size-5" />}
-          description="关闭后 EC2 等表格仅在鼠标悬停在行上时显示操作（默认）。"
+          description="关闭后仅在鼠标悬停到行上时显示操作（默认）。"
         >
           <Switch
             id="windows-table-actions"

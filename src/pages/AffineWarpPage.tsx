@@ -34,7 +34,7 @@ import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { decodeImageBytes, downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 export default function AffineWarpPage() {
@@ -233,9 +233,9 @@ export default function AffineWarpPage() {
       <VisualWorkbench storageKey="AffineWarp">
         <Card className="h-fit">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与变换</CardTitle>
+            <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone
               active={dropActive}
               hasImage={!!source}
@@ -369,7 +369,7 @@ export default function AffineWarpPage() {
               </div>
             )}
             <div>
-              <Label htmlFor="affine-interp" className="text-xs">
+              <Label htmlFor="affine-interp" className="text-muted-foreground text-xs">
                 插值
               </Label>
               <NativeSelect

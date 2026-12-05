@@ -1,4 +1,4 @@
-import { AlertTriangle, KeyRound, Plus, Search } from "lucide-react";
+import { AlertTriangle, KeyRound, Plus, Search } from "@/components/ui/fluent-icons";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,9 +43,9 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <div>
+        <div className="flex items-baseline gap-2">
           <h2 className="text-sm font-semibold">主机</h2>
-          <p className="text-muted-foreground text-xs">{hosts.length} 个 Host 块</p>
+          <span className="text-muted-foreground text-xs tabular-nums">{hosts.length} 个 Host 块</span>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={onAdd}>
           <Plus />
@@ -69,7 +69,6 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
           <EmptyState
             icon={KeyRound}
             title="还没有主机"
-            description="新建一台主机，或切到原文粘贴现有配置。"
             action={
               <Button type="button" size="sm" onClick={onAdd}>
                 <Plus />

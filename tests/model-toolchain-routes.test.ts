@@ -30,6 +30,6 @@ it("keeps old model and image shortcuts pointing at the single asset entry", () 
   expect(pathFromToolId("model-resources")).toBe("/assets/models");
   expect(pathFromToolId("podman-images")).toBe("/assets/images");
   const items = getVisibleNavGroups(new Set(["toolchains"])).flatMap((g) => g.items);
-  expect(items.filter((i) => i.id.startsWith("assets-"))).toHaveLength(4);
+  expect(items.filter((i) => i.id.startsWith("assets-"))).toHaveLength(5);
   expect(items.some((i) => ["model-resources", "podman-images"].includes(i.id))).toBe(false);
 });

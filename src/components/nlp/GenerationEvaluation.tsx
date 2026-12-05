@@ -104,7 +104,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
           { label: "候选文本字段", value: candidate, set: setCandidate },
           { label: "参考文本字段", value: reference, set: setReference },
         ].map((item) => (
-          <label key={item.label} className="space-y-1 text-xs">
+          <label key={item.label} className="space-y-2 text-xs">
             {item.label}
             <NativeSelect className="w-full" value={item.value} onChange={(e) => item.set(e.target.value)}>
               {!fields.includes(item.value) && <NativeSelectOption value="">请选择</NativeSelectOption>}
@@ -114,7 +114,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
             </NativeSelect>
           </label>
         ))}
-        <label className="space-y-1 text-xs">
+        <label className="space-y-2 text-xs">
           分词方式
           <NativeSelect
             className="w-full"
@@ -127,7 +127,7 @@ export function GenerationEvaluation({ scope }: { scope: string }) {
             <NativeSelectOption value="whitespace">空白分词（已分词文本）</NativeSelectOption>
           </NativeSelect>
         </label>
-        <label className="space-y-1 text-xs">
+        <label className="space-y-2 text-xs">
           BLEU 最高阶数
           <NativeSelect
             className="w-full"

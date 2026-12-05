@@ -114,7 +114,7 @@ export function RetrievalDiagnostics({
       )}
       <div className="responsive-panels">
         {pair.map((p, i) => (
-          <label key={i} className="space-y-1 text-xs">
+          <label key={i} className="space-y-2 text-xs">
             文档 {i === 0 ? "A" : "B"}
             <NativeSelect
               aria-label={`对照文档 ${i === 0 ? "A" : "B"}`}

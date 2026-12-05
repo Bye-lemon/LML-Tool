@@ -3,7 +3,7 @@ import type * as React from "react";
 import * as ComboboxPrimitive from "@diceui/combobox";
 import { cn } from "@/lib/utils";
 
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, X } from "@/components/ui/fluent-icons";
 
 const Combobox = (({
   className,

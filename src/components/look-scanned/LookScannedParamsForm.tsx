@@ -54,7 +54,7 @@ export function LookScannedParamsForm({
       <div className="flex flex-col gap-2.5">
         <VisualParamRow
           label="DPI"
-          hint={"栅格化/输出密度隐喻。\n调大：细节更清晰、文件更大更慢；调小：更快更糊。"}
+          hint="栅格化密度：调大更清晰，文件更大、导出更慢。"
           value={params.dpi}
           min={SCAN_PARAM_LIMITS.dpi.min}
           max={SCAN_PARAM_LIMITS.dpi.max}
@@ -64,7 +64,7 @@ export function LookScannedParamsForm({
         />
         <VisualParamRow
           label="倾斜 (°)"
-          hint={"模拟扫描时的轻微旋转。\n调大：倾斜更明显；调小：更接近正置原稿。"}
+          hint="模拟扫描时的轻微旋转。"
           value={params.skew}
           min={SCAN_PARAM_LIMITS.skew.min}
           max={SCAN_PARAM_LIMITS.skew.max}
@@ -74,7 +74,7 @@ export function LookScannedParamsForm({
         />
         <VisualParamRow
           label="纸色"
-          hint={"纸张暖黄/旧纸色强度。\n调大：更黄旧；调小：更接近白纸。"}
+          hint="纸张暖黄／旧纸色强度。"
           value={params.paperTone}
           min={0}
           max={1}
@@ -84,7 +84,7 @@ export function LookScannedParamsForm({
         />
         <VisualParamRow
           label="噪点"
-          hint={"颗粒/传感器噪声强度。\n调大：更脏更「扫描感」；调小：更干净。"}
+          hint="颗粒/传感器噪声强度。"
           value={params.noise}
           min={0}
           max={1}
@@ -94,7 +94,7 @@ export function LookScannedParamsForm({
         />
         <VisualParamRow
           label="模糊 (σ)"
-          hint={"高斯模糊半径。\n调大：字迹更糊、边缘更软；调小：更锐利。"}
+          hint="高斯模糊半径。"
           value={params.blur}
           min={0}
           max={SCAN_PARAM_LIMITS.blur.max}
@@ -104,7 +104,7 @@ export function LookScannedParamsForm({
         />
         <VisualParamRow
           label="边缘阴影"
-          hint={"页面四边压暗，模拟扫描仪盖板阴影。\n调大：边缘更暗；调小：四边更均匀。"}
+          hint="页面四边压暗，模拟扫描仪盖板阴影。"
           value={params.edgeShadow}
           min={0}
           max={1}
@@ -114,7 +114,7 @@ export function LookScannedParamsForm({
         />
         <VisualParamRow
           label="JPEG 质量"
-          hint={"再编码 JPEG 质量（压缩伪影）。\n调大：更清晰伪影少；调小：块效应更重、更像旧扫描。"}
+          hint="再编码 JPEG 质量；调低更接近旧扫描的块效应。"
           value={params.jpegQuality}
           min={1}
           max={100}
@@ -143,7 +143,6 @@ export function LookScannedParamsForm({
             id="look-scanned-seed"
             value={seedInput}
             disabled={disabled}
-            placeholder="留空则自动"
             onChange={(e) => onSeedChange(e.target.value)}
             className="h-8 font-mono text-xs"
           />

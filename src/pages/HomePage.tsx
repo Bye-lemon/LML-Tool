@@ -10,8 +10,7 @@ import {
   Network,
   Shield,
   Terminal,
-  Clock3,
-} from "lucide-react";
+} from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { StaggerList } from "@/components/layout/motion";
@@ -254,18 +253,12 @@ export default function HomePage() {
       )}
       <div className="responsive-panels">
         <Card>
-          <CardContent className="space-y-4 p-4">
+          <CardContent className="space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">环境摘要</h2>
-              <Badge variant={running ? "warning" : "secondary"}>
-                {running
-                  ? "正在切换模式"
-                  : lastRun.data
-                    ? `${runLabels[lastRun.data.state]} · ${lastRun.data.name}`
-                    : "尚未切换模式"}
-              </Badge>
+              <h2 className="text-sm font-semibold">环境摘要</h2>
+              {running && <span className="text-muted-foreground text-xs">正在切换模式</span>}
             </div>
-            <div className="grid gap-3 text-sm">
+            <div className="grid gap-2.5 text-sm">
               <div className="flex items-start gap-3">
                 <Network className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
                 <div className="min-w-0 flex-1">
@@ -330,15 +323,12 @@ export default function HomePage() {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="space-y-3 p-4">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <Clock3 className="h-4 w-4" />
-              最近操作
-            </h2>
+          <CardContent className="space-y-2 p-4">
+            <h2 className="text-sm font-semibold">最近操作</h2>
             {!recent.length && !lastRun.data ? (
               <p className="text-muted-foreground text-sm">暂无操作记录</p>
             ) : (
-              <ul className="space-y-3 text-sm">
+              <ul className="space-y-2 text-sm">
                 {lastRun.data && (
                   <li className="flex justify-between gap-3">
                     <span className="min-w-0 truncate">
@@ -384,25 +374,25 @@ export default function HomePage() {
           const sceneUnavailable = !scenes.data && (scenes.isPending || scenes.isError);
           return (
             <Card key={mode.id}>
-              <CardContent className="space-y-4 p-5">
+              <CardContent className="space-y-3 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold">
-                    <Icon className="h-5 w-5" />
+                  <h2 className="flex items-center gap-2 text-base font-semibold">
+                    <Icon className="h-4 w-4" />
                     {mode.name}
                   </h2>
-                  <Badge variant={last ? "success" : "secondary"}>
-                    {busy === mode.id
-                      ? "切换中"
-                      : last
-                        ? "最近切换"
-                        : scene
-                          ? "已配置"
-                          : scenes.isPending
-                            ? "读取中"
-                            : scenes.isError && !scenes.data
-                              ? "读取失败"
-                              : "待配置"}
-                  </Badge>
+                  {busy === mode.id ? (
+                    <Badge variant="warning">切换中</Badge>
+                  ) : last ? (
+                    <Badge variant="success">最近切换</Badge>
+                  ) : !scene ? (
+                    scenes.isPending ? (
+                      <Badge variant="secondary">读取中</Badge>
+                    ) : scenes.isError && !scenes.data ? (
+                      <Badge variant="outline">读取失败</Badge>
+                    ) : (
+                      <Badge variant="outline">待配置</Badge>
+                    )
+                  ) : null}
                 </div>
                 {scene ? (
                   <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-sm">
@@ -425,7 +415,7 @@ export default function HomePage() {
                 ) : (
                   <div className="text-muted-foreground min-h-14 text-sm">选择要切换的配置；未选择的项目保持原样。</div>
                 )}
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-end gap-3">
                   <Button
                     disabled={running || sceneUnavailable}
                     onClick={() => (scene ? switchMode(scene) : setEditing(mode))}

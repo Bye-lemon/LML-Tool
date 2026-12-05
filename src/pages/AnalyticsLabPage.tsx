@@ -54,7 +54,7 @@ import {
 import { isTauriRuntime } from "@/lib/tools";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { decodeImageBytes } from "@/lib/visual/image-io";
-import { Crosshair, FileCode, RotateCcw } from "lucide-react";
+import { Crosshair, FileCode, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 function MetaRow({ label, value }: { label: string; value: string }) {
@@ -78,7 +78,7 @@ function ImageMetaPanel({
   meta: ImageExifMeta | null;
 }) {
   if (!source && !meta) {
-    return <p className="text-muted-foreground text-sm">加载图片后显示文件与 EXIF 信息</p>;
+    return <p className="text-muted-foreground text-sm">暂无数据。</p>;
   }
 
   const { width, height } = resolveImageSize(source, meta);
@@ -527,7 +527,6 @@ export default function AnalyticsLabPage() {
   const [meta, setMeta] = useVisualState<ImageExifMeta | null>("analytics", "meta", null);
   const [fileLabel, setFileLabel] = useVisualState<string | null>("analytics", "fileLabel", null);
   const [dropActive, setDropActive] = useState(false);
-  const [status, setStatus] = useVisualState("analytics", "status", "");
   const [probe, setProbe] = useVisualState<PixelProbe | null>("analytics", "probe", null);
   const [profileMode, setProfileMode] = useVisualState("analytics", "profileMode", false);
   const [lineFrom, setLineFrom] = useVisualState<ImagePoint | null>("analytics", "lineFrom", null);
@@ -668,21 +667,8 @@ export default function AnalyticsLabPage() {
       setLineTo(null);
       setProfile(null);
       setRoiDragPreview(null);
-      setStatus(`已加载 · ${name} · ${img.width}×${img.height}`);
     },
-    [
-      setFileLabel,
-      setHists,
-      setImageStats,
-      setLineFrom,
-      setLineTo,
-      setMeta,
-      setProbe,
-      setProfile,
-      setRoi,
-      setSource,
-      setStatus,
-    ],
+    [setFileLabel, setHists, setImageStats, setLineFrom, setLineTo, setMeta, setProbe, setProfile, setRoi, setSource],
   );
 
   const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
@@ -701,7 +687,6 @@ export default function AnalyticsLabPage() {
     setRoi(null);
     setRoiDragPreview(null);
     setProfileMode(false);
-    setStatus("");
   }, [
     cancelLoad,
     setFileLabel,
@@ -715,7 +700,6 @@ export default function AnalyticsLabPage() {
     setProfileMode,
     setRoi,
     setSource,
-    setStatus,
   ]);
 
   const onLineChange = useCallback(
@@ -725,14 +709,11 @@ export default function AnalyticsLabPage() {
       if (source && from && to) {
         const next = computeGrayLineProfile(source, from.x, from.y, to.x, to.y);
         setProfile(next);
-        setStatus(
-          `剖面 (${from.x},${from.y})→(${to.x},${to.y}) · ${next.samples.length} 点 · ${next.lengthPx.toFixed(1)} px`,
-        );
       } else {
         setProfile(null);
       }
     },
-    [setLineFrom, setLineTo, setProfile, setStatus, source],
+    [setLineFrom, setLineTo, setProfile, source],
   );
 
   const toggleProfileMode = useCallback(() => {
@@ -768,16 +749,12 @@ export default function AnalyticsLabPage() {
     [setRoi, source],
   );
 
-  const computingHint =
-    histComputing || projectComputing || colorComputing || spectrumComputing || qualityComputing
-      ? " · 分析计算中…"
-      : "";
+  const computing = histComputing || projectComputing || colorComputing || spectrumComputing || qualityComputing;
 
   return (
     <PageShell wide className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead
         title="分析学实验室"
-        className="mb-4"
         underline={false}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -801,8 +778,8 @@ export default function AnalyticsLabPage() {
       <VisualWorkbench storageKey="AnalyticsLab">
         <div className="flex h-fit flex-col gap-4">
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">输入</CardTitle>
+            <CardHeader className="pb-2">
+              <CardTitle>输入</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <VisualImageDropzone
@@ -829,10 +806,11 @@ export default function AnalyticsLabPage() {
                   {effectiveProfileMode ? "剖面中" : "线剖面"}
                 </Button>
               </div>
-              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
-                {status}
-                {computingHint}
-              </p>
+              {computing ? (
+                <p role="status" aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+                  分析计算中…
+                </p>
+              ) : null}
               {source && effectiveProfileMode ? (
                 <ProfileCoordinateInputs source={source} onLineChange={onLineChange} />
               ) : null}
@@ -882,10 +860,10 @@ export default function AnalyticsLabPage() {
             ))}
           </TabsList>
 
-          <TabsContent value="histogram" className="mt-4 min-h-0 flex-1">
+          <TabsContent value="histogram" className="mt-3 min-h-0 flex-1">
             <Card className="min-h-0">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">通道分布</CardTitle>
+                <CardTitle>通道分布</CardTitle>
               </CardHeader>
               <CardContent>
                 <HistogramCharts hists={hists} />
@@ -893,21 +871,18 @@ export default function AnalyticsLabPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="stats" className="mt-4 min-h-0 flex-1">
+          <TabsContent value="stats" className="mt-3 min-h-0 flex-1">
             <Card className="min-h-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">统计摘要</CardTitle>
-              </CardHeader>
-              <CardContent>
+              <CardContent className="pt-4">
                 <StatsSummaryPanel stats={imageStats} />
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="profile" className="mt-4 min-h-0 flex-1">
+          <TabsContent value="profile" className="mt-3 min-h-0 flex-1">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">灰度线剖面</CardTitle>
+                <CardTitle>灰度线剖面</CardTitle>
               </CardHeader>
               <CardContent>
                 {profile ? (
@@ -925,12 +900,12 @@ export default function AnalyticsLabPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="project" className="mt-4 min-h-0 flex-1">
-            <div className="flex flex-col gap-4">
+          <TabsContent value="project" className="mt-3 min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
               {source && roi ? (
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">ROI 区域</CardTitle>
+                    <CardTitle>ROI 区域</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <RoiInputs roi={roi} source={source} onChange={updateRoi} />
@@ -939,7 +914,7 @@ export default function AnalyticsLabPage() {
               ) : null}
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">轴投影</CardTitle>
+                  <CardTitle>轴投影</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ProjectionCharts projections={projectPack?.projections ?? null} />
@@ -947,7 +922,7 @@ export default function AnalyticsLabPage() {
               </Card>
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">ROI 灰度直方图</CardTitle>
+                  <CardTitle>ROI 灰度直方图</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <RoiHistChart bins={projectPack?.roiHist ?? null} />
@@ -956,11 +931,11 @@ export default function AnalyticsLabPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="color" className="mt-4 min-h-0 flex-1">
-            <div className="flex flex-col gap-4">
+          <TabsContent value="color" className="mt-3 min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">色相分布</CardTitle>
+                  <CardTitle>色相分布</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <HueHistChart hue={colorPack?.hue ?? null} />
@@ -968,7 +943,7 @@ export default function AnalyticsLabPage() {
               </Card>
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">H–S 热力图</CardTitle>
+                  <CardTitle>H–S 热力图</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ImageDataThumb image={colorPack?.hsImage ?? null} label="加载图片后显示 H–S 分布热力图" />
@@ -976,7 +951,7 @@ export default function AnalyticsLabPage() {
               </Card>
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">主色板</CardTitle>
+                  <CardTitle>主色板</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <PaletteRow palette={colorPack?.palette ?? []} loaded={!!source} />
@@ -985,10 +960,10 @@ export default function AnalyticsLabPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="spectrum" className="mt-4 min-h-0 flex-1">
+          <TabsContent value="spectrum" className="mt-3 min-h-0 flex-1">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">幅度谱（FFT）</CardTitle>
+                <CardTitle>幅度谱（FFT）</CardTitle>
               </CardHeader>
               <CardContent>
                 <ImageDataThumb image={spectrumImage} label="加载图片后显示频域幅度谱" />
@@ -996,25 +971,20 @@ export default function AnalyticsLabPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="quality" className="mt-4 min-h-0 flex-1">
-            <div className="flex flex-col gap-4">
+          <TabsContent value="quality" className="mt-3 min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">质量指标</CardTitle>
+                  <CardTitle>质量指标</CardTitle>
                 </CardHeader>
-                <CardContent className="flex flex-col gap-3">
+                <CardContent>
                   <QualityMetrics noise={qualityPack?.noise ?? null} lapVar={qualityPack?.lapVar ?? null} />
-                  {imageStats ? (
-                    <p className="text-muted-foreground border-border/60 border-t pt-2 text-xs tabular-nums">
-                      灰度熵 {imageStats.entropyGray.toFixed(2)} bit
-                    </p>
-                  ) : null}
                 </CardContent>
               </Card>
               <div className="responsive-panels">
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Laplacian 热力图</CardTitle>
+                    <CardTitle>Laplacian 热力图</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <ImageDataThumb image={qualityPack?.lapHeat ?? null} label="加载图片后显示 Laplacian 响应" />
@@ -1022,7 +992,7 @@ export default function AnalyticsLabPage() {
                 </Card>
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">局部对比度</CardTitle>
+                    <CardTitle>局部对比度</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <ImageDataThumb image={qualityPack?.contrastMap ?? null} label="加载图片后显示局部对比度图" />
@@ -1032,10 +1002,10 @@ export default function AnalyticsLabPage() {
             </div>
           </TabsContent>
 
-          <TabsContent value="meta" className="mt-4 min-h-0 flex-1">
+          <TabsContent value="meta" className="mt-3 min-h-0 flex-1">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">文件与 EXIF</CardTitle>
+                <CardTitle>文件与 EXIF</CardTitle>
               </CardHeader>
               <CardContent>
                 <ImageMetaPanel fileLabel={fileLabel} source={source} meta={meta} />

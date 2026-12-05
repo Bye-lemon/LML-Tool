@@ -33,6 +33,7 @@ export function RepositoryFileActions({
         <ActionBarItem
           variant="default"
           disabled={busy || count === 0}
+          data-agent-confirm={`下载 / 恢复所选 ${count} 个文件`}
           onSelect={(event) => {
             event.preventDefault();
             onDownload();
@@ -43,6 +44,7 @@ export function RepositoryFileActions({
         <ActionBarItem
           variant="ghost"
           disabled={busy}
+          data-agent-confirm="清除当前仓库文件选择"
           onSelect={(event) => {
             event.preventDefault();
             onClear();

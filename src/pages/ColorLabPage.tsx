@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualComparePreview, type VisualCompareMode } from "@/components/visual/VisualComparePreview";
@@ -32,8 +31,8 @@ import { saveEnvelope, savePngBytes } from "@/lib/visual/export-file";
 import { makeEnvelope, parseEnvelope } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { imageDataToPngBytes } from "@/lib/visual/image-io";
-import { Download, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
+import { useCallback, useMemo } from "react";
 
 const COLOR_LAB_TOOL_ID = "color-lab";
 
@@ -65,8 +64,7 @@ function applyEnhance(img: ImageData, params: ColorLabParams): ImageData {
 
 export default function ColorLabPage() {
   const [params, setParams] = useVisualState<ColorLabParams>("color-adjust", "params", defaultColorLabParams);
-  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
-    useVisualSource("color-adjust");
+  const { source, setSource, fileLabel, sourceKind, input, dropzone } = useVisualSource("color-adjust");
   const paramsError = useMemo(() => validateColorLabParams(params), [params]);
 
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("color-adjust", "compareMode", "wipe");
@@ -105,20 +103,9 @@ export default function ColorLabPage() {
     params: params,
   });
 
-  useEffect(() => {
-    if (paramsError) setStatus(paramsError);
-    else if (!source) setStatus("");
-    else if (params.viewMode === "space") {
-      const spaceLabel = SPACE_OPTIONS.find((s) => s.id === params.colorSpace)?.label ?? params.colorSpace;
-      setStatus(`通道预览 · ${spaceLabel}`);
-    } else {
-      const enhanceLabel = ENHANCE_OPTIONS.find((e) => e.id === params.enhance)?.label ?? params.enhance;
-      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
-      setStatus(`增强对比 · ${modeLabel} · ${enhanceLabel}`);
-    }
-  }, [params, paramsError, source, compareMode, setStatus]);
-
   const patch = (partial: Partial<ColorLabParams>) => setParams((p) => ({ ...p, ...partial }));
+  const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
+  const enhanceLabel = ENHANCE_OPTIONS.find((e) => e.id === params.enhance)?.label ?? params.enhance;
 
   const exportPng = useCallback(async () => {
     if (!exportImage) return;
@@ -166,59 +153,50 @@ export default function ColorLabPage() {
 
       <VisualWorkbench storageKey="ColorLab">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与参数</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone {...dropzone} />
 
-            <div className="flex flex-col gap-2">
-              <Label className="text-muted-foreground text-xs">视图模式</Label>
-              <div role="group" aria-label="视图模式" className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={params.viewMode === "space" ? "default" : "outline"}
-                  className="h-8"
-                  aria-pressed={params.viewMode === "space"}
-                  onClick={() => patch({ viewMode: "space" })}
-                >
-                  通道拆分
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={params.viewMode === "enhance" ? "default" : "outline"}
-                  className="h-8"
-                  aria-pressed={params.viewMode === "enhance"}
-                  onClick={() => patch({ viewMode: "enhance" })}
-                >
-                  光照增强
-                </Button>
-              </div>
+            <div role="group" aria-label="视图模式" className="flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={params.viewMode === "space" ? "default" : "outline"}
+                className="h-8"
+                aria-pressed={params.viewMode === "space"}
+                onClick={() => patch({ viewMode: "space" })}
+              >
+                通道拆分
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={params.viewMode === "enhance" ? "default" : "outline"}
+                className="h-8"
+                aria-pressed={params.viewMode === "enhance"}
+                onClick={() => patch({ viewMode: "enhance" })}
+              >
+                光照增强
+              </Button>
             </div>
 
             {params.viewMode === "space" ? (
-              <div className="flex flex-col gap-2">
-                <Label className="text-muted-foreground text-xs">色彩空间</Label>
-                <div role="group" aria-label="色彩空间" className="flex flex-wrap gap-1.5">
-                  {SPACE_OPTIONS.map((opt) => (
-                    <Button
-                      key={opt.id}
-                      type="button"
-                      size="sm"
-                      variant={params.colorSpace === opt.id ? "default" : "outline"}
-                      className="h-8"
-                      aria-pressed={params.colorSpace === opt.id}
-                      onClick={() => patch({ colorSpace: opt.id })}
-                    >
-                      {opt.label}
-                    </Button>
-                  ))}
-                </div>
-                {channelSplit ? (
-                  <p className="text-muted-foreground text-xs">通道：{channelSplit.names.join(" · ")}</p>
-                ) : null}
+              <div role="group" aria-label="色彩空间" className="flex flex-wrap gap-1.5">
+                {SPACE_OPTIONS.map((opt) => (
+                  <Button
+                    key={opt.id}
+                    type="button"
+                    size="sm"
+                    variant={params.colorSpace === opt.id ? "default" : "outline"}
+                    className="h-8"
+                    aria-pressed={params.colorSpace === opt.id}
+                    onClick={() => patch({ colorSpace: opt.id })}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
               </div>
             ) : (
               <div className="flex flex-col gap-3">
@@ -289,22 +267,24 @@ export default function ColorLabPage() {
               </div>
             )}
 
-            {status && (
-              <p
-                role={paramsError ? "alert" : "status"}
-                aria-live={paramsError ? "assertive" : "polite"}
-                aria-atomic="true"
-                className="text-muted-foreground text-xs"
-              >
-                {status}
+            {paramsError ? (
+              <p role="alert" aria-live="assertive" aria-atomic="true" className="text-destructive text-xs">
+                {paramsError}
               </p>
-            )}
+            ) : null}
           </CardContent>
         </Card>
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">{params.viewMode === "enhance" ? "对比预览" : "预览"}</CardTitle>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <CardTitle>{params.viewMode === "enhance" ? "对比预览" : "预览"}</CardTitle>
+              <span role="status" aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+                {params.viewMode === "space"
+                  ? `通道预览${channelSplit ? ` · ${channelSplit.names.join(" · ")}` : ""}`
+                  : `增强对比 · ${modeLabel} · ${enhanceLabel}`}
+              </span>
+            </div>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             {params.viewMode === "enhance" ? (

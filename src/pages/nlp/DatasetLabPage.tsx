@@ -105,7 +105,7 @@ export default function DatasetLabPage() {
       <Stepper value={String(step)} onValueChange={(value) => go(Number(value))} activationMode="manual">
         <StepperList
           aria-label="数据集分析步骤"
-          className="bg-background/90 sticky top-0 z-20 mb-5 grid min-w-0 grid-cols-3 gap-1 border-b py-2 backdrop-blur-sm"
+          className="bg-background/90 sticky top-0 z-20 mb-4 grid min-w-0 grid-cols-3 gap-1 border-b py-2 backdrop-blur-sm"
         >
           {["准备数据", "选择分析", "计算与结果"].map((label, i) => (
             <StepperItem key={label} value={String(i + 1)} disabled={i > 0 && !ready}>
@@ -123,7 +123,7 @@ export default function DatasetLabPage() {
         {step === 1 && (
           <StepperContent value="1" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-medium">数据与样本</h2>
+              <h2 className="text-sm font-semibold">数据与样本</h2>
               <div className="flex gap-2">
                 <Button disabled={!ready} onClick={() => go(2)}>
                   下一步：选择分析
@@ -134,7 +134,7 @@ export default function DatasetLabPage() {
           </StepperContent>
         )}
         {step === 2 && (
-          <StepperContent value="2" className="space-y-5">
+          <StepperContent value="2" className="space-y-4">
             <p className="text-muted-foreground text-sm">
               {dataset.files.length} 个文件 · {dataset.records.length} 条入选记录 ·{" "}
               {dataset.records.filter((row) => row.error).length} 条输入异常
@@ -173,23 +173,23 @@ export default function DatasetLabPage() {
             }
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-medium">
-                  {selected.label}
-                  {analysis === "generation" && (
-                    <HelpTooltip label="生成文本评分含义">
-                      衡量候选与参考文本的字面重合，不代表事实正确性。只有相同数据、分词和参数下的分数才适合比较。
-                    </HelpTooltip>
-                  )}
-                </h2>
-                <p className="text-muted-foreground mt-1 text-xs">
+              <div className="flex min-w-0 items-center gap-1">
+                <h2 className="text-sm font-semibold">{selected.label}</h2>
+                {analysis === "generation" && (
+                  <HelpTooltip label="生成文本评分含义">
+                    衡量候选与参考文本的字面重合，不代表事实正确性。只有相同数据、分词和参数下的分数才适合比较。
+                  </HelpTooltip>
+                )}
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <span className="text-muted-foreground text-xs tabular-nums">
                   {dataset.records.length} 条入选记录 · 来源：
                   {dataset.files.map((file) => file.data.name).join("、") || "未选择"}
-                </p>
+                </span>
+                <Button size="sm" variant="outline" onClick={() => go(2)}>
+                  更换分析
+                </Button>
               </div>
-              <Button size="sm" variant="outline" onClick={() => go(2)}>
-                更换分析
-              </Button>
             </div>
             {!ready && (
               <Alert>
@@ -221,7 +221,7 @@ export default function DatasetLabPage() {
                     { label: "文本 A 列", value: left, set: setLeft },
                     { label: "文本 B 列", value: right, set: setRight },
                   ].map((item) => (
-                    <label key={item.label} className="space-y-1 text-xs">
+                    <label key={item.label} className="space-y-2 text-xs">
                       {item.label}
                       <NativeSelect className="w-full" value={item.value} onChange={(e) => item.set(e.target.value)}>
                         {!fields.includes(item.value) && (

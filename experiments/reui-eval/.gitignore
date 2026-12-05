@@ -1,5 +1,0 @@
-node_modules/
-.npm-cache/
-.vite/
-upstream/*.tsx
-upstream/button-group.json

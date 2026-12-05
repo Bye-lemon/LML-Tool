@@ -74,13 +74,14 @@ export function SettingsSectionContent({
           <SectionTabs
             items={[
               { id: "health", label: "健康检查", content: <Sections.LazyHealthCheckSettings /> },
+              { id: "crashes", label: "崩溃报告", content: <Sections.LazyCrashReportSettings /> },
               { id: "logs", label: "操作日志", content: <Sections.LazyActivityLogSettings /> },
               {
                 id: "advanced",
                 label: "高级",
                 content: (
                   <details className="rounded-lg border p-4">
-                    <summary className="cursor-pointer font-medium">编辑完整配置</summary>
+                    <summary className="cursor-pointer text-sm font-semibold">编辑完整配置</summary>
                     <div className="mt-4">
                       <Sections.LazyConfigEditorPanel embedded feature={configFeature("full")} />
                     </div>

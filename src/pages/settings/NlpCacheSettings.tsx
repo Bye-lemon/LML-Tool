@@ -2,7 +2,7 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded migration file list needs a keyboard scroll target before changing cache location. */
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Info } from "lucide-react";
+import { FolderOpen, Info } from "@/components/ui/fluent-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,20 +55,7 @@ export default function NlpCacheSettings() {
     }
   }
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold">NLP 缓存</h2>
-        <p className="text-muted-foreground mt-2 text-sm">
-          设置 NLP 模型缓存位置。更换目录时迁移已有文件，完成校验后启用新目录。
-        </p>
-      </div>
-      <Alert>
-        <Info className="size-4" />
-        <AlertTitle>迁移方式</AlertTitle>
-        <AlertDescription>
-          先预览文件清单，再确认迁移。不会覆盖目标目录中内容不同的文件；原目录保留副本，迁移失败时继续使用原缓存。
-        </AlertDescription>
-      </Alert>
+    <div className="space-y-4">
       {error && (
         <Alert variant={error.includes("桌面应用") ? "default" : "destructive"}>
           <Info className="size-4" />
@@ -79,13 +66,11 @@ export default function NlpCacheSettings() {
       {success && (
         <Alert variant="success">
           <AlertTitle>缓存目录已切换</AlertTitle>
-          <AlertDescription>
-            缓存已复制并校验，后续模型下载与 NLP 实验使用新目录。原目录中的副本仍保留。
-          </AlertDescription>
+          <AlertDescription>已复制并校验，后续模型下载使用新目录；原目录副本仍保留。</AlertDescription>
         </Alert>
       )}
-      <div className="space-y-2">
-        <p className="text-sm font-medium">当前目录</p>
+      <div className="space-y-1">
+        <p className="text-muted-foreground text-xs">当前目录</p>
         <p className="text-muted-foreground font-mono text-sm break-all">{current || "尚未读取"}</p>
       </div>
       <div className="space-y-2">
@@ -120,6 +105,9 @@ export default function NlpCacheSettings() {
             选择文件夹
           </Button>
         </div>
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          先预览文件清单再确认；不会覆盖目标目录中内容不同的文件，原目录保留副本，迁移失败时继续使用原缓存。
+        </p>
       </div>
       <Button
         disabled={busy || !current || !directory.trim() || directory === current}
@@ -133,18 +121,18 @@ export default function NlpCacheSettings() {
       </Button>
       {plan && (
         <section className="space-y-4 rounded-lg border p-4" aria-label="迁移预览">
-          <h3 className="font-medium">迁移范围</h3>
+          <h3 className="text-sm font-semibold">迁移范围</h3>
           <dl className="space-y-2 text-sm">
             <div>
-              <dt className="text-muted-foreground">来源</dt>
-              <dd className="break-all">{plan.source}</dd>
+              <dt className="text-muted-foreground text-xs">来源</dt>
+              <dd className="font-mono text-xs break-all">{plan.source}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">目标</dt>
-              <dd className="break-all">{plan.destination}</dd>
+              <dt className="text-muted-foreground text-xs">目标</dt>
+              <dd className="font-mono text-xs break-all">{plan.destination}</dd>
             </div>
           </dl>
-          <p className="text-sm">
+          <p className="text-sm tabular-nums">
             {plan.files.length} 个文件 · {(plan.bytes / 1048576).toFixed(2)} MiB
           </p>
           {plan.files.length ? (

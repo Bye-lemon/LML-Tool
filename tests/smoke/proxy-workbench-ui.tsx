@@ -7,8 +7,8 @@ import { PageShell } from "@/components/layout/PageShell";
 import { queryKeys } from "@/lib/query-client";
 import ProxyPage from "@/pages/net/ProxyPage";
 import HomePage from "@/pages/HomePage";
-import { Toaster } from "sonner";
-import { House, Globe, Network, Settings } from "lucide-react";
+import { OverlayHost } from "@ui-sdk/react/overlays";
+import { House, Globe, Network, Settings } from "@/components/ui/fluent-icons";
 import type { EnvironmentScene } from "@/lib/environment-scenes";
 import type { ProxyApplySettings } from "@/lib/tauri-commands";
 import "@/index.css";
@@ -178,7 +178,7 @@ createRoot(document.getElementById("root")!).render(
             </PageShell>
           )}
         </main>
-        <Toaster />
+        <OverlayHost />
       </TooltipProvider>
     </MemoryRouter>
   </QueryClientProvider>,

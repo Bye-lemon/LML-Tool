@@ -22,6 +22,14 @@ import type { CodeStatsOptions, CodeStatsReport } from "@/types/code-stats";
 import type { TokenizerInfo, TokenizerSource, TokenResult } from "@/types/nlp";
 import { isTauriRuntime } from "@/lib/tools-constants";
 
+export function getCrashReportDir(): Promise<string> {
+  return invoke("crash_report_dir");
+}
+
+export async function revealInExplorer(path: string): Promise<void> {
+  await invoke("reveal_in_explorer", { path });
+}
+
 export async function setWindowBackdrop(dark: boolean, enabled: boolean): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   return invoke<boolean>("set_window_backdrop", { dark, enabled });

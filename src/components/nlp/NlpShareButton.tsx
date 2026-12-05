@@ -1,4 +1,4 @@
-import { Share2 } from "lucide-react";
+import { Share2 } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { captureNlpSelection } from "@/lib/nlp-resources";
 export function NlpShareButton() {

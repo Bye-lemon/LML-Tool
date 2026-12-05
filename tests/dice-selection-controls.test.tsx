@@ -58,8 +58,8 @@ it("blocks clear and download while a transfer is busy", async () => {
   const clear = vi.fn();
   render(<RepositoryFileActions count={1} total={2} busy onDownload={download} onClear={clear} />);
   const button = screen.getByRole("button", { name: "清除选择" });
-  expect(button).toBeDisabled();
-  expect(screen.getByRole("button", { name: /下载 \/ 恢复所选文件/ })).toBeDisabled();
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("button", { name: /下载 \/ 恢复所选文件/ })).toHaveAttribute("aria-disabled", "true");
   fireEvent.keyDown(button, { key: "Escape" });
   expect(clear).not.toHaveBeenCalled();
   expect(download).not.toHaveBeenCalled();

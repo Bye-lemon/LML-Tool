@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import {
   AudioLines,
   Check,
@@ -14,7 +13,7 @@ import {
   Trash2,
   Plus,
   Keyboard,
-} from "lucide-react";
+} from "@/components/ui/fluent-icons";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
@@ -53,7 +52,7 @@ const phases: Record<string, string> = {
   ready: "等待写入",
   failed: "需要处理",
 };
-const panel = "bg-card/70 min-w-0 rounded-xl border p-5";
+const panel = "bg-card/70 min-w-0 rounded-xl border p-4";
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export default function VoiceInputPage() {
@@ -71,7 +70,7 @@ export default function VoiceInputPage() {
       {settings.isPending && (
         <>
           <ToolPageHead title="智能输入法" />
-          <div className={`${panel} motion-safe:animate-pulse`} role="status">
+          <div className={`${panel} text-muted-foreground text-sm motion-safe:animate-pulse`} role="status">
             正在读取输入设置…
           </div>
         </>
@@ -79,12 +78,14 @@ export default function VoiceInputPage() {
       {settings.error && (
         <>
           <ToolPageHead title="智能输入法" />
-          <p role="alert" className="text-destructive">
-            {errorText(settings.error)}
-          </p>
-          <Button variant="outline" onClick={() => void settings.refetch()}>
-            重新读取
-          </Button>
+          <div className={`${panel} space-y-3`}>
+            <p role="alert" className="text-destructive text-sm">
+              {errorText(settings.error)}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void settings.refetch()}>
+              重新读取
+            </Button>
+          </div>
         </>
       )}
       {settings.data && (
@@ -217,7 +218,7 @@ function InputWorkbench({
     <>
       <ToolPageHead
         title="智能输入法"
-        help="按住左 Alt 说话，松开后通过 MMX 转写并写入原输入位置。Esc 取消。切换输入目标时保留结果，不发送消息、不执行命令。"
+        help="录音经 MMX 转写后写入原输入位置；只在原输入框写入文字，不发送消息或执行命令。"
         actions={
           <div className="flex items-center gap-3">
             <span role="status" className="text-muted-foreground text-sm">
@@ -242,16 +243,16 @@ function InputWorkbench({
           {errorText(error)}
         </p>
       ))}
-      <Tabs defaultValue="input" activationMode="manual" className="space-y-5">
+      <Tabs defaultValue="input" activationMode="manual">
         <TabsList aria-label="智能输入法设置">
           <TabsTrigger value="input">输入</TabsTrigger>
           <TabsTrigger value="dictionary">个人词典</TabsTrigger>
           <TabsTrigger value="apps">应用规则</TabsTrigger>
           <TabsTrigger value="advanced">高级设置</TabsTrigger>
         </TabsList>
-        <TabsContent value="input" className="space-y-5">
-          <StaggerList className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,1fr)]">
-            <div className="min-w-0 space-y-5">
+        <TabsContent value="input" className="space-y-4">
+          <StaggerList className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,1fr)]">
+            <div className="min-w-0 space-y-4">
               <section className={panel} aria-label="输入状态">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3">
@@ -261,11 +262,11 @@ function InputWorkbench({
                       <AudioLines className="size-6" aria-hidden="true" />
                     </span>
                     <div>
-                      <h2 className="text-lg font-semibold">
+                      <h2 className="text-base leading-6 font-semibold">
                         {initial.enabled ? (phases[status?.phase ?? "idle"] ?? "等待输入") : "智能输入法未启用"}
                       </h2>
                       {status?.executable && (
-                        <p className="text-muted-foreground mt-1 text-sm">
+                        <p className="text-muted-foreground mt-0.5 text-sm">
                           {status.executable} · {scenes[status.scene] ?? "普通文本"}
                           {status.matched_rule ? " · 应用规则" : " · 默认规则"}
                         </p>
@@ -279,7 +280,7 @@ function InputWorkbench({
                     </Button>
                   )}
                 </div>
-                <div className="mt-6 flex items-center gap-3 border-t pt-5">
+                <div className="mt-4 flex items-center gap-3 border-t pt-4">
                   <kbd className="bg-control flex h-11 min-w-16 items-center justify-center rounded-lg border px-3 font-mono text-sm shadow-xs">
                     Alt
                   </kbd>
@@ -293,7 +294,7 @@ function InputWorkbench({
                             ? "等待麦克风就绪"
                             : "按住左 Alt 说话"}
                     </p>
-                    <p className="text-muted-foreground mt-1">
+                    <p className="text-muted-foreground mt-0.5">
                       {active
                         ? "完成后写入原位置 · Esc 取消"
                         : status?.recorder_ready === false
@@ -304,7 +305,7 @@ function InputWorkbench({
                 </div>
                 {initial.enabled && !active && (
                   <Button
-                    className="mt-4"
+                    className="mt-3"
                     variant="outline"
                     size="sm"
                     disabled={dirty || save.isPending || status?.phase === "preparing"}
@@ -314,21 +315,21 @@ function InputWorkbench({
                     重新准备麦克风
                   </Button>
                 )}
-                {status?.context_available && (
-                  <p className="text-muted-foreground mt-4 flex items-center gap-2 text-[0.8125rem]">
-                    <ShieldCheck className="size-3.5" aria-hidden="true" />
-                    已获取当前输入位置附近的文本
-                  </p>
-                )}
-                {status?.executable && (
-                  <p className="text-muted-foreground mt-3 flex items-center gap-2 text-[0.8125rem]">
-                    {status.position_guard
-                      ? "已保护光标、选区和附近文字；等待期间请保持输入位置。"
-                      : "此输入框仅支持焦点检查；等待期间请勿移动光标或编辑文字。"}
-                    <HelpTooltip label="输入位置保护的范围">
-                      仅在本机核对选区和附近文字，不向 MMX
-                      发送。无法读取位置的控件仍检查窗口与焦点；这类控件不会自动检测同框光标移动。
-                    </HelpTooltip>
+                {(status?.context_available || status?.executable) && (
+                  <p className="text-muted-foreground mt-3 flex items-start gap-2 text-[0.8125rem]">
+                    <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {status.context_available ? "已读取光标附近文本；" : ""}
+                      {status.position_guard
+                        ? "已保护光标、选区和附近文字，等待期间请保持输入位置。"
+                        : status.executable
+                          ? "此输入框仅支持焦点检查，等待期间请勿移动光标或编辑文字。"
+                          : "等待期间请保持输入位置。"}
+                      <HelpTooltip label="输入位置保护的范围">
+                        仅在本机核对选区和附近文字，不向 MMX
+                        发送。无法读取位置的控件仍检查窗口与焦点；这类控件不会自动检测同框光标移动。
+                      </HelpTooltip>
+                    </span>
                   </p>
                 )}
                 {status?.error && (
@@ -338,8 +339,8 @@ function InputWorkbench({
                 )}
               </section>
               <section className={panel} aria-label="本次输入结果">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-semibold">最近可恢复结果</h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold">最近可恢复结果</h2>
                   {status?.text && (
                     <Button variant="outline" size="sm" onClick={() => void copy(status.text!)}>
                       <Copy className="size-3.5" aria-hidden="true" />
@@ -359,7 +360,7 @@ function InputWorkbench({
                       rows={7}
                       className="bg-background/60 max-h-80 resize-none text-base leading-relaxed"
                     />
-                    <p className="text-muted-foreground mt-3 text-[0.8125rem]">
+                    <p className="text-muted-foreground mt-2 text-[0.8125rem]">
                       {status.delivery_state === "sent"
                         ? "输入事件已发送，请核对目标；系统未提供文字接收回执。"
                         : status.delivery_state === "copied"
@@ -367,7 +368,7 @@ function InputWorkbench({
                           : "写入失败时可复制恢复；重试前请核对目标已有内容。"}
                     </p>
                     {status.raw_text && status.raw_text !== status.text && (
-                      <details className="mt-4 border-t pt-3">
+                      <details className="mt-3 border-t pt-3">
                         <summary className="cursor-pointer text-sm">查看原始转写</summary>
                         <p className="text-muted-foreground mt-3 text-sm whitespace-pre-wrap">{status.raw_text}</p>
                       </details>
@@ -377,9 +378,6 @@ function InputWorkbench({
                   <div className="text-muted-foreground flex min-h-44 flex-col items-center justify-center gap-3 px-5 text-center">
                     <Keyboard className="size-7" aria-hidden="true" />
                     <p className="text-sm">还没有输入结果</p>
-                    <p className="max-w-72 text-[0.8125rem] leading-relaxed">
-                      转写完成后，文字保留在这里，供校对和恢复。
-                    </p>
                   </div>
                 )}
                 {copyFeedback && (
@@ -390,10 +388,10 @@ function InputWorkbench({
                 )}
               </section>
             </div>
-            <div className="min-w-0 space-y-5">
+            <div className="min-w-0 space-y-4">
               <section className={panel} aria-label="输入设置">
                 <div className="flex items-center justify-between gap-4">
-                  <label htmlFor="smart-input-enabled" className="font-semibold">
+                  <label htmlFor="smart-input-enabled" className="text-sm font-semibold">
                     启用智能输入法
                   </label>
                   <Switch
@@ -403,12 +401,12 @@ function InputWorkbench({
                     disabled={save.isPending}
                   />
                 </div>
-                <p className="text-muted-foreground mt-3 text-[0.8125rem] leading-relaxed">
-                  录音将上传 MiniMax 转写，需要网络连接。修改设置后保存生效。
+                <p className="text-muted-foreground mt-2 text-[0.8125rem] leading-relaxed">
+                  录音会上传 MiniMax 转写，需要联网；修改后保存生效。
                 </p>
-                <div className="mt-5 space-y-4">
+                <div className="mt-4 space-y-3">
                   <div>
-                    <label htmlFor="voice-microphone" className="mb-2 flex items-center gap-2 text-sm font-medium">
+                    <label htmlFor="voice-microphone" className="mb-1.5 flex items-center gap-2 text-sm font-medium">
                       <Mic className="size-4" aria-hidden="true" />
                       麦克风
                     </label>
@@ -451,7 +449,7 @@ function InputWorkbench({
                     </NativeSelect>
                   </div>
                 </div>
-                <div className="mt-5 border-t pt-4">
+                <div className="mt-4 border-t pt-3">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="voice-polish" className="flex items-center gap-2 text-sm font-medium">
                       <Sparkles className="size-4" aria-hidden="true" />
@@ -463,57 +461,49 @@ function InputWorkbench({
                       onCheckedChange={(value) => set("polish", value)}
                     />
                   </div>
-                  <p className="text-muted-foreground mt-2 text-[0.8125rem] leading-relaxed">
-                    用 MMX 文本模型补标点、整理段落并参考词典。代码与终端保留原转写。
+                  <p className="text-muted-foreground mt-1.5 text-[0.8125rem] leading-relaxed">
+                    由 MMX 补标点、整理段落；代码与终端保留原转写。
                   </p>
                 </div>
               </section>
               <section className={panel} aria-label="MMX 连接">
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-semibold">MMX 连接</h2>
+                  <h2 className="text-sm font-semibold">MMX 连接</h2>
                   <Button variant="ghost" size="icon" aria-label="刷新 MMX 连接" disabled={checking} onClick={refresh}>
                     <RefreshCw className={`size-4 ${checking ? "motion-safe:animate-spin" : ""}`} />
                   </Button>
                 </div>
-                <p role="status" className="mt-3 flex items-center gap-2 text-sm">
+                <p role="status" className="mt-2 flex items-center gap-2 text-sm">
                   <span className={`size-2 rounded-full ${authenticated ? "bg-primary" : "bg-muted-foreground"}`} />
                   {checking ? "正在检查连接" : authenticated ? "已认证" : "尚未确认认证"}
                 </p>
                 {Boolean(accountError) && (
-                  <p role="alert" className="text-destructive mt-3 text-[0.8125rem]">
+                  <p role="alert" className="text-destructive mt-2 text-[0.8125rem]">
                     {errorText(accountError)}
                   </p>
                 )}
                 {!authenticated && !checking && (
-                  <p className="text-muted-foreground mt-3 text-[0.8125rem] leading-relaxed">
+                  <p className="text-muted-foreground mt-2 text-[0.8125rem] leading-relaxed">
                     认证未确认，暂不能保存启用设置。请登录后刷新。
                   </p>
                 )}
-                <Link
-                  to="/minimax/subscription"
-                  className="text-primary mt-3 inline-block text-sm underline underline-offset-4"
-                >
-                  查看认证与订阅
-                </Link>
               </section>
             </div>
           </StaggerList>
         </TabsContent>
         <TabsContent value="dictionary">
           <section className={panel}>
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="font-semibold">个人词典</h2>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold">个人词典</h2>
               <span className="text-muted-foreground text-sm tabular-nums">{settings.vocabulary.length} / 256</span>
             </div>
-            <p className="text-muted-foreground mb-4 text-sm">
-              添加人名、产品名和技术术语；启用智能整理后用于纠正确定的同音词。
-            </p>
+            <p className="text-muted-foreground mb-3 text-sm">用于纠正确定的同音词；需启用智能整理。</p>
             <form
               onSubmit={(event) => {
                 event.preventDefault();
                 addWord();
               }}
-              className="mb-4 flex gap-2"
+              className="mb-3 flex gap-2"
             >
               <Input
                 aria-label="新增词典术语"
@@ -565,10 +555,10 @@ function InputWorkbench({
                   </div>
                 ))}
             </StaggerList>
-            <div className="mt-6 border-t pt-5">
-              <h2 className="font-semibold">词语替换</h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                关闭智能整理时仍生效。长词优先，替换结果不再次匹配；英文字母忽略大小写。
+            <div className="mt-4 border-t pt-4">
+              <h2 className="text-sm font-semibold">词语替换</h2>
+              <p className="text-muted-foreground mt-1.5 text-sm">
+                关闭智能整理时仍生效；长词优先，结果不再次匹配，英文忽略大小写。
               </p>
               <form
                 className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
@@ -669,7 +659,7 @@ function InputWorkbench({
         <TabsContent value="apps">
           <section className={panel}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-semibold">应用规则</h2>
+              <h2 className="text-sm font-semibold">应用规则</h2>
               <Button
                 variant="outline"
                 disabled={settings.app_rules.length >= 128}
@@ -679,11 +669,11 @@ function InputWorkbench({
                 添加应用规则
               </Button>
             </div>
-            <p className="text-muted-foreground mb-5 text-sm">
-              按进程文件名覆盖自动场景，最多 128 项。常见编辑器、终端、聊天与文档应用自动识别；其他应用使用普通文本。
+            <p className="text-muted-foreground mb-3 text-sm">
+              按进程文件名覆盖自动场景，最多 128 项；未匹配的应用按普通文本处理。
             </p>
             {!settings.app_rules.length && (
-              <p className="text-muted-foreground py-10 text-center text-sm">尚未配置应用规则</p>
+              <p className="text-muted-foreground py-8 text-center text-sm">尚未配置应用规则</p>
             )}
             <StaggerList className="max-h-[55vh] space-y-3 overflow-y-auto">
               {settings.app_rules.map((rule, index) => (
@@ -809,8 +799,8 @@ function InputWorkbench({
           </section>
         </TabsContent>
         <TabsContent value="advanced">
-          <section className={`${panel} space-y-6`}>
-            <h2 className="flex items-center gap-2 font-semibold">
+          <section className={`${panel} space-y-4`}>
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Settings2 className="size-4" aria-hidden="true" />
               上下文与写入
             </h2>
@@ -829,14 +819,12 @@ function InputWorkbench({
               description="每次写入会更新系统剪贴板为输入结果，并保留它供恢复。多行结果需要此方式；终端中的多行结果只保留供核对。"
             />
             <p className="text-muted-foreground border-t pt-4 text-sm leading-relaxed">
-              Esc 会停止本地任务并丢弃迟到结果。已经发送的请求可能仍产生服务端用量；失败不自动重试。
+              Esc 停止本地任务并丢弃迟到结果；已发送的请求仍可能产生用量，失败不自动重试。
             </p>
             <details className="border-t pt-4">
               <summary className="cursor-pointer text-sm font-medium">阶段耗时与诊断</summary>
-              <p className="text-muted-foreground mt-3 max-w-xl text-sm">
-                仅在本次运行内保留最近 100
-                次阶段时间与结果分类，不保存录音、正文或上下文。采集启动时间从长按确认后开始计算，不包含 180
-                毫秒按键判定。
+              <p className="text-muted-foreground mt-2 max-w-xl text-sm">
+                仅在本次运行内保留最近 100 次阶段时间与结果分类，不保存录音、正文或上下文；采集启动从长按确认后计时。
               </p>
               <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
                 {Object.entries({
@@ -848,7 +836,7 @@ function InputWorkbench({
                 }).map(([key, label]) => (
                   <div key={key}>
                     <dt className="text-muted-foreground">{label}</dt>
-                    <dd>
+                    <dd className="tabular-nums">
                       {status?.timings?.[key as keyof NonNullable<VoiceStatus["timings"]>] == null
                         ? "尚无数据"
                         : `${status.timings[key as keyof NonNullable<VoiceStatus["timings"]>]} ms`}
@@ -897,12 +885,12 @@ function SettingRow({
   description: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-6">
+    <div className="flex items-start justify-between gap-4">
       <div className="max-w-xl">
         <label htmlFor={id} className="text-sm font-medium">
           {title}
         </label>
-        <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{description}</p>
+        <p className="text-muted-foreground mt-1 text-[0.8125rem] leading-relaxed">{description}</p>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>

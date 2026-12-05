@@ -27,7 +27,7 @@ export function PortMonitorPanel() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardContent className="space-y-3 pt-6">
+        <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <Label htmlFor="port-monitor-interval">采样间隔</Label>
@@ -51,8 +51,8 @@ export function PortMonitorPanel() {
             </Button>
           </div>
           <p className="text-muted-foreground text-sm">
-            开始后建立基线，再记录 TCP/UDP
-            监听新增、移除与归属变化。每次采样完成后等待所选间隔，不重叠扫描。暂停后重新开始会重建基线。
+            开始后建立基线，仅记录之后的 TCP/UDP
+            监听新增、移除与归属变化；暂停后重新开始会重建基线。每次采样完成后等待所选间隔，不重叠扫描。
           </p>
           <p className="text-muted-foreground text-xs">
             离开此标签页自动停止，记录仅保留本页会话；间隔内出现又消失的监听可能无法捕获。仅比较监听状态，不结束任何进程。
@@ -81,7 +81,10 @@ export function PortMonitorPanel() {
         </CardContent>
       </Card>
       <section className="space-y-2">
-        <h2 className="font-medium">变化记录 · {state.events.length}</h2>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">变化记录</h2>
+          <span className="text-muted-foreground text-xs tabular-nums">{state.events.length} 条</span>
+        </div>
         {state.discardedEvents > 0 && (
           <p className="text-muted-foreground text-xs">
             仅保留最近 200 条，已有 {state.discardedEvents} 条较早记录被省略。

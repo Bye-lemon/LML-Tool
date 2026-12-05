@@ -1,26 +1,45 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Progress } from "@/components/ui/progress";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 afterEach(cleanup);
+
+it("keeps popover clicks from bubbling into a clickable parent", async () => {
+  const parent = vi.fn();
+  render(
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div onClick={parent}>
+      <Popover defaultOpen>
+        <PopoverTrigger>打开</PopoverTrigger>
+        <PopoverContent>
+          <button type="button">内部操作</button>
+        </PopoverContent>
+      </Popover>
+    </div>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "内部操作" }));
+  expect(parent).not.toHaveBeenCalled();
+});
 
 it("exposes fractional task progress and the original maximum to assistive technology", () => {
   const view = render(<Progress aria-label="任务进度" value={0.4} max={1} />);
   const progress = screen.getByRole("progressbar", { name: "任务进度" });
+  const indicator = progress.querySelector('[data-slot="progress-indicator"]') as HTMLElement;
   expect(progress).toHaveAttribute("aria-valuenow", "0.4");
   expect(progress).toHaveAttribute("aria-valuemax", "1");
-  expect(progress.firstElementChild).toHaveStyle({ transform: "translateX(-60%)" });
+  expect(indicator).toHaveStyle({ width: "40%" });
   view.rerender(<Progress aria-label="任务进度" value={12} max={20} />);
   expect(progress).toHaveAttribute("aria-valuenow", "12");
-  expect(progress.firstElementChild).toHaveStyle({ transform: "translateX(-40%)" });
+  expect(indicator).toHaveStyle({ width: "60%" });
   view.rerender(<Progress aria-label="任务进度" value={null} />);
   expect(progress).not.toHaveAttribute("aria-valuenow");
-  expect(progress).toHaveAttribute("data-state", "indeterminate");
+  expect(progress).toHaveAttribute("data-indeterminate");
 });
 
 it("preserves empty selection, disabled options and change events in the Fluent popup", async () => {
@@ -44,6 +63,7 @@ it("preserves empty selection, disabled options and change events in the Fluent 
   expect(change).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("option", { name: "已安装字体" }));
   expect(change).toHaveBeenLastCalledWith("font-path");
+  await waitFor(() => expect(control).toHaveAttribute("aria-expanded", "false"));
   await userEvent.click(control);
   await userEvent.click(screen.getByRole("option", { name: "请选择" }));
   expect(change).toHaveBeenLastCalledWith("");
@@ -60,10 +80,10 @@ it("keeps numeric drafts until commit and supports slider keyboard steps and bou
   const number = screen.getByRole("spinbutton", { name: "阈值数值" });
   const slider = screen.getByRole("slider", { name: "阈值" });
   fireEvent.change(number, { target: { value: "0.76" } });
-  expect(slider).toHaveAttribute("aria-valuenow", "0.5");
+  expect((slider as HTMLInputElement).value).toBe("0.5");
   fireEvent.blur(number);
   expect(number).toHaveValue(0.8);
-  expect(slider).toHaveAttribute("aria-valuenow", "0.8");
+  expect((slider as HTMLInputElement).value).toBe("0.8");
   slider.focus();
   await userEvent.keyboard("{ArrowRight}");
   expect(number).toHaveValue(0.9);
@@ -77,7 +97,7 @@ it("keeps numeric drafts until commit and supports slider keyboard steps and bou
   fireEvent.change(number, { target: { value: "" } });
   fireEvent.keyDown(number, { key: "Enter" });
   expect(number).toHaveValue(1);
-  expect(slider).toHaveAttribute("aria-valuenow", "1");
+  expect((slider as HTMLInputElement).value).toBe("1");
   expect(number).toHaveFocus();
   await userEvent.tab({ shift: true });
   expect(slider).toHaveFocus();
@@ -85,7 +105,7 @@ it("keeps numeric drafts until commit and supports slider keyboard steps and bou
   fireEvent.change(number, { target: { value: "" } });
   await userEvent.tab();
   expect(number).toHaveValue(1);
-  expect(slider).toHaveAttribute("aria-valuenow", "1");
+  expect((slider as HTMLInputElement).value).toBe("1");
 });
 
 it("supports radio arrow navigation and prevents clearing the required selection", async () => {

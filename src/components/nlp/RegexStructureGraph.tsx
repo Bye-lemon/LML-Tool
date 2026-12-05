@@ -70,11 +70,11 @@ export function RegexStructureGraph({
     onSelect(node.start, node.end);
   };
   return (
-    <section className="bg-card mt-5 space-y-4 rounded-xl border p-5">
+    <section className="bg-card space-y-4 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="font-medium">正则语法结构</h2>
+            <h2 className="text-sm font-semibold">正则语法结构</h2>
             <HelpTooltip label="正则语法结构说明">
               AST 表示表达式的语法层次，不是引擎执行轨迹。点击节点可定位对应表达式。
             </HelpTooltip>
@@ -103,8 +103,7 @@ export function RegexStructureGraph({
           {view === "nfa" && <RegexStateGraph nfa={structure.nfa} error={structure.nfaError} onSelect={onSelect} />}
           <div hidden={view !== "ast"} className="space-y-4">
             <p className="text-muted-foreground text-xs">
-              {structure.parser} · {structure.nodes.length} 个节点 ·
-              边表示语法父子关系，不表示引擎执行轨迹或等价自动机。
+              {structure.parser} · {structure.nodes.length} 个节点
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <NativeSelect

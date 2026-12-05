@@ -32,6 +32,7 @@
 - 前端外壳：`TitleBar`、`MicaBackdrop`、`RouteAccessibility`；偏好和任务栏状态集中在 `windows-appearance.ts`、`desktop-tasks.ts`。
 - 桌面入口：`desktop_integration.rs`、`startup_nav.rs`、`windows_jump_list.rs`、NSIS/WiX 安装配置。
 - 更新与发布：`app_updates.rs`、`AppUpdateSection.tsx`、`scripts/prepare-windows-release.ps1`；凭据和验收步骤见 [Windows 安装与更新](./windows-release.md)。
+- 窗口帧与崩溃证据：`window_backdrop.rs` 同时设置 DWM 圆角、边框和非客户区渲染；`crash.rs` 写入 panic 文本日志与 Windows MiniDump，失败报告目录可在设置 → 诊断 → 崩溃报告打开。
 
 ## 验收边界
 

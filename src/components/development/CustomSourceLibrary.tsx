@@ -97,8 +97,7 @@ export function CustomSourceLibrary({
   const items = query.data?.filter((item) => item.source === source) ?? [];
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground flex-1 text-xs">保存在本机，按工具分别管理。</p>
+      <div className="flex items-center justify-end gap-2">
         <Button size="sm" variant="ghost" disabled={busy || query.isFetching} onClick={() => void query.refetch()}>
           刷新镜像
         </Button>

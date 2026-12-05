@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/ui/fluent-icons";
 import { cn } from "@/lib/utils";
 
 const sizeMap = {

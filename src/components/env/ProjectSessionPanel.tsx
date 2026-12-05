@@ -109,8 +109,7 @@ export default function ProjectSessionPanel() {
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm">
-        会话继承应用环境，再用下方变量覆盖；不会修改用户注册表或全局
-        PATH。点击确认后启动所选程序，程序自身可能修改项目文件。
+        会话继承应用环境并被下方变量覆盖，不修改用户注册表或全局 PATH；启动的程序可能修改项目文件。
       </p>
       {error && (
         <p role="alert" className="text-destructive whitespace-pre-wrap">
@@ -213,7 +212,7 @@ export default function ProjectSessionPanel() {
       {preview && (
         <Card>
           <CardContent className="space-y-3 p-4">
-            <h3 className="font-semibold">启动前预览</h3>
+            <h3 className="text-sm font-semibold">启动前预览</h3>
             <dl className="space-y-2 text-sm">
               <div>
                 <dt>目录</dt>

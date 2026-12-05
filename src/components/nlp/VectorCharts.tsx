@@ -509,7 +509,7 @@ export function VectorNeighborhoodTable({
   return (
     <section className="bg-card space-y-3 rounded-xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-medium">邻域样本明细 · 前 20 条</h3>
+        <h3 className="text-sm font-semibold">邻域样本明细 · 前 20 条</h3>
         <div className="flex gap-2">
           <Button size="sm" variant={sort === "hub" ? "secondary" : "outline"} onClick={() => setSort("hub")}>
             高 Hubness

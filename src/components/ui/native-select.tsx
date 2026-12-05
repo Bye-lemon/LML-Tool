@@ -1,7 +1,6 @@
 import * as React from "react";
-import * as SelectPrimitive from "@radix-ui/react-select";
 import { cn } from "@/lib/utils";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "./select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "./select";
 
 const NativeSelectOption = (props: React.ComponentProps<"option">) => <option {...props} />;
 type Option = { value: string; text: string; disabled: boolean; group?: string };
@@ -110,7 +109,7 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"s
           >
             <SelectValue>{current?.text ?? ""}</SelectValue>
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent container={typeof document === "undefined" ? undefined : document.body}>
             {options.map((option, index) => {
               const item = (
                 <SelectItem key={option.value} value={encode(option.value)} disabled={option.disabled}>
@@ -121,9 +120,7 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"s
               if (index > 0 && options[index - 1].group === option.group) return null;
               return (
                 <SelectGroup key={`group:${index}`}>
-                  <SelectPrimitive.Label className="text-muted-foreground px-3 py-2 text-xs">
-                    {option.group}
-                  </SelectPrimitive.Label>
+                  <SelectLabel className="text-muted-foreground px-3 py-2 text-xs">{option.group}</SelectLabel>
                   {options
                     .slice(index)
                     .filter((entry) => entry.group === option.group)

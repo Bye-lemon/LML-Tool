@@ -43,8 +43,8 @@ import { saveEnvelope, savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, parseEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { imageDataToPngBytes } from "@/lib/visual/image-io";
-import { Download, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
+import { useCallback, useMemo } from "react";
 
 const THRESHOLD_CONTOUR_TOOL_ID = "threshold-contour";
 
@@ -67,11 +67,11 @@ export default function ThresholdContourPage() {
     "params",
     defaultThresholdContourParams,
   );
-  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
-    useVisualSource("threshold-contour");
+  const { source, setSource, fileLabel, sourceKind, input, dropzone } = useVisualSource("threshold-contour");
 
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("threshold-contour", "compareMode", "wipe");
   const [afterKind, setAfterKind] = useVisualState<"contours" | "mask">("threshold-contour", "afterKind", "contours");
+  const paramsError = validateThresholdContourParams(params);
 
   const maskOps: CvOp[] = [];
   if (sourceKind !== "binary-mask")
@@ -97,7 +97,7 @@ export default function ThresholdContourPage() {
     source,
     { version: 1, ops: maskOps },
     {
-      enabled: !validateThresholdContourParams(params),
+      enabled: !paramsError,
     },
   );
   const mask = maskProcessing.result;
@@ -128,27 +128,6 @@ export default function ThresholdContourPage() {
     ],
     params: { ...params, sourceKind },
   });
-
-  useEffect(() => {
-    const err = validateThresholdContourParams(params);
-    if (err || maskProcessing.error) setStatus(err ?? maskProcessing.error!);
-    else if (!source) setStatus("");
-    else if (maskProcessing.computing) setStatus("正在计算阈值掩码…");
-    else if (source) {
-      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
-      const afterLabel = afterKind === "contours" ? "轮廓" : "掩码";
-      setStatus(`对比预览 · ${modeLabel} · ${afterLabel} · ${contours.length} 个区域`);
-    }
-  }, [
-    params,
-    source,
-    compareMode,
-    afterKind,
-    contours.length,
-    maskProcessing.error,
-    maskProcessing.computing,
-    setStatus,
-  ]);
 
   const patch = (partial: Partial<ThresholdContourParams>) =>
     setParams((p) => serializeThresholdContourParams({ ...p, ...partial }));
@@ -247,10 +226,10 @@ export default function ThresholdContourPage() {
 
       <VisualWorkbench storageKey="ThresholdContour">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与参数</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone {...dropzone} />
 
             <label className="flex flex-col gap-1">
@@ -322,7 +301,7 @@ export default function ThresholdContourPage() {
             </div>
 
             <label className="flex flex-col gap-1">
-              <span className="text-muted-foreground text-xs">形态学（可选）</span>
+              <span className="text-muted-foreground text-xs">形态学</span>
               <NativeSelect
                 className="border-input bg-background h-8 rounded-md border px-2 text-sm"
                 value={params.morph}
@@ -390,17 +369,18 @@ export default function ThresholdContourPage() {
               </div>
             </div>
 
-            <p className={status ? "text-muted-foreground text-xs" : "sr-only"} role="status" aria-atomic="true">
-              {sourceKind === "binary-mask" && source ? "沿用输入掩码 · " : ""}
-              {status}
-            </p>
+            {(paramsError ?? maskProcessing.error) ? (
+              <p role="alert" aria-live="assertive" aria-atomic="true" className="text-destructive text-xs">
+                {paramsError ?? maskProcessing.error}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
         <div className="visual-result-stack flex min-h-0 flex-col gap-4">
           <Card className="flex min-h-0 flex-1 flex-col">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">对比预览</CardTitle>
+              <CardTitle>对比预览</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
               <VisualComparePreview
@@ -409,6 +389,7 @@ export default function ThresholdContourPage() {
                 canvasLabel="阈值与轮廓处理对比"
                 mode={compareMode}
                 onModeChange={setCompareMode}
+                loading={maskProcessing.computing && !!source}
                 emptyText="加载图片后显示阈值轮廓对比"
                 className="min-h-[18rem] flex-1"
               />
@@ -417,7 +398,14 @@ export default function ThresholdContourPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">轮廓列表（按面积从大到小）</CardTitle>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <CardTitle>轮廓列表</CardTitle>
+                <span role="status" aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+                  {source
+                    ? `${afterKind === "contours" ? "轮廓" : "掩码"} · 按面积从大到小 · ${contours.length} 个区域`
+                    : ""}
+                </span>
+              </div>
             </CardHeader>
             <CardContent>
               {contours.length > topContours.length ? (

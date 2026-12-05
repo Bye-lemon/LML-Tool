@@ -1,7 +1,6 @@
 //! Bounded, cancellable Windows change subscriptions. Events contain scopes only,
 //! never file contents. UI polling remains a fallback when a subscription fails.
 use serde::Serialize;
-use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,12 +15,6 @@ fn relevant(scope: &str, name: &str) -> bool {
     match scope {
         "configuration" => name == "config.toml",
         "image-history" => !name.contains('/') && name.ends_with(".json"),
-        "trace" => {
-            [".jsonl", ".zst", ".zstd"]
-                .iter()
-                .any(|ext| name.ends_with(ext))
-                || Path::new(&name).extension().is_none()
-        }
         _ => false,
     }
 }
@@ -67,61 +60,11 @@ fn changed(scope: &str, bytes: &[u8]) -> bool {
     }
 }
 
-fn trace_roots() -> Result<Vec<PathBuf>, String> {
-    let mut roots = Vec::new();
-    if let Some(home) = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|v| v.join(".codex")))
-    {
-        roots.extend([home.join("sessions"), home.join("archived_sessions")]);
-    }
-    if let Some(home) = dirs::home_dir() {
-        roots.extend([
-            home.join(".workbuddy/projects"),
-            home.join(".ai4se/sessions"),
-        ]);
-    }
-    let database = crate::paths::agent_trace_dir().join("codex-index.sqlite3");
-    if database.is_file() {
-        let db = rusqlite::Connection::open_with_flags(
-            database,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(|e| e.to_string())?;
-        db.busy_timeout(std::time::Duration::from_secs(2))
-            .map_err(|e| e.to_string())?;
-        let mut query = db.prepare("SELECT path FROM sources UNION SELECT path FROM sessions WHERE source IN ('import','winui-import')").map_err(|e| e.to_string())?;
-        for path in query
-            .query_map([], |r| r.get::<_, String>(0))
-            .map_err(|e| e.to_string())?
-        {
-            let path = PathBuf::from(path.map_err(|e| e.to_string())?);
-            roots.push(if path.is_file() {
-                path.parent().unwrap_or(&path).to_path_buf()
-            } else {
-                path
-            });
-        }
-    }
-    let mut seen = std::collections::HashSet::new();
-    let roots: Vec<_> = roots
-        .into_iter()
-        .filter_map(|p| p.canonicalize().ok())
-        .filter(|p| p.is_dir() && seen.insert(p.to_string_lossy().to_lowercase()))
-        .collect();
-    if roots.len() > 32 {
-        return Err("日志来源超过 32 个，使用定时刷新".into());
-    }
-    if roots.is_empty() {
-        return Err("没有可监听的本地日志目录".into());
-    }
-    Ok(roots)
-}
-
 #[cfg(windows)]
 mod native {
     use super::*;
     use crate::progress_channel::HostChannel;
+    use std::path::Path;
     use std::{
         collections::{BTreeMap, BTreeSet},
         ffi::c_void,
@@ -467,14 +410,6 @@ mod native {
                 Directory::open(&crate::paths::config_dir().join("image-gen-history"), false)
                     .map(Watch::Directory),
             ),
-            "trace" => match trace_roots() {
-                Ok(roots) => {
-                    for path in roots {
-                        add("trace", Directory::open(&path, true).map(Watch::Directory));
-                    }
-                }
-                Err(e) => failures.push(e),
-            },
             _ => return,
         }
         if !failures.is_empty() {
@@ -551,7 +486,7 @@ mod native {
         window: String,
         channel: HostChannel<NativeChange>,
     ) -> Result<u64, String> {
-        if !matches!(scope.as_str(), "system" | "trace" | "image-history") {
+        if !matches!(scope.as_str(), "system" | "image-history") {
             return Err("不支持的变更通知范围".into());
         }
         static SEQUENCE: AtomicU64 = AtomicU64::new(1);
@@ -707,9 +642,5 @@ mod tests {
             &notification("gallery.sqlite3-wal")
         ));
         assert!(changed("image-history", &notification("task-123.json")));
-        assert!(changed("trace", &notification("2026\\中文.jsonl")));
-        assert!(changed("trace", &notification("new-session-directory")));
-        assert!(changed("trace", &[]));
-        assert!(changed("trace", &[0; 5]));
     }
 }

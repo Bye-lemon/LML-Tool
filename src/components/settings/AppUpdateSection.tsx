@@ -78,7 +78,7 @@ export function AppUpdateSection() {
   return (
     <SettingsSection title="应用更新" id="app-update-title">
       <div className="space-y-3">
-        {channel && <p className="text-sm">当前版本 {channel.current_version}</p>}
+        {channel && <p className="text-muted-foreground text-xs tabular-nums">当前版本 {channel.current_version}</p>}
         {channel && !channel.configured && (
           <p className="text-muted-foreground text-sm">此版本使用发布页安装包更新。</p>
         )}

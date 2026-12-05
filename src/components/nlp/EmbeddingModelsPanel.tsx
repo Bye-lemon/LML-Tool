@@ -19,7 +19,7 @@ import {
   type EmbeddingCache,
   type useEmbeddingModels,
 } from "@/lib/nlp-embedding-models";
-import { Download, RefreshCw, Trash2 } from "lucide-react";
+import { Download, RefreshCw, Trash2 } from "@/components/ui/fluent-icons";
 import { EmbeddingHubDialog } from "./EmbeddingHubDialog";
 import { useState } from "react";
 import { Progress } from "@/components/ui/progress";
@@ -59,7 +59,7 @@ export function EmbeddingModelsPanel({
     <section className="embedding-model-panel space-y-3" aria-label="Embedding 模型管理">
       <h2 className="text-sm font-semibold">模型与缓存</h2>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <label className="min-w-56 space-y-1 text-xs">
+        <label className="min-w-56 space-y-2 text-xs">
           模型下载源
           <NativeSelect
             className={selectClass}
@@ -136,7 +136,7 @@ export function EmbeddingModelsPanel({
             <article key={m.id} className="bg-card h-full space-y-3 rounded-xl border p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-medium">{m.label}</h2>
+                  <h2 className="text-sm font-semibold">{m.label}</h2>
                   <p className="text-muted-foreground mt-1 font-mono text-xs break-all">{m.hub?.repository ?? m.id}</p>
                 </div>
                 <span className="bg-muted shrink-0 rounded-md px-2 py-1 text-xs">

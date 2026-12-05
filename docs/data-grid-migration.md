@@ -41,7 +41,7 @@ The migration does not introduce batch cloud operations, spreadsheet editing, ce
 
 `scripts/check-data-grid-migration.mjs` audits production table entry points and compiler-boundary regressions. `tests/data-grid.test.tsx` covers updated row callbacks / disabled controls, semantic row headers, changing matrix dimensions / empty states, numeric sorting / resizing, and EC2 identities after sorting.
 
-The isolated browser acceptance page at `experiments/tanstack-table-demo/migration.html` imports the production components and runs with React Compiler enabled. Its EC2, code-statistics, and version data are test fixtures; its EC2 actions do not call AWS. It is not registered as an application route.
+原隔离浏览器验收页随 `experiments/` 清理删除；其历史截图保留在 `docs/acceptance/tanstack-table-demo/`。验收结论以本文和测试记录为准，不再提供该临时页面。
 
 Acceptance checks cover sorting, keyboard resizing / reset, updated action state and menu targets, 10,000-row virtualization through the final row, pagination followed by filtering, version selection, and empty results. Browser evidence does not establish native Tauri or real-cloud acceptance.
 

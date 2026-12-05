@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, History, Images, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { Copy, History, Images, RefreshCw, RotateCcw, Trash2, X } from "@/components/ui/fluent-icons";
 import { ImageGenTaskDetails } from "./ImageGenTaskDetails";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export function ImageGenHistory({
       aria-label="生图队列与历史"
     >
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <h2 className="font-medium">队列与历史</h2>
+        <h2 className="text-sm font-semibold">队列与历史</h2>
         <span className="text-muted-foreground mr-auto text-xs tabular-nums">{tasks.length}</span>
         <Button
           variant="ghost"

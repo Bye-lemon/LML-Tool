@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import * as SliderPrimitive from "@radix-ui/react-slider";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Slider } from "@/components/ui/slider";
 
 type Hsv = { h: number; s: number; v: number };
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
@@ -188,25 +188,16 @@ export function MaterialColorPicker({
             style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
           />
         </div>
-        <SliderPrimitive.Root
+        <Slider
           value={[hsv.h]}
           min={0}
           max={359}
           step={1}
-          className="relative flex min-h-6 touch-none items-center select-none"
-          onValueChange={([h]) => update({ ...hsv, h })}
+          aria-label="色相"
+          className="min-h-6 [&_.windows-slider-range]:hidden [&_.windows-slider-thumb]:border-white [&_.windows-slider-thumb]:bg-white [&_.windows-slider-track]:h-3 [&_.windows-slider-track]:border [&_.windows-slider-track]:bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)]"
+          onValueChange={(values) => update({ ...hsv, h: values[0] })}
           onValueCommit={() => onCommit(latest.current)}
-        >
-          <SliderPrimitive.Track
-            className="relative h-3 grow rounded-full border"
-            style={{ background: "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}
-          />
-          <SliderPrimitive.Thumb
-            aria-label="色相"
-            className="windows-slider-thumb focus-windows relative block size-5 rounded-full border border-white bg-white shadow-sm outline-none after:absolute after:inset-1 after:rounded-full"
-            style={{ backgroundColor: toHex({ h: hsv.h, s: 1, v: 1 }) }}
-          />
-        </SliderPrimitive.Root>
+        />
         <div className="grid grid-cols-4 gap-2" aria-label="常用颜色">
           {presets.map((color) => (
             <button
@@ -230,7 +221,7 @@ export function MaterialColorPicker({
           ))}
         </div>
         <div className="flex items-end gap-2">
-          <label className="min-w-0 flex-1 space-y-1">
+          <label className="min-w-0 flex-1 space-y-2">
             <span className="block text-xs">十六进制颜色</span>
             <Input
               aria-label="十六进制颜色"

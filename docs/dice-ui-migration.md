@@ -51,7 +51,7 @@ business state is not moved into a vendor store.
   initial measurement, and last record `计算节点-10000` reachable at scrollTop 559536.
 - Browser fixed-column check: horizontal scrollLeft 0 to 618; first column left stayed
   37 and last action column right stayed 1213.
-- Actual dark table screenshot: `experiments/tanstack-table-demo/evidence/dice-table-dark.jpg`.
+- Actual dark table screenshot: `docs/acceptance/tanstack-table-demo/dice-table-dark.jpg`（原 experiments 已清理，证据保留）。
 - Dataset workflow: 2/2 passes, including actual generation calculation and retaining
   results across analysis changes. Initial worker startup timeouts were retried as a
   single-file run and are not counted as passing tests.
@@ -66,23 +66,15 @@ business state is not moved into a vendor store.
   HSV operation committed the reverse order, verified from real DOM groups. Earlier
   shorter motions did not cross the center-based collision threshold and are not passes.
 - Actual workflow screenshots: `dice-stepper-dark.jpg` and `dice-sortable-dark.jpg` in
-  `experiments/tanstack-table-demo/evidence`.
+  `docs/acceptance/tanstack-table-demo`.
 - ESLint and compiler lint on changed production components pass; formatting passes.
   Production build passes (existing OpenCV dynamic-import warnings remain).
 - Native Windows Mica and system high contrast are not established by browser acceptance.
 
 ## Local review
 
-Run the existing compiler-enabled migration preview:
-
-```powershell
-node node_modules/vite/bin/vite.js --config experiments/tanstack-table-demo/migration.vite.config.mjs
-```
-
-Table: http://127.0.0.1:5221/migration.html
-
-Real workflow pages in an isolated MemoryRouter with explicit acceptance-data loader:
-http://127.0.0.1:5221/dice-controls.html
+原隔离预览页随 `experiments/` 清理删除；历史截图保留在
+`docs/acceptance/tanstack-table-demo/`，结论以上面的浏览器验收记录为准。
 
 ## Tokenizer Combobox and repository file Action Bar
 
@@ -99,10 +91,8 @@ returns focus to Select All. Escape is scoped to the toolbar, so closing another
 control does not discard file selection. Changing repository inputs still invalidates
 the listing and hides its actions.
 
-Review fixture: http://127.0.0.1:5221/dice-selection.html
-This uses the production domain components with explicit local acceptance data and
-callbacks, and never downloads files. Browser evidence is saved under
-`experiments/tanstack-table-demo/evidence/dice-selection-{light,dark}.jpg`.
+原 review fixture 随 `experiments/` 清理删除。历史浏览器证据保留在
+`docs/acceptance/tanstack-table-demo/dice-selection-{light,dark}.jpg`。
 Light/dark flyout, long model name, search without commit, keyboard selection and busy
 buttons were inspected in the actual browser. This is a local component visual review;
 native Mica/high contrast and a real remote transfer are separate acceptance layers.

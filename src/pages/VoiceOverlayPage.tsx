@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { getVoiceStatus } from "@/lib/voice-input";
-import { AudioLines, Check, ClipboardCheck, LoaderCircle, Sparkles, TriangleAlert, X } from "lucide-react";
+import {
+  AudioLines,
+  Check,
+  ClipboardCheck,
+  LoaderCircle,
+  Sparkles,
+  TriangleAlert,
+  X,
+} from "@/components/ui/fluent-icons";
 import "./voice-overlay.css";
 
 const feedback = {

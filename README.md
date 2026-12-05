@@ -4,7 +4,7 @@
 
 <h1 align="center">英平的工具箱 · lml-tool</h1>
 
-<p align="center">在一个 Windows 工作台中管理开发环境、模型资产，分析文本、图像与 Agent 会话。</p>
+<p align="center">在一个 Windows 工作台中管理开发环境、模型资产，分析文本与图像，并提供智能输入。</p>
 
 <p align="center">
   <a href="#开始使用">开始使用</a> ·
@@ -20,19 +20,19 @@
 
 ### 环境与系统
 
-在工作台切换工作 / 居家模式，将环境变量、软件镜像源、系统代理和 IP / DNS 组合为一套配置。管理 EC2 实例、网络配置、端口、开发工具链和 DLL 依赖，也可按分组维护常用网页导航。
+在工作台切换工作 / 居家模式，将环境变量、软件镜像源、系统代理和 IP / DNS 组合为一套配置。管理 EC2 实例、网络配置、端口和开发工具链，也可按分组维护常用网页导航。
 
 切换模式会修改所选系统配置；更改 IP 或 DNS 可能中断网络连接。首次使用请先检查模式中的项目与参数。见 [工作台与环境模式](docs/workbench-home.md)、[Windows 系统接口](docs/windows-system-api.md)。
 
 ### 资产中心
 
-集中管理模型仓库、Tokenizer 与 Embedding 缓存、容器镜像、商店软件和素材搜索。模型文件支持选择下载、进度查看与校验；NLP 实验从已有缓存中选择资源。
+集中管理模型仓库、Tokenizer 与 Embedding 缓存、容器镜像、商店软件和素材搜索。模型文件支持选择下载、进度查看与校验；NLP 实验从已有缓存中选择资源。显存估算只读取 Safetensors 头部、GGUF 元数据或 ONNX 图结构，估算权重、KV 缓存与运行时开销；支持远程仓库与本地目录，Diffusers 按组件权重和阶段激活峰值估算，不下载权重。
 
 Ollama Library 模型和公开容器镜像可直接从 Registry 下载，无需本机 Ollama 或容器服务。容器镜像保存为 OCI archive，不自动导入或启动容器；模型下载完成也不等于具备推理兼容性。见 [模型仓库与工具链](docs/model-toolchain-workbench.md)、[容器镜像下载](docs/podman-images.md)。
 
 ### 文本与数据
 
-使用分词可视化与分词器对比、Unicode 检查、文本差异与指标、正则实验、Embedding 分析和数据集实验室；查看 Parquet 文件、统计代码量，或转换文件与 Base64。
+使用分词可视化与分词器对比、Unicode 检查、文本差异与指标、正则实验、Embedding 分析和数据集实验室；统计代码量，或转换文件与 Base64。
 
 Tokenizer 与 Embedding 模型的下载、转换和注册统一在资产中心完成。见 [NLP 工具箱](docs/nlp-toolbox.md)、[Embedding 实验室](docs/embedding-lab.md)、[代码量统计](docs/code-stats.md)。
 
@@ -42,11 +42,11 @@ Tokenizer 与 Embedding 模型的下载、转换和注册统一在资产中心�
 
 见 [视觉工具箱](docs/visual-toolbox-p0.md)、[字体排版实验室](docs/font-lab-research-and-design.md)、[图像生成配置](docs/配置/image-gen.md)。
 
-### AI 与 Agent
+### AI 与接口
 
-分析 Codex、WorkBuddy、AI4SE 与 DSH 的本地会话日志，查看执行轨迹、诊断、Agent 关系、Token 与成本，并定位原始事件。接口压测面向 OpenAI 兼容服务，记录流式延迟与吞吐；MMX 工具箱提供智能输入、转录与合成入口。
+接口压测面向 OpenAI 兼容服务，记录流式延迟与吞吐；智能输入按住左 Alt 录音，松开后转写并按需整理，写入当前焦点。
 
-成本依赖日志中的用量与价格配置，缺失值不等于零。接口压测、图像生成及语音服务需要各自的服务配置或登录，调用可能消耗额度。见 [Agent 分析](docs/agent-trace-analysis.md)、[成本计算](docs/agent-trace-pricing.md)、[MMX 工作台](docs/minimax-workbench.md)。
+接口压测与语音服务需要各自的服务配置或登录，调用可能消耗额度。智能输入依赖本机 `mmx-cli` 的登录状态。见 [智能输入兼容与验收](docs/smart-input-compatibility.md)。
 
 ## 开始使用
 
@@ -226,6 +226,10 @@ npm run tauri:build
 
 产品名为「英平的工具箱」，安装包文件名以成功构建的产物为准。本地构建不会自动发布至 GitHub；签名、更新和安装生命周期的验收见 [Windows 安装与更新](docs/windows-release.md)。
 
+## 致谢
+
+- [hf-mem](https://github.com/alvarobartt/hf-mem)：通过 Safetensors、GGUF 与 ONNX 元数据估算推理显存的方法。本项目的显存估算参考其公开口径独立实现，不包含其源代码；hf-mem 以 MIT 许可发布，Copyright (c) 2026-present Alvaro Bartolome。
+
 ## 文档索引
 
 | 主题 | 文档 |
@@ -233,5 +237,6 @@ npm run tauri:build
 | 开发与协作 | [桌面开发](docs/desktop-development.md) · [依赖迁移](docs/dependency-migration.md) · [项目规范](docs/项目规范.md) · [CodeGraph](docs/codegraph.md) |
 | 界面与系统 | [Fluent 设计规范](docs/design-spec.md) · [Windows 系统接口](docs/windows-system-api.md) |
 | 安装与存储 | [安装与更新](docs/windows-release.md) · [存储管理](docs/storage-management.md) |
-| 模型与实验 | [模型仓库](docs/model-toolchain-workbench.md) · [NLP 工具箱](docs/nlp-toolbox.md) · [Embedding 分析](docs/embedding-lab.md) |
+| 模型与实验 | [模型仓库](docs/model-toolchain-workbench.md) · [显存估算](docs/model-memory.md) · [NLP 工具箱](docs/nlp-toolbox.md) · [Embedding 分析](docs/embedding-lab.md) |
+| 智能输入 | [兼容与验收](docs/smart-input-compatibility.md) · [3.0.12](docs/smart-input-3.0.12.md) |
 | 配置 | [统一配置](docs/配置/config.md) · [EC2](docs/配置/ec2.md) · [网络](docs/配置/network.md) · [代理](docs/配置/proxy.md) · [导航](docs/配置/nav.md) · [环境变量](docs/配置/env.md) · [通用](docs/配置/general.md) |

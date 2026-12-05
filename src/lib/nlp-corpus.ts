@@ -115,7 +115,7 @@ export async function readCorpusFile(file: File): Promise<CorpusFile> {
   ]);
   const buffer = {
     byteLength: file.size,
-    slice: (start: number, end?: number) => file.slice(start, end).arrayBuffer(),
+    slice: (start: number, end?: number) => Promise.resolve(file.slice(start, end).arrayBuffer()),
   };
   const metadata = await parquetMetadataAsync(buffer);
   const total = Number(metadata.num_rows);

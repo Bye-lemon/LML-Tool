@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isVarSecret, newProfileId } from "@/lib/envProjects";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/fluent-icons";
 import { forwardRef, useState } from "react";
 
 import { ConfigFormSection } from "./ConfigFormSection";
@@ -238,10 +238,6 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
   return (
     <Form form={form}>
       <div className="space-y-4">
-        <p className="text-muted-foreground text-sm">
-          维护各项目 Profile 的环境变量取值；变量定义在「项目管理」中维护。
-        </p>
-
         <Tabs value={tabValue} onValueChange={setActiveTab}>
           <TabsList className="flex h-auto flex-wrap justify-start gap-1">
             {fields.map((project, pi) => {

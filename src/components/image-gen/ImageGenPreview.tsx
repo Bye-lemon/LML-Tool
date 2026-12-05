@@ -1,5 +1,5 @@
 import { ImageGenPromptButton } from "./ImageGenPromptDialog";
-import { ChevronLeft, ChevronRight, Download, ImageIcon, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ImageIcon, Trash2 } from "@/components/ui/fluent-icons";
 import { downloadGeneratedImage } from "@/components/image-gen/downloadImage";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, FileText, FolderOpen, KeyRound, RefreshCw, Save } from "lucide-react";
+import { AlertTriangle, FileText, FolderOpen, KeyRound, RefreshCw, Save } from "@/components/ui/fluent-icons";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { AddHostDialog } from "@/components/ssh-config/AddHostDialog";
@@ -344,7 +344,7 @@ export default function SshConfigPage() {
   if (query.isPending) {
     return (
       <PageShell wide>
-        <ToolPageHead title="SSH 配置" lead="正在读取 SSH 配置…" />
+        <ToolPageHead title="SSH 配置" />
         <div className="text-muted-foreground flex items-center gap-2 p-4 text-sm">
           <Spinner />
           读取中…
@@ -358,7 +358,6 @@ export default function SshConfigPage() {
       <PageShell wide>
         <ToolPageHead
           title="SSH 配置"
-          lead="无法读取当前 SSH 配置文件。"
           actions={
             <>
               <Button type="button" variant="outline" size="sm" onClick={() => void chooseConfigFile()}>
@@ -382,9 +381,8 @@ export default function SshConfigPage() {
     <PageShell wide>
       <ToolPageHead
         title="SSH 配置"
-        lead="管理当前 SSH 配置文件的主机条目。表单只修改涉及的指令，注释和其他指令保持原样。"
-        help="默认读取当前用户的 ~/.ssh/config，也可以选择其他 OpenSSH 配置文件。Include 指向的其他文件不在本页编辑；保存前会备份。"
-        note={snapshot?.path}
+        help="默认读取 ~/.ssh/config，也可选择其他 OpenSSH 文件；表单只修改涉及的指令，注释与其他指令保持原样。Include 文件不在本页编辑，保存前会备份。"
+        note={snapshot?.path ? <span className="font-mono">{snapshot.path}</span> : undefined}
         actions={
           <>
             {dirty && <Badge variant="warning">未保存</Badge>}
@@ -446,14 +444,6 @@ export default function SshConfigPage() {
         </Alert>
       )}
 
-      {document.includes.length > 0 && (
-        <p className="text-muted-foreground mb-3 text-xs break-all">
-          发现 {document.includes.length} 个 Include：
-          {document.includes.map((include) => include.value).join("；")}。本页只编辑主配置，Include
-          的文件请在原文或外部编辑。
-        </p>
-      )}
-
       <WorkbenchSplit
         storageKey="ssh-config"
         label="调整主机列表与配置编辑区宽度"
@@ -507,9 +497,7 @@ export default function SshConfigPage() {
                   <TabsTrigger value="form">表单</TabsTrigger>
                   <TabsTrigger value="source">原文</TabsTrigger>
                 </TabsList>
-                <span className="text-muted-foreground text-xs">
-                  {dirty ? "未保存" : "已同步"} · {document.lines.length} 行
-                </span>
+                <span className="text-muted-foreground text-xs tabular-nums">{document.lines.length} 行</span>
               </div>
 
               <TabsContent value="form" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
@@ -528,7 +516,6 @@ export default function SshConfigPage() {
                   <EmptyState
                     icon={KeyRound}
                     title="选择一台主机"
-                    description="从左侧选择一台主机，或新建一台开始编辑。"
                     action={
                       <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
                         新建主机

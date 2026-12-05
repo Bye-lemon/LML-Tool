@@ -100,19 +100,19 @@ export default function StoreAppsPage() {
     <PageShell>
       <ToolPageHead
         title="商店软件"
-        help="输入 Microsoft Store 链接或 12 位 Product ID。两个渠道均查询 Retail 安装包，包含所选架构和 neutral 包。rg-adguard 结果可能包含多个版本和依赖包。收藏和更新检查使用官方渠道；更新相对已确认版本判断，确认不会安装软件。"
+        help="两个渠道都查询 Retail 安装包（含所选架构与 neutral 包）；rg-adguard 为第三方渠道，结果可能包含多个版本和依赖包。收藏和更新检查使用官方渠道；更新相对已确认版本判断，确认不会安装软件。"
       />
       <div className="grid items-start gap-4 @min-[64rem]/page:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] @min-[90rem]/page:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
         <section className={panel} aria-label="商店链接解析">
-          <h2 className="font-semibold">获取安装包</h2>
+          <h2 className="text-sm font-semibold">获取安装包</h2>
           <form
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-wrap items-end gap-3"
             onSubmit={(event) => {
               event.preventDefault();
               void run("query", () => query());
             }}
           >
-            <label className="w-full space-y-1.5">
+            <label className="w-full space-y-2">
               <span className="text-sm">查询与下载渠道</span>
               <NativeSelect
                 value={channel}
@@ -128,10 +128,11 @@ export default function StoreAppsPage() {
                 <NativeSelectOption value="rg-adguard">rg-adguard（第三方渠道）</NativeSelectOption>
               </NativeSelect>
             </label>
-            <label className="w-full min-w-0 space-y-1.5">
+            <label className="w-full min-w-0 space-y-2">
               <span className="text-sm">商店链接或 Product ID</span>
               <Input
                 value={input}
+                placeholder="粘贴商店链接或 12 位 Product ID"
                 onChange={(e) => {
                   setInput(e.target.value);
                   setProduct(null);
@@ -139,7 +140,7 @@ export default function StoreAppsPage() {
                 disabled={!!busy}
               />
             </label>
-            <label className="mr-auto w-24 space-y-1.5">
+            <label className="mr-auto w-24 space-y-2">
               <span className="text-sm">架构</span>
               <NativeSelect
                 value={architecture}
@@ -174,7 +175,7 @@ export default function StoreAppsPage() {
             </Button>
           </form>
           {channel === "rg-adguard" && (
-            <p className="text-muted-foreground text-sm">查询会将 Product ID 发送给 rg-adguard。下载链接在本页显示。</p>
+            <p className="text-muted-foreground text-sm">查询会将 Product ID 发送给 rg-adguard。</p>
           )}
           {error && (
             <p role="alert" className="text-destructive text-sm">
@@ -188,7 +189,7 @@ export default function StoreAppsPage() {
           )}
           {product && (
             <div className="space-y-3 border-t pt-4">
-              <h2 className="font-semibold">
+              <h2 className="text-sm font-semibold break-all">
                 {product.title} · {product.productId}
               </h2>
               <p className="text-muted-foreground text-xs">
@@ -251,8 +252,19 @@ export default function StoreAppsPage() {
         </section>
         <section className={panel} aria-label="收藏的软件">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="flex-1 font-semibold">收藏的软件</h2>
+            <h2 className="text-sm font-semibold">收藏的软件</h2>
+            {!loading && favorites.length > 0 && (
+              <span
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className="text-muted-foreground text-xs tabular-nums"
+              >
+                当前筛选显示 {shown.length} / {favorites.length} 项
+              </span>
+            )}
             <Button
+              className="ml-auto"
               variant="outline"
               disabled={!!busy || loading || !favorites.length}
               onClick={() => void run("all", checkAll)}
@@ -267,11 +279,6 @@ export default function StoreAppsPage() {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          {!loading && favorites.length > 0 && (
-            <p role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs">
-              当前筛选显示 {shown.length} / {favorites.length} 项
-            </p>
-          )}
           {loading ? (
             <p role="status">正在读取收藏…</p>
           ) : !favorites.length ? (

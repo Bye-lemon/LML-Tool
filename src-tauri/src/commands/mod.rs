@@ -1,27 +1,23 @@
-mod agent_trace;
 #[cfg(windows)]
 mod voice_input;
 #[cfg(windows)]
 pub use voice_input::*;
 pub(crate) mod minimax;
 pub use minimax::*;
-mod minimax_chat;
-pub use minimax_chat::*;
 mod store_apps;
 pub use store_apps::*;
+mod dsh_plugins;
+pub use dsh_plugins::*;
 mod materials;
 pub use materials::*;
 mod decision_lab;
 mod llm_benchmark;
 pub use decision_lab::*;
 pub use llm_benchmark::*;
-mod pe_dependencies;
-pub use pe_dependencies::*;
 pub mod model_resources;
 mod podman_images;
 pub use podman_images::*;
 mod autostart;
-pub use agent_trace::*;
 mod backup;
 mod code_stats;
 mod config;
@@ -103,9 +99,3 @@ pub use toolchain::*;
 
 mod storage;
 pub use storage::*;
-
-mod skill_registry;
-pub use skill_registry::*;
-
-mod harness_registry;
-pub use harness_registry::*;

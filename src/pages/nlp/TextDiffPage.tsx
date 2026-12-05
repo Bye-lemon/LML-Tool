@@ -22,7 +22,7 @@ import { type MetricMode } from "@/lib/nlp-text-metrics";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import { encodeTokens, listTokenizers } from "@/lib/tauri-commands";
 import type { TokenizerInfo } from "@/types/nlp";
-import { ArrowDown, ArrowUp, Copy, Download } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Download } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 export default function TextDiffPage() {
@@ -338,12 +338,12 @@ export default function TextDiffPage() {
             </TabsContent>
           )}
           {tab === "embedding" && (
-            <TabsContent value="embedding" className="mt-5">
+            <TabsContent value="embedding" className="mt-4">
               <EmbeddingComparison left={text} right={after} />
             </TabsContent>
           )}
           {tab === "alignment" && (
-            <TabsContent value="alignment" className="bg-card mt-5 space-y-4 rounded-xl border p-5">
+            <TabsContent value="alignment" className="bg-card mt-4 space-y-4 rounded-xl border p-4">
               <div className="flex flex-wrap items-center gap-4">
                 <NativeSelect
                   aria-label="比较粒度"
@@ -394,7 +394,9 @@ export default function TextDiffPage() {
                       value={model}
                       onChange={(event) => setModel(event.target.value)}
                     >
-                      {!models.length && <NativeSelectOption value="">请先在分词实验室缓存模型</NativeSelectOption>}
+                      {!models.length && (
+                        <NativeSelectOption value="">请先在资产中心的模型仓库缓存模型</NativeSelectOption>
+                      )}
                       {models.map((item) => (
                         <NativeSelectOption key={item.model} value={item.model}>
                           {item.model}
@@ -407,9 +409,7 @@ export default function TextDiffPage() {
                     </label>
                   </div>
                   <p className="text-muted-foreground text-xs">
-                    按同一词表中的 ID 比较，结果显示词表片段，悬停查看
-                    ID；原始文本保留在输入区。片段可能包含字节编码标记，不作为原文拼接。此模式禁用忽略空白/大小写，避免改变分词边界。特殊
-                    Token 使用分词器后处理配置。
+                    按同一词表中的 ID 比较；字节编码标记不作为原文拼接。此模式禁用忽略空白/大小写，避免改变分词边界。
                   </p>
                   {modelError && (
                     <Alert>
@@ -423,10 +423,7 @@ export default function TextDiffPage() {
                   )}
                 </div>
               )}
-              <p className="text-muted-foreground text-xs">
-                忽略空白只影响比较键，保留当前粒度边界；分栏保留两侧各自原文。Patch
-                始终按原始文本生成，包含被忽略的空白和大小写差异。
-              </p>
+              <p className="text-muted-foreground text-xs">Patch 始终按原始文本生成，包含被忽略的空白和大小写差异。</p>
               {notice && (
                 <p role="status" className="text-muted-foreground text-sm">
                   {notice}
@@ -588,7 +585,6 @@ export default function TextDiffPage() {
                         })}
                       </>
                     )}
-                    {!text && !after && <p className="text-muted-foreground px-4 pb-4">输入两份文本后查看差异。</p>}
                     {alignmentReady && !changes.length && (
                       <p className="text-muted-foreground border-t px-4 py-3 font-sans text-xs">
                         当前比较设置下没有差异。

@@ -1,4 +1,4 @@
-import { FileImage, FileText } from "lucide-react";
+import { FileImage, FileText } from "@/components/ui/fluent-icons";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import type { ScanSourceKind } from "@/lib/look-scanned";
 
@@ -30,7 +30,7 @@ export function LookScannedDropzone({
     <FileDropzone
       label={hasDocument ? fileLabel || "已加载文档" : "选择 PDF 或图片"}
       icon={kind === "pdf" ? <FileText className="size-7" /> : <FileImage className="size-7" />}
-      hint="支持单个 PDF 或多张 PNG / JPG / WebP 图片；不能混选 PDF 与图片。"
+      hint="单个 PDF 或多张 PNG / JPG / WebP；两者不能混选。"
       accept=".pdf,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
       multiple
       disabled={disabled}

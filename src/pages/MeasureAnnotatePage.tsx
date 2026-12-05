@@ -29,7 +29,7 @@ import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { decodeImageBytes, downloadBytes } from "@/lib/visual/image-io";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { RotateCcw, Trash2 } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function fitContain(imgW: number, imgH: number, boxW: number, boxH: number) {
@@ -466,10 +466,10 @@ export default function MeasureAnnotatePage() {
 
       <VisualWorkbench storageKey="MeasureAnnotate">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与测量</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与测量</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone
               active={dropActive}
               hasImage={!!source}
@@ -499,7 +499,6 @@ export default function MeasureAnnotatePage() {
             </div>
 
             <div className="flex flex-col gap-2" role="group" aria-label="图像像素坐标输入">
-              <p className="text-muted-foreground text-xs font-medium">用图像坐标添加测量点</p>
               <p className="text-muted-foreground text-xs">
                 可点击画布，也可输入像素坐标；范围 X 0–{source?.width ?? "—"}、Y 0–{source?.height ?? "—"}。
               </p>
@@ -625,7 +624,7 @@ export default function MeasureAnnotatePage() {
             </div>
 
             {status && (
-              <p role="status" className="text-muted-foreground text-xs">
+              <p role="status" className="text-muted-foreground text-xs tabular-nums">
                 {status}
               </p>
             )}
@@ -634,7 +633,7 @@ export default function MeasureAnnotatePage() {
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">预览与标注</CardTitle>
+            <CardTitle>预览与标注</CardTitle>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             {source ? (

@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Slot } from "@radix-ui/react-slot";
+import { Button as UIButton } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -36,25 +36,28 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, tooltip, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
+  ({ className, variant, size, asChild = false, tooltip, children, type, onClick, ...props }, ref) => {
     const button = (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+      <UIButton
         ref={ref}
+        type={type ?? "submit"}
+        className={cn(buttonVariants({ variant, size, className }))}
+        {...(asChild && React.isValidElement(children) ? { render: children } : {})}
         {...props}
+        onClick={onClick ? (event) => onClick(event as unknown as React.MouseEvent<HTMLButtonElement>) : undefined}
         aria-label={props["aria-label"] ?? tooltip}
-      />
+      >
+        {asChild ? undefined : children}
+      </UIButton>
     );
-    return tooltip ? (
-      <TooltipProvider delayDuration={400}>
-        <Tooltip>
-          <TooltipTrigger asChild>{button}</TooltipTrigger>
-          <TooltipContent>{tooltip}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    ) : (
-      button
+
+    if (!tooltip || props.disabled) return button;
+
+    return (
+      <Tooltip delayDuration={400}>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
     );
   },
 );

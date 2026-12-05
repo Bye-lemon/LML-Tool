@@ -1,13 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
-import { Search, X, Wrench } from "lucide-react";
+import { Search, X, Wrench } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { StaggerList } from "@/components/layout/motion";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { TOOLS } from "@/lib/tools";
 import { TOOL_ICONS } from "@/lib/tool-icons";
 import { SettingsRow } from "@/components/settings/SettingsRow";
@@ -73,25 +72,25 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       <ToolPageHead
         headingLevel={2}
         title="工具可见性"
-        lead="控制左侧导航与首页可见的工具。关闭不会删除任何配置文件。"
-        note={
-          <span>
-            已显示 <strong className="text-foreground">{enabledCount}</strong> / {totalCount}
-          </span>
-        }
+        help="关闭只影响左侧导航与首页的显示，不会删除任何配置文件。"
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={enableAll}>
-              全部显示
-            </Button>
-            <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={disableAll}>
-              全部隐藏
-            </Button>
-          </div>
+          <>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              已显示 <strong className="text-foreground font-medium">{enabledCount}</strong> / {totalCount}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={enableAll}>
+                全部显示
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={disableAll}>
+                全部隐藏
+              </Button>
+            </div>
+          </>
         }
       />
 
-      <div className="relative mb-6 max-w-md">
+      <div className="relative mb-3 max-w-md">
         <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
         <Input
           type="search"
@@ -122,12 +121,11 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       </div>
 
       {filteredTools.length === 0 ? (
-        <EmptyState icon={Search} title="未找到匹配的功能" description="试试调整搜索关键词。" />
+        <EmptyState icon={Search} title="未找到匹配的功能" />
       ) : (
         <StaggerList className="responsive-cards">
           {filteredTools.map((t) => {
             const checked = enabledSet.has(t.id);
-            const tags = (t.tags || []).slice(0, 3);
             const Icon = TOOL_ICONS[t.id] ?? Wrench;
             return (
               <Card key={t.id} className={checked ? "border-primary/30" : undefined}>
@@ -144,15 +142,6 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
                     onCheckedChange={(v) => toggleTool(t.id, v)}
                   />
                 </SettingsRow>
-                {tags.length > 0 && (
-                  <CardContent className="flex flex-wrap gap-1.5 pt-0">
-                    {tags.map((tag) => (
-                      <Badge key={tag} variant="secondary" className="text-xs font-normal">
-                        {tag}
-                      </Badge>
-                    ))}
-                  </CardContent>
-                )}
               </Card>
             );
           })}

@@ -38,11 +38,10 @@ const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
 const DISCOVERED_TOOLS = {
   minimax: "lml-tool-minimax-discovered",
   "code-stats": "lml-tool-code-stats-discovered",
+  "doc-lint": "lml-tool-doc-lint-discovered",
   "font-lab": "lml-tool-font-lab-discovered",
-  "agent-trace": "lml-tool-agent-trace-discovered",
-  "agent-skills": "lml-tool-agent-skills-discovered",
-  "agent-harnesses": "lml-tool-agent-harnesses-discovered",
   "ssh-config": "lml-tool-ssh-config-discovered",
+  "dsh-plugins": "lml-tool-dsh-plugins-discovered",
 } as const;
 
 function markToolsDiscovered() {

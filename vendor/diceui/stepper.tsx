@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import * as React from "react";
 
 import { useDirection } from "./direction";
-import { Check } from "lucide-react";
+import { Check } from "@/components/ui/fluent-icons";
 
 const ROOT_NAME = "Stepper";
 const LIST_NAME = "StepperList";

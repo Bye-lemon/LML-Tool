@@ -232,15 +232,14 @@ export default function McpSettings() {
         help="MCP（Model Context Protocol）允许 Cursor、Claude 等客户端调用本机工具。"
         note={
           <>
-            服务仅监听 <code>127.0.0.1</code>；服务启用时必须使用保存在 Windows 凭据管理器中的鉴权 Token。
-            凭据读取失败会阻止服务启动。
+            仅监听 <code>127.0.0.1</code>；启用时强制使用 Windows 凭据管理器中的 Token，读取失败会阻止启动。
           </>
         }
       />
 
       <Form form={form}>
         <fieldset disabled={formStatus.isSubmitting || saveMcp.isPending} className="min-w-0">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="h-auto flex-wrap">
               {tabs.map((t) => (
                 <TabsTrigger key={t.id} value={t.id}>
@@ -286,7 +285,7 @@ export default function McpSettings() {
                         </FormItem>
                       )}
                     />
-                    <span className="text-muted-foreground text-xs">1–65535</span>
+                    <span className="text-muted-foreground text-xs tabular-nums">1–65535</span>
                   </div>
                   <FormField
                     form={form}
@@ -317,15 +316,15 @@ export default function McpSettings() {
                         />
                       </div>
                       <p className="text-muted-foreground text-xs">
-                        启用后，客户端需在请求头 <code>Authorization: Bearer &lt;token&gt;</code> 或{" "}
-                        <code>X-MCP-Auth</code> 中携带 Token。URL 参数 <code>?token=</code> 已弃用。
+                        客户端需在 <code>Authorization: Bearer &lt;token&gt;</code> 或 <code>X-MCP-Auth</code>{" "}
+                        请求头携带 Token；<code>?token=</code> 查询参数已弃用。
                       </p>
                     </div>
                   )}
                 </CardContent>
               </Card>
-              <p className="text-muted-foreground mt-3 text-sm">
-                保存后立即生效。鉴权开启时，请在一键集成中重新「集成」以写入 Token。
+              <p className="text-muted-foreground mt-3 text-xs">
+                保存后立即生效；开启鉴权后需在「外部客户端接入」重新集成，才会写入 Token。
               </p>
             </TabsContent>
 

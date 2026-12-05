@@ -105,4 +105,4 @@ Intent 作为固定版本开发依赖使用。执行 `npm run intent:list` 查�
 
 Store 负责跨组件客户端会话状态：数据集按 scope 建库，向量分析按任务 key 选择状态，决策实验按协议独立建库。使用 `createStore`、`useSelector`，更新通过 `setState`；不要增加第二份可变快照或手写通知集合。组件局部状态保留 React，服务端缓存保留 Query，任务节流保留 Pacer。聊天流的节流通知、取消和保存时序暂不改动；密钥仍只在会话内存中。
 
-生产表单统一使用 TanStack Form，入口为 `src/components/ui/form-model.ts`，Fluent 标签、错误和控件适配在 `form.tsx`。7 个配置编辑器和 4 个设置表单共用这一边界。保存基线使用 `!isDefaultValue`，重置时同步 React 默认值输入，保存边界保留 Zod `safeParse` / `parse` 及原有序列化器。动态数组使用原生字段 API 并保留领域行 key，移除前一行后保留后一行的输入节点。早期取舍评估保留在 [隔离契约实验](../experiments/tanstack-form-eval/report.json)，全量迁移按后续用户决定执行。
+生产表单统一使用 TanStack Form，入口为 `src/components/ui/form-model.ts`，Fluent 标签、错误和控件适配在 `form.tsx`。7 个配置编辑器和 4 个设置表单共用这一边界。保存基线使用 `!isDefaultValue`，重置时同步 React 默认值输入，保存边界保留 Zod `safeParse` / `parse` 及原有序列化器。动态数组使用原生字段 API 并保留领域行 key，移除前一行后保留后一行的输入节点。早期取舍评估报告保留在 [tanstack-form-eval-report.json](acceptance/tanstack-form-eval-report.json)，全量迁移按后续用户决定执行。

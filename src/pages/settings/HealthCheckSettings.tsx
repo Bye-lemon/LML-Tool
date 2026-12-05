@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useLatestTask } from "@/hooks/useLatestTask";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "@/components/ui/fluent-icons";
 import { toast } from "@/lib/toast";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -76,7 +76,7 @@ export default function HealthCheckSettings() {
       <ToolPageHead
         headingLevel={2}
         title="健康检查"
-        help="诊断包导出前会脱敏，包含配置、凭据、MCP 与网络连通检查结果。"
+        help="导出前脱敏；诊断包含配置、凭据、MCP 与网络连通检查结果。"
         actions={
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => refetch()}>
@@ -120,7 +120,7 @@ export default function HealthCheckSettings() {
         </dl>
       </SettingsSection>
 
-      <div className="mt-6">
+      <div className="mt-4">
         <SettingsSection title="检查项">
           <ul className="space-y-2">
             {data.checks.map((c) => (
@@ -129,9 +129,18 @@ export default function HealthCheckSettings() {
                   <p className="text-sm font-medium">{c.label}</p>
                   <p className="text-muted-foreground text-xs">{c.detail}</p>
                 </div>
-                <Badge aria-label={`${c.label}：${checkLabel(c.status)}`} variant={checkBadge(c.status)}>
-                  {checkLabel(c.status)}
-                </Badge>
+                {c.status === "ok" ? (
+                  <span
+                    aria-label={`${c.label}：${checkLabel(c.status)}`}
+                    className="text-muted-foreground shrink-0 text-xs"
+                  >
+                    {checkLabel(c.status)}
+                  </span>
+                ) : (
+                  <Badge aria-label={`${c.label}：${checkLabel(c.status)}`} variant={checkBadge(c.status)}>
+                    {checkLabel(c.status)}
+                  </Badge>
+                )}
               </li>
             ))}
           </ul>
@@ -139,8 +148,8 @@ export default function HealthCheckSettings() {
       </div>
 
       {!creds.isLoading && (creds.data?.length ?? 0) > 0 && (
-        <div className="mt-6">
-          <SettingsSection title="凭据项状态" note="敏感值存于 Windows 凭据管理器，此处仅显示是否已存储。">
+        <div className="mt-4">
+          <SettingsSection title="凭据项状态" note="敏感值存于 Windows 凭据管理器，此处只显示是否已存储。">
             <div
               role="region"
               aria-label="凭据项状态列表，可键盘滚动"

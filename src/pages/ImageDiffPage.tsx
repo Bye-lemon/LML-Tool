@@ -4,7 +4,6 @@ import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { NumericFields } from "@/components/visual/NumericFields";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
@@ -32,7 +31,7 @@ import { savePngBytes } from "@/lib/visual/export-file";
 import { downloadEnvelopeJson, makeEnvelope, prepareEnvelopeSave } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const IMAGE_DIFF_TOOL_ID = "image-diff";
@@ -98,16 +97,10 @@ export default function ImageDiffPage() {
     }
     const sizeNote =
       imageA.width === imageB.width && imageA.height === imageB.height
-        ? `${imageA.width}×${imageA.height}`
+        ? `两图同尺寸 · ${imageA.width}×${imageA.height}`
         : `A ${imageA.width}×${imageA.height} · B ${imageB.width}×${imageB.height}（已按最近邻缩放 B 至 A）`;
-    if (params.mode === "ssim" && ssimResult) {
-      setStatus(`SSIM 对比 · ${sizeNote} · 均值 ${ssimResult.meanSsim.toFixed(4)}`);
-    } else if (params.mode === "threshold") {
-      setStatus(`阈值掩码 · 阈值 ${params.thresh} · ${sizeNote}`);
-    } else {
-      setStatus(`绝对差分 · ${sizeNote}`);
-    }
-  }, [imageA, imageB, params, setStatus, ssimResult, comparison.error]);
+    setStatus(sizeNote);
+  }, [imageA, imageB, setStatus, comparison.error]);
 
   useVisualWorkbench({
     toolId: "image-diff",
@@ -254,36 +247,29 @@ export default function ImageDiffPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label className="text-muted-foreground text-xs">图 A</Label>
-              <VisualImageDropzone
-                active={dropA}
-                hasImage={!!imageA}
-                label={labelA}
-                imageLabel="图 A"
-                hint="基准尺寸"
-                useNativePicker={isTauriRuntime()}
-                onNativePick={() => void pickNative("a")}
-                onDragState={setDropA}
-                onFiles={(f) => void loadFiles("a", f)}
-              />
-            </div>
+          <CardContent className="flex flex-col gap-3">
+            <VisualImageDropzone
+              active={dropA}
+              hasImage={!!imageA}
+              label={labelA}
+              imageLabel="图 A"
+              useNativePicker={isTauriRuntime()}
+              onNativePick={() => void pickNative("a")}
+              onDragState={setDropA}
+              onFiles={(f) => void loadFiles("a", f)}
+            />
 
-            <div className="flex flex-col gap-2">
-              <Label className="text-muted-foreground text-xs">图 B</Label>
-              <VisualImageDropzone
-                active={dropB}
-                hasImage={!!imageB}
-                label={labelB}
-                imageLabel="图 B"
-                hint={sizePolicy === "strict" ? "与图 A 保持同尺寸" : "比较时按最近邻缩放至图 A 尺寸"}
-                useNativePicker={isTauriRuntime()}
-                onNativePick={() => void pickNative("b")}
-                onDragState={setDropB}
-                onFiles={(f) => void loadFiles("b", f)}
-              />
-            </div>
+            <VisualImageDropzone
+              active={dropB}
+              hasImage={!!imageB}
+              label={labelB}
+              imageLabel="图 B"
+              hint={sizePolicy === "strict" ? "需与图 A 同尺寸" : "比较时按最近邻缩放至图 A 尺寸"}
+              useNativePicker={isTauriRuntime()}
+              onNativePick={() => void pickNative("b")}
+              onDragState={setDropB}
+              onFiles={(f) => void loadFiles("b", f)}
+            />
 
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground text-xs">尺寸策略</span>

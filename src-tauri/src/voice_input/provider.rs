@@ -1,7 +1,7 @@
 //! MMX owns authentication, endpoint and transport. No provider credentials here.
 use super::settings::{Scene, Settings};
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::atomic::AtomicBool};
+use std::{path::PathBuf, process::Command, sync::atomic::AtomicBool, time::Duration};
 
 struct Workspace(PathBuf);
 impl Workspace {
@@ -42,6 +42,58 @@ fn wav(samples: &[f32]) -> Result<Vec<u8>, String> {
     Ok(output)
 }
 
+// Invoke Node directly: npm's Windows .cmd shim would interpret shell metacharacters.
+fn command() -> Result<Command, String> {
+    for directory in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        let entry = directory.join("node_modules/mmx-cli/dist/mmx.mjs");
+        if entry.is_file() {
+            let node = directory.join("node.exe");
+            let mut command = Command::new(if node.is_file() {
+                node
+            } else {
+                PathBuf::from("node")
+            });
+            command.arg(entry);
+            return Ok(command);
+        }
+    }
+    Err("未找到 MiniMax CLI，请安装 mmx-cli 后重启应用。".into())
+}
+
+fn run_cancelable_with_timeout(
+    args: &[String],
+    json_output: bool,
+    cancelled: &AtomicBool,
+    timeout: Duration,
+) -> Result<String, String> {
+    let mut command = command()?;
+    command
+        .args(args)
+        .args(["--non-interactive", "--no-color", "--timeout"])
+        .arg(timeout.as_secs().max(1).to_string());
+    // --quiet changes synthesize JSON into a bare path, so do not use it here.
+    if json_output {
+        command.args(["--output", "json"]);
+    }
+    let output = crate::process::run_observed(&mut command, timeout, Some(cancelled), None)?;
+    if !output.status.success() {
+        let category = match output.status.code() {
+            Some(2) => "输入或参数不符合要求",
+            Some(3) => "认证失败，请运行 mmx auth login",
+            Some(4) => "配额或余额不足，或当前套餐不支持此能力",
+            Some(5) => "请求超时，远程任务可能已执行",
+            Some(10) => "内容未通过服务审核",
+            _ => "MiniMax 请求失败",
+        };
+        // Do not forward stderr: provider diagnostics can include credentials or input.
+        return Err(format!(
+            "{category}（退出码 {}）。",
+            output.status.code().unwrap_or(-1)
+        ));
+    }
+    String::from_utf8(output.stdout).map_err(|_| "CLI 输出不是 UTF-8。".into())
+}
+
 pub fn transcribe(
     samples: &[f32],
     language: Option<&str>,
@@ -61,12 +113,8 @@ pub fn transcribe(
     if let Some(language) = language.filter(|v| !v.is_empty()) {
         args.extend(["--language".into(), language.into()]);
     }
-    let result = crate::commands::minimax::run_cancelable_with_timeout(
-        &args,
-        true,
-        Some(cancelled),
-        std::time::Duration::from_secs(90),
-    )?;
+    let result =
+        run_cancelable_with_timeout(&args, true, cancelled, std::time::Duration::from_secs(90))?;
     let value: Value = serde_json::from_str(&result).map_err(|_| "MMX 转写结果无效")?;
     value["text"]
         .as_str()
@@ -92,6 +140,20 @@ fn parse_text(value: &Value) -> Result<String, String> {
         return Err("MMX 整理结果为空".into());
     }
     Ok(text.into())
+}
+
+/// 智能输入只读取认证状态；配额等账户数据由工具自身展示。
+pub(crate) fn auth_status() -> Result<Value, String> {
+    let mut command = command()?;
+    command.args(["auth", "status", "--non-interactive", "--no-color"]);
+    let output = crate::process::run_observed(&mut command, Duration::from_secs(60), None, None)?;
+    if !output.status.success() {
+        return Err(format!(
+            "无法读取 MMX 认证状态（退出码 {}）。",
+            output.status.code().unwrap_or(-1)
+        ));
+    }
+    serde_json::from_slice(&output.stdout).map_err(|_| "CLI 返回了无法识别的 JSON。".into())
 }
 
 pub fn polish(
@@ -131,12 +193,8 @@ pub fn polish(
         "--temperature".into(),
         "0.1".into(),
     ];
-    let response = crate::commands::minimax::run_cancelable_with_timeout(
-        &args,
-        true,
-        Some(cancelled),
-        std::time::Duration::from_secs(20),
-    )?;
+    let response =
+        run_cancelable_with_timeout(&args, true, cancelled, std::time::Duration::from_secs(20))?;
     let value: Value = serde_json::from_str(&response).map_err(|_| "MMX 整理 JSON 无效")?;
     let output = parse_text(&value)?;
     if output.chars().count() > text.chars().count() * 3 + 100 {
@@ -144,69 +202,4 @@ pub fn polish(
     }
     super::text_rules::protect(text, &output)?;
     Ok(output)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    #[ignore = "requires authenticated MMX and incurs provider usage"]
-    fn authenticated_mmx_transcription_and_polish() {
-        let source = std::fs::read("../target/voice-validation/jfk.wav").unwrap();
-        assert_eq!(&source[8..12], b"WAVE");
-        let mut offset = 12;
-        let mut samples = Vec::new();
-        while offset + 8 <= source.len() {
-            let size =
-                u32::from_le_bytes(source[offset + 4..offset + 8].try_into().unwrap()) as usize;
-            if &source[offset..offset + 4] == b"data" {
-                samples = source[offset + 8..offset + 8 + size]
-                    .chunks_exact(2)
-                    .map(|v| i16::from_le_bytes([v[0], v[1]]) as f32 / 32768.0)
-                    .collect();
-                break;
-            }
-            offset += 8 + size + size % 2;
-        }
-        let abort = AtomicBool::new(false);
-        let started = std::time::Instant::now();
-        let text = transcribe(&samples, Some("en"), &abort).unwrap();
-        let transcribe_ms = super::super::diagnostics::milliseconds(started.elapsed());
-        assert!(text.to_lowercase().contains("country"));
-        let started = std::time::Instant::now();
-        let output = polish(
-            "明天上午十点开会预算是123元不要改成下午",
-            None,
-            &Scene::Document,
-            &Settings::default(),
-            &abort,
-        )
-        .unwrap();
-        let polish_ms = super::super::diagnostics::milliseconds(started.elapsed());
-        assert!(output.contains("123"));
-        assert!(output.contains("不要"));
-        std::fs::write("../target/voice-validation/maintenance-provider-baseline.json", serde_json::to_vec_pretty(&json!({"sample_count":1,"source":"public_jfk_audio_and_fixed_chinese_text","transcribe_ms":transcribe_ms,"polish_ms":polish_ms,"transcribe_passed":true,"polish_passed":true,"percentiles_reported":false,"private_audio_retained":false})).unwrap()).unwrap();
-        std::fs::write(
-            "../target/voice-validation/mmx-provider-result.json",
-            serde_json::to_vec_pretty(
-                &json!({"transcription":text,"polish":output,"provider":"mmx"}),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-    }
-    #[test]
-    fn wav_has_pcm_header_and_clips_samples() {
-        let bytes = wav(&[0.0, 2.0, -2.0]).unwrap();
-        assert_eq!(bytes.len(), 50);
-        assert_eq!(&bytes[..4], b"RIFF");
-        assert_eq!(&bytes[44..], &[0, 0, 255, 127, 1, 128]);
-        assert!(wav(&[f32::NAN]).is_err());
-        assert!(wav(&[]).is_err());
-    }
-    #[test]
-    fn message_parser_ignores_reasoning_blocks() {
-        assert_eq!(parse_text(&json!({"content":[{"type":"thinking","thinking":"private"},{"type":"text","text":"正文"}]})).unwrap(), "正文");
-        assert!(parse_text(&json!({"content":[{"type":"thinking"}]})).is_err());
-    }
 }

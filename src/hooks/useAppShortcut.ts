@@ -12,7 +12,7 @@ export function hasOpenShortcutOverlay() {
   return Array.from(
     document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'),
   ).some((element) => {
-    if (element.closest('[hidden], [inert], [aria-hidden="true"], [data-state="closed"]')) return false;
+    if (element.closest('[hidden], [inert], [aria-hidden="true"], [data-state="closed"], [data-closed]')) return false;
     const style = getComputedStyle(element);
     return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse";
   });

@@ -31,7 +31,7 @@ import { exportOpenCvScript } from "@/lib/visual/export-script";
 import type { GeometrySampling } from "@/lib/visual/geometry-sampling";
 import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { Download, FileCode, RotateCcw } from "lucide-react";
+import { Download, FileCode, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 const PERSPECTIVE_WARP_TOOL_ID = "perspective-warp";
@@ -251,9 +251,7 @@ function SourceQuadCanvas({
           onPointerLeave={onPointerUp}
         />
       </div>
-      <p className="text-muted-foreground mt-2 shrink-0 text-xs">
-        可拖拽四角手柄或编辑坐标调整透视区域（源图像素；顺序：左上 → 右上 → 右下 → 左下）
-      </p>
+      <p className="text-muted-foreground mt-2 shrink-0 text-xs">拖拽角点或输入坐标（源图像素）</p>
       <div className="responsive-cards mt-2 shrink-0 gap-2" aria-label="透视区域角点坐标">
         {HANDLE_LABELS.map((label, i) => (
           <div key={label} role="group" aria-label={`${label}角点坐标`} className="min-w-0 rounded-md border p-2">
@@ -464,9 +462,9 @@ export default function PerspectiveWarpPage() {
       <VisualWorkbench storageKey="PerspectiveWarp">
         <Card className="h-fit">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与输出</CardTitle>
+            <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone
               active={dropActive}
               hasImage={!!source}
@@ -496,7 +494,7 @@ export default function PerspectiveWarpPage() {
               />
             </div>
             <div>
-              <Label htmlFor="perspective-interp" className="text-xs">
+              <Label htmlFor="perspective-interp" className="text-muted-foreground text-xs">
                 插值
               </Label>
               <NativeSelect

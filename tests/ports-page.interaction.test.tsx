@@ -43,7 +43,9 @@ beforeEach(() => {
 it("does not execute when preview fails or confirmation is cancelled", async () => {
   mocks.preview.mockRejectedValueOnce(new Error("进程身份已变化"));
   mount();
-  await userEvent.click(await screen.findByRole("button", { name: "结束进程" }));
+  const kill = await screen.findByRole("button", { name: "结束进程" });
+  expect(kill).toHaveAttribute("data-agent-confirm", "结束进程 PID 1234（node）");
+  await userEvent.click(kill);
   await waitFor(() => expect(mocks.preview).toHaveBeenCalledOnce());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(mocks.kill).not.toHaveBeenCalled();

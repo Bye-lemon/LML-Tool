@@ -35,7 +35,7 @@ import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
 import { processVisualPipeline } from "@/lib/visual/processing";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { Download, Pipette, RotateCcw } from "lucide-react";
+import { Download, Pipette, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 const HSV_TOOL_ID = "hsv-threshold";
@@ -95,10 +95,10 @@ export default function HsvThresholdPage() {
     "sampled",
     null,
   );
-  const [status, setStatus] = useVisualState("hsv-threshold", "status", "");
   const previewWrapRef = useRef<HTMLDivElement>(null);
 
   const previewSource = useMemo(() => (source ? downsampleForPreview(source).image : null), [source]);
+  const rangeError = useMemo(() => validateHsvRange(range), [range]);
   const pipeline = useMemo<CvPipeline>(
     () => ({ version: 1, ops: [{ id: "hsv", type: "hsvInRange", enabled: true, range }] }),
     [range],
@@ -108,7 +108,7 @@ export default function HsvThresholdPage() {
     preview: mask,
     computing,
     error: processingError,
-  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateHsvRange(range) });
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !rangeError });
 
   useVisualWorkbench({
     toolId: "hsv-threshold",
@@ -143,19 +143,6 @@ export default function HsvThresholdPage() {
   });
 
   useEffect(() => {
-    const err = validateHsvRange(range);
-    if (processingError) setStatus(processingError);
-    else if (err) setStatus(err);
-    else if (source) {
-      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
-      const sampleLabel = sampled ? `已取色 HSV(${sampled.h}, ${sampled.s}, ${sampled.v})` : "对比预览";
-      setStatus(
-        computing ? `${sampleLabel} · ${modeLabel} · 计算中…` : `${sampleLabel} · ${modeLabel} · 白=命中 · 预览≤1024`,
-      );
-    } else setStatus("");
-  }, [range, source, compareMode, computing, processingError, sampled, setStatus]);
-
-  useEffect(() => {
     if (!sampled) return;
     setRange(expandHsvAroundSample(sampled, tolerance));
   }, [sampled, setRange, tolerance]);
@@ -175,9 +162,8 @@ export default function HsvThresholdPage() {
       setFileLabel(name);
       setPickCoordinates({ x: 0, y: 0 });
       setSampled(null);
-      setStatus(`已加载 · ${name} · ${decoded.imageData.width}×${decoded.imageData.height}`);
     },
-    [setFileLabel, setSampled, setSource, setSourceKind, setStatus],
+    [setFileLabel, setSampled, setSource, setSourceKind],
   );
 
   const { loadFiles, pickNative, cancelLoad } = useVisualFileInput(loadBytes);
@@ -228,9 +214,8 @@ export default function HsvThresholdPage() {
       const hsv = rgbToHsvOpenCvInt(px.r, px.g, px.b);
       setPickCoordinates({ x: px.x, y: px.y });
       setSampled(hsv);
-      setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${px.x}, ${px.y})`);
     },
-    [pickMode, source, compareMode, setSampled, setStatus],
+    [pickMode, source, compareMode, setSampled],
   );
 
   const validPickCoordinates =
@@ -248,7 +233,6 @@ export default function HsvThresholdPage() {
     if (!pixel) return;
     const hsv = rgbToHsvOpenCvInt(pixel.r, pixel.g, pixel.b);
     setSampled(hsv);
-    setStatus(`取色 HSV(${hsv.h}, ${hsv.s}, ${hsv.v}) · (${pixel.x}, ${pixel.y})`);
   };
 
   return (
@@ -266,7 +250,6 @@ export default function HsvThresholdPage() {
             setSampled(null);
             setPickCoordinates({ x: 0, y: 0 });
             setPickMode(false);
-            setStatus("");
           }}
         >
           <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -287,10 +270,10 @@ export default function HsvThresholdPage() {
 
       <VisualWorkbench storageKey="HsvThreshold">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与阈值</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与阈值</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone
               active={dropActive}
               hasImage={!!source}
@@ -338,8 +321,14 @@ export default function HsvThresholdPage() {
                 </p>
               ) : null}
               {sampled ? (
-                <p className="text-foreground text-xs tabular-nums">
-                  已取色 HSV({sampled.h}, {sampled.s}, {sampled.v})
+                <p role="status" aria-live="polite" className="text-foreground text-xs tabular-nums">
+                  <span>
+                    已取色 HSV({sampled.h}, {sampled.s}, {sampled.v})
+                  </span>
+                  <span>
+                    {" "}
+                    · ({pickCoordinates.x}, {pickCoordinates.y})
+                  </span>
                 </p>
               ) : null}
               {pickMode && source ? (
@@ -464,17 +453,20 @@ export default function HsvThresholdPage() {
                 onChange={(vmax) => patch({ vmax })}
               />
             </div>
-            {status && (
-              <p role="status" aria-live="polite" aria-atomic="true" className="text-muted-foreground text-xs">
-                {status}
+            {(rangeError ?? processingError) ? (
+              <p role="alert" aria-live="assertive" aria-atomic="true" className="text-destructive text-xs">
+                {rangeError ?? processingError}
               </p>
-            )}
+            ) : null}
           </CardContent>
         </Card>
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">对比预览</CardTitle>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <CardTitle>对比预览</CardTitle>
+              <span className="text-muted-foreground text-xs tabular-nums">白=命中 · 预览≤1024px · 导出全分辨率</span>
+            </div>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <div

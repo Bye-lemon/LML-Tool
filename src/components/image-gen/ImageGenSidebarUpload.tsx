@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, X } from "@/components/ui/fluent-icons";
 import { IMAGE_FILTERS } from "@/components/image-gen/imageGenConstants";
 import { MAX_IMAGE_ATTACHMENTS } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";

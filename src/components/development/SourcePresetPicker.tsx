@@ -1,5 +1,4 @@
-import { ExternalLink } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ExternalLink } from "@/components/ui/fluent-icons";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { StaggerList } from "@/components/layout/motion";
@@ -47,7 +46,7 @@ export function SourcePresetPicker({
               <RadioGroupItem id={`source-preset-${source}-${preset.id}`} value={preset.id} />
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <span>{preset.label}</span>
-                {current?.id === preset.id && <Badge variant="secondary">与读取值一致</Badge>}
+                {current?.id === preset.id && <span className="text-muted-foreground text-xs">与读取值一致</span>}
               </span>
             </Label>
           ))}

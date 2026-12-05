@@ -13,7 +13,7 @@ import {
   type PDFDocumentProxy,
   type RenderTask,
 } from "@/lib/pdfjs";
-import { FileText, ZoomIn, ZoomOut } from "lucide-react";
+import { FileText, ZoomIn, ZoomOut } from "@/components/ui/fluent-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
@@ -582,9 +582,7 @@ export default function PdfViewerPage() {
               >
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm font-semibold">注释列表</CardTitle>
-                  <Badge variant="outline" className="tabular-nums">
-                    {allAnnotations.length}
-                  </Badge>
+                  <span className="text-muted-foreground text-xs tabular-nums">{allAnnotations.length}</span>
                 </div>
                 {indexError ? (
                   <p role="alert" className="text-destructive text-xs">
@@ -618,7 +616,7 @@ export default function PdfViewerPage() {
                       ) : (
                         <>
                           <div className="space-y-1.5">
-                            <h4 className="text-primary text-xs font-semibold tracking-wide uppercase">基本信息</h4>
+                            <h4 className="text-muted-foreground text-xs font-semibold">基本信息</h4>
                             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                               <dt className="text-muted-foreground">页码</dt>
                               <dd>{selectedAnnotation.pageNum}</dd>
@@ -653,9 +651,7 @@ export default function PdfViewerPage() {
                           </div>
                           {annotationProps && (
                             <div>
-                              <h4 className="text-primary mb-1 text-xs font-semibold tracking-wide uppercase">
-                                完整属性
-                              </h4>
+                              <h4 className="text-muted-foreground mb-1 text-xs font-semibold">完整属性</h4>
                               <div
                                 role="region"
                                 aria-label="PDF 注释属性滚动区域"

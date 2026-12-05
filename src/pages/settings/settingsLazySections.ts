@@ -11,6 +11,7 @@ export const LazyFeatureToggle = lazy(() => import("./FeatureToggle"));
 export const LazyConfigBackupSettings = lazy(() => import("./ConfigBackupSettings"));
 export const LazyActivityLogSettings = lazy(() => import("./ActivityLogSettings"));
 export const LazyHealthCheckSettings = lazy(() => import("./HealthCheckSettings"));
+export const LazyCrashReportSettings = lazy(() => import("./CrashReportSettings"));
 export const LazyCliParitySettings = lazy(() => import("./CliParitySettings"));
 export const LazyConfigEditorPanel = lazy(() => import("./ConfigEditorPanel"));
 

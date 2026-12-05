@@ -18,6 +18,18 @@ pub(crate) struct Endpoint {
     pub identity: Option<ProcessIdentity>,
 }
 
+/// 某个端口当前正在监听的进程 PID（IP Helper，不启动子进程）。
+pub(crate) fn listener_pid(port: u16) -> Option<u32> {
+    if port == 0 {
+        return None;
+    }
+    endpoints()
+        .ok()?
+        .into_iter()
+        .find(|row| row.port == port)
+        .map(|row| row.pid)
+}
+
 pub(crate) fn snapshot() -> Result<Vec<Endpoint>, String> {
     let initial = endpoints()?;
     let pids: HashSet<_> = initial.iter().map(|row| row.pid).collect();

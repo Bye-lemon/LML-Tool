@@ -1,7 +1,16 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useEc2Tracking } from "@/hooks/useEc2Tracking";
-import { MoreHorizontal, Power, PowerOff, RefreshCw, RotateCw, Search, ServerCrash, Info } from "lucide-react";
+import {
+  MoreHorizontal,
+  Power,
+  PowerOff,
+  RefreshCw,
+  RotateCw,
+  Search,
+  ServerCrash,
+  Info,
+} from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { TablePageSkeleton, TableRowsSkeleton } from "@/components/layout/PageSkeletons";
@@ -13,7 +22,6 @@ import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -184,6 +192,13 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   }));
 
   const busy = (id: string, suffix: string) => actionKey === `${id}:${suffix}`;
+  const selectedTenant = tenants.find((tenant) => tenant.tenant_id === selectedTenantId);
+  const tenantMeta = (
+    <>
+      租户 <span className="font-mono">{selectedTenantId}</span> · 区域{" "}
+      <span className="font-mono">{selectedTenant?.aws?.region || "未配置"}</span>
+    </>
+  );
 
   const actions = (
     <>
@@ -224,17 +239,13 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   return (
     <Container>
       {embedded ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+          <span className="text-muted-foreground text-xs">{tenantMeta}</span>
+        </div>
       ) : (
-        <ToolPageHead title="EC2 机器" actions={actions} />
+        <ToolPageHead title="EC2 机器" note={tenantMeta} actions={actions} />
       )}
-
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
-        <Badge variant="outline">租户：{selectedTenantId}</Badge>
-        <Badge variant="outline">
-          区域：{tenants.find((tenant) => tenant.tenant_id === selectedTenantId)?.aws?.region || "未配置"}
-        </Badge>
-      </div>
       {tracked.map((op) => (
         <p key={op.instanceId} role="status" className="mb-2 text-sm">
           {op.instanceId}：
@@ -267,12 +278,12 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       {tableLoading && instances.length === 0 ? (
         <TableRowsSkeleton rows={4} />
       ) : instances.length === 0 && !listError ? (
-        <EmptyState title="该租户下暂无实例" description="当前租户未配置任何机器。" />
+        <EmptyState title="该租户下暂无实例" />
       ) : instances.length > 0 ? (
         <Card className="relative overflow-hidden">
           <CardContent className="p-0">
             <div className="flex flex-wrap items-end justify-between gap-3 p-3">
-              <div className="max-w-xl min-w-[14rem] flex-1 space-y-1.5">
+              <div className="max-w-xl min-w-[14rem] flex-1 space-y-2">
                 <Label htmlFor="ec2-instance-search">搜索实例</Label>
                 <div className="relative">
                   <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 size-4" />
@@ -290,11 +301,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
               </span>
             </div>
             {visibleInstances.length === 0 ? (
-              <EmptyState
-                title="没有匹配的实例"
-                description="尝试搜索别名、实例 ID、类型、状态或 IP。"
-                className="mx-4 my-5"
-              />
+              <EmptyState title="没有匹配的实例" className="mx-4 my-5" />
             ) : (
               <Ec2InstanceTable
                 instances={visibleInstances}
@@ -309,7 +316,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
                         "duration-ui inline-flex items-center justify-center gap-1.5 transition-opacity",
                         alwaysShowActions || actionKey
                           ? "opacity-100"
-                          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 [&:has([data-state=open])]:opacity-100",
+                          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 [&:has([data-open])]:opacity-100",
                       )}
                     >
                       {isStopped && (

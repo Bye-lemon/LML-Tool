@@ -154,23 +154,17 @@ export default function AgentIntegrationSettings() {
     <>
       <ToolPageHead headingLevel={2} title="外部客户端接入" />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="skill">Skill 一键集成</TabsTrigger>
           <TabsTrigger value="mcp">MCP 一键集成</TabsTrigger>
         </TabsList>
 
         <TabsContent value="skill" role="tabpanel" className="space-y-4">
-          <p className="text-muted-foreground text-sm">
-            将 lml CLI Skill 安装到 Cursor、Codex、Hermes 和 Claude Code 的默认技能目录。
-          </p>
           <div className="responsive-panels">{renderSkillList()}</div>
         </TabsContent>
 
         <TabsContent value="mcp" role="tabpanel" className="space-y-4">
-          <p className="text-muted-foreground text-sm">
-            将 MCP 服务配置写入 Cursor、Codex、Hermes、Claude Code 或 Claude Desktop 的配置文件。
-          </p>
           <div className="responsive-panels">{renderMcpList()}</div>
         </TabsContent>
       </Tabs>

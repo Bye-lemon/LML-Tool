@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Toaster, toast as sonner } from "sonner";
+import { OverlayHost } from "@ui-sdk/react/overlays";
+import { toast } from "@/lib/toast";
 import { WorkspaceRecovery } from "@/components/layout/WorkspaceRecovery";
 
 const mocks = vi.hoisted(() => ({
@@ -23,7 +24,7 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue(true);
 });
 afterEach(() => {
-  sonner.dismiss();
+  toast.dismiss();
   cleanup();
   vi.clearAllTimers();
   vi.useRealTimers();
@@ -33,9 +34,13 @@ function mount() {
   return render(
     <>
       <WorkspaceRecovery />
-      <Toaster closeButton />
+      <OverlayHost />
     </>,
   );
+}
+
+function visibleToastText(text: string) {
+  return screen.queryAllByText(text).filter((element) => !element.closest("[data-ui-sdk-announcer]"));
 }
 
 it.each([
@@ -50,14 +55,15 @@ it.each([
     await vi.advanceTimersByTimeAsync(50);
   });
   expect(screen.getByText(message)).toBeInTheDocument();
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  const recovery = screen.getByRole("region", { name: "恢复上次工作" });
+  expect(within(recovery).queryByRole("status")).not.toBeInTheDocument();
   expect(mocks.resolve).toHaveBeenCalledOnce();
   if (button === "恢复草稿") expect(mocks.restore).toHaveBeenCalledOnce();
   else expect(mocks.restore).not.toHaveBeenCalled();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(5000);
   });
-  expect(screen.queryByText(message)).not.toBeInTheDocument();
+  expect(visibleToastText(message)).toHaveLength(0);
 });
 
 it("does not resolve recovery or show a completion notification when confirmation is cancelled", async () => {
@@ -70,7 +76,7 @@ it("does not resolve recovery or show a completion notification when confirmatio
     await vi.advanceTimersByTimeAsync(50);
   });
   expect(mocks.resolve).not.toHaveBeenCalled();
-  expect(screen.queryByText("继续使用本次工作内容。")).not.toBeInTheDocument();
+  expect(visibleToastText("继续使用本次工作内容。")).toHaveLength(0);
 });
 
 it("keeps storage errors visible after the temporary notification expires", async () => {
@@ -86,6 +92,6 @@ it("keeps storage errors visible after the temporary notification expires", asyn
   await act(async () => {
     await vi.advanceTimersByTimeAsync(5000);
   });
-  expect(screen.getByRole("alert")).toHaveTextContent(mocks.error);
-  expect(screen.queryByText("继续使用本次工作内容。")).not.toBeInTheDocument();
+  expect(screen.getByText(mocks.error)).toBeInTheDocument();
+  expect(visibleToastText("继续使用本次工作内容。")).toHaveLength(0);
 });

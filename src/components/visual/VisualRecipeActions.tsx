@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { FileCode } from "lucide-react";
+import { FileCode } from "@/components/ui/fluent-icons";
 import { VisualJsonImport } from "./VisualJsonImport";
 
 type Action = () => void | Promise<void>;

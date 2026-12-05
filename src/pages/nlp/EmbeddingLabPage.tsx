@@ -70,7 +70,7 @@ import {
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import { readVectorPages } from "@/lib/vector-pages";
 import { isTauri } from "@tauri-apps/api/core";
-import { Download, RefreshCw, Trash2 } from "lucide-react";
+import { Download, RefreshCw, Trash2 } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Tab = LabDraft["tab"];
@@ -283,10 +283,10 @@ export default function EmbeddingLabPage() {
     <PageShell wide>
       <ToolPageHead
         title="Embedding 实验室"
-        help="语料和 Query 在本机执行推理。向量库保存文本、源行、分组和模型版本；检索探索支持 BM25、余弦精确检索和 RRF 混合检索。"
+        help="语料和 Query 在本机推理；向量库会保存原文、标签、源行与模型版本。"
         actions={<NlpShareButton />}
       />
-      <div className="mb-5">
+      <div className="mb-4">
         <LabModeTabs
           label="Embedding 实验模式"
           value={tab === "evaluation" ? "search" : tab === "models" ? "build" : tab}
@@ -371,10 +371,10 @@ export default function EmbeddingLabPage() {
         />
       )}
       {tab === "analysis" && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <section className="bg-card space-y-3 rounded-xl border p-4">
             <div className="flex flex-wrap items-end gap-3">
-              <label className="min-w-60 flex-1 space-y-1 text-xs">
+              <label className="min-w-60 flex-1 space-y-2 text-xs">
                 本地向量库
                 <NativeSelect
                   aria-label="本地向量库"
@@ -434,7 +434,8 @@ export default function EmbeddingLabPage() {
             {selectedCollection ? (
               <p className="text-muted-foreground text-xs">
                 {selectedCollection.model} · {selectedCollection.dimensions} 维 · {selectedCollection.count} 条 · 创建于{" "}
-                {new Date(selectedCollection.createdAt).toLocaleString()} · {selectedCollection.truncated} 条已截断
+                {new Date(selectedCollection.createdAt).toLocaleString()}
+                {selectedCollection.truncated > 0 && ` · ${selectedCollection.truncated} 条已截断`}
                 {loadingLibrary && " · 正在读取语料…"}
               </p>
             ) : (
@@ -446,7 +447,7 @@ export default function EmbeddingLabPage() {
           {tab === "analysis" && selectedCollection && (
             <>
               <section className="responsive-fields bg-card rounded-xl border p-4" aria-label="分析参数">
-                <label htmlFor="embedding-analysis-size" className="space-y-1 text-xs">
+                <label htmlFor="embedding-analysis-size" className="space-y-2 text-xs">
                   分析样本量
                   <Input
                     id="embedding-analysis-size"
@@ -458,7 +459,7 @@ export default function EmbeddingLabPage() {
                     onChange={(e) => setLabDraft("analysisSampleSize", e.target.value)}
                   />
                 </label>
-                <label htmlFor="embedding-analysis-seed" className="space-y-1 text-xs">
+                <label htmlFor="embedding-analysis-seed" className="space-y-2 text-xs">
                   随机种子
                   <Input
                     id="embedding-analysis-seed"
@@ -469,7 +470,7 @@ export default function EmbeddingLabPage() {
                     onChange={(e) => setLabDraft("analysisSeed", e.target.value)}
                   />
                 </label>
-                <label className="space-y-1 text-xs">
+                <label className="space-y-2 text-xs">
                   分组字段
                   <NativeSelect
                     className={selectClass}
@@ -487,7 +488,7 @@ export default function EmbeddingLabPage() {
                     ))}
                   </NativeSelect>
                 </label>
-                <label className="space-y-1 text-xs">
+                <label className="space-y-2 text-xs">
                   近邻候选范围
                   <NativeSelect
                     className={selectClass}
@@ -617,7 +618,7 @@ export default function EmbeddingLabPage() {
                   )}
                   {report.pairReview && (
                     <section className="bg-card space-y-3 rounded-xl border p-4">
-                      <h3 className="text-sm font-medium">相似语料复核</h3>
+                      <h3 className="text-sm font-semibold">相似语料复核</h3>
                       <p className="text-muted-foreground text-xs">
                         {report.pairReview.scope} · 候选阈值 {report.pairReview.threshold}
                         。高相似只提供复核线索，原始语料保留。
@@ -658,7 +659,7 @@ export default function EmbeddingLabPage() {
           {!!selectionLines.length && currentDataset && (
             <section className="bg-card space-y-3 rounded-xl border p-4" aria-label="图表选中语料">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-medium">图表选中 {selectionLines.length} 条语料</h3>
+                <h3 className="text-sm font-semibold">图表选中 {selectionLines.length} 条语料</h3>
                 <Button
                   size="sm"
                   variant="outline"
@@ -702,7 +703,7 @@ export default function EmbeddingLabPage() {
           )}
           {selectedRow && (
             <section className="bg-card space-y-2 rounded-xl border p-4" aria-label="选中语料详情">
-              <h3 className="text-sm font-medium">
+              <h3 className="text-sm font-semibold">
                 源行 {selectedRow.line} · {selectedRow.label ?? "无标签"} · {selectedRow.usedTokens} /{" "}
                 {selectedRow.tokens} Tokens{selectedRow.usedTokens < selectedRow.tokens && " · 已截断"}
               </h3>
@@ -712,7 +713,6 @@ export default function EmbeddingLabPage() {
                   {JSON.stringify(selectedRow.metadata)}
                 </p>
               )}
-              <p className="text-muted-foreground text-xs">可通过顶部文本共享，将选中语料传递到其他 NLP 实验室。</p>
             </section>
           )}
         </div>

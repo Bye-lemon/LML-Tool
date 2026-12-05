@@ -28,18 +28,18 @@ import { makeEnvelope, parseEnvelope } from "@/lib/visual/export-schema";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { imageDataToPngBytes } from "@/lib/visual/image-io";
 import { processVisualPipeline } from "@/lib/visual/processing";
-import { Download, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
+import { useCallback, useMemo } from "react";
 
 const CANNY_TOOL_ID = "edge-canny";
 
 export default function EdgeCannyPage() {
   const [params, setParams] = useVisualState<CannyParams>("edge-canny", "params", defaultCannyParams);
-  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } =
-    useVisualSource("edge-canny");
+  const { source, setSource, fileLabel, sourceKind, input, dropzone } = useVisualSource("edge-canny");
 
   const [compareMode, setCompareMode] = useVisualState<VisualCompareMode>("edge-canny", "compareMode", "wipe");
   const [showSobel, setShowSobel] = useVisualState("edge-canny", "showSobel", false);
+  const paramsError = useMemo(() => validateCannyParams(params), [params]);
 
   const pipeline = useMemo<CvPipeline>(
     () => ({ version: 1, ops: [{ id: "canny", type: "canny", enabled: true, ...params }] }),
@@ -49,7 +49,7 @@ export default function EdgeCannyPage() {
     result: edges,
     computing,
     error: processingError,
-  } = useVisualPipelinePreview(source, pipeline, { enabled: !validateCannyParams(params) });
+  } = useVisualPipelinePreview(source, pipeline, { enabled: !paramsError });
 
   const sobel = useMemo(() => {
     if (!source || !showSobel) return null;
@@ -76,18 +76,6 @@ export default function EdgeCannyPage() {
     ],
     params: params,
   });
-
-  useEffect(() => {
-    const err = validateCannyParams(params);
-    if (processingError) setStatus(processingError);
-    else if (err) setStatus(err);
-    else if (!source) setStatus("");
-    else if (showSobel) setStatus("Sobel 梯度幅值对比");
-    else {
-      const modeLabel = compareMode === "wipe" ? "滑杆" : compareMode === "overlay" ? "叠加" : "并排";
-      setStatus(`对比预览 · ${modeLabel} · 白=边缘`);
-    }
-  }, [params, source, compareMode, showSobel, processingError, setStatus]);
 
   const patch = (partial: Partial<CannyParams>) => setParams((p) => ({ ...p, ...partial }));
 
@@ -137,10 +125,10 @@ export default function EdgeCannyPage() {
 
       <VisualWorkbench storageKey="EdgeCanny">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与参数</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone {...dropzone} />
             <div className="flex flex-col gap-2">
               <NumericFields
@@ -202,17 +190,22 @@ export default function EdgeCannyPage() {
                 {showSobel ? "Sobel 开" : "Sobel 关"}
               </Button>
             </div>
-            {status && (
-              <p role="status" aria-live="polite" className="text-muted-foreground text-xs">
-                {status}
+            {(paramsError ?? processingError) ? (
+              <p role="alert" aria-live="assertive" className="text-destructive text-xs">
+                {paramsError ?? processingError}
               </p>
-            )}
+            ) : null}
           </CardContent>
         </Card>
 
         <Card className="flex min-h-0 flex-col">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">对比预览</CardTitle>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <CardTitle>对比预览</CardTitle>
+              <span role="status" aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+                {showSobel ? "Sobel 梯度幅值对比 · 越亮=梯度越强" : "白=边缘"}
+              </span>
+            </div>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <VisualComparePreview

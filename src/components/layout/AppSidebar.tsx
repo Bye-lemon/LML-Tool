@@ -17,7 +17,7 @@ import {
   Folder,
   Eye,
   MousePointer2,
-} from "lucide-react";
+} from "@/components/ui/fluent-icons";
 import { TOOL_ICONS } from "@/lib/tool-icons";
 import { cn } from "@/lib/utils";
 import { ShellHomeIcon as Home, ShellSettingsIcon as Settings } from "@/components/ui/shell-icon";
@@ -32,7 +32,6 @@ import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tool
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   minimax: Workflow,
   assets: Boxes,
-  "agent-trace": Workflow,
   cloud: Cloud,
   nlp: Braces,
   system: Monitor,

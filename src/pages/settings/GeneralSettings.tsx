@@ -128,7 +128,7 @@ export default function GeneralSettings() {
   }
 
   const closeOptions: { value: CloseBehavior; key: string; desc: string }[] = [
-    { value: "to_tray", key: "收起到托盘", desc: "窗口关闭后保持在托盘，可再次打开" },
+    { value: "to_tray", key: "收起到托盘", desc: "关闭窗口后留在托盘，可从托盘菜单重新打开或退出" },
     { value: "exit", key: "直接退出", desc: "完全退出进程" },
   ];
 
@@ -136,12 +136,7 @@ export default function GeneralSettings() {
     <>
       <Form form={form}>
         <fieldset disabled={saving} className="min-w-0 space-y-4">
-          <SettingsSection
-            id="general-close-title"
-            title="关闭行为"
-            hint="点关闭按钮时：收起到托盘或直接退出。"
-            footer="托盘菜单中仍可随时选择「退出」。"
-          >
+          <SettingsSection id="general-close-title" title="关闭行为">
             <FormField
               form={form}
               name="closeBehavior"
@@ -165,13 +160,8 @@ export default function GeneralSettings() {
           <SettingsSection
             id="general-autostart-title"
             title="开机自启动"
-            hint="登录系统时是否自动启动本应用。"
             footer={
-              actualAutostart == null
-                ? "无法检测系统自启动注册状态。"
-                : actualAutostart
-                  ? "当前：已注册"
-                  : "当前：未注册"
+              actualAutostart == null ? "系统状态：无法检测" : actualAutostart ? "系统状态：已注册" : "系统状态：未注册"
             }
           >
             <div className="space-y-4">

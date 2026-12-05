@@ -24,7 +24,7 @@ export const ProxyConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(fun
 
   return (
     <Form form={form}>
-      <Tabs defaultValue="server" className="space-y-4">
+      <Tabs defaultValue="server">
         <TabsList>
           <TabsTrigger value="server">代理 Profile</TabsTrigger>
           <TabsTrigger value="bypass">排除 Profile</TabsTrigger>

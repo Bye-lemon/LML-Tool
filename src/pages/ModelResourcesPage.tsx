@@ -208,7 +208,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
       {!embedded && (
         <ToolPageHead
           title="模型资源"
-          help="仓库文件固定到提交版本后下载，SHA-256 使用所选源的元数据；无该值时仅校验大小。Ollama Library 可直接下载公开模型，不需要本机服务；本机管理仅连接本机 HTTP 服务。下载不会安装或启动推理服务。"
+          help="仓库文件固定到所选提交版本后下载；有 SHA-256 时校验内容，否则仅比较大小。下载不会安装或启动推理服务。"
         />
       )}
       {error && (
@@ -224,39 +224,26 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
           <TabsTrigger value="records">模型列表</TabsTrigger>
         </TabsList>
         <TabsContent value="hf">
-          <div className="mb-3 flex gap-2" role="group" aria-label="下载模式">
-            <Button
-              variant={mode !== "tokenizer" ? "secondary" : "outline"}
-              disabled={busy}
-              onClick={() => setMode("model")}
-            >
-              模型下载
-            </Button>
-            <Button
-              variant={mode === "tokenizer" ? "secondary" : "outline"}
-              disabled={busy}
-              onClick={() => setMode("tokenizer")}
-            >
-              Tokenizer 下载
-            </Button>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm">
+              用途
+              <NativeSelect
+                aria-label="下载用途"
+                value={mode}
+                disabled={busy}
+                onChange={(event) => setMode(event.target.value)}
+              >
+                <NativeSelectOption value="model">通用模型文件</NativeSelectOption>
+                <NativeSelectOption value="embedding">Embedding 推理缓存</NativeSelectOption>
+                <NativeSelectOption value="tokenizer">Tokenizer 下载</NativeSelectOption>
+              </NativeSelect>
+            </label>
           </div>
-          {mode !== "tokenizer" && (
-            <NativeSelect
-              className="mb-3"
-              aria-label="模型用途"
-              value={mode}
-              disabled={busy}
-              onChange={(event) => setMode(event.target.value)}
-            >
-              <NativeSelectOption value="model">通用模型文件</NativeSelectOption>
-              <NativeSelectOption value="embedding">Embedding 推理缓存</NativeSelectOption>
-            </NativeSelect>
-          )}
           {mode === "tokenizer" && <TokenizerManagerPage />}
           {mode === "embedding" && <EmbeddingAssets />}
           {mode === "model" && (
             <section className={panel}>
-              <label className="block space-y-1 text-sm">
+              <label className="block space-y-2 text-sm">
                 下载源
                 <NativeSelect
                   aria-label="模型下载源"
@@ -279,7 +266,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                 </NativeSelect>
               </label>
               {source === "huggingface" && (
-                <label className="block space-y-1 text-sm">
+                <label className="block space-y-2 text-sm">
                   下载方式
                   <NativeSelect
                     aria-label="Hugging Face 下载方式"
@@ -292,13 +279,12 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                     <NativeSelectOption value="http">标准 HTTP（断点续传）</NativeSelectOption>
                   </NativeSelect>
                   <span className="text-muted-foreground text-xs">
-                    官方源的大文件优先尝试 Xet；实际速度取决于网络和磁盘。已有下载进度、自定义代理、直连或 Xet
-                    不可用时使用 HTTP。
+                    Xet 不可用、已有下载进度或使用自定义代理时改用 HTTP（断点续传）。
                   </span>
                 </label>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-sm">
+                <label className="space-y-2 text-sm">
                   仓库
                   <Input
                     value={repository}
@@ -311,7 +297,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                   />
                   <span className="text-muted-foreground text-xs">格式：组织或用户名称/仓库名称</span>
                 </label>
-                <label className="space-y-1 text-sm">
+                <label className="space-y-2 text-sm">
                   版本
                   <Input
                     value={revision}
@@ -344,16 +330,14 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
                 读取仓库并固定版本
               </Button>
               <p className="text-muted-foreground text-xs">
-                读取及下载将向
+                读取和下载会向
                 {source === "huggingface"
                   ? " huggingface.co"
                   : source === "hf-mirror"
                     ? " hf-mirror.com（第三方镜像）"
                     : " modelscope.cn"}
-                发送仓库、版本和文件名；支持公开仓库并使用应用代理。
-                {source === "modelscope"
-                  ? "ModelScope 默认分支为 master，仓库名称可能与 Hugging Face 不同。"
-                  : "默认版本为 main，可修改为标签或提交 SHA。"}
+                发送仓库、版本和文件名，支持公开仓库并使用应用代理。
+                {source === "modelscope" ? "ModelScope 仓库名可能与 Hugging Face 不同。" : null}
               </p>
               {listing && (
                 <>
@@ -434,7 +418,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
         </TabsContent>
         <TabsContent value="library">
           <section className={panel}>
-            <label className="block space-y-1 text-sm">
+            <label className="block space-y-2 text-sm">
               Library 模型
               <Input
                 aria-label="Library 模型名称"
@@ -463,8 +447,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
               读取 Library 模型
             </Button>
             <p className="text-muted-foreground text-xs">
-              直接连接 registry.ollama.ai 及其下载 CDN，无需安装或启动
-              Ollama。读取和下载会发送模型名称；下载使用应用代理。
+              读取和下载会向 registry.ollama.ai 及其下载 CDN 发送模型名称，并使用应用代理。
             </p>
             {library && (
               <div className="space-y-2 rounded-md border p-3 text-sm">
@@ -503,7 +486,7 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
         </TabsContent>
         <TabsContent value="ollama">
           <section className={panel}>
-            <label className="block space-y-1 text-sm">
+            <label className="block space-y-2 text-sm">
               本机服务地址
               <Input
                 value={endpoint}

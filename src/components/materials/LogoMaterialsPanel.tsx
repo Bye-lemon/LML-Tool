@@ -1,6 +1,6 @@
 import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, RefreshCw, Search } from "lucide-react";
+import { Copy, Download, ExternalLink, RefreshCw, Search } from "@/components/ui/fluent-icons";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -256,10 +256,9 @@ export function LogoMaterialsPanel({
             <NativeSelectOption value="dark">深色与通用</NativeSelectOption>
           </NativeSelect>
         </label>
-        <p className="text-muted-foreground ml-auto text-xs">保留品牌原色 · 无需密钥</p>
       </div>
       <p className="bg-card/50 rounded-md border px-3 py-2 text-xs">
-        Logo 的商标和版权属于各品牌。库的代码许可不授予品牌使用权；使用前请核对品牌规范，不得暗示官方认可。
+        商标和版权属于各品牌：库的代码许可不授予品牌使用权，使用前核对品牌规范，不得暗示官方认可。
       </p>
       <div className="grid gap-2 sm:grid-cols-3" aria-label="Logo 来源状态">
         {LOGO_SOURCES.filter((s) => source === "all" || source === s.id).map((s) => {
@@ -410,7 +409,7 @@ export function LogoMaterialsPanel({
                 返回 Logo 结果
               </Button>
               <div>
-                <h2 className="font-semibold break-all">{current.name}</h2>
+                <h2 className="text-sm font-semibold break-all">{current.name}</h2>
                 <p className="text-muted-foreground mt-1 text-xs break-all">
                   {currentSource?.name} · {current.variant} · {themes[current.theme]}
                 </p>
@@ -542,7 +541,7 @@ export function LogoMaterialsPanel({
               </div>
             </>
           ) : (
-            <p className="text-muted-foreground text-sm">选择 Logo 后查看预览并下载。</p>
+            <p className="text-muted-foreground text-sm">尚未选择 Logo。</p>
           )}
         </aside>
       </div>

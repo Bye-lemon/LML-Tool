@@ -41,8 +41,8 @@ import { isTauriRuntime } from "@/lib/tools";
 import { savePngBytes } from "@/lib/visual/export-file";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
-import { Download, FileCode, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { Download, FileCode, RotateCcw } from "@/components/ui/fluent-icons";
+import { useCallback, useMemo } from "react";
 
 const MODE_OPTIONS: { id: BlobThresholdMode; label: string }[] = [
   { id: "global", label: "全局阈值" },
@@ -51,9 +51,10 @@ const MODE_OPTIONS: { id: BlobThresholdMode; label: string }[] = [
 
 export default function BlobLabPage() {
   const [params, setParams] = useVisualState<BlobLabParams>("blob-lab", "params", defaultBlobLabParams);
-  const { source, setSource, fileLabel, sourceKind, status, setStatus, input, dropzone } = useVisualSource("blob-lab");
+  const { source, setSource, fileLabel, sourceKind, input, dropzone } = useVisualSource("blob-lab");
 
   const [showOverlay, setShowOverlay] = useVisualState("blob-lab", "showOverlay", true);
+  const paramsError = validateBlobLabParams(params);
 
   const mask = useMemo(() => {
     if (!source) return null;
@@ -84,14 +85,6 @@ export default function BlobLabPage() {
     ],
     params: { ...params, sourceKind },
   });
-
-  useEffect(() => {
-    const err = validateBlobLabParams(params);
-    if (err) setStatus(err);
-    else if (source) {
-      setStatus(showOverlay ? `Blob 叠加 · ${blobs.length} 个` : `掩码预览 · 白=前景 · ${blobs.length} 个`);
-    } else setStatus("");
-  }, [params, source, showOverlay, blobs.length, setStatus]);
 
   const patch = (partial: Partial<BlobLabParams>) => setParams((p) => serializeBlobLabParams({ ...p, ...partial }));
 
@@ -178,10 +171,10 @@ export default function BlobLabPage() {
 
       <VisualWorkbench storageKey="BlobLab">
         <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">输入与参数</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle>输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone {...dropzone} />
 
             <label className="flex flex-col gap-1">
@@ -276,17 +269,27 @@ export default function BlobLabPage() {
               </div>
             </div>
 
-            <p className={status ? "text-muted-foreground text-xs" : "sr-only"} role="status" aria-atomic="true">
-              {sourceKind === "binary-mask" && source ? "沿用输入掩码 · " : ""}
-              {status}
-            </p>
+            {paramsError ? (
+              <p role="alert" aria-live="assertive" aria-atomic="true" className="text-destructive text-xs">
+                {paramsError}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
         <div className="visual-result-stack flex min-h-0 flex-col gap-4">
           <Card className="flex min-h-0 flex-1 flex-col">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">预览</CardTitle>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <CardTitle>预览</CardTitle>
+                <span role="status" aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+                  {!source
+                    ? ""
+                    : showOverlay
+                      ? `Blob 叠加 · ${blobs.length} 个`
+                      : `掩码预览 · 白=前景 · ${blobs.length} 个`}
+                </span>
+              </div>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
               <VisualCanvasPreview imageData={preview} canvasLabel="Blob 检测结果" />
@@ -295,7 +298,10 @@ export default function BlobLabPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Blob 列表（按面积从大到小）</CardTitle>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <CardTitle>Blob 列表</CardTitle>
+                <span className="text-muted-foreground text-xs tabular-nums">按面积从大到小 · {blobs.length} 个</span>
+              </div>
             </CardHeader>
             <CardContent>
               {topBlobs.length > 0 ? (

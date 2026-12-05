@@ -4,7 +4,7 @@ import { FormTextField } from "@/components/ui/form-text-field";
 import { ConfigFormSection } from "@/pages/settings/config-forms/ConfigFormSection";
 import { nextUniqueId } from "@/pages/settings/config-forms/serialize";
 import type { ProxyFormValues } from "@/pages/settings/config-forms/types";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/ui/fluent-icons";
 
 function BypassProfileEntries({
   form: control,

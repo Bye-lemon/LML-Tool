@@ -59,7 +59,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
         </DialogHeader>
         <DialogBody>
           <div className="responsive-fields">
-            <label className="space-y-1 text-xs">
+            <label className="space-y-2 text-xs">
               模型仓库
               <Input
                 aria-label="HF 模型仓库"
@@ -72,7 +72,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
                 placeholder="组织/模型名，或 HF 模型主页链接"
               />
             </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-2 text-xs">
               分支 / 标签 / SHA
               <Input
                 aria-label="HF 模型版本"
@@ -85,7 +85,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
               />
             </label>
           </div>
-          <label className="block space-y-1 text-xs">
+          <label className="block space-y-2 text-xs">
             权重文件路径（可选）
             <Input
               aria-label="HF 权重文件"
@@ -153,7 +153,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
                 </HelpTooltip>
               </div>
               <div className="responsive-fields">
-                <label className="space-y-1 text-xs">
+                <label className="space-y-2 text-xs">
                   Pooling
                   <NativeSelect
                     aria-label="HF Pooling"
@@ -168,7 +168,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
                     {nativePreview && <NativeSelectOption value="last">last · 末尾 Token</NativeSelectOption>}
                   </NativeSelect>
                 </label>
-                <label className="space-y-1 text-xs">
+                <label className="space-y-2 text-xs">
                   Token 上限（8–{preview.maxTokens}）
                   <Input
                     aria-label="HF Token 上限"
@@ -180,7 +180,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
                     onChange={(e) => setMaxTokens(e.target.value)}
                   />
                 </label>
-                <label className="space-y-1 text-xs">
+                <label className="space-y-2 text-xs">
                   Query 前缀
                   <Input
                     aria-label="HF Query 前缀"
@@ -190,7 +190,7 @@ export function EmbeddingHubDialog({ disabled, source }: { disabled: boolean; so
                     placeholder="留空表示不添加"
                   />
                 </label>
-                <label className="space-y-1 text-xs">
+                <label className="space-y-2 text-xs">
                   语料前缀
                   <Input
                     aria-label="HF 语料前缀"

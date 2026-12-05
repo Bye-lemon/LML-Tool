@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DataGridHeader, DataGridRow, DataGridHead, DataGridCell } from "@/components/ui/data-grid";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileCode2, FlaskConical, RotateCcw } from "lucide-react";
+import { Download, FileCode2, FlaskConical, RotateCcw } from "@/components/ui/fluent-icons";
 import cjkDemoUrl from "@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff2?url";
 import latinDemoUrl from "@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2?url";
 import { PageShell } from "@/components/layout/PageShell";
@@ -358,8 +358,7 @@ export default function FontLabPage() {
           </StaggerList>
           {demo && (
             <p className="text-muted-foreground text-xs">
-              示例：Noto Sans SC 简体子集 + Geist Sans
-              拉丁子集（OFL）。统计仅对应这两个内置文件，不代表完整字族；可替换为自己的字体。
+              示例字体为简体子集，度量仅对应这两个内置文件，不代表完整字族。
             </p>
           )}
 
@@ -486,8 +485,7 @@ export default function FontLabPage() {
                 ))}
               </div>
               <p className="text-muted-foreground text-xs leading-relaxed">
-                SVG / PNG 包含当前辅助线开关，SVG 内容为字形路径。预览不做像素 hinting；Python
-                按实际字号取整后重新测量，最终栅格可能略有差异。字体文件不包含在导出中。
+                SVG / PNG 包含当前辅助线开关；Python 脚本按实际字号重新测量，栅格可能略有差异。导出不含字体文件。
               </p>
               {result && (
                 <details className="rounded-md border p-4">
@@ -547,7 +545,7 @@ export default function FontLabPage() {
               )}
             </section>
 
-            <aside className="space-y-5 rounded-md border p-4" aria-label="对齐参数">
+            <aside className="space-y-4 rounded-md border p-4" aria-label="对齐参数">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">对齐参数</h2>
                 <Button
@@ -669,7 +667,7 @@ export default function FontLabPage() {
                 </label>
               </div>
               <p className="text-muted-foreground text-xs leading-relaxed">
-                例如「永国」配「Hx」；改用「H」观察大写字高，改用「x」观察小写字高。字号相同不等于字面同高。
+                例如「永国」配「Hx」；同字号不代表同字面高度。
               </p>
               <label className="block space-y-2 text-xs">
                 <span>半角标点字体</span>

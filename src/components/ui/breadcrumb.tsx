@@ -1,6 +1,6 @@
 import * as React from "react";
-import { Slot } from "@radix-ui/react-slot";
-import { ChevronRight, MoreHorizontal } from "lucide-react";
+import { Slot } from "@/components/ui/slot";
+import { ChevronRight, MoreHorizontal } from "@/components/ui/fluent-icons";
 import { cn } from "@/lib/utils";
 
 const Breadcrumb = React.forwardRef<
@@ -32,7 +32,7 @@ BreadcrumbItem.displayName = "BreadcrumbItem";
 
 const BreadcrumbLink = React.forwardRef<HTMLAnchorElement, React.ComponentPropsWithoutRef<"a"> & { asChild?: boolean }>(
   ({ asChild, className, ...props }, ref) => {
-    const Comp = asChild ? Slot : "a";
+    const Comp = (asChild ? Slot : "a") as React.ElementType;
     return (
       <Comp ref={ref} className={cn("hover:text-foreground duration-ui transition-colors", className)} {...props} />
     );

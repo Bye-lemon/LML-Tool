@@ -1,10 +1,11 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded migration file preview is focusable for keyboard scrolling before confirmation. */
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, RefreshCw } from "lucide-react";
+import { FolderOpen, RefreshCw } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -45,7 +46,7 @@ function RootUsage({ root }: { root: StorageRoot }) {
   return (
     <section className="space-y-3 rounded-xl border p-4" aria-label={root.label}>
       <div className="flex flex-wrap justify-between gap-2">
-        <h3 className="font-medium">{root.label}</h3>
+        <h3 className="text-sm font-semibold">{root.label}</h3>
         <span className="text-sm tabular-nums">
           {bytes(root.bytes)} · {root.files.toLocaleString()} 个文件
         </span>
@@ -176,14 +177,7 @@ export default function StorageSettings() {
     });
   };
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">存储</h2>
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(refresh)}>
-          <RefreshCw className="size-4" />
-          重新分析
-        </Button>
-      </div>
+    <div className="space-y-4">
       {error && (
         <Alert variant="destructive">
           <AlertTitle>存储操作未完成</AlertTitle>
@@ -200,15 +194,25 @@ export default function StorageSettings() {
           正在读取或处理存储，请稍候…
         </p>
       )}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
+        <div className="min-w-0">
+          <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+            已统计文件大小
+            <HelpTooltip label="文件大小统计口径">
+              按文件长度统计，不等于磁盘已分配空间；硬链接可能重复计数，内部目录联接不跟随。
+            </HelpTooltip>
+          </span>
+          <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums">
+            {report ? bytes(report.total_bytes) : "—"}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(refresh)}>
+          <RefreshCw className="size-4" />
+          重新分析
+        </Button>
+      </div>
       {report && (
         <>
-          <div className="rounded-xl border p-4">
-            <p className="text-muted-foreground text-sm">已统计文件大小</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">{bytes(report.total_bytes)}</p>
-            <p className="text-muted-foreground mt-2 text-xs">
-              按文件长度统计，不等于磁盘已分配空间；硬链接可能重复计数，内部目录联接不跟随。
-            </p>
-          </div>
           {report.warnings.map((warning, index) => (
             <p key={index} role="alert" className="text-destructive text-sm break-all">
               {warning}
@@ -222,16 +226,16 @@ export default function StorageSettings() {
         </>
       )}
       <section className="space-y-3 rounded-xl border p-4" aria-label="存储优化">
-        <h3 className="font-medium">存储优化</h3>
+        <h3 className="text-sm font-semibold">存储优化</h3>
         {gallery && (
           <p className="text-muted-foreground text-sm">
             生图缩略图 {gallery.thumbnail_count} 张 · {bytes(gallery.thumbnail_bytes)}；数据库空闲页{" "}
             {bytes(gallery.unused_page_bytes)}。
           </p>
         )}
-        <p className="text-muted-foreground text-sm">
-          清理缩略图并压缩 Gallery
-          数据库，保留收藏、历史、原图和蒙版。共享图片暂存可能仍被草稿引用，需在对应功能中处理。
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          删除可重建的缩略图并压缩 Gallery
+          数据库；收藏、历史、原图与蒙版保留。共享图片暂存可能仍被草稿引用，需在对应功能中处理。
         </p>
         <Button
           variant="outline"
@@ -257,20 +261,20 @@ export default function StorageSettings() {
         )}
       </section>
       <section className="space-y-4 rounded-xl border p-4" aria-label="存储位置">
-        <h3 className="font-medium">存储位置</h3>
-        <p className="text-muted-foreground text-sm">
-          迁移应用数据目录中的配置、历史、模型及备份；独立 NLP 缓存、系统缓存和 WebView 数据保持原位置。原来的 .lml-tool
-          路径通过 Windows 目录联接指向新位置，CLI 与旧文件路径继续可用。
+        <h3 className="text-sm font-semibold">存储位置</h3>
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          迁移配置、历史、模型与备份；独立 NLP 缓存、系统缓存和 WebView 数据保持原位置。原 .lml-tool 路径改为 Windows
+          目录联接后，CLI 与旧路径继续可用。
         </p>
         {data && (
           <dl className="space-y-2 text-sm">
             <div>
-              <dt className="text-muted-foreground">兼容路径</dt>
-              <dd className="break-all">{data.path}</dd>
+              <dt className="text-muted-foreground text-xs">兼容路径</dt>
+              <dd className="font-mono text-xs break-all">{data.path}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">实际位置</dt>
-              <dd className="break-all">{data.physical_path}</dd>
+              <dt className="text-muted-foreground text-xs">实际位置</dt>
+              <dd className="font-mono text-xs break-all">{data.physical_path}</dd>
             </div>
           </dl>
         )}

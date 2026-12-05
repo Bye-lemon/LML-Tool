@@ -1,7 +1,7 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { useEffect, useState } from "react";
-import { Info } from "lucide-react";
+import { Info } from "@/components/ui/fluent-icons";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useNlpDownload, startNlpDownload } from "@/lib/nlp-download";
 
@@ -52,7 +52,7 @@ export default function TokenizerManagerPage() {
   }
   return (
     <div>
-      <section className="bg-card space-y-4 rounded-xl border p-5" aria-label="Tokenizer 配置">
+      <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="Tokenizer 配置">
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -66,8 +66,8 @@ export default function TokenizerManagerPage() {
                 Hugging Face 模型
               </label>
               <HelpTooltip label="Tokenizer 加载说明">
-                识别 tokenizer.json、SentencePiece 和独立词表。仅下载分词器，不下载模型权重；首次转换通过 uv 准备独立的
-                Python 运行时，不执行仓库自定义代码。
+                支持 tokenizer.json、SentencePiece 和独立词表。仅下载分词器，不下载模型权重；首次转换会在本机准备 Python
+                运行时，不执行仓库代码。
               </HelpTooltip>
             </div>
             <Input
@@ -154,7 +154,7 @@ export default function TokenizerManagerPage() {
         )}
       </section>
 
-      <section className="mt-5 space-y-3 rounded-xl border p-4" aria-label="分词器缓存列表">
+      <section className="mt-4 space-y-3 rounded-xl border p-4" aria-label="分词器缓存列表">
         <Input
           aria-label="搜索分词器"
           placeholder="搜索模型名称或算法"

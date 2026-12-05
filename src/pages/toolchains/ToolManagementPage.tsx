@@ -2,7 +2,7 @@ import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, List, ArrowRight, Download } from "lucide-react";
+import { RefreshCw, List, ArrowRight, Download } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { StaggerList } from "@/components/layout/motion";
@@ -214,10 +214,10 @@ function ManagementForm({
   }
   return (
     <div className="space-y-3 rounded-md border p-3">
-      <h3 className="font-semibold">版本管理</h3>
+      <h3 className="text-sm font-semibold">版本管理</h3>
       <fieldset disabled={busy || running} className="space-y-3">
         <div className="responsive-fields gap-3">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="development-provider">管理器</Label>
             <Select
               value={provider}
@@ -260,7 +260,7 @@ function ManagementForm({
             : "已安装版本来自最近一次环境检测；查询可用版本可能连接管理器的软件源。"}
         </p>
         {provider === "winget" && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="development-scope">安装作用域</Label>
             <Select
               value={scope}
@@ -330,7 +330,7 @@ function ManagementForm({
         <VersionPicker key={provider} rows={rows} value={version} onSelect={selectVersion} output={versions} />
         <details className="text-sm">
           <summary className="cursor-pointer">手动指定版本{provider === "rustup" ? "或工具链" : ""}</summary>
-          <div className="mt-2 space-y-1.5">
+          <div className="mt-2 space-y-2">
             <Label htmlFor="development-version">目标版本{provider === "rustup" ? "或工具链" : ""}</Label>
             <Input
               id="development-version"
@@ -409,9 +409,7 @@ function ManagementForm({
             <DialogTitle>
               {plan ? OPERATION_LABELS[plan.request.operation] : "变更"} · {tool.label}
             </DialogTitle>
-            <DialogDescription>
-              核对命令与影响范围后执行。预览有效期五分钟，执行时只接受此计划的令牌。
-            </DialogDescription>
+            <DialogDescription>核对命令与影响范围后执行；预览五分钟内有效，执行只接受该计划的令牌。</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {plan && (
@@ -484,7 +482,7 @@ function Operations() {
   return (
     <section className="space-y-3" aria-labelledby="development-operation-history">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="development-operation-history" className="text-lg font-semibold">
+        <h2 id="development-operation-history" className="text-sm font-semibold">
           操作记录
         </h2>
         <Button
@@ -594,7 +592,7 @@ export default function ToolManagementPage() {
         help="按安装实例核对版本、路径和管理来源。更新、卸载交由所选管理器执行；不直接删除外部安装目录。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {latest && (
+            {latest && (isDevelopmentOperationActive(latest) || latest.state === "failed") && (
               <Badge
                 role="status"
                 variant={
@@ -649,7 +647,7 @@ export default function ToolManagementPage() {
           </div>
         )}
         {query.data && (
-          <div className="grid items-start gap-5 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
             <StaggerList
               className="responsive-cards gap-2 @min-[48rem]/page:max-h-[max(16rem,calc(100dvh-14rem))] @min-[48rem]/page:grid-cols-1 @min-[48rem]/page:overflow-y-auto"
               itemClassName="min-w-0"
@@ -685,10 +683,15 @@ export default function ToolManagementPage() {
               {selected ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-xl font-semibold">{selected.label}</h2>
+                    <h2 className="text-sm font-semibold">{selected.label}</h2>
                     <div className="flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setPanel("instances")}>
-                        安装实例与检测证据 · {selected.instances.length} 个位置
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`安装实例与检测证据 · ${selected.instances.length} 个位置`}
+                        onClick={() => setPanel("instances")}
+                      >
+                        安装实例 · {selected.instances.length}
                       </Button>
                       <RelatedSourceLink ecosystem={selected.ecosystem} />
                     </div>
@@ -711,7 +714,7 @@ export default function ToolManagementPage() {
                 <div className="text-muted-foreground rounded-md border border-dashed p-8 text-sm">
                   {tools.length === 0
                     ? "调整筛选条件后即可查看匹配工具的安装实例与可用操作。"
-                    : "选择一个工具，查看安装实例与可用操作。"}
+                    : "选择一个工具查看安装实例与可用操作。"}
                 </div>
               )}
             </div>

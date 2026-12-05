@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
 
-import { History, ImagePlus, Pencil } from "lucide-react";
+import { History, ImagePlus, Pencil } from "@/components/ui/fluent-icons";
 
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 
@@ -614,6 +614,11 @@ export default function ImageGenPage() {
 
   const workspace = (
     <>
+      {servicesLoading && (
+        <p role="status" className="text-muted-foreground text-xs">
+          加载生图服务…
+        </p>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto @min-[60rem]/page:flex-row">
         <ImageGenSidebar
           mode={mode}
@@ -692,11 +697,6 @@ export default function ImageGenPage() {
         </div>
       </div>
 
-      {servicesLoading && (
-        <p role="status" className="text-muted-foreground text-sm">
-          加载生图服务…
-        </p>
-      )}
       <ImageGenPromptBar
         mode={mode}
         value={prompt}
@@ -735,13 +735,8 @@ export default function ImageGenPage() {
       wide
       className="relative flex h-[calc(100dvh-var(--shell-titlebar-h))] max-w-none flex-col gap-3 overflow-hidden p-4"
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        {historyWatch.error && (
-          <p role="status" className="text-muted-foreground text-xs">
-            历史变更通知不可用，运行中的任务改用定时刷新。
-          </p>
-        )}
-        <ToolPageHead title="GPT-Image 生图" className="mb-0" />
+      <div className="border-border/70 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b pb-2">
+        <ToolPageHead title="GPT-Image 生图" className="mb-0" underline={false} />
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="生图视图">
           <Button
             variant={view === "workspace" ? "secondary" : "ghost"}
@@ -757,7 +752,7 @@ export default function ImageGenPage() {
             aria-pressed={view === "gallery"}
             onClick={() => setView("gallery")}
           >
-            Gallery
+            图库
           </Button>
         </div>
         <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
@@ -777,6 +772,11 @@ export default function ImageGenPage() {
           </SheetContent>
         </Sheet>
       </div>
+      {historyWatch.error && (
+        <p role="status" className="text-muted-foreground text-xs">
+          历史变更通知不可用，运行中的任务改用定时刷新。
+        </p>
+      )}
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           {view === "gallery" ? (
@@ -808,7 +808,7 @@ export default function ImageGenPage() {
                       to={ROUTES.settingsSection("ai") + "?tab=image"}
                       className="text-primary underline-offset-4 hover:underline"
                     >
-                      配置图像生成服务
+                      前往设置
                     </Link>
                   </AlertDescription>
                 </Alert>
@@ -838,7 +838,12 @@ export default function ImageGenPage() {
             </>
           )}
         </div>
-        <aside className="hidden min-h-0 w-80 shrink-0 flex-col @min-[80rem]/page:flex" aria-label="生图历史侧栏">
+        <aside
+          className="hidden min-h-0 w-80 shrink-0 flex-col @min-[80rem]/page:flex"
+          aria-label="生图历史侧栏"
+          aria-hidden={historyOpen || undefined}
+          inert={historyOpen || undefined}
+        >
           {history}
         </aside>
       </div>

@@ -1,20 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { Menu } from "lucide-react";
+import { useNavigate, useOutletContext } from "react-router-dom";
+import { Menu } from "@/components/ui/fluent-icons";
 import { PageEnter } from "@/components/layout/motion";
 import { SettingsNav, settingsSectionLabel } from "@/components/settings/SettingsNav";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { SettingsSectionContent } from "./SettingsSectionContent";
-import { GENERAL_SECTION_ID, type SettingsSectionId } from "./settingsConstants";
+import type { SettingsSectionId } from "./settingsConstants";
 import type { AppOutletContext } from "@/AppLayout";
 import { ROUTES } from "@/lib/routes";
 
@@ -58,19 +50,6 @@ export default function SettingsPage({ activeSection }: { activeSection: Setting
 
       <section className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-3 lg:p-4" id="settings-content">
         <PageEnter key={activeSection} className="mx-auto w-full max-w-[100rem]">
-          <Breadcrumb className="mb-4 hidden md:block">
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink asChild>
-                  <Link to={ROUTES.settingsSection(GENERAL_SECTION_ID)}>设置</Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>{sectionTitle}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
           <SettingsSectionContent
             activeSection={activeSection}
             enabledToolIds={enabledToolIds}

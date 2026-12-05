@@ -25,7 +25,7 @@ function Section<T>({
 }) {
   return (
     <section className="space-y-2 rounded-md border p-3">
-      <h3 className="font-medium">{title}</h3>
+      <h3 className="text-sm font-semibold">{title}</h3>
       {section.error ? (
         <p role="alert" className="text-destructive text-sm">
           读取失败：{section.error}
@@ -120,9 +120,9 @@ export function NetworkDiagnosticsPanel() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardContent className="space-y-3 pt-6">
+        <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-auto font-medium">本地网络状态</h2>
+            <h2 className="mr-auto text-sm font-semibold">本地网络状态</h2>
             <Button variant="outline" disabled={reading} onClick={() => void read()}>
               {reading ? "读取中…" : "读取诊断状态"}
             </Button>
@@ -138,8 +138,7 @@ export function NetworkDiagnosticsPanel() {
             </Button>
           </div>
           <p className="text-muted-foreground text-sm">
-            读取网卡、默认路由、DNS 与当前用户手动代理 /
-            PAC，不修改配置，也不向外网发送探测。下方指定目标探测需单独发起。
+            只读取网卡、路由、DNS 与当前用户代理 / PAC 状态，不修改配置；下方目标探测需单独发起且会访问外网。
           </p>
           {error && (
             <p role="alert" className="text-destructive text-sm">
@@ -238,11 +237,10 @@ export function NetworkDiagnosticsPanel() {
         </CardContent>
       </Card>
       <Card>
-        <CardContent className="space-y-3 pt-6">
-          <h2 className="font-medium">指定目标探测</h2>
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-sm font-semibold">指定目标探测</h2>
           <p className="text-muted-foreground text-sm">
-            域名会交给当前系统 DNS 解析。TCP 探测直接连接指定端口，不使用代理，不发送 HTTP 或其他应用数据。每次最多尝试
-            8 个地址，共用总超时。
+            域名交给系统 DNS 解析；TCP 直连指定端口，不使用代理、不发送应用数据。每次最多 8 个地址，共用总超时。
           </p>
           <form
             className="space-y-3"

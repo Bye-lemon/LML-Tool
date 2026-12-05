@@ -9,7 +9,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
-} from "lucide-react";
+} from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -483,11 +483,7 @@ export function ImageMaterialsPanel({
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span role="status" className="text-sm">
-              {loading
-                ? "正在搜索图片…"
-                : result
-                  ? `本页 ${visible.length} 张 · 第 ${result.page} 页`
-                  : "输入关键词后搜索图片"}
+              {loading ? "正在搜索图片…" : result ? `本页 ${visible.length} 张 · 第 ${result.page} 页` : "尚无结果"}
             </span>
             <Button
               size="sm"
@@ -636,7 +632,7 @@ export function ImageMaterialsPanel({
               <div className="bg-muted/40 aspect-[4/3] overflow-hidden rounded-md">
                 <Thumbnail item={current} large />
               </div>
-              <h2 className="font-medium break-words">{current.title}</h2>
+              <h2 className="text-sm font-semibold break-words">{current.title}</h2>
               <PhotoCredit item={current} visit={visit} />
               <dl className="space-y-2 text-sm">
                 <div className="flex flex-wrap gap-x-3">
@@ -711,7 +707,7 @@ export function ImageMaterialsPanel({
               </details>
             </>
           ) : (
-            <p className="text-muted-foreground text-sm">选择图片后查看预览与来源声明。</p>
+            <p className="text-muted-foreground text-sm">尚未选择图片。</p>
           )}
         </aside>
       </div>
@@ -901,7 +897,7 @@ export function ImageMaterialsPanel({
           </DialogHeader>
           <DialogBody className="space-y-3 text-sm">
             <p>{configured ? "已保存 Access Key；搜索时检查访问权限。" : "尚未配置 Access Key。"}</p>
-            <label className="block space-y-1">
+            <label className="block space-y-2">
               <span>Unsplash Access Key</span>
               <Input
                 type="password"

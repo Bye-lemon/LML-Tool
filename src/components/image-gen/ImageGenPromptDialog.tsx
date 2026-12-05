@@ -4,7 +4,7 @@ import { imageGenInputs } from "@/lib/image-gen-inputs";
 import type { QueuedImageTask } from "@/lib/image-gen-queue";
 import { ImageGenInputsPanel } from "./ImageGenInputsDialog";
 import { BACKGROUND_OPTIONS, QUALITY_OPTIONS } from "./imageGenConstants";
-import { Copy, FileText } from "lucide-react";
+import { Copy, FileText } from "@/components/ui/fluent-icons";
 import { Dialog, DialogContent, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { copyTextToClipboard } from "@/lib/feedback";

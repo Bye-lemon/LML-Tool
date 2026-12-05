@@ -1,7 +1,7 @@
 import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, History, Image as ImageIcon, Layers, Loader2 } from "lucide-react";
+import { ArrowRight, History, Image as ImageIcon, Layers, Loader2 } from "@/components/ui/fluent-icons";
 import {
   Dialog,
   DialogContent,

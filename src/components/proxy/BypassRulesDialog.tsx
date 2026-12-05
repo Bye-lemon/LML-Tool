@@ -1,6 +1,6 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded exclusion-rule list is focusable for keyboard scrolling. */
 import { useRef, useState } from "react";
-import { List } from "lucide-react";
+import { List } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -102,7 +102,6 @@ export function BypassRulesDialogButton({
           size="icon"
           className="shrink-0"
           aria-label={`查看 ${title} 的排除规则`}
-          tooltip={`查看 ${title} 的排除规则`}
           onClick={() => setOpen(true)}
         >
           <List className="h-4 w-4" />

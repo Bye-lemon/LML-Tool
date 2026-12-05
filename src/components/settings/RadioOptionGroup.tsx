@@ -79,7 +79,7 @@ export function RadioOptionGroup<T extends string>({
               </span>
 
               {opt.description ? (
-                <span className="text-muted-foreground mt-0.5 block text-sm leading-relaxed">{opt.description}</span>
+                <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">{opt.description}</span>
               ) : null}
             </span>
           </Label>

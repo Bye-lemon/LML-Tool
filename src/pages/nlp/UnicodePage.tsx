@@ -58,10 +58,10 @@ export default function UnicodePage() {
   const encoded = useMemo(() => representUnicode(tooLong ? "" : text, representation), [text, representation, tooLong]);
   return (
     <PageShell>
-      <ToolPageHead title="Unicode 检查" help="文本仅在本地处理。" actions={<NlpShareButton />} />
+      <ToolPageHead title="Unicode 检查" actions={<NlpShareButton />} />
       <div className="responsive-panels items-start">
-        <div className="min-w-0 space-y-5">
-          <section className="bg-card space-y-4 rounded-xl border p-5">
+        <div className="min-w-0 space-y-4">
+          <section className="bg-card space-y-4 rounded-xl border p-4">
             <label htmlFor="unicode-input" className="text-sm font-medium">
               输入文本
             </label>
@@ -107,25 +107,30 @@ export default function UnicodePage() {
             )}
           </section>
           {!tooLong && (
-            <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
+            <section className="bg-card min-w-0 space-y-4 rounded-xl border p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1">
-                  <h2 className="font-medium">字符明细</h2>
+                  <h2 className="text-sm font-semibold">字符明细</h2>
                   <HelpTooltip label="字符位置与编码说明">
                     位置从 0 开始，按 UTF-16 计数；字素簇表示一个用户感知字符。孤立代理项编码成 UTF-8 时会替换为
                     U+FFFD。
                   </HelpTooltip>
                 </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={flagged}
-                    onCheckedChange={(event) => {
-                      setFlagged(event === true);
-                      setLimit(200);
-                    }}
-                  />
-                  仅显示空白、控制、组合与全半角字符
-                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={flagged}
+                      onCheckedChange={(event) => {
+                        setFlagged(event === true);
+                        setLimit(200);
+                      }}
+                    />
+                    仅显示空白、控制、组合与全半角字符
+                  </label>
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    显示 {entries.length} / {analysis.entries.length} 个码点 · {flaggedCount} 个带特征标记的字符
+                  </span>
+                </div>
               </div>
               <Input
                 aria-label="搜索字符或码点"
@@ -136,9 +141,6 @@ export default function UnicodePage() {
                   setLimit(200);
                 }}
               />
-              <p className="text-muted-foreground text-xs">
-                显示 {entries.length} / {analysis.entries.length} 个码点 · {flaggedCount} 个带特征标记的字符
-              </p>
               <DataGridScrollRegion
                 label="Unicode 字符明细，可键盘滚动"
                 className="max-h-[48dvh] rounded-md border"
@@ -212,9 +214,14 @@ export default function UnicodePage() {
           )}
         </div>
         {!tooLong && (
-          <section className="bg-card min-w-0 space-y-4 rounded-xl border p-5">
+          <section className="bg-card min-w-0 space-y-4 rounded-xl border p-4">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="font-medium">规范化预览</h2>
+              <div className="flex items-center gap-1">
+                <h2 className="text-sm font-semibold">规范化预览</h2>
+                <HelpTooltip label="规范化形式说明">
+                  NFC / NFD 处理规范等价字符；NFKC / NFKD 还会转换全角、连字等兼容形式。
+                </HelpTooltip>
+              </div>
               <NativeSelect
                 aria-label="规范化形式"
                 value={form}
@@ -263,12 +270,7 @@ export default function UnicodePage() {
                 {normalized === text ? "内容无变化" : "预览有变化，尚未修改输入"}
               </span>
             </div>
-            <Alert>
-              <AlertDescription>
-                NFC / NFD 处理规范等价字符；NFKC / NFKD
-                还会转换全角、连字等兼容形式，可能改变文本表达。规范化不会自动删除零宽或控制字符。
-              </AlertDescription>
-            </Alert>
+            <p className="text-muted-foreground text-xs">应用规范化会改写当前输入，且不会删除零宽或控制字符。</p>
             <Textarea aria-label="规范化结果" value={normalized} readOnly className="min-h-28 font-mono" />
             <Button disabled={tooLong || normalized === text} onClick={() => setText(normalized)}>
               应用到当前输入
@@ -276,7 +278,7 @@ export default function UnicodePage() {
             {!tooLong && <TextTransfer text={normalized} source="Unicode 检查" />}
             <div className="space-y-3 border-t pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-medium">编码表示</h2>
+                <h2 className="text-sm font-semibold">编码表示</h2>
                 <NativeSelect
                   aria-label="编码表示格式"
                   className="bg-background rounded-md border p-2 text-xs"

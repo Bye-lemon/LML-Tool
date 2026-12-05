@@ -77,7 +77,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
         <div>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2">
-              <h2 className="font-medium">本地 embedding · 语义表征</h2>
+              <h2 className="text-sm font-semibold">本地 embedding · 语义表征</h2>
               <HelpTooltip label="模型输入与截断范围">
                 {selectedModel
                   ? `${selectedModel.maxTokens} Tokens / 条，${selectedModel.pooling} Pooling。对称模式使用 Query 前缀；检索模式 A 使用 Query 前缀、B 使用语料前缀。`
@@ -90,7 +90,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           </div>
         </div>
         <div className="responsive-fields">
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             Embedding 模型
             <NativeSelect
               className={selectClass}
@@ -107,7 +107,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               ))}
             </NativeSelect>
           </label>
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             实验任务
             <NativeSelect
               className={selectClass}
@@ -120,7 +120,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               <NativeSelectOption value="retrieval">检索：A 查询 / B 文档</NativeSelectOption>
             </NativeSelect>
           </label>
-          <label className="space-y-1 text-xs">
+          <label className="space-y-2 text-xs">
             比较单位
             <NativeSelect
               className={selectClass}
@@ -136,7 +136,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
         </div>
 
         {supportsGgufGpu && (
-          <label className="block max-w-sm space-y-1 text-xs">
+          <label className="block max-w-sm space-y-2 text-xs">
             GGUF 推理设备
             <NativeSelect
               className={selectClass}
@@ -184,8 +184,8 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
           <Progress aria-label="Embedding 进度" value={task.progress} max={1} className="h-2 w-full" />
         )}
         <p className="text-muted-foreground text-xs">
-          仅使用 Embedding 实验室中的完整缓存，文本在本机推理。
-          {!modelReady && "请先在侧栏的 Embedding 实验室中下载模型，再从此处选择。"}
+          仅使用完整缓存的模型，文本在本机推理。
+          {!modelReady && "请先在资产中心的模型仓库中下载模型，再从此处选择。"}
           {owner && !running && `当前任务：${owner}。`}
         </p>
         {cache.error && (
@@ -209,7 +209,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
       {result && alignment && metrics && a && b && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="font-medium">
+            <h3 className="text-sm font-semibold">
               语义相似矩阵 · A {result.left.length} × B {result.right.length}
             </h3>
             <Button

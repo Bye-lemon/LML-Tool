@@ -489,7 +489,7 @@ function ProjectionView({
           {method === "UMAP" && (
             <div className="bg-muted/30 space-y-3 rounded-lg border p-3">
               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
-                <label htmlFor={`${id}-sample`} className="space-y-1 text-xs">
+                <label htmlFor={`${id}-sample`} className="space-y-2 text-xs">
                   拟合抽样上限
                   <Input
                     aria-label="UMAP 抽样上限"
@@ -502,7 +502,7 @@ function ProjectionView({
                     onChange={(event) => setSampleSize(Number(event.target.value))}
                   />
                 </label>
-                <label htmlFor={`${id}-neighbors`} className="space-y-1 text-xs">
+                <label htmlFor={`${id}-neighbors`} className="space-y-2 text-xs">
                   近邻数
                   <Input
                     aria-label="UMAP 近邻数"
@@ -515,7 +515,7 @@ function ProjectionView({
                     onChange={(event) => setNeighbors(Number(event.target.value))}
                   />
                 </label>
-                <label htmlFor={`${id}-distance`} className="space-y-1 text-xs">
+                <label htmlFor={`${id}-distance`} className="space-y-2 text-xs">
                   最小距离
                   <Input
                     aria-label="UMAP 最小距离"
@@ -529,7 +529,7 @@ function ProjectionView({
                     onChange={(event) => setMinDist(Number(event.target.value))}
                   />
                 </label>
-                <label htmlFor={`${id}-epochs`} className="space-y-1 text-xs">
+                <label htmlFor={`${id}-epochs`} className="space-y-2 text-xs">
                   训练轮数
                   <Input
                     aria-label="UMAP 训练轮数"
@@ -543,7 +543,7 @@ function ProjectionView({
                     onChange={(event) => setEpochs(Number(event.target.value))}
                   />
                 </label>
-                <label htmlFor={`${id}-seed`} className="space-y-1 text-xs">
+                <label htmlFor={`${id}-seed`} className="space-y-2 text-xs">
                   随机种子
                   <Input
                     aria-label="UMAP 随机种子"

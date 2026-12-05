@@ -43,13 +43,6 @@ export const KEYBOARD_SHORTCUTS = [
   { id: "escape", hotkey: "Escape", keys: ["Esc"], description: "关闭对话框 / 快捷键帮助" },
   { id: "region-previous", hotkey: "Shift+F6", keys: ["Shift", "F6"], description: "切换到上一个工作区" },
   { id: "trace-library-close", hotkey: "Escape", keys: ["Esc"], description: "关闭聚焦的会话库" },
-  {
-    id: "dll-refresh",
-    hotkey: "F5",
-    keys: ["F5"],
-    description: "重新分析当前 DLL",
-    routePrefix: "/toolchains/dll-dependencies",
-  },
 ] as const satisfies readonly ShortcutDef[];
 
 export function formatShortcutKeys(keys: readonly string[]): string {

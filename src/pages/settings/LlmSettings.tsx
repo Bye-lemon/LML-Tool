@@ -73,7 +73,7 @@ export default function LlmSettings() {
         <SettingsSection
           id="general-llm-title"
           title="页面自动化 LLM"
-          hint="OpenAI 兼容接口，供页面自动化使用。测试连接会向该接口发送请求。"
+          hint="OpenAI 兼容接口；测试连接会向该接口发送请求。"
         >
           <div className="space-y-4">
             <FormTextField
@@ -101,7 +101,8 @@ export default function LlmSettings() {
                     />
                   </FormControl>
                   <p className="text-muted-foreground text-xs">
-                    {savedApiKey ? `已保存 ${llmMaskKey(savedApiKey)}` : "未配置"}
+                    {savedApiKey ? `已保存 ${llmMaskKey(savedApiKey)}` : "未配置"} · 存于 Windows 凭据管理器，不写入
+                    config.toml
                   </p>
                   <FormMessage />
                 </FormItem>
@@ -128,9 +129,6 @@ export default function LlmSettings() {
                 测试连接
               </Button>
             </div>
-            <p className="text-muted-foreground text-xs">
-              API Key 保存在 Windows 凭据管理器，不会写入 config.toml 明文。
-            </p>
           </div>
         </SettingsSection>
 

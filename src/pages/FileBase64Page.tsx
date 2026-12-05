@@ -5,9 +5,8 @@ import Base64TextPanel from "@/components/Base64TextPanel";
 import { FadeIn, LoadingOverlay } from "@/components/layout/motion";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +25,7 @@ import * as api from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ClipboardPaste, Copy, RotateCcw, Save } from "lucide-react";
+import { ClipboardPaste, Copy, RotateCcw, Save } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function normalizeDecodeInput(text: string): string {
@@ -447,12 +446,12 @@ export default function FileBase64Page() {
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">选择文件</CardTitle>
-                  <CardDescription>支持任意类型，单文件上限 64 MB</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {!hasSelectedFile ? (
                     <FileDropzone
                       label="选择要编码的文件"
+                      hint="任意文件类型，单文件最大 64 MB。"
                       disabled={encoding}
                       active={encodeDropActive}
                       onDragState={setEncodeDropActive}
@@ -472,7 +471,6 @@ export default function FileBase64Page() {
                     />
                   ) : (
                     <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
-                      <Badge variant="secondary">已选文件</Badge>
                       <span className="font-medium break-all">{currentFileName || "未命名"}</span>
                       {currentFileSize != null && (
                         <span className="text-muted-foreground tabular-nums">{formatFileSize(currentFileSize)}</span>
@@ -560,7 +558,6 @@ export default function FileBase64Page() {
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">粘贴 Base64</CardTitle>
-                  <CardDescription>支持纯 Base64 或 data URI，也可打开文本文件</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap gap-2">
@@ -606,9 +603,9 @@ export default function FileBase64Page() {
                       }
                     }}
                   />
-                  <Label htmlFor="b64-decode-input">Base64 内容</Label>
                   <Textarea
                     id="b64-decode-input"
+                    aria-label="Base64 内容"
                     value={decodeInput}
                     onChange={(e) => {
                       setDecodeInput(e.target.value);

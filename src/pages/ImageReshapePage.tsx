@@ -30,10 +30,12 @@ import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { processVisualPipeline } from "@/lib/visual/processing";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const TOOL_ID = "reshape";
+
+const MODE_LABELS = { pad: "填充", crop: "中心裁剪", reinterpret: "像素重排" } as const;
 
 export default function ImageReshapePage() {
   const [params, setParams] = useVisualState<ImageReshapeParams>("image-reshape", "params", defaultImageReshapeParams);
@@ -109,8 +111,8 @@ export default function ImageReshapePage() {
     else {
       setStatus(
         computing
-          ? `${params.mode} → ${params.width}×${params.height} · 计算中…`
-          : `${params.mode} → ${params.width}×${params.height} · 源 ${source.width}×${source.height}`,
+          ? `${MODE_LABELS[params.mode]} → ${params.width}×${params.height} · 计算中…`
+          : `${MODE_LABELS[params.mode]} → ${params.width}×${params.height} · 源 ${source.width}×${source.height}`,
       );
     }
   }, [params, effectiveParams, source, computing, processingError, setStatus]);
@@ -221,7 +223,7 @@ export default function ImageReshapePage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone
               active={dropActive}
               hasImage={!!source}
@@ -233,7 +235,7 @@ export default function ImageReshapePage() {
             />
             <div className="flex flex-col gap-3">
               <div>
-                <Label htmlFor="reshape-mode" className="text-xs">
+                <Label htmlFor="reshape-mode" className="text-muted-foreground text-xs">
                   模式
                 </Label>
                 <NativeSelect
@@ -242,9 +244,9 @@ export default function ImageReshapePage() {
                   value={params.mode}
                   onChange={(e) => patch({ mode: e.target.value as ImageReshapeParams["mode"] })}
                 >
-                  <NativeSelectOption value="pad">填充 pad</NativeSelectOption>
-                  <NativeSelectOption value="crop">中心裁剪 crop</NativeSelectOption>
-                  <NativeSelectOption value="reinterpret">重排 reinterpret</NativeSelectOption>
+                  <NativeSelectOption value="pad">填充（pad）</NativeSelectOption>
+                  <NativeSelectOption value="crop">中心裁剪（crop）</NativeSelectOption>
+                  <NativeSelectOption value="reinterpret">像素重排（reinterpret）</NativeSelectOption>
                 </NativeSelect>
               </div>
               <NumericFields
@@ -327,7 +329,7 @@ export default function ImageReshapePage() {
               mode={compareMode}
               onModeChange={setCompareMode}
               loading={computing && !!source}
-              emptyText="加载图片后显示 reshape 对比"
+              emptyText="加载图片后显示重排对比"
               className="min-h-[18rem] flex-1"
             />
           </CardContent>

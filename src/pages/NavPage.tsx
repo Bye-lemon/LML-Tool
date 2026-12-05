@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, ExternalLink, Globe2, RefreshCw } from "lucide-react";
+import { Bookmark, ExternalLink, Globe2, RefreshCw } from "@/components/ui/fluent-icons";
 import { Link } from "react-router-dom";
 import { useToolTab } from "@/hooks/useToolTab";
 import { ToolConfigContent } from "./ToolConfigPage";
@@ -86,18 +86,14 @@ function LocalNavPanel({
   }
 
   return (
-    <div className="space-y-5">
-      <p className="text-muted-foreground flex items-center gap-2 text-sm">
-        <ExternalLink className="h-4 w-4" />
-        点击链接将在系统默认浏览器中打开
-      </p>
+    <div className="space-y-3">
       <VirtualScrollList
         items={groups}
         estimateSize={132}
         scrollClassName="max-h-[65dvh] overflow-auto"
         getKey={(g) => g.name}
         renderItem={(g) => (
-          <Card key={g.name} className="mb-5">
+          <Card key={g.name} className="mb-3">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">{g.name}</CardTitle>
             </CardHeader>
@@ -119,7 +115,6 @@ function LocalNavPanel({
                   <TooltipContent side="top" className="max-w-xs space-y-1">
                     <p className="font-medium">{link.label}</p>
                     <p className="break-all opacity-90">{link.url}</p>
-                    <p className="text-[10px] opacity-75">点击在系统浏览器中打开</p>
                   </TooltipContent>
                 </Tooltip>
               ))}
@@ -146,7 +141,7 @@ function MirrorToc({
       aria-label="在线镜像目录"
     >
       <div className="fluent-toolbar sticky top-0 rounded-xl border p-3">
-        <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wider uppercase">目录</p>
+        <p className="text-muted-foreground mb-2 text-xs font-semibold">目录</p>
         <ScrollArea className="h-[min(60vh,420px)]">
           <div className="space-y-3 pr-2">
             {groups.map((group) => (
@@ -238,9 +233,9 @@ function MirrorBody({
         getKey={(sec, i) => `${sec.heading}-${i}`}
         renderItem={(sec, i) => (
           <section key={`${sec.heading}-${i}`} id={`nav-mirror-sec-${i}`} className="scroll-mt-4 pb-8">
-            <div className="mb-4">
-              <h2 className="text-lg font-semibold">{sec.heading}</h2>
-              {sec.subheading ? <p className="text-muted-foreground mt-1 text-sm">{sec.subheading}</p> : null}
+            <div className="mb-3">
+              <h2 className="text-sm font-semibold">{sec.heading}</h2>
+              {sec.subheading ? <p className="text-muted-foreground mt-1 text-xs">{sec.subheading}</p> : null}
             </div>
             <StaggerList className="responsive-cards gap-3" itemClassName="min-w-0">
               {(sec.items ?? []).map((item) => (
@@ -387,7 +382,7 @@ export default function NavPage() {
         onValueChange={setActiveTab}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <TabsList className="mb-4 h-auto max-w-full flex-wrap justify-start self-start" aria-label="网页导航">
+        <TabsList className="mb-3 h-auto max-w-full flex-wrap justify-start self-start" aria-label="网页导航">
           <TabsTrigger value="local" className="gap-2">
             <Bookmark className="h-4 w-4" />
             本地导航

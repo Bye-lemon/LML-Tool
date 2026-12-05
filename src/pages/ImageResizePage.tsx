@@ -33,7 +33,7 @@ import { decodeImageBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
 import { processVisualPipeline } from "@/lib/visual/processing";
 import type { VisualResourceKind } from "@/lib/visual/workspace";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const TOOL_ID = "resize";
@@ -203,7 +203,7 @@ export default function ImageResizePage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone
               active={dropActive}
               hasImage={!!source}
@@ -215,7 +215,7 @@ export default function ImageResizePage() {
             />
             <div className="flex flex-col gap-3">
               <div>
-                <Label htmlFor="resize-mode" className="text-xs">
+                <Label htmlFor="resize-mode" className="text-muted-foreground text-xs">
                   模式
                 </Label>
                 <NativeSelect
@@ -267,7 +267,7 @@ export default function ImageResizePage() {
               )}
               <div>
                 <div className="flex items-center gap-1">
-                  <Label htmlFor="resize-interp" className="text-xs">
+                  <Label htmlFor="resize-interp" className="text-muted-foreground text-xs">
                     插值方式
                   </Label>
                   <HelpTooltip label="插值方式说明">

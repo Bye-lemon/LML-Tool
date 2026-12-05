@@ -179,7 +179,7 @@ export function ModelInventory({
                 </Button>
               ))}
             </div>
-            <p className="text-muted-foreground text-xs">类型标签仅用于分类；实验可用性由缓存校验决定。</p>
+            <p className="text-muted-foreground text-xs">标签只影响筛选；缓存可用性以校验为准。</p>
             <details>
               <summary className="cursor-pointer text-sm">文件与缓存位置</summary>
               <div className="mt-2 space-y-2">

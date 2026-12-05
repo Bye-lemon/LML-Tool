@@ -1,6 +1,6 @@
 import { Slider } from "@/components/ui/slider";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Eraser, Eye, EyeOff, Paintbrush, RotateCcw } from "lucide-react";
+import { Eraser, Eye, EyeOff, Paintbrush, RotateCcw } from "@/components/ui/fluent-icons";
 import { Image as KonvaImage, Layer, Line, Stage } from "react-konva";
 import type Konva from "konva";
 import { Button } from "@/components/ui/button";

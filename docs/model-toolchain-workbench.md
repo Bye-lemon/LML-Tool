@@ -1,6 +1,6 @@
 # 模型与项目工具链首版
 
-开发分组提供环境诊断、工具管理、DLL 依赖分析与接口压测等工具；模型仓库和容器镜像统一为一级入口“资产中心”（`/assets`）。旧模型和 Podman 路由重定向到对应资产页签。沿用 Windows Tauri + Rust 主线，不增加 Python 服务或 Docker Desktop 依赖。
+开发分组提供环境诊断、工具管理和接口压测等工具；模型仓库和容器镜像统一为一级入口“资产中心”（`/assets`）。旧模型和 Podman 路由重定向到对应资产页签。沿用 Windows Tauri + Rust 主线，不增加 Python 服务或 Docker Desktop 依赖。
 
 ## 接口压测
 

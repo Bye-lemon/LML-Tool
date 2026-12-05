@@ -16,7 +16,7 @@ import { encodeTokens } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenResult } from "@/types/nlp";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Download } from "lucide-react";
+import { Download } from "@/components/ui/fluent-icons";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadNlpJson, tokenizerReport } from "@/lib/nlp-tokenizer-report";
 
@@ -78,10 +78,10 @@ export function TokenizerComparison({
   const counts = rows.flatMap((row) => (row.result ? [row.result.tokens.length] : []));
   const minCount = counts.length ? Math.min(...counts) : 0;
   return (
-    <section className="bg-card mt-6 space-y-4 rounded-xl border p-5" aria-label="多 Tokenizer 对比">
+    <section className="bg-card mt-4 space-y-4 rounded-xl border p-4" aria-label="多 Tokenizer 对比">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-medium">分词器对比</h2>
+          <h2 className="text-sm font-semibold">分词器对比</h2>
           <HelpTooltip label="分词器对比说明">
             选择最多 4 个已缓存的分词器，使用上方同一份文本及特殊 Token 设置。点击一个
             Token，在其他模型中同步高亮对应原文位置。
@@ -275,8 +275,7 @@ export function TokenizerComparison({
                   })}
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  显示 {Math.min(limit, row.result.tokens.length)} / {row.result.tokens.length} 个
-                  Tokens。字节级分词可能重复显示同一个字符。
+                  显示 {Math.min(limit, row.result.tokens.length)} / {row.result.tokens.length} 个 Tokens
                 </p>
                 <details>
                   <summary className="cursor-pointer text-xs">

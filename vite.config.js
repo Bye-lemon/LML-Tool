@@ -30,7 +30,7 @@ function vendorChunk(id) {
   if (id.includes("embla-carousel")) return "carousel";
   if (id.includes("konva") || id.includes("react-konva")) return "konva";
   if (id.includes("zod")) return "zod";
-  if (id.includes("@radix-ui")) return "radix";
+  if (id.includes("@ui-sdk")) return "ui-sdk";
   if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/")) return "react";
   return null;
 }
@@ -47,9 +47,27 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
+    pool: "vmThreads",
+    maxWorkers: 1,
     environment: "jsdom",
     include: ["tests/**/*.{test.mjs,test.ts,test.tsx}"],
     setupFiles: ["tests/setup.ts"],
+    fakeTimers: {
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "setImmediate",
+        "clearImmediate",
+        "Date",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "requestIdleCallback",
+        "cancelIdleCallback",
+        "queueMicrotask",
+      ],
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],

@@ -1,5 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Paintbrush, Cpu, SlidersHorizontal } from "lucide-react";
+import { Paintbrush, Cpu, SlidersHorizontal } from "@/components/ui/fluent-icons";
 import { ImageGenSidebarUpload } from "@/components/image-gen/ImageGenSidebarUpload";
 import {
   ASPECT_RATIO_OPTIONS,
@@ -85,15 +85,15 @@ export function ImageGenSidebar({
   };
 
   return (
-    <aside className="bg-card flex max-h-72 min-h-0 w-full shrink-0 flex-col gap-4 overflow-y-auto rounded-xl border p-4 @min-[60rem]/page:max-h-none @min-[60rem]/page:w-60">
-      <div className="flex items-center gap-2 text-sm font-medium">
+    <aside className="bg-card flex max-h-72 min-h-0 w-full shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border p-4 @min-[60rem]/page:max-h-none @min-[60rem]/page:w-60">
+      <div className="flex items-center gap-2 text-sm font-semibold">
         <SlidersHorizontal className="text-muted-foreground size-4" aria-hidden="true" />
         生成设置
       </div>
       <div className="space-y-2">
         <Label>服务</Label>
         <Select value={serviceId} onValueChange={onServiceIdChange} disabled={disabled}>
-          <SelectTrigger>
+          <SelectTrigger aria-label="服务">
             <SelectValue placeholder="选择服务" />
           </SelectTrigger>
           <SelectContent>
@@ -128,7 +128,7 @@ export function ImageGenSidebar({
       <div className="space-y-2">
         <Label>图像尺寸</Label>
         <Select value={aspectRatio} onValueChange={onAspectRatioChange} disabled={disabled}>
-          <SelectTrigger>
+          <SelectTrigger aria-label="图像尺寸">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -171,7 +171,7 @@ export function ImageGenSidebar({
       <div className="space-y-2">
         <Label>数量</Label>
         <Select value={count} onValueChange={onCountChange} disabled={disabled}>
-          <SelectTrigger>
+          <SelectTrigger aria-label="数量">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -194,7 +194,7 @@ export function ImageGenSidebar({
           }}
           disabled={disabled}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="背景">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   Combobox,
   ComboboxLabel,
@@ -6,6 +5,7 @@ import {
   ComboboxInput,
   ComboboxTrigger,
   ComboboxContent,
+  ComboboxList,
   ComboboxEmpty,
   ComboboxGroup,
   ComboboxItem,
@@ -23,18 +23,10 @@ export function TokenizerPicker({
   onValueChange: (value: string) => void;
   loading?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
   return (
     <Combobox
       value={value}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        setQuery("");
-      }}
-      inputValue={open ? query : value}
-      onInputValueChange={setQuery}
+      itemToLabel={(model) => model}
       disabled={loading || items.length === 0}
       onValueChange={(next) => {
         if (typeof next === "string" && items.some((item) => item.model === next)) onValueChange(next);
@@ -56,16 +48,18 @@ export function TokenizerPicker({
       </ComboboxAnchor>
       <ComboboxContent>
         <ComboboxEmpty>没有匹配的已缓存分词器</ComboboxEmpty>
-        <ComboboxGroup>
-          {items.map((item) => (
-            <ComboboxItem key={item.model} value={item.model} label={item.model}>
-              <span className="min-w-0 break-all">
-                {item.model}
-                <span className="text-muted-foreground ml-2 text-xs">{item.algorithm}</span>
-              </span>
-            </ComboboxItem>
-          ))}
-        </ComboboxGroup>
+        <ComboboxList>
+          <ComboboxGroup>
+            {items.map((item) => (
+              <ComboboxItem key={item.model} value={item.model} label={item.model}>
+                <span className="min-w-0 break-all">
+                  {item.model}
+                  <span className="text-muted-foreground ml-2 text-xs">{item.algorithm}</span>
+                </span>
+              </ComboboxItem>
+            ))}
+          </ComboboxGroup>
+        </ComboboxList>
       </ComboboxContent>
     </Combobox>
   );

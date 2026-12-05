@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY } from "../src/lib/tools-constants";
@@ -47,10 +48,9 @@ describe("tools persistence", () => {
         "minimax",
         "code-stats",
         "font-lab",
-        "agent-trace",
-        "agent-skills",
-        "agent-harnesses",
         "ssh-config",
+        "dsh-plugins",
+        "doc-lint",
         ...UPGRADE_TOOL_IDS,
       ]),
     );
@@ -71,11 +71,11 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("code-stats")).toBe(false);
   });
 
-  it("introduces MiniMax once and preserves an explicit disable", () => {
+  it("introduces dsh plugins once and preserves an explicit disable", () => {
     storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
-    expect(loadEnabledTools()?.has("minimax")).toBe(true);
+    expect(loadEnabledTools()?.has("dsh-plugins")).toBe(true);
     saveEnabledTools(["ec2"]);
-    expect(loadEnabledTools()?.has("minimax")).toBe(false);
+    expect(loadEnabledTools()?.has("dsh-plugins")).toBe(false);
   });
 
   it("introduces font lab once and preserves an explicit disable", () => {
@@ -83,13 +83,6 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("font-lab")).toBe(true);
     saveEnabledTools(["ec2"]);
     expect(loadEnabledTools()?.has("font-lab")).toBe(false);
-  });
-
-  it("introduces agent trace once and preserves an explicit disable", () => {
-    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
-    expect(loadEnabledTools()?.has("agent-trace")).toBe(true);
-    saveEnabledTools(["ec2"]);
-    expect(loadEnabledTools()?.has("agent-trace")).toBe(false);
   });
 
   it("introduces SSH config once and preserves an explicit disable", () => {

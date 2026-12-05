@@ -28,9 +28,6 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
 
 export type ToolId =
   | "minimax"
-  | "agent-trace"
-  | "agent-skills"
-  | "agent-harnesses"
   | "home"
   | "ec2"
   | "net"
@@ -41,10 +38,11 @@ export type ToolId =
   | "ssh-config"
   | "nav"
   | "pdf-viewer"
-  | "parquet-viewer"
   | "nlp"
   | "file-base64"
+  | "doc-lint"
   | "code-stats"
+  | "dsh-plugins"
   | "font-lab"
   | "image-gen"
   | "look-scanned"
@@ -76,27 +74,9 @@ export interface ToolDef {
 export const TOOLS: ToolDef[] = [
   {
     id: "minimax",
-    label: "MMX 工具箱",
-    tags: ["智能输入法", "Alt", "语音", "转录", "配音", "订阅", "mmx"],
-    desc: "语音输入、转录音频、生成配音，并查看 MiniMax 订阅配额",
-  },
-  {
-    id: "agent-trace",
-    label: "会话分析",
-    tags: ["Codex", "WorkBuddy", "AI4SE", "DSH", "Trace", "Token", "开发"],
-    desc: "查看会话记录、工具调用、Token 用量和估算费用",
-  },
-  {
-    id: "agent-skills",
-    label: "Skill 管理",
-    tags: ["Agent", "Skill", "仓库", "分发", "校验"],
-    desc: "管理本机技能仓库，校验内容并分发到各智能体的技能目录",
-  },
-  {
-    id: "agent-harnesses",
-    label: "Harness 配置",
-    tags: ["Agent", "Harness", "Codex", "Claude", "OpenCode", "路径"],
-    desc: "查看本机 AI 编程工具的安装状态、路径与版本，并覆盖探测路径",
+    label: "智能输入法",
+    tags: ["智能输入法", "Alt", "语音", "转录", "mmx"],
+    desc: "按住左 Alt 录音，松开转写并按需整理，结果写入当前焦点",
   },
   {
     id: "font-lab",
@@ -136,6 +116,13 @@ export const TOOLS: ToolDef[] = [
   },
 
   {
+    id: "dsh-plugins",
+    label: "DSH 插件更新",
+    tags: ["开发", "插件", "DSH", "DeepSeek Harness", "pnpm", "版本"],
+    desc: "检查 DSH profile 第三方插件的版本，预演后安装，安装前自动创建可回滚快照",
+  },
+
+  {
     id: "mirrors",
     label: "软件源与下载",
     tags: ["开发", "镜像"],
@@ -161,17 +148,17 @@ export const TOOLS: ToolDef[] = [
   { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 注释和批注" },
 
   {
-    id: "parquet-viewer",
-    label: "Parquet 查看器",
-    tags: ["数据", "Parquet", "列式存储"],
-    desc: "查看 Parquet 文件布局、Schema、行组和数据记录",
-  },
-
-  {
     id: "file-base64",
     label: "Base64 编解码",
     tags: ["编码", "工具"],
     desc: "在文件和 Base64 文本间转换，可设置 MIME 前缀",
+  },
+
+  {
+    id: "doc-lint",
+    label: "文档体检",
+    tags: ["文档", "Office", "Excel", "PPT", "Lint", "格式检查"],
+    desc: "按规则检查 Excel 与 PowerPoint 的格式和内容问题，并生成修复副本",
   },
 
   {

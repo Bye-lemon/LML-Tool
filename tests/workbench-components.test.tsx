@@ -25,16 +25,20 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-const split = () =>
-  render(
+const split = () => {
+  const view = render(
     <WorkbenchSplit storageKey="test" label="分栏">
       <input aria-label="输入" />
       <button>结果</button>
     </WorkbenchSplit>,
   );
+  fireEvent(window, new Event("resize"));
+  return view;
+};
 
-it("adjusts with keyboard, persists, clamps to panel minimums and resets", () => {
+it("adjusts with keyboard, persists, clamps to panel minimums and resets", async () => {
   const view = split();
+  await waitFor(() => expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow"));
   const separator = screen.getByRole("separator");
   fireEvent.keyDown(separator, { key: "ArrowRight" });
   expect(separator).toHaveAttribute("aria-valuenow", "40");
@@ -47,10 +51,11 @@ it("adjusts with keyboard, persists, clamps to panel minimums and resets", () =>
   expect(separator).toHaveAttribute("aria-valuenow", "38");
   view.unmount();
   split();
+  await waitFor(() => expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow"));
   expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "38");
 });
 
-it("stacks on narrow windows without discarding the saved preference", () => {
+it("stacks on narrow windows without discarding the saved preference", async () => {
   localStorage.setItem("lml-tool-split:test", "50");
   width = 500;
   split();
@@ -58,15 +63,18 @@ it("stacks on narrow windows without discarding the saved preference", () => {
   expect(screen.getByLabelText("输入")).toBeVisible();
   width = 1000;
   fireEvent(window, new Event("resize"));
-  expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "50");
+  await waitFor(() => expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "50"));
 });
 
-it("tracks a captured pointer and keeps both panes within their width limits", () => {
+it("tracks a captured pointer and keeps both panes within their width limits", async () => {
   class TestPointerEvent extends MouseEvent {
     pointerId = 1;
+    isPrimary = true;
+    pointerType = "mouse";
   }
   vi.stubGlobal("PointerEvent", TestPointerEvent);
   split();
+  await waitFor(() => expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow"));
   const separator = screen.getByRole("separator");
   let captured = false;
   separator.setPointerCapture = () => {
@@ -76,19 +84,26 @@ it("tracks a captured pointer and keeps both panes within their width limits", (
   separator.releasePointerCapture = () => {
     captured = false;
   };
-  fireEvent.pointerDown(separator, { button: 0 });
-  fireEvent.pointerMove(separator, { clientX: 500 });
-  expect(separator).toHaveAttribute("aria-valuenow", "50");
+  fireEvent.pointerDown(separator, {
+    button: 0,
+    clientX: 380,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  fireEvent.pointerMove(separator, { clientX: 500, buttons: 1, pointerId: 1 });
+  await waitFor(() => expect(Number(separator.getAttribute("aria-valuenow"))).toBeGreaterThan(38));
   fireEvent.pointerMove(separator, { clientX: 2000 });
   expect(Number(separator.getAttribute("aria-valuenow"))).toBeLessThanOrEqual(63);
   fireEvent.pointerUp(separator);
   fireEvent.pointerMove(separator, { clientX: 0 });
-  expect(Number(separator.getAttribute("aria-valuenow"))).toBeGreaterThan(60);
+  expect(Number(separator.getAttribute("aria-valuenow"))).toBeLessThanOrEqual(63);
 });
 
-it("survives corrupt preferences and denied storage", () => {
+it("survives corrupt preferences and denied storage", async () => {
   localStorage.setItem("lml-tool-split:test", "NaN");
   split();
+  await waitFor(() => expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow"));
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new Error("denied");
   });

@@ -47,7 +47,15 @@ import { downsampleForPreview } from "@/lib/visual/preview";
 import { processVisualImage } from "@/lib/visual/processing";
 import { getVisualAsset, type VisualResourceKind } from "@/lib/visual/workspace";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ChevronLeft, ChevronRight, Download, FileCode, GripVertical, Plus, RotateCcw } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileCode,
+  GripVertical,
+  Plus,
+  RotateCcw,
+} from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface LoadedImage {
@@ -80,7 +88,7 @@ export default function CvBenchPage() {
   const [pipeline, setPipeline] = useVisualState<CvPipeline>("cv-bench", "pipeline", createDefaultPipeline);
   const [dropActive, setDropActive] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [exportStatus, setStatus] = useState("加载一张或多张图片");
+  const [exportStatus, setStatus] = useState("");
   const [batchStatus, setBatchStatus] = useState<string | null>(null);
   const [addType, setAddType] = useState<CvOpType>("hsvInRange");
   const [compareMode, setCompareMode] = useState<VisualCompareMode>("wipe");
@@ -153,20 +161,22 @@ export default function CvBenchPage() {
     params: { engine: OPENCV_ENGINE, pipeline },
   });
 
-  const base = current
-    ? `${index + 1}/${images.length} · ${current.label} · ${pipeline.ops.filter((o) => o.enabled).length} 步启用`
-    : "";
+  const enabledOps = pipeline.ops.filter((op) => op.enabled).length;
   const status = busy
     ? exportStatus
     : !current
-      ? "加载一张或多张图片"
+      ? ""
       : loadError ||
         processingError ||
         (!source
-          ? `${base} · 解码中…`
+          ? "解码中…"
           : computing
-            ? `${base} · ${progress ? "第 " + (progress.index + 1) + " 步 " + progress.type : "计算中…"}`
-            : `${base} · 原图处理，预览≤1024`);
+            ? progress
+              ? `第 ${progress.index + 1} 步 ${progress.type}`
+              : "计算中…"
+            : enabledOps === 0
+              ? "无启用算子，输出原图 · 预览≤1024"
+              : "预览≤1024");
 
   const appendImages = useCallback(
     (items: LoadedImage[]) => {
@@ -395,8 +405,11 @@ export default function CvBenchPage() {
       <VisualWorkbench storageKey="CvBench">
         <div className="flex flex-col gap-4">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="text-base">图片</CardTitle>
+              {images.length > 0 ? (
+                <span className="text-muted-foreground text-xs tabular-nums">{images.length} 张</span>
+              ) : null}
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <VisualImageDropzone
@@ -467,8 +480,13 @@ export default function CvBenchPage() {
             inert={busy}
             className={busy ? "opacity-70" : undefined}
           >
-            <CardHeader className="pb-3">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="text-base">算子管线</CardTitle>
+              {pipeline.ops.length > 0 ? (
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {pipeline.ops.length} 步 · {enabledOps} 启用
+                </span>
+              ) : null}
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">
@@ -559,7 +577,7 @@ export default function CvBenchPage() {
               mode={compareMode}
               onModeChange={setCompareMode}
               loading={busy || (!source && !!current && !loadError) || (computing && !!previewSource)}
-              emptyText="配置管线后显示输入/输出对比"
+              emptyText={current ? "配置管线后显示输入/输出对比" : "加载图片后显示输入/输出对比"}
               className="min-h-[18rem] flex-1"
             />
           </CardContent>

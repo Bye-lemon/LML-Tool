@@ -33,7 +33,7 @@ import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { downloadBytes, imageDataToPngBytes } from "@/lib/visual/image-io";
 import { downsampleForPreview } from "@/lib/visual/preview";
 import { processVisualPipeline } from "@/lib/visual/processing";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo } from "react";
 
 export default function FilterLabPage() {
@@ -155,7 +155,7 @@ export default function FilterLabPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <VisualImageDropzone {...dropzone} />
 
             <div className="flex flex-col gap-2">

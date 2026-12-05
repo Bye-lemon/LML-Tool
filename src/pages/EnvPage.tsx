@@ -5,7 +5,7 @@ import { useToolTab } from "@/hooks/useToolTab";
 import { ToolConfigContent } from "./ToolConfigPage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, RefreshCw } from "lucide-react";
+import { Check, RefreshCw } from "@/components/ui/fluent-icons";
 import { useApplyEnvProfileMutation } from "@/hooks/useMutations";
 import { useEnvConfigQuery, useEnvStatesQuery } from "@/hooks/useQueries";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -229,7 +229,7 @@ function ProfileCards({
                 ) : isActive ? (
                   "重新应用"
                 ) : (
-                  "点击应用 →"
+                  "应用"
                 )}
               </span>
             </Button>
@@ -262,16 +262,16 @@ function EnvSection({
   return (
     <Card className="overflow-hidden" aria-labelledby={`env-section-${managerMeta.id}`}>
       <CardHeader
-        className="bg-muted/20 flex flex-row flex-wrap items-center justify-between gap-3 border-b border-l-4 px-5 py-4"
+        className="bg-muted/20 flex flex-row flex-wrap items-center justify-between gap-3 border-b border-l-4 px-4 py-3"
         style={{ "--env-accent": managerMeta.color, borderLeftColor: "var(--env-accent)" } as React.CSSProperties}
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold" id={`env-section-${managerMeta.id}`}>
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h2 className="text-sm font-semibold" id={`env-section-${managerMeta.id}`}>
             {managerMeta.label}
           </h2>
-          <Badge variant={hasEnv ? "success" : "outline"}>
+          <span className="text-muted-foreground text-xs">
             {state ? (hasEnv ? "已设置" : "未设置") : stateLoading ? "加载中" : "状态未知"}
-          </Badge>
+          </span>
         </div>
         {state?.active_profile_id ? (
           <span className="text-muted-foreground text-xs">
@@ -279,16 +279,16 @@ function EnvSection({
           </span>
         ) : null}
       </CardHeader>
-      <CardContent className="responsive-panels gap-6 p-0">
-        <div className="space-y-3 p-5">
-          <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">当前环境变量</h3>
+      <CardContent className="responsive-panels gap-4 p-0">
+        <div className="space-y-3 p-4">
+          <h3 className="text-sm font-semibold">当前环境变量</h3>
           <EnvVarRows managerMeta={managerMeta} state={state} stateLoading={stateLoading} />
           {state && !state.matched_profile_id && (
             <p className="text-muted-foreground text-xs">当前环境未匹配已配置的 Profile。</p>
           )}
         </div>
-        <div className="space-y-3 border-t p-5 lg:border-t-0 lg:border-l">
-          <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">选择 Profile</h3>
+        <div className="space-y-3 border-t p-4 lg:border-t-0 lg:border-l">
+          <h3 className="text-sm font-semibold">选择 Profile</h3>
           <ProfileCards
             managerMeta={managerMeta}
             managerCfg={managerCfg}
@@ -389,7 +389,14 @@ function UserEnvironmentPanel() {
         <Button type="button" variant="outline" size="sm" asChild>
           <Link to={ROUTES.mirrors}>镜像中心</Link>
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={handleRefresh}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          disabled={refreshing}
+          onClick={handleRefresh}
+        >
           {refreshing ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
           刷新
         </Button>
@@ -400,7 +407,7 @@ function UserEnvironmentPanel() {
         )}
       </div>
 
-      <div className="relative space-y-5">
+      <div className="relative space-y-4">
         {statesError && (
           <QueryErrorState title="读取环境状态失败" error={statesError} onRetry={() => void handleRefresh()} />
         )}
@@ -416,10 +423,10 @@ function UserEnvironmentPanel() {
             }
           />
         ) : (
-          <StaggerList className="space-y-5">
+          <StaggerList className="space-y-4">
             {managerDisplays.map((m, i) => (
               <div key={m.id}>
-                {i > 0 && <Separator className="mb-5 lg:hidden" />}
+                {i > 0 && <Separator className="mb-4 lg:hidden" />}
                 <EnvSection
                   managerMeta={m}
                   envConfig={envConfig}

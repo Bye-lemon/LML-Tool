@@ -1,7 +1,7 @@
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { RefreshCw, Download, CircleCheck, AlertTriangle } from "lucide-react";
+import { RefreshCw, Download, CircleCheck, AlertTriangle } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { StaggerList } from "@/components/layout/motion";
@@ -64,20 +64,9 @@ export default function DiagnosticsPage() {
               aria-label="当前筛选结果"
               aria-live="polite"
               aria-atomic="true"
-              className="bg-muted/20 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-2 text-xs"
+              className="text-muted-foreground text-xs tabular-nums"
             >
-              <span>
-                工具 <strong className="tabular-nums">{tools.length}</strong>
-              </span>
-              <span>
-                需要处理 <strong className="tabular-nums">{issues.length}</strong>
-              </span>
-              <span>
-                运行时证据 <strong className="tabular-nums">{facts.length}</strong>
-              </span>
-              <span>
-                PATH <strong className="tabular-nums">{query.data.pathEntries.length}</strong>
-              </span>
+              显示 {tools.length} / {query.data.tools.length} 个工具
             </div>
             <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <p>{query.data.context}</p>
@@ -96,7 +85,10 @@ export default function DiagnosticsPage() {
                 {issues.length === 0 ? (
                   <div className="flex items-center gap-3 rounded-md border p-4">
                     <CircleCheck className="text-success h-5 w-5" />
-                    <p className="text-sm">当前筛选范围内未发现已识别的问题。未安装项和未覆盖的检查不计入通过。</p>
+                    <div>
+                      <p className="text-sm">当前筛选范围内未发现已识别的问题。</p>
+                      <p className="text-muted-foreground mt-0.5 text-xs">未安装项与未覆盖的检查不计入通过。</p>
+                    </div>
                   </div>
                 ) : (
                   <StaggerList className="max-h-[60dvh] space-y-2 overflow-y-auto">
@@ -123,9 +115,12 @@ export default function DiagnosticsPage() {
                 )}
               </section>
               <section aria-labelledby="development-tools" className="min-w-0 space-y-2 rounded-md border p-3">
-                <h2 id="development-tools" className="text-sm font-semibold">
-                  工具状态 · {tools.length}
-                </h2>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 id="development-tools" className="text-sm font-semibold">
+                    工具状态
+                  </h2>
+                  <span className="text-muted-foreground text-xs tabular-nums">{tools.length} 个</span>
+                </div>
                 <StaggerList className="responsive-fields max-h-[60dvh] gap-2 overflow-y-auto">
                   {tools.map((tool) => (
                     <Link

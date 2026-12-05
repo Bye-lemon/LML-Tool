@@ -56,7 +56,7 @@ it("selects original source lines by label and keeps conflicting text as a revie
 });
 it("explains meaning, retrieval implications and limits from each metric help button", async () => {
   render(<Metric label="校正后的纯度" metric="purityGap" value={0.25} />);
-  fireEvent.focus(screen.getByRole("button", { name: "校正后的纯度说明" }));
+  fireEvent.pointerEnter(screen.getByRole("button", { name: "校正后的纯度说明" }));
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip).toHaveTextContent("含义：");
   expect(tooltip).toHaveTextContent("检索影响：");

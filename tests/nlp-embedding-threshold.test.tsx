@@ -36,7 +36,7 @@ it("keeps threshold, K and rate view when opening and closing the workbench and 
   expect(formControl(within(dialog).getByLabelText("返回上限 Top-K"))).toHaveValue("20");
   expect(formControl(within(dialog).getByLabelText("图表视图"))).toHaveValue("rates");
   fireEvent.change(formControl(within(dialog).getByLabelText(/相似度阈值 ≥/)), { target: { value: "100" } });
-  fireEvent.focus(within(dialog).getByRole("button", { name: "平均返回数说明" }));
+  fireEvent.pointerEnter(within(dialog).getByRole("button", { name: "平均返回数说明" }));
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip).toHaveTextContent("不能用 min(平均邻居数, K) 替代");
   fireEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
@@ -59,9 +59,9 @@ it("marks incomplete strata, scope limits and impossible K directly and supports
       }}
     />,
   );
-  expect(screen.getByText(/不能视为全库期望/)).toBeInTheDocument();
-  expect(screen.getByText(/无法凑够当前 K/)).toBeInTheDocument();
-  expect(screen.getByText(/随机配对背景不适用/)).toBeInTheDocument();
+  expect(screen.getAllByText(/不能视为全库期望/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/无法凑够当前 K/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/随机配对背景不适用/).length).toBeGreaterThan(0);
   rerender(<EmbeddingThresholdProfile report={{ ...report, thresholdProfile: undefined }} />);
   expect(screen.getByText(/重新分析向量库后显示/)).toBeInTheDocument();
 });

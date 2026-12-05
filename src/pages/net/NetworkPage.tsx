@@ -147,6 +147,7 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
               <Button
                 variant="outline"
                 size="sm"
+                className="ml-auto"
                 disabled={networkLoading || applyingNetworkId !== null}
                 onClick={() => void refetchNetwork()}
               >
@@ -185,7 +186,7 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
         </FadeIn>
 
         <p className="text-muted-foreground text-sm">
-          更改 IP 或 DNS 可能中断当前网络、远程桌面及下载。先预览变更，确认后请求管理员权限。
+          更改 IP 或 DNS 可能中断网络、远程桌面与下载；先预览，确认后请求管理员权限。
         </p>
 
         {operationError && (
@@ -290,7 +291,7 @@ export default function NetworkPage() {
         title="网卡配置"
         help="DHCP 自动获取地址；静态 IP 使用所选 profile 的地址、网关和 DNS。诊断中的目标探测需要单独发起。"
       />
-      <Tabs activationMode="manual" value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+      <Tabs activationMode="manual" value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="h-auto max-w-full flex-wrap justify-start" aria-label="网卡配置">
           <TabsTrigger value="profiles">网络配置</TabsTrigger>
           <TabsTrigger value="diagnostics" disabled={profileBusy}>

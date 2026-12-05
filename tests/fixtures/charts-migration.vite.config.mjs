@@ -9,7 +9,6 @@ export default defineConfig((env) => {
       entries: [
         "tests/fixtures/chart-workbench-preview.html",
         "tests/fixtures/embedding-multiscale-preview.html",
-        "tests/fixtures/agent-trace-preview.html",
         "tests/fixtures/benchmark-preview.html",
         "tests/fixtures/tokei-charts-preview.html",
       ],

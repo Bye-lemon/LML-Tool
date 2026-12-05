@@ -7,7 +7,7 @@ import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import type { CvOp } from "@/lib/cv-bench";
 import { OP_LABELS } from "@/lib/cv-bench/editor-model";
 import type { HsvRange } from "@/lib/hsv-threshold";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2 } from "@/components/ui/fluent-icons";
 import { useEffect, useRef, type ReactNode } from "react";
 
 export function OpEditor({

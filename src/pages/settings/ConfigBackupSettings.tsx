@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Download, Eye, Upload } from "lucide-react";
+import { Download, Eye, Upload } from "@/components/ui/fluent-icons";
 import { toast } from "@/lib/toast";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
@@ -183,7 +183,7 @@ export default function ConfigBackupSettings() {
   if (isLoading) {
     return (
       <>
-        <ToolPageHead title="备份与恢复" lead="加密导出与导入 lml-tool 配置（含密钥）。" />
+        <ToolPageHead title="备份与恢复" />
         <SettingsFormSkeleton />
       </>
     );
@@ -191,16 +191,10 @@ export default function ConfigBackupSettings() {
 
   return (
     <>
-      <ToolPageHead
-        title="备份与恢复"
-        lead="将配置（含凭据管理器中的密钥）导出为加密 .lml-backup 文件，或从备份合并/覆盖导入。"
-      />
+      <ToolPageHead title="备份与恢复" />
 
-      <div className="responsive-panels items-start gap-6">
-        <SettingsSection
-          title="导出备份"
-          hint="导出前会从凭据管理器加载完整密钥，备份文件使用 Argon2id + AES-256-GCM 加密。"
-        >
+      <div className="responsive-panels items-start gap-4">
+        <SettingsSection title="导出备份" hint="备份含凭据管理器中的完整密钥，需要密码才能还原。">
           {isError ? (
             <QueryErrorState title="加载备份配置失败" error={error} onRetry={() => void refetch()} />
           ) : sections.length === 0 ? (
@@ -261,7 +255,7 @@ export default function ConfigBackupSettings() {
 
         <SettingsSection
           title="导入备份"
-          hint="默认合并模式：仅覆盖所选配置段。导入前会自动在 ~/.lml-tool/backups/ 保存一份当前配置的加密备份。"
+          hint="默认合并模式仅覆盖所选配置段；导入前自动在当前配置目录的 backups/ 保存一份加密备份。"
         >
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-0 flex-1 space-y-2">

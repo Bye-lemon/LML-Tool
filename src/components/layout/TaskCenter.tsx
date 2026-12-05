@@ -1,6 +1,6 @@
 import { Progress } from "@/components/ui/progress";
 import { useEffect, useState } from "react";
-import { Activity } from "lucide-react";
+import { Activity } from "@/components/ui/fluent-icons";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +28,6 @@ import type {
 } from "@/lib/generated/ipc-types";
 
 const names: Record<TaskKind, string> = {
-  agent_trace: "Agent Trace 分析",
   code_stats: "代码统计",
   vector_analysis: "向量分析",
   retrieval_analysis: "检索探索",

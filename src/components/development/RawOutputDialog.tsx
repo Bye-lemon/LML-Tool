@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

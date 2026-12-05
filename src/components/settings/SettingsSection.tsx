@@ -19,7 +19,7 @@ export function SettingsSection({ id, title, hint, note, footer, children }: Set
         <CardTitle className="text-base font-semibold" id={id}>
           <TitleWithHint title={title} hint={hint ?? ""} />
         </CardTitle>
-        {note ? <CardDescription className="text-sm">{note}</CardDescription> : null}
+        {note ? <CardDescription className="text-xs">{note}</CardDescription> : null}
       </CardHeader>
       <CardContent>
         <StaggerList className="space-y-4">{children}</StaggerList>

@@ -1,8 +1,7 @@
 import { UnsavedChangesProvider } from "@/components/settings/UnsavedChangesProvider";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { Toaster } from "sonner";
-import { useTheme } from "next-themes";
+import { OverlayHost } from "@ui-sdk/react/overlays";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TitleBar } from "@/components/layout/TitleBar";
 import { WorkbenchKeyboard } from "@/components/layout/WorkbenchKeyboard";
@@ -16,6 +15,7 @@ import { ErrorBoundary } from "@/components/layout/ErrorBoundary";
 import { RouteFallbackSkeleton } from "@/components/layout/PageSkeletons";
 import { SkipLink } from "@/components/layout/SkipLink";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { renderFluentToast } from "@/components/ui/toast";
 import { useNativeSystemChanges } from "@/hooks/useNativeSystemChanges";
 import { useConfigChangeInvalidation } from "@/hooks/useConfigChangeListener";
 import { useDevelopmentOperationMonitor } from "@/hooks/useDevelopmentWorkbench";
@@ -49,7 +49,6 @@ function AppLayoutInner() {
   useStartupNavigation();
   useDesktopDestinations();
   const modals = useModals();
-  const { resolvedTheme } = useTheme();
   const shell = useAppShell(modals);
   const { pathname } = useLocation();
   const resourceSharingAvailable = pathname === "/nlp" || pathname.startsWith("/nlp/") || !!visualToolAtPath(pathname);
@@ -129,18 +128,14 @@ function AppLayoutInner() {
           </ErrorBoundary>
         </main>
       </div>
-      <Toaster
-        richColors
-        theme={resolvedTheme === "dark" ? "dark" : "light"}
-        position="top-center"
-        offset={isTauriRuntime() ? 40 : 16}
-        closeButton
-        toastOptions={{
-          classNames: {
-            toast: "border shadow-lg",
-            title: "font-medium",
-            description: "text-muted-foreground",
-          },
+      <OverlayHost
+        toast={{
+          side: "top",
+          align: "center",
+          "aria-label": "通知",
+          className: "w-[22rem] max-w-[calc(100vw-2rem)] px-4",
+          style: { top: isTauriRuntime() ? 40 : 16 },
+          children: renderFluentToast,
         }}
       />
     </div>

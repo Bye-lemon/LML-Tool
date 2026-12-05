@@ -1,19 +1,23 @@
-import { toast as sonner } from "sonner";
+import { toast as sdkToast } from "@ui-sdk/react/toast";
 
 export const toast = {
   success(message: string, description?: string) {
-    sonner.success(message, description ? { description } : undefined);
+    sdkToast.success(message, description ? { description } : undefined);
   },
   error(message: string, description?: string) {
-    sonner.error(message, description ? { description } : undefined);
+    sdkToast.error(message, description ? { description } : undefined);
   },
   info(message: string, description?: string) {
-    sonner.info(message, description ? { description } : undefined);
+    sdkToast.info(message, description ? { description } : undefined);
   },
   loading(message: string) {
-    return sonner.loading(message);
+    return sdkToast.loading(message);
   },
   dismiss(id?: string | number) {
-    sonner.dismiss(id);
+    if (id === undefined) {
+      sdkToast.dismiss();
+      return;
+    }
+    sdkToast.dismiss(String(id));
   },
 };

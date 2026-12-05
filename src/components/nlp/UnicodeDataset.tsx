@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { DatasetInput } from "./DatasetInput";
 import { useNlpDataset, jsonDataset } from "@/lib/nlp-dataset";
 import { useNlpResource } from "@/lib/nlp-resources";
@@ -57,7 +58,7 @@ export function UnicodeDataset({
   const distributionRows = report?.distribution.filter((entry) => !onlyFeatures || entry.flags.length) ?? [];
   const flags = [...new Set(report?.rows.flatMap((row) => Object.keys(row.flags)) ?? [])];
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {showInput && <DatasetInput scope={scope} label="Unicode 检查数据集" />}
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -111,10 +112,12 @@ export function UnicodeDataset({
             ))}
           </div>
           <section className="bg-card space-y-4 rounded-xl border p-4">
-            <h2 className="text-sm font-medium">规范化影响与碰撞</h2>
-            <p className="text-muted-foreground text-xs">
-              碰撞指原文不同，规范化后完全相同；计数只覆盖成功扫描记录。空白、组合标记等特征不等于数据错误。
-            </p>
+            <div className="flex items-center gap-1">
+              <h2 className="text-sm font-semibold">规范化影响与碰撞</h2>
+              <HelpTooltip label="碰撞含义">
+                碰撞指原文不同、规范化后完全相同；计数只覆盖成功扫描记录。空白、组合标记等特征不等于数据错误。
+              </HelpTooltip>
+            </div>
             <div className="responsive-metrics">
               {NORMALIZATIONS.map((form) => (
                 <div key={form} className="rounded-lg border p-3">
@@ -160,7 +163,7 @@ export function UnicodeDataset({
           </section>
           <section className="bg-card space-y-4 rounded-xl border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-medium">逐条诊断 · {rows.length} 条</h2>
+              <h2 className="text-sm font-semibold">逐条诊断 · {rows.length} 条</h2>
               <NativeSelect
                 className="bg-background rounded-md border p-2 text-xs"
                 aria-label="Unicode 数据集诊断筛选"
@@ -264,7 +267,7 @@ export function UnicodeDataset({
           </section>
           <section className="bg-card space-y-4 rounded-xl border p-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-medium">字符分布 · 按出现次数前 500 个码点</h2>
+              <h2 className="text-sm font-semibold">字符分布 · 按出现次数前 500 个码点</h2>
               <label className="flex items-center gap-2 text-xs">
                 <Checkbox checked={onlyFeatures} onCheckedChange={(event) => setOnlyFeatures(event === true)} />
                 仅显示特征字符

@@ -76,7 +76,7 @@ export default function NavSyncSettings() {
         <SettingsSection
           id="general-webstack-title"
           title="在线导航镜像"
-          hint="从 webstack 风格 YAML 同步「网页导航 → 在线导航镜像」卡片；请填写可直链下载的 raw 地址。"
+          hint="webstack 风格 YAML 的 raw 直链地址；同步到「网页导航 → 在线导航镜像」。"
         >
           <div className="space-y-4">
             <FormField

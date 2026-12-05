@@ -54,7 +54,7 @@ export function RetrievalSensitivity({
       {(expanded) => (
         <div className={`space-y-3 ${expanded ? "[&_td]:p-4 [&_th]:p-4" : ""}`}>
           <div className="flex flex-wrap gap-3">
-            <label className="space-y-1 text-xs">
+            <label className="space-y-2 text-xs">
               敏感性策略
               <NativeSelect
                 aria-label="敏感性策略"
@@ -68,7 +68,7 @@ export function RetrievalSensitivity({
                 ))}
               </NativeSelect>
             </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-2 text-xs">
               热力图指标
               <NativeSelect aria-label="热力图指标" value={displayMetric} onChange={(e) => setMetric(e.target.value)}>
                 <NativeSelectOption value="overlap">Top-K 集合重合度</NativeSelectOption>

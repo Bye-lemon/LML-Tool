@@ -28,7 +28,7 @@ import {
 import { runDatasetComparison } from "@/lib/nlp-dataset-compare-client";
 import { useEmbeddingTask } from "@/lib/nlp-embedding-client";
 import { useNlpResource } from "@/lib/nlp-resources";
-import { Download, Play, Square } from "lucide-react";
+import { Download, Play, Square } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmbeddingComparison } from "./EmbeddingComparison";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
@@ -290,11 +290,11 @@ export function DatasetComparison({
     inspectedRecords = inspectedPair ? pairRecords(inspectedPair) : null;
   const selectClass = "bg-background block h-9 w-full rounded-md border px-2 text-xs";
   return (
-    <div className="space-y-5" aria-label="数据集对比工作区">
+    <div className="space-y-4" aria-label="数据集对比工作区">
       <section className="bg-card space-y-4 rounded-xl border p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-medium">回归与重复检查配置</h2>
+            <h2 className="text-sm font-semibold">回归与重复检查配置</h2>
             <HelpTooltip label="对齐与相似度口径">
               按源文件行号逐行配对，缺失值不会使后续记录错位。 数字与否定提示词仅产生复核线索；编辑距离与 Jaccard
               均不衡量语义正确性。预处理影响距离和重复判断，原始输入仍完整保留。
@@ -329,7 +329,7 @@ export function DatasetComparison({
           </div>
         </div>
         <div className="responsive-fields">
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             Unicode 规范化
             <NativeSelect
               aria-label="数据集规范化"
@@ -344,7 +344,7 @@ export function DatasetComparison({
               <NativeSelectOption>NFKC</NativeSelectOption>
             </NativeSelect>
           </label>
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             编辑比例复核阈值
             <Input
               aria-label="编辑比例复核阈值"
@@ -357,7 +357,7 @@ export function DatasetComparison({
               onChange={(event) => setOption("editThreshold", Number(event.target.value))}
             />
           </label>
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             重复检查范围
             <NativeSelect
               aria-label="重复检查范围"
@@ -372,7 +372,7 @@ export function DatasetComparison({
               <NativeSelectOption value="within-b">同集合 B 内部</NativeSelectOption>
             </NativeSelect>
           </label>
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             近重复特征单位
             <NativeSelect
               aria-label="近重复特征单位"
@@ -386,7 +386,7 @@ export function DatasetComparison({
               <NativeSelectOption value="whitespace-word">按空白切词</NativeSelectOption>
             </NativeSelect>
           </label>
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             n-gram
             <Input
               aria-label="近重复 n-gram"
@@ -398,7 +398,7 @@ export function DatasetComparison({
               onChange={(event) => setOption("ngram", Number(event.target.value))}
             />
           </label>
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             Jaccard 候选阈值
             <Input
               aria-label="Jaccard 候选阈值"
@@ -411,7 +411,7 @@ export function DatasetComparison({
               onChange={(event) => setOption("jaccardThreshold", Number(event.target.value))}
             />
           </label>
-          <label className="space-y-1.5 text-xs">
+          <label className="space-y-2 text-xs">
             最多扫描记录对
             <Input
               aria-label="最多扫描记录对"
@@ -459,7 +459,7 @@ export function DatasetComparison({
       </section>
       {running && (
         <p role="status" className="text-muted-foreground text-sm">
-          正在 Worker 中进行 ID 回归与重复候选验证… 修改数据或配置会取消当前分析。
+          正在执行 ID 回归与重复候选验证… 修改数据或配置会取消当前分析。
         </p>
       )}
       {error && (
@@ -512,7 +512,7 @@ export function DatasetComparison({
           <IdIssues report={report} />
           <section className="bg-card space-y-4 rounded-xl border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-medium">逐行对比 · 逐条复核</h3>
+              <h3 className="text-sm font-semibold">逐行对比 · 逐条复核</h3>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" disabled={!selected.size} onClick={openQueue}>
                   逐对语义复核（{selected.size}/32）
@@ -698,9 +698,15 @@ export function DatasetComparison({
           {activePair && (
             <section className="space-y-4 rounded-xl border p-4" aria-label="逐对语义复核队列">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-medium">
-                  语义复核队列 · {queueIndex + 1} / {queue.length}
-                </h3>
+                <div className="flex items-center gap-1">
+                  <h3 className="text-sm font-semibold">
+                    语义复核队列 · {queueIndex + 1} / {queue.length}
+                  </h3>
+                  <HelpTooltip label="语义复核范围">
+                    每次手动计算一对完整记录，保留记录内换行，不拼接或截取文本。模型、前缀与比较单位在下方选择；只有整段模式下原文与任务配置吻合的已完成结果，才会连同实际模型配置附入数据集实验
+                    JSON。
+                  </HelpTooltip>
+                </div>
                 <NativeSelect
                   aria-label="语义复核当前配对"
                   className="bg-background max-w-72 rounded border px-2 py-1.5 text-xs"
@@ -715,11 +721,6 @@ export function DatasetComparison({
                   ))}
                 </NativeSelect>
               </div>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                每次手动计算一对完整记录，保留记录内换行，不拼接或截取文本。模型、query/passage
-                前缀、截断许可、离线和比较单位在下方明确选择；batchSize=1。逐行模式仅用于记录内部查看，不收入逐对总表。
-                只有整段模式下原文与任务配置吻合的已完成结果，才会连同实际模型配置附入数据集实验 JSON。
-              </p>
               {embedding.status === "done" &&
                 embedding.input?.left === activePair.before.text &&
                 embedding.input.right === activePair.after.text &&
@@ -734,7 +735,7 @@ export function DatasetComparison({
             </section>
           )}
           <section className="bg-card space-y-4 rounded-xl border p-4">
-            <h3 className="text-sm font-medium">精确重复与近重复候选</h3>
+            <h3 className="text-sm font-semibold">精确重复与近重复候选</h3>
             <p className="text-muted-foreground text-xs leading-relaxed">
               实际范围：{{ "within-a": "A 内部", "within-b": "B 内部", cross: "A × B" }[report.config.duplicateScope]}，
               {report.config.sameGroup ? "近重复限定同非空分组" : "不按分组限制"}；在本次预处理后判断相同。近重复使用{" "}

@@ -165,6 +165,10 @@ it("reveals stacked logo details after selection and returns to the original pre
   panel();
   await settle();
   vi.useRealTimers();
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((next) => {
+    frame = next;
+    return 1;
+  });
   const trigger = screen.getByRole("button", { name: "预览 OpenAI · svgl · 图形 · 通用" });
   await user.click(trigger);
   act(() => frame(0));
@@ -194,6 +198,10 @@ it("keeps focus on logo results in an adjacent layout and does not reveal automa
   input.focus();
   await settle();
   vi.useRealTimers();
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((next) => {
+    frame = next;
+    return 1;
+  });
   expect(input).toHaveFocus();
   expect(requestAnimationFrame).not.toHaveBeenCalled();
   const trigger = screen.getByRole("button", { name: "预览 OpenAI · svgl · 图形 · 通用" });

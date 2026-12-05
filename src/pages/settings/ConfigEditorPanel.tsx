@@ -311,11 +311,12 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
     [editorTheme, feature.label, isFullConfig],
   );
 
+  const configPath = `~/.lml-tool/${feature.file}`;
   const configNote =
-    feature.id === "ec2" ? "AWS 敏感值由 Windows 凭据管理器保存；编辑器会读取敏感值，请勿分享编辑内容。" : "";
+    feature.id === "ec2" ? "AWS 敏感值由 Windows 凭据管理器保存，编辑器会读取敏感值，请勿分享编辑内容。" : "";
 
   const title = feature.label;
-  const leadText = isFullConfig ? "保存将覆盖全部配置段，建议优先使用对应工具的管理表单。" : undefined;
+  const leadText = isFullConfig ? "保存将覆盖 config.toml 的全部配置段。" : undefined;
 
   return (
     <>
@@ -323,7 +324,12 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
         headingLevel={embedded ? 2 : 1}
         title={title}
         lead={leadText}
-        note={configNote || undefined}
+        note={
+          <>
+            <span className="font-mono">{configPath}</span>
+            {configNote ? ` · ${configNote}` : null}
+          </>
+        }
         className={embedded ? "mb-3" : undefined}
         underline={!embedded}
       />
@@ -409,7 +415,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
         ) : null}
       </Tabs>
 
-      <Card className="fluent-toolbar sticky bottom-0 z-10 mt-6" id="config-save-bar">
+      <Card className="fluent-toolbar sticky bottom-0 z-10 mt-4" id="config-save-bar">
         <CardContent className="flex flex-wrap items-center gap-3 p-4">
           <Button
             type="button"

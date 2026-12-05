@@ -1,6 +1,6 @@
 {
   "productName": "英平的工具箱",
-  "version": "3.0.15",
+  "version": "3.0.16",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
   "build": {
@@ -61,7 +61,7 @@
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",
     "shortDescription": "英平的工具箱",
-    "resources": ["licenses/opencv/", "resources/pricing/LICENSE.litellm"],
+    "resources": ["licenses/opencv/"],
     "category": "DeveloperTool",
     "copyright": "",
     "macOS": {

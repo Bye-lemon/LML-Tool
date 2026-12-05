@@ -1,5 +1,5 @@
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { Label } from "@/components/ui/label";
+import { SettingsRow } from "@/components/settings/SettingsRow";
 import { Switch } from "@/components/ui/switch";
 import { setRecoveryEnabled, useWorkspaceRecovery } from "@/lib/workspace-recovery";
 import { useModals } from "@/components/layout/ConfirmProvider";
@@ -9,8 +9,11 @@ export function WorkspaceRecoverySettings() {
   const { enabled } = useWorkspaceRecovery();
   return (
     <SettingsSection id="workspace-recovery-title" title="工作草稿恢复">
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor="workspace-recovery-enabled">在本机保存 NLP 工作草稿</Label>
+      <SettingsRow
+        title="在本机保存 NLP 工作草稿"
+        htmlFor="workspace-recovery-enabled"
+        description="以明文保存在本机（合计最多 1 MiB），重启后可恢复；不含上传文件、模型运行结果与凭据表单。关闭会清除已保存的草稿，不影响当前输入。"
+      >
         <Switch
           id="workspace-recovery-enabled"
           checked={enabled}
@@ -25,11 +28,7 @@ export function WorkspaceRecoverySettings() {
               setRecoveryEnabled(value);
           }}
         />
-      </div>
-      <p className="text-muted-foreground mt-2 text-sm">
-        开启后，NLP 共享文本与各页面输入会以明文保存在本机应用存储中（合计最多 1
-        MiB），重启后可选择恢复。不会保存上传文件、模型运行结果或凭据表单。关闭会清除已保存的草稿，不影响当前输入。
-      </p>
+      </SettingsRow>
     </SettingsSection>
   );
 }

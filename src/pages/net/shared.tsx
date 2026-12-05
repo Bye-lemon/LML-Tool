@@ -1,4 +1,4 @@
-import { RefreshCw, Shield, ShieldAlert } from "lucide-react";
+import { RefreshCw, Shield, ShieldAlert } from "@/components/ui/fluent-icons";
 import { BypassRulesDialogButton, parseProxyOverride } from "@/components/proxy/BypassRulesDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

@@ -1,7 +1,7 @@
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { useLatestTask } from "@/hooks/useLatestTask";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Camera, CameraOff, Download, Snowflake } from "lucide-react";
+import { AlertTriangle, Camera, CameraOff, Download, Snowflake } from "@/components/ui/fluent-icons";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -28,7 +28,7 @@ export default function WebcamCapturePage() {
   const [starting, setStarting] = useState(false);
   const [frozen, setFrozen] = useVisualState<ImageData | null>("webcam-capture", "frozen", null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState("点击「启动摄像头」开始预览");
+  const [status, setStatus] = useState("");
   useVisualWorkbench({
     toolId: "webcam-capture",
     inputs: [],
@@ -65,7 +65,7 @@ export default function WebcamCapturePage() {
       }
       signal.throwIfAborted();
       setLive(true);
-      setStatus("摄像头已启动 · 可冻结当前帧");
+      setStatus("摄像头已启动");
     } catch (e) {
       if (signal.aborted) return;
       releaseCamera();
@@ -112,7 +112,7 @@ export default function WebcamCapturePage() {
 
   const clearFrozen = useCallback(() => {
     setFrozen(null);
-    setStatus(live ? "摄像头已启动 · 可冻结当前帧" : "点击「启动摄像头」开始预览");
+    setStatus(live ? "摄像头已启动" : "");
   }, [live, setFrozen]);
 
   return (
@@ -173,9 +173,7 @@ export default function WebcamCapturePage() {
                 muted
                 autoPlay
               />
-              {!live ? (
-                <p className="text-muted-foreground px-6 text-center text-sm">启动摄像头后显示实况画面</p>
-              ) : null}
+              {!live ? <p className="text-muted-foreground px-6 text-center text-sm">暂无画面</p> : null}
             </div>
           </CardContent>
         </Card>
@@ -193,7 +191,7 @@ export default function WebcamCapturePage() {
             <VisualCanvasPreview
               imageData={frozen}
               canvasLabel="冻结的摄像头画面"
-              emptyText="冻结后在此显示静态帧，可下载为 PNG"
+              emptyText="冻结后显示静态帧"
               className="min-h-[18rem]"
             />
           </CardContent>

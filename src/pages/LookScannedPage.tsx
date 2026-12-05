@@ -40,7 +40,7 @@ import { isTauriRuntime } from "@/lib/tools";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { readPdfPathBytes } from "@/lib/pdf-api";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Download, FileCode, ImageDown, RotateCcw } from "lucide-react";
+import { Download, FileCode, ImageDown, RotateCcw } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 async function readPathAsBytes(path: string): Promise<Uint8Array> {
@@ -85,7 +85,7 @@ export default function LookScannedPage() {
   const [exporting, setExporting] = useState(false);
   const exportJob = useRef<AbortController | null>(null);
   useEffect(() => () => exportJob.current?.abort(), []);
-  const [status, setStatus] = useVisualState("look-scanned", "status", "选择 PDF 或图片开始");
+  const [status, setStatus] = useVisualState("look-scanned", "status", "");
   const { begin: beginImport, cancel: cancelImport } = useLatestTask();
 
   const effectiveSeed = useCallback(() => {
@@ -181,7 +181,7 @@ export default function LookScannedPage() {
         }
         setRaster({ doc, dpi: params.dpi, source: next });
         setPageIndex((index) => Math.min(index, Math.max(0, next.count - 1)));
-        setStatus(`已就绪 · ${next.count} 页 · ${params.dpi} DPI`);
+        setStatus(`已就绪 · ${params.dpi} DPI`);
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -211,9 +211,7 @@ export default function LookScannedPage() {
         const image = await processScanImage(page.imageData, params, `${seed}:page:${pageIndex}`, controller.signal);
         controller.signal.throwIfAborted();
         setPreviewState({ source, index: pageIndex, params, seed, image });
-        setStatus(
-          `缩略预览 · ${page.label} · 保存使用所选 DPI · seed ${seed.slice(0, 12)}${seed.length > 12 ? "…" : ""}`,
-        );
+        setStatus(`缩略预览 · seed ${seed.slice(0, 12)}${seed.length > 12 ? "…" : ""}`);
       })().catch((error) => {
         if (!controller.signal.aborted) setStatus(`预览失败：${String(error)}`);
       });
@@ -232,7 +230,7 @@ export default function LookScannedPage() {
     setPreviewState(null);
     setPageIndex(0);
     setLoading(false);
-    setStatus("选择 PDF 或图片开始");
+    setStatus("");
   }, [cancelImport, setDoc, setPageIndex, setStatus]);
 
   const loadFromBrowserFiles = useCallback(
@@ -521,7 +519,7 @@ export default function LookScannedPage() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">输入与参数</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+          <CardContent className="flex flex-col gap-3">
             <LookScannedDropzone
               active={dropActive}
               hasDocument={!!doc}
