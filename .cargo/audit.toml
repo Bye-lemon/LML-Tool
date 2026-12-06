@@ -1,0 +1,8 @@
+# cargo-audit 配置（CI 与本地都在仓库根执行）。
+# 这两条 advisory 已通过 src-tauri/vendor 回填安全修复，版本号保持上游原值，
+# 因此审计仍会命中。复核日期：2027-06-30；移除条件见各 crate 的 LML-PATCH.md。
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0253", # lru 0.16.4 -> vendor/lru，回填 pop panic 安全修复
+  "RUSTSEC-2024-0429", # glib 0.18.5 -> vendor/glib，回填 VariantStrIter 修复
+]

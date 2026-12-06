@@ -34,3 +34,10 @@ updates:
           - "*"
         update-types:
           - patch
+    # Backported in src-tauri/vendor (see docs/dependency-audit.md); review by 2027-06-30
+    # together with the Tantivy and Tauri upgrades that remove the vendored patches.
+    ignore:
+      - dependency-name: "lru"
+        versions: ["<0.18.2"]
+      - dependency-name: "glib"
+        versions: ["<0.20.0"]
