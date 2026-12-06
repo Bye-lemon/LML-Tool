@@ -131,13 +131,15 @@ fn integration_check_yaml(path: &std::path::Path) -> bool {
         Ok(s) => s,
         Err(_) => return false,
     };
-    let root: serde_yaml::Value = match serde_yaml::from_str(&s) {
+    let root: serde_norway::Value = match serde_norway::from_str(&s) {
         Ok(v) => v,
         Err(_) => return false,
     };
     root.get("mcp_servers")
         .and_then(|v| v.as_mapping())
-        .is_some_and(|m| m.contains_key(serde_yaml::Value::String(LML_MCP_SERVER_KEY.to_string())))
+        .is_some_and(|m| {
+            m.contains_key(serde_norway::Value::String(LML_MCP_SERVER_KEY.to_string()))
+        })
 }
 
 fn integration_apply_yaml(
@@ -146,40 +148,40 @@ fn integration_apply_yaml(
     auth_token: Option<&str>,
 ) -> Result<(), String> {
     let url = mcp_url(port);
-    let mut root: serde_yaml::Value = if path.exists() {
+    let mut root: serde_norway::Value = if path.exists() {
         let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        serde_yaml::from_str(&s).map_err(|e| e.to_string())?
+        serde_norway::from_str(&s).map_err(|e| e.to_string())?
     } else {
-        serde_yaml::Value::Mapping(serde_yaml::Mapping::new())
+        serde_norway::Value::Mapping(serde_norway::Mapping::new())
     };
     let obj = root.as_mapping_mut().ok_or("Hermes 配置不是 YAML 对象")?;
     let servers = obj
-        .entry(serde_yaml::Value::String("mcp_servers".to_string()))
-        .or_insert_with(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
+        .entry(serde_norway::Value::String("mcp_servers".to_string()))
+        .or_insert_with(|| serde_norway::Value::Mapping(serde_norway::Mapping::new()));
     let servers = servers
         .as_mapping_mut()
         .ok_or("mcp_servers 不是 YAML 对象")?;
-    let mut entry = serde_yaml::Mapping::new();
+    let mut entry = serde_norway::Mapping::new();
     entry.insert(
-        serde_yaml::Value::String("url".to_string()),
-        serde_yaml::Value::String(url),
+        serde_norway::Value::String("url".to_string()),
+        serde_norway::Value::String(url),
     );
     if let Some(t) = auth_token.filter(|t| !t.is_empty()) {
-        let mut headers = serde_yaml::Mapping::new();
+        let mut headers = serde_norway::Mapping::new();
         headers.insert(
-            serde_yaml::Value::String("Authorization".to_string()),
-            serde_yaml::Value::String(format!("Bearer {}", t)),
+            serde_norway::Value::String("Authorization".to_string()),
+            serde_norway::Value::String(format!("Bearer {}", t)),
         );
         entry.insert(
-            serde_yaml::Value::String("headers".to_string()),
-            serde_yaml::Value::Mapping(headers),
+            serde_norway::Value::String("headers".to_string()),
+            serde_norway::Value::Mapping(headers),
         );
     }
     servers.insert(
-        serde_yaml::Value::String(LML_MCP_SERVER_KEY.to_string()),
-        serde_yaml::Value::Mapping(entry),
+        serde_norway::Value::String(LML_MCP_SERVER_KEY.to_string()),
+        serde_norway::Value::Mapping(entry),
     );
-    let body = serde_yaml::to_string(&root).map_err(|e| e.to_string())?;
+    let body = serde_norway::to_string(&root).map_err(|e| e.to_string())?;
     std::fs::write(path, body).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -189,15 +191,15 @@ fn integration_remove_yaml(path: &std::path::Path) -> Result<(), String> {
         return Ok(());
     }
     let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut root: serde_yaml::Value = serde_yaml::from_str(&s).map_err(|e| e.to_string())?;
+    let mut root: serde_norway::Value = serde_norway::from_str(&s).map_err(|e| e.to_string())?;
     let obj = root.as_mapping_mut().ok_or("Hermes 配置不是 YAML 对象")?;
     if let Some(servers) = obj
-        .get_mut(serde_yaml::Value::String("mcp_servers".to_string()))
+        .get_mut(serde_norway::Value::String("mcp_servers".to_string()))
         .and_then(|v| v.as_mapping_mut())
     {
-        servers.remove(serde_yaml::Value::String(LML_MCP_SERVER_KEY.to_string()));
+        servers.remove(serde_norway::Value::String(LML_MCP_SERVER_KEY.to_string()));
     }
-    let body = serde_yaml::to_string(&root).map_err(|e| e.to_string())?;
+    let body = serde_norway::to_string(&root).map_err(|e| e.to_string())?;
     std::fs::write(path, body).map_err(|e| e.to_string())?;
     Ok(())
 }

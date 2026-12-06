@@ -35,3 +35,10 @@
 - [x] EC2 离线/凭证类错误文案
 - [x] CLI/GUI 对照表（设置 · 系统）
 - [x] 托盘菜单增强、NavigationMenu 侧栏样式、Progress 导出、表格操作常显开关
+
+## 依赖维护（安全审计后续）
+
+- [ ] 评估 chrono → time 迁移；需要同时处理 hf-xet / xet-\* 对 chrono 的依赖，不能只改本项目用法。
+- [ ] 评估 hf-xet 1.8.x 升级（现固定 1.6.0），目标移除 humantime 与旧 chrono 链；升级后重跑 Xet 下载与断点续传验证。
+- [ ] nalgebra / tokenizers 大版本升级后复查 paste 是否消失；tokei 更新后复查 term_size 与 chrono-tz。
+- [ ] 2027-06-30 复核 lru / glib 的 vendor 补丁（见 docs/dependency-audit.md）。

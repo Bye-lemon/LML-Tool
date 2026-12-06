@@ -64,3 +64,28 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 - 复测：`cargo test --lib` 559 通过、3 个 `ReplaceFileW` 用例在受限会话因 `0x80070005` 失败（工作区 TEMP 复跑同样失败，CI 的 GitHub Windows runner 不受影响）；npm 侧 313 文件 1839 通过。
 - MSI 打包：release 构建成功（`src-tauri/target/release/lml-tool-desktop.exe`），但 `light.exe` 在受限会话报 `LGHT0001：客户端没有所需的特权`（创建带 ACL 临时目录失败）。按仓库约定需一次完全访问后执行 `npx tauri build --bundles msi`；本次会话审批不可用，未产出包含本次升级的安装包。
 - 审计数字以本地命令为准：GitHub Dependabot 的计数按「告警 × 清单」合并 GHSA/RUSTSEC，与本地清单口径不同。
+
+## 未维护依赖清单（unmaintained，非 CVE）
+
+OSV 扫描会把 RustSec 的 “unmaintained” 信息类也列出来。它们没有已知可利用路径，但意味着将来出问题上游不会修；按“能否移除”分类登记。
+
+| crate                                   | 引入方                               | 参与 Windows 构建 | 结论 / 条件                                                                                           |
+| --------------------------------------- | ------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------- |
+| chrono 0.4.45                           | 直接依赖 + hf-xet / xet-\*           | 是                | 直接用法可迁移到 time，但 xet 传输链仍依赖 chrono；需与 hf-xet 升级一起评估，已进 backlog             |
+| chrono-tz / chrono-tz-build 0.9.0       | tokei 的 build-dependency（tera）    | 是（构建期）      | tokei 15.0.0 仍使用 tera；等 tokei 上游调整                                                           |
+| humantime 2.4.0                         | xet-runtime（hf-xet）                | 是                | 随 hf-xet 1.8.x 评估移除，已进 backlog                                                                |
+| paste 1.0.15                            | simba/nalgebra、tokenizers           | 是                | nalgebra 0.35 仍经 simba；tokenizers 1.0 才移除，等上游                                               |
+| pin-utils 0.1.0                         | aws-smithy-http                      | 是                | AWS SDK 内部使用，暂无法移除                                                                          |
+| term_size 0.3.2                         | tokei                                | 是（构建期）      | tokei 15.0.0 仍使用，等上游                                                                           |
+| proc-macro-error 1.0.4                  | 仅 Cargo.lock，不在构建图            | 否                | 无需处理，升级相关 crate 后自然消失                                                                   |
+| zbus_names / zvariant / zvariant_derive | keyring 的 Linux secret-service 后端 | 否                | 仅 Linux 目标，Windows 构建不编译                                                                     |
+| unsafe-libyaml 0.2.11                   | serde_yaml 0.9                       | 是                | **已解决**：YAML 处理迁移到维护中的 serde_norway（内部为 unsafe-libyaml-norway），不再命中该 advisory |
+
+复核时跑 `node .cache/osv-cargo.mjs` 或 `cargo audit`；当前剩余 unmaintained 11 条（原 12 条，unsafe-libyaml 已移除）。
+
+## 供应链守卫
+
+- GitHub Actions 全部固定到 commit SHA（保留版本注释），`.github/dependabot.yml` 增加 `github-actions` 生态，每周分组更新。
+- `SECURITY.md` 改为真实策略：私有漏洞报告入口、响应时限、范围与依赖安全说明。
+- 私有仓库无法启用 GitHub 原生 secret scanning / push protection（需要 GHAS），CI 增加 gitleaks 全历史扫描任务。
+- npm 11 的 allowScripts 显式批准 `onnxruntime-node` 与 `protobufjs` 的 postinstall；这两个包升级后需要重新批准，否则脚本会被跳过。

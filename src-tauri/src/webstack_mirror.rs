@@ -141,7 +141,7 @@ fn parse_webstack_yaml(text: &str) -> Result<Vec<WebstackMirrorSectionDto>, Stri
         trimmed
     };
     let rows: Vec<YamlTaxonomy> =
-        serde_yaml::from_str(to_parse).map_err(|e| format!("YAML 解析失败: {}", e))?;
+        serde_norway::from_str(to_parse).map_err(|e| format!("YAML 解析失败: {}", e))?;
     Ok(yaml_rows_to_sections(rows))
 }
 
