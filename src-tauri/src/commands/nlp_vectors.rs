@@ -132,7 +132,7 @@ pub(super) fn connect_at(path: &Path) -> Result<Connection, String> {
         let legacy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='embedding_rows')", [], |r| r.get(0)).map_err(|e| e.to_string())?;
         if legacy {
             tx.execute_batch("INSERT OR IGNORE INTO embedding_rows_v2(collection_id,line,text,label,tokens,used_tokens,vector) SELECT collection_id,line,text,label,tokens,used_tokens,vector FROM embedding_rows;").map_err(|e| e.to_string())?;
-            let missing: usize = tx.query_row("SELECT count(*) FROM embedding_rows a LEFT JOIN embedding_rows_v2 b ON a.collection_id=b.collection_id AND a.line=b.line WHERE b.line IS NULL OR a.vector!=b.vector OR a.text!=b.text OR a.label IS NOT b.label OR a.tokens!=b.tokens OR a.used_tokens!=b.used_tokens", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+            let missing: usize = tx.query_row("SELECT count(*) FROM embedding_rows a LEFT JOIN embedding_rows_v2 b ON a.collection_id=b.collection_id AND a.line=b.line WHERE b.line IS NULL OR a.vector!=b.vector OR a.text!=b.text OR a.label IS NOT b.label OR a.tokens!=b.tokens OR a.used_tokens!=b.used_tokens", [], |r| r.get::<_, i64>(0).map(|value| value as usize)).map_err(|e| e.to_string())?;
             if missing != 0 {
                 return Err("旧向量库迁移校验失败，已回滚；原始数据未改动".into());
             }
@@ -311,11 +311,11 @@ fn create_with_contract(
             insert
                 .execute(params![
                     collection.id,
-                    row.line,
+                    row.line as i64,
                     row.text,
                     row.label,
-                    row.tokens,
-                    row.used_tokens,
+                    row.tokens as i64,
+                    row.used_tokens as i64,
                     blob(&normalized(&row.vector, dimensions)?),
                     row.id,
                     row.document_id,
@@ -357,7 +357,7 @@ fn read_rows(
 ) -> Result<Vec<VectorRow>, String> {
     let mut stmt=conn.prepare("SELECT line,text,label,tokens,used_tokens,vector,external_id,document_id,metadata FROM embedding_rows_v2 WHERE collection_id=?1 ORDER BY line LIMIT ?2 OFFSET ?3").map_err(|e|e.to_string())?;
     let rows = stmt
-        .query_map(params![id, limit, offset], |r| {
+        .query_map(params![id, limit as i64, offset as i64], |r| {
             let raw: String = r.get(8)?;
             let metadata = serde_json::from_str(&raw).map_err(|e| {
                 rusqlite::Error::FromSqlConversionFailure(
@@ -367,11 +367,11 @@ fn read_rows(
                 )
             })?;
             Ok(VectorRow {
-                line: r.get(0)?,
+                line: r.get::<_, i64>(0)? as usize,
                 text: r.get(1)?,
                 label: r.get(2)?,
-                tokens: r.get(3)?,
-                used_tokens: r.get(4)?,
+                tokens: r.get::<_, i64>(3)? as usize,
+                used_tokens: r.get::<_, i64>(4)? as usize,
                 vector: decode(&r.get::<_, Vec<u8>>(5)?),
                 id: r.get(6)?,
                 document_id: r.get(7)?,
@@ -530,12 +530,12 @@ fn search(
                 vector,
                 label,
                 threshold,
-                top_k,
+                top_k as i64,
                 field,
                 path,
                 value
             ],
-            |r| r.get::<_, usize>(0),
+            |r| r.get::<_, i64>(0).map(|value| value as usize),
         )
         .map_err(|e| e.to_string())?;
     let sql=format!("SELECT line,text,label,max(-1.0,min(1.0,1.0-vec_distance_cosine(vector,?2))) AS score,external_id,document_id,metadata FROM embedding_rows_v2 WHERE {predicate} AND score>=?4 ORDER BY score DESC,line ASC LIMIT ?5");
@@ -547,7 +547,7 @@ fn search(
                 vector,
                 label,
                 threshold,
-                top_k,
+                top_k as i64,
                 field,
                 path,
                 value
@@ -563,7 +563,7 @@ fn search(
                 })?;
                 Ok(SearchHit {
                     rank: 0,
-                    line: r.get(0)?,
+                    line: r.get::<_, i64>(0)? as usize,
                     text: r.get(1)?,
                     label: r.get(2)?,
                     score: r.get(3)?,
@@ -626,7 +626,7 @@ pub async fn nlp_vector_remove(id: String, expected_count: usize) -> Result<(), 
             .query_row(
                 "SELECT count(*) FROM embedding_rows_v2 WHERE collection_id=?1",
                 [&id],
-                |r| r.get(0),
+                |r| r.get::<_, i64>(0).map(|value| value as usize),
             )
             .map_err(|e| e.to_string())?;
         if count != expected_count || count == 0 {
@@ -853,7 +853,8 @@ mod tests {
             assert!(store(&mut conn, wrong, dimensions).is_err());
             assert_eq!(
                 conn.query_row("SELECT count(*) FROM embedding_collections", [], |r| r
-                    .get::<_, usize>(0))
+                    .get::<_, i64>(0)
+                    .map(|value| value as usize))
                     .unwrap(),
                 1
             );
@@ -864,7 +865,8 @@ mod tests {
             .unwrap();
             assert_eq!(
                 conn.query_row("SELECT count(*) FROM embedding_rows_v2", [], |r| r
-                    .get::<_, usize>(0))
+                    .get::<_, i64>(0)
+                    .map(|value| value as usize))
                     .unwrap(),
                 0
             );
@@ -975,7 +977,8 @@ mod tests {
             assert!(data.collection.fingerprint.is_none());
             assert_eq!(
                 conn.query_row("SELECT count(*) FROM embedding_rows", [], |r| r
-                    .get::<_, usize>(0))
+                    .get::<_, i64>(0)
+                    .map(|value| value as usize))
                     .unwrap(),
                 1
             );

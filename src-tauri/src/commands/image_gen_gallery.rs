@@ -43,14 +43,18 @@ fn optimization_plan(directory: &Path) -> Result<GalleryOptimizationPlan, String
             .query_row(
                 "SELECT COUNT(*), COALESCE(SUM(LENGTH(image)),0) FROM thumbnails",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? as u64)),
             )
             .map_err(|e| e.to_string())?;
         let pages: u64 = connection
-            .query_row("PRAGMA freelist_count", [], |r| r.get(0))
+            .query_row("PRAGMA freelist_count", [], |r| {
+                r.get::<_, i64>(0).map(|value| value as u64)
+            })
             .map_err(|e| e.to_string())?;
         let page_size: u64 = connection
-            .query_row("PRAGMA page_size", [], |r| r.get(0))
+            .query_row("PRAGMA page_size", [], |r| {
+                r.get::<_, i64>(0).map(|value| value as u64)
+            })
             .map_err(|e| e.to_string())?;
         plan.database_bytes = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
         plan.thumbnail_count = count;
