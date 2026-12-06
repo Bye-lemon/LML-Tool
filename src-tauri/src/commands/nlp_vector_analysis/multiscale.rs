@@ -1,5 +1,5 @@
 use super::{checkpoint, histogram, mean, quantile, stats, AnalysisOptions};
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{rngs::StdRng, RngExt, SeedableRng};
 use serde_json::{json, Value};
 use std::sync::atomic::AtomicBool;
 
@@ -15,7 +15,7 @@ fn mean_ci(values: &[f64], seed: u64, cancel: &AtomicBool) -> Result<Value, Stri
         checkpoint(cancel)?;
         means.push(
             (0..values.len())
-                .map(|_| values[rng.gen_range(0..values.len())])
+                .map(|_| values[rng.random_range(0..values.len())])
                 .sum::<f64>()
                 / values.len() as f64,
         );

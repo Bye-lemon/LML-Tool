@@ -7,7 +7,7 @@ mod profile;
 mod threshold;
 use crate::task_manager::{manager, TaskError, TaskKind};
 use nalgebra::{DMatrix, SymmetricEigen};
-use rand::{rngs::StdRng, seq::SliceRandom, Rng, SeedableRng};
+use rand::{rngs::StdRng, seq::SliceRandom, RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -248,8 +248,8 @@ fn analyze_with_cancellation(
     } else {
         (0..20000)
             .map(|_| {
-                let i = rng.gen_range(0..count);
-                let mut j = rng.gen_range(0..count - 1);
+                let i = rng.random_range(0..count);
+                let mut j = rng.random_range(0..count - 1);
                 if j >= i {
                     j += 1;
                 }
