@@ -65,16 +65,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          # GitHub 会把非 ASCII 的产品名从资产文件名里清掉，显式用 ASCII 前缀保证文件名稳定
+          releaseAssetNamePattern: "lml-tool_[version]_[arch][setup][ext]"
           args: --bundles nsis,msi --no-sign
           tagName: ${{ github.ref_name }}
           releaseName: "lml-tool ${{ github.ref_name }}"
           releaseBody: |
             ## lml-tool ${{ github.ref_name }}
 
-            Windows 安装包（文件名含软件名 `英平的工具箱`）：
+            Windows 安装包：
 
-            - NSIS: `英平的工具箱_*_x64-setup.exe`
-            - MSI: `英平的工具箱_*_x64_*.msi`
+            - NSIS: `lml-tool_*_x64-setup.exe`
+            - MSI: `lml-tool_*_x64.msi`
 
             > 本版本为**未签名构建**（没有 Authenticode 证书，也没有 Tauri 更新签名），
             > 安装时可能出现 Windows SmartScreen「未知发布者」提示；
