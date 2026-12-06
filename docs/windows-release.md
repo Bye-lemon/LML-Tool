@@ -4,13 +4,17 @@
 
 下载入口、已发布附件和截至 2026-10-10 的版本状态见 [README：Windows 下载与安装](../README.md#windows-下载与安装)。当前源码版本为 `3.0.12`，最新已发布版本为 `v0.2.9`；`v3.0.8` 的 Release 工作流失败，没有已发布的 Windows 安装包。本地验收包和源码标签不构成公开发布。
 
-`Bye-lemon/lml-tookits` 的 [Release 工作流](../.github/workflows/release.yml) 配置为：执行质量检查，准备 Authenticode 签名与 Tauri 更新签名配置，构建 NSIS/MSI 和 `latest.json`，上传到草稿 Release（`releaseDraft: true`）。这些步骤只有成功执行后才会产生对应产物。审核安装、升级和卸载结果后再发布草稿，发布前不会进入 `releases/latest` 更新通道。
+`Bye-lemon/lml-tookits` 的 [Release 工作流](../.github/workflows/release.yml) 配置为：执行质量检查，构建 NSIS/MSI 并上传到草稿 Release（`releaseDraft: true`）。审核安装、升级和卸载结果后再发布草稿，发布前不会进入 `releases/latest` 更新通道。
 
 发布必须使用与应用版本一致的标签，格式为 `v<应用版本>`；当前源码版本对应 `v3.0.12`。标签存在不表示发布成功。手动运行工作流也需选择对应标签；分支触发、版本不匹配或缺少签名配置会在构建发布产物前明确失败。
 
 工作流的 Release 说明模板使用 `英平的工具箱_*_x64-setup.exe` 和 `英平的工具箱_*_x64_*.msi`，表示当前配置下的预期命名。最终名称以成功构建产物和已发布 Assets 为准。已发布 `v0.2.9` 的附件仍使用 `lml-tool_0.2.9_*`，不能按当前中文产品名改写其下载地址。
 
-仓库 `tauri.conf.json` 的更新公钥留空，普通开发构建只提供发布页下载入口。签名构建通过临时配置注入公开验证密钥，私钥只进入 CI Secret；不要把私钥、证书或密码放入仓库。Windows 代码签名与 Tauri 更新签名是两套不同用途的凭据。
+仓库 `tauri.conf.json` 的更新公钥留空，普通开发构建只提供发布页下载入口。
+
+**当前暂未配置签名凭据，发布流程直接构建未签名安装包**：不注入 Authenticode 证书，也不生成 Tauri 更新签名与 `latest.json`。因此安装时可能出现 Windows SmartScreen「未知发布者」提示，应用内自动更新暂不可用。签名流程代码保留在 `scripts/prepare-windows-release.ps1`，等凭据就绪后再接回工作流。
+
+签名恢复时使用以下配置。签名构建通过临时配置注入公开验证密钥，私钥只进入 CI Secret；不要把私钥、证书或密码放入仓库。Windows 代码签名与 Tauri 更新签名是两套不同用途的凭据。
 
 | GitHub 配置                          | 类型                | 用途                                        |
 | ------------------------------------ | ------------------- | ------------------------------------------- |

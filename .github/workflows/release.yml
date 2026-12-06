@@ -60,23 +60,12 @@ jobs:
           npm run lint:ci &&
           npm run format:check
 
-      - name: Prepare signed Windows release
-        shell: pwsh
-        env:
-          LML_UPDATER_PUBLIC_KEY: ${{ vars.LML_UPDATER_PUBLIC_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: ./scripts/prepare-windows-release.ps1
-
       - name: Build and publish release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          args: --config "${{ github.workspace }}/src-tauri/tauri.release.generated.json"
+          args: --bundles nsis,msi --no-sign
           tagName: ${{ github.ref_name }}
           releaseName: "lml-tool ${{ github.ref_name }}"
           releaseBody: |
@@ -86,6 +75,10 @@ jobs:
 
             - NSIS: `英平的工具箱_*_x64-setup.exe`
             - MSI: `英平的工具箱_*_x64_*.msi`
+
+            > 本版本为**未签名构建**（没有 Authenticode 证书，也没有 Tauri 更新签名），
+            > 安装时可能出现 Windows SmartScreen「未知发布者」提示；
+            > 应用内自动更新暂不可用（不生成 latest.json）。
 
             安装后的应用名称、快捷方式及窗口标题统一为「英平的工具箱」。详见下方 Assets。
           releaseDraft: true
