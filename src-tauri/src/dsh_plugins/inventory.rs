@@ -356,7 +356,11 @@ fn disk_free_bytes(profile: &Path) -> i64 {
             )
         }
         .is_ok();
-        return if ok { available as i64 } else { -1 };
+        if ok {
+            available as i64
+        } else {
+            -1
+        }
     }
     #[cfg(not(windows))]
     {
@@ -525,7 +529,7 @@ fn build_row(
     let skipped_newer = picked
         .cooling
         .as_ref()
-        .filter(|cooling| &Some((*cooling).clone()) != &latest)
+        .filter(|cooling| Some((*cooling).clone()) != latest)
         .map(|cooling| {
             format!(
                 "更新的 {} 发布不足 {} 小时，暂不更新",
@@ -610,6 +614,9 @@ fn git_head(profile: &Path, name: &str) -> String {
         installed_version(profile, name)
     }
 }
+
+#[allow(dead_code)]
+fn _pathbuf_hint(_: PathBuf) {}
 
 #[cfg(test)]
 mod tests {
@@ -709,6 +716,3 @@ mod tests {
         );
     }
 }
-
-#[allow(dead_code)]
-fn _pathbuf_hint(_: PathBuf) {}

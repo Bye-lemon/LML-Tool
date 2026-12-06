@@ -61,8 +61,12 @@ pub async fn dsh_plugins_processes(
 }
 
 #[tauri::command]
-pub fn dsh_plugins_apply_token(profile: String, plugins: Vec<String>) -> String {
-    dsh_plugins::apply_confirm_token(&profile, &plugins)
+pub async fn dsh_plugins_apply_token(
+    profile: String,
+    plugins: Vec<String>,
+) -> Result<String, String> {
+    // 令牌按 apply 实际安装的规范化列表生成；规范化要读清单（会查 registry），放到阻塞线程。
+    crate::blocking::run(move || dsh_plugins::apply_confirm_token(&profile, &plugins)).await?
 }
 
 #[tauri::command]

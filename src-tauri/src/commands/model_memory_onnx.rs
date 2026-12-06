@@ -704,7 +704,7 @@ mod tests {
     }
 
     fn number_field(number: u64, value: u64) -> Vec<u8> {
-        let mut bytes = varint((number << 3) | 0);
+        let mut bytes = varint(number << 3);
         bytes.extend(varint(value));
         bytes
     }

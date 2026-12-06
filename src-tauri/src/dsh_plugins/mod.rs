@@ -737,8 +737,11 @@ pub struct ApplyRequestDto {
     pub dry_run: bool,
 }
 
-pub fn apply_confirm_token(profile: &str, plugins: &[String]) -> String {
-    confirm_token("apply", &subject(profile, plugins))
+pub fn apply_confirm_token(profile: &str, plugins: &[String]) -> Result<String, String> {
+    // 令牌必须由 apply 实际执行的同一份规范化结果生成：选择顺序、重复项、空列表展开
+    // 只要有一处不一致，"开始安装"就会永远报确认已过期。
+    let plugins = canonical_plugins(profile, plugins)?;
+    Ok(confirm_token("apply", &subject(profile, &plugins)))
 }
 
 fn subject(profile: &str, plugins: &[String]) -> String {
@@ -770,6 +773,11 @@ pub fn apply(
 
 fn canonical_plugins(profile: &str, plugins: &[String]) -> Result<Vec<String>, String> {
     let inventory = build_inventory(&resolve_profile(Some(profile))?, &load_settings())?;
+    canonical_selection(&inventory.rows, plugins)
+}
+
+/// 令牌与安装共用的选择规范化：去空白、空列表展开为全部可更新项、排序去重。
+fn canonical_selection(rows: &[PluginRowDto], plugins: &[String]) -> Result<Vec<String>, String> {
     let mut names = plugins
         .iter()
         .map(|name| name.trim().to_string())
@@ -777,8 +785,7 @@ fn canonical_plugins(profile: &str, plugins: &[String]) -> Result<Vec<String>, S
         .collect::<Vec<_>>();
     if names.is_empty() {
         // 不指定插件时安装所有"可更新"的项。
-        names = inventory
-            .rows
+        names = rows
             .iter()
             .filter(|row| row.state == PluginUpdateState::Outdated)
             .map(|row| row.name.clone())
@@ -787,8 +794,7 @@ fn canonical_plugins(profile: &str, plugins: &[String]) -> Result<Vec<String>, S
     if names.is_empty() {
         return Err("没有需要安装的更新".into());
     }
-    let known = inventory
-        .rows
+    let known = rows
         .iter()
         .map(|row| row.name.as_str())
         .collect::<HashSet<_>>();
@@ -1528,6 +1534,117 @@ mod install_tests {
         let output = lines(&["a", "", "b", "c", "d", "e"]);
         assert_eq!(tail_lines(&output, 2), "d / e");
         assert_eq!(tail_lines(&[], 3), "没有输出");
+    }
+}
+
+#[cfg(test)]
+mod confirm_tests {
+    use super::*;
+
+    fn row(name: &str, state: PluginUpdateState) -> PluginRowDto {
+        PluginRowDto {
+            name: name.into(),
+            version_spec: "0.1.0".into(),
+            installed: "0.1.0".into(),
+            latest: if state == PluginUpdateState::Outdated {
+                "0.2.0"
+            } else {
+                "0.1.0"
+            }
+            .into(),
+            source: PluginSourceKind::Npm,
+            state,
+            registry: "https://registry.example/".into(),
+            isolation_hours: 0.0,
+            published_at: "2026-11-30T00:00:00Z".into(),
+            note: String::new(),
+        }
+    }
+
+    fn inventory() -> Vec<PluginRowDto> {
+        vec![
+            row("dsh-mnemon", PluginUpdateState::Outdated),
+            row("dsh-open-artifact", PluginUpdateState::Outdated),
+            row("dsh-context", PluginUpdateState::Current),
+        ]
+    }
+
+    #[test]
+    fn selection_order_does_not_change_the_token_subject() {
+        // 取消再勾选、在详情里追加目标版本都会改变 Set 的插入顺序：
+        // 两种顺序必须规范化成同一份列表，令牌才能与 apply 校验的主题一致。
+        let inserted_one_way = canonical_selection(
+            &inventory(),
+            &[" dsh-open-artifact".into(), "dsh-mnemon".into()],
+        )
+        .expect("canonical");
+        let inserted_another_way = canonical_selection(
+            &inventory(),
+            &[
+                "dsh-mnemon".into(),
+                "dsh-open-artifact".into(),
+                " dsh-open-artifact ".into(),
+            ],
+        )
+        .expect("canonical");
+        assert_eq!(
+            inserted_one_way,
+            vec!["dsh-mnemon".to_string(), "dsh-open-artifact".to_string()]
+        );
+        assert_eq!(inserted_one_way, inserted_another_way);
+        assert_eq!(
+            subject("C:/profile", &inserted_one_way),
+            subject("C:/profile", &inserted_another_way)
+        );
+    }
+
+    #[test]
+    fn blank_selection_expands_to_every_outdated_plugin() {
+        // 空列表只在这里定义一次语义：全部可更新项，排序去重。
+        let expanded =
+            canonical_selection(&inventory(), &["".into(), "   ".into()]).expect("expand");
+        assert_eq!(
+            expanded,
+            vec!["dsh-mnemon".to_string(), "dsh-open-artifact".to_string()]
+        );
+        assert_eq!(
+            canonical_selection(&inventory(), &[]).expect("expand"),
+            expanded
+        );
+    }
+
+    #[test]
+    fn unknown_plugin_is_rejected_before_a_token_is_issued() {
+        let err = canonical_selection(&inventory(), &["dsh-missing".into()]).expect_err("unknown");
+        assert!(err.contains("dsh-missing"), "{err}");
+    }
+
+    #[test]
+    fn nothing_to_install_is_reported_once() {
+        let current = vec![row("dsh-context", PluginUpdateState::Current)];
+        let err = canonical_selection(&current, &[]).expect_err("nothing outdated");
+        assert!(err.contains("没有需要安装的更新"), "{err}");
+    }
+
+    #[test]
+    fn token_only_accepts_the_canonical_order() {
+        let names = canonical_selection(
+            &inventory(),
+            &["dsh-open-artifact".into(), "dsh-mnemon".into()],
+        )
+        .expect("canonical");
+        let token = confirm_token("apply", &subject("C:/profile", &names));
+        assert!(check_confirm("apply", &subject("C:/profile", &names), &token).is_ok());
+        // 未规范化的顺序（旧前端直接 Array.from(selected) 的形态）必须对不上。
+        assert!(check_confirm(
+            "apply",
+            &subject(
+                "C:/profile",
+                &["dsh-open-artifact".into(), "dsh-mnemon".into()]
+            ),
+            &token
+        )
+        .is_err());
     }
 }
 
