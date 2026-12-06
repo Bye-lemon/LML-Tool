@@ -139,5 +139,9 @@
       "@tanstack/react-table",
       "@tanstack/table-core"
     ]
+  },
+  "allowScripts": {
+    "onnxruntime-node@1.30.0": true,
+    "protobufjs@7.6.6": true
   }
 }

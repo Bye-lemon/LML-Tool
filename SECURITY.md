@@ -2,20 +2,29 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security fixes land on the latest 3.0.x desktop release. Older builds are not patched.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Version        | Supported          |
+| -------------- | ------------------ |
+| 3.0.x (latest) | :white_check_mark: |
+| < 3.0          | :x:                |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please report vulnerabilities privately through GitHub Security Advisories:
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+1. Open <https://github.com/Bye-lemon/lml-tookits/security/advisories/new>.
+2. Describe the affected version, impact, and reproduction steps.
+3. Do not open a public issue for an unpatched vulnerability.
+
+Acknowledgement target: 3 working days. Triage and a fix or mitigation target: 14 days for high severity, 30 days for other issues. You will be credited in the advisory unless you ask otherwise.
+
+## Scope
+
+In scope: the desktop application (Rust backend and web frontend), the release pipeline and installer, and dependency handling documented in `docs/dependency-audit.md`.
+
+Out of scope: findings that require an attacker to already control the local Windows account, social engineering, and issues in third-party services the app merely links to.
+
+## Dependency security
+
+Dependabot and CI gate dependency advisories (`npm audit`, `cargo audit`, OSV scan). The two known-accepted advisories are backported patches under `src-tauri/vendor/` and are tracked with review dates in `docs/dependency-audit.md`.
