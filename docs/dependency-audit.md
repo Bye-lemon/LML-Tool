@@ -62,5 +62,5 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 
 - 最终 OSV 扫描：真实告警 47 → 3，全部来自已回填补丁的 glib / lru（即上方 ignore 项），其余依赖清零。
 - 复测：`cargo test --lib` 559 通过、3 个 `ReplaceFileW` 用例在受限会话因 `0x80070005` 失败（工作区 TEMP 复跑同样失败，CI 的 GitHub Windows runner 不受影响）；npm 侧 313 文件 1839 通过。
-- 最终 MSI 构建与产物路径见本次目标交付说明。
+- MSI 打包：release 构建成功（`src-tauri/target/release/lml-tool-desktop.exe`），但 `light.exe` 在受限会话报 `LGHT0001：客户端没有所需的特权`（创建带 ACL 临时目录失败）。按仓库约定需一次完全访问后执行 `npx tauri build --bundles msi`；本次会话审批不可用，未产出包含本次升级的安装包。
 - 审计数字以本地命令为准：GitHub Dependabot 的计数按「告警 × 清单」合并 GHSA/RUSTSEC，与本地清单口径不同。
