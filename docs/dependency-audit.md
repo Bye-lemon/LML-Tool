@@ -48,16 +48,19 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 
 ## 本轮处理进度
 
-| 阶段              | 结果                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------- |
-| P0 npm 生产依赖   | `npm audit --omit=dev` 6 → 0（zod 4.6.7、react-router-dom 7.18.7）                                              |
-| P1 npm 开发依赖   | 全量 `npm audit` 29 → 0（vite 8.4.1、vitest 5.1.2、typescript-eslint 8.74.0、cross-spawn 7.1.2、undici 7.30.5） |
-| P2 Rust 补丁级    | OSV 真实告警 47 → 13（rustls 组、tokio、url、cookie、ctutils、zstd 组、quinn、rustix）                          |
-| P3 zip / rusqlite | zip 2.4.2 → 9.0.5、rusqlite/libsqlite3-sys 升级分别单独提交                                                     |
-| P3 lru/glib       | 保留 vendor 补丁并加 audit/Dependabot ignore                                                                    |
-| P4 守卫           | `.github/dependabot.yml` 每周分组；CI 已有 npm audit 与 cargo audit 步骤                                        |
+| 阶段            | 结果                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| P0 npm 生产依赖 | `npm audit --omit=dev` 6 → 0（zod 4.6.7、react-router-dom 7.18.7）                                              |
+| P1 npm 开发依赖 | 全量 `npm audit` 29 → 0（vite 8.4.1、vitest 5.1.2、typescript-eslint 8.74.0、cross-spawn 7.1.2、undici 7.30.5） |
+| P2 Rust 补丁级  | OSV 真实告警 47 → 13（rustls 组、tokio、url、cookie、ctutils、zstd 组、quinn、rustix）                          |
+| P3 zip          | 2.4.2 → 9.0.5（write API 兼容，无源码改动），单独提交 1cf30c4                                                   |
+| P3 rusqlite     | 0.32.1 → 0.41.1 / libsqlite3-sys 0.30.1 → 0.39.1，usize/u64 读写改 i64 显式转换，单独提交 1a76faf               |
+| P3 lru/glib     | 保留 vendor 补丁并加 audit/Dependabot ignore                                                                    |
+| P4 守卫         | `.github/dependabot.yml` 每周分组；CI 已有 npm audit 与 cargo audit 步骤                                        |
 
 ## 剩余待办
 
-- zip 9 与 rusqlite 升级后，跑 `cargo test --lib materials`、`cargo test --lib system`、`cargo test --lib` 与一次 MSI 构建。
+- 最终 OSV 扫描：真实告警 47 → 3，全部来自已回填补丁的 glib / lru（即上方 ignore 项），其余依赖清零。
+- 复测：`cargo test --lib` 559 通过、3 个 `ReplaceFileW` 用例在受限会话因 `0x80070005` 失败（工作区 TEMP 复跑同样失败，CI 的 GitHub Windows runner 不受影响）；npm 侧 313 文件 1839 通过。
+- 最终 MSI 构建与产物路径见本次目标交付说明。
 - 审计数字以本地命令为准：GitHub Dependabot 的计数按「告警 × 清单」合并 GHSA/RUSTSEC，与本地清单口径不同。
