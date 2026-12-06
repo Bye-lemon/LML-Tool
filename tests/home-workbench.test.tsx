@@ -249,9 +249,11 @@ describe("daily workbench and mode switching", () => {
     expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
     const discard = await screen.findByRole("alertdialog");
-    expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
+    // 确认弹窗打开时宿主 dialog 可能被标记为 inert/aria-hidden，先从 DOM 断言它没有被销毁，
+    // 关闭确认弹窗后再按可访问角色断言仍是同一个 dialog。
+    expect(dialog.isConnected).toBe(true);
     await userEvent.click(within(discard).getByRole("button", { name: "继续编辑" }));
-    expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
+    expect(await screen.findByRole("dialog", { name: title })).toBe(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
     const confirmDiscard = await screen.findByRole("alertdialog");
     await userEvent.click(within(confirmDiscard).getByRole("button", { name: "放弃修改" }));

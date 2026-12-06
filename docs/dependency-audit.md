@@ -92,8 +92,8 @@ OSV 扫描会把 RustSec 的 “unmaintained” 信息类也列出来。它们�
 
 ## Dependabot PR 处理（2026-12-06）
 
-- 已合并：gitleaks-action 3.0.0、tauri-action 1.0.0、zstd 0.14.5、object 0.41.0、jieba-rs 0.11.0、tokenizers 0.23.2、cargo-patch 组（11 项）、npm minor/patch 组（45 项）。
-- 暂缓（需要迁移代码或等上游）：
-  - `jsdom 31`、`eslint 10`、`@babel/core 8`、`@testing-library/jest-dom 8`：分别是测试环境、lint 配置、构建链、断言库的大版本，需单独验证后再合。
+- 已合并：gitleaks-action 3.0.0、tauri-action 1.0.0、zstd 0.14.5、object 0.41.0、jieba-rs 0.11.0、tokenizers 0.23.2、cargo-patch 组（11 项）、npm minor/patch 组（45 项）、jsdom 31、@babel/core 8、@testing-library/jest-dom 8。
+- 关闭未合并：eslint 10（PR #27）。`npm ci` 报 ERESOLVE，eslint-plugin-jsx-a11y 等仍声明 eslint ^9 peer；等插件支持 eslint 10 后重新开启，已记入 TODO4Human。
+- 合并后 Dependabot 又开出 6 个后续 PR（rusqlite 0.43、dirs 7、rand 0.10、nalgebra 0.35、argon2 0.6、npm 小版本组），需要下一次迁移评估。
 - `@tanstack/react-virtual` 固定 `3.14.3`：3.14.31 在 jsdom 下会让虚拟化导航列表渲染后清空可见区间（`tests/nav-page.test.tsx` 回归），已在 dependabot 忽略该版本，3.15 发布后重新评估。
 - 合并后 Tauri 升到 2.13，Linux 侧 GTK/GLib 同步到 0.19/0.22，因此删除 glib vendor 补丁与 ignore；当前 vendored 补丁只剩 lru。
