@@ -4,7 +4,7 @@ use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
-use rand::RngCore;
+use rand::RngExt;
 use zeroize::Zeroizing;
 
 const SALT_LEN: usize = 16;
@@ -22,11 +22,11 @@ pub fn encrypt(plaintext: &[u8], password: &str) -> Result<(String, String, Stri
         ));
     }
     let mut salt = [0u8; SALT_LEN];
-    rand::thread_rng().fill_bytes(&mut salt);
+    rand::rng().fill(&mut salt);
     let key = derive_key(password, &salt)?;
 
     let mut nonce_bytes = [0u8; NONCE_LEN];
-    rand::thread_rng().fill_bytes(&mut nonce_bytes);
+    rand::rng().fill(&mut nonce_bytes);
     let cipher =
         Aes256Gcm::new_from_slice(key.as_ref()).map_err(|e| format!("初始化加密器失败: {e}"))?;
     let nonce = Nonce::from_slice(&nonce_bytes);
