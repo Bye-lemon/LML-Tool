@@ -52,7 +52,7 @@ zstd = { version = "0.14", default-features = false }
 tokei = { version = "14", default-features = false }
 ignore = "0.4"
 rayon = "1"
-tokenizers = { version = "0.22", default-features = false, features = ["onig"] }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 toml = "0.8"
 toml_edit = "0.22.27"
 serde_norway = "0.9"
