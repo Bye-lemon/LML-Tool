@@ -73,7 +73,7 @@ hf-xet = { version = "=1.6.0", default-features = false, features = ["native-tls
 sha2 = "0.10"
 rusqlite = { version = "0.41", features = ["bundled"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
-sqlite-vec = "=0.1.6"
+sqlite-vec = "=0.1.9"
 nalgebra = { version = "0.33", default-features = false, features = ["std"] }
 tantivy = { version = "=0.26.2", default-features = false, features = ["lz4-compression"] }
 jieba-rs = "=0.10.3"
