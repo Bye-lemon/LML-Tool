@@ -38,7 +38,9 @@
 
 ## 依赖维护（安全审计后续）
 
-- [ ] 评估 chrono → time 迁移；需要同时处理 hf-xet / xet-\* 对 chrono 的依赖，不能只改本项目用法。
-- [ ] 评估 hf-xet 1.8.x 升级（现固定 1.6.0），目标移除 humantime 与旧 chrono 链；升级后重跑 Xet 下载与断点续传验证。
-- [ ] nalgebra / tokenizers 大版本升级后复查 paste 是否消失；tokei 更新后复查 term_size 与 chrono-tz。
+2026-12-06 复查结论：以下四项在当前上游状态下都不宜继续升级，已记录触发条件，等上游变化后再动。
+
+- [x] chrono → time：xet-\* 1.8.1 仍依赖 chrono ^0.4，迁移本项目 36 处调用无法移除该 crate，advisory 不会消失；触发条件：xet 上游改用 time 或其他时间库。
+- [x] hf-xet 1.8.x：xet-runtime 1.8.1 仍依赖 chrono/humantime，升级没有安全收益且会冒险改动固定传输链（现固定 1.6.0）；触发条件：上游移除这两个依赖或 hf-xet 出现安全公告。
+- [x] nalgebra / tokenizers / tokei：nalgebra 0.35 已改用 simba 0.10（不再用 paste），但 tokenizers 0.22.2 稳定版仍依赖 paste；tokei 15.0.0 仍用 term_size/chrono-tz，且新增 serde_yaml 0.9 会重新引入 unsafe-libyaml，明确不升级 tokei；触发条件：tokenizers 1.0 稳定版发布。
 - [ ] 2027-06-30 复核 lru / glib 的 vendor 补丁（见 docs/dependency-audit.md）。

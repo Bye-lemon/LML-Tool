@@ -69,17 +69,17 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 
 OSV 扫描会把 RustSec 的 “unmaintained” 信息类也列出来。它们没有已知可利用路径，但意味着将来出问题上游不会修；按“能否移除”分类登记。
 
-| crate                                   | 引入方                               | 参与 Windows 构建 | 结论 / 条件                                                                                           |
-| --------------------------------------- | ------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------- |
-| chrono 0.4.45                           | 直接依赖 + hf-xet / xet-\*           | 是                | 直接用法可迁移到 time，但 xet 传输链仍依赖 chrono；需与 hf-xet 升级一起评估，已进 backlog             |
-| chrono-tz / chrono-tz-build 0.9.0       | tokei 的 build-dependency（tera）    | 是（构建期）      | tokei 15.0.0 仍使用 tera；等 tokei 上游调整                                                           |
-| humantime 2.4.0                         | xet-runtime（hf-xet）                | 是                | 随 hf-xet 1.8.x 评估移除，已进 backlog                                                                |
-| paste 1.0.15                            | simba/nalgebra、tokenizers           | 是                | nalgebra 0.35 仍经 simba；tokenizers 1.0 才移除，等上游                                               |
-| pin-utils 0.1.0                         | aws-smithy-http                      | 是                | AWS SDK 内部使用，暂无法移除                                                                          |
-| term_size 0.3.2                         | tokei                                | 是（构建期）      | tokei 15.0.0 仍使用，等上游                                                                           |
-| proc-macro-error 1.0.4                  | 仅 Cargo.lock，不在构建图            | 否                | 无需处理，升级相关 crate 后自然消失                                                                   |
-| zbus_names / zvariant / zvariant_derive | keyring 的 Linux secret-service 后端 | 否                | 仅 Linux 目标，Windows 构建不编译                                                                     |
-| unsafe-libyaml 0.2.11                   | serde_yaml 0.9                       | 是                | **已解决**：YAML 处理迁移到维护中的 serde_norway（内部为 unsafe-libyaml-norway），不再命中该 advisory |
+| crate                                   | 引入方                                                    | 参与 Windows 构建 | 结论 / 条件                                                                                                                                      |
+| --------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| chrono 0.4.45                           | 直接依赖 + hf-xet / xet-\*                                | 是                | 复查 xet-\* 1.8.1 仍要求 chrono ^0.4：迁移本项目 36 处调用到 time 也无法移除该 crate，advisory 不会消失；等 xet 上游迁移后再做，暂不安排代码迁移 |
+| chrono-tz / chrono-tz-build 0.9.0       | tokei 的 build-dependency（tera）                         | 是（构建期）      | tokei 15.0.0 仍使用 tera；等 tokei 上游调整                                                                                                      |
+| humantime 2.4.0                         | xet-runtime（hf-xet）                                     | 是                | 复查 hf-xet 1.8.1 的 xet-runtime 仍要求 humantime ^2.1：升级不解决；hf-xet 仍固定 1.6.0（传输协议/API），等上游                                  |
+| paste 1.0.15                            | tokenizers（nalgebra 0.35 已改 simba 0.10，不再用 paste） | 是                | 阻塞在 tokenizers：稳定版 0.22.2 仍依赖 paste，1.0 仅有 RC；等 tokenizers 稳定版                                                                 |
+| pin-utils 0.1.0                         | aws-smithy-http                                           | 是                | aws-smithy-http 0.64.3 已不再直接依赖 pin-utils；需整条 AWS SDK 升级（EC2 SDK 1.x 新版）才可能移除，成本高，暂缓                                 |
+| term_size 0.3.2                         | tokei                                                     | 是（构建期）      | 复查 tokei 15.0.0 仍依赖 tera/term_size，且新增 serde_yaml 0.9（会重新引入 unsafe-libyaml）；明确保持 tokei 14.0.0 不升级                        |
+| proc-macro-error 1.0.4                  | 仅 Cargo.lock，不在构建图                                 | 否                | 无需处理，升级相关 crate 后自然消失                                                                                                              |
+| zbus_names / zvariant / zvariant_derive | keyring 的 Linux secret-service 后端                      | 否                | 仅 Linux 目标，Windows 构建不编译                                                                                                                |
+| unsafe-libyaml 0.2.11                   | serde_yaml 0.9                                            | 是                | **已解决**：YAML 处理迁移到维护中的 serde_norway（内部为 unsafe-libyaml-norway），不再命中该 advisory                                            |
 
 复核时跑 `node .cache/osv-cargo.mjs` 或 `cargo audit`；当前剩余 unmaintained 11 条（原 12 条，unsafe-libyaml 已移除）。
 
