@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Download, Eye, Upload } from "@/components/ui/fluent-icons";
+import { Copy, Download, Eye, Upload } from "@/components/ui/fluent-icons";
 import { toast } from "@/lib/toast";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { useModals } from "@/components/layout/ConfirmProvider";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { RadioOptionGroup } from "@/components/settings/RadioOptionGroup";
@@ -22,6 +23,13 @@ import type { BackupPreviewDto } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 
 type ImportMode = "merge" | "replace";
+
+interface ImportResultView {
+  message: string;
+  backupPath: string | null;
+}
+
+const PRE_IMPORT_BACKUP_HINT = "%USERPROFILE%\\.lml-tool\\backups";
 
 function resolvePath(pathOrRef: string | { path?: string } | null | undefined): string {
   if (typeof pathOrRef === "string") return pathOrRef;
@@ -47,6 +55,8 @@ export default function ConfigBackupSettings() {
   const [preview, setPreview] = useState<BackupPreviewDto | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [importResult, setImportResult] = useState<ImportResultView | null>(null);
+  const [backupCopied, setBackupCopied] = useState(false);
 
   const sectionKey = sections.map((section) => section.id).join("\0");
   const [previousSections, setPreviousSections] = useState(sectionKey);
@@ -135,6 +145,8 @@ export default function ConfigBackupSettings() {
     setImportPath(path);
     setPreview(null);
     setImportSections(new Set());
+    setImportResult(null);
+    setBackupCopied(false);
   }, []);
 
   const handlePreview = useCallback(async () => {
@@ -144,6 +156,7 @@ export default function ConfigBackupSettings() {
     }
     setPreview(null);
     setImportSections(new Set());
+    setImportResult(null);
     try {
       const data = await previewBackup.mutateAsync({ path: importPath, password: importPassword });
       setPreview(data);
@@ -172,13 +185,21 @@ export default function ConfigBackupSettings() {
         sections: Array.from(importSections),
       });
       toast.success(result.message);
-      if (result.pre_import_backup) {
-        toast.info(`导入前已自动备份至：${result.pre_import_backup}`);
-      }
+      setImportResult({ message: result.message, backupPath: result.pre_import_backup ?? null });
+      setBackupCopied(false);
     } catch (e) {
       toast.error(String(e));
     }
   }, [importPath, importPassword, importMode, importSections, preview, importBackup]);
+
+  const copyBackupPath = useCallback(async (path: string) => {
+    try {
+      await navigator.clipboard.writeText(path);
+      setBackupCopied(true);
+    } catch {
+      toast.error("复制失败，请手动选择路径。");
+    }
+  }, []);
 
   if (isLoading) {
     return (
@@ -283,6 +304,8 @@ export default function ConfigBackupSettings() {
                 setImportPassword(e.target.value);
                 setPreview(null);
                 setImportSections(new Set());
+                setImportResult(null);
+                setBackupCopied(false);
               }}
             />
           </div>
@@ -356,14 +379,14 @@ export default function ConfigBackupSettings() {
                   },
                 ]}
               />
-              <Button
-                type="button"
-                disabled={!preview || importSections.size === 0 || previewBackup.isPending || importBackup.isPending}
-                onClick={() => void handleImport()}
-              >
-                {importBackup.isPending ? <Spinner size="sm" className="mr-2" /> : <Upload className="mr-2 h-4 w-4" />}
-                {importBackup.isPending ? "导入中…" : importMode === "replace" ? "确认覆盖导入" : "确认合并导入"}
-              </Button>
+              <ImportConfirmButton
+                preview={preview}
+                selectedSections={importSections}
+                mode={importMode}
+                disabled={importSections.size === 0 || previewBackup.isPending || importBackup.isPending}
+                pending={importBackup.isPending}
+                onImport={() => void handleImport()}
+              />
               {importBackup.isPending ? (
                 <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
                   正在写入配置并同步密钥…
@@ -371,8 +394,80 @@ export default function ConfigBackupSettings() {
               ) : null}
             </div>
           ) : null}
+          {importResult ? (
+            <div className="bg-muted/30 space-y-3 rounded-md border p-4 text-sm" role="status" aria-live="polite">
+              <p className="font-medium">{importResult.message}</p>
+              {importResult.backupPath ? (
+                <div className="space-y-2">
+                  <p className="text-muted-foreground">导入前的自动备份</p>
+                  <div className="flex items-start gap-2">
+                    <code className="min-w-0 flex-1 break-all">{importResult.backupPath}</code>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => importResult.backupPath && void copyBackupPath(importResult.backupPath)}
+                    >
+                      <Copy className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                      {backupCopied ? "已复制" : "复制路径"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-muted-foreground">本次导入前没有可备份的配置文件。</p>
+              )}
+            </div>
+          ) : null}
         </SettingsSection>
       </div>
     </>
+  );
+}
+
+function ImportConfirmButton({
+  preview,
+  selectedSections,
+  mode,
+  disabled,
+  pending,
+  onImport,
+}: {
+  preview: BackupPreviewDto;
+  selectedSections: ReadonlySet<string>;
+  mode: ImportMode;
+  disabled: boolean;
+  pending: boolean;
+  onImport: () => void;
+}) {
+  const { showConfirm } = useModals();
+  const handleClick = async () => {
+    if (mode === "replace") {
+      const kept = preview.sections
+        .filter((section) => selectedSections.has(section.id))
+        .map((section) => section.label);
+      const cleared = preview.sections
+        .filter((section) => !selectedSections.has(section.id))
+        .map((section) => section.label);
+      const confirmed = await showConfirm(
+        "覆盖导入配置",
+        [
+          "将用备份中的 " + kept.length + " 个配置段替换当前配置：" + kept.join("、") + "。",
+          cleared.length > 0
+            ? "以下 " + cleared.length + " 个配置段将被清空：" + cleared.join("、") + "。"
+            : "未选中的配置段将被清空。",
+          "导入前会先把当前配置自动备份到 " + PRE_IMPORT_BACKUP_HINT + "。",
+        ].join("\n"),
+        { danger: true, confirmText: "覆盖导入" },
+      );
+      if (!confirmed) return;
+    }
+    onImport();
+  };
+
+  return (
+    <Button type="button" disabled={disabled} onClick={() => void handleClick()}>
+      {pending ? <Spinner size="sm" className="mr-2" /> : <Upload className="mr-2 h-4 w-4" />}
+      {pending ? "导入中…" : mode === "replace" ? "确认覆盖导入" : "确认合并导入"}
+    </Button>
   );
 }

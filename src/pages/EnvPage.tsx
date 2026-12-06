@@ -454,6 +454,12 @@ export default function EnvPage() {
     },
     ["session", "scenes"],
   );
+  // Local panels are heavy and load native state, so mount them on first visit and
+  // keep them mounted afterwards; switching tabs must not discard their drafts.
+  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<string>>(() => new Set([activeTab]));
+  if (!mountedTabs.has(activeTab)) {
+    setMountedTabs((current) => new Set(current).add(activeTab));
+  }
   return (
     <PageShell>
       <ToolPageHead title="环境变量" help="应用用户环境变量后，请新开终端生效。" />
@@ -468,10 +474,10 @@ export default function EnvPage() {
         <TabsContent value="user">
           <UserEnvironmentPanel />
         </TabsContent>
-        <TabsContent value="session">
+        <TabsContent value="session" forceMount={mountedTabs.has("session")}>
           <ProjectSessionPanel />
         </TabsContent>
-        <TabsContent value="scenes">
+        <TabsContent value="scenes" forceMount={mountedTabs.has("scenes")}>
           <EnvironmentScenesPanel />
         </TabsContent>
         <TabsContent value="projects">

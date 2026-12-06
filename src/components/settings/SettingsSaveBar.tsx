@@ -5,13 +5,22 @@ import { cn } from "@/lib/utils";
 
 interface SettingsSaveBarProps {
   saving?: boolean;
+  /** Blocks the action while the form has nothing to submit or is not ready. */
+  disabled?: boolean;
   onSave: () => void;
   saveLabel?: string;
   className?: string;
   extra?: ReactNode;
 }
 
-export function SettingsSaveBar({ saving, onSave, saveLabel = "保存", className, extra }: SettingsSaveBarProps) {
+export function SettingsSaveBar({
+  saving,
+  disabled,
+  onSave,
+  saveLabel = "保存",
+  className,
+  extra,
+}: SettingsSaveBarProps) {
   return (
     <div
       className={cn(
@@ -21,7 +30,7 @@ export function SettingsSaveBar({ saving, onSave, saveLabel = "保存", classNam
     >
       {extra}
       <div className="ml-auto">
-        <Button type="button" disabled={saving} onClick={onSave}>
+        <Button type="button" disabled={saving || disabled} onClick={onSave}>
           {saving ? <Spinner size="sm" /> : null}
           {saveLabel}
         </Button>

@@ -2,7 +2,6 @@ import { RefreshCw, Shield, ShieldAlert } from "@/components/ui/fluent-icons";
 import { BypassRulesDialogButton, parseProxyOverride } from "@/components/proxy/BypassRulesDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 export interface ProxyState {
@@ -30,7 +29,8 @@ export function networkProfileSummary(p: NetworkProfile): string {
   return p.mode === "dhcp" ? `DHCP，DNS ${p.dns_display}` : `${p.ip} / ${p.mask} / ${p.gateway}，DNS ${p.dns_display}`;
 }
 
-export function ProxyStatusCard({
+/** Read-only summary of the Windows system proxy, kept to one compact row above the editors. */
+export function ProxyStatusStrip({
   state,
   refreshing,
   toggling,
@@ -44,72 +44,64 @@ export function ProxyStatusCard({
   const bypassEntries = state?.proxy_override ? parseProxyOverride(state.proxy_override) : [];
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <div className="space-y-1">
-          <CardTitle className="text-base">当前系统代理</CardTitle>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="shrink-0"
-            title="重新查询当前系统代理状态"
-            aria-label="刷新代理状态"
-            disabled={refreshing || toggling}
-            onClick={onRefresh}
-          >
-            <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {state == null ? (
-          <p className="text-muted-foreground text-sm">
-            {refreshing ? "正在读取系统代理…" : "当前系统代理状态不可用。"}
-          </p>
-        ) : (
-          <dl className="grid grid-cols-2 gap-4 text-sm @min-[48rem]/proxy:grid-cols-3">
-            <div className="min-w-0 space-y-1">
-              <dt className="text-muted-foreground">手动代理</dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                <Badge variant={state.enabled ? "success" : "secondary"}>{state.enabled ? "开启" : "关闭"}</Badge>
-                {state.enabled && (
-                  <>
-                    <span className="font-mono break-all">{state.server}</span>
-                    {bypassEntries.length > 0 && (
-                      <BypassRulesDialogButton
-                        title="当前系统代理排除"
-                        entries={bypassEntries}
-                        summary={`排除 ${bypassEntries.length} 条`}
-                        showSummary
-                      />
-                    )}
-                  </>
-                )}
-              </dd>
-            </div>
-            <div className="min-w-0 space-y-1">
-              <dt className="text-muted-foreground">PAC 设置脚本</dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                <Badge
-                  variant={state.use_setup_script ? "success" : "secondary"}
-                  aria-label={`设置脚本${state.use_setup_script ? "开启" : "关闭"}`}
-                >
-                  {state.use_setup_script ? "开启" : "关闭"}
-                </Badge>
-                {state.use_setup_script && <span className="font-mono break-all">{state.setup_script_url}</span>}
-              </dd>
-            </div>
-            <div className="col-span-2 flex items-center gap-2 @min-[48rem]/proxy:col-span-1 @min-[48rem]/proxy:block @min-[48rem]/proxy:space-y-1">
-              <dt className="text-muted-foreground">自动检测设置</dt>
-              <dd>{state.auto_detect ? "开启" : "关闭"} · 保持不变</dd>
-            </div>
-          </dl>
-        )}
-      </CardContent>
-    </Card>
+    <section
+      aria-label="当前系统代理"
+      className="fluent-card bg-card text-card-foreground flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border px-4 py-3 text-sm"
+    >
+      <span className="text-muted-foreground shrink-0 text-xs">当前生效</span>
+      {state == null ? (
+        <p className="text-muted-foreground">{refreshing ? "正在读取系统代理…" : "当前系统代理状态不可用。"}</p>
+      ) : (
+        <dl className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <dt className="text-muted-foreground shrink-0">手动代理</dt>
+            <dd className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge variant={state.enabled ? "success" : "secondary"}>{state.enabled ? "开启" : "关闭"}</Badge>
+              {state.enabled && <span className="font-mono break-all">{state.server}</span>}
+              {state.enabled && bypassEntries.length > 0 && (
+                <BypassRulesDialogButton
+                  title="当前系统代理排除"
+                  entries={bypassEntries}
+                  summary={`排除 ${bypassEntries.length} 条`}
+                  showSummary
+                />
+              )}
+            </dd>
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <dt className="text-muted-foreground shrink-0">PAC 设置脚本</dt>
+            <dd className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge
+                variant={state.use_setup_script ? "success" : "secondary"}
+                aria-label={`设置脚本${state.use_setup_script ? "开启" : "关闭"}`}
+              >
+                {state.use_setup_script ? "开启" : "关闭"}
+              </Badge>
+              {state.use_setup_script && <span className="font-mono break-all">{state.setup_script_url}</span>}
+            </dd>
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <dt className="text-muted-foreground shrink-0">自动检测</dt>
+            <dd className="flex items-center gap-2">
+              <Badge variant="secondary">{state.auto_detect ? "开启" : "关闭"}</Badge>
+              <span className="text-muted-foreground text-xs">本页不修改</span>
+            </dd>
+          </div>
+        </dl>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="ml-auto shrink-0"
+        title="重新查询当前系统代理状态"
+        aria-label="刷新代理状态"
+        disabled={refreshing || toggling}
+        onClick={onRefresh}
+      >
+        <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+      </Button>
+    </section>
   );
 }
 

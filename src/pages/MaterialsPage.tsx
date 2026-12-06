@@ -1,3 +1,4 @@
+import { asCommandError } from "@/lib/command-error";
 import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, RefreshCw, Search } from "@/components/ui/fluent-icons";
@@ -53,6 +54,7 @@ const progressLabel: Record<string, string> = {
   prepared: "已准备",
   completed: "已导出",
 };
+const taskCancelled = (reason: unknown) => asCommandError(reason).message.trim() === "任务已取消";
 export default function MaterialsPage() {
   const [tab, setTab] = useState("icons");
   const [imageBusy, setImageBusy] = useState(false);
@@ -196,7 +198,10 @@ export default function MaterialsPage() {
       if (mounted.current)
         setExportNotice(exported ? `已导出 ${exported.files} 项：${exported.path}` : "已取消保存，所选素材已保留。");
     } catch (e) {
-      if (mounted.current) setExportError(String(e));
+      if (mounted.current) {
+        if (taskCancelled(e)) setExportNotice("已取消导出，所选素材已保留。");
+        else setExportError(String(e));
+      }
     } finally {
       exportId.current = null;
       actionLock.current = false;

@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 import ConfigBackupSettings from "@/pages/settings/ConfigBackupSettings";
 
 const mocks = vi.hoisted(() => ({
@@ -60,7 +61,9 @@ beforeEach(() => {
 function renderPage() {
   return render(
     <TooltipProvider>
-      <ConfigBackupSettings />
+      <ConfirmProvider>
+        <ConfigBackupSettings />
+      </ConfirmProvider>
     </TooltipProvider>,
   );
 }

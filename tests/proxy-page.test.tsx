@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, Link, MemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import ProxyPage from "@/pages/net/ProxyPage";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
+import { UnsavedChangesProvider } from "@/components/settings/UnsavedChangesProvider";
 
 const mocks = vi.hoisted(() => ({
   config: vi.fn(),
@@ -322,4 +324,80 @@ it("preserves selected order and merged bypass preview", async () => {
   expect(within(screen.getByRole("table")).getByText(/10\.\*;LOCALHOST;localhost;<local>/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "应用" }));
   expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ bypassProfileIds: ["second", "first"] }));
+});
+it("keeps the system proxy status to one compact row and marks auto-detect as read-only", () => {
+  render(<ProxyPage />);
+  const strip = screen.getByRole("region", { name: "当前系统代理" });
+  expect(within(strip).getByText("手动代理")).toBeInTheDocument();
+  expect(within(strip).getByText("PAC 设置脚本")).toBeInTheDocument();
+  expect(within(strip).getByText("自动检测")).toBeInTheDocument();
+  expect(within(strip).getByText("本页不修改")).toBeInTheDocument();
+  expect(within(strip).getByRole("button", { name: "刷新代理状态" })).toBeInTheDocument();
+});
+it("summarizes which sections the apply bar will write", async () => {
+  state({ enabled: false });
+  render(<ProxyPage />);
+  expect(screen.getByText("没有待应用的更改")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("switch", { name: "使用代理服务器" }));
+  expect(screen.getByText("将应用：手动代理")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+  expect(screen.getByText("将应用：手动代理、设置脚本")).toBeInTheDocument();
+});
+it("explains PAC precedence and that exclusions only apply to the manual proxy", () => {
+  render(<ProxyPage />);
+  expect(screen.getByText(/Windows 优先使用设置脚本/)).toBeInTheDocument();
+  expect(screen.getByText(/仅在使用代理服务器时生效/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "排除规则" })).toBeInTheDocument();
+});
+
+function renderProxyTabs() {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <ConfirmProvider>
+            <UnsavedChangesProvider>
+              <Outlet />
+            </UnsavedChangesProvider>
+          </ConfirmProvider>
+        ),
+        children: [
+          {
+            path: "/net/proxy",
+            element: (
+              <>
+                <Link to="/net/proxy/manage">代理与排除规则</Link>
+                <ProxyPage embedded />
+              </>
+            ),
+          },
+          { path: "/net/proxy/manage", element: <p>代理配置管理</p> },
+        ],
+      },
+    ],
+    { initialEntries: ["/net/proxy"] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+it("keeps the PAC draft when leaving the edited proxy page is cancelled", async () => {
+  const router = renderProxyTabs();
+  await userEvent.click(screen.getByRole("switch", { name: "使用设置脚本" }));
+  fireEvent.change(screen.getByLabelText("脚本地址"), { target: { value: "https://proxy.example/pac" } });
+  expect(screen.getByText("未保存")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("link", { name: "代理与排除规则" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(within(dialog).getByText(/当前修改尚未保存/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(router.state.location.pathname).toBe("/net/proxy");
+  expect(screen.getByLabelText("脚本地址")).toHaveValue("https://proxy.example/pac");
+  expect(screen.getByText("未保存")).toBeInTheDocument();
+});
+it("leaves the proxy page without prompting when nothing was edited", async () => {
+  const router = renderProxyTabs();
+  expect(screen.queryByText("未保存")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("link", { name: "代理与排除规则" }));
+  expect(await screen.findByText("代理配置管理")).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/net/proxy/manage");
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });

@@ -116,6 +116,7 @@ describe("MMX 智能输入法", () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByLabelText("启用智能输入法"));
+    expect(screen.getByText("尚未保存")).toBeVisible();
     await user.click(screen.getByLabelText("麦克风"));
     await user.click(await screen.findByRole("option", { name: "Microphone" }));
     await user.click(screen.getByRole("button", { name: "保存设置" }));
@@ -126,6 +127,7 @@ describe("MMX 智能输入法", () => {
       ),
     );
     expect(await screen.findByText("设置已保存")).toBeVisible();
+    expect(screen.queryByText("尚未保存")).not.toBeInTheDocument();
     cleanup();
     api.loadVoiceSettings.mockResolvedValue({
       ...defaults,

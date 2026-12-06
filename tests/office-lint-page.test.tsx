@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DocLintPage from "@/pages/DocLintPage";
 import { writeZip } from "@/lib/office-lint/zip";
+
+const modals = vi.hoisted(() => ({ confirm: vi.fn() }));
+vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showConfirm: modals.confirm }) }));
 
 const XLSX_PARTS: Record<string, string> = {
   "[Content_Types].xml":
@@ -27,6 +30,10 @@ async function buildFile(): Promise<File> {
 }
 
 afterEach(cleanup);
+beforeEach(() => {
+  modals.confirm.mockReset();
+  localStorage.clear();
+});
 
 describe("DocLintPage", () => {
   it("renders the rule catalog and empty state", () => {
@@ -94,5 +101,74 @@ describe("DocLintPage", () => {
     fireEvent.click(repairButtons[0]);
     expect(await screen.findByText("确认自动修复", undefined, { timeout: 20000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  });
+
+  it("confirms before removing a file that has a report", async () => {
+    const { container } = render(<DocLintPage />);
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input!, { target: { files: [await buildFile()] } });
+    await waitFor(() => expect(screen.getByText(/显示 \d+\/\d+ 个问题/)).toBeInTheDocument(), { timeout: 20000 });
+
+    modals.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: "移除文件" }));
+    await waitFor(() => expect(modals.confirm).toHaveBeenCalledTimes(1));
+    expect(modals.confirm).toHaveBeenCalledWith(
+      "移除文件",
+      expect.stringContaining("检测报告"),
+      expect.objectContaining({ danger: true, confirmText: "移除" }),
+    );
+    expect(modals.confirm.mock.calls[0][1]).toContain("修复副本");
+    expect(screen.getByText("sample.xlsx")).toBeInTheDocument();
+
+    modals.confirm.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "移除文件" }));
+    await waitFor(() => expect(screen.getByText("拖入文档开始体检")).toBeInTheDocument());
+  });
+
+  it("confirms before replacing a file whose report would be discarded", async () => {
+    const { container } = render(<DocLintPage />);
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input!, { target: { files: [await buildFile()] } });
+    await waitFor(() => expect(screen.getByText(/显示 \d+\/\d+ 个问题/)).toBeInTheDocument(), { timeout: 20000 });
+
+    modals.confirm.mockResolvedValueOnce(false);
+    const replacement = await buildFile();
+    fireEvent.change(screen.getByLabelText("更换文件", { selector: "input" }), {
+      target: { files: [replacement] },
+    });
+    await waitFor(() => expect(modals.confirm).toHaveBeenCalledTimes(1));
+    expect(modals.confirm).toHaveBeenCalledWith(
+      "更换文件",
+      expect.stringContaining("检测报告"),
+      expect.objectContaining({ danger: true, confirmText: "更换文件" }),
+    );
+    expect(screen.getByText("sample.xlsx")).toBeInTheDocument();
+  });
+
+  it("修改规则后保留旧报告并标记待重检，手动重检才更新", async () => {
+    const { container } = render(<DocLintPage />);
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input!, { target: { files: [await buildFile()] } });
+    await waitFor(() => expect(screen.getByText(/显示 \d+\/\d+ 个问题/)).toBeInTheDocument(), { timeout: 20000 });
+
+    const initialCountText = screen.getByText(/\d+ 条规则 · 用时/).textContent ?? "";
+    const initialRuleCount = Number(initialCountText.match(/(\d+) 条规则/)?.[1]);
+    expect(initialRuleCount).toBeGreaterThan(0);
+
+    // 取消勾选一条默认启用的规则：不应自动重跑，也不应清空当前报告。
+    fireEvent.click(screen.getByLabelText("活动页与 A1 光标"));
+
+    expect(screen.getByText(/显示 \d+\/\d+ 个问题/)).toBeInTheDocument();
+    expect(screen.getByText(/规则已更改/)).toBeInTheDocument();
+    expect(screen.getByText(/待重检/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(initialRuleCount + " 条规则 · 用时"))).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "按新规则重检" }));
+    await waitFor(
+      () => expect(screen.getByText(new RegExp(initialRuleCount - 1 + " 条规则 · 用时"))).toBeInTheDocument(),
+      { timeout: 20000 },
+    );
+    expect(screen.queryByText(/规则已更改/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/待重检/)).not.toBeInTheDocument();
   });
 });

@@ -1,17 +1,28 @@
 import { useEffect, useState } from "react";
 import { getCrashReportDir, revealInExplorer } from "@/lib/tauri-commands";
 import { Button } from "@/components/ui/button";
+import { QueryErrorState } from "@/components/layout/QueryErrorState";
 
 /** Local crash evidence only: no upload, no background collection. */
 export default function CrashReportSettings() {
   const [directory, setDirectory] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    let alive = true;
     void getCrashReportDir()
-      .then(setDirectory)
-      .catch((reason) => setError(String(reason)));
-  }, []);
+      .then((path) => {
+        if (alive) setDirectory(path);
+      })
+      .catch((reason) => {
+        if (alive) setLoadError(reason);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [retryKey]);
+  const loading = directory === null && !loadError;
 
   return (
     <section className="bg-card space-y-3 rounded-xl border p-4" aria-labelledby="crash-report-heading">
@@ -24,17 +35,34 @@ export default function CrashReportSettings() {
           处理。文件只保存在本机，不会自动上传。
         </p>
       </div>
-      <p className="text-muted-foreground font-mono text-xs break-all">{directory ?? "正在读取崩溃目录…"}</p>
-      {error && <p className="text-destructive text-xs">{error}</p>}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={!directory}
-        onClick={() => directory && void revealInExplorer(directory)}
-      >
-        打开崩溃目录
-      </Button>
+      {loadError ? (
+        <QueryErrorState
+          title="读取崩溃目录失败"
+          error={loadError}
+          className="py-6"
+          onRetry={() => {
+            setLoadError(null);
+            setRetryKey((key) => key + 1);
+          }}
+        />
+      ) : loading ? (
+        <p role="status" aria-live="polite" className="text-muted-foreground text-sm">
+          正在读取崩溃目录…
+        </p>
+      ) : (
+        <>
+          <p className="text-muted-foreground font-mono text-xs break-all">{directory}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!directory}
+            onClick={() => directory && void revealInExplorer(directory)}
+          >
+            打开崩溃目录
+          </Button>
+        </>
+      )}
     </section>
   );
 }

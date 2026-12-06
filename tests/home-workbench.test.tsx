@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/pages/HomePage";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -75,11 +76,20 @@ function mount() {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
       <MemoryRouter>
         <TooltipProvider>
-          <HomePage />
+          <ConfirmProvider>
+            <HomePage />
+          </ConfirmProvider>
         </TooltipProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+async function openModeEditor() {
+  await userEvent.click(await screen.findByRole("button", { name: "配置居家模式" }));
+  const dialog = await screen.findByRole("dialog", { name: "配置居家模式" });
+  const environment = await within(dialog).findByRole("combobox", { name: "环境 · SDK" });
+  await waitFor(() => expect(environment).toBeEnabled());
+  return dialog;
 }
 describe("daily workbench and mode switching", () => {
   it("shows public IP and location alongside the clock and refreshes on demand", async () => {
@@ -238,9 +248,39 @@ describe("daily workbench and mode switching", () => {
     await userEvent.click(screen.getByRole("option", { name: "关闭" }));
     expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
     await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const discard = await screen.findByRole("alertdialog");
+    expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
+    await userEvent.click(within(discard).getByRole("button", { name: "继续编辑" }));
+    expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
+    const confirmDiscard = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirmDiscard).getByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.apply).not.toHaveBeenCalled();
+  });
+  it("closes an unchanged mode editor without asking", async () => {
+    mount();
+    const dialog = await openModeEditor();
+    await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+  it("asks before discarding an edited draft on Escape and keeps the editor when cancelled", async () => {
+    mount();
+    const dialog = await openModeEditor();
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "环境 · SDK" }));
+    await userEvent.click(screen.getByRole("option", { name: "公司配置" }));
+    await userEvent.keyboard("{Escape}");
+    const discard = await screen.findByRole("alertdialog");
+    expect(within(discard).getByText("当前模式的改动尚未保存，关闭后会丢失。")).toBeInTheDocument();
+    await userEvent.click(within(discard).getByRole("button", { name: "继续编辑" }));
+    expect(screen.getByRole("dialog", { name: "配置居家模式" })).toBe(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
+    const confirmDiscard = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirmDiscard).getByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mocks.save).not.toHaveBeenCalled();
   });
   it("does not report partial failure as successful mode activation", async () => {
     mocks.preview.mockResolvedValue({ token: "fresh", one_click_ready: true, items: [] });

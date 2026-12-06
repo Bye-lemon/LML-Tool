@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent } from "@/components/ui/card";
+import { useModals } from "@/components/layout/ConfirmProvider";
 import {
   listProjectSessions,
   saveProjectSession,
@@ -24,17 +25,38 @@ const blank = (): SessionProfile => ({
   variables: {},
   showConsole: true,
 });
+function variablesText(variables: Record<string, string>) {
+  return Object.entries(variables)
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+}
+/** Everything the editor can change, so a switch can compare it with the loaded draft. */
+function draftKey(profile: SessionProfile, args: string, variables: string) {
+  return JSON.stringify([
+    profile.id,
+    profile.name,
+    profile.directory,
+    profile.program,
+    profile.showConsole,
+    args,
+    variables,
+  ]);
+}
 export default function ProjectSessionPanel() {
+  const { showConfirm } = useModals();
   const [saved, setSaved] = useState<SessionProfile[]>([]);
   const [profile, setProfile] = useState<SessionProfile>(blank);
   const [args, setArgs] = useState("[]");
   const [variables, setVariables] = useState("");
+  const [baseline, setBaseline] = useState(() => draftKey(profile, "[]", ""));
+  const dirty = draftKey(profile, args, variables) !== baseline;
   const [preview, setPreview] = useState<SessionPreview | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const confirming = useRef(false);
   const revision = useRef(0);
   useEffect(() => {
     let disposed = false;
@@ -60,15 +82,27 @@ export default function ProjectSessionPanel() {
     setPreview(null);
     setStatus("");
   };
-  const select = (next: SessionProfile) => {
+  const select = async (next: SessionProfile) => {
+    if (confirming.current) return;
+    if (dirty) {
+      confirming.current = true;
+      try {
+        const proceed = await showConfirm(
+          "切换项目会话",
+          "当前编辑尚未保存，切换后将丢失名称、目录、程序、参数和环境变量的修改。",
+          { confirmText: "放弃修改并切换" },
+        );
+        if (!proceed) return;
+      } finally {
+        confirming.current = false;
+      }
+    }
     revision.current++;
     setProfile(next);
     setArgs(JSON.stringify(next.args));
-    setVariables(
-      Object.entries(next.variables)
-        .map(([key, value]) => `${key}=${value}`)
-        .join("\n"),
-    );
+    const nextVariables = variablesText(next.variables);
+    setVariables(nextVariables);
+    setBaseline(draftKey(next, JSON.stringify(next.args), nextVariables));
     setPreview(null);
     setError("");
     setStatus("");
@@ -87,6 +121,7 @@ export default function ProjectSessionPanel() {
         if (current === revision.current) {
           setSaved(next);
           setStatus("会话配置已保存");
+          setBaseline(draftKey(profile, args, variables));
         }
       }
       if (action === "preview") {
@@ -118,7 +153,7 @@ export default function ProjectSessionPanel() {
       )}
       {status && <p role="status">{status}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={busy || loading} onClick={() => select(blank())}>
+        <Button variant="outline" disabled={busy || loading} onClick={() => void select(blank())}>
           新建项目会话
         </Button>
         {saved.map((item) => (
@@ -126,7 +161,7 @@ export default function ProjectSessionPanel() {
             key={item.id}
             variant={item.id === profile.id ? "secondary" : "outline"}
             disabled={busy}
-            onClick={() => select(item)}
+            onClick={() => void select(item)}
           >
             {item.name}
           </Button>

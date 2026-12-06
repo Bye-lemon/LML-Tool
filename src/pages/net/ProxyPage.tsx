@@ -5,10 +5,10 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
 import { TabsPageSkeleton } from "@/components/layout/PageSkeletons";
-import { Spinner } from "@/components/ui/spinner";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { BypassRulesDialogButton } from "@/components/proxy/BypassRulesDialog";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -17,9 +17,11 @@ import { Input } from "@/components/ui/input";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { ChevronDown } from "@/components/ui/fluent-icons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { useApplyProxyMutation } from "@/hooks/useMutations";
 import { useProxyConfigQuery, useProxyStateQuery } from "@/hooks/useQueries";
-import { ProxyStatusCard } from "./shared";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { ProxyStatusStrip } from "./shared";
 import { Link } from "react-router-dom";
 import { proxyOverridePreview, setupScriptAddressError } from "@/lib/proxy-preview";
 
@@ -32,6 +34,8 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
   const [useSetupScript, setUseSetupScript] = useState(false);
   const [setupScriptUrl, setSetupScriptUrl] = useState("");
   const [edited, setEdited] = useState({ manual: false, script: false });
+  const dirty = edited.manual || edited.script;
+  useUnsavedChanges(dirty);
   const markManualEdited = () => setEdited((current) => ({ ...current, manual: true }));
   const markScriptEdited = () => setEdited((current) => ({ ...current, script: true }));
   const operationLock = useRef(false);
@@ -176,6 +180,16 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
     (!edited.manual || !manualEnabled || !!selectedServer) &&
     !scriptError;
   const proxyToggling = applyingProxy || applyProxy.isPending;
+  const editingLocked = proxyToggling || !proxyState || !!proxyStateError || proxyStateFetching;
+  const pendingSummary = useMemo(() => {
+    const sections: string[] = [];
+    if (edited.manual) sections.push("手动代理");
+    if (edited.script) sections.push("设置脚本");
+    return sections.length ? `将应用：${sections.join("、")}` : "没有待应用的更改";
+  }, [edited.manual, edited.script]);
+  const selectedBypassNames = bypassProfiles
+    .filter((profile) => selectedBypassProfiles.includes(profile.profile_id))
+    .map((profile) => profile.name || profile.profile_id);
 
   if (proxyCfgLoading) {
     return <TabsPageSkeleton />;
@@ -199,59 +213,41 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
         />
       )}
 
-      <div className="@container/proxy space-y-4">
+      <div className="@container/proxy mx-auto w-full max-w-[100rem] space-y-4">
         {proxyStateError && (
           <QueryErrorState title="读取代理状态失败" error={proxyStateError} onRetry={refreshProxyState} />
         )}
-        <div className="bg-background/95 sticky top-0 z-10 flex flex-wrap items-center justify-end gap-3 py-2 backdrop-blur-sm">
-          {proxyToggling && (
-            <p className="text-muted-foreground text-sm" role="status">
-              正在应用并确认系统状态…
-            </p>
-          )}
-          <Button type="button" disabled={!canApplyProxy || proxyToggling} onClick={() => void handleApplyProxy()}>
-            {applyingProxy ? (
-              <>
-                <Spinner size="sm" />
-                应用中…
-              </>
-            ) : (
-              "应用"
-            )}
-          </Button>
-        </div>
-        {!proxyStateError && (
-          <FadeIn>
-            <ProxyStatusCard
-              state={proxyStateError ? null : (proxyState ?? null)}
-              refreshing={proxyStateFetching}
-              toggling={proxyToggling}
-              onRefresh={refreshProxyState}
-            />
-          </FadeIn>
-        )}
-        <fieldset
-          disabled={proxyToggling || !proxyState || !!proxyStateError || proxyStateFetching}
-          className="grid items-start gap-4 @min-[48rem]/proxy:grid-cols-2"
-        >
-          <FadeIn delay={40}>
-            <Card>
-              <CardContent className="space-y-4 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="proxy-manual-enabled" className="text-base font-semibold">
-                    使用代理服务器
-                  </Label>
-                  <Switch
-                    id="proxy-manual-enabled"
-                    checked={manualEnabled}
-                    onCheckedChange={(value) => {
-                      markManualEdited();
-                      setManualEnabled(value);
-                    }}
-                  />
-                </div>
-                <fieldset disabled={!manualEnabled} className="space-y-5">
-                  <div className="space-y-2">
+        <FadeIn>
+          <ProxyStatusStrip
+            state={proxyStateError ? null : (proxyState ?? null)}
+            refreshing={proxyStateFetching}
+            toggling={proxyToggling}
+            onRefresh={refreshProxyState}
+          />
+        </FadeIn>
+        <fieldset disabled={editingLocked} className="space-y-4">
+          <div className="grid items-stretch gap-4 @min-[52rem]/proxy:grid-cols-2">
+            <FadeIn delay={40}>
+              <Card className="h-full">
+                <CardContent className="flex h-full flex-col gap-4 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-base font-semibold">使用代理服务器</h2>
+                      <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+                        关闭后应用会停用系统手动代理。
+                      </p>
+                    </div>
+                    <Switch
+                      id="proxy-manual-enabled"
+                      aria-label="使用代理服务器"
+                      checked={manualEnabled}
+                      onCheckedChange={(value) => {
+                        markManualEdited();
+                        setManualEnabled(value);
+                      }}
+                    />
+                  </div>
+                  <fieldset disabled={!manualEnabled} className="max-w-xl space-y-2">
                     <Label htmlFor="proxy-server-profile">代理 Profile</Label>
                     <Select
                       value={selectedServerProfile}
@@ -272,24 +268,88 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                         ))}
                       </SelectContent>
                     </Select>
+                    {serverProfiles.length === 0 && (
+                      <Button variant="link" className="h-auto px-0" asChild>
+                        <Link to="/net/proxy/manage">配置代理 Profile</Link>
+                      </Button>
+                    )}
+                  </fieldset>
+                </CardContent>
+              </Card>
+            </FadeIn>
+            <FadeIn delay={80}>
+              <Card className="h-full">
+                <CardContent className="flex h-full flex-col gap-4 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-base font-semibold">使用设置脚本</h2>
+                        <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+                          关闭后应用会停用系统设置脚本。
+                        </p>
+                      </div>
+                      <HelpTooltip label="PAC 设置脚本">
+                        PAC 根据访问地址自动选择代理；手动排除规则不覆盖脚本规则。
+                      </HelpTooltip>
+                    </div>
+                    <Switch
+                      id="proxy-setup-script"
+                      aria-label="使用设置脚本"
+                      checked={useSetupScript}
+                      onCheckedChange={(value) => {
+                        markScriptEdited();
+                        setUseSetupScript(value);
+                      }}
+                    />
                   </div>
+                  <fieldset disabled={!useSetupScript} className="max-w-2xl space-y-2">
+                    <Label htmlFor="proxy-script-url">脚本地址</Label>
+                    <Input
+                      id="proxy-script-url"
+                      type="url"
+                      value={setupScriptUrl}
+                      placeholder="HTTP 或 HTTPS 地址"
+                      aria-describedby={scriptError ? "proxy-script-error" : undefined}
+                      aria-invalid={!!scriptError}
+                      onChange={(event) => {
+                        markScriptEdited();
+                        setSetupScriptUrl(event.target.value);
+                      }}
+                    />
+                    {scriptError && (
+                      <p id="proxy-script-error" className="text-destructive text-sm">
+                        {scriptError}
+                      </p>
+                    )}
+                  </fieldset>
+                </CardContent>
+              </Card>
+            </FadeIn>
+          </div>
+          <FadeIn delay={120}>
+            <Card>
+              <CardContent className="space-y-4 p-4">
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold">排除规则</h2>
+                  <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+                    仅在使用代理服务器时生效；命中规则的地址直连。两者同时开启时，Windows 优先使用设置脚本。
+                  </p>
+                </div>
+                <fieldset disabled={!manualEnabled} className="space-y-4">
                   <details className="group">
                     <summary
                       aria-label="选择排除规则"
                       className="focus-windows cursor-pointer list-none [&::-webkit-details-marker]:hidden"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-sm font-semibold">排除规则</h2>
+                        <h3 className="text-sm font-semibold">排除 Profile</h3>
                         <span className="text-muted-foreground flex items-center gap-2 text-xs tabular-nums">
                           已选 {selectedBypassProfiles.length} 组
                           <ChevronDown className="duration-ui h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                         </span>
                       </div>
                       <p className="text-muted-foreground mt-1 truncate text-sm">
-                        {bypassProfiles
-                          .filter((profile) => selectedBypassProfiles.includes(profile.profile_id))
-                          .map((profile) => profile.name || profile.profile_id)
-                          .join("、") || "未选择排除 Profile"}
+                        {selectedBypassNames.join("、") || "未选择排除 Profile"}
                       </p>
                     </summary>
                     <div role="group" aria-label="排除 Profile（可多选组合）" className="mt-2">
@@ -318,7 +378,7 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                     </div>
                   </details>
                   <div className="flex items-center justify-between gap-3 border-t pt-4">
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <Label htmlFor="proxy-bypass-local">本地(Intranet)地址不走代理</Label>
                       <HelpTooltip label="本地地址排除规则">
                         使用 Windows 的 &lt;local&gt; 规则，排除不含点的主机名；其他内网地址由排除 Profile 决定。
@@ -334,56 +394,6 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                     />
                   </div>
                 </fieldset>
-                {serverProfiles.length === 0 && (
-                  <Button variant="link" asChild>
-                    <Link to="/net/proxy/manage">配置代理 Profile</Link>
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          </FadeIn>
-          <FadeIn delay={80}>
-            <Card>
-              <CardContent className="space-y-4 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="proxy-setup-script" className="text-base font-semibold">
-                      使用设置脚本
-                    </Label>
-                    <HelpTooltip label="PAC 设置脚本">
-                      PAC 根据访问地址自动选择代理；手动排除规则不覆盖脚本规则。
-                    </HelpTooltip>
-                  </div>
-                  <Switch
-                    id="proxy-setup-script"
-                    checked={useSetupScript}
-                    onCheckedChange={(value) => {
-                      markScriptEdited();
-                      setUseSetupScript(value);
-                    }}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="proxy-script-url">脚本地址</Label>
-                  <Input
-                    id="proxy-script-url"
-                    type="url"
-                    value={setupScriptUrl}
-                    disabled={!useSetupScript}
-                    placeholder="HTTP 或 HTTPS 地址"
-                    aria-describedby={scriptError ? "proxy-script-error" : undefined}
-                    aria-invalid={!!scriptError}
-                    onChange={(event) => {
-                      markScriptEdited();
-                      setSetupScriptUrl(event.target.value);
-                    }}
-                  />
-                  {scriptError && (
-                    <p id="proxy-script-error" className="text-destructive text-sm">
-                      {scriptError}
-                    </p>
-                  )}
-                </div>
               </CardContent>
             </Card>
           </FadeIn>
@@ -459,6 +469,23 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
             />
           </div>
         </details>
+        <SettingsSaveBar
+          saving={proxyToggling}
+          disabled={!canApplyProxy}
+          onSave={() => void handleApplyProxy()}
+          saveLabel="应用"
+          extra={
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              {dirty ? <Badge variant="outline">未保存</Badge> : null}
+              <span className="text-muted-foreground">{pendingSummary}</span>
+              {proxyToggling ? (
+                <span role="status" className="text-muted-foreground">
+                  正在应用并确认系统状态…
+                </span>
+              ) : null}
+            </div>
+          }
+        />
       </div>
     </>
   );

@@ -2,7 +2,7 @@ import { loadImageGenModels, saveImageGenModels } from "@/lib/image-gen-preferen
 import { readPathBytes } from "@/lib/native-file-io";
 import { useNativeWatch } from "@/hooks/useNativeWatch";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
 
@@ -38,12 +38,15 @@ import { ROUTES } from "@/lib/routes";
 
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 
+import { showSystemNotification } from "@/lib/system-notification";
+
 import { base64ToUint8Array } from "@/lib/base64";
 
 import { createImageQueueReader } from "@/lib/image-gen-queue-reader";
 import { ImageGenGallery } from "@/components/image-gen/ImageGenGallery";
 import { ImageGenDeleteDialog } from "@/components/image-gen/ImageGenDeleteDialog";
 import { ImageGenHistory } from "@/components/image-gen/ImageGenHistory";
+import { newlyCompletedTasks } from "@/components/image-gen/imageGenResults";
 import {
   deleteImageGenHistory,
   planImageGenDeletion,
@@ -182,6 +185,49 @@ export default function ImageGenPage() {
     "resultContext",
     null,
   );
+
+  const knownTaskStates = useRef(new Map<string, QueuedImageTask["state"]>());
+  const submittedTaskIds = useRef<Set<string>>(new Set());
+  const pendingCompletedTasks = useRef<QueuedImageTask[]>([]);
+  const adoptingResults = useRef(false);
+
+  const adoptCompletedResults = useEffectEvent(async () => {
+    if (adoptingResults.current) return;
+    adoptingResults.current = true;
+    try {
+      while (pendingCompletedTasks.current.length) {
+        const task = pendingCompletedTasks.current.shift();
+        if (!task) break;
+        submittedTaskIds.current.delete(task.id);
+        try {
+          const images = await readImageGenTaskResults(task.id);
+          if (!mounted.current) return;
+          if (!images.length || images.length !== task.results.length)
+            throw new Error("结果数量与历史记录不一致，请刷新历史后重试。");
+          setResults(images);
+          setResultTask({ id: task.id, paths: task.results.map((result) => result.path) });
+          setResultContext({ params: task.request.request, parents: [] });
+          setSelectedIndex(0);
+          const message = `${images.length} 张图片已显示在工作台。`;
+          notifyOperationSuccess(task.request.mode === "edit" ? "修改完成" : "生成完成", message);
+          void showSystemNotification("生图任务完成", message);
+        } catch (error) {
+          notifyOperationError("读取生成结果失败", error);
+        }
+      }
+    } finally {
+      adoptingResults.current = false;
+    }
+  });
+
+  useEffect(() => {
+    const previousStates = knownTaskStates.current;
+    knownTaskStates.current = new Map(tasks.map((task) => [task.id, task.state]));
+    const completed = newlyCompletedTasks(tasks, previousStates, submittedTaskIds.current);
+    if (!completed.length) return;
+    pendingCompletedTasks.current.push(...completed);
+    void adoptCompletedResults();
+  }, [tasks]);
 
   useVisualWorkbench({
     toolId: "image-gen",
@@ -537,6 +583,9 @@ export default function ImageGenPage() {
         setMaskStrokes([]);
       } else setReferenceImagePaths([...(task.request.request.reference_image_paths ?? [])]);
       setShowEditDraft(true);
+      setView("workspace");
+      setHistoryOpen(false);
+      notifyOperationSuccess("已填入生成参数");
     } catch (error) {
       notifyOperationError("复用参数失败", error);
     }
@@ -550,6 +599,7 @@ export default function ImageGenPage() {
         : crypto.randomUUID();
     pendingSubmission.current = { id, request, retryOf };
     await enqueueImageGenTask(id, request, retryOf);
+    submittedTaskIds.current.add(id);
     pendingSubmission.current = null;
     await refreshTasks();
     notifyOperationSuccess("已加入生图队列");

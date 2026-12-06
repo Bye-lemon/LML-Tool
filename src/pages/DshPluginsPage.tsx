@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -70,6 +71,9 @@ const DEFAULT_SETTINGS: PluginUpdateSettings = {
   verifyRuntime: true,
   autoSnapshot: true,
 };
+
+// 批量确认里最多逐条列出这么多插件，其余用总数概括。
+const APPLY_LIST_LIMIT = 8;
 
 export default function DshPluginsPage() {
   const desktop = isTauriRuntime();
@@ -175,6 +179,8 @@ export default function DshPluginsPage() {
   }, [desktop, check]);
 
   const rows = useMemo(() => inventory?.rows ?? [], [inventory]);
+  // 首屏清单还在读取：不要把"正在检查"渲染成 0 个插件或空清单。
+  const loadingInventory = checking && inventory === null;
   const filtered = useMemo(() => {
     switch (filter) {
       case "outdated":
@@ -186,8 +192,26 @@ export default function DshPluginsPage() {
     }
   }, [rows, filter]);
   const outdatedCount = rows.filter((row) => row.state === "outdated").length;
+  const emptyText =
+    filter === "outdated" ? "没有可更新的插件" : filter === "current" ? "没有已是最新的插件" : "没有可显示的插件";
   // 只保留仍然勾选着的显式版本选择，取消勾选后不残留。
   const pickedTargets = useMemo(() => commitTargets(targets, selected), [targets, selected]);
+  // 确认清单：显式目标版本优先，其次预演计划里的目标版本。
+  const applyItems = useMemo(() => {
+    const planned = new Map((plan?.changes ?? []).map((change) => [change.name, change]));
+    const rowsByName = new Map(rows.map((row) => [row.name, row]));
+    return Array.from(selected)
+      .sort((left, right) => left.localeCompare(right))
+      .map((name) => {
+        const change = planned.get(name);
+        const row = rowsByName.get(name);
+        return {
+          name,
+          current: change?.current ?? row?.installed ?? "",
+          target: pickedTargets[name] ?? change?.target ?? row?.latest ?? "",
+        };
+      });
+  }, [plan, pickedTargets, rows, selected]);
   const activePlugin = rows.find((row) => row.name === active) ?? null;
   const dirty = settings && savedSettings ? JSON.stringify(settings) !== JSON.stringify(savedSettings) : false;
   const busy = checking || planning || running;
@@ -384,7 +408,9 @@ export default function DshPluginsPage() {
           {tab === "list" ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground text-xs tabular-nums">
-                {rows.length} 个插件 · {outdatedCount} 可更新 · 已选 {selected.size}
+                {loadingInventory
+                  ? "正在检查插件版本…"
+                  : `${rows.length} 个插件 · ${outdatedCount} 可更新 · 已选 ${selected.size}`}
               </span>
               <ToggleGroup
                 type="single"
@@ -417,6 +443,8 @@ export default function DshPluginsPage() {
             <CardContent className="pt-4">
               <PluginTable
                 rows={filtered}
+                loading={loadingInventory}
+                emptyText={emptyText}
                 selected={selected}
                 active={active}
                 onActive={setActive}
@@ -550,6 +578,27 @@ export default function DshPluginsPage() {
               {settings?.verifyRuntime ? "，安装后拉起并校验" : ""}。失败的插件会单独回退，已成功的不受影响。
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <ul className="space-y-1" aria-label="将安装的插件">
+              {applyItems.slice(0, APPLY_LIST_LIMIT).map((item) => (
+                <li
+                  key={item.name}
+                  className="bg-control/40 flex items-center justify-between gap-3 rounded-md border px-2 py-1.5"
+                >
+                  <span className="min-w-0 truncate text-xs font-medium">{item.name}</span>
+                  <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                    {item.current ? item.current + " → " : "→ "}
+                    {item.target}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {applyItems.length > APPLY_LIST_LIMIT ? (
+              <p className="text-muted-foreground mt-2 text-xs">
+                仅列出前 {APPLY_LIST_LIMIT} 项，共 {applyItems.length} 项将安装。
+              </p>
+            ) : null}
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => void apply()}>

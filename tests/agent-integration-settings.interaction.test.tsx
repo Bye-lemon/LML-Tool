@@ -62,4 +62,27 @@ describe("external client integration settings", () => {
     resolveMutation();
     await waitFor(() => expect(screen.getByRole("button", { name: "集成" })).not.toBeDisabled());
   });
+
+  it("retries a failed target read from the page-level error state", async () => {
+    const refetchSkillTargets = vi.fn();
+    mocks.skillQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error("集成目标读取失败"),
+      refetch: refetchSkillTargets,
+    });
+    mocks.mcpQuery.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<AgentIntegrationSettings />);
+    expect(screen.getByText("加载 Skill 集成目标失败")).toBeInTheDocument();
+    expect(screen.getByText("集成目标读取失败")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(refetchSkillTargets).toHaveBeenCalledTimes(1);
+  });
 });

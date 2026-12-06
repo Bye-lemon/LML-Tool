@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   ack: vi.fn(),
   remove: vi.fn(),
   query: vi.fn(),
+  confirm: vi.fn(),
 }));
 vi.mock("@/lib/store-apps", async (original) => ({
   ...(await original<object>()),
@@ -22,6 +23,7 @@ vi.mock("@/lib/store-apps", async (original) => ({
   storeQuery: api.query,
 }));
 vi.mock("@/lib/tauri-commands", () => ({ openUrl: vi.fn() }));
+vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showConfirm: api.confirm }) }));
 const favorite: StoreFavorite = {
   productId: "9PLM9XGG6VKS",
   title: "ChatGPT",
@@ -34,6 +36,7 @@ const favorite: StoreFavorite = {
 beforeEach(() => {
   vi.resetAllMocks();
   api.list.mockResolvedValue([favorite]);
+  api.confirm.mockResolvedValue(true);
 });
 afterEach(cleanup);
 it("queries rg-adguard in the app and opens only the returned download link", async () => {
@@ -168,6 +171,32 @@ it("adds a URL and requests fresh links when opening a favorite", async () => {
   fireEvent.click(within(row).getByRole("button", { name: "获取下载链接" }));
   await screen.findByRole("heading", { name: "ChatGPT · 9PLM9XGG6VKS" });
   expect(api.query).toHaveBeenCalledWith(favorite.productId, "x64", "official");
+});
+
+it("asks for confirmation before removing a favorite and keeps it when declined", async () => {
+  api.confirm.mockResolvedValue(false);
+  render(<StoreAppsPage />);
+  const row = await screen.findByRole("article", { name: "ChatGPT x64" });
+  fireEvent.click(within(row).getByRole("button", { name: "取消收藏" }));
+  await waitFor(() => expect(api.confirm).toHaveBeenCalledOnce());
+  expect(api.confirm).toHaveBeenCalledWith(
+    "取消收藏",
+    "会从收藏中移除，无法撤销；重新收藏时按当时的最新版本重新记录已确认版本。",
+    { confirmText: "取消收藏", cancelText: "保留" },
+  );
+  expect(api.remove).not.toHaveBeenCalled();
+  expect(screen.getByRole("article", { name: "ChatGPT x64" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "取消收藏" })).toBeEnabled();
+});
+
+it("removes a favorite only after the confirmation is accepted", async () => {
+  api.remove.mockResolvedValue([]);
+  render(<StoreAppsPage />);
+  const row = await screen.findByRole("article", { name: "ChatGPT x64" });
+  fireEvent.click(within(row).getByRole("button", { name: "取消收藏" }));
+  await waitFor(() => expect(api.remove).toHaveBeenCalledWith(favorite));
+  expect(await screen.findByText("尚未收藏软件。")).toBeInTheDocument();
+  expect(api.confirm).toHaveBeenCalledOnce();
 });
 
 it("announces the visible favorite count as the filter changes", async () => {

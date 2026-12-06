@@ -51,19 +51,25 @@ export function CommandPalette({ open, onOpenChange, enabledToolIds }: CommandPa
         const profileId = actionId.slice("network:apply:".length);
         // All network entry points must pass through target selection and preview.
         navigate(`/net/interface?profile=${encodeURIComponent(profileId)}`);
+        return true;
       }
+      return false;
     },
     [navigate],
   );
 
   const run = useCallback(
     (item: CommandItemDef) => {
-      onOpenChange(false);
-      if (item.kind === "action" && item.actionId) {
-        void runAction(item.actionId);
+      if (item.kind === "action") {
+        // buildCommandItems only emits actions with a known handler; keep the
+        // palette open for an unknown action instead of closing on a dead item.
+        if (!item.actionId || !runAction(item.actionId)) return;
+        onOpenChange(false);
         return;
       }
-      if (item.path) navigate(item.path);
+      if (!item.path) return;
+      onOpenChange(false);
+      navigate(item.path);
     },
     [navigate, onOpenChange, runAction],
   );

@@ -25,6 +25,7 @@ import { buildLintReportMarkdown } from "@/lib/office-lint/report";
 import type { FileFormat, FixChange, LintIssue, LintReport, RuleCategory, Severity } from "@/lib/office-lint/types";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { useModals } from "@/components/layout/ConfirmProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -189,10 +190,13 @@ function SummaryTile({
 }
 
 export default function DocLintPage() {
+  const { showConfirm } = useModals();
   const [source, setSource] = useState<LoadedFile | null>(null);
   const [disabledIds, setDisabledIds] = useState<Set<string>>(loadDisabledRules);
   const [report, setReport] = useState<LintReport | null>(null);
   const [, setReportMode] = useState<"original" | "fixed">("original");
+  // 规则改动后不打断当前结果，只把它标记为"待重检"，由用户手动重检。
+  const [rulesDirty, setRulesDirty] = useState(false);
   const [fixed, setFixed] = useState<{ bytes: Uint8Array; changes: FixChange[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fixing, setFixing] = useState(false);
@@ -250,13 +254,13 @@ export default function DocLintPage() {
         if (ticket !== revision.current) return;
         setReport(next);
         setReportMode(mode);
+        setRulesDirty(false);
       } catch (caught) {
         if (ticket !== revision.current) return;
         if (isAbortError(caught)) {
-          setReport(null);
+          // 取消不丢弃上一次的完整结果。
           toast.info("已取消检查");
         } else {
-          setReport(null);
           setError(caught instanceof Error ? caught.message : String(caught));
         }
       } finally {
@@ -300,6 +304,7 @@ export default function DocLintPage() {
         setSeverityFilter(new Set());
         setFixableIssuesOnly(false);
         setMobileRulesOpen(false);
+        setRulesDirty(false);
         await runLint(loaded, selectedIdsFor(format), "original");
       } catch (caught) {
         notifyOperationError("读取文件失败", caught);
@@ -321,19 +326,43 @@ export default function DocLintPage() {
     setSeverityFilter(new Set());
     setFixableIssuesOnly(false);
     setMobileRulesOpen(false);
+    setRulesDirty(false);
   }, []);
+
+  const confirmDiscard = useCallback(
+    async (target: "remove" | "replace") => {
+      if (!report && !fixed) return true;
+      return showConfirm(
+        target === "remove" ? "移除文件" : "更换文件",
+        target === "remove"
+          ? "当前检测报告与已生成的修复副本会被丢弃，原文件不受影响。"
+          : "更换文件会丢弃当前检测报告与已生成的修复副本，原文件不受影响。",
+        { danger: true, confirmText: target === "remove" ? "移除" : "更换文件" },
+      );
+    },
+    [fixed, report, showConfirm],
+  );
+
+  const requestReset = useCallback(async () => {
+    if (!(await confirmDiscard("remove"))) return;
+    reset();
+  }, [confirmDiscard, reset]);
+
+  const requestReplace = useCallback(
+    async (files: File[]) => {
+      if (!(await confirmDiscard("replace"))) return;
+      await handleFiles(files);
+    },
+    [confirmDiscard, handleFiles],
+  );
 
   const commitDisabled = useCallback(
     (next: Set<string>) => {
+      if (next.size === disabledIds.size && Array.from(next).every((id) => disabledIds.has(id))) return;
       setDisabledIds(next);
-      if (!source) return;
-      const ids = rulesForFormat(source.format)
-        .filter((rule) => !next.has(rule.id))
-        .map((rule) => rule.id);
-      const target = fixed ? { name: suggestedFixName(source.name), bytes: fixed.bytes } : source;
-      void runLint(target, ids, fixed ? "fixed" : "original");
+      if (source) setRulesDirty(true);
     },
-    [fixed, runLint, source],
+    [disabledIds, source],
   );
 
   const toggleRule = useCallback(
@@ -367,6 +396,8 @@ export default function DocLintPage() {
   const selectedIds = source ? selectedIdsFor(source.format) : [];
   const totalRules = source ? rulesForFormat(source.format).length : RULE_BY_ID.size;
   const canFix = !!report && report.fixableCount > 0 && !busy && !fixing;
+  // 检测或修复进行中锁定规则，避免改到一半被下一轮覆盖。
+  const rulesLocked = busy || fixing;
 
   const displayedFormats: FileFormat[] = source ? [source.format] : [...ALL_FORMATS];
   const formatRuleSets = displayedFormats.map((format) => ({ format, rules: rulesForFormat(format) }));
@@ -549,13 +580,13 @@ export default function DocLintPage() {
   const ruleControls = (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1">
-        <Button variant="outline" size="sm" onClick={selectAllRules} tooltip="全选当前范围">
+        <Button variant="outline" size="sm" disabled={rulesLocked} onClick={selectAllRules} tooltip="全选当前范围">
           全选
         </Button>
-        <Button variant="outline" size="sm" onClick={clearAllRules} tooltip="清空当前范围">
+        <Button variant="outline" size="sm" disabled={rulesLocked} onClick={clearAllRules} tooltip="清空当前范围">
           清空
         </Button>
-        <Button variant="ghost" size="sm" onClick={useDefaultsRules} tooltip="按默认规则集恢复">
+        <Button variant="ghost" size="sm" disabled={rulesLocked} onClick={useDefaultsRules} tooltip="按默认规则集恢复">
           默认
         </Button>
       </div>
@@ -604,6 +635,7 @@ export default function DocLintPage() {
                     <Checkbox
                       className="size-4"
                       checked={checked}
+                      disabled={rulesLocked}
                       onCheckedChange={(value) => setRulesEnabled(categoryRules, value === true)}
                       aria-label={CATEGORY_LABEL[category] + "全选"}
                     />
@@ -623,6 +655,7 @@ export default function DocLintPage() {
                           <Checkbox
                             className="mt-0.5 size-4"
                             checked={!disabledIds.has(rule.id)}
+                            disabled={rulesLocked}
                             onCheckedChange={() => toggleRule(rule.id)}
                             aria-label={rule.label}
                           />
@@ -690,7 +723,7 @@ export default function DocLintPage() {
 
   const presetsBody = (
     <div className="space-y-2">
-      <p className="text-muted-foreground text-[11px]">应用预设会覆盖当前勾选，并立即按当前文件重新检查。</p>
+      <p className="text-muted-foreground text-[11px]">应用预设会覆盖当前勾选；按新规则重检后才会更新结果。</p>
       {allPresets.map((preset) => {
         const active = isPresetActive(preset);
         const count = presetSelectedCount(preset, ALL_RULE_IDS);
@@ -705,7 +738,7 @@ export default function DocLintPage() {
                 size="sm"
                 variant={active ? "secondary" : "outline"}
                 className="shrink-0"
-                disabled={active}
+                disabled={active || rulesLocked}
                 onClick={() => applyPreset(preset)}
               >
                 {active ? "当前" : "应用"}
@@ -761,6 +794,7 @@ export default function DocLintPage() {
             <div className="text-sm font-semibold">检查规则</div>
             <p className="text-muted-foreground mt-0.5 text-[11px]">
               {scopeSelected}/{scopeTotal} 生效 · 可修复 {scopeFixable}
+              {rulesDirty && source ? " · 待重检" : ""}
             </p>
           </div>
           <TabsList className="shrink-0">
@@ -839,11 +873,11 @@ export default function DocLintPage() {
                       label="更换文件"
                       accept={ACCEPTED_FILES}
                       disabled={busy || fixing}
-                      onFiles={(files) => void handleFiles(files)}
+                      onFiles={(files) => void requestReplace(files)}
                     />
                     <Button variant="outline" size="sm" disabled={busy || fixing} onClick={rerun}>
                       <RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
-                      重新检查
+                      {rulesDirty ? "按新规则重检" : "重新检查"}
                     </Button>
                     <Button size="sm" disabled={!canFix} onClick={() => void applyFixes()}>
                       {fixing ? <Spinner className="size-4" /> : <Wand2 className="size-4" aria-hidden="true" />}
@@ -853,7 +887,14 @@ export default function DocLintPage() {
                       <Download className="size-4" aria-hidden="true" />
                       导出报告
                     </Button>
-                    <Button variant="ghost" size="icon" aria-label="移除文件" title="移除文件" onClick={reset}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="移除文件"
+                      title="移除文件"
+                      data-agent-confirm={report || fixed ? "移除当前文件、检测报告与修复副本" : undefined}
+                      onClick={() => void requestReset()}
+                    >
                       <Trash2 className="size-4" aria-hidden="true" />
                     </Button>
                   </div>
@@ -898,11 +939,18 @@ export default function DocLintPage() {
               <CardHeader className="pb-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-sm">检查结果</CardTitle>
-                  {report && (
-                    <span className="text-muted-foreground text-xs tabular-nums">
-                      {report.ruleCount} 条规则 · 用时 {(report.durationMs / 1000).toFixed(2)} 秒
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {rulesDirty && report && (
+                      <span role="status" className="text-warning text-xs">
+                        规则已更改，当前结果仍是修改前的规则。
+                      </span>
+                    )}
+                    {report && (
+                      <span className="text-muted-foreground text-xs tabular-nums">
+                        {report.ruleCount} 条规则 · 用时 {(report.durationMs / 1000).toFixed(2)} 秒
+                      </span>
+                    )}
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">

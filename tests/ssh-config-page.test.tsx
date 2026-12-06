@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SshConfigPage from "@/pages/SshConfigPage";
+import { SshHostForm } from "@/components/ssh-config/HostForm";
+import { parseSshConfig } from "@/lib/ssh-config";
 import type { SshConfigSaveResult, SshConfigSnapshot } from "@/types/ssh-config";
 
 const mocks = vi.hoisted(() => ({
@@ -29,6 +31,12 @@ vi.mock("@/lib/tauri-commands", () => ({ revealSshConfigDirectory: mocks.reveal 
 vi.mock("@/components/layout/ConfirmProvider", () => ({
   useModals: () => ({ showConfirm: mocks.confirm }),
 }));
+vi.mock("@uiw/react-codemirror", () => ({
+  default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
+    <textarea aria-label="SSH 配置原文" value={value} onChange={(event) => onChange(event.target.value)} />
+  ),
+}));
+vi.mock("@/hooks/useResolvedEditorTheme", () => ({ useResolvedEditorTheme: () => "light" }));
 
 const snapshot: SshConfigSnapshot = {
   path: "C:\\Users\\tester\\.ssh\\config",
@@ -272,5 +280,57 @@ describe("SshConfigPage", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("reflects source-tab edits in the host form", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: "alpha" })).toBeInTheDocument();
+    expect(screen.getByLabelText("主机名（HostName）")).toHaveValue("10.0.0.1");
+
+    await userEvent.click(screen.getByRole("tab", { name: "原文" }));
+    const source = screen.getByRole("textbox", { name: "SSH 配置原文" });
+    fireEvent.change(source, { target: { value: snapshot.content.replace("10.0.0.1", "10.0.0.9") } });
+
+    await userEvent.click(screen.getByRole("tab", { name: "表单" }));
+    expect(await screen.findByLabelText("主机名（HostName）")).toHaveValue("10.0.0.9");
+  });
+
+  describe("SshHostForm draft sync", () => {
+    const formProps = {
+      issues: [],
+      onChangeField: vi.fn(),
+      onChangePatterns: vi.fn(),
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      onShowSource: vi.fn(),
+    };
+    const hostOf = (content: string) => parseSshConfig(content).hosts[0];
+    const baseText = ["Host alpha", "  HostName 10.0.0.1", "  Port 22", ""].join("\n");
+
+    it("takes host field values edited in place in the source text", () => {
+      const view = render(<SshHostForm host={hostOf(baseText)} {...formProps} />);
+      expect(screen.getByLabelText("主机名（HostName）")).toHaveValue("10.0.0.1");
+
+      const edited = baseText.replace("10.0.0.1", "10.0.0.9").replace("Port 22", "Port 2200");
+      view.rerender(<SshHostForm host={hostOf(edited)} {...formProps} />);
+
+      expect(screen.getByLabelText("主机名（HostName）")).toHaveValue("10.0.0.9");
+      expect(screen.getByLabelText("端口（Port）")).toHaveValue("2200");
+    });
+
+    it("keeps locally typed text when another field changes in the source", async () => {
+      const view = render(<SshHostForm host={hostOf(baseText)} {...formProps} />);
+      const user = userEvent.setup();
+      await user.type(screen.getByLabelText("用户（User）"), "root ");
+
+      // 页面回传的原文值经过 trim，同时另一个字段被原文改掉。
+      const edited = baseText
+        .replace("  HostName 10.0.0.1", "  HostName 10.0.0.2")
+        .replace("  Port 22", "  Port 22\n  User root");
+      view.rerender(<SshHostForm host={hostOf(edited)} {...formProps} />);
+
+      expect(screen.getByLabelText("用户（User）")).toHaveValue("root ");
+      expect(screen.getByLabelText("主机名（HostName）")).toHaveValue("10.0.0.2");
+    });
   });
 });

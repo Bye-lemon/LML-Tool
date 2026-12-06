@@ -8,8 +8,8 @@ export const TOOL_CONFIG_NAV = {
     { path: "/ec2/manage", label: "租户与实例管理" },
   ],
   proxy: [
-    { path: "/net/proxy", label: "本地代理" },
-    { path: "/net/proxy/manage", label: "代理与排除规则" },
+    { path: "/net/proxy", label: "代理设置" },
+    { path: "/net/proxy/manage", label: "Profile 与排除规则" },
   ],
 } as const;
 export default function ToolConfigLayout({ tool }: { tool: keyof typeof TOOL_CONFIG_NAV }) {

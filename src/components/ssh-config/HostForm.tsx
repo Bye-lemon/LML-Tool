@@ -38,6 +38,14 @@ interface HostDraft {
   proxyJump: string;
 }
 
+const DRAFT_FIELDS = ["patterns", "hostName", "user", "port", "identityFile", "proxyJump"] as const;
+
+/** 表单上次对齐的原文值；用于只同步用户没在表单里改过的字段。 */
+interface HostBaseline {
+  id: string;
+  values: HostDraft;
+}
+
 interface SshHostFormProps {
   host: SshHostBlock;
   issues: SshIssue[];
@@ -59,6 +67,19 @@ function readDraft(host: SshHostBlock, identityIndex = 0): HostDraft {
   };
 }
 
+function sameDraft(left: HostDraft, right: HostDraft) {
+  return DRAFT_FIELDS.every((field) => left[field] === right[field]);
+}
+
+/** 原文在表单外被改动时，只覆盖表单里还没偏离上次原文的字段，避免打断正在输入的内容。 */
+function mergeDraft(draft: HostDraft, baseline: HostDraft, next: HostDraft): HostDraft {
+  const merged = { ...next };
+  for (const field of DRAFT_FIELDS) {
+    if (draft[field] !== baseline[field]) merged[field] = draft[field];
+  }
+  return merged;
+}
+
 export function SshHostForm({
   host,
   issues,
@@ -69,13 +90,20 @@ export function SshHostForm({
   onShowSource,
 }: SshHostFormProps) {
   const [draft, setDraft] = useState<HostDraft>(() => readDraft(host));
-  const [draftHostId, setDraftHostId] = useState(host.id);
+  const [baseline, setBaseline] = useState<HostBaseline>(() => ({ id: host.id, values: readDraft(host) }));
   const [identityIndex, setIdentityIndex] = useState(0);
 
-  if (draftHostId !== host.id) {
-    setDraftHostId(host.id);
-    setDraft(readDraft(host));
+  // 行号不变、字段被原文改掉时 host.id 也不变，所以以字段值作为重置依据。
+  const hostValues = readDraft(host, identityIndex);
+  if (baseline.id !== host.id) {
+    const initial = readDraft(host);
+    setBaseline({ id: host.id, values: initial });
+    setDraft(initial);
     setIdentityIndex(0);
+  } else if (!sameDraft(hostValues, baseline.values)) {
+    const merged = mergeDraft(draft, baseline.values, hostValues);
+    setBaseline({ id: host.id, values: hostValues });
+    if (!sameDraft(merged, draft)) setDraft(merged);
   }
 
   const locked = host.hasContinuation;

@@ -5,14 +5,17 @@ import { RepositoryFileActions } from "@/components/RepositoryFileActions";
 import TokenizerManagerPage from "@/pages/nlp/TokenizerManagerPage";
 import { EmbeddingAssets } from "@/components/nlp/EmbeddingAssets";
 import { ModelInventory } from "@/components/model-inventory";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useBlocker, useNavigate } from "react-router-dom";
+import { useModals } from "@/components/layout/ConfirmProvider";
 import { PageShell } from "@/components/layout/PageShell";
+import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/lib/toast";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -60,6 +63,11 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
   const [models, setModels] = useState<OllamaModel[] | null>(null);
   const [loadedEndpoint, setLoadedEndpoint] = useState("");
   const [records, setRecords] = useState<ModelRecord[] | null>(null);
+  const [tab, setTab] = useState<"hf" | "library" | "ollama" | "records">("hf");
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [recordsError, setRecordsError] = useState<unknown>(null);
+  const [recordsRead, setRecordsRead] = useState(false);
+  const recordsBusy = useRef(false);
   const [details, setDetails] = useState<unknown>(null);
   const [plan, setPlan] = useState<DeleteModelPlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,6 +75,11 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
   const activeJob = useRef("");
   const pending = useRef(false);
   const mounted = useRef(true);
+  const { showConfirm } = useModals();
+  const leaving = useBlocker(
+    ({ currentLocation, nextLocation }) => Boolean(job) && currentLocation.pathname !== nextLocation.pathname,
+  );
+  const promptingLeaving = useRef(false);
   const [progress, setProgress] = useState<ModelProgress | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -83,6 +96,39 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
       if (id) void modelResources({ action: "cancel", id }).catch(() => {});
     };
   }, []);
+  // 下载中离开会取消任务：先确认，确认后照常卸载并取消，已下载分片保留可恢复。
+  useEffect(() => {
+    if (leaving.state !== "blocked" || promptingLeaving.current) return;
+    promptingLeaving.current = true;
+    void showConfirm(
+      "离开会取消当前下载",
+      "下载尚未完成，离开会取消当前任务；已下载的分片会保留，可在「模型列表」恢复下载。",
+      { confirmText: "取消下载并离开", cancelText: "留在本页", danger: true },
+    ).then((leave) => {
+      promptingLeaving.current = false;
+      if (leaving.state !== "blocked") return;
+      if (leave) leaving.proceed();
+      else leaving.reset();
+    });
+  }, [leaving, showConfirm]);
+  // 首次进入「模型列表」时才扫描本机模型目录；之后由刷新按钮或下载完成触发。
+  const readRecords = useCallback(async () => {
+    if (recordsBusy.current) return;
+    recordsBusy.current = true;
+    setRecordsLoading(true);
+    setRecordsError(null);
+    setRecordsRead(true);
+    try {
+      const next = await modelResources<ModelRecord[]>({ action: "records" });
+      if (mounted.current) setRecords(next);
+    } catch (e) {
+      if (mounted.current) setRecordsError(e);
+    } finally {
+      recordsBusy.current = false;
+      if (mounted.current) setRecordsLoading(false);
+    }
+  }, []);
+
   function trackJob(id: string) {
     activeJob.current = id;
     if (mounted.current) setJob(id);
@@ -216,7 +262,15 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
           {error}
         </p>
       )}
-      <Tabs defaultValue="hf">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          const next = value as typeof tab;
+          setTab(next);
+          // 首次进入「模型列表」时才扫描本机模型目录；之后由刷新按钮或下载完成触发。
+          if (next === "records" && !recordsRead) void readRecords();
+        }}
+      >
         <TabsList aria-label="模型资源来源">
           <TabsTrigger value="hf">下载模型</TabsTrigger>
           <TabsTrigger value="library">Ollama Library</TabsTrigger>
@@ -576,20 +630,27 @@ export default function ModelResourcesPage({ embedded = false }: { embedded?: bo
           </section>
         </TabsContent>
         <TabsContent value="records">
-          <ModelInventory
-            records={records}
-            busy={busy}
-            onRefresh={() =>
-              void run(async () => setRecords(await modelResources<ModelRecord[]>({ action: "records" })))
-            }
-            onResume={(record) =>
-              void run(() =>
-                record.source === "ollama-library"
-                  ? downloadLibrary(record.model ?? `${record.repository}:${record.file}`, record.revision)
-                  : download(record.repository, record.revision, [record.file], record.source),
-              )
-            }
-          />
+          {recordsError !== null ? (
+            <QueryErrorState title="无法读取本机模型记录" error={recordsError} onRetry={() => void readRecords()} />
+          ) : records === null ? (
+            <div className="flex items-center gap-2 p-4 text-sm">
+              <Spinner label="正在读取本机模型记录…" size="sm" />
+            </div>
+          ) : (
+            <ModelInventory
+              records={records}
+              busy={busy || recordsLoading}
+              onRefresh={() => void readRecords()}
+              onBrowseDownloads={() => setTab("hf")}
+              onResume={(record) =>
+                void run(() =>
+                  record.source === "ollama-library"
+                    ? downloadLibrary(record.model ?? `${record.repository}:${record.file}`, record.revision)
+                    : download(record.repository, record.revision, [record.file], record.source),
+                )
+              }
+            />
+          )}
         </TabsContent>
       </Tabs>
       {(busy || progress || message) && (

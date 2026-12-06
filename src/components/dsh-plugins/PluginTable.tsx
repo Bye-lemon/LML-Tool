@@ -2,6 +2,7 @@ import { ArrowUp, Check, Sparkle, TriangleAlert, Minus, CircleDot, CircleSlash }
 import { Checkbox } from "@/components/ui/checkbox";
 import { DataGrid, type DataGridColumn } from "@/components/ui/data-grid";
 import { DataGridCell, DataGridHead, DataGridScrollRegion } from "@/components/ui/data-grid-primitives";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { PluginRow, PluginUpdateState } from "@/types/dsh-plugins";
 
@@ -31,6 +32,10 @@ interface PluginTableProps {
   onToggleAll: (checked: boolean) => void;
   /** 用户在详情里显式指定了目标版本的插件，这些行也可以勾选。 */
   targeted?: Set<string>;
+  /** 清单还在读取：先给加载态，不要把"正在检查"说成"没有插件"。 */
+  loading?: boolean;
+  /** 空态文案；筛选到某一类时说明是这一类为空。 */
+  emptyText?: string;
 }
 
 function StateBadge({ state }: { state: PluginUpdateState }) {
@@ -53,6 +58,8 @@ export function PluginTable({
   onDetail,
   onToggleAll,
   targeted,
+  loading = false,
+  emptyText = "没有可显示的插件",
 }: PluginTableProps) {
   const eligible = rows.filter((row) => row.state === "outdated");
   const allChecked = eligible.length > 0 && eligible.every((row) => selected.has(row.name));
@@ -175,11 +182,22 @@ export function PluginTable({
     },
   ];
 
+  if (loading && rows.length === 0) {
+    return (
+      <div role="status" aria-busy="true" className="space-y-2 rounded-lg border border-dashed p-4">
+        <p className="text-muted-foreground text-sm">正在读取插件清单…</p>
+        {Array.from({ length: 4 }).map((_, index) => (
+          <Skeleton key={index} className="h-7 w-full" />
+        ))}
+      </div>
+    );
+  }
+
   if (rows.length === 0) {
     return (
       <div className="text-muted-foreground flex min-h-32 items-center justify-center rounded-lg border border-dashed text-sm">
         <CircleSlash className="mr-2 size-4" aria-hidden="true" />
-        没有可显示的插件
+        {emptyText}
       </div>
     );
   }

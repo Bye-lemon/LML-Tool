@@ -1,19 +1,51 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EnvPage from "@/pages/EnvPage";
 
 const mocks = vi.hoisted(() => ({
   apply: vi.fn(),
+  showConfirm: vi.fn(),
+  showAlert: vi.fn(),
+  sessions: { list: vi.fn(), save: vi.fn(), preview: vi.fn(), start: vi.fn() },
+  scenes: { list: vi.fn(), save: vi.fn(), remove: vi.fn(), preview: vi.fn(), apply: vi.fn() },
+  loadEnvConfig: vi.fn(),
+  loadProxyConfig: vi.fn(),
+  loadNetworkConfig: vi.fn(),
+  listNetworkInterfaces: vi.fn(),
   states: { data: [] as unknown[], isLoading: false, isFetching: false, error: null as Error | null },
   refetch: vi.fn(),
   emptyConfig: false,
   listeners: new Set<() => void>(),
 }));
-vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showAlert: vi.fn() }) }));
+vi.mock("@/components/layout/ConfirmProvider", () => ({
+  useModals: () => ({ showAlert: mocks.showAlert, showConfirm: mocks.showConfirm }),
+}));
 vi.mock("@/hooks/useMutations", () => ({ useApplyEnvProfileMutation: () => ({ mutateAsync: mocks.apply }) }));
+vi.mock("@/lib/toast", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}));
+vi.mock("@/lib/project-sessions", async (original) => ({
+  ...(await original<typeof import("@/lib/project-sessions")>()),
+  listProjectSessions: mocks.sessions.list,
+  saveProjectSession: mocks.sessions.save,
+  previewProjectSession: mocks.sessions.preview,
+  startProjectSession: mocks.sessions.start,
+}));
+vi.mock("@/lib/environment-scenes", async (original) => ({
+  ...(await original<typeof import("@/lib/environment-scenes")>()),
+  sceneApi: mocks.scenes,
+}));
+vi.mock("@/lib/tauri-commands", async (original) => ({
+  ...(await original<typeof import("@/lib/tauri-commands")>()),
+  loadEnvConfig: mocks.loadEnvConfig,
+  loadProxyConfig: mocks.loadProxyConfig,
+  loadNetworkConfig: mocks.loadNetworkConfig,
+  listNetworkInterfaces: mocks.listNetworkInterfaces,
+}));
 vi.mock("@/hooks/useQueries", () => ({
   useEnvConfigQuery: () => ({
     data: {
@@ -47,13 +79,22 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.emptyConfig = false;
   mocks.states = { data: [], isLoading: false, isFetching: false, error: null };
+  mocks.sessions.list.mockResolvedValue([]);
+  mocks.showConfirm.mockResolvedValue(true);
+  mocks.scenes.list.mockResolvedValue({ scenes: [] });
+  mocks.loadEnvConfig.mockResolvedValue({ managers: [] });
+  mocks.loadProxyConfig.mockResolvedValue({ server_profiles: [], bypass_profiles: [] });
+  mocks.loadNetworkConfig.mockResolvedValue({ profiles: [] });
+  mocks.listNetworkInterfaces.mockResolvedValue([]);
 });
 afterEach(cleanup);
 const renderPage = () =>
   render(
-    <MemoryRouter>
-      <EnvPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <EnvPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 it("keeps unknown, loading and failed state distinct from unset", () => {
@@ -66,9 +107,11 @@ it("keeps unknown, loading and failed state distinct from unset", () => {
   mocks.states = { data: [], isLoading: false, isFetching: false, error: new Error("read failed") };
   act(() => mocks.listeners.forEach((listener) => listener()));
   rerender(
-    <MemoryRouter>
-      <EnvPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <EnvPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
   expect(screen.getByText("读取环境状态失败")).toBeInTheDocument();
   expect(screen.queryByText("未设置")).not.toBeInTheDocument();
@@ -195,4 +238,99 @@ it("links an empty environment configuration to environment project settings", (
   renderPage();
   expect(screen.getByRole("link", { name: "配置环境变量项目" })).toHaveAttribute("href", "/env/projects");
   expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+const sessionOne = {
+  id: "session-one",
+  name: "会话一",
+  directory: "C:\\one",
+  program: "C:\\one\\app.exe",
+  args: [],
+  variables: {},
+  showConsole: true,
+};
+const sessionTwo = {
+  ...sessionOne,
+  id: "session-two",
+  name: "会话二",
+  directory: "C:\\two",
+  program: "C:\\two\\app.exe",
+};
+const sceneOne = { id: "scene-one", name: "场景一", environment: [], proxy: null, network: null };
+const sceneTwo = { ...sceneOne, id: "scene-two", name: "场景二" };
+
+async function openSessionTab() {
+  await userEvent.click(screen.getByRole("tab", { name: "项目会话" }));
+  await waitFor(() => expect(screen.getByLabelText("会话名称")).toBeEnabled());
+}
+async function openScenesTab() {
+  await userEvent.click(screen.getByRole("tab", { name: "环境场景" }));
+  await waitFor(() => expect(screen.getByLabelText("场景名称")).toBeEnabled());
+}
+
+it("keeps the project session draft after switching tabs and back", async () => {
+  mocks.sessions.list.mockResolvedValue([sessionOne]);
+  renderPage();
+  await openSessionTab();
+  await screen.findByRole("button", { name: "会话一" });
+  await userEvent.type(screen.getByLabelText("会话名称"), "草稿会话");
+  await userEvent.click(screen.getByRole("tab", { name: "用户环境变量" }));
+  expect(screen.getByLabelText("会话名称")).not.toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: "项目会话" }));
+  expect(screen.getByLabelText("会话名称")).toHaveValue("草稿会话");
+});
+
+it("keeps the environment scene draft after switching tabs and back", async () => {
+  mocks.scenes.list.mockResolvedValue({ scenes: [sceneOne] });
+  renderPage();
+  await openScenesTab();
+  await screen.findByRole("button", { name: "场景一" });
+  await userEvent.type(screen.getByLabelText("场景名称"), "草稿场景");
+  await userEvent.click(screen.getByRole("tab", { name: "用户环境变量" }));
+  expect(screen.getByLabelText("场景名称")).not.toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: "环境场景" }));
+  expect(screen.getByLabelText("场景名称")).toHaveValue("草稿场景");
+});
+
+it("confirms before replacing an edited session with another saved one", async () => {
+  mocks.sessions.list.mockResolvedValue([sessionOne, sessionTwo]);
+  renderPage();
+  await openSessionTab();
+  await userEvent.click(await screen.findByRole("button", { name: "会话一" }));
+  const name = screen.getByLabelText("会话名称");
+  expect(name).toHaveValue("会话一");
+  await userEvent.type(name, "-草稿");
+  mocks.showConfirm.mockResolvedValue(false);
+  await userEvent.click(screen.getByRole("button", { name: "会话二" }));
+  await waitFor(() =>
+    expect(mocks.showConfirm).toHaveBeenCalledWith(
+      "切换项目会话",
+      expect.stringContaining("当前编辑尚未保存"),
+      expect.objectContaining({ confirmText: "放弃修改并切换" }),
+    ),
+  );
+  expect(name).toHaveValue("会话一-草稿");
+  mocks.showConfirm.mockResolvedValue(true);
+  await userEvent.click(screen.getByRole("button", { name: "会话二" }));
+  await waitFor(() => expect(name).toHaveValue("会话二"));
+});
+
+it("confirms before replacing an edited scene with another saved one", async () => {
+  mocks.scenes.list.mockResolvedValue({ scenes: [sceneOne, sceneTwo] });
+  renderPage();
+  await openScenesTab();
+  await userEvent.type(screen.getByLabelText("场景名称"), "草稿场景");
+  mocks.showConfirm.mockResolvedValue(false);
+  await userEvent.click(screen.getByRole("button", { name: "场景二" }));
+  await waitFor(() =>
+    expect(mocks.showConfirm).toHaveBeenCalledWith(
+      "切换环境场景",
+      expect.stringContaining("当前编辑尚未保存"),
+      expect.objectContaining({ confirmText: "放弃修改并切换" }),
+    ),
+  );
+  expect(screen.getByLabelText("场景名称")).toHaveValue("草稿场景");
+  mocks.showConfirm.mockResolvedValue(true);
+  await userEvent.click(screen.getByRole("button", { name: "场景二" }));
+  await waitFor(() => expect(screen.getByLabelText("场景名称")).toHaveValue("场景二"));
 });

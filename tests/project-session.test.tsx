@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ProjectSessionPanel from "@/components/env/ProjectSessionPanel";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 import { parseSessionArgs, parseSessionVariables } from "@/lib/project-sessions";
 const mock = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), preview: vi.fn(), start: vi.fn() }));
 vi.mock("@/lib/project-sessions", async (original) => ({
@@ -25,6 +26,13 @@ const profile = {
   variables: { TOKEN: "a&b;$(literal)" },
   showConsole: false,
 };
+const other = {
+  ...profile,
+  id: "other",
+  name: "Other session",
+  directory: "C:\\other",
+  program: "C:\\other\\app.exe",
+};
 beforeEach(() => {
   vi.resetAllMocks();
   mock.list.mockResolvedValue([profile]);
@@ -34,8 +42,19 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 async function mount() {
-  render(<ProjectSessionPanel />);
+  render(
+    <ConfirmProvider>
+      <ProjectSessionPanel />
+    </ConfirmProvider>,
+  );
   await userEvent.click(await screen.findByRole("button", { name: "Mock session" }));
+}
+function renderPanel() {
+  render(
+    <ConfirmProvider>
+      <ProjectSessionPanel />
+    </ConfirmProvider>,
+  );
 }
 it("only starts after preview and explicit confirmation, passing one-use token", async () => {
   await mount();
@@ -91,4 +110,27 @@ it("parses literal env values and rejects duplicate names and non-array argument
   expect(() => parseSessionVariables("KEY=a\nkey=b")).toThrow("重复");
   expect(() => parseSessionArgs('{"cmd":"bad"}')).toThrow("字符串数组");
   expect(parseSessionArgs('["&","$(x)"]')).toEqual(["&", "$(x)"]);
+});
+it("confirms before replacing an edited session with another saved one", async () => {
+  mock.list.mockResolvedValue([profile, other]);
+  renderPanel();
+  await userEvent.click(await screen.findByRole("button", { name: "Mock session" }));
+  fireEvent.change(screen.getByLabelText("会话名称"), { target: { value: "draft name" } });
+  await userEvent.click(screen.getByRole("button", { name: "Other session" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(within(dialog).getByText(/当前编辑尚未保存，切换后将丢失/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+  expect(screen.getByLabelText("会话名称")).toHaveValue("draft name");
+  await userEvent.click(screen.getByRole("button", { name: "Other session" }));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "放弃修改并切换" }));
+  expect(screen.getByLabelText("会话名称")).toHaveValue("Other session");
+  expect(screen.getByLabelText("项目目录（绝对路径）")).toHaveValue("C:\\other");
+});
+it("switches saved sessions without prompting when nothing was edited", async () => {
+  mock.list.mockResolvedValue([profile, other]);
+  renderPanel();
+  await userEvent.click(await screen.findByRole("button", { name: "Mock session" }));
+  await userEvent.click(screen.getByRole("button", { name: "Other session" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("会话名称")).toHaveValue("Other session");
 });

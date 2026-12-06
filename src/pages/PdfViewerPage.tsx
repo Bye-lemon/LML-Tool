@@ -1,7 +1,7 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The loaded PDF canvas region needs keyboard scrolling. */
 import { FileDropzone } from "@/components/ui/file-dropzone";
 /// <reference types="vite/client" />
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { readPdfPathBytes, pickPdfFile, consumeStartupPdf, revealPdfInExplorer } from "@/lib/pdf-api";
 import {
   loadPdfJs,
@@ -23,6 +23,7 @@ import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import { ObjectMenu } from "@/components/ui/object-menu";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { isTauriRuntime } from "@/lib/tools";
@@ -87,7 +88,8 @@ export default function PdfViewerPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const loadRevision = useRef(0);
   const loadingTask = useRef<PDFDocumentLoadingTask | null>(null);
-  const taskCleanup = useRef<Promise<void>>(Promise.resolve());
+  const pendingTask = useRef<PDFDocumentLoadingTask | null>(null);
+  const retiredTasks = useRef<PDFDocumentLoadingTask[]>([]);
   const destroyedTasks = useRef(new WeakMap<object, Promise<void>>());
 
   const destroyLoadingTask = useCallback((task: PDFDocumentLoadingTask | null) => {
@@ -96,15 +98,18 @@ export default function PdfViewerPage() {
     if (existingCleanup) return existingCleanup;
     const cleanup = task.destroy().catch(() => {});
     destroyedTasks.current.set(task, cleanup);
-    taskCleanup.current = Promise.all([taskCleanup.current, cleanup]).then(() => {});
     return cleanup;
   }, []);
 
   useEffect(
     () => () => {
       loadRevision.current++;
+      void destroyLoadingTask(pendingTask.current);
       void destroyLoadingTask(loadingTask.current);
+      for (const task of retiredTasks.current) void destroyLoadingTask(task);
+      pendingTask.current = null;
       loadingTask.current = null;
+      retiredTasks.current = [];
     },
     [destroyLoadingTask],
   );
@@ -124,6 +129,25 @@ export default function PdfViewerPage() {
   const [documentName, setDocumentName] = useState("");
   useWindowDocument(documentName);
 
+  const [pageInput, setPageInput] = useState("");
+  const [pageInputError, setPageInputError] = useState("");
+  const [pageInputPage, setPageInputPage] = useState(1);
+
+  if (pageInputPage !== currentPage) {
+    setPageInputPage(currentPage);
+    setPageInput("");
+    setPageInputError("");
+  }
+
+  // A new document is adopted before the old worker is retired, so the replacement is only
+  // destroyed after React has committed the new document and cancelled its render task.
+  useEffect(() => {
+    const retired = retiredTasks.current;
+    if (!retired.length) return;
+    retiredTasks.current = [];
+    for (const task of retired) void destroyLoadingTask(task);
+  }, [pdfDoc, destroyLoadingTask]);
+
   const selectedAnnotation = currentAnnotationIndex >= 0 ? allAnnotations[currentAnnotationIndex] : null;
 
   const loadPdfFromBytes = useCallback(
@@ -135,15 +159,7 @@ export default function PdfViewerPage() {
         if (revision === loadRevision.current) await showAlert("PDF 文件过大", String(error));
         return false;
       }
-      const previousTask = loadingTask.current;
-      loadingTask.current = null;
-      setPdfDoc(null);
-      setViewport(null);
       setLoading(true);
-      void destroyLoadingTask(previousTask);
-      await taskCleanup.current;
-      if (revision !== loadRevision.current) return false;
-      setSourcePath(null);
       let candidateTask: PDFDocumentLoadingTask | undefined;
       let adopted = false;
       try {
@@ -152,10 +168,14 @@ export default function PdfViewerPage() {
         if (revision !== loadRevision.current) return false;
         const task = pdfjsLib.getDocument({ data });
         candidateTask = task;
-        loadingTask.current = task;
+        pendingTask.current = task;
         const doc = await task.promise;
         if (revision !== loadRevision.current) return false;
         adopted = true;
+        const previousTask = loadingTask.current;
+        loadingTask.current = task;
+        pendingTask.current = null;
+        if (previousTask) retiredTasks.current.push(previousTask);
         setPdfDoc(doc);
         setTotalPages(doc.numPages);
         setAllAnnotations([]);
@@ -164,6 +184,8 @@ export default function PdfViewerPage() {
         setCurrentPage(1);
         setCurrentAnnotationIndex(-1);
         setViewport(null);
+        setPageInput("");
+        setPageInputError("");
         return true;
       } catch (e) {
         if (revision === loadRevision.current) await showAlert("加载失败", `加载失败：${String(e)}`);
@@ -171,7 +193,7 @@ export default function PdfViewerPage() {
       } finally {
         if (!adopted && candidateTask) {
           await destroyLoadingTask(candidateTask);
-          if (loadingTask.current === candidateTask) loadingTask.current = null;
+          if (pendingTask.current === candidateTask) pendingTask.current = null;
         }
         if (revision === loadRevision.current) setLoading(false);
       }
@@ -246,8 +268,12 @@ export default function PdfViewerPage() {
   const closePdfFile = useCallback(() => {
     setDocumentName("");
     loadRevision.current++;
+    void destroyLoadingTask(pendingTask.current);
     void destroyLoadingTask(loadingTask.current);
+    for (const task of retiredTasks.current) void destroyLoadingTask(task);
+    pendingTask.current = null;
     loadingTask.current = null;
+    retiredTasks.current = [];
     setLoading(false);
     setSourcePath(null);
     setPdfDoc(null);
@@ -258,6 +284,8 @@ export default function PdfViewerPage() {
     setIndexError("");
     setCurrentAnnotationIndex(-1);
     setViewport(null);
+    setPageInput("");
+    setPageInputError("");
   }, [destroyLoadingTask]);
 
   useEffect(() => {
@@ -422,6 +450,47 @@ export default function PdfViewerPage() {
     setCurrentPage(allAnnotations[index].pageNum);
   };
 
+  const jumpToPage = () => {
+    const value = pageInput.trim();
+    const page = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+    if (!Number.isSafeInteger(page) || page < 1 || page > totalPages) {
+      setPageInputError(`请输入 1–${totalPages} 之间的页码。`);
+      return;
+    }
+    setPageInputError("");
+    setPageInput("");
+    setCurrentPage(page);
+  };
+
+  const handleViewerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        "input, textarea, select, [contenteditable='true'], [contenteditable=''], .cm-editor, .monaco-editor",
+      )
+    )
+      return;
+    if (event.key === "PageDown") {
+      if (currentPage >= totalPages) return;
+      event.preventDefault();
+      setCurrentPage((page) => Math.min(totalPages, page + 1));
+    } else if (event.key === "PageUp") {
+      if (currentPage <= 1) return;
+      event.preventDefault();
+      setCurrentPage((page) => Math.max(1, page - 1));
+    }
+  };
+
   return (
     <PageShell className="flex min-h-0 flex-1 flex-col">
       <ToolPageHead title="PDF 注释查看器" />
@@ -460,6 +529,11 @@ export default function PdfViewerPage() {
               >
                 {documentName || "PDF"}
               </ObjectMenu>
+              {loading && (
+                <span role="status" className="text-muted-foreground text-xs">
+                  正在加载 PDF…
+                </span>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -498,6 +572,31 @@ export default function PdfViewerPage() {
               >
                 上一页
               </Button>
+              <form
+                className="flex items-center gap-1"
+                aria-label="页码跳转"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  jumpToPage();
+                }}
+              >
+                <Input
+                  value={pageInput}
+                  onChange={(event) => {
+                    setPageInput(event.target.value);
+                    if (pageInputError) setPageInputError("");
+                  }}
+                  inputMode="numeric"
+                  aria-label="页码"
+                  aria-invalid={pageInputError ? true : undefined}
+                  aria-describedby={pageInputError ? "pdf-page-input-error" : undefined}
+                  placeholder={`1–${totalPages}`}
+                  className="h-8 w-20 text-xs tabular-nums"
+                />
+                <Button type="submit" variant="ghost" size="sm">
+                  跳转
+                </Button>
+              </form>
               <Badge variant="secondary" className="font-normal tabular-nums">
                 {currentPage} / {totalPages}
               </Badge>
@@ -537,6 +636,11 @@ export default function PdfViewerPage() {
                 </Button>
               </div>
             </div>
+            {pageInputError && (
+              <p id="pdf-page-input-error" role="alert" className="text-destructive text-xs">
+                {pageInputError}
+              </p>
+            )}
 
             <WorkbenchSplit
               storageKey="pdf-viewer"
@@ -547,10 +651,12 @@ export default function PdfViewerPage() {
               className="flex-1"
             >
               <div className="flex min-h-[min(360px,50dvh)] min-w-0 flex-1 flex-col">
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 滚动区域自身持有 PageUp/PageDown 翻页，焦点在此区域内时生效。 */}
                 <div
                   role="region"
                   aria-label="PDF 页面滚动区域"
                   tabIndex={pdfDoc ? 0 : undefined}
+                  onKeyDown={handleViewerKeyDown}
                   className="focus-windows bg-muted/20 relative min-h-0 flex-1 overflow-auto rounded-xl border shadow-inner"
                 >
                   <canvas ref={canvasRef} className="block" />

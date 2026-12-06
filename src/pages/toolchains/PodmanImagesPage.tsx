@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { createStore, useSelector } from "@tanstack/react-store";
+import { Fragment, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AssetProgress } from "@/components/asset-progress";
+import { setDesktopTask } from "@/lib/desktop-tasks";
 import {
   downloadRegistryImage,
   cancelPodmanOperation,
@@ -14,50 +16,61 @@ import {
 } from "@/lib/podman-images";
 import { toast } from "@/lib/toast";
 
-export default function PodmanImagesPage({ embedded = false }: { embedded?: boolean }) {
-  const Shell = embedded ? Fragment : PageShell;
-  const [image, setImage] = useState("");
-  const [platform, setPlatform] = useState("linux/amd64");
-  const [job, setJob] = useState<string | null>(null);
-  const jobRef = useRef<string | null>(null);
-  const [layers, setLayers] = useState<Record<string, PodmanOutput>>({});
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<PodmanResult | null>(null);
-  const [cancelling, setCancelling] = useState(false);
-  const busy = job !== null;
-  useEffect(
-    () => () => {
-      if (jobRef.current) void cancelPodmanOperation(jobRef.current).catch(() => {});
-    },
-    [],
-  );
-  async function run() {
-    if (jobRef.current) return;
-    const id = crypto.randomUUID();
-    jobRef.current = id;
-    setJob(id);
-    setLayers({});
-    setError("");
-    setResult(null);
-    setCancelling(false);
-    setStatus("请选择保存位置，随后读取镜像清单。");
-    try {
-      const value = await downloadRegistryImage(id, image.trim(), platform, (output) => {
-        if (output.digest) setLayers((previous) => ({ ...previous, [output.digest!]: output }));
-        else setStatus(output.text.trim());
-      });
-      setResult(value);
-      if (value?.cancelled || value?.error)
-        setLayers((previous) =>
-          Object.fromEntries(
-            Object.entries(previous).map(([key, layer]) => [
-              key,
-              layer.phase === "completed" ? layer : { ...layer, phase: value.cancelled ? "cancelled" : "failed" },
-            ]),
-          ),
-        );
-      setStatus(
+interface PodmanTask {
+  job: string | null;
+  layers: Record<string, PodmanOutput>;
+  status: string;
+  error: string;
+  result: PodmanResult | null;
+  cancelling: boolean;
+}
+
+const IDLE_TASK: PodmanTask = { job: null, layers: {}, status: "", error: "", result: null, cancelling: false };
+// 任务状态放在模块级：路由切换会卸载组件，但数 GB 的下载不能跟着被取消。
+// 卸载时什么都不做；只有用户点"取消任务"才调用 cancelPodmanOperation。
+const TASKBAR_TASK_ID = "podman-registry-image";
+const taskStore = createStore<PodmanTask>(IDLE_TASK);
+
+function updateTask(patch: Partial<PodmanTask>) {
+  taskStore.setState((state) => ({ ...state, ...patch }));
+}
+
+function finishTask(patch: Partial<PodmanTask>) {
+  updateTask({ ...patch, job: null, cancelling: false });
+  setDesktopTask(TASKBAR_TASK_ID, null);
+}
+
+/** 只把没完成的层标成取消/失败，已完成的层保留原状态。 */
+function markPendingLayers(phase: "cancelled" | "failed") {
+  updateTask({
+    layers: Object.fromEntries(
+      Object.entries(taskStore.state.layers).map(([key, layer]) => [
+        key,
+        layer.phase === "completed" ? layer : { ...layer, phase },
+      ]),
+    ),
+  });
+}
+
+async function startDownload(id: string, image: string, platform: string) {
+  updateTask({
+    job: id,
+    layers: {},
+    status: "请选择保存位置，随后读取镜像清单。",
+    error: "",
+    result: null,
+    cancelling: false,
+  });
+  setDesktopTask(TASKBAR_TASK_ID, { state: "running" });
+  try {
+    const value = await downloadRegistryImage(id, image, platform, (output) => {
+      if (output.digest) updateTask({ layers: { ...taskStore.state.layers, [output.digest]: output } });
+      else updateTask({ status: output.text.trim() });
+    });
+    if (value?.cancelled || value?.error) markPendingLayers(value.cancelled ? "cancelled" : "failed");
+    finishTask({
+      result: value,
+      status:
         value === null
           ? "已取消保存位置选择，未开始下载。"
           : value.cancelled
@@ -65,31 +78,32 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
             : value.error
               ? "下载失败，未发布归档。"
               : "镜像下载及 SHA-256 校验完成。",
-      );
-      if (value?.error && !value.cancelled) setError(value.error);
-      if (value && !value.cancelled && !value.error) toast.success("镜像下载完成", value.path ?? "");
-    } catch (e) {
-      setError(String(e));
-      setLayers((previous) =>
-        Object.fromEntries(
-          Object.entries(previous).map(([key, layer]) => [
-            key,
-            layer.phase === "completed" ? layer : { ...layer, phase: "failed" },
-          ]),
-        ),
-      );
-      setStatus("下载失败");
-    } finally {
-      jobRef.current = null;
-      setJob(null);
-    }
+      error: value?.error && !value.cancelled ? value.error : "",
+    });
+    if (value && !value.cancelled && !value.error) toast.success("镜像下载完成", value.path ?? "");
+  } catch (cause) {
+    markPendingLayers("failed");
+    finishTask({ result: null, error: String(cause), status: "下载失败" });
+  }
+}
+
+export default function PodmanImagesPage({ embedded = false }: { embedded?: boolean }) {
+  const Shell = embedded ? Fragment : PageShell;
+  const [image, setImage] = useState("");
+  const [platform, setPlatform] = useState("linux/amd64");
+  const { job, layers, status, error, result, cancelling } = useSelector(taskStore, (state) => state);
+  const busy = job !== null;
+  function run() {
+    // 模块级任务还在跑时，重复点击不另开新任务。
+    if (taskStore.state.job) return;
+    void startDownload(crypto.randomUUID(), image.trim(), platform);
   }
   async function cancel() {
     if (!job) return;
     try {
-      if (await cancelPodmanOperation(job)) setCancelling(true);
-    } catch (e) {
-      setError(String(e));
+      if (await cancelPodmanOperation(job)) updateTask({ cancelling: true });
+    } catch (cause) {
+      updateTask({ error: String(cause) });
     }
   }
   return (
@@ -144,6 +158,7 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
             仅保存所选 Linux 平台，包含配置与镜像层；可供兼容 OCI archive
             的工具导入。目标文件不覆盖，目标卷须支持硬链接。最多 256 层、单 blob 小于 8 GiB、合计 64
             GiB。失败或取消清理本次暂存归档，重试从头下载；摘要校验保证内容一致性，不等于发布者签名验证。
+            切换页面不会取消下载，任务在后台继续，可回到本页点"取消任务"。
           </p>
         </details>
       </section>

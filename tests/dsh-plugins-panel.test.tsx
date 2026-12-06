@@ -1,12 +1,50 @@
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import DshPluginsPage from "@/pages/DshPluginsPage";
 import { PluginDetail } from "@/components/dsh-plugins/PluginDetail";
 import { SettingsPanel } from "@/components/dsh-plugins/SettingsPanel";
 import { SnapshotList } from "@/components/dsh-plugins/SnapshotList";
 import { PluginTable } from "@/components/dsh-plugins/PluginTable";
 import { PlanPreview } from "@/components/dsh-plugins/PlanPreview";
 import { commitTargets, forgetTarget, selectAll, toggleSelection } from "@/components/dsh-plugins/selection";
-import type { PluginPlan, PluginRow, PluginUpdateSettings, RollbackCheckpoint } from "@/types/dsh-plugins";
+import type {
+  PluginInventory,
+  PluginPlan,
+  PluginRow,
+  PluginUpdateSettings,
+  RollbackCheckpoint,
+} from "@/types/dsh-plugins";
+
+const api = vi.hoisted(() => ({
+  home: vi.fn(async () => "C:/DSH_HOME"),
+  settings: vi.fn(),
+  settingsToken: vi.fn(async () => "settings-token"),
+  saveSettings: vi.fn(),
+  inventory: vi.fn(),
+  plan: vi.fn(),
+  versions: vi.fn(async () => []),
+  applyToken: vi.fn(async () => "apply-token"),
+  apply: vi.fn(),
+  rollbackToken: vi.fn(async () => "rollback-token"),
+  rollback: vi.fn(),
+  snapshots: vi.fn(async () => []),
+}));
+
+vi.mock("@/lib/tools", () => ({ isTauriRuntime: () => true }));
+vi.mock("@/lib/dsh-plugins-api", () => ({
+  getDshHome: api.home,
+  getDshPluginSettings: api.settings,
+  getDshPluginSettingsToken: api.settingsToken,
+  saveDshPluginSettings: api.saveSettings,
+  getDshPluginInventory: api.inventory,
+  getDshPluginPlan: api.plan,
+  getDshPluginVersions: api.versions,
+  getDshPluginApplyToken: api.applyToken,
+  applyDshPluginUpdates: api.apply,
+  getDshPluginRollbackToken: api.rollbackToken,
+  rollbackDshPlugins: api.rollback,
+  listDshPluginSnapshots: api.snapshots,
+}));
 
 afterEach(() => cleanup());
 
@@ -123,6 +161,41 @@ describe("PluginTable", () => {
     );
     fireEvent.click(screen.getByText("dsh-open-artifact"));
     expect(onDetail).toHaveBeenCalledWith("dsh-open-artifact");
+  });
+
+  it("清单读取中给加载态，不把正在读取说成没有插件", () => {
+    render(
+      <PluginTable
+        rows={[]}
+        loading
+        selected={new Set()}
+        active={null}
+        onActive={() => {}}
+        onToggle={() => {}}
+        onDetail={() => {}}
+        onToggleAll={() => {}}
+      />,
+    );
+    const region = screen.getByText("正在读取插件清单…").closest('[role="status"]');
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("没有可显示的插件")).not.toBeInTheDocument();
+  });
+
+  it("筛选到某一类为空时说明是这一类为空", () => {
+    render(
+      <PluginTable
+        rows={[]}
+        emptyText="没有可更新的插件"
+        selected={new Set()}
+        active={null}
+        onActive={() => {}}
+        onToggle={() => {}}
+        onDetail={() => {}}
+        onToggleAll={() => {}}
+      />,
+    );
+    expect(screen.getByText("没有可更新的插件")).toBeInTheDocument();
+    expect(screen.queryByText("正在读取插件清单…")).not.toBeInTheDocument();
   });
 });
 
@@ -256,5 +329,118 @@ describe("PlanPreview", () => {
   it("空计划给出提示", () => {
     render(<PlanPreview plan={{ ...plan, changes: [], warnings: [], processes: [] }} busy={false} />);
     expect(screen.getByText("没有可安装的更新。")).toBeInTheDocument();
+  });
+});
+
+describe("DshPluginsPage", () => {
+  const settings: PluginUpdateSettings = {
+    profile: "C:/profile",
+    safeMode: true,
+    allowPrerelease: false,
+    minReleaseAgeHours: 24,
+    stopRuntime: true,
+    verifyRuntime: true,
+    autoSnapshot: true,
+  };
+  const inventory: PluginInventory = {
+    profile: "C:/profile",
+    rows: [row({ name: "dsh-b" }), row({ name: "dsh-a" })],
+    registry: "https://registry.example/",
+    pnpm: "pnpm",
+    node: "24.1.0",
+    dshVersion: "0.90.0",
+  };
+  const plan: PluginPlan = {
+    profile: "C:/profile",
+    strategy: "pnpm",
+    requireFrozen: true,
+    changes: ["dsh-a", "dsh-b"].map((name) => ({
+      name,
+      current: "0.0.1",
+      target: "0.0.2",
+      scope: "manifest",
+      from: "0.0.1",
+      to: "0.0.2",
+      reason: "可更新",
+    })),
+    processes: [],
+    skipped: [],
+    notes: [],
+    warnings: [],
+    system: { nodeVersion: "24.1.0", nodeOk: true, diskFreeBytes: 1024, diskNeededBytes: 512, writable: true },
+    command: "pnpm install --frozen-lockfile",
+    exitCodeOnApply: 0,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.settings.mockResolvedValue(settings);
+    api.inventory.mockResolvedValue(inventory);
+    api.plan.mockResolvedValue(plan);
+    api.applyToken.mockResolvedValue("apply-token");
+    api.apply.mockResolvedValue({
+      ok: true,
+      strategy: "pnpm",
+      message: "2 个插件已更新并通过校验",
+      steps: [],
+      snapshot: null,
+    });
+  });
+
+  it("清单读取中显示加载态，读完后才显示插件与计数", async () => {
+    let resolveInventory!: (value: PluginInventory) => void;
+    api.inventory.mockImplementation(
+      () =>
+        new Promise<PluginInventory>((resolve) => {
+          resolveInventory = resolve;
+        }),
+    );
+    render(<DshPluginsPage />);
+    await waitFor(() => expect(api.inventory).toHaveBeenCalled());
+    expect(screen.getByText("正在检查插件版本…")).toBeInTheDocument();
+    expect(screen.getByText("正在读取插件清单…").closest("[role='status']")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("没有可显示的插件")).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveInventory(inventory);
+    });
+    const grid = screen.getByRole("region", { name: "插件清单，可滚动查看" });
+    expect(await within(grid).findByText("dsh-a")).toBeInTheDocument();
+    expect(screen.queryByText("正在检查插件版本…")).not.toBeInTheDocument();
+    expect(screen.getByText(/2 个插件 · 2 可更新 · 已选 2/)).toBeInTheDocument();
+  });
+
+  it("确认框列出将安装的插件名与目标版本，取消不安装", async () => {
+    render(<DshPluginsPage />);
+    const grid = await screen.findByRole("region", { name: "插件清单，可滚动查看" });
+    await within(grid).findByText("dsh-a");
+
+    fireEvent.click(screen.getByRole("button", { name: "安装 2 项" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("dsh-a")).toBeInTheDocument();
+    expect(within(dialog).getByText("dsh-b")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("0.0.1 → 0.0.2")).toHaveLength(2);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(api.applyToken).not.toHaveBeenCalled();
+    expect(api.apply).not.toHaveBeenCalled();
+  });
+
+  it("取消再勾选改变顺序后，令牌申请与安装提交的是同一份列表", async () => {
+    render(<DshPluginsPage />);
+    const grid = await screen.findByRole("region", { name: "插件清单，可滚动查看" });
+    await within(grid).findByText("dsh-a");
+    // 取消再勾选会把 dsh-a 挪到 Set 末尾，得到非字典序的选择顺序。
+    fireEvent.click(screen.getByLabelText("勾选 dsh-a"));
+    fireEvent.click(screen.getByLabelText("勾选 dsh-a"));
+    fireEvent.click(screen.getByRole("button", { name: "安装 2 项" }));
+    fireEvent.click(await screen.findByRole("button", { name: "开始安装" }));
+
+    await waitFor(() => expect(api.apply).toHaveBeenCalled());
+    expect(api.applyToken).toHaveBeenCalledWith("C:/profile", ["dsh-b", "dsh-a"]);
+    const submitted = api.apply.mock.calls[0][0];
+    expect(submitted.plugins).toEqual(["dsh-b", "dsh-a"]);
+    expect(submitted.confirmToken).toBe("apply-token");
   });
 });

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ModeMirrorFields } from "@/components/home/ModeMirrorFields";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-client";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/tauri-commands";
 import { formatError } from "@/lib/feedback";
 import { setupScriptAddressError } from "@/lib/proxy-preview";
+import { useModals } from "@/components/layout/ConfirmProvider";
 
 type EnvConfig = { managers: { manager: string; label: string; profiles: { profile_id: string; name: string }[] }[] };
 const blank = (): EnvironmentScene => ({
@@ -85,16 +86,25 @@ export default function EnvironmentScenesPanel({
   mode,
   onSaved,
   onBusyChange,
-}: { mode?: { id: string; name: string }; onSaved?: () => void; onBusyChange?: (busy: boolean) => void } = {}) {
+  onDirtyChange,
+}: {
+  mode?: { id: string; name: string };
+  onSaved?: () => void;
+  onBusyChange?: (busy: boolean) => void;
+  /** Reports whether the editor holds changes that have not been saved yet. */
+  onDirtyChange?: (dirty: boolean) => void;
+} = {}) {
   const modeId = mode?.id;
   const modeName = mode?.name;
   const queryClient = useQueryClient();
+  const { showConfirm } = useModals();
   const [scenes, setScenes] = useState<EnvironmentScene[]>([]);
   const [env, setEnv] = useState<EnvConfig>({ managers: [] });
   const [proxy, setProxy] = useState<ProxyConfigDto | null>(null);
   const [network, setNetwork] = useState<NetworkConfigDto | null>(null);
   const [interfaces, setInterfaces] = useState<string[]>([]);
   const [draft, setDraft] = useState(() => ({ ...blank(), ...(mode ?? {}) }));
+  const [baseline, setBaseline] = useState<EnvironmentScene | null>(() => (mode ? null : structuredClone(draft)));
   const [preview, setPreview] = useState<ScenePreview | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [result, setResult] = useState<SceneResult | null>(null);
@@ -104,6 +114,7 @@ export default function EnvironmentScenesPanel({
   const [ready, setReady] = useState(false);
   const [reload, setReload] = useState(0);
   const lock = useRef(false);
+  const confirming = useRef(false);
   const version = useRef(0);
   const mounted = useRef(true);
   const [request, setRequest] = useState({ reload, modeId, modeName });
@@ -124,8 +135,11 @@ export default function EnvironmentScenesPanel({
       .then(([saved, e, p, n, i]) => {
         if (disposed) return;
         setScenes(saved.scenes);
-        if (modeId && modeName)
-          setDraft(saved.scenes.find((scene) => scene.id === modeId) ?? { ...blank(), id: modeId, name: modeName });
+        if (modeId && modeName) {
+          const next = saved.scenes.find((scene) => scene.id === modeId) ?? { ...blank(), id: modeId, name: modeName };
+          setDraft(next);
+          setBaseline(structuredClone(next));
+        }
         setEnv(e);
         setProxy(p);
         setNetwork(n);
@@ -141,12 +155,38 @@ export default function EnvironmentScenesPanel({
       mounted.current = false;
     };
   }, [reload, modeId, modeName]);
+  const dirty = useMemo(
+    () => baseline !== null && JSON.stringify(draft) !== JSON.stringify(baseline),
+    [baseline, draft],
+  );
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const edit = (next: EnvironmentScene) => {
     version.current++;
     setDraft(next);
     setPreview(null);
     setResult(null);
     setNotice("");
+  };
+  const switchTo = async (next: EnvironmentScene) => {
+    if (confirming.current) return;
+    if (dirty) {
+      confirming.current = true;
+      try {
+        const proceed = await showConfirm(
+          "切换环境场景",
+          "当前编辑尚未保存，切换后将丢失名称、环境变量、镜像源、代理和网卡配置的修改。",
+          { confirmText: "放弃修改并切换" },
+        );
+        if (!proceed) return;
+      } finally {
+        confirming.current = false;
+      }
+    }
+    edit(structuredClone(next));
+    setBaseline(structuredClone(next));
   };
   const run = async (operation: () => Promise<void>) => {
     if (lock.current) return;
@@ -171,6 +211,7 @@ export default function EnvironmentScenesPanel({
       if (!mounted.current) return;
       setScenes(saved.scenes);
       setNotice("场景已保存");
+      setBaseline(structuredClone(draft));
       void queryClient.invalidateQueries({ queryKey: ["environment-scenes"] });
       onSaved?.();
     });
@@ -204,7 +245,11 @@ export default function EnvironmentScenesPanel({
     void run(async () => {
       await sceneApi.remove(id);
       setScenes((await sceneApi.list()).scenes);
-      if (draft.id === id) edit(blank());
+      if (draft.id === id) {
+        const next = blank();
+        edit(next);
+        setBaseline(structuredClone(next));
+      }
     });
   };
   const keep = { value: "__keep", label: "不修改" };
@@ -234,7 +279,7 @@ export default function EnvironmentScenesPanel({
         <div className={mode ? "" : "grid gap-4 @min-[48rem]/scenes:grid-cols-[240px_minmax(0,1fr)]"}>
           {!mode && (
             <div className="space-y-2">
-              <Button variant="outline" disabled={busy} onClick={() => edit(blank())}>
+              <Button variant="outline" disabled={busy} onClick={() => void switchTo(blank())}>
                 新建场景
               </Button>
               {!scenes.length && <p className="text-muted-foreground text-sm">尚未保存场景</p>}
@@ -245,7 +290,7 @@ export default function EnvironmentScenesPanel({
                       variant="ghost"
                       className="min-w-0 flex-1 justify-start truncate"
                       disabled={busy}
-                      onClick={() => edit(structuredClone(scene))}
+                      onClick={() => void switchTo(scene)}
                     >
                       {scene.name}
                     </Button>

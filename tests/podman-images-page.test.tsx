@@ -123,3 +123,41 @@ it("does not expose native Podman downloads or inspect a local service", () => {
   expect(screen.queryByRole("tab", { name: "Podman 镜像" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "拉取到当前连接" })).not.toBeInTheDocument();
 });
+
+it("keeps a download running when the page unmounts and only cancels on request", async () => {
+  let finish: (result: PodmanResult) => void = () => {};
+  api.download.mockImplementation(
+    (_id: string, _image: string, _platform: string, output: (value: PodmanOutput) => void) => {
+      output({
+        stream: "progress",
+        text: "",
+        digest: "sha256:layer-a",
+        phase: "downloading",
+        completedBytes: 512,
+        totalBytes: 1024,
+      });
+      return new Promise<PodmanResult>((resolve) => {
+        finish = resolve;
+      });
+    },
+  );
+  const view = renderPage();
+  submit();
+  await screen.findByRole("progressbar", { name: "sha256:layer-a 镜像层下载进度" });
+
+  // 路由切换会卸载页面：正在进行的数 GB 下载不能被静默取消。
+  view.unmount();
+  expect(api.cancel).not.toHaveBeenCalled();
+
+  // 回到页面：同一个任务仍在进行，状态可见，取消只能由用户显式触发。
+  renderPage();
+  expect(await screen.findByRole("button", { name: "取消任务" })).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "sha256:layer-a 镜像层下载进度" })).toBeInTheDocument();
+  expect(screen.getByLabelText("镜像地址")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "取消任务" }));
+  await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(1));
+  expect(api.cancel).toHaveBeenCalledWith(expect.any(String));
+
+  await act(async () => finish({ exitCode: null, cancelled: true, error: "任务已取消，未发布归档", path: null }));
+  expect(await screen.findByText("下载已取消，未发布归档。")).toBeInTheDocument();
+});

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
+import { Boxes } from "@/components/ui/fluent-icons";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { StaggerList } from "@/components/layout/motion";
@@ -16,11 +18,13 @@ export function ModelInventory({
   busy,
   onRefresh,
   onResume,
+  onBrowseDownloads,
 }: {
   records: ModelRecord[] | null;
   busy: boolean;
   onRefresh: () => void;
   onResume: (record: ModelRecord) => void;
+  onBrowseDownloads?: () => void;
 }) {
   const [tags, setTags] = useState<Record<string, string[]>>({});
   const [filter, setFilter] = useState("全部");
@@ -28,6 +32,7 @@ export function ModelInventory({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [cached, setCached] = useState<ModelRecord[]>([]);
+  const [cachesLoading, setCachesLoading] = useState(true);
   function refresh() {
     return Promise.allSettled([listTokenizers(), refreshEmbeddingCache()]).then((results) => {
       const entries: ModelRecord[] = [];
@@ -69,6 +74,7 @@ export function ModelInventory({
       const failures = results.filter((result) => result.status === "rejected");
       if (failures.length)
         setError(`部分实验缓存未能读取：${failures.map((result) => String(result.reason)).join("；")}`);
+      setCachesLoading(false);
     });
   }
   useEffect(() => {
@@ -156,7 +162,23 @@ export function ModelInventory({
           {error}
         </p>
       )}
-      {records && !visible.length && <p className="text-muted-foreground text-sm">暂无匹配的模型。</p>}
+      {records && !cachesLoading && groups.size === 0 && (
+        <EmptyState
+          icon={Boxes}
+          title="本机还没有模型记录"
+          description="在「下载模型」页签读取仓库并下载，或下载 Ollama Library 模型；完成或中断的下载都会在这里留下记录。"
+          action={
+            onBrowseDownloads ? (
+              <Button size="sm" variant="outline" onClick={onBrowseDownloads}>
+                去下载模型
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      {records && groups.size > 0 && !visible.length && (
+        <p className="text-muted-foreground text-sm">暂无匹配的模型。</p>
+      )}
       <StaggerList className="space-y-3">
         {visible.map(([key, files]) => (
           <article key={key} className="bg-card/70 space-y-3 rounded-lg border p-4">

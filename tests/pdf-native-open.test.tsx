@@ -144,7 +144,7 @@ it("stops indexing before copying annotations beyond the document limit", async 
   });
   render(<PdfViewerPage />);
   await waitFor(() => expect(getAnnotations).toHaveBeenCalledOnce());
-  expect(screen.getByRole("alert")).toHaveTextContent("注释数量超过 20000 条");
+  expect(await screen.findByRole("alert")).toHaveTextContent("注释数量超过 20000 条");
   expect(screen.queryByText("note")).not.toBeInTheDocument();
 });
 afterEach(() => {
@@ -407,7 +407,7 @@ it("destroys a failed PDF loading task instead of retaining its worker", async (
   await waitFor(() => expect(destroy).toHaveBeenCalledOnce());
 });
 
-it("waits for the previous worker to be destroyed before opening the next PDF", async () => {
+it("destroys the previous worker after the next PDF is opened", async () => {
   let finishCleanup!: () => void;
   const cleanup = new Promise<void>((resolve) => {
     finishCleanup = resolve;
@@ -429,7 +429,7 @@ it("waits for the previous worker to be destroyed before opening the next PDF", 
   expect(await screen.findByText("1 / 1")).toBeInTheDocument();
   act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
   await waitFor(() => expect(first.destroy).toHaveBeenCalledOnce());
-  expect(native.getDocument).toHaveBeenCalledOnce();
+  expect(native.getDocument).toHaveBeenCalledTimes(2);
   await act(async () => finishCleanup());
   expect(await screen.findByText("1 / 2")).toBeInTheDocument();
   view.unmount();
@@ -438,18 +438,157 @@ it("waits for the previous worker to be destroyed before opening the next PDF", 
   expect(native.alert).not.toHaveBeenCalled();
 });
 
-it("keeps only the latest open request while the previous worker is being destroyed", async () => {
-  let finishCleanup!: () => void;
-  const cleanupPromise = new Promise<void>((resolve) => {
-    finishCleanup = resolve;
+it("jumps to a typed page and reports invalid page input", async () => {
+  native.runtime.mockReturnValue(false);
+  native.getDocument.mockReturnValue({
+    destroy: vi.fn().mockResolvedValue(undefined),
+    promise: Promise.resolve({
+      numPages: 3,
+      getPage: async () => ({
+        getAnnotations: async () => [],
+        getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+      }),
+    }),
+  });
+  const file = Object.assign(new File(["pdf"], "three-pages.pdf", { type: "application/pdf" }), {
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+  render(<PdfViewerPage />);
+  fireEvent.change(screen.getByLabelText("选择 PDF", { selector: "input" }), { target: { files: [file] } });
+  await screen.findByText("1 / 3");
+  const input = screen.getByRole("textbox", { name: "页码" });
+  const form = input.closest("form")!;
+  fireEvent.change(input, { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "跳转" }));
+  expect(await screen.findByText("2 / 3")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "9" } });
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("请输入 1–3 之间的页码");
+  expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "abc" } });
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("请输入 1–3 之间的页码");
+  expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  expect(native.invoke).not.toHaveBeenCalled();
+});
+
+it("turns pages with PageUp and PageDown from the focused viewer", async () => {
+  native.runtime.mockReturnValue(false);
+  native.getDocument.mockReturnValue({
+    destroy: vi.fn().mockResolvedValue(undefined),
+    promise: Promise.resolve({
+      numPages: 3,
+      getPage: async () => ({
+        getAnnotations: async () => [],
+        getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+      }),
+    }),
+  });
+  const file = Object.assign(new File(["pdf"], "three-pages.pdf", { type: "application/pdf" }), {
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+  render(<PdfViewerPage />);
+  fireEvent.change(screen.getByLabelText("选择 PDF", { selector: "input" }), { target: { files: [file] } });
+  await screen.findByText("1 / 3");
+  const region = screen.getByRole("region", { name: "PDF 页面滚动区域" });
+  region.focus();
+  fireEvent.keyDown(region, { key: "PageDown" });
+  expect(await screen.findByText("2 / 3")).toBeInTheDocument();
+  expect(region).toHaveFocus();
+  fireEvent.keyDown(region, { key: "PageDown", ctrlKey: true });
+  expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  fireEvent.keyDown(region, { key: "PageUp" });
+  expect(await screen.findByText("1 / 3")).toBeInTheDocument();
+  const input = screen.getByRole("textbox", { name: "页码" });
+  input.focus();
+  fireEvent.keyDown(input, { key: "PageDown" });
+  expect(screen.getByText("1 / 3")).toBeInTheDocument();
+});
+
+it("keeps the current PDF visible while the next one loads, then destroys the previous worker", async () => {
+  let finishNext!: (value: unknown) => void;
+  const nextDocument = new Promise((resolve) => {
+    finishNext = resolve;
   });
   const getPage = async () => ({
     getAnnotations: async () => [],
     getViewport: () => ({ width: 100, height: 100, scale: 1 }),
   });
-  const first = { promise: Promise.resolve({ numPages: 1, getPage }), destroy: vi.fn(() => cleanupPromise) };
+  const first = { promise: Promise.resolve({ numPages: 1, getPage }), destroy: vi.fn().mockResolvedValue(undefined) };
+  const next = { promise: nextDocument, destroy: vi.fn().mockResolvedValue(undefined) };
+  native.getDocument.mockReturnValueOnce(first).mockReturnValueOnce(next);
+  const paths = ["C:\\first.pdf", "C:\\next.pdf"];
+  native.invoke.mockImplementation(async (command: string) => {
+    if (command === "consume_startup_pdf") return paths.shift() ?? null;
+    if (command === "read_pdf_binary") return binary("pdf");
+    return undefined;
+  });
+  const view = render(<PdfViewerPage />);
+  expect(await screen.findByText("1 / 1")).toBeInTheDocument();
+  act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
+  await waitFor(() => expect(native.getDocument).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("1 / 1")).toBeInTheDocument();
+  expect(screen.getByText("正在加载 PDF…")).toBeInTheDocument();
+  expect(first.destroy).not.toHaveBeenCalled();
+  await act(async () => finishNext({ numPages: 2, getPage }));
+  expect(await screen.findByText("1 / 2")).toBeInTheDocument();
+  await waitFor(() => expect(first.destroy).toHaveBeenCalledOnce());
+  expect(native.alert).not.toHaveBeenCalled();
+  view.unmount();
+  expect(next.destroy).toHaveBeenCalledOnce();
+  expect(first.destroy).toHaveBeenCalledOnce();
+});
+
+it("keeps the current document when a newly opened PDF fails to load", async () => {
+  const getPage = async () => ({
+    getAnnotations: async () => [],
+    getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+  });
+  const first = { promise: Promise.resolve({ numPages: 2, getPage }), destroy: vi.fn().mockResolvedValue(undefined) };
+  const failedDestroy = vi.fn().mockResolvedValue(undefined);
+  let calls = 0;
+  native.getDocument.mockImplementation(() => {
+    calls += 1;
+    if (calls === 1) return first;
+    return { promise: Promise.reject(new Error("mock broken PDF")), destroy: failedDestroy };
+  });
+  const paths = ["C:\\first.pdf", "C:\\broken.pdf"];
+  native.invoke.mockImplementation(async (command: string) => {
+    if (command === "consume_startup_pdf") return paths.shift() ?? null;
+    if (command === "read_pdf_binary") return binary("pdf");
+    return undefined;
+  });
+  const view = render(<PdfViewerPage />);
+  expect(await screen.findByText("1 / 2")).toBeInTheDocument();
+  act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
+  await waitFor(() =>
+    expect(native.alert).toHaveBeenCalledWith("加载失败", expect.stringContaining("mock broken PDF")),
+  );
+  expect(screen.getByText("1 / 2")).toBeInTheDocument();
+  expect(screen.getByText("first.pdf")).toBeInTheDocument();
+  expect(screen.queryByText("broken.pdf")).not.toBeInTheDocument();
+  await waitFor(() => expect(failedDestroy).toHaveBeenCalledOnce());
+  expect(first.destroy).not.toHaveBeenCalled();
+  view.unmount();
+  expect(first.destroy).toHaveBeenCalledOnce();
+});
+
+it("applies only the latest open request when a superseded PDF resolves late", async () => {
+  let finishSuperseded!: (value: unknown) => void;
+  const supersededDocument = new Promise((resolve) => {
+    finishSuperseded = resolve;
+  });
+  const getPage = async () => ({
+    getAnnotations: async () => [],
+    getViewport: () => ({ width: 100, height: 100, scale: 1 }),
+  });
+  const first = { promise: Promise.resolve({ numPages: 1, getPage }), destroy: vi.fn().mockResolvedValue(undefined) };
+  const superseded = {
+    promise: supersededDocument,
+    destroy: vi.fn().mockResolvedValue(undefined),
+  };
   const latest = { promise: Promise.resolve({ numPages: 3, getPage }), destroy: vi.fn().mockResolvedValue(undefined) };
-  native.getDocument.mockReturnValueOnce(first).mockReturnValueOnce(latest);
+  native.getDocument.mockReturnValueOnce(first).mockReturnValueOnce(superseded).mockReturnValueOnce(latest);
   const paths = ["C:\\first.pdf", "C:\\superseded.pdf", "C:\\latest.pdf"];
   native.invoke.mockImplementation(async (command: string) => {
     if (command === "consume_startup_pdf") return paths.shift() ?? null;
@@ -459,16 +598,17 @@ it("keeps only the latest open request while the previous worker is being destro
   const view = render(<PdfViewerPage />);
   expect(await screen.findByText("1 / 1")).toBeInTheDocument();
   act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
-  await waitFor(() => expect(first.destroy).toHaveBeenCalledOnce());
-  expect(screen.queryByText("1 / 1")).not.toBeInTheDocument();
+  await waitFor(() => expect(native.getDocument).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("1 / 1")).toBeInTheDocument();
   act(() => window.dispatchEvent(new Event("lml-open-pdf-pending")));
-  await waitFor(() => expect(paths).toHaveLength(0));
-  expect(native.getDocument).toHaveBeenCalledOnce();
-  await act(async () => finishCleanup());
   expect(await screen.findByText("1 / 3")).toBeInTheDocument();
-  expect(native.getDocument).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(native.getDocument).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(first.destroy).toHaveBeenCalledOnce());
+  await act(async () => finishSuperseded({ numPages: 2, getPage }));
+  expect(screen.getByText("1 / 3")).toBeInTheDocument();
+  await waitFor(() => expect(superseded.destroy).toHaveBeenCalledOnce());
+  expect(native.alert).not.toHaveBeenCalled();
   view.unmount();
   expect(first.destroy).toHaveBeenCalledOnce();
   expect(latest.destroy).toHaveBeenCalledOnce();
-  expect(native.alert).not.toHaveBeenCalled();
 });

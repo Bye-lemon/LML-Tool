@@ -20,6 +20,21 @@ export interface CommandActionContext {
   networkProfiles?: Array<{ profile_id: string; name: string }>;
 }
 
+/**
+ * Recent actions record a completed operation, not a command. Map known records
+ * to the page where the user can inspect or repeat it; an unknown record has no
+ * landing page and must not become a command item that closes the palette
+ * without doing anything.
+ */
+export function recentActionTarget(id: string): string | undefined {
+  if (id.startsWith("network:apply:")) {
+    return `/net/interface?profile=${encodeURIComponent(id.slice("network:apply:".length))}`;
+  }
+  if (id.startsWith("ec2:")) return ROUTES.ec2;
+  if (id.startsWith("mode:")) return ROUTES.home;
+  return undefined;
+}
+
 export function buildCommandItems(enabledToolIds: Set<string>, actionCtx: CommandActionContext = {}): CommandItemDef[] {
   const pinnedIds = getPinnedToolIds().filter((id) => id === "home" || enabledToolIds.has(id));
   const pinned: CommandItemDef[] = pinnedIds.map((id) => {
@@ -48,15 +63,20 @@ export function buildCommandItems(enabledToolIds: Set<string>, actionCtx: Comman
       };
     });
 
-  const recentActions: CommandItemDef[] = getRecentActions(5).map((e) => ({
-    id: `recent-action-${e.id}`,
-    label: e.label,
-    keywords: `最近操作 ${e.label}`,
-    group: "最近操作",
-    kind: e.path ? "navigate" : "action",
-    path: e.path,
-    actionId: e.path ? undefined : e.id,
-  }));
+  const recentActions: CommandItemDef[] = getRecentActions(5).flatMap((e) => {
+    const path = e.path || recentActionTarget(e.id);
+    if (!path) return [];
+    return [
+      {
+        id: `recent-action-${e.id}`,
+        label: e.label,
+        keywords: `最近操作 ${e.label}`,
+        group: "最近操作",
+        kind: "navigate" as const,
+        path,
+      },
+    ];
+  });
 
   const actions: CommandItemDef[] = (actionCtx.networkProfiles ?? []).slice(0, 6).map((p) => ({
     id: `action-net-${p.profile_id}`,

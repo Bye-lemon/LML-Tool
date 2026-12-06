@@ -1,6 +1,6 @@
 import { UnsavedChangesProvider } from "@/components/settings/UnsavedChangesProvider";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { OverlayHost } from "@ui-sdk/react/overlays";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TitleBar } from "@/components/layout/TitleBar";
@@ -51,6 +51,7 @@ function AppLayoutInner() {
   const modals = useModals();
   const shell = useAppShell(modals);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const resourceSharingAvailable = pathname === "/nlp" || pathname.startsWith("/nlp/") || !!visualToolAtPath(pathname);
   const [commandPaletteMounted, setCommandPaletteMounted] = useState(false);
 
@@ -113,7 +114,11 @@ function AppLayoutInner() {
         >
           <WorkspaceRecovery />
           <StartupShellReady />
-          <ErrorBoundary onError={() => document.dispatchEvent(new Event("lml-startup-error"))}>
+          <ErrorBoundary
+            resetKey={pathname}
+            onError={() => document.dispatchEvent(new Event("lml-startup-error"))}
+            onGoHome={() => navigate("/home")}
+          >
             <Suspense fallback={<RouteFallbackSkeleton />}>
               <PageTransition>
                 <Outlet

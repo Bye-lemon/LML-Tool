@@ -24,6 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { NativeSelect } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { minimaxStatus } from "@/lib/minimax";
 import {
   cancelVoiceInput,
@@ -54,6 +55,25 @@ const phases: Record<string, string> = {
 };
 const panel = "bg-card/70 min-w-0 rounded-xl border p-4";
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** 只比较用户可编辑字段；保存时固定写入的 provider 不参与脏判断。 */
+export function isVoiceSettingsDirty(current: VoiceSettings, initial: VoiceSettings): boolean {
+  return JSON.stringify(editableVoiceSettings(current)) !== JSON.stringify(editableVoiceSettings(initial));
+}
+
+function editableVoiceSettings(settings: VoiceSettings) {
+  return {
+    enabled: settings.enabled,
+    microphone: settings.microphone ?? null,
+    language: settings.language ?? null,
+    polish: settings.polish,
+    read_context: settings.read_context,
+    clipboard_delivery: settings.clipboard_delivery,
+    vocabulary: settings.vocabulary ?? [],
+    replacements: settings.replacements ?? [],
+    app_rules: settings.app_rules ?? [],
+  };
+}
 
 export default function VoiceInputPage() {
   const settings = useQuery({ queryKey: ["voice-settings"], queryFn: loadVoiceSettings, refetchOnWindowFocus: false });
@@ -136,7 +156,8 @@ function InputWorkbench({
   const [filter, setFilter] = useState("");
   const [copyFeedback, setCopyFeedback] = useState("");
   const [copyError, setCopyError] = useState("");
-  const dirty = JSON.stringify(settings) !== JSON.stringify(initial);
+  const dirty = isVoiceSettingsDirty(settings, initial);
+  useUnsavedChanges(dirty);
   const ruleNames = settings.app_rules.map((rule) => rule.executable.trim().toLowerCase());
   const ruleError = ruleNames.some((name, index) => name && ruleNames.indexOf(name) !== index)
     ? "同一个应用只能有一条规则，请合并重复规则。"

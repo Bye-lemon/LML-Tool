@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
+import { useModals } from "@/components/layout/ConfirmProvider";
 import { sceneApi, type EnvironmentScene, type ScenePreview, type SceneResult } from "@/lib/environment-scenes";
 import { getCurrentProxyState, getEnvStates, getNetworkInterfaceDetails, getPublicIpInfo } from "@/lib/tauri-commands";
 import { WORKBENCH_MODES, modeSummary, proxyDisplay } from "@/lib/workbench-home";
@@ -100,6 +101,7 @@ const runLabels = {
 };
 export default function HomePage() {
   const client = useQueryClient();
+  const { showConfirm } = useModals();
   const scenes = useQuery({ queryKey: ["environment-scenes"], queryFn: sceneApi.list, retry: false });
   const lastRun = useQuery({
     queryKey: ["environment-scenes", "run"],
@@ -127,12 +129,36 @@ export default function HomePage() {
   });
   const [editingBusy, setEditingBusy] = useState(false);
   const [editing, setEditing] = useState<(typeof WORKBENCH_MODES)[number] | null>(null);
+  const [editingDirty, setEditingDirty] = useState(false);
+  const discardPrompt = useRef(false);
   const [confirmation, setConfirmation] = useState<{ scene: EnvironmentScene; preview: ScenePreview } | null>(null);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ name: string; value: SceneResult } | null>(null);
   const guard = useRef(false);
+  const openEditor = useCallback((mode: (typeof WORKBENCH_MODES)[number]) => {
+    setEditingDirty(false);
+    setEditing(mode);
+  }, []);
+  const closeEditor = useCallback(() => {
+    if (discardPrompt.current) return;
+    if (!editingDirty) {
+      setEditing(null);
+      return;
+    }
+    discardPrompt.current = true;
+    void showConfirm("放弃未保存的配置？", "当前模式的改动尚未保存，关闭后会丢失。", {
+      danger: true,
+      confirmText: "放弃修改",
+      cancelText: "继续编辑",
+    }).then((discard) => {
+      discardPrompt.current = false;
+      if (!discard) return;
+      setEditingDirty(false);
+      setEditing(null);
+    });
+  }, [editingDirty, showConfirm]);
   const running = !!busy || lastRun.data?.state === "running";
   const adapters = (network.data ?? []).filter((item) => item.ipv4.some((ip) => !ip.startsWith("127.")));
   const recent = getRecentActions(4);
@@ -418,7 +444,7 @@ export default function HomePage() {
                 <div className="flex items-center justify-end gap-3">
                   <Button
                     disabled={running || sceneUnavailable}
-                    onClick={() => (scene ? switchMode(scene) : setEditing(mode))}
+                    onClick={() => (scene ? switchMode(scene) : openEditor(mode))}
                   >
                     {busy === mode.id || scenes.isPending ? <Spinner size="sm" /> : <ArrowRight className="h-4 w-4" />}
                     {scenes.isPending
@@ -435,7 +461,7 @@ export default function HomePage() {
                       size="sm"
                       aria-label={`编辑${mode.name}`}
                       disabled={running}
-                      onClick={() => setEditing(mode)}
+                      onClick={() => openEditor(mode)}
                     >
                       <Settings2 className="h-4 w-4" />
                       配置
@@ -451,7 +477,7 @@ export default function HomePage() {
         open={!!editing}
         busy={editingBusy}
         onOpenChange={(open) => {
-          if (!open) setEditing(null);
+          if (!open) closeEditor();
         }}
       >
         <DialogContent size="large" onPointerDownOutside={(event) => event.preventDefault()}>
@@ -471,7 +497,11 @@ export default function HomePage() {
                 key={editing.id}
                 mode={editing}
                 onBusyChange={setEditingBusy}
-                onSaved={() => setEditing((current) => (current?.id === editing.id ? null : current))}
+                onDirtyChange={setEditingDirty}
+                onSaved={() => {
+                  setEditingDirty(false);
+                  setEditing((current) => (current?.id === editing.id ? null : current));
+                }}
               />
             </Suspense>
           )}

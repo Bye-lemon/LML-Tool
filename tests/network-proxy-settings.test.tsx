@@ -22,11 +22,35 @@ it("loads settings and saves the selected proxy mode and address", async () => {
   fireEvent.click(screen.getByRole("radio", { name: /不使用代理/ }));
   expect(screen.queryByText(/代理设置已保存/)).not.toBeInTheDocument();
 });
-it("keeps controls disabled if loading configuration fails", async () => {
-  mocks.get.mockRejectedValue(new Error("配置读取失败"));
+it("shows a retry after the initial read fails and restores the controls when it succeeds", async () => {
+  mocks.get.mockRejectedValueOnce(new Error("配置读取失败")).mockResolvedValueOnce({
+    mode: "custom",
+    address: "socks5h://127.0.0.1:1080",
+  });
   render(<NetworkProxySettings />);
-  await screen.findByText(/配置读取失败/);
-  expect(screen.getByRole("button", { name: "保存代理设置" })).toBeDisabled();
+  await screen.findByText("配置读取失败");
+  expect(screen.getByText("读取代理设置失败")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "保存代理设置" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存代理设置" })).toBeEnabled());
+  expect(screen.getByLabelText("代理地址")).toHaveValue("socks5h://127.0.0.1:1080");
+  expect(mocks.get).toHaveBeenCalledTimes(2);
+});
+
+it("shows a loading state instead of empty proxy fields before the read settles", async () => {
+  let resolve!: (value: { mode: "system"; address: string }) => void;
+  mocks.get.mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  render(<NetworkProxySettings />);
+  expect(screen.getByRole("status")).toHaveTextContent("正在读取代理设置…");
+  expect(screen.queryByRole("radio", { name: /使用系统代理/ })).not.toBeInTheDocument();
+
+  resolve({ mode: "system", address: "" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存代理设置" })).toBeEnabled());
 });
 
 it("uses arrow keys to select a connection mode and Ctrl+Arrow to move focus only", async () => {

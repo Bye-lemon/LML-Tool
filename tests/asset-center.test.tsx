@@ -1,8 +1,9 @@
 import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import ModelResourcesPage from "@/pages/ModelResourcesPage";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 import { ModelInventory, modelAssetKey } from "@/components/model-inventory";
 import { SIDEBAR_NAV_GROUPS } from "@/lib/nav-groups";
 import { TOOL_ICONS } from "@/lib/tool-icons";
@@ -50,10 +51,11 @@ it("selects all files, retains each file's progress and disables selection durin
     }
     return [];
   });
+  const router = createMemoryRouter([{ path: "/", element: <ModelResourcesPage /> }], { initialEntries: ["/"] });
   render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
+    <ConfirmProvider>
+      <RouterProvider router={router} />
+    </ConfirmProvider>,
   );
   fireEvent.change(formControl(screen.getByLabelText("模型仓库")), { target: { value: "team/model" } });
   fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));

@@ -73,3 +73,15 @@ it("locks the destination during migration and preserves current directory after
   expect(screen.getByText("C:\\old")).toBeInTheDocument();
   expect(screen.queryByText("缓存目录已切换")).not.toBeInTheDocument();
 });
+
+it("shows a retry after the initial read fails and reloads the cache directory", async () => {
+  mocks.get.mockRejectedValueOnce(new Error("缓存目录读取失败")).mockResolvedValueOnce({ directory: "D:\\cache" });
+  render(<NlpCacheSettings />);
+  await screen.findByText("缓存目录读取失败");
+  expect(screen.getByText("读取缓存设置失败")).toBeInTheDocument();
+  expect(screen.queryByLabelText("新缓存目录")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  await waitFor(() => expect(screen.getByLabelText("新缓存目录")).toHaveValue("D:\\cache"));
+  expect(mocks.get).toHaveBeenCalledTimes(2);
+});

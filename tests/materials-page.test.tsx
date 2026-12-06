@@ -195,6 +195,30 @@ it("does not report a cancelled save dialog as success and preserves selection",
   expect(screen.getByText("已取消保存，所选素材已保留。")).toBeInTheDocument();
   expect(screen.getByText("已选 1 / 200 项")).toBeInTheDocument();
 });
+it("reports an aborted export as a neutral notice instead of an error and keeps the selection", async () => {
+  let reject!: (reason: unknown) => void;
+  api.export.mockImplementation(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  render(<MaterialsPage />);
+  await settle();
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择 lucide:search" }));
+  fireEvent.click(screen.getByRole("button", { name: "导出所选" }));
+  fireEvent.click(screen.getByRole("button", { name: "选择位置并保存 ZIP" }));
+  await act(async () => {});
+  const id = api.export.mock.calls[0][0];
+  fireEvent.click(screen.getByRole("button", { name: "取消导出" }));
+  expect(api.cancel).toHaveBeenCalledWith(id);
+  await act(async () => reject(new Error("任务已取消")));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("status")).toHaveTextContent("已取消导出，所选素材已保留。");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText("已选 1 / 200 项")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "选择位置并保存 ZIP" })).toBeEnabled();
+});
 it("reports export failure and allows retry without losing the source selection", async () => {
   api.export.mockRejectedValue(new Error("existing archive"));
   render(<MaterialsPage />);
@@ -204,6 +228,7 @@ it("reports export failure and allows retry without losing the source selection"
   fireEvent.click(screen.getByRole("button", { name: "选择位置并保存 ZIP" }));
   await act(async () => {});
   expect(screen.getByRole("alert")).toHaveTextContent("existing archive");
+  expect(screen.queryByText("已取消导出，所选素材已保留。")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "选择位置并保存 ZIP" })).toBeEnabled();
 });
 it("copies the backend-produced SVG and surfaces clipboard failure", async () => {

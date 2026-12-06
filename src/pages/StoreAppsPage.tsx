@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useModals } from "@/components/layout/ConfirmProvider";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
@@ -23,6 +24,7 @@ import {
 const panel = "min-w-0 space-y-4 rounded-lg border bg-card/70 p-4";
 const date = (value: string | null) => (value ? new Date(value).toLocaleString() : "尚未检查");
 export default function StoreAppsPage() {
+  const { showConfirm } = useModals();
   const [input, setInput] = useState("");
   const [architecture, setArchitecture] = useState("x64");
   const [channel, setChannel] = useState<StoreChannel>("official");
@@ -363,7 +365,16 @@ export default function StoreAppsPage() {
                       variant="ghost"
                       size="sm"
                       disabled={!!busy}
-                      onClick={() => void run("remove", async () => update(await storeFavoriteRemove(f)))}
+                      onClick={() =>
+                        void (async () => {
+                          const confirmed = await showConfirm(
+                            "取消收藏",
+                            "会从收藏中移除，无法撤销；重新收藏时按当时的最新版本重新记录已确认版本。",
+                            { confirmText: "取消收藏", cancelText: "保留" },
+                          );
+                          if (confirmed) await run("remove", async () => update(await storeFavoriteRemove(f)));
+                        })()
+                      }
                     >
                       取消收藏
                     </Button>

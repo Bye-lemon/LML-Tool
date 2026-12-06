@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import EnvironmentScenesPanel from "@/components/env/EnvironmentScenesPanel";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 const mocks = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), remove: vi.fn(), preview: vi.fn(), apply: vi.fn() }));
 vi.mock("@/lib/environment-scenes", () => ({ sceneApi: mocks }));
 vi.mock("@/lib/tauri-commands", () => ({
@@ -46,11 +47,13 @@ function view() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(client, "invalidateQueries");
   render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <EnvironmentScenesPanel />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ConfirmProvider>
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <EnvironmentScenesPanel />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ConfirmProvider>,
   );
   return { invalidate };
 }
@@ -171,4 +174,25 @@ it("supports disabling PAC without selecting a manual profile and returning to k
   await userEvent.click(screen.getByRole("option", { name: "不修改" }));
   await userEvent.click(screen.getByRole("button", { name: "保存场景" }));
   expect(mocks.save).toHaveBeenLastCalledWith({ ...scene, setup_script: null });
+});
+it("reports unsaved mode edits to the host and clears them after a save", async () => {
+  const onDirtyChange = vi.fn();
+  render(
+    <ConfirmProvider>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <EnvironmentScenesPanel mode={{ id: scene.id, name: scene.name }} onDirtyChange={onDirtyChange} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ConfirmProvider>,
+  );
+  const environment = await screen.findByRole("combobox", { name: "环境 · Mock env" });
+  await waitFor(() => expect(environment).toBeEnabled());
+  expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  await userEvent.click(environment);
+  await userEvent.click(screen.getByRole("option", { name: "不修改" }));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+  await userEvent.click(screen.getByRole("button", { name: "保存模式配置" }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
 });

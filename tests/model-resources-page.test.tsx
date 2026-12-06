@@ -1,9 +1,10 @@
 import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ModelResourcesPage from "@/pages/ModelResourcesPage";
+import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 
 const api = vi.hoisted(() => vi.fn());
 const notifications = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -12,12 +13,40 @@ vi.mock("@/lib/model-resources", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   modelResources: api,
 }));
+vi.mock("@/lib/tauri-commands", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  listTokenizers: async () => [],
+}));
 afterEach(cleanup);
 beforeEach(() => {
   api.mockReset();
   notifications.success.mockReset();
   notifications.error.mockReset();
 });
+// useBlocker 只在 data router 下可用；生产入口是 createHashRouter。
+function renderPage() {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/",
+        element: (
+          <>
+            <Link to="/elsewhere">离开模型页</Link>
+            <ModelResourcesPage />
+          </>
+        ),
+      },
+      { path: "/elsewhere", element: <p>其他页面</p> },
+    ],
+    { initialEntries: ["/"] },
+  );
+  const view = render(
+    <ConfirmProvider>
+      <RouterProvider router={router} />
+    </ConfirmProvider>,
+  );
+  return { router, unmount: view.unmount };
+}
 
 it("retains failed repository selections, clears with focus recovery, and invalidates stale actions", async () => {
   api.mockImplementation(async (request) => {
@@ -27,11 +56,7 @@ it("retains failed repository selections, clears with focus recovery, and invali
     return [];
   });
   const user = userEvent.setup();
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
   await user.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
   await user.click(await screen.findByRole("checkbox", { name: /tokenizer.json/ }));
@@ -57,11 +82,7 @@ it("retains failed repository selections, clears with focus recovery, and invali
 
 it("defaults HF to main and switches ModelScope to master with the selected source", async () => {
   api.mockResolvedValue({ sha: "a".repeat(40), siblings: [] });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   expect(formControl(screen.getByLabelText("仓库版本"))).toHaveValue("main");
   expect(formControl(screen.getByLabelText("Hugging Face 下载方式"))).toHaveValue("auto");
   fireEvent.change(formControl(screen.getByLabelText("模型下载源")), { target: { value: "modelscope" } });
@@ -90,11 +111,7 @@ it.each(["huggingface", "hf-mirror", "modelscope"])("keeps standard HTTP selecti
     if (request.action === "records") return [];
     return {};
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   if (source === "huggingface")
     fireEvent.change(formControl(screen.getByLabelText("Hugging Face 下载方式")), { target: { value: "http" } });
   else fireEvent.change(formControl(screen.getByLabelText("模型下载源")), { target: { value: source } });
@@ -133,11 +150,7 @@ it("downloads Library without a local service and shows starting, progress, comp
     }
     return [];
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   await user.click(screen.getByRole("tab", { name: "Ollama Library" }));
   fireEvent.change(formControl(screen.getByLabelText("Library 模型名称")), { target: { value: "model:tag" } });
   await user.click(screen.getByRole("button", { name: "读取 Library 模型" }));
@@ -168,11 +181,7 @@ it("shows a persistent error and a toast when a Library download fails", async (
     if (request.action === "library-download") throw new Error("Library SHA-256 校验失败");
     return [];
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   await user.click(screen.getByRole("tab", { name: "Ollama Library" }));
   fireEvent.change(formControl(screen.getByLabelText("Library 模型名称")), { target: { value: "model:tag" } });
   await user.click(screen.getByRole("button", { name: "读取 Library 模型" }));
@@ -200,11 +209,7 @@ it("cancels the current job on unmount and does not start remaining files", asyn
     if (request.action === "hf-download") return pending;
     return [];
   });
-  const page = render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  const page = renderPage();
   fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
   fireEvent.change(formControl(screen.getByLabelText("仓库版本")), { target: { value: "main" } });
   fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
@@ -248,11 +253,7 @@ it("pins the inspected SHA and downloads only selected files", async () => {
     if (request.action === "records") return [];
     return {};
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
   fireEvent.change(formControl(screen.getByLabelText("仓库版本")), { target: { value: "main" } });
   fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
@@ -288,11 +289,7 @@ it("exposes long repository files and Library layers as named keyboard-scroll li
       };
     return [];
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
 
   fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
   fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
@@ -321,11 +318,7 @@ it("keeps the acceleration fallback explanation visible after HTTP progress and 
     }
     return [];
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
   fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: /weights.bin/ }));
@@ -349,11 +342,7 @@ it("requires visible deletion preview and confirmation before mutation", async (
       };
     return true;
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   await user.click(screen.getByRole("tab", { name: "本机模型" }));
   fireEvent.change(formControl(screen.getByLabelText("Ollama 服务地址")), {
     target: { value: "http://localhost:11434" },
@@ -380,11 +369,7 @@ it("reports cancelled downloads as status and keeps failure alerts for errors", 
     if (request.action === "hf-download") throw new Error("任务已取消；已下载内容保留");
     return [];
   });
-  render(
-    <MemoryRouter>
-      <ModelResourcesPage />
-    </MemoryRouter>,
-  );
+  renderPage();
   fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
   fireEvent.change(formControl(screen.getByLabelText("仓库版本")), { target: { value: "main" } });
   fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
@@ -392,4 +377,112 @@ it("reports cancelled downloads as status and keeps failure alerts for errors", 
   fireEvent.click(screen.getByRole("button", { name: /下载 \/ 恢复所选文件/ }));
   expect(await screen.findByRole("status")).toHaveTextContent("任务已取消");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("reads model records once when the model list tab is first opened", async () => {
+  const user = userEvent.setup();
+  const record = {
+    id: "record-1",
+    repository: "team/model",
+    revision: "main",
+    file: "weights.bin",
+    size: 10,
+    path: "D:/models/weights.bin",
+    status: "sha256-verified",
+  };
+  api.mockImplementation(async (request) => {
+    if (request.action === "records") return [record];
+    if (request.action === "asset-tags") return {};
+    return [];
+  });
+  const recordsCalls = () => api.mock.calls.filter(([request]) => request.action === "records");
+  renderPage();
+
+  await user.click(screen.getByRole("tab", { name: "模型列表" }));
+  expect(await screen.findByRole("heading", { name: "team/model" })).toBeInTheDocument();
+  expect(recordsCalls()).toHaveLength(1);
+  expect(screen.queryByText("本机还没有模型记录")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "下载模型" }));
+  await user.click(screen.getByRole("tab", { name: "模型列表" }));
+  expect(recordsCalls()).toHaveLength(1);
+});
+
+it("explains the empty model list and offers a way back to downloads", async () => {
+  const user = userEvent.setup();
+  api.mockImplementation(async (request) => {
+    if (request.action === "records") return [];
+    if (request.action === "asset-tags") return {};
+    return [];
+  });
+  renderPage();
+
+  await user.click(screen.getByRole("tab", { name: "模型列表" }));
+  expect(await screen.findByText("本机还没有模型记录")).toBeInTheDocument();
+  expect(screen.queryByText("暂无匹配的模型。")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "去下载模型" }));
+  expect(screen.getByRole("tab", { name: "下载模型" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("shows a retry path when model records cannot be read", async () => {
+  const user = userEvent.setup();
+  let fail = true;
+  api.mockImplementation(async (request) => {
+    if (request.action === "records") {
+      if (fail) throw new Error("模型目录不可读");
+      return [];
+    }
+    if (request.action === "asset-tags") return {};
+    return [];
+  });
+  renderPage();
+
+  await user.click(screen.getByRole("tab", { name: "模型列表" }));
+  expect(await screen.findByText("无法读取本机模型记录")).toBeInTheDocument();
+  expect(screen.getByText("模型目录不可读")).toBeInTheDocument();
+
+  fail = false;
+  await user.click(screen.getByRole("button", { name: "重试" }));
+  expect(await screen.findByText("本机还没有模型记录")).toBeInTheDocument();
+});
+
+it("confirms before leaving an active download and keeps or cancels the job accordingly", async () => {
+  const user = userEvent.setup();
+  const sha = "a".repeat(40);
+  api.mockImplementation(async (request) => {
+    if (request.action === "hf-list") return { sha, siblings: [{ rfilename: "weights.bin", size: 10 }] };
+    if (request.action === "hf-download") return new Promise(() => {});
+    return [];
+  });
+  const { router } = renderPage();
+  fireEvent.change(screen.getByRole("textbox", { name: "模型仓库" }), { target: { value: "team/model" } });
+  fireEvent.click(screen.getByRole("button", { name: "读取仓库并固定版本" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /weights.bin/ }));
+  fireEvent.click(screen.getByRole("button", { name: /下载 \/ 恢复所选文件/ }));
+  await screen.findByRole("button", { name: "取消当前任务" });
+
+  await user.click(screen.getByRole("link", { name: "离开模型页" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(within(dialog).getByText("离开会取消当前下载")).toBeInTheDocument();
+  expect(within(dialog).getByText(/已下载的分片会保留/)).toBeInTheDocument();
+
+  await user.click(within(dialog).getByRole("button", { name: "留在本页" }));
+  expect(router.state.location.pathname).toBe("/");
+  expect(screen.getByRole("button", { name: "取消当前任务" })).toBeInTheDocument();
+  expect(api.mock.calls.some(([request]) => request.action === "cancel")).toBe(false);
+
+  await user.click(screen.getByRole("link", { name: "离开模型页" }));
+  await user.click(await screen.findByRole("button", { name: "取消下载并离开" }));
+  expect(await screen.findByText("其他页面")).toBeInTheDocument();
+  await waitFor(() => expect(api).toHaveBeenCalledWith({ action: "cancel", id: `team/model@${sha}/weights.bin` }));
+});
+
+it("leaves without a confirmation when no download is running", async () => {
+  api.mockResolvedValue([]);
+  renderPage();
+  await userEvent.setup().click(screen.getByRole("link", { name: "离开模型页" }));
+  expect(await screen.findByText("其他页面")).toBeInTheDocument();
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(api.mock.calls.some(([request]) => request.action === "cancel")).toBe(false);
 });

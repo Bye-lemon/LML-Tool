@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { ProfileCardsSkeleton } from "@/components/layout/PageSkeletons";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -66,8 +67,18 @@ export default function AgentIntegrationSettings() {
   const [activeTab, setActiveTab] = useState("skill");
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const { data: skillTargets, isLoading: skillLoading, error: skillError } = useSkillIntegrationTargetsQuery();
-  const { data: mcpTargets, isLoading: mcpLoading, error: mcpError } = useMcpIntegrationTargetsQuery();
+  const {
+    data: skillTargets,
+    isLoading: skillLoading,
+    error: skillError,
+    refetch: refetchSkillTargets,
+  } = useSkillIntegrationTargetsQuery();
+  const {
+    data: mcpTargets,
+    isLoading: mcpLoading,
+    error: mcpError,
+    refetch: refetchMcpTargets,
+  } = useMcpIntegrationTargetsQuery();
 
   const skillMutation = useSkillIntegrationMutation();
   const mcpMutation = useMcpIntegrationMutation();
@@ -101,7 +112,14 @@ export default function AgentIntegrationSettings() {
       return <ProfileCardsSkeleton count={2} />;
     }
     if (skillError) {
-      return <EmptyState variant="error" title="加载失败" description={String(skillError)} className="py-8" />;
+      return (
+        <QueryErrorState
+          title="加载 Skill 集成目标失败"
+          error={skillError}
+          className="py-8"
+          onRetry={() => void refetchSkillTargets()}
+        />
+      );
     }
     if (!skillTargets?.length) {
       return <EmptyState title="没有可用的 Skill 目录" className="py-8" />;
@@ -128,7 +146,14 @@ export default function AgentIntegrationSettings() {
       return <ProfileCardsSkeleton count={2} />;
     }
     if (mcpError) {
-      return <EmptyState variant="error" title="加载失败" description={String(mcpError)} className="py-8" />;
+      return (
+        <QueryErrorState
+          title="加载 MCP 集成目标失败"
+          error={mcpError}
+          className="py-8"
+          onRetry={() => void refetchMcpTargets()}
+        />
+      );
     }
     if (!mcpTargets?.length) {
       return <EmptyState title="没有可用的 MCP 配置文件" className="py-8" />;
