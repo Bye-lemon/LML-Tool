@@ -27,10 +27,9 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 
 | crate | 版本   | advisory          | 补丁说明                                                           |
 | ----- | ------ | ----------------- | ------------------------------------------------------------------ |
-| glib  | 0.18.5 | RUSTSEC-2024-0429 | `src-tauri/vendor/glib/LML-PATCH.md`，回填上游 VariantStrIter 修复 |
 | lru   | 0.16.4 | RUSTSEC-2026-0253 | `src-tauri/vendor/lru/LML-PATCH.md`，回填 pop panic 安全修复       |
 
-移除条件分别写在各自的 `LML-PATCH.md`：Tantivy 接受 lru >= 0.18.2、Tauri 上移到 gtk-rs 0.20 之后删除补丁与 ignore。忽略项带到期复核日期，到期后重新评估。
+移除条件写在 `LML-PATCH.md`：Tantivy 接受 lru >= 0.18.2 之后删除补丁与 ignore。忽略项带到期复核日期，到期后重新评估。
 
 ## 升级步骤
 
@@ -42,9 +41,10 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 ## 当前忽略项（2027-06-30 复核）
 
 - `RUSTSEC-2026-0253`（lru 0.16.4）：已回填 pop panic 修复，Tantivy 仍要求 0.16。
-- `RUSTSEC-2024-0429`（glib 0.18.5）：已回填 VariantStrIter 修复，Tauri 的 GTK 绑定仍为 0.18。
 
-忽略同时写在 `.cargo/audit.toml`（cargo-audit）与 `.github/dependabot.yml`（Dependabot cargo）。到期后重新评估；Tantivy 接受 lru >= 0.18.2、Tauri 上移 gtk-rs 0.20 时删除 vendor 补丁与两处 ignore。
+忽略同时写在 `.cargo/audit.toml`（cargo-audit）与 `.github/dependabot.yml`（Dependabot cargo）。到期后重新评估；Tantivy 接受 lru >= 0.18.2 时删除 vendor 补丁与两处 ignore。
+
+glib 不再需要补丁：Tauri 2.13 的 GTK 0.19 绑定使用 glib 0.22，VariantStrIter 的不健全性已在上游修复（RUSTSEC-2024-0429 不再命中），`src-tauri/vendor/glib` 与对应 ignore 已删除。
 
 ## 本轮处理进度
 
@@ -55,12 +55,12 @@ CI（`.github/workflows/ci.yml`）在每次推送时运行 `npm audit --audit-le
 | P2 Rust 补丁级  | OSV 真实告警 47 → 13（rustls 组、tokio、url、cookie、ctutils、zstd 组、quinn、rustix）                          |
 | P3 zip          | 2.4.2 → 9.0.5（write API 兼容，无源码改动），单独提交 1cf30c4                                                   |
 | P3 rusqlite     | 0.32.1 → 0.41.1 / libsqlite3-sys 0.30.1 → 0.39.1，usize/u64 读写改 i64 显式转换，单独提交 1a76faf               |
-| P3 lru/glib     | 保留 vendor 补丁并加 audit/Dependabot ignore                                                                    |
+| P3 lru/glib     | lru 保留 vendor 补丁与 ignore；glib 随 Tauri 2.13 升级到 0.22 后删除 vendor 补丁与 ignore                      |
 | P4 守卫         | `.github/dependabot.yml` 每周分组；CI 已有 npm audit 与 cargo audit 步骤                                        |
 
 ## 剩余待办
 
-- 最终 OSV 扫描：真实告警 47 → 3，全部来自已回填补丁的 glib / lru（即上方 ignore 项），其余依赖清零。
+- 最终 OSV 扫描：真实告警 47 → 1，只剩已回填补丁的 lru（即上方 ignore 项），其余依赖清零。
 - 复测：`cargo test --lib` 559 通过、3 个 `ReplaceFileW` 用例在受限会话因 `0x80070005` 失败（工作区 TEMP 复跑同样失败，CI 的 GitHub Windows runner 不受影响）；npm 侧 313 文件 1839 通过。
 - MSI 打包：release 构建成功（`src-tauri/target/release/lml-tool-desktop.exe`），但 `light.exe` 在受限会话报 `LGHT0001：客户端没有所需的特权`（创建带 ACL 临时目录失败）。按仓库约定需一次完全访问后执行 `npx tauri build --bundles msi`；本次会话审批不可用，未产出包含本次升级的安装包。
 - 审计数字以本地命令为准：GitHub Dependabot 的计数按「告警 × 清单」合并 GHSA/RUSTSEC，与本地清单口径不同。
@@ -81,7 +81,7 @@ OSV 扫描会把 RustSec 的 “unmaintained” 信息类也列出来。它们�
 | zbus_names / zvariant / zvariant_derive | keyring 的 Linux secret-service 后端                      | 否                | 仅 Linux 目标，Windows 构建不编译                                                                                                                |
 | unsafe-libyaml 0.2.11                   | serde_yaml 0.9                                            | 是                | **已解决**：YAML 处理迁移到维护中的 serde_norway（内部为 unsafe-libyaml-norway），不再命中该 advisory                                            |
 
-复核时跑 `node .cache/osv-cargo.mjs` 或 `cargo audit`；当前剩余 unmaintained 11 条（原 12 条，unsafe-libyaml 已移除）。
+复核时跑 `node .cache/osv-cargo.mjs` 或 `cargo audit`；当前剩余 unmaintained 10 条（unsafe-libyaml 已通过 serde_norway 移除，glib 已随 Tauri 2.13 升级离开清单）。
 
 ## 供应链守卫
 
@@ -89,3 +89,11 @@ OSV 扫描会把 RustSec 的 “unmaintained” 信息类也列出来。它们�
 - `SECURITY.md` 改为真实策略：私有漏洞报告入口、响应时限、范围与依赖安全说明。
 - 私有仓库无法启用 GitHub 原生 secret scanning / push protection（需要 GHAS），CI 增加 gitleaks 全历史扫描任务。
 - npm 11 的 allowScripts 显式批准 `onnxruntime-node` 与 `protobufjs` 的 postinstall；这两个包升级后需要重新批准，否则脚本会被跳过。
+
+## Dependabot PR 处理（2026-12-06）
+
+- 已合并：gitleaks-action 3.0.0、tauri-action 1.0.0、zstd 0.14.5、object 0.41.0、jieba-rs 0.11.0、tokenizers 0.23.2、cargo-patch 组（11 项）、npm minor/patch 组（45 项）。
+- 暂缓（需要迁移代码或等上游）：
+  - `jsdom 31`、`eslint 10`、`@babel/core 8`、`@testing-library/jest-dom 8`：分别是测试环境、lint 配置、构建链、断言库的大版本，需单独验证后再合。
+- `@tanstack/react-virtual` 固定 `3.14.3`：3.14.31 在 jsdom 下会让虚拟化导航列表渲染后清空可见区间（`tests/nav-page.test.tsx` 回归），已在 dependabot 忽略该版本，3.15 发布后重新评估。
+- 合并后 Tauri 升到 2.13，Linux 侧 GTK/GLib 同步到 0.19/0.22，因此删除 glib vendor 补丁与 ignore；当前 vendored 补丁只剩 lru。

@@ -1,8 +1,7 @@
 import { invokeCommand as invoke } from "@/lib/command-error";
 import type { GeneratedImageDto, ImageGenRequestDto, ImageEditRequestDto } from "@/lib/tauri-commands";
 export type QueuedImageRequest =
-  | { mode: "generate"; request: ImageGenRequestDto }
-  | { mode: "edit"; request: ImageEditRequestDto };
+  { mode: "generate"; request: ImageGenRequestDto } | { mode: "edit"; request: ImageEditRequestDto };
 export interface QueuedImageTask {
   id: string;
   request: QueuedImageRequest;

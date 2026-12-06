@@ -15,7 +15,7 @@ export async function readDecisionImage(
     source = new Blob([bytes], { type: png ? "image/png" : "image/jpeg" });
     if (png) {
       const view = new DataView(bytes.buffer);
-      for (let offset = 8; offset + 12 <= bytes.length; ) {
+      for (let offset = 8; offset + 12 <= bytes.length;) {
         const length = view.getUint32(offset);
         if (String.fromCharCode(...bytes.subarray(offset + 4, offset + 8)) === "acTL")
           throw new Error(`${file.name}：不支持动画 PNG。`);

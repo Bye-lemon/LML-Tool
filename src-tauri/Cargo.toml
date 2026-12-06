@@ -148,8 +148,8 @@ keyring = { version = "3", features = ["sync-secret-service"] }
 name = "lml-tool"
 path = "src/bin/lml-tool.rs"
 
-# GTK 0.18 requires GLib 0.18. Backport the upstream VariantStrIter safety fix.
-# See vendor/glib/LML-PATCH.md for source, license, and removal conditions.
+# Tantivy 0.26 still requires lru 0.16; the vendor copy backports its pop() panic fix.
+# GTK/GLib are no longer patched: Tauri 2.13 uses glib 0.22 where the VariantStrIter
+# unsoundness (RUSTSEC-2024-0429) is fixed upstream.
 [patch.crates-io]
-glib = { path = "vendor/glib" }
 lru = { path = "vendor/lru" }

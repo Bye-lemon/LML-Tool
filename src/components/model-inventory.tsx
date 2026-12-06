@@ -39,36 +39,32 @@ export function ModelInventory({
       const tokenizers = results[0];
       if (tokenizers.status === "fulfilled")
         entries.push(
-          ...tokenizers.value.map(
-            (item): ModelRecord => ({
-              id: `tokenizer:${item.model}`,
-              storage: "tokenizer",
-              repository: item.model,
-              revision: item.repository?.revision ?? "缓存版本",
-              file: "Tokenizer 缓存",
-              size: item.bytes,
-              path: "NLP 共享缓存",
-              status: "tokenizer-ready",
-            }),
-          ),
+          ...tokenizers.value.map((item): ModelRecord => ({
+            id: `tokenizer:${item.model}`,
+            storage: "tokenizer",
+            repository: item.model,
+            revision: item.repository?.revision ?? "缓存版本",
+            file: "Tokenizer 缓存",
+            size: item.bytes,
+            path: "NLP 共享缓存",
+            status: "tokenizer-ready",
+          })),
         );
       const embeddings = results[1];
       if (embeddings.status === "fulfilled")
         entries.push(
           ...embeddings.value
             .filter((item) => item.bytes > 0)
-            .map(
-              (item): ModelRecord => ({
-                id: `embedding:${item.model}`,
-                storage: "embedding",
-                repository: item.model,
-                revision: item.revision,
-                file: `Embedding 缓存 · ${item.files.length} 个文件`,
-                size: item.bytes,
-                path: item.directory,
-                status: item.ready ? "embedding-ready" : "cache-incomplete",
-              }),
-            ),
+            .map((item): ModelRecord => ({
+              id: `embedding:${item.model}`,
+              storage: "embedding",
+              repository: item.model,
+              revision: item.revision,
+              file: `Embedding 缓存 · ${item.files.length} 个文件`,
+              size: item.bytes,
+              path: item.directory,
+              status: item.ready ? "embedding-ready" : "cache-incomplete",
+            })),
         );
       setCached(entries);
       const failures = results.filter((result) => result.status === "rejected");

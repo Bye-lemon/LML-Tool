@@ -1,17 +1,7 @@
 import type { HsvRange } from "./hsv";
 
 export type HsvPresetId =
-  | "black"
-  | "gray"
-  | "white"
-  | "red_lower"
-  | "red_upper"
-  | "orange"
-  | "yellow"
-  | "green"
-  | "cyan"
-  | "blue"
-  | "purple";
+  "black" | "gray" | "white" | "red_lower" | "red_upper" | "orange" | "yellow" | "green" | "cyan" | "blue" | "purple";
 
 /** Ported from OpenCV_Debug HSVRangeDialog._preset: (hmin,hmax,smin,smax,vmin,vmax) */
 export const HSV_PRESETS: Record<HsvPresetId, HsvRange & { label: string }> = {

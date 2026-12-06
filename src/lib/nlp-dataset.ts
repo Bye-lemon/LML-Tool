@@ -97,25 +97,23 @@ export function normalizeDatasetConfig(config: DatasetConfig): DatasetConfig {
 export function selectDatasetRecords(files: DatasetFile[], options: DatasetConfig): DatasetRecord[] {
   const config = normalizeDatasetConfig(options);
   const records = files.flatMap(({ data, field, idField, groupField }, fileIndex) =>
-    data.rows.map(
-      (row): DatasetRecord => ({
-        key: `${fileIndex}:${row.line}`,
-        file: data.name,
-        line: row.line,
-        text: typeof row.values[field] === "string" ? (row.values[field] as string) : null,
-        id: idField ? scalar(row.values[idField]) : null,
-        group: groupField ? scalar(row.values[groupField]) : null,
-        values: row.values,
-        error:
-          row.error ??
-          (typeof row.values[field] === "string"
-            ? null
-            : row.values[field] == null
-              ? "缺少文本字段 / 空值"
-              : "文本字段不是字符串"),
-        ...(row.raw === undefined ? {} : { raw: row.raw }),
-      }),
-    ),
+    data.rows.map((row): DatasetRecord => ({
+      key: `${fileIndex}:${row.line}`,
+      file: data.name,
+      line: row.line,
+      text: typeof row.values[field] === "string" ? (row.values[field] as string) : null,
+      id: idField ? scalar(row.values[idField]) : null,
+      group: groupField ? scalar(row.values[groupField]) : null,
+      values: row.values,
+      error:
+        row.error ??
+        (typeof row.values[field] === "string"
+          ? null
+          : row.values[field] == null
+            ? "缺少文本字段 / 空值"
+            : "文本字段不是字符串"),
+      ...(row.raw === undefined ? {} : { raw: row.raw }),
+    })),
   );
   if (config.strategy === "first") return records.slice(0, config.limit);
   let seed = config.seed;

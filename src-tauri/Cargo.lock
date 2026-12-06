@@ -9839,7 +9839,3 @@ dependencies = [
  "syn 2.0.118",
  "winnow 1.0.3",
 ]
-
-[[patch.unused]]
-name = "glib"
-version = "0.18.5"
