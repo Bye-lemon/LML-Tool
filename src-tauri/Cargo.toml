@@ -83,7 +83,7 @@ flate2 = "1"
 tar = "0.4"
 resvg = { version = "0.45.1", default-features = false }
 auto-launch = "0.5"
-argon2 = "0.5"
+argon2 = "0.6"
 aes-gcm = "0.10"
 rand = "0.8"
 zeroize = "1"
