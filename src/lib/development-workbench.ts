@@ -1,5 +1,5 @@
 import { downloadBlob } from "@/lib/browser-download";
-import type { WorkbenchOperation, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type { WorkbenchOperation, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
 
 export const DEVELOPMENT_ECOSYSTEMS = [
   { id: "all", label: "全部" },
@@ -11,14 +11,18 @@ export const DEVELOPMENT_ECOSYSTEMS = [
   { id: "system", label: "管理器" },
 ] as const;
 
-export const TOOL_STATUS: Record<string, string> = {
-  ready: "可运行",
-  missing: "未找到",
-  off_path: "PATH 不可见",
-  error: "运行失败",
+/** Availability only. Evidence strength is a separate axis, see SOURCE_STATUS. */
+export type ResourceHealth = "issue" | "unknown" | "missing" | "ready";
+
+export const HEALTH_LABEL: Record<ResourceHealth, string> = {
+  issue: "需处理",
   unknown: "待验证",
-  discovered: "已发现，未运行",
+  missing: "未安装",
+  ready: "可运行",
 };
+
+const HEALTH_RANK: Record<ResourceHealth, number> = { issue: 0, unknown: 1, missing: 2, ready: 3 };
+
 export const OPERATION_LABELS: Record<string, string> = {
   install: "安装版本",
   upgrade: "更新版本",
@@ -34,11 +38,12 @@ export const OPERATION_STATES: Record<string, string> = {
   failed: "执行失败",
   cancelled: "已停止",
 };
+/** Evidence strength for a source address. Not a health verdict. */
 export const SOURCE_STATUS: Record<string, string> = {
-  verified: "工具已确认",
+  verified: "已确认",
   observed: "读取配置",
-  inferred: "配置推断",
-  unknown: "检测未完成",
+  inferred: "推断",
+  unknown: "未完成",
 };
 export const DOWNLOAD_STATUS: Record<string, string> = {
   reachable: "地址可达",
@@ -51,8 +56,52 @@ export const DOWNLOAD_STATUS: Record<string, string> = {
   request_error: "请求失败",
 };
 
+/** Coarse relative time for "last changed" hints; recomputed on render, not ticking. */
+export function relativeTime(ms: number, now = Date.now()): string {
+  const diff = Math.max(0, now - ms);
+  if (diff < 60_000) return "刚刚";
+  if (diff < 60 * 60_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  if (diff < 24 * 60 * 60_000) return `${Math.floor(diff / (60 * 60_000))} 小时前`;
+  return new Date(ms).toLocaleDateString();
+}
+
 export function isDevelopmentOperationActive(operation: Pick<WorkbenchOperation, "state">) {
   return ["running", "verifying", "cancel_requested"].includes(operation.state);
+}
+
+export function toolHealth(tool: WorkbenchTool, hasIssue: boolean): ResourceHealth {
+  if (hasIssue || tool.status === "error" || tool.status === "off_path") return "issue";
+  if (tool.status === "unknown" || tool.status === "discovered") return "unknown";
+  if (tool.status === "missing") return "missing";
+  return "ready";
+}
+
+export function activeInstance(tool: WorkbenchTool) {
+  return tool.instances.find((instance) => instance.active) ?? tool.instances[0];
+}
+
+export function toolVersion(tool: WorkbenchTool): string | null {
+  return activeInstance(tool)?.version ?? null;
+}
+
+export function toolPath(tool: WorkbenchTool): string | null {
+  return activeInstance(tool)?.path ?? null;
+}
+
+export function managerLabel(manager: string | undefined): string {
+  if (!manager) return "—";
+  return manager === "external" ? "外部安装" : manager;
+}
+
+/** Issues first, then unknown, uninstalled, healthy; input order kept inside a group. */
+export function sortForHealth<T extends { id: string }>(
+  items: readonly T[],
+  healthOf: (item: T) => ResourceHealth,
+): T[] {
+  return items
+    .map((item, index) => ({ item, index, rank: HEALTH_RANK[healthOf(item)] }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map((entry) => entry.item);
 }
 
 export function filterDevelopmentTools(tools: WorkbenchTool[], ecosystem: string, search: string) {
@@ -67,6 +116,18 @@ export function filterDevelopmentTools(tools: WorkbenchTool[], ecosystem: string
   );
 }
 
+export function filterDevelopmentSources(sources: WorkbenchSource[], ecosystem: string, search: string) {
+  const query = search.trim().toLocaleLowerCase();
+  return sources.filter(
+    (source) =>
+      (ecosystem === "all" || source.ecosystem === ecosystem) &&
+      (!query ||
+        [source.id, source.label, source.value ?? "", source.origin].some((value) =>
+          value.toLocaleLowerCase().includes(query),
+        )),
+  );
+}
+
 export interface ManagementProvider {
   id: string;
   label: string;
@@ -75,15 +136,11 @@ export interface ManagementProvider {
 const winget: ManagementProvider = { id: "winget", label: "WinGet", operations: ["install", "upgrade", "uninstall"] };
 export function providersForTool(tool: string): ManagementProvider[] {
   if (tool === "node")
-    return [
-      { id: "fnm", label: "fnm", operations: ["install", "use", "uninstall"] },
-      { id: "nvm", label: "nvm-windows", operations: ["install", "use", "uninstall"] },
-      winget,
-    ];
+    return [{ id: "nvm", label: "nvm-windows", operations: ["install", "use", "uninstall"] }, winget];
   if (tool === "python") return [{ id: "uv", label: "uv", operations: ["install", "use", "uninstall"] }];
   if (tool === "rustc")
     return [{ id: "rustup", label: "rustup", operations: ["install", "upgrade", "use", "uninstall"] }];
-  if (["pnpm", "fnm", "nvm", "bun", "uv", "git", "gh", "rustup", "go"].includes(tool)) return [winget];
+  if (["pnpm", "nvm", "bun", "uv", "git", "gh", "rustup", "go"].includes(tool)) return [winget];
   return [];
 }
 

@@ -4,19 +4,30 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Link, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PageShell } from "@/components/layout/PageShell";
-import DiagnosticsPage from "@/pages/toolchains/DiagnosticsPage";
-import ToolManagementPage from "@/pages/toolchains/ToolManagementPage";
-import SourceDownloadsPage from "@/pages/toolchains/SourceDownloadsPage";
+import DevelopmentWorkbenchPage from "@/pages/toolchains/DevelopmentWorkbenchPage";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
 import type { WorkbenchScan, WorkbenchSource } from "@/lib/generated/ipc-types";
 import "@/index.css";
 
 const client = new QueryClient({ defaultOptions: { queries: { enabled: false, staleTime: Infinity, retry: false } } });
-const scan = (await fetch("/output/development-workbench-scan.json").then((response) =>
+const scan = (await fetch("./fixtures/development-workbench-scan.json").then((response) =>
   response.json(),
 )) as WorkbenchScan;
 client.setQueryData(developmentKeys.scan, scan);
-client.setQueryData(developmentKeys.operations, []);
+client.setQueryData(developmentKeys.operations, [
+  {
+    id: "layout-operation",
+    tool: "node",
+    operation: "upgrade",
+    state: "succeeded",
+    startedAtMs: Date.now() - 200_000,
+    finishedAtMs: Date.now() - 120_000,
+    command: "nvm install 22.20.0",
+    logs: "installed",
+    exitCode: 0,
+    verification: "node -v => v22.20.0",
+  },
+]);
 client.setQueryData(developmentKeys.backups, []);
 client.setQueryData(
   developmentKeys.customSources,
@@ -79,29 +90,21 @@ createRoot(document.getElementById("root")!).render(
       <HashRouter>
         <nav className="flex flex-wrap gap-6 border-b p-4 text-sm">
           <span className="text-muted-foreground">布局验收 · 检测快照，管理操作不可执行</span>
-          <Link to="/toolchains/dev">环境诊断</Link>
-          <Link to="/toolchains/install?tool=rustc">工具管理</Link>
-          <Link to="/mirrors?ecosystem=rust">软件源与下载</Link>
+          <Link to="/toolchains?tab=tools">工具</Link>
+          <Link to="/toolchains?tab=tools&tool=rustc">工具 · 打开 Rust</Link>
+          <Link to="/toolchains?tab=sources&ecosystem=rust">软件源</Link>
+          <Link to="/toolchains?tab=sources&ecosystem=rust&source=rustup">软件源 · 打开 Rust 工具链</Link>
         </nav>
         <div className="ml-56">
           <Routes>
             <Route
-              path="/toolchains/dev"
+              path="/toolchains"
               element={
                 <PageShell className="lg:p-4">
-                  <DiagnosticsPage />
+                  <DevelopmentWorkbenchPage />
                 </PageShell>
               }
             />
-            <Route
-              path="/toolchains/install"
-              element={
-                <PageShell className="lg:p-4">
-                  <ToolManagementPage />
-                </PageShell>
-              }
-            />
-            <Route path="/mirrors" element={<SourceDownloadsPage />} />
           </Routes>
         </div>
       </HashRouter>

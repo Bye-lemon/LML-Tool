@@ -21,6 +21,21 @@ export function useDevelopmentScan() {
     retry: false,
   });
 }
+/**
+ * Reads the cached scan only. Scans spawn dozens of version probes, so the sidebar
+ * must not start one; the count appears after the workbench page has run.
+ */
+export function useDevelopmentIssueCount() {
+  const query = useQuery({
+    queryKey: developmentKeys.scan,
+    queryFn: api.scanDevelopmentWorkbench,
+    enabled: false,
+    staleTime: 60_000,
+    retry: false,
+  });
+  return query.data?.issues.length ?? 0;
+}
+
 export function useDevelopmentOperations() {
   return useQuery({
     queryKey: developmentKeys.operations,

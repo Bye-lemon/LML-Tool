@@ -1,0 +1,541 @@
+{
+  "checkedAtMs": 1765352000000,
+  "context": "应用进程 PATH，不加载 Shell 配置",
+  "directory": "C:\\Users\\Administrator",
+  "tools": [
+    {
+      "id": "node",
+      "label": "Node.js",
+      "ecosystem": "javascript",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "D:\\Library\\nvm4w\\nodejs\\node.exe",
+          "version": "22.20.0",
+          "manager": "nvm",
+          "active": true,
+          "status": "ready",
+          "evidence": "node -v => v22.20.0"
+        }
+      ]
+    },
+    {
+      "id": "npm",
+      "label": "npm",
+      "ecosystem": "javascript",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "D:\\Library\\nvm4w\\nodejs\\npm.cmd",
+          "version": "11.19.1",
+          "manager": "nvm",
+          "active": true,
+          "status": "ready",
+          "evidence": "npm -v => 11.19.1"
+        }
+      ]
+    },
+    {
+      "id": "pnpm",
+      "label": "pnpm",
+      "ecosystem": "javascript",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "D:\\Library\\nvm4w\\nodejs\\pnpm.cmd",
+          "version": "11.24.0",
+          "manager": "nvm",
+          "active": true,
+          "status": "ready",
+          "evidence": "pnpm -v"
+        }
+      ]
+    },
+    {
+      "id": "corepack",
+      "label": "Corepack",
+      "ecosystem": "javascript",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "D:\\Library\\nvm4w\\nodejs\\corepack.cmd",
+          "version": "0.34.0",
+          "manager": "nvm",
+          "active": true,
+          "status": "ready",
+          "evidence": "corepack -v"
+        }
+      ]
+    },
+    {
+      "id": "nvm",
+      "label": "nvm-windows",
+      "ecosystem": "javascript",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\AppData\\Roaming\\nvm\\nvm.exe",
+          "version": "1.2.2",
+          "manager": "external",
+          "active": false,
+          "status": "ready",
+          "evidence": "nvm version"
+        }
+      ]
+    },
+    {
+      "id": "bun",
+      "label": "Bun",
+      "ecosystem": "javascript",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\.bun\\bin\\bun.exe",
+          "version": "1.3.14",
+          "manager": "winget",
+          "active": true,
+          "status": "ready",
+          "evidence": "bun -v"
+        }
+      ]
+    },
+    {
+      "id": "python",
+      "label": "Python",
+      "ecosystem": "python",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+          "version": "Python 3.12.10",
+          "manager": "external",
+          "active": true,
+          "status": "ready",
+          "evidence": "python -V"
+        }
+      ]
+    },
+    {
+      "id": "pip",
+      "label": "pip",
+      "ecosystem": "python",
+      "status": "off_path",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\pip.exe",
+          "version": "25.1.1",
+          "manager": "external",
+          "active": false,
+          "status": "off_path",
+          "evidence": "3 个安装位置，均不在 PATH"
+        }
+      ]
+    },
+    {
+      "id": "uv",
+      "label": "uv",
+      "ecosystem": "python",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\.local\\bin\\uv.exe",
+          "version": "0.11.16",
+          "manager": "winget",
+          "active": true,
+          "status": "ready",
+          "evidence": "uv --version"
+        }
+      ]
+    },
+    {
+      "id": "git",
+      "label": "Git",
+      "ecosystem": "git",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Program Files\\Git\\cmd\\git.exe",
+          "version": "2.54.0.windows.1",
+          "manager": "external",
+          "active": true,
+          "status": "ready",
+          "evidence": "git --version"
+        }
+      ]
+    },
+    {
+      "id": "gh",
+      "label": "GitHub CLI",
+      "ecosystem": "git",
+      "status": "missing",
+      "instances": []
+    },
+    {
+      "id": "rustc",
+      "label": "Rust",
+      "ecosystem": "rust",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\.cargo\\bin\\rustc.exe",
+          "version": "1.94.0",
+          "manager": "rustup",
+          "active": true,
+          "status": "ready",
+          "evidence": "rustc -V"
+        }
+      ]
+    },
+    {
+      "id": "cargo",
+      "label": "Cargo",
+      "ecosystem": "rust",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\.cargo\\bin\\cargo.exe",
+          "version": "1.94.0",
+          "manager": "rustup",
+          "active": true,
+          "status": "ready",
+          "evidence": "cargo -V"
+        }
+      ]
+    },
+    {
+      "id": "rustup",
+      "label": "rustup",
+      "ecosystem": "rust",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\.cargo\\bin\\rustup.exe",
+          "version": "1.29.1",
+          "manager": "external",
+          "active": true,
+          "status": "ready",
+          "evidence": "rustup -V"
+        }
+      ]
+    },
+    {
+      "id": "go",
+      "label": "Go",
+      "ecosystem": "go",
+      "status": "missing",
+      "instances": []
+    },
+    {
+      "id": "winget",
+      "label": "WinGet",
+      "ecosystem": "system",
+      "status": "ready",
+      "instances": [
+        {
+          "path": "C:\\Users\\Administrator\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe",
+          "version": "v1.12.460",
+          "manager": "external",
+          "active": true,
+          "status": "ready",
+          "evidence": "winget -v"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "issue-pip",
+      "toolId": "pip",
+      "severity": "warning",
+      "title": "pip 已发现，但当前 PATH 不可见",
+      "detail": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\pip.exe",
+      "action": "在用户环境变量追加 Scripts 目录，或改用 python -m pip。"
+    }
+  ],
+  "facts": [
+    {
+      "toolId": "nvm",
+      "label": "nvm 已安装版本",
+      "value": "* 22.20.0\n  20.19.4\n  18.20.8",
+      "status": "observed"
+    }
+  ],
+  "pathEntries": [
+    {
+      "index": 0,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\0",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 1,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\1",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 2,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\2",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 3,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\3",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 4,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\4",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 5,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\5",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 6,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\6",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 7,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\7",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 8,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\8",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 9,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\9",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 10,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\10",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 11,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\11",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 12,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\12",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 13,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\13",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 14,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\14",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 15,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\15",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 16,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\16",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 17,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\17",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 18,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\18",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 19,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\19",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 20,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\20",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 21,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\21",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 22,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\22",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 23,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\23",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 24,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\24",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 25,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\25",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 26,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\26",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 27,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\27",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 28,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\28",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 29,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\29",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 30,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\30",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 31,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\31",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 32,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\32",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 33,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\33",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 34,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\34",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 35,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\35",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 36,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\36",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 37,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\37",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 38,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\38",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 39,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\39",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 40,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\40",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 41,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\41",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 42,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\42",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 43,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\43",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 44,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\44",
+      "exists": true,
+      "duplicate": false
+    },
+    {
+      "index": 45,
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\45",
+      "exists": true,
+      "duplicate": false
+    }
+  ]
+}

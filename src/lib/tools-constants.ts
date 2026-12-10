@@ -110,9 +110,9 @@ export const TOOLS: ToolDef[] = [
 
   {
     id: "toolchains",
-    label: "工具链",
-    tags: ["开发", "Node", "Python", "Bun", "Git", "Rust", "Go"],
-    desc: "检查开发工具的路径和版本，并管理安装实例",
+    label: "开发环境",
+    tags: ["开发", "Node", "Python", "Bun", "Git", "Rust", "Go", "镜像"],
+    desc: "一处查看开发工具与下载源的状态，并执行安装、切换版本或修改软件源",
   },
 
   {
@@ -120,13 +120,6 @@ export const TOOLS: ToolDef[] = [
     label: "DSH 插件更新",
     tags: ["开发", "插件", "DSH", "DeepSeek Harness", "pnpm", "版本"],
     desc: "检查 DSH profile 第三方插件的版本，预演后安装，安装前自动创建可回滚快照",
-  },
-
-  {
-    id: "mirrors",
-    label: "软件源与下载",
-    tags: ["开发", "镜像"],
-    desc: "检查软件下载源和地址，并预览或恢复相关设置",
   },
 
   {
@@ -262,6 +255,8 @@ export const TOOLS: ToolDef[] = [
 
 /** Old flat tool ids → hub tool id (feature-toggle / pin migration). */
 export const LEGACY_TOOL_ID_TO_HUB: Record<string, ToolId> = {
+  /** The software-source module is now the second view of the development workbench. */
+  mirrors: "toolchains",
   "hsv-threshold": "color-lab",
   "image-hist": "analytics-lab",
   "threshold-contour": "segment-lab",

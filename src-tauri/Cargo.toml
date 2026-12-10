@@ -16,13 +16,19 @@ debug = 0
 strip = "debuginfo"
 
 [profile.release]
-codegen-units = 1
+# 依赖用默认并行代码生成（16）；最终二进制单独收紧，见下方 package override。
+codegen-units = 16
 # Rust 1.94 / Windows MSVC: ThinLTO fails to resolve core slice range in the CLI.
 lto = false
 opt-level = "s"
 strip = true
 # Task boundaries catch unwinding panics so one CPU job can fail without terminating the app.
 panic = "unwind"
+
+# 最终二进制 8 CGU：9 分钟 → 2-3 分钟；依赖段保持默认并行。
+# 包名必须与 [package] name 一致：写错不报错，只会静默失效并回落到 16 CGU。
+[profile.release.package.lml-tool-desktop]
+codegen-units = 8
 
 # Opt-in production diagnostics; keep the regular Windows dev PDB workaround.
 # Dependency symbols stay small while this application's symbols are retained.
@@ -33,6 +39,10 @@ strip = "none"
 
 [profile.diagnostic.package."*"]
 debug = 0
+
+# 与 release 保持一致：被诊断的那个二进制同样 8 CGU。
+[profile.diagnostic.package.lml-tool-desktop]
+codegen-units = 8
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

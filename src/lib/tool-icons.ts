@@ -68,6 +68,7 @@ export const TOOL_ICONS: Record<string, FluentIconComponent> = {
   "model-resources": BrainCircuit,
   "llm-benchmark": Gauge,
   "decision-lab": BrainCircuit,
+  "toolchains-env": Wrench,
   "toolchains-dev": ClipboardCheck,
   "toolchains-install": Package,
   mirrors: Layers,

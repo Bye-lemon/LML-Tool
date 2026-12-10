@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,6 +19,18 @@ const sources = [
   ["cargo", "Cargo crates.io"],
   ["go", "Go 模块"],
 ];
+type Scope = NonNullable<EnvironmentScene["mirrors"]>[number]["scope"];
+type Layers = { file: boolean; env: boolean };
+const envOnly = (id: string) => id === "rustup" || id === "go";
+function layersOf(scope: Scope): Layers {
+  return { file: scope !== "env", env: scope !== "file" };
+}
+function scopeOf(layers: Layers): Scope | null {
+  if (layers.file && layers.env) return "both";
+  if (layers.file) return "file";
+  if (layers.env) return "env";
+  return null;
+}
 export function ModeMirrorFields({
   value = [],
   onChange,
@@ -30,9 +44,13 @@ export function ModeMirrorFields({
     enabled: isTauriRuntime(),
     retry: false,
   });
+  // 取消全部勾选会回到「不修改」；保留地址，便于重新勾选时不用重填。
+  const [remembered, setRemembered] = useState<Record<string, string>>({});
   return (
     <div className="space-y-3">
-      <p className="text-muted-foreground text-xs">随模式保存；项目或终端配置可能覆盖此处镜像。</p>
+      <p className="text-muted-foreground text-xs">
+        随模式保存；同时勾选两层写入同一地址，多数工具以环境变量为准。项目或终端配置可能覆盖此处镜像。
+      </p>
       {saved.isError && (
         <p role="alert" className="text-destructive text-sm">
           我的镜像未能加载；仍可选择内置地址或手动填写。
@@ -47,20 +65,21 @@ export function ModeMirrorFields({
             .map((item) => ({ id: "saved:" + item.id, name: item.name, value: item.value })),
         ];
         const selected = current ? (options.find((item) => item.value === current.value)?.id ?? "custom") : "keep";
-        const update = (change: Partial<NonNullable<EnvironmentScene["mirrors"]>[number]> | null) =>
-          onChange([
-            ...value.filter((item) => item.source !== id),
-            ...(change
-              ? [
-                  {
-                    source: id,
-                    scope: current?.scope ?? (id === "rustup" || id === "go" ? "env" : "file"),
-                    value: current?.value ?? "",
-                    ...change,
-                  },
-                ]
-              : []),
-          ]);
+        const layers = current ? layersOf(current.scope) : { file: false, env: false };
+        const address = current?.value ?? remembered[id] ?? "";
+        const commit = (next: { scope: Scope; value: string } | null) => {
+          const rest = value.filter((item) => item.source !== id);
+          if (!next) {
+            if (current) setRemembered((previous) => ({ ...previous, [id]: current.value }));
+            onChange(rest);
+            return;
+          }
+          onChange([...rest, { source: id, ...next }]);
+        };
+        const setLayers = (next: Layers) => {
+          const scope = scopeOf(next);
+          commit(scope ? { scope, value: address } : null);
+        };
         return (
           <div key={id} className="space-y-1.5 border-t pt-3 first:border-t-0 first:pt-0">
             <div className="responsive-fields gap-3">
@@ -68,11 +87,16 @@ export function ModeMirrorFields({
                 <Label htmlFor={`mode-mirror-${id}`}>{label}</Label>
                 <Select
                   value={selected}
-                  onValueChange={(choice) =>
-                    update(
-                      choice === "keep" ? null : { value: options.find((item) => item.id === choice)?.value ?? "" },
-                    )
-                  }
+                  onValueChange={(choice) => {
+                    if (choice === "keep") {
+                      commit(null);
+                      return;
+                    }
+                    commit({
+                      scope: current?.scope ?? (envOnly(id) ? "env" : "file"),
+                      value: options.find((item) => item.id === choice)?.value ?? address,
+                    });
+                  }}
                 >
                   <SelectTrigger id={`mode-mirror-${id}`}>
                     <SelectValue />
@@ -88,26 +112,35 @@ export function ModeMirrorFields({
                   </SelectContent>
                 </Select>
               </div>
-              {current && (
-                <div className="space-y-1">
-                  <Label htmlFor={`mode-mirror-scope-${id}`}>写入层</Label>
-                  <Select value={current.scope} onValueChange={(scope) => update({ scope: scope as "env" | "file" })}>
-                    <SelectTrigger id={`mode-mirror-scope-${id}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {!["rustup", "go"].includes(id) && <SelectItem value="file">用户配置文件</SelectItem>}
-                      <SelectItem value="env">用户环境变量</SelectItem>
-                    </SelectContent>
-                  </Select>
+              <div className="space-y-1">
+                <Label>写入层</Label>
+                <div className="flex flex-wrap items-center gap-4 pt-1.5">
+                  {!envOnly(id) && (
+                    <label htmlFor={`mode-mirror-file-${id}`} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        id={`mode-mirror-file-${id}`}
+                        checked={layers.file}
+                        onCheckedChange={(checked) => setLayers({ ...layers, file: checked === true })}
+                      />
+                      用户配置文件
+                    </label>
+                  )}
+                  <label htmlFor={`mode-mirror-env-${id}`} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      id={`mode-mirror-env-${id}`}
+                      checked={layers.env}
+                      onCheckedChange={(checked) => setLayers({ ...layers, env: checked === true })}
+                    />
+                    用户环境变量
+                  </label>
                 </div>
-              )}
+              </div>
             </div>
             {current && (
               <Input
                 aria-label={`${label} 镜像地址`}
                 value={current.value}
-                onChange={(event) => update({ value: event.target.value })}
+                onChange={(event) => commit({ scope: current.scope, value: event.target.value })}
                 className="font-mono text-xs"
               />
             )}

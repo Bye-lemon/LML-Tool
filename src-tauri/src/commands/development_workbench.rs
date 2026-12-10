@@ -86,12 +86,16 @@ pub async fn test_development_download(url: String) -> Result<WorkbenchDownloadT
     sources::test_download(url).await
 }
 #[tauri::command]
-pub async fn preview_development_source(
+pub async fn preview_development_source_layers(
     source: String,
-    scope: String,
+    layers: Vec<String>,
     value: String,
-) -> Result<WorkbenchConfigPlan, String> {
-    crate::blocking::run(move || sources::preview_config(source, scope, value)).await?
+) -> Result<WorkbenchSourceLayersPlan, String> {
+    crate::blocking::run(move || sources::preview_config_layers(source, layers, value)).await?
+}
+#[tauri::command]
+pub async fn apply_development_source_layers(token: String) -> Result<String, String> {
+    crate::blocking::run(move || sources::apply_config_layers(token)).await?
 }
 #[tauri::command]
 pub async fn apply_development_source(token: String) -> Result<String, String> {

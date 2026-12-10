@@ -147,6 +147,26 @@ pub struct WorkbenchConfigPlan {
     pub expires_at_ms: u64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchSourceLayer {
+    pub scope: String,
+    pub target: String,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchSourceLayersPlan {
+    pub token: String,
+    pub source: String,
+    pub value: String,
+    pub layers: Vec<WorkbenchSourceLayer>,
+    pub impact: Vec<String>,
+    pub expires_at_ms: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchConfigBackup {

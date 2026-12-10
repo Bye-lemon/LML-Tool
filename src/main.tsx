@@ -33,7 +33,10 @@ const ProxyPage = lazy(() => import("@/pages/net/ProxyPage"));
 const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
 const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
-const ToolManagementPage = lazy(() => import("@/pages/toolchains/ToolManagementPage"));
+const DevelopmentWorkbenchPage = lazy(() => import("@/pages/toolchains/DevelopmentWorkbenchPage"));
+const LegacyToolchainRedirect = lazy(() =>
+  import("@/pages/toolchains/LegacyToolchainRedirect").then((module) => ({ default: module.LegacyToolchainRedirect })),
+);
 const StoreAppsPage = lazy(() => import("@/pages/StoreAppsPage"));
 const MaterialsPage = lazy(() => import("@/pages/MaterialsPage"));
 const ModelResourcesPage = lazy(() => import("@/pages/ModelResourcesPage"));
@@ -44,8 +47,6 @@ const LlmBenchmarkPage = lazy(() => import("@/pages/LlmBenchmarkPage"));
 const DecisionLabPage = lazy(() => import("@/pages/DecisionLabPage"));
 const VoiceInputPage = lazy(() => import("@/pages/VoiceInputPage"));
 const VoiceOverlayPage = lazy(() => import("@/pages/VoiceOverlayPage"));
-const DiagnosticsPage = lazy(() => import("@/pages/toolchains/DiagnosticsPage"));
-const SourceDownloadsPage = lazy(() => import("@/pages/toolchains/SourceDownloadsPage"));
 const PortsPage = lazy(() => import("@/pages/PortsPage"));
 const SshConfigPage = lazy(() => import("@/pages/SshConfigPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
@@ -119,11 +120,11 @@ const router = createHashRouter(
           <Route path="profiles" element={null} />
         </Route>
         <Route path="toolchains" element={<ToolchainsLayout />} errorElement={routeErrorElement()}>
-          <Route index element={<Navigate to="dev" replace />} />
-          <Route path="dev" element={<DiagnosticsPage />} errorElement={routeErrorElement()} />
-          <Route path="install" element={<ToolManagementPage />} errorElement={routeErrorElement()} />
+          <Route index element={<DevelopmentWorkbenchPage />} />
+          <Route path="dev" element={<LegacyToolchainRedirect tab="tools" />} errorElement={routeErrorElement()} />
+          <Route path="install" element={<LegacyToolchainRedirect tab="tools" />} errorElement={routeErrorElement()} />
         </Route>
-        <Route path="mirrors" element={<SourceDownloadsPage />} errorElement={routeErrorElement()} />
+        <Route path="mirrors" element={<LegacyToolchainRedirect tab="sources" />} errorElement={routeErrorElement()} />
         <Route
           path="toolchains/podman"
           element={<Navigate to="/assets/images" replace />}

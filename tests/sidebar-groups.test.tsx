@@ -2,10 +2,20 @@ import { cleanup, render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 afterEach(cleanup);
+
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>{children}</TooltipProvider>
+    </QueryClientProvider>
+  );
+}
 
 it("keeps collapsed group links keyboard reachable in the bounded flyout", async () => {
   const user = userEvent.setup();
@@ -14,7 +24,7 @@ it("keeps collapsed group links keyboard reachable in the bounded flyout", async
       {
         path: "*",
         element: (
-          <TooltipProvider>
+          <Shell>
             <AppSidebar
               expanded={false}
               enabledToolIds={new Set(["file-base64", "code-stats"])}
@@ -23,7 +33,7 @@ it("keeps collapsed group links keyboard reachable in the bounded flyout", async
               onToggleExpand={() => {}}
               onTogglePageAgent={() => {}}
             />
-          </TooltipProvider>
+          </Shell>
         ),
       },
     ],
@@ -51,7 +61,7 @@ it("lets the current group collapse and expands it on navigation to another chil
       {
         path: "*",
         element: (
-          <TooltipProvider>
+          <Shell>
             <AppSidebar
               expanded
               enabledToolIds={new Set(["file-base64", "code-stats"])}
@@ -60,7 +70,7 @@ it("lets the current group collapse and expands it on navigation to another chil
               onToggleExpand={() => {}}
               onTogglePageAgent={() => {}}
             />
-          </TooltipProvider>
+          </Shell>
         ),
       },
     ],

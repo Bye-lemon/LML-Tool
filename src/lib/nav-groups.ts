@@ -54,12 +54,10 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
     key: "dev",
     title: "开发",
     items: [
-      { id: "toolchains-dev", toolId: "toolchains", label: "环境诊断", path: "/toolchains/dev" },
-      { id: "toolchains-install", toolId: "toolchains", label: "工具管理", path: "/toolchains/install" },
+      { id: "toolchains-env", toolId: "toolchains", label: "开发环境", path: "/toolchains" },
       { id: "dsh-plugins", toolId: "dsh-plugins", label: "DSH 插件更新", path: "/dsh-plugins" },
       { id: "llm-benchmark", toolId: "toolchains", label: "接口压测", path: "/tools/llm-benchmark" },
       { id: "decision-lab", toolId: "toolchains", label: "决策模型试验台", path: "/tools/decision-lab" },
-      { id: "mirrors", toolId: "mirrors", label: "软件源与下载", path: "/mirrors" },
     ],
   },
   {

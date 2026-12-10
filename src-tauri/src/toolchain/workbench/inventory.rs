@@ -43,13 +43,6 @@ pub const TOOLS: &[ToolSpec] = &[
         winget: None,
     },
     ToolSpec {
-        id: "fnm",
-        label: "fnm",
-        ecosystem: "javascript",
-        version_args: &["--version"],
-        winget: Some("Schniz.fnm"),
-    },
-    ToolSpec {
         id: "nvm",
         label: "nvm-windows",
         ecosystem: "javascript",
@@ -547,7 +540,6 @@ pub fn scan() -> Result<WorkbenchScan, String> {
             "GOTOOLCHAIN",
         ],
     );
-    add_fact(&mut facts, &tools, "fnm", "fnm 已安装版本", &["list"]);
     add_fact(&mut facts, &tools, "nvm", "nvm 已安装版本", &["list"]);
     add_fact(
         &mut facts,

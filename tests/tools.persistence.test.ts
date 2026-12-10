@@ -11,7 +11,7 @@ import {
   syncThemeColorMeta,
 } from "../src/lib/tools";
 
-const UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
+const UPGRADE_TOOL_IDS = ["toolchains", "ports"] as const;
 
 describe("tools persistence", () => {
   const storage = new Map<string, string>();
@@ -54,6 +54,12 @@ describe("tools persistence", () => {
         ...UPGRADE_TOOL_IDS,
       ]),
     );
+  });
+
+  it("migrates the retired software-source switch into the development workbench", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "mirrors"]));
+
+    expect(loadEnabledTools()?.has("toolchains")).toBe(true);
   });
 
   it("returns null when storage missing or invalid", () => {

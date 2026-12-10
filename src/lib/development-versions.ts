@@ -11,7 +11,6 @@ export interface ManagedVersion {
 }
 
 const installedLabels: Record<string, string> = {
-  fnm: "fnm 已安装版本",
   nvm: "nvm 已安装版本",
   uv: "uv 已安装 Python",
   rustup: "已安装 Rust 工具链",

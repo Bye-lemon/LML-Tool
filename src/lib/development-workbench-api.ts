@@ -9,6 +9,7 @@ import type {
   WorkbenchSource,
   WorkbenchDownloadTest,
   WorkbenchConfigPlan,
+  WorkbenchSourceLayersPlan,
   WorkbenchConfigBackup,
   WorkbenchCustomSource,
   WorkbenchCustomSourceRequest,
@@ -33,8 +34,10 @@ export const scanDevelopmentSources = (projectDir?: string | null) =>
   invoke<WorkbenchSource[]>("scan_development_sources", { projectDir: projectDir || null });
 export const testDevelopmentDownload = (url: string) =>
   invoke<WorkbenchDownloadTest>("test_development_download", { url });
-export const previewDevelopmentSource = (source: string, scope: string, value: string) =>
-  invoke<WorkbenchConfigPlan>("preview_development_source", { source, scope, value });
+export const previewDevelopmentSourceLayers = (source: string, layers: string[], value: string) =>
+  invoke<WorkbenchSourceLayersPlan>("preview_development_source_layers", { source, layers, value });
+export const applyDevelopmentSourceLayers = (token: string) =>
+  invoke<string>("apply_development_source_layers", { token });
 export const applyDevelopmentSource = (token: string) => invoke<string>("apply_development_source", { token });
 export const listDevelopmentBackups = () => invoke<WorkbenchConfigBackup[]>("list_development_backups");
 export const previewDevelopmentRestore = (id: string) =>

@@ -114,7 +114,7 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
     let mut items = Vec::new();
     let mut steps = Vec::new();
     let mut approval_targets = vec![serde_json::to_string(&scene).map_err(|e| e.to_string())?];
-    if !scene.environment.is_empty() || scene.mirrors.iter().any(|m| m.scope == "env") {
+    if !scene.environment.is_empty() || scene.mirrors.iter().any(|m| super::wants_env(&m.scope)) {
         let mut changes = if scene.environment.is_empty() {
             Vec::new()
         } else {
@@ -140,7 +140,7 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
                 .iter()
                 .map(|(name, value)| {
                     if let Some(mirror) = scene.mirrors.iter().find(|mirror| {
-                        mirror.scope == "env"
+                        super::wants_env(&mirror.scope)
                             && crate::toolchain::workbench::sources::scene_env_name(&mirror.source)
                                 .ok()
                                 == Some(name.as_str())
@@ -164,7 +164,7 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
         });
         steps.push(Step::Env { changes, before });
     }
-    for mirror in scene.mirrors.iter().filter(|m| m.scope == "file") {
+    for mirror in scene.mirrors.iter().filter(|m| super::wants_file(&m.scope)) {
         let prepared = crate::toolchain::workbench::sources::prepare_scene_file(
             &mirror.source,
             &mirror.value,

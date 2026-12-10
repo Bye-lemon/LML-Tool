@@ -28,6 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { getVisibleNavGroups, isNavPathActive, type NavGroupDef, type NavItemDef } from "@/lib/nav-groups";
 import { ROUTES } from "@/lib/routes";
 import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tools";
+import { useDevelopmentIssueCount } from "@/hooks/useDevelopmentWorkbench";
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   minimax: Workflow,
@@ -64,6 +65,7 @@ function SidebarNavItem({
   active,
   icon: Icon,
   indent = false,
+  badge = 0,
 }: {
   to: string;
   label: string;
@@ -71,8 +73,10 @@ function SidebarNavItem({
   active: boolean;
   icon: React.ComponentType<{ className?: string }>;
   indent?: boolean;
+  badge?: number;
 }) {
   const reduceMotion = useWindowsReducedMotion();
+  const accessibleLabel = badge > 0 ? `${label}，${badge} 项需处理` : label;
 
   return (
     <Button
@@ -84,7 +88,7 @@ function SidebarNavItem({
     >
       <NavLink
         to={to}
-        aria-label={label}
+        aria-label={accessibleLabel}
         aria-current={active ? "page" : undefined}
         className={cn("inline-flex items-center gap-3", !expanded && "justify-center")}
       >
@@ -100,6 +104,14 @@ function SidebarNavItem({
         )}
         <Icon className={cn("relative shrink-0", indent ? "h-4 w-4" : "h-5 w-5")} />
         {expanded && <span className="relative truncate">{label}</span>}
+        {badge > 0 &&
+          (expanded ? (
+            <span className="text-warning bg-warning/15 relative ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">
+              {badge}
+            </span>
+          ) : (
+            <span className="bg-warning absolute top-1.5 right-1.5 size-1.5 rounded-full" aria-hidden="true" />
+          ))}
       </NavLink>
     </Button>
   );
@@ -125,18 +137,38 @@ function SidebarNavChild({
   item,
   expanded,
   settingsActive,
+  badge,
 }: {
   item: NavItemDef;
   expanded: boolean;
   settingsActive: boolean;
+  badge?: number;
 }) {
   const location = useLocation();
   const Icon = TOOL_ICONS[item.id] ?? Folder;
   const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
-  return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} indent />;
+  return (
+    <SidebarNavItem
+      to={item.path}
+      label={item.label}
+      expanded={expanded}
+      active={active}
+      icon={Icon}
+      badge={badge}
+      indent
+    />
+  );
 }
 
-function CollapsedGroupFlyout({ group, settingsActive }: { group: NavGroupDef; settingsActive: boolean }) {
+function CollapsedGroupFlyout({
+  group,
+  settingsActive,
+  badges,
+}: {
+  group: NavGroupDef;
+  settingsActive: boolean;
+  badges: Record<string, number>;
+}) {
   const location = useLocation();
   const GroupIcon = GROUP_ICON_MAP[group.key] ?? Folder;
   const hasActiveChild = group.items.some((item) => isNavPathActive(location.pathname, item.path));
@@ -170,6 +202,11 @@ function CollapsedGroupFlyout({ group, settingsActive }: { group: NavGroupDef; s
                 <NavLink to={item.path} aria-current={active ? "page" : undefined}>
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
+                  {(badges[item.id] ?? 0) > 0 && (
+                    <span className="text-warning bg-warning/15 ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">
+                      {badges[item.id]}
+                    </span>
+                  )}
                 </NavLink>
               </Button>
             );
@@ -186,12 +223,14 @@ function SidebarNavGroup({
   settingsActive,
   groupsExpanded,
   onGroupExpandedChange,
+  badges,
 }: {
   group: NavGroupDef;
   expanded: boolean;
   settingsActive: boolean;
   groupsExpanded: Record<string, boolean>;
   onGroupExpandedChange: (key: string, open: boolean) => void;
+  badges: Record<string, number>;
 }) {
   const location = useLocation();
   const GroupIcon = GROUP_ICON_MAP[group.key] ?? Folder;
@@ -207,16 +246,34 @@ function SidebarNavGroup({
       const item = group.items[0];
       const Icon = TOOL_ICONS[item.id] ?? GroupIcon;
       const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
-      return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} />;
+      return (
+        <SidebarNavItem
+          to={item.path}
+          label={item.label}
+          expanded={expanded}
+          active={active}
+          icon={Icon}
+          badge={badges[item.id]}
+        />
+      );
     }
-    return <CollapsedGroupFlyout group={group} settingsActive={settingsActive} />;
+    return <CollapsedGroupFlyout group={group} settingsActive={settingsActive} badges={badges} />;
   }
 
   if (group.items.length === 1 && !group.keepGroup) {
     const item = group.items[0];
     const Icon = TOOL_ICONS[item.id] ?? GroupIcon;
     const active = isNavPathActive(location.pathname, item.path) && !settingsActive;
-    return <SidebarNavItem to={item.path} label={item.label} expanded={expanded} active={active} icon={Icon} />;
+    return (
+      <SidebarNavItem
+        to={item.path}
+        label={item.label}
+        expanded={expanded}
+        active={active}
+        icon={Icon}
+        badge={badges[item.id]}
+      />
+    );
   }
 
   return (
@@ -237,7 +294,13 @@ function SidebarNavGroup({
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-0.5 pt-0.5">
         {group.items.map((item) => (
-          <SidebarNavChild key={item.id} item={item} expanded={expanded} settingsActive={settingsActive} />
+          <SidebarNavChild
+            key={item.id}
+            item={item}
+            expanded={expanded}
+            settingsActive={settingsActive}
+            badge={badges[item.id]}
+          />
         ))}
       </CollapsibleContent>
     </Collapsible>
@@ -259,6 +322,12 @@ export function AppSidebar({
   const settingsMatch = useMatch({ path: "/settings/:section", end: false });
   const homeMatch = useMatch({ path: ROUTES.home, end: true });
   const navGroups = useMemo(() => getVisibleNavGroups(enabledToolIds), [enabledToolIds]);
+  const issueCount = useDevelopmentIssueCount();
+  const badges = useMemo<Record<string, number>>(() => {
+    const next: Record<string, number> = {};
+    if (issueCount > 0) next["toolchains-env"] = issueCount;
+    return next;
+  }, [issueCount]);
   const [groupsExpanded, setGroupsExpanded] = useState(loadSidebarGroupsExpanded);
 
   useEffect(() => {
@@ -293,6 +362,7 @@ export function AppSidebar({
             settingsActive={settingsActive}
             groupsExpanded={groupsExpanded}
             onGroupExpandedChange={onGroupExpandedChange}
+            badges={badges}
           />
         ))}
       </nav>

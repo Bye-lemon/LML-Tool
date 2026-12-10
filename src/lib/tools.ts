@@ -34,7 +34,7 @@ export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
 
 /** 升级后默认开启、避免旧 localStorage 漏掉的新工具 */
 const UPGRADE_TOOLS_DISCOVERED_KEY = "lml-tool-upgrade-tools-discovered";
-const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "mirrors", "ports"] as const;
+const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "ports"] as const;
 const DISCOVERED_TOOLS = {
   minimax: "lml-tool-minimax-discovered",
   "code-stats": "lml-tool-code-stats-discovered",

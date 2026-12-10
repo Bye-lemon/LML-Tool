@@ -65,6 +65,55 @@ fn file_change_backs_up_exact_content_and_refuses_concurrent_edits() {
     std::fs::remove_dir(&directory).unwrap();
 }
 #[test]
+fn layered_preview_rejects_empty_duplicate_or_unknown_layers_before_touching_files() {
+    let value = "https://registry.npmjs.org/".to_string();
+    assert!(preview_config_layers("npm".into(), vec![], value.clone())
+        .unwrap_err()
+        .contains("至少一个"));
+    assert!(preview_config_layers(
+        "npm".into(),
+        vec!["file".into(), "file".into()],
+        value.clone()
+    )
+    .unwrap_err()
+    .contains("重复"));
+    assert!(
+        preview_config_layers("npm".into(), vec!["both".into()], value.clone())
+            .unwrap_err()
+            .contains("用户配置文件")
+    );
+    assert!(preview_config("npm".into(), "both".into(), value)
+        .unwrap_err()
+        .contains("按层预览"));
+}
+#[test]
+fn rollback_layer_writes_the_original_value_back_and_is_idempotent() {
+    let directory = std::env::temp_dir().join(format!("lml-workbench-layers-{}", token()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let target = directory.join(".npmrc");
+    let original = "registry=https://old.example/\n";
+    std::fs::write(&target, original).unwrap();
+    let backup = Backup {
+        public: WorkbenchConfigBackup {
+            id: token(),
+            source: "npm".into(),
+            target: target.display().to_string(),
+            created_at_ms: 1,
+            restored: false,
+        },
+        scope: "file".into(),
+        before: Some(original.into()),
+        after: Some("registry=https://new.example/\n".into()),
+    };
+    persist_change(&backup, &directory.join("applied.json")).unwrap();
+    rollback_layer_to(&backup, &directory).unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), original);
+    rollback_layer_to(&backup, &directory).unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), original);
+    assert_eq!(restore_applied("写入失败", &[]), "写入失败");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+#[test]
 fn backup_failure_keeps_configuration_unchanged() {
     let directory = std::env::temp_dir().join(format!("lml-workbench-backup-{}", token()));
     std::fs::create_dir_all(&directory).unwrap();

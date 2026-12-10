@@ -1,12 +1,6 @@
-import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, List, ArrowRight, Download } from "@/components/ui/fluent-icons";
-import { ToolPageHead } from "@/components/layout/ToolPageHead";
-import { QueryErrorState } from "@/components/layout/QueryErrorState";
-import { StaggerList } from "@/components/layout/motion";
-import { Badge } from "@/components/ui/badge";
+import { List, ArrowRight } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,37 +16,36 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  WorkbenchFilter,
-  ToolStatus,
-  ToolInstances,
-  RelatedSourceLink,
-} from "@/components/development/WorkbenchControls";
-import { developmentKeys, useDevelopmentOperations, useDevelopmentScan } from "@/hooks/useDevelopmentWorkbench";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { RawOutputDialog } from "@/components/development/RawOutputDialog";
+import { ToolInstances } from "@/components/development/WorkbenchStatus";
+import { VersionPicker } from "@/components/development/VersionPicker";
+import { developmentKeys, useDevelopmentOperations } from "@/hooks/useDevelopmentWorkbench";
 import {
   defaultProvider,
-  downloadDevelopmentReport,
-  filterDevelopmentTools,
   isDevelopmentOperationActive,
+  managerLabel,
   OPERATION_LABELS,
   OPERATION_STATES,
   providersForTool,
+  toolVersion,
 } from "@/lib/development-workbench";
 import * as api from "@/lib/development-workbench-api";
-import { VersionPicker } from "@/components/development/VersionPicker";
 import { installedVersionRows, parseVersionRows, versionActions } from "@/lib/development-versions";
 import type { WorkbenchFact, WorkbenchOperation, WorkbenchPlan, WorkbenchTool } from "@/lib/generated/ipc-types";
 
-function ManagementForm({
+function VersionManager({
   tool,
   tools,
   facts,
   running,
+  onOpenTool,
 }: {
   tool: WorkbenchTool;
   tools: WorkbenchTool[];
   facts: WorkbenchFact[];
   running: boolean;
+  onOpenTool: (id: string) => void;
 }) {
   const client = useQueryClient();
   const providers = providersForTool(tool.id);
@@ -198,23 +191,25 @@ function ManagementForm({
   if (!providers.length) {
     const owner = tool.id === "cargo" ? "rustc" : tool.id === "pip" ? "python" : "node";
     return (
-      <div className="space-y-3 rounded-md border p-4">
+      <div className="space-y-2">
         <p className="text-muted-foreground text-sm">
           {tool.id === "winget"
             ? "WinGet 由 Windows App Installer 提供；请通过 Microsoft Store 管理。"
             : `${tool.label} 的生命周期由对应运行时或包管理器负责。`}
         </p>
         {tool.id !== "winget" && (
-          <Button variant="outline" asChild>
-            <Link to={`/toolchains/install?tool=${owner}`}>管理 {owner}</Link>
+          <Button variant="outline" size="sm" onClick={() => onOpenTool(owner)}>
+            管理 {owner}
           </Button>
         )}
       </div>
     );
   }
   return (
-    <div className="space-y-3 rounded-md border p-3">
-      <h3 className="text-sm font-semibold">版本管理</h3>
+    <section className="space-y-3" aria-labelledby="development-version-manager">
+      <h2 id="development-version-manager" className="text-sm font-semibold">
+        版本管理
+      </h2>
       <fieldset disabled={busy || running} className="space-y-3">
         <div className="responsive-fields gap-3">
           <div className="space-y-2">
@@ -375,9 +370,9 @@ function ManagementForm({
             <AlertDescription>
               {selected?.label} 当前不可用。
               {manager && manager.id !== tool.id ? (
-                <Link className="ml-1 underline" to={`/toolchains/install?tool=${manager.id}`}>
+                <button type="button" className="ml-1 underline" onClick={() => onOpenTool(manager.id)}>
                   查看管理器安装
-                </Link>
+                </button>
               ) : (
                 "请先检查管理器路径或安装 Windows App Installer。"
               )}
@@ -455,299 +450,112 @@ function ManagementForm({
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }
 
-function Operations() {
+function RecentOperations({ tool }: { tool: WorkbenchTool }) {
   const query = useDevelopmentOperations();
-  const [error, setError] = useState("");
-  const [cancelling, setCancelling] = useState<Set<string>>(() => new Set());
-  async function cancel(id: string) {
-    setError("");
-    setCancelling((current) => new Set(current).add(id));
-    try {
-      await api.cancelDevelopmentOperation(id);
-      await query.refetch();
-    } catch (error) {
-      setError(String(error));
-    } finally {
-      setCancelling((current) => {
-        const next = new Set(current);
-        next.delete(id);
-        return next;
-      });
-    }
-  }
+  const rows = (query.data ?? []).filter((operation) => operation.tool === tool.id).slice(0, 5);
+  if (!rows.length) return null;
   return (
-    <section className="space-y-3" aria-labelledby="development-operation-history">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="development-operation-history" className="text-sm font-semibold">
-          操作记录
-        </h2>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!query.data?.length}
-          onClick={() => downloadDevelopmentReport(`development-operations-${Date.now()}.json`, query.data)}
-        >
-          <Download className="h-4 w-4" />
-          导出记录
-        </Button>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        保留本次应用会话最近 30 次操作。离开页面不停止后台命令；关闭应用前请确认任务状态。
-      </p>
-      {query.error && (
-        <QueryErrorState title="操作记录读取失败" error={query.error} onRetry={() => void query.refetch()} />
-      )}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {!query.data?.length && !query.error && (
-        <p className="text-muted-foreground rounded-md border p-4 text-sm">本次会话还没有执行管理操作。</p>
-      )}
-      {query.data?.map((operation) => (
-        <details
-          key={operation.id}
-          className="rounded-md border p-4"
-          open={isDevelopmentOperationActive(operation) ? true : undefined}
-        >
-          <summary className="cursor-pointer text-sm">
-            <span className="mr-2 font-medium">
-              {operation.tool} · {OPERATION_LABELS[operation.operation]}
-            </span>
-            <Badge
-              variant={
-                operation.state === "succeeded" ? "success" : operation.state === "failed" ? "destructive" : "outline"
-              }
-            >
-              {OPERATION_STATES[operation.state] ?? operation.state}
-            </Badge>
-            <span className="text-muted-foreground ml-3 text-xs">
-              {new Date(operation.startedAtMs).toLocaleString()}
-            </span>
-          </summary>
-          <div className="mt-4 space-y-3">
-            <pre className="font-mono text-xs break-all whitespace-pre-wrap">{operation.command}</pre>
+    <section className="space-y-2" aria-labelledby="development-recent-operations">
+      <h2 id="development-recent-operations" className="text-sm font-semibold">
+        最近操作
+      </h2>
+      <div className="space-y-1.5">
+        {rows.map((operation) => (
+          <details key={operation.id} className="rounded-md border px-3 py-2">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
+              <span>{OPERATION_LABELS[operation.operation] ?? operation.operation}</span>
+              <span
+                className={
+                  operation.state === "succeeded"
+                    ? "text-success text-xs"
+                    : operation.state === "failed"
+                      ? "text-destructive text-xs"
+                      : "text-muted-foreground text-xs"
+                }
+              >
+                {OPERATION_STATES[operation.state] ?? operation.state}
+              </span>
+              <span className="text-muted-foreground ml-auto text-xs">
+                {new Date(operation.startedAtMs).toLocaleString()}
+              </span>
+            </summary>
             <pre
-              className="bg-muted/40 max-h-72 overflow-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap"
+              className="bg-muted/40 mt-2 max-h-56 overflow-auto rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap"
               aria-label={`${operation.tool} 执行日志`}
             >
               {operation.logs || "等待命令输出…"}
             </pre>
             {operation.verification && (
-              <pre className="max-h-64 overflow-auto text-sm break-all whitespace-pre-wrap">
+              <pre className="mt-2 max-h-40 overflow-auto text-xs break-all whitespace-pre-wrap">
                 {operation.verification}
               </pre>
             )}
-            {operation.exitCode !== null && (
-              <p className="text-muted-foreground text-xs">退出码：{operation.exitCode}</p>
-            )}
-            {operation.state === "running" && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={cancelling.has(operation.id)}
-                aria-busy={cancelling.has(operation.id)}
-                onClick={() => void cancel(operation.id)}
-              >
-                {cancelling.has(operation.id) ? "正在请求停止…" : "停止本次命令"}
-              </Button>
-            )}
-            {cancelling.has(operation.id) && (
-              <p className="text-muted-foreground text-xs" role="status" aria-live="polite">
-                正在请求停止 {operation.tool} 命令…
-              </p>
-            )}
-            {isDevelopmentOperationActive(operation) && (
-              <p className="text-warning text-xs">停止仅终止本次命令的进程树，不撤销已发生的安装或文件变更。</p>
-            )}
-          </div>
-        </details>
-      ))}
+          </details>
+        ))}
+      </div>
     </section>
   );
 }
 
-export default function ToolManagementPage() {
-  const client = useQueryClient();
-  const query = useDevelopmentScan();
-  const operations = useDevelopmentOperations();
-  const [params, setParams] = useSearchParams();
-  const ecosystem = params.get("ecosystem") || "all";
-  const selectedId = params.get("tool");
-  const [search, setSearch] = useState("");
-  const [panel, setPanel] = useState<"history" | "instances" | null>(null);
-  const tools = filterDevelopmentTools(query.data?.tools ?? [], ecosystem, search);
-  const selected = tools.find((tool) => tool.id === selectedId) ?? tools[0];
-  const running = operations.data?.some(isDevelopmentOperationActive) ?? false;
-  const latest = operations.data?.[0];
+export function ToolDetailSheet({
+  tool,
+  tools,
+  facts,
+  running,
+  onOpenTool,
+  onClose,
+}: {
+  tool: WorkbenchTool;
+  tools: WorkbenchTool[];
+  facts: WorkbenchFact[];
+  running: boolean;
+  onOpenTool: (id: string) => void;
+  onClose: () => void;
+}) {
+  const latest = useDevelopmentOperations();
+  const busy = latest.data?.some(isDevelopmentOperationActive) ?? false;
+  const active = tool.instances.find((instance) => instance.active);
+  const toolFacts = facts.filter((fact) => fact.toolId === tool.id);
   return (
-    <>
-      <ToolPageHead
-        title="工具管理"
-        help="按安装实例核对版本、路径和管理来源。更新、卸载交由所选管理器执行；不直接删除外部安装目录。"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {latest && (isDevelopmentOperationActive(latest) || latest.state === "failed") && (
-              <Badge
-                role="status"
-                variant={
-                  latest.state === "failed" ? "destructive" : latest.state === "succeeded" ? "success" : "outline"
-                }
-              >
-                {latest.tool} · {OPERATION_STATES[latest.state] ?? latest.state}
-              </Badge>
-            )}
-            <Button variant="outline" size="sm" onClick={() => setPanel("history")}>
-              操作记录 {operations.data?.length ?? 0}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={query.isFetching}
-              onClick={() => {
-                void query.refetch();
-                void client.invalidateQueries({ queryKey: developmentKeys.installations });
-              }}
-            >
-              {query.isFetching ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}刷新安装状态
-            </Button>
-          </div>
-        }
-      />
-      <div className="space-y-3">
-        <WorkbenchFilter
-          ecosystem={ecosystem}
-          onEcosystemChange={(value) => setParams(value === "all" ? {} : { ecosystem: value })}
-          search={search}
-          onSearchChange={setSearch}
-        />
-        {query.isPending && (
-          <div role="status" className="flex items-center gap-3 rounded-md border p-6">
-            <Spinner />
-            正在发现安装实例与管理器…
-          </div>
-        )}
-        {query.error && (
-          <QueryErrorState title="工具检测失败" error={query.error} onRetry={() => void query.refetch()} />
-        )}
-        {query.data && (
-          <div
-            role="status"
-            aria-label="匹配工具数"
-            aria-live="polite"
-            aria-atomic="true"
-            className="text-muted-foreground text-xs"
-          >
-            显示 {tools.length.toLocaleString()} / {query.data.tools.length.toLocaleString()} 个工具
-          </div>
-        )}
-        {query.data && (
-          <div className="grid items-start gap-4 @min-[48rem]/page:grid-cols-[200px_minmax(0,1fr)] @min-[90rem]/page:grid-cols-[260px_minmax(0,1fr)]">
-            <StaggerList
-              className="responsive-cards gap-2 @min-[48rem]/page:max-h-[max(16rem,calc(100dvh-14rem))] @min-[48rem]/page:grid-cols-1 @min-[48rem]/page:overflow-y-auto"
-              itemClassName="min-w-0"
-            >
-              {tools.length === 0 ? (
-                <p className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
-                  没有匹配的工具，请调整生态筛选或搜索内容。
-                </p>
-              ) : (
-                tools.map((tool) => (
-                  <Button
-                    variant="ghost"
-                    size="bare"
-                    key={tool.id}
-                    type="button"
-                    onClick={() => setParams({ ...(ecosystem !== "all" ? { ecosystem } : {}), tool: tool.id })}
-                    aria-pressed={selected?.id === tool.id}
-                    className={`interactive-card w-full space-y-1 rounded-md border p-2 text-left ${selected?.id === tool.id ? "border-primary bg-primary/5" : "bg-card"}`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{tool.label}</span>
-                      <ToolStatus status={tool.status} />
-                    </div>
-                    <p className="text-muted-foreground truncate font-mono text-xs">
-                      {tool.instances.find((i) => i.active)?.version ??
-                        (tool.instances.length ? `${tool.instances.length} 个安装位置` : "可按需安装")}
-                    </p>
-                  </Button>
-                ))
-              )}
-            </StaggerList>
-            <div className="min-w-0 space-y-3">
-              {selected ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold">{selected.label}</h2>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`安装实例与检测证据 · ${selected.instances.length} 个位置`}
-                        onClick={() => setPanel("instances")}
-                      >
-                        安装实例 · {selected.instances.length}
-                      </Button>
-                      <RelatedSourceLink ecosystem={selected.ecosystem} />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <ToolStatus status={selected.status} />
-                    <span className="text-muted-foreground font-mono break-all">
-                      {selected.instances.find((instance) => instance.active)?.path ?? "当前 PATH 没有可用入口"}
-                    </span>
-                  </div>
-                  <ManagementForm
-                    key={selected.id}
-                    tool={selected}
-                    tools={query.data.tools}
-                    facts={query.data.facts}
-                    running={running}
-                  />
-                </>
-              ) : (
-                <div className="text-muted-foreground rounded-md border border-dashed p-8 text-sm">
-                  {tools.length === 0
-                    ? "调整筛选条件后即可查看匹配工具的安装实例与可用操作。"
-                    : "选择一个工具查看安装实例与可用操作。"}
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-6 sm:max-w-[38rem]">
+        <SheetHeader>
+          <SheetTitle>{tool.label}</SheetTitle>
+          <SheetDescription className="font-mono text-xs break-all">
+            {toolVersion(tool) ?? "版本待确认"}
+            {active ? ` · ${managerLabel(active.manager)}` : ""}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+          <section className="space-y-2" aria-labelledby="development-install-instances">
+            <h2 id="development-install-instances" className="text-sm font-semibold">
+              安装实例 · {tool.instances.length}
+            </h2>
+            <ToolInstances tool={tool} />
+          </section>
+          <RecentOperations tool={tool} />
+          <VersionManager tool={tool} tools={tools} facts={facts} running={running || busy} onOpenTool={onOpenTool} />
+          <details className="rounded-md border p-3">
+            <summary className="cursor-pointer text-sm font-medium">检测证据 · {toolFacts.length}</summary>
+            <div className="mt-3 space-y-3">
+              {toolFacts.length === 0 && <p className="text-muted-foreground text-sm">没有该工具的额外运行时证据。</p>}
+              {toolFacts.map((fact) => (
+                <div key={`${fact.toolId}-${fact.label}`}>
+                  <h3 className="mb-1 text-xs font-medium">
+                    {fact.label}
+                    {fact.status === "unknown" ? " · 未确认" : ""}
+                  </h3>
+                  <RawOutputDialog title={fact.label} output={fact.value} />
                 </div>
-              )}
+              ))}
             </div>
-          </div>
-        )}
-        {operations.error && (
-          <QueryErrorState
-            title="操作状态读取失败"
-            error={operations.error}
-            onRetry={() => void operations.refetch()}
-          />
-        )}
-        <Dialog
-          open={panel !== null}
-          onOpenChange={(open) => {
-            if (!open) setPanel(null);
-          }}
-        >
-          <DialogContent size="large">
-            <DialogHeader>
-              <DialogTitle>
-                {panel === "history" ? "管理操作记录" : `${selected?.label ?? "工具"} · 安装实例`}
-              </DialogTitle>
-              <DialogDescription>
-                {panel === "history" ? "离开页面不停止后台命令。" : "按实际路径检查版本和管理来源。"}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogBody>
-              {panel === "history" ? <Operations /> : selected && <ToolInstances tool={selected} />}
-            </DialogBody>
-          </DialogContent>
-        </Dialog>
-      </div>
-    </>
+          </details>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }

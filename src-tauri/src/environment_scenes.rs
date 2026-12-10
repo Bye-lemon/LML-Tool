@@ -48,6 +48,14 @@ pub struct NetworkSelection {
     pub profile_id: String,
     pub interface: String,
 }
+/// 写入层按集合理解：`both` 表示同一地址同时写入配置文件与用户环境变量。
+pub(crate) fn wants_env(scope: &str) -> bool {
+    matches!(scope, "env" | "both")
+}
+pub(crate) fn wants_file(scope: &str) -> bool {
+    matches!(scope, "file" | "both")
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Scenes {
     #[serde(default)]
@@ -91,11 +99,13 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
     }
     let mut sources = std::collections::HashSet::new();
     for mirror in &scene.mirrors {
-        if !sources.insert(&mirror.source) || !["env", "file"].contains(&mirror.scope.as_str()) {
+        if !sources.insert(&mirror.source)
+            || !["env", "file", "both"].contains(&mirror.scope.as_str())
+        {
             return Err("软件源重复或写入层无效".into());
         }
-        if mirror.scope == "file" && ["rustup", "go"].contains(&mirror.source.as_str()) {
-            return Err("Rust 工具链与 Go 模块源使用用户环境变量层".into());
+        if wants_file(&mirror.scope) && ["rustup", "go"].contains(&mirror.source.as_str()) {
+            return Err("Rust 工具链与 Go 模块源只能写用户环境变量".into());
         }
         crate::toolchain::workbench::sources::validate_source_value(&mirror.source, &mirror.value)?;
     }
@@ -140,7 +150,7 @@ pub(crate) fn merge_mirror_changes(
                 mirror.source
             ));
         }
-        if mirror.scope == "env" {
+        if wants_env(&mirror.scope) {
             changes.retain(|(key, _)| !key.eq_ignore_ascii_case(name));
             changes.push((name.into(), Some(value)));
         }
@@ -384,6 +394,37 @@ mod tests {
         scene.mirrors.pop();
         scene.mirrors[0].source = "go".into();
         assert!(validate(&scene).is_err());
+    }
+    #[test]
+    fn both_layers_share_one_value_and_reject_file_only_sources() {
+        assert!(wants_env("both") && wants_file("both"));
+        assert!(wants_env("env") && !wants_file("env"));
+        assert!(wants_file("file") && !wants_env("file"));
+        let mirrors = vec![MirrorSelection {
+            source: "npm".into(),
+            scope: "both".into(),
+            value: "https://registry.npmjs.org/".into(),
+        }];
+        let mut changes = vec![("NPM_CONFIG_REGISTRY".into(), None)];
+        merge_mirror_changes(&mut changes, &mirrors).unwrap();
+        assert_eq!(
+            changes,
+            [(
+                "NPM_CONFIG_REGISTRY".into(),
+                Some("https://registry.npmjs.org/".into())
+            )]
+        );
+        let scene = Scene {
+            id: "both-go".into(),
+            name: "含 Go".into(),
+            mirrors: vec![MirrorSelection {
+                source: "go".into(),
+                scope: "both".into(),
+                value: "https://goproxy.example/".into(),
+            }],
+            ..Default::default()
+        };
+        assert!(validate(&scene).unwrap_err().contains("只能写用户环境变量"));
     }
     #[test]
     fn rejects_conflicting_env_and_mirror_targets_without_writes() {

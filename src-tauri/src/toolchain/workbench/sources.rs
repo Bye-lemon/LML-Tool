@@ -185,19 +185,16 @@ pub(crate) fn validate_source_value(id: &str, value: &str) -> Result<String, Str
     Ok(clean)
 }
 
-pub fn preview_config(
-    id: String,
-    scope: String,
-    value: String,
-) -> Result<WorkbenchConfigPlan, String> {
-    let spec = source(&id)?;
-    let clean = validate_source_value(&id, &value)?;
-    let destination = target(&id, &scope)?;
-    let before = current(&destination, &scope)?;
+/// 单层计划：只做比价与重写，不登记预览状态，供单层与多层预览共用。
+fn build_plan(id: &str, scope: &str, value: &str) -> Result<(WorkbenchConfigPlan, Backup), String> {
+    let spec = source(id)?;
+    let clean = validate_source_value(id, value)?;
+    let destination = target(id, scope)?;
+    let before = current(&destination, scope)?;
     let after = if scope == "env" {
         clean.clone()
     } else {
-        rewrite(&id, before.as_deref().unwrap_or(""), &clean)?
+        rewrite(id, before.as_deref().unwrap_or(""), &clean)?
     };
     let mut impact = vec![format!("仅修改{}：{destination}", if scope == "env" { "Windows 用户环境变量 HKCU" } else { "用户配置文件" }), "执行前备份原值；文件备份可能包含原配置中的凭据，保存在本机 .lml-tool/development-backups。".into()];
     if scope == "env" {
@@ -211,7 +208,7 @@ pub fn preview_config(
     let before_display = if scope == "env" {
         before.as_deref().map(redact)
     } else {
-        configured_value(&id, before.as_deref().unwrap_or(""))
+        configured_value(id, before.as_deref().unwrap_or(""))
             .ok()
             .flatten()
             .map(|v| redact(&v))
@@ -219,7 +216,7 @@ pub fn preview_config(
     .unwrap_or_else(|| "未设置".into());
     let public = WorkbenchConfigPlan {
         token: token(),
-        source: id.clone(),
+        source: id.to_string(),
         target: destination.clone(),
         before: before_display,
         after: redact(&clean),
@@ -229,15 +226,27 @@ pub fn preview_config(
     let backup = Backup {
         public: WorkbenchConfigBackup {
             id: token(),
-            source: id,
+            source: id.to_string(),
             target: destination,
             created_at_ms: now_ms(),
             restored: false,
         },
-        scope,
+        scope: scope.to_string(),
         before,
         after: Some(after),
     };
+    Ok((public, backup))
+}
+
+pub fn preview_config(
+    id: String,
+    scope: String,
+    value: String,
+) -> Result<WorkbenchConfigPlan, String> {
+    if scope == "both" {
+        return Err("同时写入两层请使用按层预览".into());
+    }
+    let (public, backup) = build_plan(&id, &scope, &value)?;
     store_plan(Pending {
         public: public.clone(),
         backup,
@@ -245,6 +254,141 @@ pub fn preview_config(
         restore_id: None,
     })?;
     Ok(public)
+}
+
+struct Group {
+    backups: Vec<Backup>,
+    created: Instant,
+}
+fn groups() -> &'static Mutex<HashMap<String, Group>> {
+    static GROUPS: OnceLock<Mutex<HashMap<String, Group>>> = OnceLock::new();
+    GROUPS.get_or_init(Default::default)
+}
+
+/// 多层预览；层的顺序固定为用户配置文件在前、用户环境变量在后。
+pub fn preview_config_layers(
+    id: String,
+    layers: Vec<String>,
+    value: String,
+) -> Result<WorkbenchSourceLayersPlan, String> {
+    let mut scopes: Vec<String> = Vec::new();
+    for scope in layers {
+        if !["env", "file"].contains(&scope.as_str()) {
+            return Err("请选择用户配置文件或用户环境变量".into());
+        }
+        if scopes.contains(&scope) {
+            return Err("写入层重复".into());
+        }
+        scopes.push(scope);
+    }
+    if scopes.is_empty() {
+        return Err("请选择至少一个写入层".into());
+    }
+    scopes.sort_by_key(|scope| scope != "file");
+    let mut preview = Vec::new();
+    let mut backups = Vec::new();
+    let mut impact: Vec<String> = Vec::new();
+    for scope in &scopes {
+        let (plan, backup) = build_plan(&id, scope, &value)?;
+        preview.push(WorkbenchSourceLayer {
+            scope: scope.clone(),
+            target: plan.target.clone(),
+            before: plan.before.clone(),
+            after: plan.after.clone(),
+        });
+        for line in plan.impact {
+            if !impact.contains(&line) {
+                impact.push(line);
+            }
+        }
+        backups.push(backup);
+    }
+    let token = token();
+    let mut cache = groups().lock().map_err(|_| "配置预览状态不可用")?;
+    cache.retain(|_, group| group.created.elapsed() < TTL);
+    if cache.len() >= 32 {
+        return Err("配置预览过多，请稍后重试".into());
+    }
+    cache.insert(
+        token.clone(),
+        Group {
+            backups,
+            created: Instant::now(),
+        },
+    );
+    Ok(WorkbenchSourceLayersPlan {
+        token,
+        source: id,
+        value: redact(&value),
+        layers: preview,
+        impact,
+        expires_at_ms: now_ms() + TTL.as_millis() as u64,
+    })
+}
+
+/// 回滚写回原值，并保留一条 restored 备份记录回滚前的内容。
+fn rollback_layer_to(backup: &Backup, root: &Path) -> Result<(), String> {
+    if current(&backup.public.target, &backup.scope)? == backup.before {
+        return Ok(());
+    }
+    let mut reverse = backup.clone();
+    reverse.public.id = token();
+    reverse.public.created_at_ms = now_ms();
+    reverse.public.restored = true;
+    reverse.before = backup.after.clone();
+    reverse.after = backup.before.clone();
+    persist_change(&reverse, &root.join(format!("{}.json", reverse.public.id)))
+}
+fn rollback_layer(backup: &Backup) -> Result<(), String> {
+    rollback_layer_to(backup, &backup_dir())
+}
+
+fn restore_applied(error: &str, backups: &[Backup]) -> String {
+    if backups.is_empty() {
+        return error.to_string();
+    }
+    let mut failures = Vec::new();
+    for backup in backups.iter().rev() {
+        if let Err(restore) = rollback_layer(backup) {
+            failures.push(format!("{}：{restore}", backup.public.target));
+        }
+    }
+    if failures.is_empty() {
+        format!("{error}；已恢复本次此前写入的层")
+    } else {
+        format!("{error}；恢复未完成：{}", failures.join("；"))
+    }
+}
+
+pub fn apply_config_layers(token: String) -> Result<String, String> {
+    let _system = crate::environment_scenes::SYSTEM_WRITE_LOCK
+        .try_lock()
+        .map_err(|_| "已有系统变更正在运行")?;
+    // 与单层写入共用计划锁，串行化比价、备份与写入。
+    let _plans = plans().lock().map_err(|_| "配置预览状态不可用")?;
+    let mut cache = groups().lock().map_err(|_| "配置预览状态不可用")?;
+    let group = cache
+        .remove(&token)
+        .ok_or("预览不存在或已执行，请重新预览")?;
+    if group.created.elapsed() >= TTL {
+        return Err("配置预览已过期，请重新预览".into());
+    }
+    let mut applied = 0usize;
+    for backup in &group.backups {
+        if target(&backup.public.source, &backup.scope)? != backup.public.target {
+            return Err(restore_applied(
+                "配置路径已变化，请重新预览",
+                &group.backups[..applied],
+            ));
+        }
+        if let Err(error) = persist_change(backup, &backup_path(&backup.public.id)?) {
+            return Err(restore_applied(&error, &group.backups[..=applied]));
+        }
+        applied += 1;
+    }
+    Ok(format!(
+        "已写入 {applied} 层并回读确认，原值已有本机备份。是否被项目或进程配置覆盖，请重新扫描来源；下载可用性需单独测试。"
+    ))
 }
 fn store_plan(pending: Pending) -> Result<(), String> {
     let mut plans = plans().lock().map_err(|_| "配置预览状态不可用")?;

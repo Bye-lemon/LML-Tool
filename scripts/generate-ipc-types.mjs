@@ -45,6 +45,8 @@ export const DTO_SOURCES = [
       "WorkbenchSource",
       "WorkbenchDownloadTest",
       "WorkbenchConfigPlan",
+      "WorkbenchSourceLayer",
+      "WorkbenchSourceLayersPlan",
       "WorkbenchConfigBackup",
       "WorkbenchCustomSource",
       "WorkbenchCustomSourceRequest",

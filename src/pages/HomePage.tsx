@@ -522,7 +522,7 @@ export default function HomePage() {
               {confirmation?.scene.network && "IP / DNS 最后执行，可能中断连接并请求 Windows 管理员授权。"}
               {!!(
                 confirmation?.scene.environment.length ||
-                confirmation?.scene.mirrors?.some((item) => item.scope === "env")
+                confirmation?.scene.mirrors?.some((item) => item.scope !== "file")
               ) && "已打开的终端可能保留旧环境变量。"}
             </DialogDescription>
           </DialogHeader>

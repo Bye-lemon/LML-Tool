@@ -339,6 +339,24 @@ export interface WorkbenchConfigPlan {
 }
 
 // Source: src-tauri/src/toolchain/workbench/dto.rs
+export interface WorkbenchSourceLayer {
+  scope: string;
+  target: string;
+  before: string;
+  after: string;
+}
+
+// Source: src-tauri/src/toolchain/workbench/dto.rs
+export interface WorkbenchSourceLayersPlan {
+  token: string;
+  source: string;
+  value: string;
+  layers: WorkbenchSourceLayer[];
+  impact: string[];
+  expiresAtMs: number;
+}
+
+// Source: src-tauri/src/toolchain/workbench/dto.rs
 export interface WorkbenchConfigBackup {
   id: string;
   source: string;
