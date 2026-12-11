@@ -191,14 +191,14 @@ pub fn select(files: &[(String, u64)]) -> Result<Vec<String>, String> {
 }
 
 #[derive(Default)]
-struct Graph {
-    weights: Weights,
-    cache: Vec<Cache>,
+pub(super) struct Graph {
+    pub(super) weights: Weights,
+    pub(super) cache: Vec<Cache>,
     packed: BTreeMap<String, u64>,
-    tensors: usize,
+    pub(super) tensors: usize,
 }
 
-struct Cache {
+pub(super) struct Cache {
     dtype: String,
     bytes: u64,
     symbolic: u64,
@@ -477,7 +477,7 @@ fn parse_input(data: &[u8], start: usize, end: usize, graph: &mut Graph) -> Resu
     Ok(())
 }
 
-fn parse_model(data: &[u8]) -> Result<Graph, String> {
+pub(super) fn parse_model(data: &[u8]) -> Result<Graph, String> {
     let top = fields(data, 0, data.len())?;
     let graph_field = top
         .iter()
@@ -503,7 +503,7 @@ fn parse_model(data: &[u8]) -> Result<Graph, String> {
     Ok(graph)
 }
 
-fn kv_bytes(cache: &[Cache], tokens: u64, batch: u64) -> (u64, String) {
+pub(super) fn kv_bytes(cache: &[Cache], tokens: u64, batch: u64) -> (u64, String) {
     let per_token: u64 = cache
         .iter()
         .filter(|entry| entry.symbolic >= 2 && !entry.encoder)

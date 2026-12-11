@@ -109,5 +109,9 @@ $RECYCLE.BIN/
 .npm-cache/
 /.tmp/npm-cache/
 
+# Scratch logs, previews and extracted session archives used while investigating
+/.tmp/
+/.tmp-session-*/
+
 # Agent-local worktrees and artifacts
 /.agents/

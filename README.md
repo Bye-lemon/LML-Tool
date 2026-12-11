@@ -26,7 +26,7 @@
 
 ### 资产中心
 
-集中管理模型仓库、Tokenizer 与 Embedding 缓存、容器镜像、商店软件和素材搜索。模型文件支持选择下载、进度查看与校验；NLP 实验从已有缓存中选择资源。显存估算只读取 Safetensors 头部、GGUF 元数据或 ONNX 图结构，估算权重、KV 缓存与运行时开销；支持远程仓库与本地目录，Diffusers 按组件权重和阶段激活峰值估算，不下载权重。
+集中管理模型仓库、Tokenizer 与 Embedding 缓存、容器镜像、商店软件和素材搜索。模型文件支持选择下载、进度查看与校验；NLP 实验从已有缓存中选择资源。显存估算只读取 Safetensors 头部、GGUF 元数据或 ONNX 图结构，估算权重、KV 缓存与运行时开销；支持远程仓库与本地目录，可按 vLLM / SGLang 与张量并行估算缓存，不下载权重。
 
 Ollama Library 模型和公开容器镜像可直接从 Registry 下载，无需本机 Ollama 或容器服务。容器镜像保存为 OCI archive，不自动导入或启动容器；模型下载完成也不等于具备推理兼容性。见 [模型仓库与工具链](docs/model-toolchain-workbench.md)、[容器镜像下载](docs/podman-images.md)。
 

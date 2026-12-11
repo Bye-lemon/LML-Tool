@@ -52,6 +52,8 @@ const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
     return (
       <UISlider
         ref={setRoot}
+        min={min}
+        max={max}
         value={value}
         defaultValue={defaultValue}
         onValueChange={onValueChange as never}
@@ -77,7 +79,7 @@ const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
                 aria-disabled={disabled || undefined}
                 aria-label={label}
                 aria-labelledby={labelledBy}
-                className="windows-slider-thumb border-border bg-card focus-windows after:bg-primary data-disabled:after:bg-text-disabled relative block size-5 rounded-full border shadow-sm outline-none after:absolute after:inset-1 after:rounded-full after:transition-colors hover:after:bg-[var(--primary-hover)] data-disabled:pointer-events-none"
+                className="windows-slider-thumb border-input bg-card focus-windows relative block size-5 rounded-full border-2 shadow-[0_1px_2px_rgb(0_0_0_/_0.18)] outline-none after:absolute after:inset-[5px] after:rounded-full after:bg-primary after:transition-colors hover:after:bg-[var(--primary-hover)] data-disabled:pointer-events-none data-disabled:after:bg-text-disabled"
               />
             ))}
           </SliderTrack>

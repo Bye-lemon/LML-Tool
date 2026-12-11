@@ -14,6 +14,8 @@ mod hubs;
 mod library;
 #[path = "model_memory.rs"]
 mod memory;
+#[path = "model_meta_cache.rs"]
+mod meta_cache;
 #[path = "model_resources_xet.rs"]
 mod xet;
 
@@ -181,24 +183,40 @@ async fn listing(request: &Value) -> Result<Value, String> {
         return Err("仓库及版本只允许字母、数字、短横线、下划线、点及路径分隔符".into());
     }
     let source = hubs::source(request)?;
+    let cached = meta_cache::allowed(request);
+    let cache_key = meta_cache::key(&["listing", source, repo, revision]);
+    if cached {
+        if let Some(value) = meta_cache::get(&cache_key) {
+            return Ok(value);
+        }
+    }
     if source == "modelscope" {
-        return hubs::modelscope_listing(repo, revision).await;
+        let mut result = hubs::modelscope_listing(repo, revision).await?;
+        if cached {
+            meta_cache::put(&cache_key, result.clone());
+        }
+        return Ok(std::mem::take(&mut result));
     }
     let origin = hubs::origin(source)?;
-    let mut result = bounded_json(
-        client(false)?
-            .get(format!(
-                "{origin}/api/models/{repo}/revision/{revision}?blobs=true"
-            ))
-            .send()
-            .await
-            .map_err(|e| e.to_string())?,
-    )
-    .await?;
+    let response = client(false)?
+        .get(format!(
+            "{origin}/api/models/{repo}/revision/{revision}?blobs=true"
+        ))
+        .send()
+        .await
+        .map_err(|error| format!("请求 {source} 清单失败：{error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("请求 {source} 清单返回 HTTP {}", status.as_u16()));
+    }
+    let mut result = bounded_json(response).await?;
     if !pinned(field(&result, "sha")?) {
         return Err("服务未返回有效的固定提交版本".into());
     }
     result["source"] = json!(source);
+    if cached {
+        meta_cache::put(&cache_key, result.clone());
+    }
     Ok(result)
 }
 fn cancelled(job: &str) -> bool {
@@ -596,6 +614,8 @@ async fn execute(
         "hf-download" => return download(&request, on_progress).await,
         "memory-estimate" => return memory::estimate(&request).await,
         "memory-estimate-local" => return memory::estimate_local(&request).await,
+        "memory-sweep" => return memory::sweep(&request).await,
+        "memory-sweep-local" => return memory::local_sweep(&request).await,
         "memory-files" => return memory::list_files(&request).await,
         "library-preview" => return library::preview(&request).await,
         "library-download" => return library::download(&request, on_progress).await,

@@ -4,6 +4,7 @@ import type { HubSource } from "@/lib/model-resources";
 
 export type WeightDtype = "auto" | "bf16" | "fp16" | "fp32";
 export type KvCacheDtype = "auto" | "bf16" | "fp16" | "fp8";
+export type InferenceEngine = "vllm" | "sglang";
 
 export interface MemoryEstimateRequest {
   source: HubSource;
@@ -17,8 +18,16 @@ export interface MemoryEstimateRequest {
   kvCacheDtype?: KvCacheDtype;
   /** GiB per GPU. */
   gpuMemory?: number;
-  /** Diffusers output side length in pixels. */
-  imageSize?: number;
+  /** Inference engine whose cache layout is assumed. */
+  engine?: InferenceEngine;
+  /** Tensor-parallel ranks; weights and KV are reported per GPU. */
+  tensorParallel?: number;
+  /** Prefill batch size, which bounds the live sliding-window tokens. */
+  maxNumBatchedTokens?: number;
+  /** Speculative draft tokens that need extra cache slots. */
+  numSpeculativeTokens?: number;
+  /** SGLang state slots for hybrid models. */
+  stateCapacity?: number;
 }
 
 export interface MemoryDtype {
@@ -42,15 +51,31 @@ export interface MemoryEstimate {
   parameters: number;
   tensors: number;
   contextLength: number;
+  /** Declared context ceiling from the checkpoint, when it publishes one. */
+  maxTokens?: number | null;
   batchSize: number;
-  /** Diffusers output side length; absent for text and weight-only models. */
-  imageSize?: number;
   weightDtype: WeightDtype;
-  weights: { bytes: number; parameters: number; dtypes: MemoryDtype[] };
-  /** Per-component bytes for Diffusers pipelines. */
-  components?: { name: string; class: string; bytes: number }[];
-  /** Explicit assumptions behind a Diffusers activation estimate. */
-  assumptions?: string[];
+  /** Source the request fell back to when the primary Hub was unreachable. */
+  fallback?: string | null;
+  /** Engine label the cache geometry stands for. */
+  engine?: string;
+  tensorParallel?: number;
+  maxNumBatchedTokens?: number;
+  weights: {
+    bytes: number;
+    totalBytes?: number;
+    parameters: number;
+    dtypes: MemoryDtype[];
+    /** Per-GPU bytes of routed experts after expert parallelism. */
+    expertBytes?: number;
+    /** Cluster-wide bytes of routed experts. */
+    expertTotalBytes?: number;
+    expertParameters?: number;
+    /** Total routed experts declared by the checkpoint. */
+    experts?: number;
+    /** Expert-parallel size standing in for the ranks; 1 when experts are not sharded. */
+    expertParallel?: number;
+  };
   kvCache: {
     bytes: number;
     dtype: string;
@@ -58,6 +83,28 @@ export interface MemoryEstimate {
     batchSize: number;
     fullLayers: number;
     otherLayers: number;
+    /** Linear-attention layers whose state cache is now counted. */
+    stateLayers?: number;
+    /** Cache page size in tokens, used for the page-aligned formula. */
+    pageSize?: number;
+    /** Average bytes per token across every layer and the batch. */
+    perTokenBytes?: number;
+    kvHeads?: number;
+    headDim?: number;
+    layers?: number;
+    slidingWindow?: number | null;
+  };
+  /** Model geometry used to explain a calculation. */
+  shape?: {
+    hidden: number;
+    layers: number;
+    heads: number;
+    kvHeads: number;
+    headDim: number;
+    intermediate: number;
+    vocab: number;
+    mlaRank?: number | null;
+    ropeDim?: number;
   };
   overhead: { bytes: number; activations: number; graphs: number; runtime: number; encoder: number };
   total: number;
@@ -95,13 +142,46 @@ export interface MemoryEstimateLocalRequest {
   kvCacheDtype?: KvCacheDtype;
   /** GiB per GPU. */
   gpuMemory?: number;
-  /** Ignored by local text/weight estimators; reserved for local Diffusers. */
-  imageSize?: number;
+  engine?: InferenceEngine;
+  tensorParallel?: number;
+  maxNumBatchedTokens?: number;
+  numSpeculativeTokens?: number;
+  stateCapacity?: number;
 }
 
 export interface MemoryFiles {
   files: MemoryWeightFile[];
   defaultId: string | null;
+}
+
+export interface MemorySweepPoint {
+  tokens: number;
+  total: number;
+  kv: number;
+}
+
+export interface MemorySweep {
+  points: MemorySweepPoint[];
+  declaredTokens: number;
+  recommendedGpuMemory?: number;
+}
+
+export async function modelMemorySweep(request: MemoryEstimateRequest): Promise<MemorySweep> {
+  const onProgress = new Channel<unknown>();
+  onProgress.onmessage = () => {};
+  return invokeModelToolchain<MemorySweep>("model_resources", {
+    request: { action: "memory-sweep", ...request },
+    onProgress,
+  });
+}
+
+export async function modelMemorySweepLocal(request: MemoryEstimateLocalRequest): Promise<MemorySweep> {
+  const onProgress = new Channel<unknown>();
+  onProgress.onmessage = () => {};
+  return invokeModelToolchain<MemorySweep>("model_resources", {
+    request: { action: "memory-sweep-local", ...request },
+    onProgress,
+  });
 }
 
 export async function modelMemoryEstimate(request: MemoryEstimateRequest): Promise<MemoryEstimate> {
