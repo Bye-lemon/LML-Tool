@@ -322,7 +322,7 @@ export function AppSidebar({
   const settingsMatch = useMatch({ path: "/settings/:section", end: false });
   const homeMatch = useMatch({ path: ROUTES.home, end: true });
   const navGroups = useMemo(() => getVisibleNavGroups(enabledToolIds), [enabledToolIds]);
-  const issueCount = useDevelopmentIssueCount();
+  const issueCount = useDevelopmentIssueCount(enabledToolIds.has("toolchains"));
   const badges = useMemo<Record<string, number>>(() => {
     const next: Record<string, number> = {};
     if (issueCount > 0) next["toolchains-env"] = issueCount;

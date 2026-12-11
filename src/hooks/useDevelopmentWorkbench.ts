@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/development-workbench-api";
 import { isDevelopmentOperationActive } from "@/lib/development-workbench";
@@ -22,16 +22,25 @@ export function useDevelopmentScan() {
   });
 }
 /**
- * Reads the cached scan only. Scans spawn dozens of version probes, so the sidebar
- * must not start one; the count appears after the workbench page has run.
+ * Prewarms one scan per app session. The sidebar badge is the only signal that a
+ * tool needs attention, so it cannot wait for the user to open the workbench.
+ * The short delay lets the shell paint and keeps ~16 version probes off the
+ * startup path; the workbench page shares this query and never scans twice.
  */
-export function useDevelopmentIssueCount() {
+export function useDevelopmentIssueCount(enabled: boolean) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setTimeout(() => setArmed(true), 2_500);
+    return () => window.clearTimeout(timer);
+  }, [enabled]);
   const query = useQuery({
     queryKey: developmentKeys.scan,
     queryFn: api.scanDevelopmentWorkbench,
-    enabled: false,
+    enabled: armed && isTauriRuntime(),
     staleTime: 60_000,
     retry: false,
+    refetchOnWindowFocus: false,
   });
   return query.data?.issues.length ?? 0;
 }

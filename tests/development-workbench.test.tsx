@@ -311,6 +311,49 @@ describe("development issue badge", () => {
     );
     expect(await screen.findByRole("link", { name: "开发环境，1 项需处理" })).toBeInTheDocument();
   });
+  it("starts one background scan so the badge needs no workbench visit", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    clients.push(client);
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={["/"]}>
+            <AppSidebar
+              expanded
+              enabledToolIds={new Set(["toolchains"])}
+              settingsActive={false}
+              pageAgentActive={false}
+              onToggleExpand={() => {}}
+              onTogglePageAgent={() => {}}
+            />
+          </MemoryRouter>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.scan).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+  });
+  it("does not scan when the development entry is disabled", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    clients.push(client);
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={["/"]}>
+            <AppSidebar
+              expanded
+              enabledToolIds={new Set(["file-base64"])}
+              settingsActive={false}
+              pageAgentActive={false}
+              onToggleExpand={() => {}}
+              onTogglePageAgent={() => {}}
+            />
+          </MemoryRouter>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 3_200));
+    expect(mocks.scan).not.toHaveBeenCalled();
+  });
 });
 
 describe("tool workbench", () => {

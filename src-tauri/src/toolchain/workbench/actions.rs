@@ -119,19 +119,6 @@ pub fn command_for(
             }
             ("winget", args)
         }
-        "fnm" if request.tool == "node" => {
-            if !numeric_version(version) {
-                return Err("请填写完整 Node 目标版本".into());
-            }
-            let verb = match operation {
-                "install" => "install",
-                "use" => "default",
-                "uninstall" => "uninstall",
-                _ => return Err("fnm 升级请安装明确的新版本后设置默认".into()),
-            };
-            impact.push("仅管理 fnm 的 Node 版本。设置默认影响之后初始化 fnm 的终端，不修改已经打开的终端。".into());
-            ("fnm", vec![verb.into(), version.into()])
-        }
         "nvm" if request.tool == "node" => {
             if !numeric_version(version) {
                 return Err("请填写完整 Node 目标版本".into());
@@ -236,7 +223,7 @@ fn installed_evidence(request: &WorkbenchActionRequest, program: &Path) -> Resul
             "--disable-interactivity",
             "--accept-source-agreements",
         ],
-        "fnm" | "nvm" => vec!["list"],
+        "nvm" => vec!["list"],
         "uv" => vec!["python", "list", "--only-installed"],
         "rustup" => vec!["toolchain", "list"],
         _ => return Err("不支持的管理器".into()),
@@ -348,7 +335,6 @@ pub fn versions(tool: String, provider: String) -> Result<String, String> {
     let program = resolve(&provider)?;
     let args: Vec<&str> = match provider.as_str() {
         "winget" => vec!["show", "--id", spec(&tool)?.winget.ok_or("无包 ID")?, "--exact", "--versions", "--source", "winget", "--disable-interactivity", "--accept-source-agreements"],
-        "fnm" => vec!["list-remote"],
         "nvm" => vec!["list", "available"],
         "uv" => vec!["python", "list"],
         "rustup" => return Ok("支持 stable、beta、nightly，或完整版本号及已安装工具链名称。渠道版本会在执行时解析；精确复现请使用完整版本号。".into()),
@@ -570,15 +556,14 @@ fn verify(plan: &WorkbenchPlan) -> (bool, String) {
         let args: &[&str] = match request.provider.as_str() {
             "rustup" => &["show", "active-toolchain"],
             "nvm" => &["current"],
-            "fnm" => &["list"],
             "uv" => &["python", "list", "--only-installed"],
             _ => &[],
         };
         if let Ok(value) = probe(Path::new(&plan.program), args, Path::new(&plan.directory)) {
             evidence = value;
         }
-        // fnm defaults and uv entrypoints do not mutate the running app/shell PATH.
-        if matches!(request.provider.as_str(), "fnm" | "uv") {
+        // uv entrypoints do not mutate the running app/shell PATH.
+        if request.provider == "uv" {
             return (
                 false,
                 format!("管理器已执行默认设置，当前终端是否命中新版本仍待验证。\n{evidence}"),
