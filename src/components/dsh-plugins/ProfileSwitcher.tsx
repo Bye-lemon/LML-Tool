@@ -1,7 +1,6 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, FolderTree } from "@/components/ui/fluent-icons";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { useMemo } from "react";
+import { FolderTree } from "@/components/ui/fluent-icons";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 
 export interface ProfileOption {
   path: string;
@@ -15,9 +14,8 @@ interface ProfileSwitcherProps {
   disabled?: boolean;
 }
 
-/** Fluent 弹层风格的 profile 选择器：只在"检查"阶段可切换。 */
+/** Fluent 选择器：profile 只在「检查」阶段可切换，完整路径在弹层里换行显示。 */
 export function ProfileSwitcher({ value, options, onChange, disabled }: ProfileSwitcherProps) {
-  const [open, setOpen] = useState(false);
   const current = useMemo(() => options.find((option) => option.path === value) ?? options[0], [options, value]);
 
   if (options.length <= 1) {
@@ -30,48 +28,21 @@ export function ProfileSwitcher({ value, options, onChange, disabled }: ProfileS
   }
 
   return (
-    <div className="relative">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={() => setOpen((prev) => !prev)}
-        className="gap-1.5"
-      >
-        <FolderTree className="size-4" aria-hidden="true" />
-        <span className="font-mono text-xs">{current?.label ?? "选择 profile"}</span>
-        <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
-      </Button>
-      {open ? (
-        <div
-          role="listbox"
-          aria-label="选择 DSH profile"
-          className="windows-flyout border-border bg-popover absolute top-full right-0 z-40 mt-1 min-w-56 rounded-lg border p-1 shadow-[var(--shadow-popover)]"
-        >
-          {options.map((option) => (
-            <button
-              key={option.path}
-              type="button"
-              role="option"
-              aria-selected={option.path === value}
-              onClick={() => {
-                setOpen(false);
-                onChange(option.path);
-              }}
-              className={cn(
-                "focus-windows hover:bg-accent flex w-full flex-col items-start rounded-md px-3 py-1.5 text-left text-sm",
-                option.path === value && "bg-accent",
-              )}
-            >
+    <Select value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
+      <SelectTrigger aria-label="选择 DSH profile" className="h-8 w-auto min-w-0 gap-1.5 px-2 text-xs">
+        <FolderTree className="size-4 shrink-0" aria-hidden="true" />
+        <span className="max-w-56 truncate font-mono text-xs">{current?.label ?? "选择 profile"}</span>
+      </SelectTrigger>
+      <SelectContent className="min-w-56">
+        {options.map((option) => (
+          <SelectItem key={option.path} value={option.path} className="items-start">
+            <span className="flex min-w-0 flex-col gap-0.5">
               <span className="font-medium">{option.label}</span>
               <span className="text-muted-foreground font-mono text-[11px] break-all">{option.path}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
