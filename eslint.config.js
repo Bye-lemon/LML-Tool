@@ -46,9 +46,27 @@ export default tseslint.config(
         "error",
         {
           paths: [
-            { name: "recharts", message: "生产统计图表使用项目 TanStack Charts 入口；Recharts 仅供历史对照夹具。" },
+            { name: "recharts", message: "统计图表使用项目 TanStack Charts 入口；Recharts 仅供历史对照夹具。" },
+            { name: "lucide-react", message: "图标统一从 src/components/ui/fluent-icons.tsx 具名导入。" },
           ],
-          patterns: ["recharts/*"],
+          patterns: [
+            {
+              group: ["recharts/*"],
+              message: "统计图表使用项目 TanStack Charts 入口。",
+            },
+            {
+              group: ["@radix-ui/*", "@base-ui/*"],
+              message: "通用控件只使用 src/components/ui 的 UI SDK 适配层；不引入第二套通用控件库。",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+          message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
         },
       ],
     },
@@ -61,6 +79,7 @@ export default tseslint.config(
         {
           paths: [
             { name: "recharts", message: "生产统计图表使用项目 TanStack Charts 入口。" },
+            { name: "lucide-react", message: "图标统一从 src/components/ui/fluent-icons.tsx 具名导入。" },
             {
               name: "@tauri-apps/api/core",
               importNames: ["invoke"],
@@ -72,17 +91,96 @@ export default tseslint.config(
               message: "视图调用类型化领域 API，不直接拼接 IPC 命令名。",
             },
           ],
-          patterns: ["recharts/*"],
+          patterns: [
+            { group: ["recharts/*"], message: "生产统计图表使用项目 TanStack Charts 入口。" },
+            {
+              group: ["@radix-ui/*", "@base-ui/*"],
+              message: "通用控件只使用 src/components/ui 的 UI SDK 适配层；不引入第二套通用控件库。",
+            },
+            {
+              group: ["@ui-sdk/react", "@ui-sdk/react/*", "@ui-sdk/core", "@ui-sdk/core/*"],
+              message: "业务页面只从 src/components/ui 导入控件，不直接引用 UI SDK parts。",
+            },
+          ],
         },
       ],
       "no-restricted-syntax": [
         "error",
         {
+          selector:
+            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+          message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
+        },
+        {
           selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="checkbox"]',
           message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
         },
+        {
+          selector:
+            'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
+          message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
+        },
+        {
+          selector: 'CallExpression[callee.name="alert"]',
+          message: "反馈使用 src/lib/feedback.ts 或 toast，禁止 window.alert。",
+        },
       ],
     },
+  },
+  {
+    files: ["src/pages/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+          message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="checkbox"]',
+          message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
+        },
+        {
+          selector:
+            'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
+          message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
+        },
+        {
+          selector: 'CallExpression[callee.name="alert"]',
+          message: "反馈使用 src/lib/feedback.ts 或 toast，禁止 window.alert。",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="select"]',
+          message: "选择器使用项目 Select / NativeSelect，不新增裸 <select>。",
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "recharts", message: "统计图表使用项目 TanStack Charts 入口。" },
+            { name: "lucide-react", message: "图标统一使用 fluent-icons。" },
+          ],
+          patterns: [
+            { group: ["recharts/*"], message: "统计图表使用项目 TanStack Charts 入口。" },
+            {
+              group: ["@radix-ui/*", "@base-ui/*"],
+              message: "不引入第二套通用控件库；UI SDK 适配层是唯一入口。",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/components/ui/file-dropzone.tsx"],
+    rules: { "no-restricted-syntax": "off" },
   },
   {
     files: ["src/**/*.{js,mjs}", "tests/**/*.mjs"],

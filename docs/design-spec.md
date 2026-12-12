@@ -165,14 +165,11 @@
 
 ---
 
-## 8. 与现有实现对应
+## 8. 实现入口
 
-- **样式入口**：`src/styles/windows-theme.css`（Windows token）；`src/index.css`（`.focus-windows`、`.interactive-card`、`.press-feedback`、材质与高对比度适配）。
+- **样式**：`src/styles/windows-theme.css`（Windows token）；`src/index.css`（`.focus-windows`、`.interactive-card`、`.press-feedback`、材质与高对比度适配）。
 - **动效**：`src/lib/motion-tokens.ts`、`src/components/layout/motion.tsx`。
-- **UI 组件**：`src/components/ui/*`（UI SDK 行为适配层 + Windows 语义变体；Radix/shadcn 已清退，新增代码不得引入第二套通用控件）。
-- **可访问性**：见 [ui-design.md](./ui-design.md)。
-
-新增或改版页面时，优先复用上述 token 与组件变体。
+- **UI 组件**：`src/components/ui/*`（UI SDK 行为适配层 + Windows 语义变体）。
 
 ---
 
@@ -197,9 +194,7 @@ Mica 由 `src-tauri/src/window_backdrop.rs` 调用 DWM 的公开 `DWMWA_SYSTEMBA
 
 下拉选择、弹出菜单（含子菜单）、Popover 与 Tooltip 统一使用 `.windows-flyout`：24px 背景模糊、86% 主题色遮罩、细描边和顶部微高光。这是 WebView 内的 Acrylic 风格毛玻璃，模糊应用内容；并非 WinUI `AcrylicBrush` 或桌面背景 Acrylic。它复用原生 Mica 可用标记，并要求浏览器支持模糊且没有请求减少透明效果。高对比度、关闭系统透明效果、节电模式、Mica 不可用或浏览器不支持时使用实色。主面板持久卡片与普通控件使用半透明填充，不额外叠加模糊；代码编辑器与模态对话框保持实色。材质不可用时全部回退为原有中性实色。
 
-材质分工参考 [Microsoft Acrylic 指南](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)：临时浮层适合 Acrylic，持久窗口基底使用 Mica。后续原生化建议与验收标准见 [Windows 原生体验路线图](./windows-native-roadmap.md)。浮层进入 top layer 后 DOM 位置不变，CSS 变量与 `.windows-flyout` 仍按原树继承，forced-colors 与材质回退继续生效。
-
-原生 Acrylic 的窗口级限制与取舍见 [原生 Acrylic 可行性](./native-acrylic.md)。
+材质分工参考 [Microsoft Acrylic 指南](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)：临时浮层适合 Acrylic，持久窗口基底使用 Mica。原生 Acrylic 的窗口级限制：Mica 由 DWM 在 Windows 11 22H2+ 提供，不自绘窗口背景，也不在业务页面叠加 CSS 毛玻璃。浮层进入 top layer 后 DOM 位置不变，CSS 变量与 `.windows-flyout` 仍按原树继承，forced-colors 与材质回退继续生效。
 
 窗口外框由 DWM 统一处理：Windows 11 设置圆角与非客户区渲染；浅色/深色使用对应语义边框，高对比度使用系统默认边框。Windows 10 或 DWM 拒绝属性时由系统默认窗口帧回退，不额外绘制不一致的 CSS 外框。
 
@@ -214,32 +209,9 @@ Mica 由 `src-tauri/src/window_backdrop.rs` 调用 DWM 的公开 `DWMWA_SYSTEMBA
 
 UI SDK 在组件挂载时注入少量行为 CSS（关闭浮层隐藏、backdrop、浏览器 popover 边框复位），并可能写入元素 `style` 属性。当前生产 CSP 的 `style-src 'self' 'unsafe-inline'` 允许这种做法；若将来收紧，不能只删 `unsafe-inline`，需按 UI SDK 文档在 `<head>` 提供 `<meta property="csp-nonce" nonce="…">`，并确认 `style-src-attr` 允许 SDK 写入的内联样式（若走服务端渲染，该指令需保留 `'unsafe-inline'`），或走不依赖 nonce 的 constructed stylesheet 路径。`@ui-sdk/core/layer.css` 是静态 CSS，不依赖运行时注入；不要引入 `@ui-sdk/core/web.css`。
 
-# 文案与文件导入约定
+## 10. 文案
 
-说明不是每个区域的必备元素。仅保留输入格式、适用条件、操作后果和陌生概念；重复标题/按钮、功能枚举、内部实现与宣传文字直接删除。评审时先判断信息是否影响用户操作，再决定展示位置。
-
-| 信息                           | 展示方式                      | 示例                                               |
-| ------------------------------ | ----------------------------- | -------------------------------------------------- |
-| 可选格式、概念、计算口径       | 对应标题/控件旁 `HelpTooltip` | JSON 数组格式、正则标志语义、相似度含义            |
-| 关键后果、错误、当前状态       | 就地可见，不藏进问号          | 覆盖配置、输入已变化、截断、导出含原文             |
-| 长篇规范、指标定义、多步骤内容 | `details` 或专门文档          | BLEU / ROUGE 指标与执行口径                        |
-| 标题/按钮已表达的内容          | 删除                          | “点击选择文件”“支持启停、重启与详情查看”等重复介绍 |
-
-`ToolPageHead.help` 承载必要的页面级补充说明；`lead` / `note` 只用于必须直接呈现的内容。问号不能放在另一个按钮、链接或表单 label 内；提供明确名称，保留 Hover 和键盘聚焦能力。
-
-文件导入使用 `src/components/ui/file-dropzone.tsx`，由项目 UI SDK 适配层 `Button` 与 `Input` 组合，不新增上传库；后续如需统一拖拽与文件清单，评估 UI SDK `FileInput`，仍由适配层封装校验和原生路径授权。按钮负责打开选择器，虚线区域接受拖拽；两条路径使用相同的类型、数量校验与业务回调。支持忙碌禁用、同文件重选、内联格式错误和文件名换行。业务模块保留容量限制、解析错误和 Tauri 路径授权，不以文件名代替真实路径。仅能使用原生路径的入口，在未实现可靠拖拽授权前保留真实的原生选择按钮。
-
-同一页面有多个文件输入时，按钮文字与可访问名称必须包含对应用途，加载同名文件后仍保留用途前缀。视觉双图输入使用 `VisualImageDropzone.imageLabel` 区分图 A/图 B、主图/模板；不能仅靠未关联的相邻文字区分入口。
-
-NLP 数据集操作使用三步工作区：准备数据与 8 条实际记录预览 → 选择分析 → 计算与结果。页面不重复显示侧栏已有的纯跳转入口，不提供内置示例或预填演示文本。模型与可视化切换复用 `LabModeTabs`，与视觉实验室使用同一选择态。单样本文本对比采用左侧上下排列 A/B 输入、右侧操作和结果，结果区独立滚动。少量输入页保证主操作在首屏；长表与图在明确容器内滚动，不把全页压缩为小字。
-
-Windows 主窗口配置 `dragDropEnabled: false`，使用 HTML5 File 内容导入；原生选择器继续按既有权限流程读写路径。PDF 与 Base64 不再注册绕过区域校验的全窗口路径拖拽监听。
-
-## Fluent P0 / P1 收口
-
-- `Card` 提供 `fluent-card`；内嵌卡片采用 `--surface-inset`，避免半透明亮色反复叠加。固定工具栏、表头和保存栏使用 `fluent-toolbar` / `--surface-toolbar` 实色表面，滚动内容不会透出干扰阅读。
-- 系统透明度、节电、高对比度以及 `prefers-reduced-transparency` 都参与材质回退。只在 `windows-flyout` 统一入口使用受控模糊，业务页面不自行添加 backdrop blur。
-- 简单选择统一使用 `NativeSelect`，保留原生 select 的键盘和表单事件；复杂列表继续使用项目 `Select`（UI SDK 行为层）。页面不得直接添加裸 select。
-- 导航图标使用 Button 的 `tooltip` 属性，保留明确 aria-label；提示支持悬停与键盘聚焦，不再叠加浏览器 title 提示。
-- 外观与功能开关使用 `SettingsRow`；启动和 MCP 表单复用相同 settings-row 布局，标签在左、控件在右。标签与控件关联，容器不包裹可嵌套交互按钮；功能可见性不再依赖整张 div 卡片的鼠标点击。
-- 文本域默认不显示浏览器 resize 手柄；维持有界输入区和现有 WorkbenchSplit。系统自动隐藏滚动条使用细轨道，始终显示偏好保留宽轨道；滚动区轨道保留 12px 命中范围，悬停扩大滑块。
+- 只保留输入格式、适用条件、操作后果和陌生概念；复述标题/按钮、功能枚举、内部实现与宣传语直接删除。
+- 可选补充放对应标题/控件旁的 `HelpTooltip` 或 `ToolPageHead.help`；问号使用有含义的标签，支持 Hover 与键盘聚焦，不嵌入按钮、链接或表单 label。
+- 错误、任务状态、数据截断/范围变化、覆盖/删除/外传等后果就地显示；长篇规范与多步骤说明用 `details`；`lead` / `note` 不作默认装饰。
+- 文件导入统一用 `FileDropzone`（ESLint 强制）：按钮打开选择器，虚线区域接受拖拽，两条路径共享类型、数量校验与业务回调；路径型原生附件不得把浏览器文件名当磁盘路径。

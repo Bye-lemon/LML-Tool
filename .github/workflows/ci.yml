@@ -44,6 +44,8 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint:ci
+      - name: Check agent docs and config
+        run: npm run check:agent
       - name: Check formatting
         run: npm run format:check
       # V8 coverage over the 313-file jsdom suite is unreliable on GitHub-hosted

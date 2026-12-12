@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import console from "node:console";
+import { existsSync } from "node:fs";
 import { ESLint } from "eslint";
 import * as prettier from "prettier";
 
@@ -28,6 +29,7 @@ const isConfig = (path) =>
   /^(package(-lock)?\.json|eslint(\.compiler)?\.config\.js|\.prettierrc|\.prettierignore|\.editorconfig|scripts\/react-compiler-scope\.mjs)$/.test(
     path,
   );
+const isAgentDocs = (path) => path === "AGENTS.md" || path === "README.md" || path.startsWith("docs/");
 
 try {
   process.chdir(git(["rev-parse", "--show-toplevel"]).trim());
@@ -78,6 +80,10 @@ try {
         throw new Error("Stage or restore Rust changes before Cargo checks so the checked code matches the commit.");
       run("cargo", ["fmt", "--manifest-path", "src-tauri/Cargo.toml", "--all", "--", "--check"]);
       run("cargo", ["clippy", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "--tests", "--", "-D", "warnings"]);
+    }
+    // The fixture repositories used by pre-commit.test.mjs have no root router.
+    if (staged.some((path) => isAgentDocs(path) || path === "package.json") && existsSync("AGENTS.md")) {
+      run(process.execPath, ["scripts/check-agent-config.mjs"]);
     }
     console.log("Pre-commit checks passed.");
   }
