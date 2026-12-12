@@ -9,6 +9,11 @@ fn fixture() -> Arc<Catalog> {
         "brand-github":{"body":"<path d=\"M0 0\"/>"},
         "github":{"body":"<path d=\"M0 0\"/>"},
         "microsoft-24-regular":{"body":"<path d=\"M0 0\"/>"}
+    },"aliases":{
+        "legacy-search":{"parent":"search"},
+        "ghost-alias":{"parent":"missing-icon"},
+        "brand-alias":{"parent":"github"},
+        "hidden-alias":{"parent":"hidden"}
     }});
     Arc::new(Catalog {
         collection: "lucide".into(),
@@ -63,6 +68,57 @@ fn chinese_queries_expand_rank_and_filter_unsafe_hidden_and_brand_icons() {
         .items
         .is_empty());
 }
+#[test]
+fn sketch_pack_exports_only_searchable_icons_as_tsv() {
+    let pack = String::from_utf8(sketch_pack(&fixture()).unwrap()).unwrap();
+    let lines: Vec<&str> = pack.lines().collect();
+    assert_eq!(lines.len(), 2, "{pack}");
+    for line in &lines {
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(fields.len(), 5, "{line}");
+        assert!(fields[4].starts_with("<svg"), "{line}");
+        assert!(fields[1] == "outline" || fields[1] == "filled", "{line}");
+        assert_eq!(fields[2], "24");
+        assert_eq!(fields[3], "24");
+    }
+    assert!(lines.iter().all(|line| {
+        let name = line.split('\t').next().unwrap();
+        !matches!(
+            name,
+            "hidden" | "unsafe" | "brand-github" | "github" | "microsoft-24-regular"
+        )
+    }));
+}
+
+#[test]
+fn aliases_are_searchable_without_duplicating_or_leaking_icons() {
+    let catalog = fixture();
+    let by_alias = search_catalogs(&request("legacy-search"), std::slice::from_ref(&catalog), vec![]).unwrap();
+    assert_eq!(by_alias.items.len(), 1);
+    assert_eq!(by_alias.items[0].asset.name, "search");
+    // 别名只是另一种说法：空查询下可检索图标仍是两个，不额外冒卡片。
+    assert_eq!(
+        search_catalogs(&request(""), std::slice::from_ref(&catalog), vec![])
+            .unwrap()
+            .total,
+        2
+    );
+    // 名称与别名同时命中同一个图标时也只出一张卡。
+    let both = search_catalogs(&request("search"), std::slice::from_ref(&catalog), vec![]).unwrap();
+    assert_eq!(both.items.len(), 1);
+    assert_eq!(both.items[0].asset.name, "search");
+    // 指向隐藏、品牌或不存在父图标的别名不可检索。
+    for query in ["ghost-alias", "brand-alias", "hidden-alias"] {
+        assert!(
+            search_catalogs(&request(query), std::slice::from_ref(&catalog), vec![])
+                .unwrap()
+                .items
+                .is_empty(),
+            "{query}"
+        );
+    }
+}
+
 #[test]
 fn svg_validation_rejects_active_content_css_external_references_and_dtds() {
     for body in [

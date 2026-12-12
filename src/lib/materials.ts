@@ -78,3 +78,12 @@ export async function copyMaterialPng(asset: MaterialRef, longEdge: number, colo
   desktop();
   return invokeCommand("materials_copy_png", { asset, longEdge, color });
 }
+
+export async function sketchPack(collection: string): Promise<ArrayBuffer> {
+  desktop();
+  return invokeCommand<ArrayBuffer>("materials_sketch_pack", { collection });
+}
+export async function resolveMaterials(items: MaterialRef[]): Promise<MaterialItem[]> {
+  desktop();
+  return invokeCommand<MaterialItem[]>("materials_resolve", { items });
+}

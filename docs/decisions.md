@@ -55,3 +55,10 @@
 - 代价是步骤条的焦点、键位和禁用语义由我们自己维护，`tests/stepper.test.tsx` 固定了 manual / automatic 激活、禁用步骤跳过、方向键与 Home/End、`forceMount` 面板这几条行为。ESLint 仍禁止 `@base-ui/*` 与 `@radix-ui/*`，避免依赖悄悄回流。
 - 复核条件：需要步骤切换前校验（`onValidate` 一类）或多列步骤条时，先评估 `@ui-sdk/react` 的 tabs 控制器再决定是扩展现有实现；dnd-kit 出现无障碍或维护性问题时，按「键盘优先的按钮式排序」评估替代。
 
+## 8. 手绘图标索引：依赖、缓存与 Rust 的边界
+
+- 检索用 `sketch-svg-match@0.1.1`（MIT、零依赖、dist 约 111 KB）：纯 ESM，不依赖 DOM 与 Canvas，所以能整个放进 Web Worker；SVG 光栅化、轮廓提取和向量量化都由它完成，不在 Rust 里重写一遍。
+- 版本写死：0.1.x 阶段 API 与 `SKM1` 二进制格式都会变，跨版本读旧索引会静默失配。升级前重跑手绘查询与 `tests/sketch-search.test.ts`，索引缓存按 `集合@catalog 版本` 自然失效。
+- 索引缓存放 WebView 的 IndexedDB（`lml-sketch-index`），不落 `config_dir`：它是从 catalog 派生的中间产物，丢了只是重建一次（31,246 个图标约 8–16 秒），不参与备份与导出。
+- Rust 只做两件事：`materials_sketch_pack` 把已缓存 catalog 导出成一行一个图标的文本包，`materials_resolve` 按集合与名称补回 SVG、许可与来源。手绘结果因此与关键词结果共用同一套详情、复制和导出链路。
+- Iconify 的 `aliases` 只进关键词索引，不进手绘索引。别名与父图标是同一个图形，进索引会让同一形状出现两次，而手绘结果按名称归并、合不掉它们。命中别名时返回父图标的卡片：旧名（如 `check-circle` → `circle-check-big`）只扩大能搜到的措辞，不额外出卡，也不改变复制与导出用的名称。

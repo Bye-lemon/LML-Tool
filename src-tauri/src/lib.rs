@@ -130,6 +130,8 @@ pub fn run() {
             commands::materials_export,
             commands::materials_copy_svg,
             commands::materials_copy_png,
+            commands::materials_sketch_pack,
+            commands::materials_resolve,
             commands::materials_logos_search,
             commands::materials_logos_prepare,
             commands::materials_logos_download,

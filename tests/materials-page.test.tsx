@@ -21,6 +21,14 @@ vi.mock("@/lib/materials", async (original) => ({
 }));
 vi.mock("@/lib/tauri-commands", () => ({ openUrl: vi.fn() }));
 vi.mock("@/hooks/useDesktopTask", () => ({ useDesktopTask: vi.fn() }));
+vi.mock("@/lib/sketch/client", () => ({
+  sketchClient: {
+    ensure: vi.fn().mockResolvedValue(undefined),
+    query: vi.fn().mockResolvedValue({ matches: [], ms: 0 }),
+    similar: vi.fn().mockResolvedValue({ matches: [], ms: 0 }),
+    dispose: vi.fn(),
+  },
+}));
 const item = (name: string): MaterialItem => ({
   asset: { collection: "lucide", revision: "a".repeat(64), name },
   version: "1.2.3",
@@ -390,4 +398,17 @@ it("keeps PNG copy resolution independent from the SVG size and export settings"
   fireEvent.click(screen.getByRole("button", { name: "选择位置并保存 ZIP" }));
   await act(async () => {});
   expect(api.export.mock.lastCall?.[1].size).toBe(24);
+});
+it("switches to the hand-drawn pad and reports the cached catalogue", async () => {
+  render(<MaterialsPage />);
+  await settle();
+  fireEvent.click(screen.getByText("手绘"));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20);
+  });
+  expect(screen.getByLabelText("手绘画板，画一个大概的轮廓")).toBeInTheDocument();
+  expect(screen.getByText(/已索引 2 个图标/)).toBeInTheDocument();
+  expect(screen.getByText(/在画板上画一个大概的轮廓/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("关键词"));
+  expect(screen.queryByLabelText("手绘画板，画一个大概的轮廓")).not.toBeInTheDocument();
 });

@@ -7,10 +7,13 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
 import { ImageMaterialsPanel } from "@/components/materials/ImageMaterialsPanel";
 import { LogoMaterialsPanel } from "@/components/materials/LogoMaterialsPanel";
+import { SketchPad } from "@/components/materials/SketchPad";
 import { MaterialColorPicker } from "@/components/materials/MaterialColorPicker";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { HelpTooltip } from "@/components/ui/tooltip";
@@ -22,11 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SKETCH_PAGE_SIZE, useSketchSearch, variantLabel } from "@/hooks/useSketchSearch";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { useStackedPreviewNavigation } from "@/hooks/useStackedPreviewNavigation";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import { handlePreviewGridKeyDown } from "@/lib/preview-grid-navigation";
+import type { SketchMatch, SketchStroke } from "@/lib/sketch/types";
 import { openUrl } from "@/lib/tauri-commands";
+import { cn } from "@/lib/utils";
 import {
   cancelMaterialTask,
   copyMaterialSvg,
@@ -36,6 +42,7 @@ import {
   materialKey,
   materialPreview,
   materialProgressKey,
+  resolveMaterials,
   searchMaterials,
   type MaterialItem,
   type MaterialProgress,
@@ -54,9 +61,19 @@ const progressLabel: Record<string, string> = {
   prepared: "已准备",
   completed: "已导出",
 };
+const sketchProgressLabel: Record<string, string> = {
+  exporting: "正在导出图标包",
+  building: "正在建立索引",
+  caching: "正在写入缓存",
+};
 const taskCancelled = (reason: unknown) => asCommandError(reason).message.trim() === "任务已取消";
 export default function MaterialsPage() {
   const [tab, setTab] = useState("icons");
+  const [mode, setMode] = useState<"keyword" | "sketch">("keyword");
+  const [strokes, setStrokes] = useState<SketchStroke[]>([]);
+  const [sketchPage, setSketchPage] = useState(0);
+  const [similarAnchor, setSimilarAnchor] = useState<MaterialItem | null>(null);
+  const [variantBusy, setVariantBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -92,8 +109,33 @@ export default function MaterialsPage() {
   const completed = Object.values(exportProgress).filter(
     (p) => p.status === "prepared" || p.status === "completed",
   ).length;
+  const sketch = useSketchSearch({
+    active: tab === "icons" && mode === "sketch",
+    catalogs: result?.collections ?? [],
+    style: style === "outline" || style === "filled" ? style : "all",
+    strokes,
+    anchor: similarAnchor,
+    page: sketchPage,
+  });
+  const sketchRows = sketch.matches
+    .slice(sketchPage * SKETCH_PAGE_SIZE, sketchPage * SKETCH_PAGE_SIZE + SKETCH_PAGE_SIZE)
+    .map((match, index) => ({ match, item: sketch.items[index] ?? null }));
+  const rows: { key: string; match: SketchMatch | null; item: MaterialItem | null }[] =
+    mode === "sketch"
+      ? sketchRows.map((row) => ({ key: row.match.key, match: row.match, item: row.item }))
+      : (result?.items ?? []).map((item) => ({ key: materialKey(item), match: null, item }));
+  const pageItems = rows.flatMap((row) => (row.item ? [row.item] : []));
+  const currentMatch: SketchMatch | null =
+    mode === "sketch"
+      ? (sketch.matches.find(
+          (match) =>
+            current && match.collection === current.asset.collection && match.variants.includes(current.asset.name),
+        ) ?? null)
+      : null;
+  const busy = mode === "sketch" ? sketch.status === "preparing" : loading;
+  const resultTotal = mode === "sketch" ? sketch.matches.length : (result?.total ?? 0);
   useDesktopTask(
-    tab === "icons" && (loading || exporting),
+    tab === "icons" && (busy || exporting),
     exporting && selected.length ? (completed / selected.length) * 100 : undefined,
     tab === "icons" && (!!error || !!exportError),
   );
@@ -208,9 +250,23 @@ export default function MaterialsPage() {
       if (mounted.current) setExporting(false);
     }
   };
+  const pickVariant = async (name: string) => {
+    if (!current || variantBusy) return;
+    const target = current;
+    setVariantBusy(true);
+    try {
+      const [item] = await resolveMaterials([
+        { collection: target.asset.collection, revision: target.asset.revision, name },
+      ]);
+      if (item) setCurrent(item);
+    } catch (reason) {
+      setNotice(`切换变体失败：${String(reason)}`);
+    } finally {
+      setVariantBusy(false);
+    }
+  };
   const allOnPageSelected =
-    !!result?.items.length &&
-    result.items.every((item) => selected.some((entry) => materialKey(entry) === materialKey(item)));
+    !!pageItems.length && pageItems.every((item) => selected.some((entry) => materialKey(entry) === materialKey(item)));
   return (
     <PageShell wide>
       <ToolPageHead
@@ -247,39 +303,80 @@ export default function MaterialsPage() {
         </TabsList>
         <TabsContent value="icons" forceMount hidden={tab !== "icons"}>
           <div className="space-y-4">
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                invalidate();
-              }}
-            >
-              <label className="relative min-w-48 flex-1">
-                <span className="sr-only">搜索关键词</span>
-                <Search aria-hidden className="text-muted-foreground absolute top-2.5 left-3 size-4" />
-                <Input
-                  className="pl-9"
-                  value={query}
-                  maxLength={128}
-                  placeholder="中文或英文关键词"
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    invalidate();
-                  }}
-                />
-              </label>
-              <Button type="submit">搜索</Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setQuery("");
-                  invalidate();
+            <div className="flex flex-wrap items-start gap-2">
+              <ToggleGroup
+                type="single"
+                size="sm"
+                value={mode}
+                aria-label="检索方式"
+                onValueChange={(value) => {
+                  if (!value || value === mode) return;
+                  setMode(value as "keyword" | "sketch");
+                  setSketchPage(0);
+                  setSimilarAnchor(null);
                 }}
               >
-                清空关键词
-              </Button>
-            </form>
+                <ToggleGroupItem value="keyword">关键词</ToggleGroupItem>
+                <ToggleGroupItem value="sketch">手绘</ToggleGroupItem>
+              </ToggleGroup>
+              {mode === "keyword" ? (
+                <form
+                  className="flex min-w-0 flex-1 flex-wrap gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    invalidate();
+                  }}
+                >
+                  <label className="relative min-w-48 flex-1">
+                    <span className="sr-only">搜索关键词</span>
+                    <Search aria-hidden className="text-muted-foreground absolute top-2.5 left-3 size-4" />
+                    <Input
+                      className="pl-9"
+                      value={query}
+                      maxLength={128}
+                      placeholder="中文或英文关键词"
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        invalidate();
+                      }}
+                    />
+                  </label>
+                  <Button type="submit">搜索</Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      invalidate();
+                    }}
+                  >
+                    清空关键词
+                  </Button>
+                </form>
+              ) : (
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  {sketch.status === "preparing" ? (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Progress className="w-24" />
+                      <span className="text-muted-foreground">
+                        {sketch.progress
+                          ? `${sketch.progress.collection} · ${sketchProgressLabel[sketch.progress.phase] ?? sketch.progress.phase}`
+                          : "正在读取图标库"}
+                      </span>
+                    </span>
+                  ) : sketch.status === "ready" ? (
+                    <span className="text-muted-foreground">
+                      已索引 {sketch.indexed.toLocaleString()} 个图标
+                      {sketch.latency > 0 ? ` · 上次匹配 ${Math.round(sketch.latency)} ms` : ""}
+                    </span>
+                  ) : sketch.status === "idle" ? (
+                    <span className="text-muted-foreground">手绘只用已缓存的图标库</span>
+                  ) : sketch.status === "failed" ? (
+                    <span className="text-destructive">{sketch.error}</span>
+                  ) : null}
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
               <label className="flex w-full min-w-0 flex-col gap-1 @[32rem]/page:w-72">
                 <span className="text-sm leading-5">图标库</span>
@@ -367,87 +464,223 @@ export default function MaterialsPage() {
                 {notice}
               </p>
             )}
-            <div className="grid items-start gap-4 @[56rem]/page:grid-cols-[minmax(0,1fr)_18rem]">
+            <div
+              className={cn(
+                "grid items-start gap-4 @[56rem]/page:grid-cols-[minmax(0,1fr)_18rem]",
+                mode === "sketch" && "@[72rem]/page:grid-cols-[16rem_minmax(0,1fr)_18rem]",
+              )}
+            >
+              {mode === "sketch" && (
+                <section className="col-span-full min-w-0 self-stretch @[72rem]/page:col-auto" aria-label="手绘画板">
+                  <div className={`${panel} flex h-full flex-col gap-2 p-3`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-muted-foreground text-xs">画板</span>
+                      <div className="flex gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!strokes.length}
+                          onClick={() => {
+                            setStrokes((previous) => previous.slice(0, -1));
+                            setSketchPage(0);
+                          }}
+                        >
+                          撤销上笔
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!strokes.length}
+                          onClick={() => {
+                            setStrokes([]);
+                            setSketchPage(0);
+                          }}
+                        >
+                          清空
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="bg-background/40 relative min-h-56 flex-1 overflow-hidden rounded-md border">
+                      <SketchPad
+                        strokes={strokes}
+                        label="手绘画板，画一个大概的轮廓"
+                        disabled={sketch.status !== "ready"}
+                        onStroke={(stroke) => {
+                          setStrokes((previous) => [...previous, stroke]);
+                          setSketchPage(0);
+                        }}
+                      />
+                      {!strokes.length && (
+                        <p className="text-muted-foreground pointer-events-none absolute inset-0 grid place-items-center p-4 text-center text-xs">
+                          画一个大概的轮廓，不必工整
+                        </p>
+                      )}
+                    </div>
+                    <p className="text-muted-foreground text-xs">
+                      {strokes.length
+                        ? `${strokes.length} 笔 · 抬笔后自动匹配`
+                        : "抬笔后自动匹配，画的过程中不打断笔顺。"}
+                    </p>
+                  </div>
+                </section>
+              )}
               <section
                 ref={resultsRef}
                 data-preview-grid
                 tabIndex={-1}
                 className={`${panel} focus-windows`}
                 aria-label="搜索结果"
-                aria-busy={loading}
+                aria-busy={busy}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm" role="status">
-                    {loading ? "正在搜索…" : result ? `${result.total.toLocaleString()} 个结果` : "尚无结果"}
+                    {mode === "sketch"
+                      ? similarAnchor
+                        ? `与 ${similarAnchor.asset.name} 相似 · ${resultTotal} 个字形`
+                        : strokes.length
+                          ? `与手绘相似 · ${resultTotal} 个字形`
+                          : sketch.status === "preparing"
+                            ? "正在建立索引…"
+                            : "画一笔开始"
+                      : loading
+                        ? "正在搜索…"
+                        : result
+                          ? `${result.total.toLocaleString()} 个结果`
+                          : "尚无结果"}
                   </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={loading || exporting || !result?.items.length}
-                    onClick={() => {
-                      if (!result) return;
-                      const keys = new Set(result.items.map(materialKey));
-                      setSelected((previous) =>
-                        allOnPageSelected
-                          ? previous.filter((item) => !keys.has(materialKey(item)))
-                          : [
-                              ...previous,
-                              ...result.items.filter(
-                                (item) => !previous.some((entry) => materialKey(entry) === materialKey(item)),
-                              ),
-                            ].slice(0, 200),
-                      );
-                    }}
-                  >
-                    {allOnPageSelected ? "取消选择本页" : "选择本页"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {mode === "sketch" && similarAnchor && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSimilarAnchor(null);
+                          setSketchPage(0);
+                        }}
+                      >
+                        返回
+                      </Button>
+                    )}
+                    {mode === "sketch" && !similarAnchor && !!sketch.matches.length && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const top = sketch.matches[0];
+                          if (!top) return;
+                          setQuery(top.name);
+                          setStrokes([]);
+                          setSketchPage(0);
+                          setMode("keyword");
+                          invalidate();
+                        }}
+                      >
+                        改用关键词
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || exporting || !pageItems.length}
+                      onClick={() => {
+                        const keys = new Set(pageItems.map(materialKey));
+                        setSelected((previous) =>
+                          allOnPageSelected
+                            ? previous.filter((item) => !keys.has(materialKey(item)))
+                            : [
+                                ...previous,
+                                ...pageItems.filter(
+                                  (item) => !previous.some((entry) => materialKey(entry) === materialKey(item)),
+                                ),
+                              ].slice(0, 200),
+                        );
+                      }}
+                    >
+                      {allOnPageSelected ? "取消选择本页" : "选择本页"}
+                    </Button>
+                  </div>
                 </div>
-                {!!query.trim() && result && !loading && (
+                {mode === "keyword" && !!query.trim() && result && !loading && (
                   <p className="text-muted-foreground mb-3 text-xs">检索词：{result.expandedQueries.join("、")}</p>
                 )}
-                {!loading && !result?.items.length && (
+                {mode === "keyword" && !loading && !result?.items.length && (
                   <p className="text-muted-foreground py-12 text-center text-sm">
                     {result?.collections.every((source) => !source.version)
                       ? "图标库尚未可用，请检查来源状态后重试。"
                       : "没有匹配的图标，请调整关键词或筛选条件。"}
                   </p>
                 )}
+                {mode === "sketch" && sketch.status === "idle" && (
+                  <p className="text-muted-foreground py-12 text-center text-sm">
+                    手绘只用已缓存的图标库。先回到关键词模式搜索一次，缓存就位后再来画。
+                  </p>
+                )}
+                {mode === "sketch" && sketch.status === "failed" && (
+                  <div className="space-y-2 py-12 text-center">
+                    <p role="alert" className="text-destructive text-sm">
+                      {sketch.error}
+                    </p>
+                    <Button size="sm" variant="outline" onClick={sketch.retry}>
+                      重试
+                    </Button>
+                  </div>
+                )}
+                {mode === "sketch" && sketch.status === "ready" && !strokes.length && !similarAnchor && (
+                  <p className="text-muted-foreground py-12 text-center text-sm">
+                    在画板上画一个大概的轮廓；也可以点开任意图标后选「找相似图标」。
+                  </p>
+                )}
+                {mode === "sketch" &&
+                  sketch.status === "ready" &&
+                  (!!strokes.length || !!similarAnchor) &&
+                  !sketch.matches.length && (
+                    <p className="text-muted-foreground py-12 text-center text-sm">
+                      没找到相近的图标。换一种画法，或者用关键词试一次。
+                    </p>
+                  )}
                 <StaggerList className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
-                  {result?.items.map((item) => {
-                    const key = materialKey(item);
+                  {rows.map(({ key, match, item }) => {
+                    if (!item) {
+                      return <div key={key} className="bg-muted/40 min-h-28 rounded-md border" aria-hidden />;
+                    }
                     const checked = selected.some((entry) => materialKey(entry) === key);
+                    const active = !!current && materialKey(current) === key;
                     return (
                       <article
                         key={key}
-                        className={`interactive-card bg-background/30 min-w-0 rounded-md border ${current && materialKey(current) === key ? "border-primary" : ""}`}
+                        className={`interactive-card bg-background/30 relative min-w-0 rounded-md border ${active ? "border-primary" : ""}`}
                       >
+                        {match && (
+                          <span className="text-muted-foreground absolute top-1 right-1.5 font-mono text-[0.625rem] tabular-nums">
+                            {Math.round(match.score * 100)}%
+                          </span>
+                        )}
                         <button
                           data-preview-trigger
                           onKeyDown={handlePreviewGridKeyDown}
                           type="button"
                           aria-label={`预览 ${item.asset.collection}:${item.asset.name}`}
-                          aria-pressed={!!current && materialKey(current) === key}
+                          aria-pressed={active}
                           className="focus-windows flex w-full min-w-0 flex-col items-center gap-3 rounded-md px-2 pt-4 pb-2"
-                          disabled={loading}
+                          disabled={busy}
                           onClick={(event) => {
                             setCurrent(item);
                             setNotice("");
                             revealDetails(event.currentTarget);
                           }}
                         >
-                          <img
-                            alt=""
-                            src={materialPreview(item, current && materialKey(current) === key ? color : gridColor)}
-                            className="size-9"
-                          />
+                          <img alt="" src={materialPreview(item, active ? color : gridColor)} className="size-9" />
                           <span className="w-full text-center text-xs break-all">{item.asset.name}</span>
-                          <span className="text-muted-foreground text-xs">{item.asset.collection}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {item.asset.collection}
+                            {match && match.variants.length > 1 ? ` · ${match.variants.length} 个尺寸` : ""}
+                          </span>
                         </button>
                         <label className="flex min-h-9 items-center justify-center gap-2 px-2 pb-2 text-xs">
                           <Checkbox
                             aria-label={`选择 ${item.asset.collection}:${item.asset.name}`}
                             checked={checked}
-                            disabled={exporting || loading || (!checked && selected.length >= 200)}
+                            disabled={exporting || busy || (!checked && selected.length >= 200)}
                             onCheckedChange={() => toggle(item)}
                           />
                           加入导出
@@ -456,39 +689,54 @@ export default function MaterialsPage() {
                     );
                   })}
                 </StaggerList>
-                {!!result?.total && (
+                {!!resultTotal && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                     <span className="text-muted-foreground text-xs">
-                      {offset + 1}–{Math.min(offset + LIMIT, result.total)} / {result.total.toLocaleString()}
+                      {mode === "sketch"
+                        ? `${sketchPage * SKETCH_PAGE_SIZE + 1}–${Math.min((sketchPage + 1) * SKETCH_PAGE_SIZE, resultTotal)} / ${resultTotal.toLocaleString()}`
+                        : `${offset + 1}–${Math.min(offset + LIMIT, resultTotal)} / ${resultTotal.toLocaleString()}`}
                     </span>
                     <div className="flex gap-2">
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={loading || offset === 0}
+                        disabled={busy || (mode === "sketch" ? sketchPage === 0 : offset === 0)}
                         ref={previousRef}
-                        onClick={(e) =>
+                        onClick={(e) => {
+                          if (mode === "sketch") {
+                            setSketchPage((page) => Math.max(0, page - 1));
+                            return;
+                          }
                           navigate("previous", e.currentTarget, () => {
                             setLoading(true);
                             setOffset(Math.max(0, offset - LIMIT));
                             setIntent((previous) => ({ epoch: previous.epoch + 1, refresh: false }));
-                          })
-                        }
+                          });
+                        }}
                       >
                         上一页
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={loading || offset + LIMIT >= result.total}
+                        disabled={
+                          busy ||
+                          (mode === "sketch"
+                            ? (sketchPage + 1) * SKETCH_PAGE_SIZE >= resultTotal
+                            : offset + LIMIT >= resultTotal)
+                        }
                         ref={nextRef}
-                        onClick={(e) =>
+                        onClick={(e) => {
+                          if (mode === "sketch") {
+                            setSketchPage((page) => page + 1);
+                            return;
+                          }
                           navigate("next", e.currentTarget, () => {
                             setLoading(true);
                             setOffset(offset + LIMIT);
                             setIntent((previous) => ({ epoch: previous.epoch + 1, refresh: false }));
-                          })
-                        }
+                          });
+                        }}
                       >
                         下一页
                       </Button>
@@ -520,6 +768,25 @@ export default function MaterialsPage() {
                         className="size-24"
                       />
                     </div>
+                    {currentMatch && currentMatch.variants.length > 1 && (
+                      <div className="space-y-1">
+                        <p className="text-muted-foreground text-xs">同字形变体</p>
+                        <div className="flex flex-wrap gap-1">
+                          {currentMatch.variants.map((name) => (
+                            <Button
+                              key={name}
+                              size="sm"
+                              variant={name === current.asset.name ? "default" : "outline"}
+                              className="h-7 min-w-8 px-2 font-mono text-xs"
+                              disabled={variantBusy || exporting || name === current.asset.name}
+                              onClick={() => void pickVariant(name)}
+                            >
+                              {variantLabel(name)}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="space-y-2 text-sm">
                       <p className="text-muted-foreground text-xs">
                         {current.license} · 允许商用；分发时保留版权和许可声明。
@@ -619,6 +886,21 @@ export default function MaterialsPage() {
                   >
                     <Copy className="size-4" />
                     复制 PNG
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!current || exporting}
+                    onClick={() => {
+                      if (!current) return;
+                      setSimilarAnchor(current);
+                      setMode("sketch");
+                      setSketchPage(0);
+                      setNotice("");
+                    }}
+                  >
+                    <Search className="size-4" />
+                    找相似图标
                   </Button>
                   <Button
                     size="sm"

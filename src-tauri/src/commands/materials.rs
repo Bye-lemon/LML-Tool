@@ -162,21 +162,41 @@ struct Catalog {
 struct IconSearchEntry {
     name: String,
     style: String,
+    /// Iconify 的别名（旧名或同义名）。命中时返回父图标，不额外生成卡片。
+    aliases: Vec<String>,
 }
 impl Catalog {
     fn search_index(&self) -> &[IconSearchEntry] {
         self.search_index.get_or_init(|| {
-            self.data["icons"]
-                .as_object()
-                .into_iter()
-                .flat_map(|icons| icons.keys())
-                .filter_map(|name| {
-                    self.item(name).ok().map(|item| IconSearchEntry {
-                        name: name.clone(),
-                        style: item.style,
-                    })
-                })
-                .collect()
+            let Some(icons) = self.data["icons"].as_object() else {
+                return Vec::new();
+            };
+            let mut entries = Vec::with_capacity(icons.len());
+            let mut position: HashMap<&str, usize> = HashMap::with_capacity(icons.len());
+            for name in icons.keys() {
+                let Ok(item) = self.item(name) else {
+                    continue;
+                };
+                position.insert(name.as_str(), entries.len());
+                entries.push(IconSearchEntry {
+                    name: name.clone(),
+                    style: item.style,
+                    aliases: Vec::new(),
+                });
+            }
+            // 别名指向父图标；父图标被过滤（隐藏、品牌、SVG 非法）时别名一起丢弃。
+            if let Some(aliases) = self.data["aliases"].as_object() {
+                for (alias, value) in aliases {
+                    let Some(parent) = value["parent"].as_str() else {
+                        continue;
+                    };
+                    let Some(index) = position.get(parent).copied() else {
+                        continue;
+                    };
+                    entries[index].aliases.push(alias.clone());
+                }
+            }
+            entries
         })
     }
     fn validate(&self) -> Result<(), String> {
@@ -693,6 +713,16 @@ fn score(name: &str, groups: &[Vec<String>]) -> Option<u32> {
     }
     Some(total)
 }
+/// 名称与别名一起计分，取较高者：别名命中不改变返回的图标，只扩大可搜到的措辞。
+fn score_entry(entry: &IconSearchEntry, groups: &[Vec<String>]) -> Option<u32> {
+    let mut best = score(&entry.name, groups);
+    for alias in &entry.aliases {
+        if let Some(value) = score(alias, groups) {
+            best = Some(best.map_or(value, |current| current.max(value)));
+        }
+    }
+    best
+}
 fn search_catalogs(
     request: &MaterialSearchRequest,
     catalogs: &[Arc<Catalog>],
@@ -703,7 +733,7 @@ fn search_catalogs(
     for catalog in catalogs {
         for entry in catalog.search_index() {
             if request.style == "all" || entry.style == request.style {
-                if let Some(score) = score(&entry.name, &groups) {
+                if let Some(score) = score_entry(entry, &groups) {
                     candidates.push((score, catalog, entry));
                 }
             }
@@ -1127,6 +1157,95 @@ pub async fn materials_copy_svg(
     crate::blocking::run(move || {
         let item = resolve(&asset, &mut HashMap::new())?;
         export_svg(&item, size, &color)
+    })
+    .await?
+}
+
+/// 手绘索引的输入格式：每个可检索图标一行，五段用制表符分隔。
+/// 段序为名称、风格、宽、高、SVG 原文；前端按第一段作 id、最后一段建索引。
+fn sketch_pack(catalog: &Catalog) -> Result<Vec<u8>, String> {
+    let icons = catalog.data["icons"]
+        .as_object()
+        .ok_or("图标库缺少图标数据")?;
+    let mut out = String::with_capacity(icons.len() * 360);
+    let mut kept = 0usize;
+    for name in icons.keys() {
+        // 与搜索同一套过滤：隐藏、品牌、名称不合法与 SVG 校验失败的一律不进索引。
+        let Ok(item) = catalog.item(name) else {
+            continue;
+        };
+        out.push_str(name);
+        out.push('\t');
+        out.push_str(&item.style);
+        out.push('\t');
+        out.push_str(&item.width.to_string());
+        out.push('\t');
+        out.push_str(&item.height.to_string());
+        out.push('\t');
+        out.push_str(&item.svg);
+        out.push('\n');
+        kept += 1;
+    }
+    if kept == 0 {
+        return Err("图标库没有可用于手绘索引的图标".into());
+    }
+    Ok(out.into_bytes())
+}
+
+/// 把已缓存的图标库导出成手绘索引的输入包。不联网，未缓存时明确报错。
+#[tauri::command]
+pub async fn materials_sketch_pack(collection: String) -> Result<tauri::ipc::Response, String> {
+    definition(&collection)?;
+    let catalog = {
+        let cached_in_memory = memory()
+            .lock()
+            .map_err(|_| "缓存锁失败")?
+            .get(&collection)
+            .cloned();
+        match cached_in_memory {
+            Some(catalog) => catalog,
+            None => cached(&collection)?.ok_or("图标库尚未缓存，请先联网更新图标库")?,
+        }
+    };
+    let bytes = crate::blocking::run(move || sketch_pack(&catalog)).await??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+fn catalog_for(collection: &str) -> Result<Arc<Catalog>, String> {
+    if let Some(catalog) = memory()
+        .lock()
+        .map_err(|_| "缓存锁失败")?
+        .get(collection)
+        .cloned()
+    {
+        return Ok(catalog);
+    }
+    cached(collection)?.ok_or_else(|| format!("图标库 {collection} 尚未缓存"))
+}
+
+/// 按引用取回完整图标：手绘与相似结果先拿到 id，再补齐 SVG、许可与来源。
+/// 手绘结果来自内存索引，只有集合与名称，所以这里按集合取当前缓存，不用 revision 定位文件。
+#[tauri::command]
+pub async fn materials_resolve(items: Vec<MaterialRef>) -> Result<Vec<MaterialItem>, String> {
+    if items.is_empty() || items.len() > 512 {
+        return Err("图标数量无效".into());
+    }
+    crate::blocking::run(move || {
+        let mut catalogs: HashMap<String, Arc<Catalog>> = HashMap::new();
+        let mut out = Vec::with_capacity(items.len());
+        for asset in &items {
+            definition(&asset.collection)?;
+            let catalog = match catalogs.get(&asset.collection).cloned() {
+                Some(catalog) => catalog,
+                None => {
+                    let catalog = catalog_for(&asset.collection)?;
+                    catalogs.insert(asset.collection.clone(), catalog.clone());
+                    catalog
+                }
+            };
+            out.push(catalog.item(&asset.name)?);
+        }
+        Ok(out)
     })
     .await?
 }
