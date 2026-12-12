@@ -14,10 +14,12 @@ export function usePortForwardsQuery() {
     let cancelled = false;
     void listen(api.PORT_FORWARD_EVENT, () => {
       void client.invalidateQueries({ queryKey: queryKeys.portForward.tunnels });
-    }).then((unlisten) => {
-      if (cancelled) unlisten();
-      else dispose = unlisten;
-    });
+    })
+      .then((unlisten) => {
+        if (cancelled) unlisten();
+        else dispose = unlisten;
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
       dispose?.();

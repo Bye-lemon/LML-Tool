@@ -167,6 +167,14 @@ impl PortForwardState {
             };
             push_log(tunnel, "info", "配置已保存");
         } else {
+            if draft
+                .id
+                .as_deref()
+                .map(|id| !id.trim().is_empty())
+                .unwrap_or(false)
+            {
+                return Err("隧道已不存在（可能已被删除），请新建一条".to_string());
+            }
             let mut tunnel = RuntimeTunnel::new(config.clone(), draft.ephemeral);
             push_log(&mut tunnel, "info", "已创建隧道草稿");
             data.tunnels.push(tunnel);
@@ -272,6 +280,41 @@ impl PortForwardState {
     }
 
     fn spawn_for(&self, id: &str, attempt: u32) -> Result<(), String> {
+        // 端口占用判定只做一次快速试绑定；占用进程查询（netstat）可能几百毫秒，放到锁外，
+        // 避免启动隧道时把列表/停止等命令一起卡住。
+        let conflict = {
+            let data = self.lock();
+            let Some(tunnel) = data.tunnels.iter().find(|t| t.config.id == id) else {
+                return Err("隧道不存在".into());
+            };
+            let config = &tunnel.config;
+            if config.direction == Direction::L
+                && !port_available(&config.listen_address, config.listen_port)
+            {
+                Some(config.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(config) = conflict {
+            let owner = listener_owner(&config.listen_address, config.listen_port);
+            let message = match owner {
+                Some(owner) => format!("本地端口 {} 已被 {owner} 占用", config.listen_port),
+                None => format!("本地端口 {} 已被占用", config.listen_port),
+            };
+            let mut data = self.lock();
+            if let Some(tunnel) = data.tunnels.iter_mut().find(|t| t.config.id == id) {
+                tunnel.status = Status::Error;
+                tunnel.message = Some(message.clone());
+                tunnel.pid = None;
+                tunnel.child = None;
+                push_log(tunnel, "error", message);
+            }
+            drop(data);
+            self.emit(true);
+            return Ok(());
+        }
+
         let (config, run_id, stderr) = {
             let mut data = self.lock();
             let index = data
@@ -280,25 +323,6 @@ impl PortForwardState {
                 .position(|t| t.config.id == id)
                 .ok_or("隧道不存在")?;
             let config = data.tunnels[index].config.clone();
-
-            if config.direction == Direction::L
-                && !port_available(&config.listen_address, config.listen_port)
-            {
-                let owner = listener_owner(&config.listen_address, config.listen_port);
-                let message = match owner {
-                    Some(owner) => format!("本地端口 {} 已被 {owner} 占用", config.listen_port),
-                    None => format!("本地端口 {} 已被占用", config.listen_port),
-                };
-                let tunnel = &mut data.tunnels[index];
-                tunnel.status = Status::Error;
-                tunnel.message = Some(message.clone());
-                tunnel.pid = None;
-                tunnel.child = None;
-                push_log(tunnel, "error", message);
-                drop(data);
-                self.emit(true);
-                return Ok(());
-            }
 
             let ssh = match ssh_program() {
                 Ok(path) => path,
@@ -372,9 +396,17 @@ impl PortForwardState {
     fn spawn_stderr_reader(&self, id: String, run_id: u64, stderr: ChildStderr) {
         let state = self.clone();
         thread::spawn(move || {
-            let reader = BufReader::new(stderr);
-            for line in reader.lines() {
-                let Ok(line) = line else { break };
+            let mut reader = BufReader::new(stderr);
+            let mut buffer = Vec::new();
+            loop {
+                buffer.clear();
+                match reader.read_until(b'\n', &mut buffer) {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+                // ssh 的报错偶尔夹杂非 UTF-8 字节，丢整行会让后续日志一起消失。
+                let line = String::from_utf8_lossy(&buffer);
                 let text = line.trim().to_string();
                 if text.is_empty() {
                     continue;

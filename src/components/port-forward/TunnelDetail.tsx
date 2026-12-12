@@ -165,7 +165,9 @@ export function TunnelDetail({
                   onClick={() => onDraft({ direction })}
                   className={cn(
                     "focus-windows rounded px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none",
-                    active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                    active
+                      ? "bg-card text-foreground shadow-[var(--shadow-raised)]"
+                      : "text-muted-foreground hover:text-foreground",
                     busy && "cursor-not-allowed opacity-50",
                   )}
                 >

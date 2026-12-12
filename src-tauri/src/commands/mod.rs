@@ -22,6 +22,8 @@ mod backup;
 mod code_stats;
 mod config;
 mod ec2;
+mod ec2_ssh;
+pub use ec2_ssh::*;
 mod env;
 mod environment_scenes;
 mod network_diagnostics;

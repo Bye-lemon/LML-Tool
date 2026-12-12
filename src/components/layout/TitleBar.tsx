@@ -5,6 +5,7 @@ import appIcon from "../../../src-tauri/icons/icon.png";
 import { WINDOW_DOCUMENT_EVENT } from "@/lib/window-document";
 import { getRouteTitle } from "@/lib/routes";
 import { TaskCenter } from "@/components/layout/TaskCenter";
+import { TodoInbox } from "@/components/layout/TodoInbox";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { ShellIcon } from "@/components/ui/shell-icon";
@@ -173,6 +174,7 @@ export function TitleBar() {
           {title}
         </span>
       </div>
+      <TodoInbox />
       <TaskCenter />
       <div
         role="toolbar"

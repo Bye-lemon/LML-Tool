@@ -11,7 +11,8 @@ pub(crate) fn app_cache_dir() -> PathBuf {
 }
 
 pub(crate) fn config_dir() -> PathBuf {
-    // 诊断/开发逃生口：安全软件拦截用户目录写入时，把配置与备份一起挪出去。
+    // 诊断/开发逃生口（仅 debug 构建）：安全软件拦截用户目录写入时把配置与备份挪出去。
+    #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("LML_TOOL_HOME") {
         return PathBuf::from(dir);
     }

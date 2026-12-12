@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useEc2Tracking } from "@/hooks/useEc2Tracking";
 import {
@@ -16,7 +16,9 @@ import { PageShell } from "@/components/layout/PageShell";
 import { TablePageSkeleton, TableRowsSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/layout/EmptyState";
-import { Ec2InstanceTable } from "@/components/ec2/Ec2InstanceTable";
+import { Ec2InstanceTable, type Ec2InstanceRow } from "@/components/ec2/Ec2InstanceTable";
+import { Ec2SshBindDialog } from "@/components/ec2/Ec2SshBindDialog";
+import { Ec2SshBindingCell } from "@/components/ec2/Ec2SshBindingCell";
 import { StatusBadge } from "@/components/layout/StatusBadge";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
@@ -33,8 +35,23 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEc2RebootMutation, useEc2StartMutation, useEc2StopMutation } from "@/hooks/useMutations";
 import { useEc2Instances, useEc2Tenants } from "@/hooks/useQueries";
+import {
+  useBindEc2Ssh,
+  useCreateEc2SshHost,
+  useEc2SshBindings,
+  useSyncAllEc2Ssh,
+  useSyncEc2Ssh,
+  useUnbindEc2Ssh,
+} from "@/hooks/useEc2Ssh";
+import { useSshConfigQuery } from "@/hooks/useSshConfigQueries";
+import { summarizeSync } from "@/lib/ec2-ssh";
+import { watchEc2SshAfterStart } from "@/lib/ec2-ssh-api";
+import { addInboxItem } from "@/lib/todo-inbox";
+import { directiveOf, parseSshConfig } from "@/lib/ssh-config";
+import type { Ec2SshBinding } from "@/types/ec2-ssh";
 import { getEc2InstanceDetail } from "@/lib/tauri-commands";
-import { notifyOperationError } from "@/lib/feedback";
+import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { toast } from "@/lib/toast";
 import { parseConnectionError } from "@/lib/connection-error";
 import { getAlwaysShowTableActions } from "@/lib/toolbox-storage";
 import { cn } from "@/lib/utils";
@@ -56,7 +73,6 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   const [selectedTenantId, setSelectedTenantId] = useState("");
   const [instanceQuery, setInstanceQuery] = useState("");
   const tracked = useEc2Tracking(selectedTenantId);
-  const [rebootAccepted, setRebootAccepted] = useState<{ tenantId: string; instanceId: string } | null>(null);
   const {
     data: instances = [],
     isLoading: instancesLoading,
@@ -75,6 +91,89 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   }, [instances, instanceQuery]);
   const [actionKey, setActionKey] = useState<string | null>(null);
   const alwaysShowActions = getAlwaysShowTableActions();
+
+  const sshBindings = useEc2SshBindings();
+  const sshConfig = useSshConfigQuery(null);
+  const bindSsh = useBindEc2Ssh();
+  const unbindSsh = useUnbindEc2Ssh();
+  const syncSsh = useSyncEc2Ssh();
+  const syncAllSsh = useSyncAllEc2Ssh();
+  const createSshHost = useCreateEc2SshHost();
+  const [bindRow, setBindRow] = useState<Ec2InstanceRow | null>(null);
+  const [bindOpen, setBindOpen] = useState(false);
+
+  const sshContent = sshConfig.data?.content ?? "";
+  const sshHosts = useMemo(() => {
+    if (!sshContent) return [];
+    const seen = new Set<string>();
+    for (const host of parseSshConfig(sshContent).hosts) {
+      for (const pattern of host.patterns) {
+        if (pattern && !/[*?!]/.test(pattern)) seen.add(pattern);
+      }
+    }
+    return [...seen];
+  }, [sshContent]);
+  const hostNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!sshContent) return map;
+    for (const host of parseSshConfig(sshContent).hosts) {
+      const value = directiveOf(host, "HostName")?.value;
+      if (!value) continue;
+      for (const pattern of host.patterns) map.set(pattern, value);
+    }
+    return map;
+  }, [sshContent]);
+  const bindingMap = useMemo(() => {
+    const map = new Map<string, Ec2SshBinding>();
+    for (const binding of sshBindings.data ?? []) {
+      if (binding.tenantId === selectedTenantId) map.set(binding.machineKey, binding);
+    }
+    return map;
+  }, [sshBindings.data, selectedTenantId]);
+
+  // 操作跟踪从「页面上的裸文本」改成 toast：一次操作只提示一次，最终结果仍然明确。
+  const seenOps = useRef(new Map<string, string>());
+  useEffect(() => {
+    for (const op of tracked) {
+      const key = `${op.instanceId}:${op.phase}:${op.startedAt}`;
+      if (seenOps.current.get(op.instanceId) === key) continue;
+      seenOps.current.set(op.instanceId, key);
+      const label = op.target === "running" ? "运行" : "停止";
+      if (op.phase === "complete") {
+        notifyOperationSuccess("实例状态已确认", `${op.instanceId}：已确认${label}`);
+      } else if (op.phase === "timeout") {
+        notifyOperationError("两分钟内未确认目标状态", `${op.instanceId}：请刷新核实，勿重复提交操作。`);
+      } else {
+        toast.info("操作请求已受理", `${op.instanceId}：正在查询实际状态…`);
+      }
+    }
+  }, [tracked]);
+
+  const handleSyncRow = async (row: Ec2InstanceRow) => {
+    try {
+      const result = await syncSsh.mutateAsync({ tenantId: selectedTenantId, machineKey: row.key });
+      if (result.ok) {
+        notifyOperationSuccess(result.sshHost, result.message);
+        if (result.knownHostsHashed && !result.knownHostsStale) {
+          addInboxItem({
+            id: "known-hosts:hashed",
+            title: "known_hosts 里有哈希条目",
+            detail: "旧 IP 的条目按哈希保存，无法自动匹配；需要时请手动清理。",
+          });
+        }
+        if (result.knownHostsStale && result.oldIp) {
+          addInboxItem({
+            id: `known-hosts:${result.oldIp}`,
+            title: `known_hosts 里还留着 ${result.oldIp}`,
+            detail: "旧 IP 的主机指纹已经用不上了，清理后 SSH 不会再被旧条目干扰。",
+            cleanIp: result.oldIp,
+          });
+        }
+      } else notifyOperationError("同步失败", result.message);
+    } catch (error) {
+      notifyOperationError("同步失败", error);
+    }
+  };
 
   if (tenants && !tenants.some((tenant) => tenant.tenant_id === selectedTenantId)) {
     const next = tenants[0]?.tenant_id ?? "";
@@ -103,10 +202,12 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       }
     });
 
-  const handleStart = (tenantId: string, instanceId: string) =>
-    withAction(`${instanceId}:start`, async () => {
+  const handleStart = (tenantId: string, row: Ec2InstanceRow) =>
+    withAction(`${row.id}:start`, async () => {
       try {
-        await startMutation.mutateAsync({ tenantId, instanceId });
+        await startMutation.mutateAsync({ tenantId, instanceId: row.id });
+        const binding = bindingMap.get(row.key);
+        if (binding?.autoSync) void watchEc2SshAfterStart(tenantId, row.key);
       } catch (err) {
         notifyOperationError("开机失败", err);
       }
@@ -131,7 +232,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
     await withAction(`${instanceId}:reboot`, async () => {
       try {
         await rebootMutation.mutateAsync({ tenantId, instanceId });
-        setRebootAccepted({ tenantId, instanceId });
+        toast.info("重启请求已受理", `实例「${alias}」已提交，稍后刷新查看状态。`);
       } catch (err) {
         notifyOperationError("重启失败", err);
       }
@@ -220,6 +321,24 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
           ))}
         </SelectContent>
       </Select>
+      {(sshBindings.data ?? []).some((binding) => binding.tenantId === selectedTenantId) && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={syncAllSsh.isPending}
+          onClick={async () => {
+            try {
+              const results = await syncAllSsh.mutateAsync();
+              notifyOperationSuccess("同步完成", summarizeSync(results));
+            } catch (error) {
+              notifyOperationError("同步失败", error);
+            }
+          }}
+        >
+          {syncAllSsh.isPending ? <Spinner size="sm" /> : null}
+          同步全部
+        </Button>
+      )}
       <Button type="button" variant="outline" onClick={() => void refetchInstances()} disabled={tableLoading}>
         {tableLoading ? (
           <>
@@ -245,21 +364,6 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
         </div>
       ) : (
         <ToolPageHead title="EC2 机器" note={tenantMeta} actions={actions} />
-      )}
-      {tracked.map((op) => (
-        <p key={op.instanceId} role="status" className="mb-2 text-sm">
-          {op.instanceId}：
-          {op.phase === "complete"
-            ? `已确认${op.target === "running" ? "运行" : "停止"}`
-            : op.phase === "timeout"
-              ? "两分钟内未确认目标状态，已停止自动查询；请刷新核实，勿重复提交。"
-              : "操作请求已受理，正在查询实际状态…"}
-        </p>
-      ))}
-      {rebootAccepted?.tenantId === selectedTenantId && (
-        <p role="status" className="mb-2 text-sm">
-          {rebootAccepted.instanceId}：重启请求已受理；运行状态本身不能证明重启完成，请核实实例内服务。
-        </p>
       )}
 
       {listError && (
@@ -306,6 +410,20 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
               <Ec2InstanceTable
                 instances={visibleInstances}
                 renderStatus={(row) => <StatusBadge state={safeState(row.state)} />}
+                renderSshBinding={(row) => {
+                  const binding = bindingMap.get(row.key);
+                  return (
+                    <Ec2SshBindingCell
+                      binding={binding}
+                      row={row}
+                      hostName={binding ? (hostNameMap.get(binding.sshHost) ?? null) : null}
+                      onOpen={() => {
+                        setBindRow(row);
+                        setBindOpen(true);
+                      }}
+                    />
+                  );
+                }}
                 renderActions={(row) => {
                   const isRunning = row.state === "running";
                   const isStopped = row.state === "stopped";
@@ -325,7 +443,7 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
                           size="sm"
                           className="h-8 shrink-0 px-2.5"
                           disabled={!!actionKey || !!listError}
-                          onClick={() => handleStart(selectedTenantId, row.id)}
+                          onClick={() => handleStart(selectedTenantId, row)}
                         >
                           {busy(row.id, "start") ? <Spinner size="xs" /> : <Power className="h-3.5 w-3.5" />}
                           开机
@@ -394,6 +512,27 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
           </CardContent>
         </Card>
       ) : null}
+
+      <Ec2SshBindDialog
+        open={bindOpen}
+        onOpenChange={(next) => {
+          setBindOpen(next);
+          if (!next) setBindRow(null);
+        }}
+        tenantId={selectedTenantId}
+        row={bindRow}
+        binding={bindRow ? bindingMap.get(bindRow.key) : undefined}
+        hosts={sshHosts}
+        busy={bindSsh.isPending || createSshHost.isPending}
+        onBind={async (input) => bindSsh.mutateAsync(input)}
+        onCreateHost={async (input) => createSshHost.mutateAsync(input)}
+        onUnbind={async () => {
+          if (bindRow) await unbindSsh.mutateAsync({ tenantId: selectedTenantId, machineKey: bindRow.key });
+        }}
+        onSynced={() => {
+          if (bindRow) void handleSyncRow(bindRow);
+        }}
+      />
     </Container>
   );
 }

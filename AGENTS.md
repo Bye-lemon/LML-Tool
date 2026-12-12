@@ -42,7 +42,7 @@ $env:WEBVIEW2_USER_DATA_FOLDER = "D:\PlayGround\lml-tool\target\dev-webview"
 npm run tauri:dev
 ```
 
-- 变量只对当前终端有效；实现见 `src-tauri/src/paths.rs`、`src-tauri/src/storage/mod.rs`。
+- 变量只对当前终端有效，且只在 debug 构建生效（安装版忽略）；实现见 `src-tauri/src/paths.rs`、`src-tauri/src/storage/mod.rs`。
 - 端点安全软件偶尔也拦 WebView2 建窗：panic os error 5 或 `WebView2 error 0x8000FFFF`，且没有 `[setup]` 输出。改走安装版验收或给 exe 加白名单，不是代码问题。
 
 ## 构建与磁盘

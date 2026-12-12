@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AlertTriangle, Copy, FileText, Trash2 } from "@/components/ui/fluent-icons";
+import { open } from "@tauri-apps/plugin-dialog";
+import { AlertTriangle, Copy, FileText, FolderOpen, Trash2 } from "@/components/ui/fluent-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -271,24 +272,46 @@ export function SshHostForm({
               </SelectContent>
             </Select>
           )}
-          <Field
-            label="私钥（IdentityFile）"
-            description={
-              identityCount > 1
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="host-identity-file">
+              私钥（IdentityFile）
+            </label>
+            <div className="flex gap-2">
+              <Input
+                id="host-identity-file"
+                value={draft.identityFile}
+                onChange={(event) => update("identityFile", event.target.value)}
+                disabled={locked}
+                placeholder="~/.ssh/id_ed25519"
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-9 w-9 shrink-0"
+                aria-label="选择私钥文件"
+                disabled={locked}
+                onClick={async () => {
+                  try {
+                    const picked = await open({ title: "选择私钥文件", multiple: false, directory: false });
+                    if (typeof picked === "string" && picked) update("identityFile", picked);
+                  } catch {
+                    // 用户取消或选择器不可用时不打断填写。
+                  }
+                }}
+              >
+                <FolderOpen />
+              </Button>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {identityCount > 1
                 ? "存在多个 IdentityFile；选择其中一个编辑，其余保持原文。"
-                : "可写 ~/.ssh/ 下的文件名或绝对路径。"
-            }
-          >
-            <Input
-              value={draft.identityFile}
-              onChange={(event) => update("identityFile", event.target.value)}
-              disabled={locked}
-              placeholder="~/.ssh/id_ed25519"
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-            />
-          </Field>
+                : "可写 ~/.ssh/ 下的文件名或绝对路径。"}
+            </p>
+          </div>
         </div>
 
         <Field label="跳板（ProxyJump）" description="可写 user@host 或 user@host:port。">

@@ -24,9 +24,10 @@ interface Ec2InstanceTableProps {
   instances: Ec2InstanceRow[];
   renderActions: (row: Ec2InstanceRow) => ReactNode;
   renderStatus: (row: Ec2InstanceRow) => ReactNode;
+  renderSshBinding?: (row: Ec2InstanceRow) => ReactNode;
 }
 
-export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2InstanceTableProps) {
+export function Ec2InstanceTable({ instances, renderActions, renderStatus, renderSshBinding }: Ec2InstanceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualize = instances.length > VIRTUAL_LIST_THRESHOLD;
   const columns: DataGridColumn<Ec2InstanceRow>[] = [
@@ -84,6 +85,17 @@ export function Ec2InstanceTable({ instances, renderActions, renderStatus }: Ec2
       size: 160,
       cell: (row) => <DataGridCell className="font-mono text-xs">{row.ip || "—"}</DataGridCell>,
     },
+    ...(renderSshBinding
+      ? [
+          {
+            id: "ssh",
+            header: "SSH 绑定",
+            size: 210,
+            minSize: 160,
+            cell: (row: Ec2InstanceRow) => <DataGridCell>{renderSshBinding(row)}</DataGridCell>,
+          },
+        ]
+      : []),
     {
       id: "actions",
       header: "操作",

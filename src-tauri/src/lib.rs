@@ -12,6 +12,7 @@ mod desktop_integration;
 mod dsh_plugins;
 mod dto;
 mod ec2;
+mod ec2_ssh;
 mod ec2_model;
 mod env;
 mod environment_scenes;
@@ -376,6 +377,16 @@ pub fn run() {
             commands::port_forward_start,
             commands::port_forward_stop,
             commands::port_forward_keep,
+            commands::ec2_ssh_bindings,
+            commands::ec2_ssh_bind,
+            commands::ec2_ssh_unbind,
+            commands::ec2_ssh_preview,
+            commands::ec2_ssh_sync,
+            commands::ec2_ssh_sync_all,
+            commands::ec2_ssh_create_host,
+            commands::ec2_ssh_known_hosts_stale,
+            commands::ec2_ssh_known_hosts_clean,
+            commands::ec2_ssh_watch_start,
             commands::list_port_listeners_cmd,
             commands::lookup_port_cmd,
             commands::kill_port_process_cmd,

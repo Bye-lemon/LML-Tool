@@ -6,7 +6,8 @@ use std::{fs, path::PathBuf, sync::Mutex};
 pub(crate) static OPERATIONS: Mutex<()> = Mutex::new(());
 
 pub(crate) fn control_dir() -> PathBuf {
-    // 诊断/开发逃生口：安全软件拦截 %LOCALAPPDATA% 时，可以把存储锁挪到别处。
+    // 诊断/开发逃生口（仅 debug 构建）：安全软件拦截 %LOCALAPPDATA% 时把存储锁挪到别处。
+    #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("LML_TOOL_STORAGE_DIR") {
         return PathBuf::from(dir);
     }

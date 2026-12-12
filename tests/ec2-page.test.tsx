@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   showDetail: vi.fn(),
   error: vi.fn(),
   refetch: vi.fn(),
+  success: vi.fn(),
+  info: vi.fn(),
 }));
 vi.mock("@/hooks/useQueries", () => ({ useEc2Tenants: mocks.tenants, useEc2Instances: mocks.instances }));
 vi.mock("@/hooks/useMutations", () => ({
@@ -24,7 +26,20 @@ vi.mock("@/hooks/useMutations", () => ({
   useEc2RebootMutation: () => ({ mutateAsync: mocks.reboot }),
 }));
 vi.mock("@/lib/tauri-commands", () => ({ getEc2InstanceDetail: mocks.detail }));
-vi.mock("@/lib/feedback", () => ({ notifyOperationError: mocks.error }));
+vi.mock("@/lib/feedback", () => ({ notifyOperationError: mocks.error, notifyOperationSuccess: mocks.success }));
+vi.mock("@/lib/toast", () => ({
+  toast: { info: mocks.info, success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+}));
+vi.mock("@/hooks/useSshConfigQueries", () => ({ useSshConfigQuery: () => ({ data: { content: "" } }) }));
+vi.mock("@/hooks/useEc2Ssh", () => ({
+  useEc2SshBindings: () => ({ data: [] }),
+  useEc2SshPreview: () => ({ data: null, isFetching: false, error: null }),
+  useBindEc2Ssh: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUnbindEc2Ssh: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSyncEc2Ssh: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSyncAllEc2Ssh: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateEc2SshHost: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
 vi.mock("@/components/layout/ConfirmProvider", () => ({
   useModals: () => ({ showConfirm: mocks.confirm, showEc2Detail: mocks.showDetail }),
 }));
@@ -163,14 +178,11 @@ it("labels cached rows and disables operations after a failed refresh", () => {
   expect(screen.getByRole("button", { name: "更多操作" })).toBeDisabled();
 });
 
-it("labels reboot as accepted rather than complete and hides that notice for other tenants", async () => {
+it("reports reboot acceptance as info rather than claiming completion", async () => {
   mocks.reboot.mockResolvedValue("accepted");
-  const view = render(page());
+  render(page());
   await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "重启" }));
-  expect(await screen.findByText(/重启请求已受理/)).toHaveTextContent("运行状态本身不能证明重启完成");
-  expect(screen.queryByText(/已确认运行/)).not.toBeInTheDocument();
-  mocks.tenants.mockReturnValue({ data: [{ tenant_id: "mock-b", aws: { alias: "Mock B" } }], isLoading: false });
-  view.rerender(page());
-  await waitFor(() => expect(screen.queryByText(/重启请求已受理/)).not.toBeInTheDocument());
+  await waitFor(() => expect(mocks.info).toHaveBeenCalledWith("重启请求已受理", expect.stringContaining("已提交")));
+  expect(mocks.success).not.toHaveBeenCalled();
 });
