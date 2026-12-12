@@ -31,7 +31,7 @@ const ComboboxLabel = React.forwardRef<HTMLLabelElement, React.ComponentProps<ty
 );
 ComboboxLabel.displayName = "ComboboxLabel";
 
-/** Layout wrapper kept for the original Dice API; the SDK input owns the behavior. */
+/** 布局包装层；输入与列表行为由 SDK 提供。 */
 const ComboboxAnchor = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
     <div ref={ref} className={cn("relative flex min-w-0 items-center", className)} {...props} />

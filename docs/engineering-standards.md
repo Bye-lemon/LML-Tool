@@ -29,8 +29,9 @@
 | 批量操作栏 | UI SDK Toolbar | `src/components/ui/action-bar.tsx`；选择状态由页面持有 |
 | 两栏工作台 | UI SDK Resizable | `src/components/ui/workbench-split.tsx`；窄窗回退与比例持久化在适配层 |
 | 通用统计图表 | TanStack Charts | 笛卡尔图复用 `src/components/charts/CartesianChart.tsx`、`chart-model.ts` |
-| 数据表格 | Dice UI 适配层 + TanStack Table | `src/components/ui/data-grid.tsx`；行选择用 `TableAgent` 暴露稳定 ID |
-| 步骤与排序 | Dice UI 源码适配 | `src/components/ui/stepper.tsx`、`src/components/ui/sortable.tsx` |
+| 数据表格 | 项目 DataGrid + TanStack Table | `src/components/ui/data-grid.tsx`；状态订阅与特性包都在此文件；行选择用 `TableAgent` 暴露稳定 ID |
+| 步骤条 | 项目自有 Fluent 步骤条 | `src/components/ui/stepper.tsx`；tablist 语义、完成态与禁用步骤由适配层维护 |
+| 拖拽排序 | dnd-kit + 项目适配层 | `src/components/ui/sortable.tsx`；鼠标、触摸与键盘三套传感器，SDK 没有排序原语 |
 | 长列表虚拟化 | TanStack Virtual | 通过 `useVirtualizerSnapshot` 读取可变实例 |
 | 防抖、节流和批处理 | TanStack Pacer | `src/lib/pacing.ts` |
 | 应用级快捷键 | TanStack Hotkeys + 项目注册层 | `src/lib/shortcuts.ts`、`useAppShortcut` |
@@ -67,7 +68,8 @@
 - 图表职责例外：正则结构图 / 向量投影 / Trace 时间轴 / 证据关系允许 SVG 或 Canvas；图像掩膜编辑用 Konva；单值额度环和音频波形允许局部 SVG；独立导出报告保持自包含。Recharts 只用于 `tests/fixtures`。
 - **动效**：进入、退出、列表和布局编排用 Motion；简单 hover / focus / pressed 颜色过渡和持续加载允许 CSS。默认参数为 `DURATION.micro`、`DURATION.ui`、`EASE.expoOut`、`ENTER_Y`、`STAGGER_MS`，启动前调用 `applyMotionTokens()` 发布为 CSS 变量。React 用 `useWindowsReducedMotion`，CSS 同时处理媒体查询与 `data-windows-reduced-motion`；减少动态效果时保留文字状态和操作反馈。
 - **控件**：普通按钮、复选框、输入和选择器使用 `src/components/ui`。原生元素允许存在于共享控件内部、隐藏文件输入、range / color 等专用控件、标题栏和图节点中。自定义可见控件须明确热区、焦点、禁用、键盘和高对比度行为。
-- **UI SDK**：行为、ARIA、焦点与键盘由 `@ui-sdk/react` parts 提供；颜色、尺寸、材质和动效由 Tailwind 与 Windows token 提供。业务页面只从 `src/components/ui/` 导入。使用前读 `node_modules/@ui-sdk/react/docs/llms.txt`，自建 primitive 再读 `core.md` 与 `rendering.md`。不引入 `@ui-sdk/core/web.css`；浮层使用浏览器 top layer，需检查父级选择器和事件冒泡。迁移期 Radix/shadcn 仅作待清退存量，禁止新增。
+- **UI SDK**：行为、ARIA、焦点与键盘由 `@ui-sdk/react` parts 提供；颜色、尺寸、材质和动效由 Tailwind 与 Windows token 提供。业务页面只从 `src/components/ui/` 导入。使用前读 `node_modules/@ui-sdk/react/docs/llms.txt`，自建 primitive 再读 `core.md` 与 `rendering.md`。不引入 `@ui-sdk/core/web.css`；浮层使用浏览器 top layer，需检查父级选择器和事件冒泡。
+- 项目不再依赖 `@base-ui/*`、`@radix-ui/*` 或 vendored 的第三方组件源码；SDK 没有原语的能力（步骤条、拖拽排序）按同一套 token 自己实现，ESLint 保留对 `@base-ui/*` 的禁令作为回退防线。
 - `NativeSelect` 兼容原生 value / change；单选保留原生表单值并复用项目 `Select` 弹层，多选 / listbox 保留原生 `<select>`。复杂列表直接用 `Select`。
 
 ## 5. 数据访问、调度与反馈

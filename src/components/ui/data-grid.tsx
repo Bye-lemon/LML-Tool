@@ -8,15 +8,39 @@ import {
   type RefObject,
   type ReactNode,
   type HTMLAttributes,
+  type ComponentProps,
 } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "@/components/ui/fluent-icons";
-import { useTable, type ColumnDef } from "@tanstack/react-table";
-import { DataTableLayout, DataTableBody } from "../../../vendor/diceui/data-table";
-import { dataTableFeatures as features } from "../../../vendor/diceui/data-table-features";
+import {
+  columnOrderingFeature,
+  columnPinningFeature,
+  columnResizingFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  createSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_basic,
+  sortFn_text,
+  tableFeatures,
+  useTable,
+  type ColumnDef,
+  type ReactTable,
+  type RowData,
+} from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 import { useVirtualizerSnapshot } from "@/hooks/useVirtualizerSnapshot";
 import { Button } from "./button";
-import { DataGridRow, DataGridHeader, DataGridHead, DataGridCell } from "./data-grid-primitives";
+import {
+  DataGridRow,
+  DataGridHeader,
+  DataGridHead,
+  DataGridCell,
+  DataGridBody,
+  DataGridTable,
+} from "./data-grid-primitives";
 
 /** Cell renderers own their semantic th/td and existing business controls. */
 export interface DataGridColumn<T extends object> {
@@ -47,10 +71,58 @@ export interface DataGridProps<T extends object> extends Omit<HTMLAttributes<HTM
   rowHeight?: number;
 }
 
+/** 列的排序、固定、缩放、显隐、行选择与分页由这一份特性包统一注册；过滤仍归页面所有。 */
+const features = tableFeatures({
+  columnOrderingFeature,
+  columnPinningFeature,
+  columnResizingFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
+});
+
+type DataGridFeatures = typeof features;
+
+interface DataGridTableLayoutProps<TData extends RowData> extends ComponentProps<"table"> {
+  table: ReactTable<DataGridFeatures, TData, unknown>;
+  unwrapped?: boolean;
+}
+
+/**
+ * 把表格状态订阅留在渲染边界内：列定义每次渲染都产生新对象，React Compiler 不能为它缓存身份。
+ */
+function DataGridTableLayout<TData extends RowData>({
+  table,
+  children,
+  className,
+  unwrapped,
+  ...props
+}: DataGridTableLayoutProps<TData>) {
+  return (
+    <table.Subscribe
+      selector={(state) => ({
+        columnOrder: state.columnOrder,
+        columnPinning: state.columnPinning,
+        columnSizing: state.columnSizing,
+        columnVisibility: state.columnVisibility,
+      })}
+    >
+      {() => (
+        <DataGridTable unwrapped={unwrapped} className={cn("border-collapse", className)} {...props}>
+          {children}
+        </DataGridTable>
+      )}
+    </table.Subscribe>
+  );
+}
+
 /**
  * Fluent application rendering adapter for TanStack Table v9.
- * Dice UI composition retains business-owned cells and virtual rows, with
- * subscriptions inside the rendering boundary for React Compiler.
+ * 业务列单元格与虚拟行仍由页面持有，状态订阅留在渲染边界内以配合 React Compiler。
  */
 export function DataGrid<T extends object>({
   data,
@@ -118,7 +190,7 @@ export function DataGrid<T extends object>({
     return { position: "sticky", [pin === "start" ? "insetInlineStart" : "insetInlineEnd"]: offset, zIndex: 1 };
   };
   return (
-    <DataTableLayout
+    <DataGridTableLayout
       table={table}
       unwrapped={unwrapped}
       {...props}
@@ -202,7 +274,7 @@ export function DataGrid<T extends object>({
           ))}
         </DataGridHeader>
       )}
-      <DataTableBody {...bodyProps}>
+      <DataGridBody {...bodyProps}>
         {beforeRows}
         {paddingTop > 0 && (
           <DataGridRow aria-hidden="true">
@@ -230,8 +302,8 @@ export function DataGrid<T extends object>({
           </DataGridRow>
         )}
         {afterRows}
-      </DataTableBody>
-    </DataTableLayout>
+      </DataGridBody>
+    </DataGridTableLayout>
   );
 }
 

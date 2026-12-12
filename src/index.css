@@ -5,11 +5,6 @@
 @import "tailwindcss";
 @import "./styles/windows-theme.css";
 @import "./styles/responsive-layout.css";
-@source "../vendor/diceui/data-table.tsx";
-@source "../vendor/diceui/stepper.tsx";
-@source "../vendor/diceui/sortable.tsx";
-@source "../vendor/diceui/combobox.tsx";
-@source "../vendor/diceui/action-bar.tsx";
 
 @custom-variant dark (&:is(.dark *));
 

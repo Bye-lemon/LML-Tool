@@ -47,3 +47,11 @@
 
 - 统计图表统一 TanStack Charts；Recharts 只保留在 `tests/fixtures` 作为历史性能对照，生产依赖图不引用。
 - 正则结构图、向量投影、Trace 时间轴和证据关系允许 SVG / Canvas；图像掩膜编辑用 Konva；单值额度环和音频波形允许局部 SVG。
+
+## 7. 去掉 base-ui 与 vendored 组件源码
+
+- Dice UI 的 data-table / stepper / sortable 依赖 Base UI 的 `useRender`、`mergeProps` 与 `@diceui/combobox` 原语，把三个第三方包和一份脱离上游的源码副本一起带进仓库。表格布局早期参考它的 DataTableLayout（MIT），重写后不再包含其源码。
+- 现在的分工：表格特性包与状态订阅在 `src/components/ui/data-grid.tsx` 里直接注册；步骤条按 tablist 语义由适配层自己实现，完成态按步骤顺序推断、显式 `completed` 优先；排序保留 dnd-kit，只重写外壳与中文播报。
+- 代价是步骤条的焦点、键位和禁用语义由我们自己维护，`tests/stepper.test.tsx` 固定了 manual / automatic 激活、禁用步骤跳过、方向键与 Home/End、`forceMount` 面板这几条行为。ESLint 仍禁止 `@base-ui/*` 与 `@radix-ui/*`，避免依赖悄悄回流。
+- 复核条件：需要步骤切换前校验（`onValidate` 一类）或多列步骤条时，先评估 `@ui-sdk/react` 的 tabs 控制器再决定是扩展现有实现；dnd-kit 出现无障碍或维护性问题时，按「键盘优先的按钮式排序」评估替代。
+
