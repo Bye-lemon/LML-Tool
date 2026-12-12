@@ -29,13 +29,17 @@ export function TodoInbox() {
     let cancelled = false;
     void listen<Ec2SshChange>(EC2_SSH_EVENT, (event) => {
       const payload = event.payload;
-      if (!payload?.sshHost || !payload.ok) return;
-      addInboxItem({
-        id: `ec2-ssh:${payload.machineKey ?? payload.sshHost}:${payload.ip ?? ""}`,
-        title: `${payload.sshHost} 的 IP 已更新为 ${payload.ip ?? ""}`,
-        detail: "运行中的端口转发隧道仍在用旧地址，重启后生效。",
-        route: "/ec2",
-      });
+      if (!payload?.sshHost) return;
+      // 成功保持无感：不弹提示、不进待办，只让界面自己刷新。失败才留痕。
+      if (!payload.ok) {
+        addInboxItem({
+          id: `ec2-ssh-failed:${payload.machineKey ?? payload.sshHost}`,
+          title: `${payload.sshHost} 同步失败`,
+          detail: payload.message || "自动同步没有完成，稍后可在 EC2 页重试。",
+          route: "/ec2",
+        });
+        return;
+      }
       if (payload.knownHostsHashed && !payload.knownHostsStale) {
         addInboxItem({
           id: "known-hosts:hashed",
@@ -51,7 +55,6 @@ export function TodoInbox() {
           cleanIp: payload.oldIp,
         });
       }
-      notifyOperationSuccess("SSH 主机已同步", `${payload.sshHost} → ${payload.ip ?? ""}`);
     })
       .then((unlisten) => {
         if (cancelled) unlisten();

@@ -270,6 +270,25 @@ impl PortForwardState {
         }
     }
 
+    /// 主机地址变化后给相关隧道留一条说明：不重启、不改状态，只让详情里有据可查。
+    pub fn note_host_changed(&self, host: &str, old: Option<&str>, new: &str) {
+        let mut data = self.lock();
+        let mut touched = false;
+        for tunnel in data.tunnels.iter_mut().filter(|t| t.config.host_alias == host) {
+            let message = match old {
+                Some(old) => format!("SSH 主机地址已更新（{old} → {new}），下次启动生效"),
+                None => format!("SSH 主机地址已更新为 {new}，下次启动生效"),
+            };
+            tunnel.message = Some(message.clone());
+            push_log(tunnel, "info", message);
+            touched = true;
+        }
+        drop(data);
+        if touched {
+            self.emit(true);
+        }
+    }
+
     pub fn shutdown(&self) {
         let mut data = self.lock();
         for index in 0..data.tunnels.len() {
@@ -420,7 +439,14 @@ impl PortForwardState {
                     if data.tunnels[index].run_id != run_id {
                         return;
                     }
-                    push_log(&mut data.tunnels[index], kind, text);
+                    let tunnel = &mut data.tunnels[index];
+                    push_log(tunnel, kind, text.clone());
+                    if text.contains("open failed") && text.contains("connect failed") {
+                        tunnel.message = Some(
+                            "远端未响应：目标端口拒绝连接；如果主机 IP 刚变过，重启隧道后生效"
+                                .to_string(),
+                        );
+                    }
                 }
                 state.emit(false);
             }

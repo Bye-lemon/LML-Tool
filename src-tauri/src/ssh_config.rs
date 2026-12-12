@@ -128,7 +128,7 @@ impl Store {
         }
     }
 
-    fn snapshot(&self) -> Result<SshConfigSnapshot, String> {
+    pub(crate) fn snapshot(&self) -> Result<SshConfigSnapshot, String> {
         let meta = match fs::metadata(&self.config_path) {
             Ok(meta) => Some(meta),
             Err(error) if error.kind() == ErrorKind::NotFound => None,
@@ -165,7 +165,7 @@ impl Store {
         })
     }
 
-    fn save(
+    pub(crate) fn save(
         &self,
         content: &str,
         expected_revision: &str,

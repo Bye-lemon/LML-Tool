@@ -60,14 +60,26 @@ pub async fn ec2_ssh_preview(tenant_id: String, machine_key: String) -> Result<P
 }
 
 #[tauri::command]
-pub async fn ec2_ssh_sync(tenant_id: String, machine_key: String) -> Result<SyncResult, String> {
+pub async fn ec2_ssh_sync(
+    app: AppHandle,
+    tenant_id: String,
+    machine_key: String,
+) -> Result<SyncResult, String> {
     let binding = find(&tenant_id, &machine_key)?;
-    Ok(ec2_ssh::sync_binding(&binding).await)
+    let result = ec2_ssh::sync_binding(&binding).await;
+    ec2_ssh::announce(&app, &binding, &result);
+    Ok(result)
 }
 
 #[tauri::command]
-pub async fn ec2_ssh_sync_all() -> Result<Vec<SyncResult>, String> {
-    Ok(ec2_ssh::sync_all().await)
+pub async fn ec2_ssh_sync_all(app: AppHandle) -> Result<Vec<SyncResult>, String> {
+    let pairs = ec2_ssh::sync_all().await;
+    let mut results = Vec::new();
+    for (binding, result) in pairs {
+        ec2_ssh::announce(&app, &binding, &result);
+        results.push(result);
+    }
+    Ok(results)
 }
 
 #[tauri::command]

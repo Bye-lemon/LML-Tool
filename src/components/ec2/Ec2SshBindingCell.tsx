@@ -1,18 +1,16 @@
 import { Badge } from "@/components/ui/badge";
-import { useEc2SshPreview } from "@/hooks/useEc2Ssh";
 import { bindingBadge, bindingState } from "@/lib/ec2-ssh";
 import type { Ec2SshBinding } from "@/types/ec2-ssh";
 
 interface Ec2SshBindingCellProps {
   binding?: Ec2SshBinding;
-  row: { key: string; state: string; ip: string };
+  row: { key: string; state: string; ip: string; privateIp?: string };
   hostName: string | null;
   onOpen: () => void;
 }
 
-/** 绑定徽标：私有来源要按绑定的来源取 IP，列表里的 row.ip 只是公网或兜底值。 */
+/** 绑定徽标：私有来源用列表里的私网地址，不再逐行查详情。 */
 export function Ec2SshBindingCell({ binding, row, hostName, onOpen }: Ec2SshBindingCellProps) {
-  const preview = useEc2SshPreview(binding?.tenantId ?? "", row.key, Boolean(binding));
   if (!binding) {
     return (
       <button
@@ -24,8 +22,8 @@ export function Ec2SshBindingCell({ binding, row, hostName, onOpen }: Ec2SshBind
       </button>
     );
   }
-  const currentIp = preview.data?.currentIp || row.ip;
-  const state = bindingState(binding, { state: row.state, ip: currentIp }, hostName);
+  const sourceIp = binding.source === "private" ? row.privateIp || row.ip : row.ip;
+  const state = bindingState(binding, { state: row.state, ip: sourceIp }, hostName);
   const badge = bindingBadge(state);
   return (
     <button

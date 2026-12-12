@@ -46,7 +46,6 @@ import {
 import { useSshConfigQuery } from "@/hooks/useSshConfigQueries";
 import { summarizeSync } from "@/lib/ec2-ssh";
 import { watchEc2SshAfterStart } from "@/lib/ec2-ssh-api";
-import { addInboxItem } from "@/lib/todo-inbox";
 import { directiveOf, parseSshConfig } from "@/lib/ssh-config";
 import type { Ec2SshBinding } from "@/types/ec2-ssh";
 import { getEc2InstanceDetail } from "@/lib/tauri-commands";
@@ -152,24 +151,8 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   const handleSyncRow = async (row: Ec2InstanceRow) => {
     try {
       const result = await syncSsh.mutateAsync({ tenantId: selectedTenantId, machineKey: row.key });
-      if (result.ok) {
-        notifyOperationSuccess(result.sshHost, result.message);
-        if (result.knownHostsHashed && !result.knownHostsStale) {
-          addInboxItem({
-            id: "known-hosts:hashed",
-            title: "known_hosts 里有哈希条目",
-            detail: "旧 IP 的条目按哈希保存，无法自动匹配；需要时请手动清理。",
-          });
-        }
-        if (result.knownHostsStale && result.oldIp) {
-          addInboxItem({
-            id: `known-hosts:${result.oldIp}`,
-            title: `known_hosts 里还留着 ${result.oldIp}`,
-            detail: "旧 IP 的主机指纹已经用不上了，清理后 SSH 不会再被旧条目干扰。",
-            cleanIp: result.oldIp,
-          });
-        }
-      } else notifyOperationError("同步失败", result.message);
+      if (result.ok) notifyOperationSuccess(result.sshHost, result.message);
+      else notifyOperationError("同步失败", result.message);
     } catch (error) {
       notifyOperationError("同步失败", error);
     }

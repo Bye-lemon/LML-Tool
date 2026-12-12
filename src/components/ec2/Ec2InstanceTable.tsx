@@ -18,6 +18,7 @@ export interface Ec2InstanceRow {
   type: string;
   state: string;
   ip: string;
+  privateIp?: string;
 }
 
 interface Ec2InstanceTableProps {

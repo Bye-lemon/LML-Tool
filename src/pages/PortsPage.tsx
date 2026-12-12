@@ -44,6 +44,9 @@ import { PortMonitorPanel } from "@/components/ports/PortMonitorPanel";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useKillPortProcessMutation } from "@/hooks/useMutations";
 import { usePortListenersQuery, usePortLookupQuery } from "@/hooks/usePortsQueries";
+import { usePortForwardsQuery } from "@/hooks/usePortForwardQueries";
+import { useNavigate } from "react-router-dom";
+import { ROUTES } from "@/lib/routes";
 import { useGeneralSettingsQuery } from "@/hooks/useQueries";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import type { KillProcessPreviewDto, PortListenerDto } from "@/types/ports";
@@ -249,6 +252,17 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
 
   const { data: generalSettings } = useGeneralSettingsQuery();
   const mcpPort = generalSettings?.mcp_port ?? 12806;
+
+  // 端口属于哪条隧道：只认运行中的隧道，避免把历史配置也标出来。
+  const routerNavigate = useNavigate();
+  const forwards = usePortForwardsQuery();
+  const forwardByPort = useMemo(() => {
+    const map = new Map<number, { name: string; host: string }>();
+    for (const tunnel of forwards.data ?? []) {
+      if (tunnel.status === "running") map.set(tunnel.listenPort, { name: tunnel.name, host: tunnel.hostAlias });
+    }
+    return map;
+  }, [forwards.data]);
 
   const {
     data: listeners = [],
@@ -509,6 +523,17 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                               <Badge variant="secondary" className="text-[10px]">
                                 MCP
                               </Badge>
+                            )}
+                            {forwardByPort.get(row.port) && (
+                              <button
+                                type="button"
+                                title={`端口转发：${forwardByPort.get(row.port)!.name}（${forwardByPort.get(row.port)!.host}）`}
+                                onClick={() => routerNavigate(ROUTES.portForward)}
+                              >
+                                <Badge variant="success" className="text-[10px]">
+                                  转发
+                                </Badge>
+                              </button>
                             )}
                           </span>
                         </DataGridHead>,

@@ -58,7 +58,11 @@ fn store_path() -> PathBuf {
 }
 
 pub fn load_bindings() -> Vec<Binding> {
-    let Ok(text) = fs::read_to_string(store_path()) else {
+    load_bindings_at(&store_path())
+}
+
+fn load_bindings_at(path: &std::path::Path) -> Vec<Binding> {
+    let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
     };
     serde_json::from_str::<StoreFile>(&text)
@@ -67,7 +71,10 @@ pub fn load_bindings() -> Vec<Binding> {
 }
 
 fn save_bindings(bindings: &[Binding]) -> Result<(), String> {
-    let path = store_path();
+    save_bindings_at(&store_path(), bindings)
+}
+
+fn save_bindings_at(path: &std::path::Path, bindings: &[Binding]) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| format!("创建配置目录失败：{error}"))?;
     }
@@ -86,9 +93,7 @@ fn split_keyword(line: &str) -> Option<(&str, &str)> {
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
     }
-    let index = trimmed
-        .find(char::is_whitespace)
-        .unwrap_or(trimmed.len());
+    let index = trimmed.find(char::is_whitespace).unwrap_or(trimmed.len());
     let (keyword, rest) = trimmed.split_at(index);
     Some((keyword, rest.trim_start()))
 }
@@ -104,7 +109,11 @@ fn host_name_in(line: &str) -> Option<&str> {
 /// 在配置文件里把某个 Host 的 HostName 改成新地址；没有 HostName 时补一行。
 /// OpenSSH 的关键字不区分大小写，块边界用 Host / Match 判断（大小写、tab 都兼容）。
 pub fn replace_host_name(content: &str, host: &str, new_ip: &str) -> Result<String, String> {
-    let eol = if content.contains("\r\n") { "\r\n" } else { "\n" };
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let lines: Vec<&str> = content
         .split('\n')
         .map(|line| line.trim_end_matches('\r'))
@@ -114,7 +123,9 @@ pub fn replace_host_name(content: &str, host: &str, new_ip: &str) -> Result<Stri
         let Some((keyword, rest)) = split_keyword(line) else {
             continue;
         };
-        if keyword.eq_ignore_ascii_case("host") && rest.split_whitespace().any(|pattern| pattern == host) {
+        if keyword.eq_ignore_ascii_case("host")
+            && rest.split_whitespace().any(|pattern| pattern == host)
+        {
             host_start = Some(index);
             break;
         }
@@ -218,7 +229,6 @@ pub(crate) async fn current_ip(binding: &Binding) -> Result<String, String> {
     Ok(row.ip)
 }
 
-
 pub(crate) async fn preview_binding(binding: &Binding) -> Result<Preview, String> {
     let ip = current_ip(binding).await?;
     let snapshot = ssh_config::load(None)?;
@@ -253,15 +263,41 @@ fn failed(binding: &Binding, message: String) -> SyncResult {
 
 /// 已经拿到 IP 之后的同步：写 SSH 配置并回写绑定元数据（持存储锁，避免并发丢更新）。
 fn sync_with_ip(binding: &Binding, ip: String) -> SyncResult {
+    sync_at(binding, ip, None, None, None)
+}
+
+/// 同步实现；store 与绑定文件路径可注入，测试用临时文件走同一条逻辑。
+fn sync_at(
+    binding: &Binding,
+    ip: String,
+    store: Option<&ssh_config::Store>,
+    bindings_path: Option<&std::path::Path>,
+    writer: Option<&dyn Fn(&str, &str) -> Result<(), String>>,
+) -> SyncResult {
     if ip.trim().is_empty() {
         return failed(binding, "实例还没有可用 IP（可能未开机）".to_string());
     }
-    let snapshot = match ssh_config::load(None) {
+    let snapshot = match store {
+        Some(store) => store.snapshot(),
+        None => ssh_config::load(None),
+    };
+    let snapshot = match snapshot {
         Ok(snapshot) => snapshot,
         Err(message) => return failed(binding, message),
     };
+    let bindings_path = bindings_path
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(store_path);
     let current = host_name_of(&snapshot.content, &binding.ssh_host);
     let hashed = known_hosts_hashed_entries();
+    // 只有 HostName 仍是我们上次写入的值（或首次同步）才允许覆盖；被手改过就停下。
+    let previous = load_bindings_at(&bindings_path)
+        .into_iter()
+        .find(|entry| {
+            entry.tenant_id == binding.tenant_id && entry.machine_key == binding.machine_key
+        })
+        .map(|entry| entry.last_ip)
+        .unwrap_or_default();
     if current.as_deref() == Some(ip.as_str()) {
         return SyncResult {
             ssh_host: binding.ssh_host.clone(),
@@ -273,19 +309,37 @@ fn sync_with_ip(binding: &Binding, ip: String) -> SyncResult {
             known_hosts_hashed: hashed,
         };
     }
+    if current.as_deref() != Some(ip.as_str())
+        && !previous.is_empty()
+        && current.as_deref() != Some(previous.as_str())
+    {
+        return failed(
+            binding,
+            "HostName 已被手动修改，已跳过同步；需要覆盖请先恢复原值或在 SSH 配置页确认"
+                .to_string(),
+        );
+    }
     let next = match replace_host_name(&snapshot.content, &binding.ssh_host, &ip) {
         Ok(next) => next,
         Err(message) => return failed(binding, message),
     };
-    let saved = match ssh_config::save(None, &next, &snapshot.revision, false) {
-        Ok(saved) => saved,
-        Err(message) => return failed(binding, message),
+    // writer 是测试注入的落盘出口；生产路径走 ssh_config 的备份 + revision 校验。
+    let saved: Result<(), String> = match writer {
+        Some(write) => write(&next, &snapshot.revision),
+        None => {
+            let result = match store {
+                Some(store) => store.save(&next, &snapshot.revision, false),
+                None => ssh_config::save(None, &next, &snapshot.revision, false),
+            };
+            match result {
+                Ok(saved) if saved.status == "saved" => Ok(()),
+                Ok(_) => Err("SSH 配置已被外部修改，请先到 SSH 配置页确认".to_string()),
+                Err(message) => Err(message),
+            }
+        }
     };
-    if saved.status != "saved" {
-        return failed(
-            binding,
-            "SSH 配置已被外部修改，请先到 SSH 配置页确认".to_string(),
-        );
+    if let Err(message) = saved {
+        return failed(binding, message);
     }
     let stale = current
         .as_deref()
@@ -294,13 +348,13 @@ fn sync_with_ip(binding: &Binding, ip: String) -> SyncResult {
         .unwrap_or(false);
     {
         let _guard = store_lock();
-        let mut bindings = load_bindings();
+        let mut bindings = load_bindings_at(&bindings_path);
         if let Some(target) = bindings.iter_mut().find(|entry| {
             entry.tenant_id == binding.tenant_id && entry.machine_key == binding.machine_key
         }) {
             target.last_ip = ip.clone();
             target.last_synced_at = now_ms();
-            let _ = save_bindings(&bindings);
+            let _ = save_bindings_at(&bindings_path, &bindings);
         }
     }
     SyncResult {
@@ -315,11 +369,15 @@ fn sync_with_ip(binding: &Binding, ip: String) -> SyncResult {
 }
 
 /// 批量同步：按租户只拉一次实例列表，私有来源再查详情。
-pub(crate) async fn sync_all() -> Vec<SyncResult> {
+pub(crate) async fn sync_all() -> Vec<(Binding, SyncResult)> {
     let bindings = load_bindings();
-    let mut groups: std::collections::HashMap<String, Vec<Binding>> = std::collections::HashMap::new();
+    let mut groups: std::collections::HashMap<String, Vec<Binding>> =
+        std::collections::HashMap::new();
     for binding in bindings {
-        groups.entry(binding.tenant_id.clone()).or_default().push(binding);
+        groups
+            .entry(binding.tenant_id.clone())
+            .or_default()
+            .push(binding);
     }
     let mut results = Vec::new();
     for (tenant_id, items) in groups {
@@ -327,7 +385,7 @@ pub(crate) async fn sync_all() -> Vec<SyncResult> {
             Ok(rows) => rows,
             Err(message) => {
                 for binding in items {
-                    results.push(failed(&binding, message.clone()));
+                    results.push((binding.clone(), failed(&binding, message.clone())));
                 }
                 continue;
             }
@@ -342,7 +400,7 @@ pub(crate) async fn sync_all() -> Vec<SyncResult> {
                 {
                     Ok(detail) => detail.private_ip,
                     Err(message) => {
-                        results.push(failed(&binding, message));
+                        results.push((binding.clone(), failed(&binding, message)));
                         continue;
                     }
                 }
@@ -350,15 +408,19 @@ pub(crate) async fn sync_all() -> Vec<SyncResult> {
                 match rows.iter().find(|row| row.key == binding.machine_key) {
                     Some(row) => row.ip.clone(),
                     None => {
-                        results.push(failed(
-                            &binding,
-                            format!("租户里找不到机器 {}", binding.machine_key),
+                        results.push((
+                            binding.clone(),
+                            failed(
+                                &binding,
+                                format!("租户里找不到机器 {}", binding.machine_key),
+                            ),
                         ));
                         continue;
                     }
                 }
             };
-            results.push(sync_with_ip(&binding, ip));
+            let result = sync_with_ip(&binding, ip);
+            results.push((binding, result));
         }
     }
     results
@@ -398,7 +460,10 @@ pub fn unbind(tenant_id: &str, machine_key: &str) -> Result<(), String> {
 pub fn known_hosts_hashed_entries() -> bool {
     known_hosts_path()
         .and_then(|path| fs::read_to_string(path).ok())
-        .map(|text| text.lines().any(|line| line.trim_start().starts_with("|1|")))
+        .map(|text| {
+            text.lines()
+                .any(|line| line.trim_start().starts_with("|1|"))
+        })
         .unwrap_or(false)
 }
 
@@ -506,6 +571,33 @@ pub fn create_host(
     Ok(())
 }
 /// 用户点了开机后，在后台等实例拿到 IP 再同步 autoSync 的绑定，并通知界面。
+/// 同步完成后的统一出口：通知界面刷新，并把「主机地址变了」记到受影响的隧道上（不重启）。
+pub fn announce(app: &AppHandle, binding: &Binding, result: &SyncResult) {
+    if result.ok {
+        if let Some(old) = result.old_ip.as_deref() {
+            if old != result.ip {
+                use tauri::Manager;
+                if let Some(state) = app.try_state::<crate::port_forward::PortForwardState>() {
+                    state.note_host_changed(&binding.ssh_host, Some(old), &result.ip);
+                }
+            }
+        }
+    }
+    let _ = app.emit(
+        CHANGED_EVENT,
+        serde_json::json!({
+            "machineKey": binding.machine_key,
+            "sshHost": binding.ssh_host,
+            "ok": result.ok,
+            "ip": result.ip,
+            "message": result.message,
+            "knownHostsStale": result.known_hosts_stale,
+            "knownHostsHashed": result.known_hosts_hashed,
+            "oldIp": result.old_ip,
+        }),
+    );
+}
+
 pub fn watch_after_start(app: AppHandle, tenant_id: String, machine_key: String) {
     std::thread::spawn(move || {
         for _ in 0..36 {
@@ -523,19 +615,7 @@ pub fn watch_after_start(app: AppHandle, tenant_id: String, machine_key: String)
                 entry.tenant_id == tenant_id && entry.machine_key == machine_key && entry.auto_sync
             }) {
                 let result = tauri::async_runtime::block_on(sync_binding(binding));
-                let _ = app.emit(
-                    CHANGED_EVENT,
-                    serde_json::json!({
-                        "machineKey": binding.machine_key,
-                        "sshHost": binding.ssh_host,
-                        "ok": result.ok,
-                        "ip": result.ip,
-                        "message": result.message,
-                        "knownHostsStale": result.known_hosts_stale,
-                        "knownHostsHashed": result.known_hosts_hashed,
-                        "oldIp": result.old_ip,
-                    }),
-                );
+                announce(&app, binding, &result);
             }
             return;
         }
@@ -581,6 +661,139 @@ mod tests {
     fn lowercase_keywords_are_not_confused_with_host_name() {
         let config = "HostName 9.9.9.9\nHost box\n  hostname 1.1.1.1";
         assert_eq!(host_name_of(config, "box").as_deref(), Some("1.1.1.1"));
+    }
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        // 放在工作区的 target 下：测试进程写系统临时目录会被会话沙箱拦（ReplaceFileW 拒绝访问）。
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test-ec2-ssh")
+            .join(format!("{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn test_store(config: &std::path::Path, backup: &std::path::Path) -> ssh_config::Store {
+        let mut store = ssh_config::Store::for_path(Some(config.to_str().unwrap())).unwrap();
+        store.backup_dir = backup.to_path_buf();
+        store.max_backups = 0;
+        store
+    }
+
+    fn binding(last_ip: &str) -> Binding {
+        Binding {
+            tenant_id: "prod".into(),
+            machine_key: "web".into(),
+            instance_id: "i-1".into(),
+            ssh_host: "prod-web".into(),
+            source: "public".into(),
+            auto_sync: true,
+            last_ip: last_ip.into(),
+            last_synced_at: 0,
+        }
+    }
+
+    fn seed(
+        config_path: &std::path::Path,
+        bindings_path: &std::path::Path,
+        content: &str,
+        last_ip: &str,
+    ) {
+        std::fs::write(config_path, content).unwrap();
+        save_bindings_at(bindings_path, &[binding(last_ip)]).unwrap();
+    }
+
+    #[test]
+    fn sync_updates_host_name_when_value_is_ours() {
+        let dir = temp_dir("update");
+        let config = dir.join("config");
+        let bindings = dir.join("ec2-ssh.json");
+        seed(
+            &config,
+            &bindings,
+            "Host prod-web\n  HostName 1.1.1.1\n",
+            "1.1.1.1",
+        );
+        let store = test_store(&config, &dir.join("backups"));
+        let written = std::cell::RefCell::new(Vec::new());
+        let writer = |content: &str, _revision: &str| {
+            written.borrow_mut().push(content.to_string());
+            Ok(())
+        };
+        let result = sync_at(
+            &binding("1.1.1.1"),
+            "2.2.2.2".into(),
+            Some(&store),
+            Some(&bindings),
+            Some(&writer),
+        );
+        assert!(result.ok, "{}", result.message);
+        let text = written.borrow().join("\n");
+        assert!(text.contains("HostName 2.2.2.2"), "{text}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn sync_skips_a_manually_edited_host_name() {
+        let dir = temp_dir("manual");
+        let config = dir.join("config");
+        let bindings = dir.join("ec2-ssh.json");
+        seed(
+            &config,
+            &bindings,
+            "Host prod-web\n  HostName 9.9.9.9\n",
+            "1.1.1.1",
+        );
+        let store = test_store(&config, &dir.join("backups"));
+        let called = std::cell::Cell::new(false);
+        let writer = |_content: &str, _revision: &str| {
+            called.set(true);
+            Ok(())
+        };
+        let result = sync_at(
+            &binding("1.1.1.1"),
+            "2.2.2.2".into(),
+            Some(&store),
+            Some(&bindings),
+            Some(&writer),
+        );
+        assert!(!result.ok);
+        assert!(result.message.contains("手动修改"), "{}", result.message);
+        assert!(!called.get(), "被手改过时不应该写盘");
+        let text = std::fs::read_to_string(&config).unwrap();
+        assert!(text.contains("HostName 9.9.9.9"), "配置不该被改写：{text}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn first_sync_may_overwrite_any_host_name() {
+        let dir = temp_dir("first");
+        let config = dir.join("config");
+        let bindings = dir.join("ec2-ssh.json");
+        seed(
+            &config,
+            &bindings,
+            "Host prod-web\n  HostName example.com\n",
+            "",
+        );
+        let store = test_store(&config, &dir.join("backups"));
+        let written = std::cell::RefCell::new(Vec::new());
+        let writer = |content: &str, _revision: &str| {
+            written.borrow_mut().push(content.to_string());
+            Ok(())
+        };
+        let result = sync_at(
+            &binding(""),
+            "2.2.2.2".into(),
+            Some(&store),
+            Some(&bindings),
+            Some(&writer),
+        );
+        assert!(result.ok, "{}", result.message);
+        let text = written.borrow().join("\n");
+        assert!(text.contains("HostName 2.2.2.2"), "{text}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

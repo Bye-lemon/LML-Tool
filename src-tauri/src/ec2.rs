@@ -47,6 +47,9 @@ pub struct InstanceRow {
     pub instance_type: String,
     pub state: String,
     pub ip: String,
+    /// 私网地址始终单独给出，绑定选择「私有 IP」时不用再逐台查详情。
+    #[serde(rename = "privateIp")]
+    pub private_ip: String,
 }
 
 /// EC2 实例详情（用于详情弹窗）
@@ -160,6 +163,7 @@ where
                     .or_else(|| i.private_ip_address())
                     .unwrap_or("-")
                     .to_string(),
+                private_ip: i.private_ip_address().unwrap_or("-").to_string(),
             })
         })
         .collect()
