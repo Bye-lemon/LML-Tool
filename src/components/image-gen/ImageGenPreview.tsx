@@ -52,7 +52,7 @@ export function ImageGenPreview({
     const previewSrc = mode === "generate" ? referencePreviewSrc : sourceImageSrc;
     if (previewSrc) {
       return (
-        <div className="bg-muted/30 min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border">
+        <div className="bg-muted/30 min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border">
           <img
             src={previewSrc}
             alt={mode === "generate" ? "参考图预览" : "原图预览"}
@@ -63,8 +63,8 @@ export function ImageGenPreview({
     }
 
     return (
-      <div className="border-border bg-muted/20 flex min-h-0 min-w-0 flex-1 items-center justify-center rounded-2xl border border-dashed">
-        <div className="bg-muted flex h-14 w-14 items-center justify-center rounded-2xl">
+      <div className="border-border bg-muted/20 flex min-h-0 min-w-0 flex-1 items-center justify-center rounded-xl border border-dashed">
+        <div className="bg-muted flex h-14 w-14 items-center justify-center rounded-xl">
           <ImageIcon className="text-muted-foreground h-7 w-7" />
         </div>
       </div>
@@ -76,7 +76,7 @@ export function ImageGenPreview({
       <div className="group relative min-h-0 flex-1">
         <div
           className={cn(
-            "h-full w-full overflow-hidden rounded-2xl border",
+            "h-full w-full overflow-hidden rounded-xl border",
             showTransparencyGrid ? "image-gen-checkerboard" : "bg-muted/30",
           )}
         >

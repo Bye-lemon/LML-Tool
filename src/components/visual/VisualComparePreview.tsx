@@ -207,7 +207,7 @@ export function VisualComparePreview({
           role="img"
           aria-label={canvasLabel}
           className={cn(
-            showCanvas ? "max-h-full max-w-full shadow-sm" : "hidden",
+            showCanvas ? "max-h-full max-w-full shadow-[var(--shadow-raised)]" : "hidden",
             mode === "wipe" && "cursor-ew-resize",
           )}
           onClick={onCanvasClick}

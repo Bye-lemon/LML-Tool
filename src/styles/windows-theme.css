@@ -45,6 +45,10 @@
   --overlay: rgb(0 0 0 / 30%);
   --selection: #005fb8;
   --selection-text: #ffffff;
+  /* 文档搜索与命中的叠加层：画在内容之上，不占用强调色 */
+  --highlight-fill: #fff4ce;
+  --highlight-border: #b8860b;
+  --highlight-current: #ffe08a;
   --chart-1: #005fb8;
   --chart-2: #0f7b0f;
   --chart-3: #9d5d00;
@@ -106,6 +110,9 @@
   --focus-inner: #272727;
   --selection: #60cdff;
   --selection-text: #000000;
+  --highlight-fill: #4a3d00;
+  --highlight-border: #c9a227;
+  --highlight-current: #5c4b00;
   --chart-1: #60cdff;
   --chart-2: #6ccb5f;
   --chart-3: #75d5ff;
@@ -207,6 +214,9 @@
     --overlay: Canvas;
     --selection: Highlight;
     --selection-text: HighlightText;
+    --highlight-fill: transparent;
+    --highlight-border: Highlight;
+    --highlight-current: transparent;
     --chart-1: LinkText;
     --chart-2: CanvasText;
     --chart-3: Highlight;

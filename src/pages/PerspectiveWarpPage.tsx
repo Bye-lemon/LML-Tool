@@ -242,7 +242,7 @@ function SourceQuadCanvas({
       <div ref={wrapRef} className="relative min-h-[18rem] flex-1 overflow-hidden">
         <canvas
           ref={canvasRef}
-          className="border-border/60 bg-muted/15 block h-full max-h-full w-full max-w-full cursor-crosshair rounded-lg border shadow-sm"
+          className="border-border/60 bg-muted/15 block h-full max-h-full w-full max-w-full cursor-crosshair rounded-lg border shadow-[var(--shadow-raised)]"
           role="img"
           aria-label="源图与透视区域预览；下方角点坐标可用键盘调整"
           onPointerDown={onPointerDown}

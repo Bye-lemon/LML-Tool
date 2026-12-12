@@ -387,10 +387,10 @@ function ProfilerPreview({
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
     >
-      <canvas ref={canvasRef} className="max-h-56 max-w-full cursor-crosshair shadow-sm" />
+      <canvas ref={canvasRef} className="max-h-56 max-w-full cursor-crosshair shadow-[var(--shadow-raised)]" />
       <canvas
         ref={magRef}
-        className="pointer-events-none absolute z-10 rounded-md shadow-md"
+        className="pointer-events-none absolute z-10 rounded-md shadow-[var(--shadow-popover)]"
         style={{
           left: magPos?.left ?? -999,
           top: magPos?.top ?? -999,

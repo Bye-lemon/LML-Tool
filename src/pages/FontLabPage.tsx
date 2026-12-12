@@ -24,6 +24,7 @@ import { SystemFontPicker } from "@/components/font-lab/SystemFontPicker";
 import { listSystemFonts, type SystemFontInfo } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
 import { FontLabClient } from "@/lib/font-lab/client";
+import { SLOT_COLORS } from "@/lib/font-lab/export";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
 import {
   ALIGNMENTS,
@@ -427,8 +428,15 @@ export default function FontLabPage() {
               </div>
               <p className="text-muted-foreground text-xs">
                 <span className="text-foreground">黑色 CJK</span> ·{" "}
-                <span className="text-blue-600 dark:text-blue-400">蓝色西文</span> · 橙色虚线 CJK 基线 · 细虚线升／降部
-                · 正偏移向下
+                <span className="text-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="mr-1 inline-block size-2 rounded-full align-middle"
+                    style={{ backgroundColor: SLOT_COLORS.latin }}
+                  />
+                  蓝色西文
+                </span>{" "}
+                · 橙色虚线 CJK 基线 · 细虚线升／降部 · 正偏移向下
               </p>
               {!ready ? (
                 <p className="text-muted-foreground rounded-md border border-dashed p-6 text-sm">

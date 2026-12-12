@@ -212,7 +212,7 @@ export function PaletteRow({ palette, loaded = false }: { palette: PaletteSwatch
       {palette.map((sw, i) => (
         <div key={i} className="flex flex-col items-center gap-1">
           <div
-            className="border-border/60 h-10 w-10 rounded-md border shadow-sm"
+            className="border-border/60 h-10 w-10 rounded-md border shadow-[var(--shadow-raised)]"
             style={{ background: `rgb(${sw.r},${sw.g},${sw.b})` }}
             title={`rgb(${sw.r},${sw.g},${sw.b})`}
           />

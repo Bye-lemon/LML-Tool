@@ -65,7 +65,7 @@ export function PdfAnnotationList({
                     type="button"
                     className={cn(
                       "bg-card hover:border-primary/50 flex w-full flex-col items-start rounded-lg border p-2.5 text-left text-sm",
-                      row.index === selectedIndex && "border-primary bg-primary/10 shadow-sm",
+                      row.index === selectedIndex && "border-primary bg-primary/10",
                     )}
                     aria-pressed={row.index === selectedIndex}
                     onClick={() => onSelect(row.index)}

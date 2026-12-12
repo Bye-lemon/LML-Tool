@@ -90,7 +90,7 @@ export function LookScannedPreview({
           ref={canvasRef}
           role="img"
           aria-label="扫描件效果预览"
-          className={imageData && !loading ? "max-h-full max-w-full shadow-sm" : "hidden"}
+          className={imageData && !loading ? "max-h-full max-w-full shadow-[var(--shadow-raised)]" : "hidden"}
         />
       </div>
     </div>

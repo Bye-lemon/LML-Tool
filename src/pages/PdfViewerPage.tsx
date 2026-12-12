@@ -657,7 +657,7 @@ export default function PdfViewerPage() {
                   aria-label="PDF 页面滚动区域"
                   tabIndex={pdfDoc ? 0 : undefined}
                   onKeyDown={handleViewerKeyDown}
-                  className="focus-windows bg-muted/20 relative min-h-0 flex-1 overflow-auto rounded-xl border shadow-inner"
+                  className="focus-windows bg-muted/20 relative min-h-0 flex-1 overflow-auto rounded-xl border"
                 >
                   <canvas ref={canvasRef} className="block" />
                   {viewport && (
@@ -669,8 +669,8 @@ export default function PdfViewerPage() {
                         <div
                           key={`${ann.pageNum}-${ann.id ?? ann.subtype}-${style.left}-${style.top}`}
                           className={cn(
-                            "absolute box-border border border-yellow-600/60 bg-yellow-300/35",
-                            isCurrent && "border-primary border-2 bg-yellow-400/40",
+                            "absolute box-border border border-[var(--highlight-border)] bg-[var(--highlight-fill)]",
+                            isCurrent && "border-primary border-2 bg-[var(--highlight-current)]",
                           )}
                           style={style}
                         />

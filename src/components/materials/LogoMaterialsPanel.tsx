@@ -336,7 +336,7 @@ export function LogoMaterialsPanel({
                     className={`flex h-24 w-full items-center justify-center rounded-t-md p-4 ${backgroundClass[i.theme === "dark" ? "dark" : "light"]}`}
                   >
                     {broken[key] ? (
-                      <span className="text-xs text-gray-500">点击加载预览</span>
+                      <span className="text-muted-foreground text-xs">点击加载预览</span>
                     ) : (
                       <img
                         role="presentation"
@@ -425,7 +425,7 @@ export function LogoMaterialsPanel({
                     className="max-h-36 max-w-full object-contain"
                   />
                 ) : (
-                  <span className="rounded bg-white/90 px-2 py-1 text-xs text-gray-700">
+                  <span className="bg-background/90 text-foreground rounded px-2 py-1 text-xs">
                     {preparing ? "正在加载原始 Logo…" : prepareError ? "预览加载失败" : "等待预览"}
                   </span>
                 )}

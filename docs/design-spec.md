@@ -57,6 +57,7 @@
 - 高对比度关闭 Mica，选中态保留边框/勾选/下划线，焦点使用真实 outline；禁用状态使用 GrayText，不能仅降低透明度。
 - 普通按钮、输入框、选中控件、状态提示分别使用 control、primary、success/warning/destructive 语义，不能用 foreground 代替强调色。
 - 图表系列使用 chart token，并通过标签、线型或表格提供颜色以外的识别方式。CodeMirror 背景、文字、光标和选区跟随主题。
+- 文档搜索与命中叠加层使用 `--highlight-fill`、`--highlight-border`、`--highlight-current`；高对比度下填充透明、边框取 `Highlight`，不使用固定黄色。
 - 图像像素、PDF 页面、颜色样本和导出作品属于用户内容，不随 UI 主题重新着色；图像处理参数与算法不受主题影响。
 
 ---

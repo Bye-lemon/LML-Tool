@@ -49,7 +49,10 @@ export function VisualCanvasPreview({
         ref={canvasRef}
         role="img"
         aria-label={canvasLabel}
-        className={cn(imageData && !loading ? "max-h-full max-w-full shadow-sm" : "hidden", canvasClassName)}
+        className={cn(
+          imageData && !loading ? "max-h-full max-w-full shadow-[var(--shadow-raised)]" : "hidden",
+          canvasClassName,
+        )}
       />
     </div>
   );
