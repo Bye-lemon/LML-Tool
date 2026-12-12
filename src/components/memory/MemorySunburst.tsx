@@ -103,7 +103,15 @@ export function MemorySunburst({
           )}
         </g>
       ))}
-      <text x={110} y={106} textAnchor="middle" fontSize={21} fontWeight={600} fill="var(--foreground)" className="tabular-nums">
+      <text
+        x={110}
+        y={106}
+        textAnchor="middle"
+        fontSize={21}
+        fontWeight={600}
+        fill="var(--foreground)"
+        className="tabular-nums"
+      >
         {(total / 1024 ** 3).toFixed(2)}
       </text>
       <text x={110} y={122} textAnchor="middle" fontSize={10} fill="var(--muted-foreground)">
