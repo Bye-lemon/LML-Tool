@@ -370,13 +370,15 @@ function VersionManager({
             <AlertDescription>
               {selected?.label} 当前不可用。
               {manager && manager.id !== tool.id ? (
-                <button
+                <Button
                   type="button"
-                  className="focus-windows ml-1 rounded underline"
+                  variant="link"
+                  size="bare"
+                  className="ml-1"
                   onClick={() => onOpenTool(manager.id)}
                 >
                   查看管理器安装
-                </button>
+                </Button>
               ) : (
                 "请先检查管理器路径或安装 Windows App Installer。"
               )}

@@ -578,16 +578,18 @@ export default function ModelMemoryPage() {
               </>
             )}
             {mode === "remote" && (
-              <button
+              <Button
                 type="button"
-                className="focus-windows text-muted-foreground hover:text-foreground mt-1 rounded text-[10.5px] underline-offset-2 hover:underline"
+                variant="link"
+                size="bare"
+                className="text-muted-foreground hover:text-foreground mt-1 text-[10.5px]"
                 onClick={() => {
                   setMode("local");
                   setResult(null);
                 }}
               >
                 改用本地目录
-              </button>
+              </Button>
             )}
           </Card>
 

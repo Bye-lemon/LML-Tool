@@ -106,9 +106,11 @@ export function TodoInbox() {
                     <p className="text-[13px] leading-5 font-medium">{item.title}</p>
                     <p className="text-muted-foreground mt-0.5 text-xs leading-5">{item.detail}</p>
                     {item.cleanIp && (
-                      <button
+                      <Button
                         type="button"
-                        className="text-primary mt-1 mr-3 text-xs hover:underline"
+                        variant="link"
+                        size="bare"
+                        className="mt-1 mr-3 text-xs"
                         onClick={() => {
                           void cleanKnownHosts(item.cleanIp!)
                             .then((removed) => {
@@ -119,16 +121,18 @@ export function TodoInbox() {
                         }}
                       >
                         清理旧条目
-                      </button>
+                      </Button>
                     )}
                     {item.route && (
-                      <button
+                      <Button
                         type="button"
-                        className="text-primary mt-1 text-xs hover:underline"
+                        variant="link"
+                        size="bare"
+                        className="mt-1 text-xs"
                         onClick={() => navigate(item.route!)}
                       >
                         去处理
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <button
