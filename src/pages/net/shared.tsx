@@ -3,6 +3,7 @@ import { BypassRulesDialogButton, parseProxyOverride } from "@/components/proxy/
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
 
 export interface ProxyState {
   enabled: boolean;
@@ -44,9 +45,10 @@ export function ProxyStatusStrip({
   const bypassEntries = state?.proxy_override ? parseProxyOverride(state.proxy_override) : [];
 
   return (
-    <section
+    <Card
+      as="section"
       aria-label="当前系统代理"
-      className="fluent-card bg-card text-card-foreground flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border px-4 py-3 text-sm"
+      className="fluent-card text-card-foreground flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 text-sm"
     >
       <span className="text-muted-foreground shrink-0 text-xs">当前生效</span>
       {state == null ? (
@@ -101,7 +103,7 @@ export function ProxyStatusStrip({
       >
         <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
       </Button>
-    </section>
+    </Card>
   );
 }
 

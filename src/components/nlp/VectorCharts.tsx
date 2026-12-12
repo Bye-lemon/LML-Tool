@@ -20,6 +20,7 @@ import { CartesianChart } from "@/components/charts/CartesianChart";
 import { Button } from "@/components/ui/button";
 import type { Histogram, ProjectionPoint, VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { histogramLines } from "@/lib/nlp-vector-projection";
+import { Card } from "@/components/ui/card";
 
 const colors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 const number = (value: number) => Number(value.toFixed(3)).toString();
@@ -507,7 +508,7 @@ export function VectorNeighborhoodTable({
     )
     .slice(0, 20);
   return (
-    <section className="bg-card space-y-3 rounded-xl border p-4">
+    <Card as="section" className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">邻域样本明细 · 前 20 条</h3>
         <div className="flex gap-2">
@@ -572,6 +573,6 @@ export function VectorNeighborhoodTable({
           }
         />
       </DataGridScrollRegion>
-    </section>
+    </Card>
   );
 }

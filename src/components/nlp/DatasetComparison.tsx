@@ -32,6 +32,7 @@ import { Download, Play, Square } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmbeddingComparison } from "./EmbeddingComparison";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
+import { Card } from "@/components/ui/card";
 
 // Keep successful evidence and its settings while visiting the single-sample inspector.
 let retainedReport: DatasetComparisonReport | null = null;
@@ -291,7 +292,7 @@ export function DatasetComparison({
   const selectClass = "bg-background block h-9 w-full rounded-md border px-2 text-xs";
   return (
     <div className="space-y-4" aria-label="数据集对比工作区">
-      <section className="bg-card space-y-4 rounded-xl border p-4">
+      <Card as="section" className="space-y-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold">回归与重复检查配置</h2>
@@ -456,7 +457,7 @@ export function DatasetComparison({
             秒强制终止。范围外不保证召回，不自动删除数据。
           </p>
         </details>
-      </section>
+      </Card>
       {running && (
         <p role="status" className="text-muted-foreground text-sm">
           正在执行 ID 回归与重复候选验证… 修改数据或配置会取消当前分析。
@@ -503,14 +504,14 @@ export function DatasetComparison({
               ["复核候选", report.pairs.filter((pair) => pair.status === "review").length],
               ["距离未计算", report.pairs.filter((pair) => pair.status === "unscored").length],
             ].map(([label, value]) => (
-              <div key={label} className="bg-card rounded-lg border p-3">
+              <Card as="div" key={label} className="p-3">
                 <p className="text-muted-foreground text-xs">{label}</p>
                 <p className="mt-2 font-mono text-xl">{value}</p>
-              </div>
+              </Card>
             ))}
           </div>
           <IdIssues report={report} />
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          <Card as="section" className="space-y-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-semibold">逐行对比 · 逐条复核</h3>
               <div className="flex gap-2">
@@ -694,7 +695,7 @@ export function DatasetComparison({
                 </p>
               </div>
             )}
-          </section>
+          </Card>
           {activePair && (
             <section className="space-y-4 rounded-xl border p-4" aria-label="逐对语义复核队列">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -734,7 +735,7 @@ export function DatasetComparison({
               <EmbeddingComparison left={activePair.before.text!} right={activePair.after.text!} />
             </section>
           )}
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          <Card as="section" className="space-y-4 p-4">
             <h3 className="text-sm font-semibold">精确重复与近重复候选</h3>
             <p className="text-muted-foreground text-xs leading-relaxed">
               实际范围：{{ "within-a": "A 内部", "within-b": "B 内部", cross: "A × B" }[report.config.duplicateScope]}，
@@ -869,7 +870,7 @@ export function DatasetComparison({
                 再显示 30 条
               </Button>
             )}
-          </section>
+          </Card>
         </>
       )}
     </div>

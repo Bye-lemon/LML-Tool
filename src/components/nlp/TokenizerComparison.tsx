@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Download } from "@/components/ui/fluent-icons";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { downloadNlpJson, tokenizerReport } from "@/lib/nlp-tokenizer-report";
+import { Card } from "@/components/ui/card";
 
 type Row = { model: string; result?: TokenResult; error?: string };
 export function TokenizerComparison({
@@ -78,7 +79,7 @@ export function TokenizerComparison({
   const counts = rows.flatMap((row) => (row.result ? [row.result.tokens.length] : []));
   const minCount = counts.length ? Math.min(...counts) : 0;
   return (
-    <section className="bg-card mt-4 space-y-4 rounded-xl border p-4" aria-label="多 Tokenizer 对比">
+    <Card as="section" className="mt-4 space-y-4 p-4" aria-label="多 Tokenizer 对比">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold">分词器对比</h2>
@@ -301,6 +302,6 @@ export function TokenizerComparison({
           再显示 200 个 Tokens
         </Button>
       )}
-    </section>
+    </Card>
   );
 }

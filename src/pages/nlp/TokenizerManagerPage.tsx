@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listTokenizers, getNlpCacheSettings } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenizerSource } from "@/types/nlp";
+import { Card } from "@/components/ui/card";
 const SOURCE_KEY = "lml-nlp-source";
 function initialSource(): TokenizerSource {
   try {
@@ -52,7 +53,7 @@ export default function TokenizerManagerPage() {
   }
   return (
     <div>
-      <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="Tokenizer 配置">
+      <Card as="section" className="space-y-4 p-4" aria-label="Tokenizer 配置">
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -152,7 +153,7 @@ export default function TokenizerManagerPage() {
             <p className="text-muted-foreground mt-2">使用的文件：{active.repository.files.join("、")}</p>
           </details>
         )}
-      </section>
+      </Card>
 
       <section className="mt-4 space-y-3 rounded-xl border p-4" aria-label="分词器缓存列表">
         <Input

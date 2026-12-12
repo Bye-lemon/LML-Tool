@@ -19,6 +19,7 @@ import { useNlpResource } from "@/lib/nlp-resources";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import { Play } from "@/components/ui/fluent-icons";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Card } from "@/components/ui/card";
 
 export default function RegexPage() {
   return (
@@ -118,7 +119,7 @@ function RegexWorkbench() {
       minSecond={440}
       className="items-start"
     >
-      <section className="bg-card space-y-4 rounded-xl border p-4 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto">
+      <Card as="section" className="space-y-4 p-4 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
           <LabModeTabs
             label="正则操作"
@@ -241,7 +242,7 @@ function RegexWorkbench() {
             )}
           </div>
         </div>{" "}
-      </section>
+      </Card>
       <div className="min-w-0 space-y-4 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto xl:pr-1">
         <RegexStructureGraph
           source={pattern}
@@ -257,7 +258,7 @@ function RegexWorkbench() {
           </Alert>
         )}
         {result && (
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          <Card as="section" className="space-y-4 p-4">
             {result.replacement && (
               <div className="space-y-3 border-b pb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -398,7 +399,7 @@ function RegexWorkbench() {
                 再显示 50 个匹配
               </Button>
             )}
-          </section>
+          </Card>
         )}
       </div>
     </WorkbenchSplit>

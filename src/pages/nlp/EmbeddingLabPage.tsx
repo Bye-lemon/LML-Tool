@@ -72,6 +72,7 @@ import { readVectorPages } from "@/lib/vector-pages";
 import { isTauri } from "@tauri-apps/api/core";
 import { Download, RefreshCw, Trash2 } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Card } from "@/components/ui/card";
 
 type Tab = LabDraft["tab"];
 const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
@@ -372,7 +373,7 @@ export default function EmbeddingLabPage() {
       )}
       {tab === "analysis" && (
         <div className="space-y-4">
-          <section className="bg-card space-y-3 rounded-xl border p-4">
+          <Card as="section" className="space-y-3 p-4">
             <div className="flex flex-wrap items-end gap-3">
               <label className="min-w-60 flex-1 space-y-2 text-xs">
                 本地向量库
@@ -443,10 +444,10 @@ export default function EmbeddingLabPage() {
                 还没有保存的向量库。请在语料建库中导入语料并完成向量化。
               </p>
             )}
-          </section>
+          </Card>
           {tab === "analysis" && selectedCollection && (
             <>
-              <section className="responsive-fields bg-card rounded-xl border p-4" aria-label="分析参数">
+              <Card as="section" className="responsive-fields p-4" aria-label="分析参数">
                 <label htmlFor="embedding-analysis-size" className="space-y-2 text-xs">
                   分析样本量
                   <Input
@@ -507,7 +508,7 @@ export default function EmbeddingLabPage() {
                   />
                   按分组分层抽样
                 </label>
-              </section>
+              </Card>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Button
                   disabled={analysisStatus.running || !journal.hydrated}
@@ -617,7 +618,7 @@ export default function EmbeddingLabPage() {
                     </details>
                   )}
                   {report.pairReview && (
-                    <section className="bg-card space-y-3 rounded-xl border p-4">
+                    <Card as="section" className="space-y-3 p-4">
                       <h3 className="text-sm font-semibold">相似语料复核</h3>
                       <p className="text-muted-foreground text-xs">
                         {report.pairReview.scope} · 候选阈值 {report.pairReview.threshold}
@@ -650,14 +651,14 @@ export default function EmbeddingLabPage() {
                           </div>
                         </details>
                       ))}
-                    </section>
+                    </Card>
                   )}
                 </>
               )}
             </>
           )}
           {!!selectionLines.length && currentDataset && (
-            <section className="bg-card space-y-3 rounded-xl border p-4" aria-label="图表选中语料">
+            <Card as="section" className="space-y-3 p-4" aria-label="图表选中语料">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">图表选中 {selectionLines.length} 条语料</h3>
                 <Button
@@ -699,10 +700,10 @@ export default function EmbeddingLabPage() {
                     </Button>
                   ))}
               </div>
-            </section>
+            </Card>
           )}
           {selectedRow && (
-            <section className="bg-card space-y-2 rounded-xl border p-4" aria-label="选中语料详情">
+            <Card as="section" className="space-y-2 p-4" aria-label="选中语料详情">
               <h3 className="text-sm font-semibold">
                 源行 {selectedRow.line} · {selectedRow.label ?? "无标签"} · {selectedRow.usedTokens} /{" "}
                 {selectedRow.tokens} Tokens{selectedRow.usedTokens < selectedRow.tokens && " · 已截断"}
@@ -713,7 +714,7 @@ export default function EmbeddingLabPage() {
                   {JSON.stringify(selectedRow.metadata)}
                 </p>
               )}
-            </section>
+            </Card>
           )}
         </div>
       )}

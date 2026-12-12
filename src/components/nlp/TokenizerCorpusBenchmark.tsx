@@ -35,6 +35,7 @@ import { Download, Play, Square } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DatasetInput } from "./DatasetInput";
 import { TextTransfer } from "./TextTransfer";
+import { Card } from "@/components/ui/card";
 
 let preparedModels: string[] = [];
 let preparedBudget = 2048;
@@ -175,7 +176,7 @@ export function TokenizerCorpusBenchmark({
   return (
     <section className="mt-4 space-y-4" aria-label="数据集 Tokenizer 评估">
       {showInput && <DatasetInput scope={scope} label="分词评估数据集" allowId allowGroup />}
-      <div className="bg-card space-y-4 rounded-xl border p-4">
+      <Card as="div" className="space-y-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">评估参数</h2>
           <span className="text-muted-foreground text-xs tabular-nums">固定 {dataset.records.length} 条样本</span>
@@ -262,7 +263,7 @@ export function TokenizerCorpusBenchmark({
             </Button>
           )}
         </div>
-      </div>
+      </Card>
       {(error || task.error) && (
         <Alert variant="destructive">
           <AlertDescription>{error || task.error}</AlertDescription>
@@ -432,7 +433,7 @@ export function TokenizerCorpusBenchmark({
               </p>
             </details>
           )}
-          <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="模型详细指标">
+          <Card as="section" className="space-y-4 p-4" aria-label="模型详细指标">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-semibold">模型详情与样本检查</h3>
               <NativeSelect
@@ -687,7 +688,7 @@ export function TokenizerCorpusBenchmark({
                 )}
               </>
             )}
-          </section>
+          </Card>
           <details className="rounded-lg border p-4">
             <summary className="cursor-pointer text-sm">
               实验元数据 · 文件 SHA-256、采样 seed、模型 commit 和参数

@@ -1,10 +1,24 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("fluent-card bg-card text-card-foreground rounded-lg border", className)} {...props} />
-));
-Card.displayName = "Card";
+type CardTag = "div" | "section" | "article";
+
+export interface CardProps extends React.HTMLAttributes<HTMLElement> {
+  /** 保留调用方的语义标签：设置分组用 section，可列表项用 article。 */
+  as?: CardTag;
+  ref?: React.Ref<HTMLElement>;
+}
+
+function Card({ as: Tag = "div", className, ref, ...props }: CardProps) {
+  const Component = Tag as React.ElementType;
+  return (
+    <Component
+      ref={ref}
+      className={cn("fluent-card bg-card text-card-foreground rounded-lg border", className)}
+      {...props}
+    />
+  );
+}
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (

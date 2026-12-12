@@ -4,6 +4,7 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TOOL_ICONS } from "@/lib/tool-icons";
+import { Card } from "@/components/ui/card";
 
 interface IconSpec {
   id: string;
@@ -67,7 +68,7 @@ export default function DesignIconComparisonPage() {
       />
 
       <div className="space-y-5">
-        <section className="bg-card rounded-xl border p-4" aria-labelledby="icon-rule-heading">
+        <Card as="section" className="p-4" aria-labelledby="icon-rule-heading">
           <h2 id="icon-rule-heading" className="text-sm font-semibold">
             规范
           </h2>
@@ -83,9 +84,9 @@ export default function DesignIconComparisonPage() {
             {fontState === "missing" &&
               "未检测到 Segoe Fluent Icons；下方字形可能回退到 Segoe MDL2 Assets 或其他字体。"}
           </p>
-        </section>
+        </Card>
 
-        <section className="bg-card rounded-xl border p-4" aria-labelledby="icon-size-heading">
+        <Card as="section" className="p-4" aria-labelledby="icon-size-heading">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="icon-size-heading" className="text-sm font-semibold">
               实际尺寸
@@ -149,9 +150,9 @@ export default function DesignIconComparisonPage() {
               </TableBody>
             </Table>
           </div>
-        </section>
+        </Card>
 
-        <section className="bg-card rounded-xl border p-4" aria-labelledby="icon-impl-heading">
+        <Card as="section" className="p-4" aria-labelledby="icon-impl-heading">
           <h2 id="icon-impl-heading" className="text-sm font-semibold">
             实现约束
           </h2>
@@ -160,7 +161,7 @@ export default function DesignIconComparisonPage() {
             <li>不直接写 `font-family: "Segoe Fluent Icons"`；组件统一封装字体、尺寸和 SVG 缩放。</li>
             <li>同一层级只用一种图标语言；图标不承担唯一语义，可访问名称和文字说明必须保留。</li>
           </ol>
-        </section>
+        </Card>
       </div>
     </PageShell>
   );

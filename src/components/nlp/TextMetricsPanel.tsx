@@ -25,6 +25,7 @@ import { runTextMetrics } from "@/lib/nlp-text-metrics-client";
 import { Download, Play, Square } from "@/components/ui/fluent-icons";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded feature table needs a keyboard scroll target. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Card } from "@/components/ui/card";
 
 const metricNumber = (value: number | null | undefined, digits = 4) =>
   value == null ? "未定义" : value.toLocaleString("en-US", { maximumFractionDigits: digits });
@@ -140,7 +141,7 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
     distribution = report?.distribution;
   const controlClass = "bg-background block h-9 w-full rounded-md border px-2 text-xs";
   return (
-    <section className="bg-card mt-4 space-y-4 rounded-xl border p-4" aria-busy={running}>
+    <Card as="section" className="mt-4 space-y-4 p-4" aria-busy={running}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-1">
           <h2 className="text-sm font-semibold">{mode === "distance" ? "序列距离与编辑代价" : "离散分布与词汇覆盖"}</h2>
@@ -558,6 +559,6 @@ export function TextMetricsPanel({ before, after, mode }: { before: string; afte
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }

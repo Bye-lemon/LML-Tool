@@ -6,6 +6,7 @@ import { HelpTooltip } from "@/components/ui/tooltip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { runGenerationMetrics } from "@/lib/nlp-generation-client";
 import type { GenerationReport, GenerationSettings } from "@/lib/nlp-generation-metrics";
+import { Card } from "@/components/ui/card";
 
 export function SingleGenerationEvaluation({ candidate, reference }: { candidate: string; reference: string }) {
   const [settings, setSettings] = useState<GenerationSettings>({
@@ -50,7 +51,7 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
   }
   const score = (value: number | null | undefined) => (value == null ? "—" : (value * 100).toFixed(2));
   return (
-    <section className="bg-card mt-4 space-y-4 rounded-xl border p-4" aria-label="单样本生成文本评分">
+    <Card as="section" className="mt-4 space-y-4 p-4" aria-label="单样本生成文本评分">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm">
           A 候选 → B 参考
@@ -161,6 +162,6 @@ export function SingleGenerationEvaluation({ candidate, reference }: { candidate
           </p>
         </>
       )}
-    </section>
+    </Card>
   );
 }

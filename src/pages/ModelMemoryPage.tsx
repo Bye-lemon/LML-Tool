@@ -27,6 +27,7 @@ import {
 } from "@/lib/model-memory";
 import { memoryParams, readParamInput, type ParamKey } from "@/lib/model-memory-params";
 import { hubSourceLabels, type HubSource } from "@/lib/model-resources";
+import { Card } from "@/components/ui/card";
 
 const STORAGE_KEY = "model-memory:params";
 
@@ -452,7 +453,7 @@ export default function ModelMemoryPage() {
       />
       <div className="grid items-start gap-3 @min-[52rem]/page:grid-cols-[17rem_minmax(0,1fr)] @min-[77rem]/page:grid-cols-[17rem_minmax(0,1fr)_19.75rem]">
         <form id="memory-form" onSubmit={submit} aria-label="显存估算参数" className="flex min-w-0 flex-col gap-2.5">
-          <section className="bg-card border-border/70 rounded-lg border p-3">
+          <Card as="section" className="border-border/70 p-3">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-xs font-semibold">模型</h2>
               <span className="text-muted-foreground text-[10.5px]">{mode === "remote" ? "远程仓库" : "只读扫描"}</span>
@@ -588,9 +589,9 @@ export default function ModelMemoryPage() {
                 改用本地目录
               </button>
             )}
-          </section>
+          </Card>
 
-          <section className="bg-card border-border/70 rounded-lg border p-3">
+          <Card as="section" className="border-border/70 p-3">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-xs font-semibold">部署</h2>
               <span className="text-muted-foreground text-[10.5px]">
@@ -657,9 +658,9 @@ export default function ModelMemoryPage() {
                 ))}
               </div>
             </div>
-          </section>
+          </Card>
 
-          <section className="bg-card border-border/70 rounded-lg border p-3">
+          <Card as="section" className="border-border/70 p-3">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-xs font-semibold">负载</h2>
             </div>
@@ -739,7 +740,7 @@ export default function ModelMemoryPage() {
                 </Field>
               </div>
             </details>
-          </section>
+          </Card>
         </form>
 
         <div className="@container/result flex min-w-0 flex-col gap-3">
@@ -756,7 +757,10 @@ export default function ModelMemoryPage() {
             </Alert>
           )}
           {!result && !error && (
-            <div className="bg-card border-border/70 flex flex-col items-center justify-center gap-2 rounded-lg border px-6 py-14 text-center">
+            <Card
+              as="div"
+              className="border-border/70 flex flex-col items-center justify-center gap-2 px-6 py-14 text-center"
+            >
               <svg width={96} height={96} viewBox="0 0 96 96" aria-hidden="true">
                 <circle cx={48} cy={48} r={34} fill="none" stroke="var(--muted)" strokeWidth={12} />
                 <circle
@@ -773,7 +777,7 @@ export default function ModelMemoryPage() {
               <p className="text-muted-foreground max-w-[38ch] text-xs leading-5">
                 填模型仓库或选本地目录，估算后这里显示单卡合计、构成与上下文曲线。
               </p>
-            </div>
+            </Card>
           )}
           {result && (
             <MemoryResult

@@ -24,6 +24,7 @@ import { EmbeddingHubDialog } from "./EmbeddingHubDialog";
 import { useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { useEmbeddingLabTask } from "@/lib/nlp-embedding-experiments";
+import { Card } from "@/components/ui/card";
 
 interface EmbeddingModelsPanelProps {
   assetMode?: boolean;
@@ -83,7 +84,7 @@ export function EmbeddingModelsPanel({
           校验并刷新缓存
         </Button>
       </div>
-      <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+      <Card as="div" className="flex flex-wrap items-center justify-between gap-3 p-4">
         <p className="text-sm">
           内存模型：{session.model ?? "未加载"}
           {session.busy ? " · 推理中" : session.model ? " · 空闲 5 分钟后释放" : ""}
@@ -115,7 +116,7 @@ export function EmbeddingModelsPanel({
             导入本地模型包
           </Button>
         </div>
-      </div>
+      </Card>
       <details className="rounded-xl border p-4 text-xs">
         <summary className="cursor-pointer font-medium">本地模型包格式与适用条件</summary>
         <p className="mt-3">
@@ -133,7 +134,7 @@ export function EmbeddingModelsPanel({
         {models.map((m) => {
           const entry = cache.models.find((c) => c.model === m.id);
           return (
-            <article key={m.id} className="bg-card h-full space-y-3 rounded-xl border p-3">
+            <Card as="article" key={m.id} className="h-full space-y-3 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold">{m.label}</h2>
@@ -251,7 +252,7 @@ export function EmbeddingModelsPanel({
                   ))}
                 </ul>
               </details>
-            </article>
+            </Card>
           );
         })}
       </StaggerList>

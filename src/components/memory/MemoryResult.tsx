@@ -8,6 +8,7 @@ import { groupDigits, gib, countParams } from "@/lib/model-memory-params";
 import type { MemoryEstimate, MemorySweep } from "@/lib/model-memory";
 import { MemorySunburst, segmentTint, type CompositionSlice } from "./MemorySunburst";
 import { overheadParts } from "./memory-calc";
+import { Card } from "@/components/ui/card";
 
 export interface CompositionChild {
   key: string;
@@ -155,7 +156,7 @@ export function MemoryResult({
 
   return (
     <div role="region" aria-label="估算结果" className="flex min-w-0 flex-col gap-3">
-      <section className="bg-card border-border/70 rounded-lg border px-4 py-3">
+      <Card as="section" className="border-border/70 px-4 py-3">
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0">
             <div className="text-muted-foreground flex items-center gap-2 text-[11.5px] tracking-wide">
@@ -280,10 +281,10 @@ export function MemoryResult({
             </span>
           )}
         </div>
-      </section>
+      </Card>
 
       <div className="grid items-start gap-3 @min-[74rem]/result:grid-cols-2">
-        <section className="bg-card border-border/70 rounded-lg border px-4 py-3">
+        <Card as="section" className="border-border/70 px-4 py-3">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[12.5px] font-semibold">构成</h2>
             <span className="text-muted-foreground text-[10.5px]">点任一行或扇区查看计算过程</span>
@@ -412,9 +413,9 @@ export function MemoryResult({
               </TableBody>
             </Table>
           </div>
-        </section>
+        </Card>
 
-        <section className="bg-card border-border/70 rounded-lg border px-4 py-3">
+        <Card as="section" className="border-border/70 px-4 py-3">
           {sweepRows.length > 1 ? (
             <>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -495,7 +496,7 @@ export function MemoryResult({
           ) : (
             <p className="text-muted-foreground text-xs">这个仓库没有可用的上下文档位，曲线未生成。</p>
           )}
-        </section>
+        </Card>
       </div>
 
       {estimate.warnings.length > 0 && (

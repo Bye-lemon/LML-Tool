@@ -3,6 +3,7 @@ import { useWorkspaceRecovery, resolveRecovery } from "@/lib/workspace-recovery"
 import { restoreNlpDrafts } from "@/lib/nlp-workspace";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { toast } from "@/lib/toast";
+import { Card } from "@/components/ui/card";
 
 export function WorkspaceRecovery() {
   const { showConfirm } = useModals();
@@ -10,10 +11,7 @@ export function WorkspaceRecovery() {
   return (
     <>
       {pending && (
-        <section
-          aria-label="恢复上次工作"
-          className="bg-card m-3 flex flex-wrap items-center gap-3 rounded-lg border p-3"
-        >
+        <Card as="section" aria-label="恢复上次工作" className="m-3 flex flex-wrap items-center gap-3 p-3">
           <p className="text-sm">
             发现 {new Date(pending.savedAt).toLocaleString()} 保存的工作草稿。本次已编辑的页面输入会保留。
             {pending.tasks.length > 0 &&
@@ -46,7 +44,7 @@ export function WorkspaceRecovery() {
           >
             使用本次内容
           </Button>
-        </section>
+        </Card>
       )}
       {error && (
         <p role="alert" className="text-destructive m-3 text-sm">

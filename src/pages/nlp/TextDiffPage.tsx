@@ -24,6 +24,7 @@ import { encodeTokens, listTokenizers } from "@/lib/tauri-commands";
 import type { TokenizerInfo } from "@/types/nlp";
 import { ArrowDown, ArrowUp, Copy, Download } from "@/components/ui/fluent-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Card } from "@/components/ui/card";
 
 export default function TextDiffPage() {
   const { text, setText, secondaryText: after, setSecondaryText: setAfter } = useNlpWorkspace("/nlp/diff");
@@ -246,11 +247,12 @@ export default function TextDiffPage() {
           className="grid gap-4 group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-9rem)] group-data-[layout=horizontal]/workbench:overflow-y-auto group-data-[layout=horizontal]/workbench:pr-1"
           itemClassName="min-w-0"
         >
-          <section
+          <Card
+            as="section"
             data-focus-region="文本 A"
             aria-label="文本 A 输入区"
             tabIndex={-1}
-            className="bg-card space-y-3 rounded-xl border p-3 group-data-[layout=horizontal]/workbench:p-5"
+            className="space-y-3 p-3 group-data-[layout=horizontal]/workbench:p-5"
           >
             <Field
               id="diff-before"
@@ -264,12 +266,13 @@ export default function TextDiffPage() {
                 className="h-[clamp(5rem,12dvh,8rem)] min-h-20 resize-none font-mono group-data-[layout=horizontal]/workbench:h-[clamp(8rem,30dvh,36rem)]"
               />
             </Field>
-          </section>
-          <section
+          </Card>
+          <Card
+            as="section"
             data-focus-region="文本 B"
             aria-label="文本 B 输入区"
             tabIndex={-1}
-            className="bg-card space-y-3 rounded-xl border p-3 group-data-[layout=horizontal]/workbench:p-5"
+            className="space-y-3 p-3 group-data-[layout=horizontal]/workbench:p-5"
           >
             <Field
               id="diff-after"
@@ -283,7 +286,7 @@ export default function TextDiffPage() {
                 className="h-[clamp(5rem,12dvh,8rem)] min-h-20 resize-none font-mono group-data-[layout=horizontal]/workbench:h-[clamp(8rem,30dvh,36rem)]"
               />
             </Field>
-          </section>
+          </Card>
         </StaggerList>
         <Tabs
           value={tab}

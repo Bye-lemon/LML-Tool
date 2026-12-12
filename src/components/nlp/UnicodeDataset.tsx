@@ -19,6 +19,7 @@ import { useNlpResource } from "@/lib/nlp-resources";
 import { useUnicodeDatasetReport, startUnicodeDataset, cancelUnicodeDataset } from "@/lib/nlp-unicode-dataset-client";
 import { NORMALIZATIONS } from "@/lib/nlp-unicode-dataset";
 import { visibleCharacter } from "@/lib/nlp-unicode";
+import { Card } from "@/components/ui/card";
 
 export function UnicodeDataset({
   onInspect,
@@ -105,13 +106,13 @@ export function UnicodeDataset({
                 `${report.summary.characters.toLocaleString()} / ${report.summary.bytes.toLocaleString()}`,
               ],
             ].map(([label, value]) => (
-              <div className="bg-card rounded-lg border p-3" key={label}>
+              <Card as="div" className="p-3" key={label}>
                 <p className="text-muted-foreground text-xs">{label}</p>
                 <p className="mt-2 font-mono text-lg tabular-nums">{value}</p>
-              </div>
+              </Card>
             ))}
           </div>
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          <Card as="section" className="space-y-4 p-4">
             <div className="flex items-center gap-1">
               <h2 className="text-sm font-semibold">规范化影响与碰撞</h2>
               <HelpTooltip label="碰撞含义">
@@ -160,8 +161,8 @@ export function UnicodeDataset({
                 </div>
               </details>
             )}
-          </section>
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          </Card>
+          <Card as="section" className="space-y-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">逐条诊断 · {rows.length} 条</h2>
               <NativeSelect
@@ -264,8 +265,8 @@ export function UnicodeDataset({
                 再显示 50 条
               </Button>
             )}
-          </section>
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          </Card>
+          <Card as="section" className="space-y-4 p-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">字符分布 · 按出现次数前 500 个码点</h2>
               <label className="flex items-center gap-2 text-xs">
@@ -314,7 +315,7 @@ export function UnicodeDataset({
                 }
               />
             </DataGridScrollRegion>
-          </section>
+          </Card>
         </>
       )}
     </div>

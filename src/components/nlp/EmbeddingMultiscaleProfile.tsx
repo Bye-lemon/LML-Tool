@@ -15,6 +15,7 @@ import {
 import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
+import { Card } from "@/components/ui/card";
 
 const fmt = (v: number | null | undefined) => (v == null ? "不适用" : v.toFixed(4));
 const pct = (v: number | null) => (v == null ? "不适用" : `${(v * 100).toFixed(2)}%`);
@@ -109,7 +110,7 @@ export function EmbeddingMultiscaleProfile({
     ["归一化邻域熵", fmt(entropy?.normalizedEntropy)],
   ];
   return (
-    <section className="bg-card space-y-3 rounded-xl border p-4" aria-label="多 K 邻域诊断">
+    <Card as="section" className="space-y-3 p-4" aria-label="多 K 邻域诊断">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold">多 K 邻域诊断</h3>
         <HelpTooltip label="多 K 邻域诊断说明">
@@ -355,6 +356,6 @@ export function EmbeddingMultiscaleProfile({
           }
         />
       </DataGridScrollRegion>
-    </section>
+    </Card>
   );
 }

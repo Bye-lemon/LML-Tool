@@ -37,6 +37,7 @@ import { parameterGrid, parameterSets, variantResult, diagnosticExport } from "@
 import { RetrievalSensitivity } from "./RetrievalSensitivity";
 import { RetrievalDiagnostics } from "./RetrievalDiagnostics";
 import { RetrievalJudgments } from "./RetrievalJudgments";
+import { Card } from "@/components/ui/card";
 import {
   exploreRetrieval,
   rankedHits,
@@ -431,7 +432,7 @@ export function RetrievalExplorer({
       minSecond={440}
       className="items-start"
     >
-      <section className="bg-card space-y-4 rounded-xl border p-4 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto">
+      <Card as="section" className="space-y-4 p-4 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto">
         <label className="block space-y-2 text-xs">
           语料来源
           <NativeSelect
@@ -715,7 +716,7 @@ export function RetrievalExplorer({
           )}
         </div>
         {!isTauri() && <p className="text-muted-foreground text-xs">请在 Windows 桌面应用中运行本地检索。</p>}
-      </section>
+      </Card>
       <section
         className="min-w-0 space-y-4 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto xl:pr-1"
         aria-label="当前检索探索结果"
@@ -985,7 +986,7 @@ export function RetrievalExplorer({
                   onJudge={judge}
                 />
                 {selectedHit && (
-                  <section className="bg-card space-y-3 rounded-xl border p-4" aria-label="检索文档解释">
+                  <Card as="section" className="space-y-3 p-4" aria-label="检索文档解释">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-semibold">
                         {selectedHit.id} · 源行 {selectedHit.line} · {selectedHit.documentLength} 词项
@@ -1043,7 +1044,7 @@ export function RetrievalExplorer({
                     ) : (
                       <p className="text-muted-foreground text-xs">未进入 BM25 候选窗口，不提供该路评分解释。</p>
                     )}
-                  </section>
+                  </Card>
                 )}
                 {strategies.length > 1 && (
                   <p className="text-muted-foreground text-xs">

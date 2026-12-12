@@ -9,6 +9,7 @@ import { runRegexStructureWorker } from "@/lib/nlp-pattern-client";
 import { useNlpResource } from "@/lib/nlp-resources";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RegexStateGraph } from "./RegexStateGraph";
+import { Card } from "@/components/ui/card";
 
 export function RegexStructureGraph({
   source,
@@ -70,7 +71,7 @@ export function RegexStructureGraph({
     onSelect(node.start, node.end);
   };
   return (
-    <section className="bg-card space-y-4 rounded-xl border p-4">
+    <Card as="section" className="space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -221,6 +222,6 @@ export function RegexStructureGraph({
       ) : (
         !busy && !error && <p className="text-muted-foreground rounded-lg border border-dashed p-5 text-sm">尚未解析</p>
       )}
-    </section>
+    </Card>
   );
 }

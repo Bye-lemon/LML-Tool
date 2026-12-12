@@ -21,6 +21,7 @@ import { cancelEmbedding, startEmbedding, useEmbeddingTask } from "@/lib/nlp-emb
 import { getEmbeddingModelOptions, useEmbeddingModels, useEmbeddingOwner } from "@/lib/nlp-embedding-models";
 import { useNlpResource } from "@/lib/nlp-resources";
 import { useMemo, useState } from "react";
+import { Card } from "@/components/ui/card";
 
 export function EmbeddingComparison({ left, right }: { left: string; right: string }) {
   const task = useEmbeddingTask();
@@ -73,7 +74,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
   const selectClass = "bg-background h-9 w-full rounded-md border px-2 text-sm";
   return (
     <section className="min-w-0 space-y-4" aria-label="本地语义表征实验">
-      <div className="bg-card space-y-4 rounded-xl border p-4">
+      <Card as="div" className="space-y-4 p-4">
         <div>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2">
@@ -193,7 +194,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
             {cache.error}
           </p>
         )}
-      </div>
+      </Card>
       {task.error && (
         <Alert variant="destructive">
           <AlertDescription>{task.error}</AlertDescription>
@@ -287,10 +288,10 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               ["L2 距离", metrics.euclidean.toFixed(6)],
               ["夹角（度）", metrics.angleDegrees.toFixed(3)],
             ].map(([label, value]) => (
-              <div key={label} className="bg-card rounded-lg border p-4">
+              <Card as="div" key={label} className="p-4">
                 <p className="text-muted-foreground text-xs">{label}</p>
                 <p className="mt-2 font-mono text-xl">{value}</p>
-              </div>
+              </Card>
             ))}
           </div>
           <div className="responsive-cards">
@@ -321,7 +322,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
               );
             })}
           </div>
-          <div className="bg-card space-y-3 rounded-lg border p-4">
+          <Card as="div" className="space-y-3 p-4">
             <label className="flex flex-wrap items-center gap-2 text-sm">
               最近邻覆盖阈值
               <Input
@@ -364,7 +365,7 @@ export function EmbeddingComparison({ left, right }: { left: string; right: stri
                 )}
               </pre>
             </details>
-          </div>
+          </Card>
         </>
       )}
     </section>

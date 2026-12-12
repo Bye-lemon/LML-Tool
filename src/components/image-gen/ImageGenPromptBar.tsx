@@ -5,6 +5,7 @@ import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
 
 interface ImageGenPromptBarProps {
   mode: ImageGenMode;
@@ -61,7 +62,7 @@ export function ImageGenPromptBar({
 
   return (
     <>
-      <div className="bg-card shrink-0 rounded-xl border p-3">
+      <Card as="div" className="shrink-0 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <Textarea
             rows={2}
@@ -103,7 +104,7 @@ export function ImageGenPromptBar({
             </Button>
           </div>
         </div>
-      </div>
+      </Card>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent size="wide">

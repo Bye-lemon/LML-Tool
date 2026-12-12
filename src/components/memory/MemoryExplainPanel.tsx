@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { groupDigits } from "@/lib/model-memory-params";
 import type { MemoryEstimate } from "@/lib/model-memory";
 import { calculationFor } from "./memory-calc";
+import { Card } from "@/components/ui/card";
 
 const quickRows = (estimate: MemoryEstimate): [string, string][] => {
   const kv = estimate.kvCache;
@@ -85,15 +86,15 @@ export function MemoryExplainPanel({
 }) {
   if (!estimate) {
     return (
-      <div className="bg-card border-border/70 rounded-lg border p-3.5">
+      <Card as="div" className="border-border/70 p-3.5">
         <p className="text-muted-foreground text-xs">估算后这里显示引擎、页对齐、层结构与每 token 字节。</p>
-      </div>
+      </Card>
     );
   }
   const calculation = selected ? calculationFor(estimate, selected) : null;
   if (calculation) {
     return (
-      <div className="bg-card border-border/70 rounded-lg border p-3.5">
+      <Card as="div" className="border-border/70 p-3.5">
         <div className="mb-0.5 flex items-start justify-between gap-2">
           <h3 className="text-[12.5px] font-semibold">计算过程</h3>
           <button
@@ -135,11 +136,11 @@ export function MemoryExplainPanel({
         </div>
         <p className="text-muted-foreground mt-2 text-[10.5px] leading-4">{calculation.note}</p>
         {limitsEntry(estimate)}
-      </div>
+      </Card>
     );
   }
   return (
-    <div className="bg-card border-border/70 rounded-lg border p-3.5">
+    <Card as="div" className="border-border/70 p-3.5">
       <div className="mb-1 flex items-baseline justify-between">
         <h3 className="text-[12.5px] font-semibold">口径速查</h3>
         <span className="text-muted-foreground text-[10.5px]">点构成项切换</span>
@@ -156,6 +157,6 @@ export function MemoryExplainPanel({
         ))}
       </dl>
       {limitsEntry(estimate)}
-    </div>
+    </Card>
   );
 }

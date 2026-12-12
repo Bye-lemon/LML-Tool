@@ -23,6 +23,7 @@ import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 import { Textarea } from "@/components/ui/textarea";
 import { encodeTokens, listTokenizers } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenResult } from "@/types/nlp";
+import { Card } from "@/components/ui/card";
 
 const COLORS = [
   "bg-primary/15 text-foreground",
@@ -163,7 +164,7 @@ export default function NlpPage() {
             </p>
           )}
           <div className={`mt-4 ${labMode === "single" ? "responsive-panels" : "grid gap-5"}`}>
-            <section className="bg-card space-y-4 rounded-xl border p-4">
+            <Card as="section" className="space-y-4 p-4">
               <div className="flex items-center justify-between">
                 <label htmlFor="nlp-text" className="text-sm font-semibold">
                   输入文本
@@ -199,9 +200,9 @@ export default function NlpPage() {
                   </HelpTooltip>
                 </div>
               </div>
-            </section>
+            </Card>
             {labMode === "single" && (
-              <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="分词结果">
+              <Card as="section" className="space-y-4 p-4" aria-label="分词结果">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1">
                     <h2 className="text-sm font-semibold">
@@ -361,7 +362,7 @@ export default function NlpPage() {
                     </pre>
                   </details>
                 )}
-              </section>
+              </Card>
             )}
           </div>
           <div className="mt-4">

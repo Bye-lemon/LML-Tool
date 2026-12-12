@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getCrashReportDir, revealInExplorer } from "@/lib/tauri-commands";
 import { Button } from "@/components/ui/button";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { Card } from "@/components/ui/card";
 
 /** Local crash evidence only: no upload, no background collection. */
 export default function CrashReportSettings() {
@@ -25,7 +26,7 @@ export default function CrashReportSettings() {
   const loading = directory === null && !loadError;
 
   return (
-    <section className="bg-card space-y-3 rounded-xl border p-4" aria-labelledby="crash-report-heading">
+    <Card as="section" className="space-y-3 p-4" aria-labelledby="crash-report-heading">
       <div>
         <h3 id="crash-report-heading" className="text-sm font-semibold">
           崩溃报告
@@ -63,6 +64,6 @@ export default function CrashReportSettings() {
           </Button>
         </>
       )}
-    </section>
+    </Card>
   );
 }

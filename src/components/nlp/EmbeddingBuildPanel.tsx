@@ -12,6 +12,7 @@ import type { parseVectorCorpus } from "@/lib/nlp-vector-lab";
 import { Database } from "@/components/ui/fluent-icons";
 import { EmbeddingDatasetInput } from "./EmbeddingDatasetInput";
 import { InputTemplateHelp } from "./InputTemplateHelp";
+import { Card } from "@/components/ui/card";
 
 interface EmbeddingBuildPanelProps {
   draft: Pick<LabDraft, "format" | "name" | "truncation" | "executionDevice">;
@@ -48,7 +49,7 @@ export function EmbeddingBuildPanel({
       minSecond={300}
       className="items-start"
     >
-      <section className="bg-card space-y-4 rounded-xl border p-4" aria-label="逐行语料输入">
+      <Card as="section" className="space-y-4 p-4" aria-label="逐行语料输入">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">语料</h2>
           <HelpTooltip label="逐行语料格式">
@@ -109,9 +110,10 @@ export function EmbeddingBuildPanel({
             条重复文本 · {parsed.result.rows.filter((r) => r.label).length} 条有分组
           </p>
         )}
-      </section>
-      <section
-        className="bg-card space-y-4 rounded-xl border p-4 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto"
+      </Card>
+      <Card
+        as="section"
+        className="space-y-4 p-4 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto"
         aria-label="向量化设置"
       >
         <h2 className="text-sm font-semibold">建立向量库</h2>
@@ -190,7 +192,7 @@ export function EmbeddingBuildPanel({
         <p className="text-muted-foreground text-xs">
           保存为新的本地向量库。切换页面后继续计算；取消或推理失败时不保存部分结果。
         </p>
-      </section>
+      </Card>
     </WorkbenchSplit>
   );
 }

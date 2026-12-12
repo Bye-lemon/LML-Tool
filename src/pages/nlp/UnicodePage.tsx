@@ -28,6 +28,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { TextTransfer } from "@/components/nlp/TextTransfer";
+import { Card } from "@/components/ui/card";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
 import {
   inspectUnicode,
@@ -61,7 +62,7 @@ export default function UnicodePage() {
       <ToolPageHead title="Unicode 检查" actions={<NlpShareButton />} />
       <div className="responsive-panels items-start">
         <div className="min-w-0 space-y-4">
-          <section className="bg-card space-y-4 rounded-xl border p-4">
+          <Card as="section" className="space-y-4 p-4">
             <label htmlFor="unicode-input" className="text-sm font-medium">
               输入文本
             </label>
@@ -105,9 +106,9 @@ export default function UnicodePage() {
                 <AlertDescription>最多分析 64,000 个 UTF-16 单元，请缩小文本后重试。</AlertDescription>
               </Alert>
             )}
-          </section>
+          </Card>
           {!tooLong && (
-            <section className="bg-card min-w-0 space-y-4 rounded-xl border p-4">
+            <Card as="section" className="min-w-0 space-y-4 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1">
                   <h2 className="text-sm font-semibold">字符明细</h2>
@@ -210,11 +211,11 @@ export default function UnicodePage() {
                   再显示 200 项（{limit} / {entries.length}）
                 </Button>
               )}
-            </section>
+            </Card>
           )}
         </div>
         {!tooLong && (
-          <section className="bg-card min-w-0 space-y-4 rounded-xl border p-4">
+          <Card as="section" className="min-w-0 space-y-4 p-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-1">
                 <h2 className="text-sm font-semibold">规范化预览</h2>
@@ -294,7 +295,7 @@ export default function UnicodePage() {
               <Textarea aria-label="编码表示结果" value={encoded} readOnly className="min-h-28 font-mono text-xs" />
               {!tooLong && <TextTransfer text={encoded} source="Unicode 编码表示" />}
             </div>
-          </section>
+          </Card>
         )}
       </div>
     </PageShell>
