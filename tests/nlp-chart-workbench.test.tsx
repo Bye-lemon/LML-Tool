@@ -43,8 +43,8 @@ function fixture(onSelect = vi.fn(), activeTooltipIndex: number | string | null 
 it.each([2, "2"])("maps index %s to original data and retains range and inspector across expansion", (index) => {
   const select = vi.fn();
   render(fixture(select, index));
-  fireEvent.change(formControl(screen.getByLabelText("测试分布区间起点")), { target: { value: "40" } });
-  fireEvent.change(formControl(screen.getByLabelText("测试分布区间终点")), { target: { value: "59" } });
+  fireEvent.change(screen.getByRole("slider", { name: "测试分布区间起点" }), { target: { value: "40" } });
+  fireEvent.change(screen.getByRole("slider", { name: "测试分布区间终点" }), { target: { value: "59" } });
   fireEvent.click(screen.getByText("检查第三个可见数据点"));
   expect(select).toHaveBeenLastCalledWith(42);
   expect(formControl(screen.getByLabelText("测试分布检查数据项"))).toHaveValue("42");

@@ -176,7 +176,7 @@ function SummaryTile({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "bg-control/40 hover:bg-control-hover flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default disabled:opacity-55",
+        "focus-windows bg-control/40 hover:bg-control-hover flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default disabled:opacity-55",
         active && "border-primary/60 bg-primary/10",
       )}
     >
@@ -891,7 +891,7 @@ export default function DocLintPage() {
                       variant="ghost"
                       size="icon"
                       aria-label="移除文件"
-                      title="移除文件"
+                      tooltip="移除文件"
                       data-agent-confirm={report || fixed ? "移除当前文件、检测报告与修复副本" : undefined}
                       onClick={() => void requestReset()}
                     >

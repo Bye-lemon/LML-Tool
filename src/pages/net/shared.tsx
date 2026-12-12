@@ -94,7 +94,7 @@ export function ProxyStatusStrip({
         variant="outline"
         size="icon"
         className="ml-auto shrink-0"
-        title="重新查询当前系统代理状态"
+        tooltip="重新查询当前系统代理状态"
         aria-label="刷新代理状态"
         disabled={refreshing || toggling}
         onClick={onRefresh}

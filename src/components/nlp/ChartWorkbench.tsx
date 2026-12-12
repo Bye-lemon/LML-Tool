@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Expand, Download, RotateCcw, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Slider } from "@/components/ui/slider";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { DataGridScrollRegion } from "@/components/ui/data-grid";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
@@ -267,36 +268,32 @@ export function ChartWorkbench<T extends object>({
               </div>
               {data.length > 1 && (
                 <div className="grid grid-cols-2 gap-3 rounded-lg border p-2">
-                  <label className="min-w-0 text-xs">
-                    区间起点 · {start + 1}
-                    <input
-                      className="mt-2 block w-full accent-[var(--primary)]"
-                      type="range"
+                  <div className="min-w-0 space-y-2 text-xs">
+                    <span>区间起点 · {start + 1}</span>
+                    <Slider
                       aria-label={`${title}区间起点`}
                       min={0}
                       max={last}
-                      value={start}
-                      onChange={(e) => {
-                        setRange([Math.min(Number(e.target.value), end), end]);
+                      value={[start]}
+                      onValueChange={(next) => {
+                        setRange([Math.min(next[0] ?? start, end), end]);
                         setPage(0);
                       }}
                     />
-                  </label>
-                  <label className="min-w-0 text-xs">
-                    区间终点 · {end + 1}
-                    <input
-                      className="mt-2 block w-full accent-[var(--primary)]"
-                      type="range"
+                  </div>
+                  <div className="min-w-0 space-y-2 text-xs">
+                    <span>区间终点 · {end + 1}</span>
+                    <Slider
                       aria-label={`${title}区间终点`}
                       min={0}
                       max={last}
-                      value={end}
-                      onChange={(e) => {
-                        setRange([start, Math.max(start, Number(e.target.value))]);
+                      value={[end]}
+                      onValueChange={(next) => {
+                        setRange([start, Math.max(start, next[0] ?? end)]);
                         setPage(0);
                       }}
                     />
-                  </label>
+                  </div>
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2">

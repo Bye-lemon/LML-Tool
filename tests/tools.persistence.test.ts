@@ -49,6 +49,7 @@ describe("tools persistence", () => {
         "code-stats",
         "font-lab",
         "ssh-config",
+        "port-forward",
         "dsh-plugins",
         "doc-lint",
         ...UPGRADE_TOOL_IDS,
@@ -75,6 +76,13 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("code-stats")).toBe(true);
     saveEnabledTools(["ec2"]);
     expect(loadEnabledTools()?.has("code-stats")).toBe(false);
+  });
+
+  it("introduces port forwarding once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("port-forward")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("port-forward")).toBe(false);
   });
 
   it("introduces dsh plugins once and preserves an explicit disable", () => {

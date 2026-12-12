@@ -26,6 +26,7 @@ mod xml;
 pub use storage::startup_or_report as storage_startup;
 mod atomic_file;
 mod platform;
+mod port_forward;
 mod ports;
 mod process;
 mod progress_channel;
@@ -369,6 +370,12 @@ pub fn run() {
             commands::restore_mirror_backup_cmd,
             commands::load_ssh_config,
             commands::save_ssh_config,
+            commands::port_forward_list,
+            commands::port_forward_save,
+            commands::port_forward_delete,
+            commands::port_forward_start,
+            commands::port_forward_stop,
+            commands::port_forward_keep,
             commands::list_port_listeners_cmd,
             commands::lookup_port_cmd,
             commands::kill_port_process_cmd,
@@ -401,6 +408,13 @@ pub fn run() {
         })
         .setup(move |app| {
             webstack_scheduler::start(app.handle().clone());
+            // 端口转发：先挂状态，再在后台拉起随应用启动的隧道。
+            let port_forward_state = port_forward::PortForwardState::new(app.handle().clone());
+            app.manage(port_forward_state.clone());
+            let autostart_state = port_forward_state.clone();
+            let _ = std::thread::Builder::new()
+                .name("port-forward-autostart".into())
+                .spawn(move || autostart_state.autostart());
             tray::setup(app)?;
             #[cfg(windows)]
             if let Err(error) = voice_input::overlay::create(app.handle()) {
@@ -460,8 +474,11 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .map(|app| {
-            app.run(|_, event| {
+            app.run(|handle, event| {
                 if matches!(event, tauri::RunEvent::Exit) {
+                    if let Some(state) = handle.try_state::<port_forward::PortForwardState>() {
+                        state.shutdown();
+                    }
                     native_changes::stop_all();
                     task_manager::shutdown();
                     window_state::flush();

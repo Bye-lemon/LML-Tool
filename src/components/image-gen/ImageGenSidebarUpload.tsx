@@ -59,7 +59,7 @@ function UploadThumb({ path, onRemove, disabled }: ThumbProps) {
         className="press-feedback h-8 w-8 shrink-0"
         disabled={disabled}
         onClick={onRemove}
-        title="移除"
+        tooltip="移除"
       >
         <X className="h-3.5 w-3.5" />
       </Button>

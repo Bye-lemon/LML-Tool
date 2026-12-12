@@ -48,6 +48,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
       { id: "env", toolId: "env", label: "环境变量", path: "/env" },
       { id: "ports", toolId: "ports", label: "端口管理", path: "/ports" },
       { id: "ssh-config", toolId: "ssh-config", label: "SSH 配置", path: "/ssh" },
+      { id: "port-forward", toolId: "port-forward", label: "端口转发", path: "/ssh/forward" },
     ],
   },
   {

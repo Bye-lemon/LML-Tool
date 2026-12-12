@@ -326,7 +326,7 @@ function FilterChip({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors ${
+      className={`focus-windows inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors ${
         active ? "border-primary bg-primary/5 text-foreground" : "text-muted-foreground hover:bg-control-hover"
       } disabled:pointer-events-none`}
     >

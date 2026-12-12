@@ -3,6 +3,7 @@ import { CartesianChart } from "@/components/charts/CartesianChart";
 import type { VectorAnalysis, VectorThresholdProfile } from "@/lib/nlp-vector-lab";
 import { embeddingMetricHelp } from "@/lib/nlp-embedding-metric-help";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Slider } from "@/components/ui/slider";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { EmbeddingMetricHelp } from "./EmbeddingMetricHelp";
 import { Metric } from "./VectorMetric";
@@ -61,18 +62,16 @@ function ThresholdWorkbench({ profile }: { profile: VectorThresholdProfile }) {
       <div className="threshold-controls grid items-end gap-3">
         <div className="min-w-0 space-y-2">
           <div className="flex items-center gap-1 text-xs">
-            <label htmlFor="threshold-cutoff">相似度阈值 ≥ {current.threshold.toFixed(2)}</label>
+            <span id="threshold-cutoff">相似度阈值 ≥ {current.threshold.toFixed(2)}</span>
             <EmbeddingMetricHelp metric="thresholdCurve" label="相似度阈值" />
           </div>
-          <input
-            id="threshold-cutoff"
-            className="block w-full accent-[var(--primary)]"
-            type="range"
+          <Slider
+            aria-labelledby="threshold-cutoff"
             min={0}
-            max={data.length - 1}
+            max={Math.max(0, data.length - 1)}
             step={1}
-            value={index}
-            onChange={(event) => setIndex(Number(event.target.value))}
+            value={[index]}
+            onValueChange={(next) => setIndex(next[0] ?? index)}
           />
           <p className="text-muted-foreground text-xs">−1 至 1 · 步长 {profile.step} · 含等于阈值的记录</p>
         </div>

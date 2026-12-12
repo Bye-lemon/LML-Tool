@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TOOL_ICONS } from "@/lib/tool-icons";
 
 interface IconSpec {
@@ -105,48 +106,48 @@ export default function DesignIconComparisonPage() {
             </div>
           </div>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
-              <caption className="sr-only">业务 Segoe Fluent Icons 规范对照</caption>
-              <thead>
-                <tr className="text-muted-foreground border-b text-xs">
-                  <th scope="col" className="px-2 py-2 font-medium">
+            <Table className="w-full min-w-[38rem] border-collapse text-left text-sm">
+              <TableCaption className="sr-only">业务 Segoe Fluent Icons 规范对照</TableCaption>
+              <TableHeader>
+                <TableRow className="text-muted-foreground border-b text-xs">
+                  <TableHead scope="col" className="px-2 py-2 font-medium">
                     业务入口
-                  </th>
-                  <th scope="col" className="px-2 py-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="px-2 py-2 font-medium">
                     图标
-                  </th>
-                  <th scope="col" className="px-2 py-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="px-2 py-2 font-medium">
                     码位 / 名称
-                  </th>
-                  <th scope="col" className="px-2 py-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="px-2 py-2 font-medium">
                     使用规则
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {SPECS.map((spec) => {
                   const Icon = TOOL_ICONS[spec.id];
                   return (
-                    <tr key={spec.id} className="border-border/60 border-b last:border-0">
-                      <th scope="row" className="px-2 py-2 font-normal">
+                    <TableRow key={spec.id} className="border-border/60 border-b last:border-0">
+                      <TableHead scope="row" className="px-2 py-2 font-normal">
                         {spec.label}
-                      </th>
-                      <td className="px-2 py-2">
+                      </TableHead>
+                      <TableCell className="px-2 py-2">
                         <span className="bg-muted/50 inline-flex items-center justify-center rounded-md border p-1">
                           {Icon ? <Icon aria-hidden="true" style={{ width: size, height: size }} /> : "—"}
                         </span>
-                      </td>
-                      <td className="px-2 py-2 font-mono text-xs">
+                      </TableCell>
+                      <TableCell className="px-2 py-2 font-mono text-xs">
                         U+{spec.code.toString(16).toUpperCase()} · {spec.glyph}
-                      </td>
-                      <td className="text-muted-foreground px-2 py-2 text-xs">
+                      </TableCell>
+                      <TableCell className="text-muted-foreground px-2 py-2 text-xs">
                         {spec.note ?? "标准业务图标；保持单色实心。"}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </section>
 

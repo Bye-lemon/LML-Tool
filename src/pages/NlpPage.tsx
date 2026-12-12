@@ -299,7 +299,7 @@ export default function NlpPage() {
                             aria-label={`Token ${index}: ${piece.id}`}
                             aria-pressed={selected === index}
                             onClick={() => setSelected(index)}
-                            title={`#${index} · ID ${piece.id} · ${piece.token} · [${piece.start}, ${piece.end})`}
+                            tooltip={`#${index} · ID ${piece.id} · ${piece.token} · [${piece.start}, ${piece.end})`}
                             className={`${COLORS[index % COLORS.length]} mx-px cursor-pointer rounded px-1 py-1 ${selected === index ? "ring-foreground ring-2" : ""}`}
                           >
                             {label}

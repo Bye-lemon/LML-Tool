@@ -6,6 +6,10 @@ use std::{fs, path::PathBuf, sync::Mutex};
 pub(crate) static OPERATIONS: Mutex<()> = Mutex::new(());
 
 pub(crate) fn control_dir() -> PathBuf {
+    // 诊断/开发逃生口：安全软件拦截 %LOCALAPPDATA% 时，可以把存储锁挪到别处。
+    if let Some(dir) = std::env::var_os("LML_TOOL_STORAGE_DIR") {
+        return PathBuf::from(dir);
+    }
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("lml-tool-storage")
@@ -27,9 +31,9 @@ pub fn startup() -> Result<StorageSession, String> {
         migration::run_pending(&control, &crate::paths::config_dir())?;
         drop(exclusive);
     }
-    Ok(StorageSession {
-        _file: windows::lock_file(&lock, false)?,
-    })
+    let file = windows::lock_file(&lock, false)
+        .map_err(|error| format!("{error}\n存储目录：{}", control.display()))?;
+    Ok(StorageSession { _file: file })
 }
 
 pub fn startup_or_report() -> Option<StorageSession> {

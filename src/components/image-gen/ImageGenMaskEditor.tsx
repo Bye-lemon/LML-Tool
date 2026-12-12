@@ -185,7 +185,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
               size="sm"
               className="h-8 rounded-full px-2.5"
               onClick={() => setTool("brush")}
-              title="画笔"
+              tooltip="画笔"
             >
               <Paintbrush className="h-3.5 w-3.5" />
             </Button>
@@ -195,7 +195,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
               size="sm"
               className="h-8 rounded-full px-2.5"
               onClick={() => setTool("eraser")}
-              title="橡皮"
+              tooltip="橡皮"
             >
               <Eraser className="h-3.5 w-3.5" />
             </Button>
@@ -221,7 +221,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
               onStrokesChange([]);
               setActiveStroke(null);
             }}
-            title="清除蒙版"
+            tooltip="清除蒙版"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             清除
@@ -232,7 +232,7 @@ export const ImageGenMaskEditor = forwardRef<ImageGenMaskEditorHandle, ImageGenM
             size="sm"
             className="h-8"
             onClick={() => setShowOverlay((v) => !v)}
-            title={showOverlay ? "隐藏蒙版" : "显示蒙版"}
+            tooltip={showOverlay ? "隐藏蒙版" : "显示蒙版"}
           >
             {showOverlay ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             {showOverlay ? "隐藏" : "显示"}

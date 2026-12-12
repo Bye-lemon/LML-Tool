@@ -37,6 +37,10 @@ export interface ButtonProps
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, tooltip, children, type, onClick, ...props }, ref) => {
+    // 只有纯图标按钮才用 tooltip 兜底无障碍名称；带可见文字的按钮保留文字作为名称。
+    const hasTextChild = React.Children.toArray(children).some(
+      (child) => typeof child === "string" || typeof child === "number",
+    );
     const button = (
       <UIButton
         ref={ref}
@@ -45,7 +49,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {...(asChild && React.isValidElement(children) ? { render: children } : {})}
         {...props}
         onClick={onClick ? (event) => onClick(event as unknown as React.MouseEvent<HTMLButtonElement>) : undefined}
-        aria-label={props["aria-label"] ?? tooltip}
+        aria-label={props["aria-label"] ?? (hasTextChild ? undefined : tooltip)}
       >
         {asChild ? undefined : children}
       </UIButton>

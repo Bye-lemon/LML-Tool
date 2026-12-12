@@ -36,6 +36,7 @@ export type ToolId =
   | "mirrors"
   | "ports"
   | "ssh-config"
+  | "port-forward"
   | "nav"
   | "pdf-viewer"
   | "nlp"
@@ -134,6 +135,13 @@ export const TOOLS: ToolDef[] = [
     label: "SSH 配置",
     tags: ["系统", "SSH", "远程", "配置"],
     desc: "管理 ~/.ssh/config 的主机条目，保留注释并自动备份",
+  },
+
+  {
+    id: "port-forward",
+    label: "端口转发",
+    tags: ["系统", "SSH", "转发"],
+    desc: "把服务器端口接到本机（-L）或把本机端口挂到服务器（-R），支持临时隧道与随应用启动",
   },
 
   { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "按分组管理常用网址，点击即可打开" },

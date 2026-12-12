@@ -117,4 +117,8 @@ export const queryKeys = {
   sshConfig: {
     snapshot: (path?: string | null) => ["ssh-config", "snapshot", path ?? "default"] as const,
   },
+
+  portForward: {
+    tunnels: ["port-forward", "tunnels"] as const,
+  },
 } as const;

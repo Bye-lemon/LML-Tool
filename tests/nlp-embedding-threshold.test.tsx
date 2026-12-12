@@ -20,7 +20,7 @@ it("links the cutoff and Top-K to counts, quantiles, zeros and per-anchor capped
   fireEvent.change(formControl(screen.getByLabelText("返回上限 Top-K")), { target: { value: "100" } });
   expect(metric("平均返回数")).toHaveTextContent("53.3333");
   expect(metric("凑够 K 条的比例")).toHaveTextContent("33.3%");
-  fireEvent.change(formControl(screen.getByLabelText(/相似度阈值 ≥/)), { target: { value: "181" } });
+  fireEvent.change(screen.getByRole("slider", { name: /相似度阈值 ≥/ }), { target: { value: "181" } });
   expect(metric("平均邻居数")).toHaveTextContent("0");
   expect(metric("零邻居比例")).toHaveTextContent("100.0%");
   expect(screen.getByText(/未观测到命中/)).toBeInTheDocument();
@@ -35,13 +35,13 @@ it("keeps threshold, K and rate view when opening and closing the workbench and 
   const dialog = screen.getByRole("dialog");
   expect(formControl(within(dialog).getByLabelText("返回上限 Top-K"))).toHaveValue("20");
   expect(formControl(within(dialog).getByLabelText("图表视图"))).toHaveValue("rates");
-  fireEvent.change(formControl(within(dialog).getByLabelText(/相似度阈值 ≥/)), { target: { value: "100" } });
+  fireEvent.change(within(dialog).getAllByRole("slider", { name: /相似度阈值 ≥/ })[0], { target: { value: "100" } });
   fireEvent.pointerEnter(within(dialog).getByRole("button", { name: "平均返回数说明" }));
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip).toHaveTextContent("不能用 min(平均邻居数, K) 替代");
   fireEvent.click(within(dialog).getByRole("button", { name: "关闭" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(formControl(screen.getByLabelText(/相似度阈值 ≥/))).toHaveValue("100");
+  expect(screen.getByRole("slider", { name: /相似度阈值 ≥/ })).toHaveValue("100");
   expect(formControl(screen.getByLabelText("返回上限 Top-K"))).toHaveValue("20");
 });
 

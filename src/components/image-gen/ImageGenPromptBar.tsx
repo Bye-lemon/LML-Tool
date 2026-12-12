@@ -81,7 +81,7 @@ export function ImageGenPromptBar({
               disabled={disabled || busy}
               onClick={() => setModalOpen(true)}
               aria-label="展开编辑提示词"
-              title="展开编辑"
+              tooltip="展开编辑"
             >
               <Maximize2 className="h-4 w-4" />
             </Button>
@@ -89,7 +89,7 @@ export function ImageGenPromptBar({
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              title={mode === "generate" ? "生成" : "修改"}
+              tooltip={mode === "generate" ? "生成" : "修改"}
             >
               {busy ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -130,7 +130,7 @@ export function ImageGenPromptBar({
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              title={mode === "generate" ? "生成" : "修改"}
+              tooltip={mode === "generate" ? "生成" : "修改"}
             >
               {busy ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />

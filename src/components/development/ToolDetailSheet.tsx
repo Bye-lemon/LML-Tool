@@ -370,7 +370,11 @@ function VersionManager({
             <AlertDescription>
               {selected?.label} 当前不可用。
               {manager && manager.id !== tool.id ? (
-                <button type="button" className="ml-1 underline" onClick={() => onOpenTool(manager.id)}>
+                <button
+                  type="button"
+                  className="focus-windows ml-1 rounded underline"
+                  onClick={() => onOpenTool(manager.id)}
+                >
                   查看管理器安装
                 </button>
               ) : (

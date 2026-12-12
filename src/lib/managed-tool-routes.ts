@@ -25,6 +25,7 @@ export const MANAGED_TOOL_ROUTES = {
   env: route("env"),
   ports: route("ports"),
   ssh: route("ssh-config"),
+  portForward: route("port-forward"),
   nav: route("nav"),
   pdfViewer: route("pdf-viewer"),
   fileBase64: route("file-base64"),

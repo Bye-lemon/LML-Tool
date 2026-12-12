@@ -9,7 +9,15 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TableScrollRegion } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableScrollRegion,
+} from "@/components/ui/table";
 import type { PluginPlan } from "@/types/dsh-plugins";
 
 interface PlanPreviewProps {
@@ -89,42 +97,42 @@ export function PlanPreview({ plan, busy }: PlanPreviewProps) {
 
         {plan.changes.length > 0 ? (
           <TableScrollRegion label="预演变更列表" className="max-h-64 min-h-16">
-            <table className="w-full text-left text-xs">
-              <thead className="text-muted-foreground sticky top-0 bg-[var(--surface-toolbar)]">
-                <tr>
-                  <th scope="col" className="py-1.5 pr-2 font-medium">
+            <Table className="w-full text-left text-xs">
+              <TableHeader className="text-muted-foreground sticky top-0 bg-[var(--surface-toolbar)]">
+                <TableRow>
+                  <TableHead scope="col" className="py-1.5 pr-2 font-medium">
                     插件
-                  </th>
-                  <th scope="col" className="py-1.5 pr-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="py-1.5 pr-2 font-medium">
                     当前
-                  </th>
-                  <th scope="col" className="py-1.5 pr-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="py-1.5 pr-2 font-medium">
                     目标
-                  </th>
-                  <th scope="col" className="py-1.5 pr-2 font-medium">
+                  </TableHead>
+                  <TableHead scope="col" className="py-1.5 pr-2 font-medium">
                     方式
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {plan.changes.map((change) => (
-                  <tr key={change.name} className="border-border/60 border-b last:border-b-0">
-                    <td className="py-1.5 pr-2 font-mono break-all">{change.name}</td>
-                    <td className="text-muted-foreground py-1.5 pr-2 font-mono tabular-nums">
+                  <TableRow key={change.name} className="border-border/60 border-b last:border-b-0">
+                    <TableCell className="py-1.5 pr-2 font-mono break-all">{change.name}</TableCell>
+                    <TableCell className="text-muted-foreground py-1.5 pr-2 font-mono tabular-nums">
                       {change.current || "—"}
-                    </td>
-                    <td className="py-1.5 pr-2 font-mono font-semibold tabular-nums">{change.target}</td>
-                    <td className="text-muted-foreground py-1.5 pr-2">
+                    </TableCell>
+                    <TableCell className="py-1.5 pr-2 font-mono font-semibold tabular-nums">{change.target}</TableCell>
+                    <TableCell className="text-muted-foreground py-1.5 pr-2">
                       {change.scope === "git" ? (
                         <GitPullRequestArrow className="size-3.5" aria-label="git pull" />
                       ) : (
                         "manifest"
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </TableScrollRegion>
         ) : (
           <p className="text-muted-foreground text-xs">没有可安装的更新。</p>

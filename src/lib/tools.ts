@@ -41,6 +41,7 @@ const DISCOVERED_TOOLS = {
   "doc-lint": "lml-tool-doc-lint-discovered",
   "font-lab": "lml-tool-font-lab-discovered",
   "ssh-config": "lml-tool-ssh-config-discovered",
+  "port-forward": "lml-tool-port-forward-discovered",
   "dsh-plugins": "lml-tool-dsh-plugins-discovered",
 } as const;
 

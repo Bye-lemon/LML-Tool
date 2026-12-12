@@ -6,7 +6,7 @@ export function NlpShareButton() {
     <Button
       variant="outline"
       size="sm"
-      title="文本共享（Ctrl+Shift+Space）"
+      tooltip="文本共享（Ctrl+Shift+Space）"
       onPointerDown={() => captureNlpSelection()}
       onClick={() => document.dispatchEvent(new Event("lml-open-nlp-share"))}
     >

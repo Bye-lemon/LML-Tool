@@ -23,7 +23,7 @@ export function ImageGenTaskDetails({
         size="icon"
         className="h-8 w-8"
         aria-label="查看提示词与参数"
-        title="提示词、参数与输入图片"
+        tooltip="提示词、参数与输入图片"
         onClick={() => setOpen(true)}
       >
         <FileText className="h-4 w-4" />

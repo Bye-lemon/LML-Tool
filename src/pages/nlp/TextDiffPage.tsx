@@ -303,7 +303,7 @@ export default function TextDiffPage() {
               variant="outline"
               data-workbench-command="save"
               aria-keyshortcuts="Control+S"
-              title="导出 Patch（Ctrl+S）"
+              tooltip="导出 Patch（Ctrl+S）"
               onClick={() => void exportPatch(true)}
             >
               <Download className="size-4" />

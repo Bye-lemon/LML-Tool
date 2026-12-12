@@ -101,7 +101,12 @@ pub fn lock_file(path: &Path, exclusive: bool) -> Result<File, String> {
     let _ = exclusive;
     options
         .open(path)
-        .map_err(|e| format!("其他 lml-tool 进程正在使用存储，请先退出后重试：{e}"))
+        .map_err(|e| {
+            format!(
+                "无法占用存储锁（{}）：{e}\n若为「拒绝访问」，多半是安全软件拦截了它对用户目录的写入，或当前账户没有该目录的权限；若为「另一个程序正在使用」，请先退出其它 lml-tool 实例。",
+                path.display()
+            )
+        })
 }
 
 #[cfg(windows)]

@@ -254,22 +254,25 @@ export function TokenizerComparison({
                 <div className="max-h-[50dvh] overflow-auto leading-8">
                   {row.result.tokens.slice(0, limit).map((token, index) => {
                     const selected = range && token.end > range.start && token.start < range.end;
+                    const label =
+                      view === "ids"
+                        ? String(token.id)
+                        : view === "pieces" || token.special
+                          ? token.token
+                          : text.slice(token.start, token.end) || token.token;
                     return (
                       <Button
                         variant="ghost"
                         size="bare"
                         type="button"
                         key={index}
-                        title={`#${index} · ID ${token.id} · [${token.start}, ${token.end})${token.special ? " · 特殊 Token" : ""}`}
+                        aria-label={label}
+                        tooltip={`#${index} · ID ${token.id} · [${token.start}, ${token.end})${token.special ? " · 特殊 Token" : ""}`}
                         aria-pressed={!!selected}
                         onClick={() => setRange({ start: token.start, end: token.end })}
                         className={`mr-1 rounded border px-1 font-mono text-xs whitespace-pre-wrap ${selected ? "bg-primary text-primary-foreground" : index % 2 ? "bg-muted" : "bg-background"}`}
                       >
-                        {view === "ids"
-                          ? token.id
-                          : view === "pieces" || token.special
-                            ? token.token
-                            : text.slice(token.start, token.end) || token.token}
+                        {label}
                       </Button>
                     );
                   })}

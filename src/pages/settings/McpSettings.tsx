@@ -49,7 +49,7 @@ export function McpTokenActions({
         size="sm"
         className="h-auto px-2 py-1 font-mono text-xs"
         aria-label="复制 MCP Token（遮罩显示）"
-        title="复制 MCP Token"
+        tooltip="复制 MCP Token"
         disabled={!token}
         onClick={onCopy}
       >

@@ -6,7 +6,7 @@ import { SIDEBAR_NAV_GROUPS, getVisibleNavGroups } from "../src/lib/nav-groups";
 import { getRouteTitle, pathFromToolId, ROUTES, toolIdFromPath } from "../src/lib/routes";
 
 describe("cloud, system and tools route metadata", () => {
-  it("keeps the twelve public paths, titles, feature owners and sidebar order consistent", () => {
+  it("keeps the managed public paths, titles, feature owners and sidebar order consistent", () => {
     expect(MANAGED_ROUTE_ENTRIES.map((entry) => entry.path)).toEqual([
       "/ec2",
       "/net/proxy",
@@ -14,6 +14,7 @@ describe("cloud, system and tools route metadata", () => {
       "/env",
       "/ports",
       "/ssh",
+      "/ssh/forward",
       "/nav",
       "/pdf-viewer",
       "/file-base64",
@@ -29,8 +30,8 @@ describe("cloud, system and tools route metadata", () => {
       const { group, ...navEntry } = entry;
       expect(SIDEBAR_NAV_GROUPS.find((item) => item.key === group)?.items).toContainEqual(navEntry);
     }
-    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.path)).size).toBe(12);
-    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.id)).size).toBe(12);
+    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.path)).size).toBe(13);
+    expect(new Set(MANAGED_ROUTE_ENTRIES.map((entry) => entry.id)).size).toBe(13);
   });
 
   it("registers each audited page using its shared route constant", () => {

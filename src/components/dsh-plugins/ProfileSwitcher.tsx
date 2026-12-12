@@ -62,7 +62,7 @@ export function ProfileSwitcher({ value, options, onChange, disabled }: ProfileS
                 onChange(option.path);
               }}
               className={cn(
-                "hover:bg-accent flex w-full flex-col items-start rounded-md px-3 py-1.5 text-left text-sm",
+                "focus-windows hover:bg-accent flex w-full flex-col items-start rounded-md px-3 py-1.5 text-left text-sm",
                 option.path === value && "bg-accent",
               )}
             >

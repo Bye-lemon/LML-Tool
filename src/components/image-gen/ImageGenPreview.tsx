@@ -93,7 +93,7 @@ export function ImageGenPreview({
                 requestedTransparent,
               })
             }
-            title="下载"
+            tooltip="下载"
             aria-label="下载当前图片"
           >
             <Download className="h-4 w-4" />
@@ -106,7 +106,7 @@ export function ImageGenPreview({
               className="hover:text-destructive h-8 w-8"
               disabled={deleteDisabled}
               onClick={onDelete}
-              title="删除当前图片"
+              tooltip="删除当前图片"
               aria-label="删除当前图片"
             >
               <Trash2 className="h-4 w-4" />

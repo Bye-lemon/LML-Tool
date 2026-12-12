@@ -48,7 +48,7 @@ export function ImageGenHistory({
           className="h-8 w-8"
           onClick={onRefresh}
           aria-label="刷新历史"
-          title="刷新历史"
+          tooltip="刷新历史"
         >
           <RefreshCw className="h-4 w-4" />
         </Button>
@@ -129,7 +129,7 @@ export function ImageGenHistory({
                     disabled={busy}
                     onClick={() => onReuse(task)}
                     aria-label="复用参数"
-                    title="复用参数"
+                    tooltip="复用参数"
                   >
                     <Copy className="h-4 w-4" />
                   </Button>
@@ -141,7 +141,7 @@ export function ImageGenHistory({
                       disabled={busy}
                       onClick={() => onCancel(task)}
                       aria-label="取消排队"
-                      title="取消排队"
+                      tooltip="取消排队"
                     >
                       <X className="h-4 w-4" />
                     </Button>
@@ -154,7 +154,7 @@ export function ImageGenHistory({
                       disabled={busy}
                       onClick={() => setConfirmRetry(task.id)}
                       aria-label="重试"
-                      title="重试"
+                      tooltip="重试"
                     >
                       <RotateCcw className="h-4 w-4" />
                     </Button>
@@ -167,7 +167,7 @@ export function ImageGenHistory({
                       disabled={busy}
                       onClick={() => onDelete(task)}
                       aria-label="删除历史"
-                      title="删除历史"
+                      tooltip="删除历史"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>

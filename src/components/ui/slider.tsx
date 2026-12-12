@@ -66,23 +66,23 @@ const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
         )}
         {...props}
       >
-        <SliderControl className="relative flex w-full grow items-center">
+        <SliderControl className="relative flex h-5 w-full grow items-center">
           <SliderTrack className="windows-slider-track bg-input relative h-1 w-full grow overflow-hidden rounded-full">
             <SliderIndicator className="windows-slider-range bg-primary absolute h-full" />
-            {thumbs.map((_, index) => (
-              <SliderThumb
-                key={index}
-                index={index}
-                aria-valuenow={thumbs[index]}
-                aria-valuemin={min}
-                aria-valuemax={max}
-                aria-disabled={disabled || undefined}
-                aria-label={label}
-                aria-labelledby={labelledBy}
-                className="windows-slider-thumb border-input bg-card focus-windows relative block size-5 rounded-full border-2 shadow-[0_1px_2px_rgb(0_0_0_/_0.18)] outline-none after:absolute after:inset-[5px] after:rounded-full after:bg-primary after:transition-colors hover:after:bg-[var(--primary-hover)] data-disabled:pointer-events-none data-disabled:after:bg-text-disabled"
-              />
-            ))}
           </SliderTrack>
+          {thumbs.map((_, index) => (
+            <SliderThumb
+              key={index}
+              index={index}
+              aria-valuenow={thumbs[index]}
+              aria-valuemin={min}
+              aria-valuemax={max}
+              aria-disabled={disabled || undefined}
+              aria-label={label}
+              aria-labelledby={labelledBy}
+              className="windows-slider-thumb border-input bg-card focus-windows after:bg-primary data-disabled:after:bg-text-disabled relative block size-5 shrink-0 cursor-grab rounded-full border-2 shadow-[0_1px_2px_rgb(0_0_0_/_0.18)] outline-none after:absolute after:inset-[5px] after:rounded-full after:transition-colors hover:after:bg-[var(--primary-hover)] active:cursor-grabbing data-disabled:pointer-events-none"
+            />
+          ))}
         </SliderControl>
       </UISlider>
     );

@@ -91,7 +91,7 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
                 aria-pressed={active}
                 onClick={() => onSelect(host)}
                 className={cn(
-                  "w-full rounded-lg border px-3 py-2 text-left transition-colors",
+                  "focus-windows w-full rounded-lg border px-3 py-2 text-left transition-colors",
                   active ? "border-primary/50 bg-accent" : "hover:bg-accent/50",
                 )}
               >

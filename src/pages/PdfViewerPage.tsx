@@ -541,7 +541,7 @@ export default function PdfViewerPage() {
                 disabled={loading}
                 data-workbench-command="open"
                 aria-keyshortcuts="Control+O"
-                title="打开 PDF（Ctrl+O）"
+                tooltip="打开 PDF（Ctrl+O）"
                 onClick={() => void openPdfFile()}
               >
                 打开 PDF

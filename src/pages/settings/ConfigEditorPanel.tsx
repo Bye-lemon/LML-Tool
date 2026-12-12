@@ -435,7 +435,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
               type="button"
               data-workbench-command="save"
               aria-keyshortcuts="Control+S"
-              title="保存（Ctrl+S）"
+              tooltip="保存（Ctrl+S）"
               disabled={loadState !== "ready" || saving || usingDefault}
               onClick={handleSave}
             >

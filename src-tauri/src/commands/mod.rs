@@ -35,6 +35,8 @@ mod image_gen;
 mod llm;
 mod mirrors;
 mod nav;
+mod port_forward;
+pub use port_forward::*;
 mod network_proxy;
 mod nlp;
 mod nlp_benchmark;
