@@ -64,8 +64,7 @@ export default tseslint.config(
       "no-restricted-syntax": [
         "error",
         {
-          selector:
-            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
           message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
         },
       ],
@@ -107,8 +106,7 @@ export default tseslint.config(
       "no-restricted-syntax": [
         "error",
         {
-          selector:
-            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
           message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
         },
         {
@@ -116,13 +114,21 @@ export default tseslint.config(
           message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
         },
         {
-          selector:
-            'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
+          selector: 'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
           message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
         },
         {
           selector: 'CallExpression[callee.name="alert"]',
           message: "反馈使用 src/lib/feedback.ts 或 toast，禁止 window.alert。",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="radio"]',
+          message: "单选使用项目 RadioGroup，保留方向键、标签关联与禁用状态。",
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value=/^(text|number|search|email|url|tel|password)$/]',
+          message: "文本框使用项目 Input，沿用统一的高度、边框与焦点样式。",
         },
       ],
     },
@@ -133,8 +139,7 @@ export default tseslint.config(
       "no-restricted-syntax": [
         "error",
         {
-          selector:
-            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="file"]',
           message: "文件导入统一使用 src/components/ui/file-dropzone.tsx，隐藏原生文件输入。",
         },
         {
@@ -142,8 +147,7 @@ export default tseslint.config(
           message: "普通复选框使用项目 Checkbox，保留键盘、禁用和 indeterminate 状态。",
         },
         {
-          selector:
-            'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
+          selector: 'CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
           message: "确认使用 ConfirmProvider/useModals，反馈使用 feedback/toast；禁止浏览器原生确认框。",
         },
         {
@@ -153,6 +157,15 @@ export default tseslint.config(
         {
           selector: 'JSXOpeningElement[name.name="select"]',
           message: "选择器使用项目 Select / NativeSelect，不新增裸 <select>。",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="radio"]',
+          message: "单选使用项目 RadioGroup，保留方向键、标签关联与禁用状态。",
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value=/^(text|number|search|email|url|tel|password)$/]',
+          message: "文本框使用项目 Input，沿用统一的高度、边框与焦点样式。",
         },
       ],
     },

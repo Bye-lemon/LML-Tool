@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Slider } from "@/components/ui/slider";
+import { Input } from "@/components/ui/input";
 import {
   clampParam,
   groupDigits,
@@ -75,7 +76,7 @@ export function MemoryNumberField({
           {followingDefault && (
             <span className="border-border text-muted-foreground rounded border px-1 text-[10px] leading-4">默认</span>
           )}
-          <input
+          <Input
             id={id}
             type="text"
             inputMode="numeric"
@@ -113,7 +114,7 @@ export function MemoryNumberField({
                 setDraft(groupDigits(next));
               }
             }}
-            className="border-border text-foreground focus-windows w-[76px] rounded-sm border-0 border-b bg-transparent px-1 text-right font-mono text-xs tabular-nums outline-none focus:border-b-2 focus:border-b-primary"
+            className="border-border text-foreground focus:border-b-primary h-7 w-[76px] rounded-sm border-0 border-b bg-transparent px-1 text-right font-mono text-xs tabular-nums focus:border-b-2"
           />
           <span className="text-muted-foreground text-[10px]">{param.unit}</span>
         </div>

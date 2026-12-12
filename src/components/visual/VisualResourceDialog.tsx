@@ -1,7 +1,8 @@
 import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, History, Image as ImageIcon, Layers, Loader2 } from "@/components/ui/fluent-icons";
+import { ArrowRight, History, Image as ImageIcon, Layers } from "@/components/ui/fluent-icons";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Dialog,
   DialogContent,
@@ -321,7 +322,7 @@ export function VisualResourceDialog({ enabledToolIds }: { enabledToolIds?: Set<
               </span>
             ) : busy ? (
               <span className="flex items-center gap-2">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Spinner size="xs" decorative />
                 正在准备原尺寸资源…
               </span>
             ) : (

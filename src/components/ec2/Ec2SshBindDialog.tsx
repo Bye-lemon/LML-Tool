@@ -14,7 +14,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import { useEc2SshPreview } from "@/hooks/useEc2Ssh";
@@ -248,28 +250,21 @@ function BindForm({
 
         <div className="space-y-2">
           <span className="text-sm font-medium">同步来源</span>
-          <div className="flex gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="ec2-ssh-source"
-                className="accent-primary"
-                checked={source === "public"}
-                onChange={() => setSource("public")}
-              />
+          <RadioGroup
+            aria-label="同步来源"
+            className="flex gap-4 text-sm"
+            value={source}
+            onValueChange={(value) => setSource(value as SshIpSource)}
+          >
+            <Label htmlFor="ec2-ssh-source-public" className="flex items-center gap-2">
+              <RadioGroupItem value="public" id="ec2-ssh-source-public" />
               公网 IP
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="ec2-ssh-source"
-                className="accent-primary"
-                checked={source === "private"}
-                onChange={() => setSource("private")}
-              />
+            </Label>
+            <Label htmlFor="ec2-ssh-source-private" className="flex items-center gap-2">
+              <RadioGroupItem value="private" id="ec2-ssh-source-private" />
               私有 IP
-            </label>
-          </div>
+            </Label>
+          </RadioGroup>
         </div>
 
         <label className="flex items-center gap-2 text-sm">

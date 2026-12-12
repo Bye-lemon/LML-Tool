@@ -1,5 +1,14 @@
 import { X } from "@/components/ui/fluent-icons";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { groupDigits } from "@/lib/model-memory-params";
 import type { MemoryEstimate } from "@/lib/model-memory";
 import { calculationFor } from "./memory-calc";
@@ -7,13 +16,13 @@ import { calculationFor } from "./memory-calc";
 const quickRows = (estimate: MemoryEstimate): [string, string][] => {
   const kv = estimate.kvCache;
   const rows: [string, string][] = [];
-    rows.push(["引擎", `${estimate.engine ?? "vLLM"} · 分页`]);
-    if (kv.pageSize) rows.push(["页对齐", `${kv.pageSize} tokens`]);
-    if (kv.layers) {
-      const others = Math.max(0, (kv.otherLayers ?? 0) + (kv.stateLayers ?? 0));
-      rows.push(["层结构", `${kv.layers} 层 · 全 ${kv.fullLayers ?? kv.layers}${others > 0 ? ` · 其他 ${others}` : ""}`]);
-    }
-    if (kv.perTokenBytes) rows.push(["每 token", `${groupDigits(kv.perTokenBytes)} B`]);
+  rows.push(["引擎", `${estimate.engine ?? "vLLM"} · 分页`]);
+  if (kv.pageSize) rows.push(["页对齐", `${kv.pageSize} tokens`]);
+  if (kv.layers) {
+    const others = Math.max(0, (kv.otherLayers ?? 0) + (kv.stateLayers ?? 0));
+    rows.push(["层结构", `${kv.layers} 层 · 全 ${kv.fullLayers ?? kv.layers}${others > 0 ? ` · 其他 ${others}` : ""}`]);
+  }
+  if (kv.perTokenBytes) rows.push(["每 token", `${groupDigits(kv.perTokenBytes)} B`]);
 
   rows.push(["权重精度", estimate.weightDtype === "auto" ? "按文件" : estimate.weightDtype.toUpperCase()]);
   rows.push(["KV 精度", kv.dtype]);
@@ -22,19 +31,22 @@ const quickRows = (estimate: MemoryEstimate): [string, string][] => {
   return rows;
 };
 
-
 const limitsFor = (estimate: MemoryEstimate): string[] => [...estimate.notes];
 
 const limitsEntry = (estimate: MemoryEstimate) => (
   <Dialog>
     <DialogTrigger asChild>
-      <button
+      <Button
         type="button"
-        className="text-muted-foreground hover:text-foreground focus-windows border-border/60 mt-2 flex w-full items-center justify-between border-t pt-2 text-[11.5px]"
+        variant="ghost"
+        size="bare"
+        className="text-muted-foreground hover:text-foreground border-border/60 mt-2 flex w-full items-center justify-between border-t pt-2 text-[11.5px] hover:bg-transparent"
       >
         口径与限制
-        <span aria-hidden="true" className="text-[10px]">›</span>
-      </button>
+        <span aria-hidden="true" className="text-[10px]">
+          ›
+        </span>
+      </Button>
     </DialogTrigger>
     <DialogContent>
       <DialogHeader>
@@ -48,7 +60,9 @@ const limitsEntry = (estimate: MemoryEstimate) => (
       </ul>
       <div className="flex justify-end">
         <DialogClose asChild>
-          <button type="button" className="bg-primary text-primary-foreground focus-windows h-8 rounded px-3 text-xs">知道了</button>
+          <Button type="button" size="sm">
+            知道了
+          </Button>
         </DialogClose>
       </div>
     </DialogContent>
@@ -97,10 +111,13 @@ export function MemoryExplainPanel({
             onClick={() => onClose()}
             className="text-muted-foreground hover:text-foreground focus-windows mb-1 inline-flex items-center gap-1 text-[10.5px]"
           >
-            <span aria-hidden="true">‹</span> 返回{calculation.parent === "weights" ? "权重" : calculation.parent === "overhead" ? "运行时开销" : "上一级"}
+            <span aria-hidden="true">‹</span> 返回
+            {calculation.parent === "weights" ? "权重" : calculation.parent === "overhead" ? "运行时开销" : "上一级"}
           </button>
         )}
-        <p className="text-muted-foreground mb-2 text-[10.5px]">{calculation.title} · {calculation.subtitle}</p>
+        <p className="text-muted-foreground mb-2 text-[10.5px]">
+          {calculation.title} · {calculation.subtitle}
+        </p>
         <dl>
           {calculation.steps.map((step) => (
             <div key={step.label} className="border-border/60 border-b py-1.5 last:border-0">
@@ -129,7 +146,10 @@ export function MemoryExplainPanel({
       </div>
       <dl>
         {quickRows(estimate).map(([label, value]) => (
-          <div key={label} className="border-border/60 flex items-baseline justify-between gap-2 border-b py-1.5 last:border-0">
+          <div
+            key={label}
+            className="border-border/60 flex items-baseline justify-between gap-2 border-b py-1.5 last:border-0"
+          >
             <dt className="text-muted-foreground text-xs">{label}</dt>
             <dd className="text-right font-mono text-[11.5px]">{value}</dd>
           </div>

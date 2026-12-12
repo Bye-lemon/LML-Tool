@@ -3,6 +3,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DataGrid, type DataGridColumn } from "@/components/ui/data-grid";
 import { DataGridCell, DataGridHead, DataGridScrollRegion } from "@/components/ui/data-grid-primitives";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PluginRow, PluginUpdateState } from "@/types/dsh-plugins";
 
@@ -97,18 +98,20 @@ export function PluginTable({
       minSize: 180,
       cell: (row) => (
         <DataGridHead scope="row" className="h-auto max-w-full px-2 py-1 font-normal">
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="bare"
             onClick={(event) => {
               event.stopPropagation();
               onActive(row.name);
               onDetail(row.name);
             }}
-            className="focus-windows block max-w-full truncate rounded-sm text-left font-mono text-xs hover:underline"
+            className="block max-w-full truncate text-left font-mono text-xs"
             title={row.name}
           >
             {row.name}
-          </button>
+          </Button>
         </DataGridHead>
       ),
     },

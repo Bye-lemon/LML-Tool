@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, LoaderCircle, RotateCcw, TriangleAlert, XCircle } from "@/components/ui/fluent-icons";
+import { CheckCircle2, RotateCcw, TriangleAlert, XCircle } from "@/components/ui/fluent-icons";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -52,7 +53,7 @@ export function RunTimeline({ running, phase, events, result, onRollback, canRol
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="flex items-center gap-1.5">
           {running ? (
-            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+            <Spinner size="xs" decorative />
           ) : result ? (
             result.ok ? (
               <CheckCircle2 className="text-success size-3.5" aria-hidden="true" />

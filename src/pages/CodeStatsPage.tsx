@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertCircle, ChartColumn, Download, FileCode2, FolderOpen, LoaderCircle } from "@/components/ui/fluent-icons";
+import { AlertCircle, ChartColumn, Download, FileCode2, FolderOpen } from "@/components/ui/fluent-icons";
+import { Spinner } from "@/components/ui/spinner";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
@@ -180,11 +181,7 @@ export default function CodeStatsPage() {
                   </Button>
                 )}
                 <Button type="submit" disabled={busy || picking || !path.trim() || !desktop}>
-                  {busy ? (
-                    <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
-                  ) : (
-                    <ChartColumn className="size-4" />
-                  )}
+                  {busy ? <Spinner size="sm" decorative /> : <ChartColumn className="size-4" />}
                   {busy ? "统计中…" : "开始统计"}
                 </Button>
               </div>
@@ -238,7 +235,7 @@ export default function CodeStatsPage() {
             )}
             {busy && (
               <p role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
-                <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
+                <Spinner size="sm" decorative />
                 {cancelling
                   ? "正在停止，当前文件解析完成后结束。"
                   : `已检查 ${formatCount(progress?.visitedFiles ?? 0)} 个文件，已处理 ${formatCount(progress?.processedFiles ?? 0)} 个源文件。`}

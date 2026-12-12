@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Pencil, Maximize2, LoaderCircle } from "@/components/ui/fluent-icons";
+import { ImagePlus, Pencil, Maximize2 } from "@/components/ui/fluent-icons";
+import { Spinner } from "@/components/ui/spinner";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -92,7 +93,7 @@ export function ImageGenPromptBar({
               tooltip={mode === "generate" ? "生成" : "修改"}
             >
               {busy ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <Spinner size="sm" decorative />
               ) : mode === "generate" ? (
                 <ImagePlus className="h-4 w-4" />
               ) : (
@@ -133,7 +134,7 @@ export function ImageGenPromptBar({
               tooltip={mode === "generate" ? "生成" : "修改"}
             >
               {busy ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <Spinner size="sm" decorative />
               ) : mode === "generate" ? (
                 <ImagePlus className="h-4 w-4" />
               ) : (

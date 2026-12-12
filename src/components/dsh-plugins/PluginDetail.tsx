@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, LoaderCircle, Timer, Waypoints } from "@/components/ui/fluent-icons";
+import { ArrowUpRight, Timer, Waypoints } from "@/components/ui/fluent-icons";
+import { Spinner } from "@/components/ui/spinner";
 import { STATE_META, SOURCE_LABEL } from "@/components/dsh-plugins/PluginTable";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getDshPluginVersions } from "@/lib/dsh-plugins-api";
@@ -100,7 +101,7 @@ export function PluginDetail({ plugin, processes, target, onTarget, minReleaseAg
           </Select>
           {loading ? (
             <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-              <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
+              <Spinner size="xs" decorative />
               正在读取可选版本
             </p>
           ) : versions && versions.length === 0 ? (

@@ -3,6 +3,7 @@ import { CartesianChart } from "@/components/charts/CartesianChart";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertTriangle, CheckCircle2, Copy } from "@/components/ui/fluent-icons";
+import { Button } from "@/components/ui/button";
 import { groupDigits, gib, countParams } from "@/lib/model-memory-params";
 import type { MemoryEstimate, MemorySweep } from "@/lib/model-memory";
 import { MemorySunburst, segmentTint, type CompositionSlice } from "./MemorySunburst";
@@ -230,13 +231,15 @@ export function MemoryResult({
             ) : (
               <p className="text-muted-foreground text-[11px]">未填显存，运行时按 80 GiB 估算开销</p>
             )}
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onCopy}
-              className="text-foreground border-border hover:bg-control-hover focus-windows mt-1 inline-flex h-7 items-center gap-1.5 rounded border px-2 text-xs"
+              className="mt-1 h-7 gap-1.5 px-2 text-xs"
             >
               <Copy className="size-3.5" /> {copied ? "已复制" : "复制结论"}
-            </button>
+            </Button>
           </div>
         </div>
 
