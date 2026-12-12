@@ -35,6 +35,7 @@ import {
   type VoiceSettings,
   type VoiceStatus,
 } from "@/lib/voice-input";
+import { Card } from "@/components/ui/card";
 
 const scenes = { plain: "普通文本", chat: "聊天", document: "文档", code: "代码", terminal: "终端" };
 const deliveries = {
@@ -53,7 +54,6 @@ const phases: Record<string, string> = {
   ready: "等待写入",
   failed: "需要处理",
 };
-const panel = "bg-card/70 min-w-0 rounded-xl border p-4";
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** 只比较用户可编辑字段；保存时固定写入的 provider 不参与脏判断。 */
@@ -90,22 +90,22 @@ export default function VoiceInputPage() {
       {settings.isPending && (
         <>
           <ToolPageHead title="智能输入法" />
-          <div className={`${panel} text-muted-foreground text-sm motion-safe:animate-pulse`} role="status">
+          <Card role="status" className="text-muted-foreground p-4 text-sm motion-safe:animate-pulse">
             正在读取输入设置…
-          </div>
+          </Card>
         </>
       )}
       {settings.error && (
         <>
           <ToolPageHead title="智能输入法" />
-          <div className={`${panel} space-y-3`}>
+          <Card className="space-y-3 p-4">
             <p role="alert" className="text-destructive text-sm">
               {errorText(settings.error)}
             </p>
             <Button variant="outline" size="sm" onClick={() => void settings.refetch()}>
               重新读取
             </Button>
-          </div>
+          </Card>
         </>
       )}
       {settings.data && (
@@ -274,7 +274,7 @@ function InputWorkbench({
         <TabsContent value="input" className="space-y-4">
           <StaggerList className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(300px,1fr)]">
             <div className="min-w-0 space-y-4">
-              <section className={panel} aria-label="输入状态">
+              <Card as="section" className="min-w-0 p-4" aria-label="输入状态">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <span
@@ -358,8 +358,8 @@ function InputWorkbench({
                     {status.error}
                   </p>
                 )}
-              </section>
-              <section className={panel} aria-label="本次输入结果">
+              </Card>
+              <Card as="section" className="min-w-0 p-4" aria-label="本次输入结果">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold">最近可恢复结果</h2>
                   {status?.text && (
@@ -407,10 +407,10 @@ function InputWorkbench({
                     {copyFeedback}
                   </p>
                 )}
-              </section>
+              </Card>
             </div>
             <div className="min-w-0 space-y-4">
-              <section className={panel} aria-label="输入设置">
+              <Card as="section" className="min-w-0 p-4" aria-label="输入设置">
                 <div className="flex items-center justify-between gap-4">
                   <label htmlFor="smart-input-enabled" className="text-sm font-semibold">
                     启用智能输入法
@@ -486,8 +486,8 @@ function InputWorkbench({
                     由 MMX 补标点、整理段落；代码与终端保留原转写。
                   </p>
                 </div>
-              </section>
-              <section className={panel} aria-label="MMX 连接">
+              </Card>
+              <Card as="section" className="min-w-0 p-4" aria-label="MMX 连接">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold">MMX 连接</h2>
                   <Button variant="ghost" size="icon" aria-label="刷新 MMX 连接" disabled={checking} onClick={refresh}>
@@ -508,12 +508,12 @@ function InputWorkbench({
                     认证未确认，暂不能保存启用设置。请登录后刷新。
                   </p>
                 )}
-              </section>
+              </Card>
             </div>
           </StaggerList>
         </TabsContent>
         <TabsContent value="dictionary">
-          <section className={panel}>
+          <Card as="section" className="min-w-0 p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold">个人词典</h2>
               <span className="text-muted-foreground text-sm tabular-nums">{settings.vocabulary.length} / 256</span>
@@ -675,10 +675,10 @@ function InputWorkbench({
               !settings.vocabulary.some((word) => word.toLocaleLowerCase().includes(filter.toLocaleLowerCase())) && (
                 <p className="text-muted-foreground py-8 text-center text-sm">没有匹配的术语</p>
               )}
-          </section>
+          </Card>
         </TabsContent>
         <TabsContent value="apps">
-          <section className={panel}>
+          <Card as="section" className="min-w-0 p-4">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">应用规则</h2>
               <Button
@@ -817,10 +817,10 @@ function InputWorkbench({
                 </div>
               ))}
             </StaggerList>
-          </section>
+          </Card>
         </TabsContent>
         <TabsContent value="advanced">
-          <section className={`${panel} space-y-4`}>
+          <Card as="section" className="space-y-4 p-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Settings2 className="size-4" aria-hidden="true" />
               上下文与写入
@@ -885,7 +885,7 @@ function InputWorkbench({
                 </p>
               )}
             </details>
-          </section>
+          </Card>
         </TabsContent>
       </Tabs>
     </>

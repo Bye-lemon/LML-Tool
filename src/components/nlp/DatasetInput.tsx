@@ -9,6 +9,7 @@ import {
   DataGridCell,
   DataGridScrollRegion,
 } from "@/components/ui/data-grid";
+import { Card } from "@/components/ui/card";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { useId, useRef, useState } from "react";
@@ -86,8 +87,9 @@ export function DatasetInput({
   const invalid = dataset.records.filter((record) => record.error).length;
   const empty = dataset.records.filter((record) => !record.error && !record.text?.trim()).length;
   return (
-    <section
-      className={`bg-card rounded-xl border p-4 ${previewInitially && dataset.records.length ? "responsive-panels" : "space-y-4"}`}
+    <Card
+      as="section"
+      className={`p-4 ${previewInitially && dataset.records.length ? "responsive-panels" : "space-y-4"}`}
       aria-label={label}
     >
       <div className="min-w-0 space-y-3">
@@ -321,6 +323,6 @@ export function DatasetInput({
           )}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

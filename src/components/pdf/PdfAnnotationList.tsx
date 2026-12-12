@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The virtualized scroll region is focusable for keyboard scrolling. */
-import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useRef } from "react";
 import { useVirtualizerSnapshot } from "@/hooks/useVirtualizerSnapshot";
 import { Badge } from "@/components/ui/badge";
@@ -59,12 +59,11 @@ export function PdfAnnotationList({
                   className={cn("w-full pr-2 pb-1.5", virtualize && "absolute top-0 left-0")}
                   style={virtualize ? { transform: `translateY(${row.start}px)` } : undefined}
                 >
-                  <Button
-                    variant="ghost"
-                    size="bare"
+                  <Card
+                    as="button"
                     type="button"
                     className={cn(
-                      "bg-card hover:border-primary/50 flex w-full flex-col items-start rounded-lg border p-2.5 text-left text-sm",
+                      "focus-windows press-feedback hover:border-primary/50 flex w-full flex-col items-start p-2.5 text-left text-sm",
                       row.index === selectedIndex && "border-primary bg-primary/10",
                     )}
                     aria-pressed={row.index === selectedIndex}
@@ -80,7 +79,7 @@ export function PdfAnnotationList({
                         .join("")}
                       {Array.from(annotation.contents).length > 48 ? "…" : ""}
                     </span>
-                  </Button>
+                  </Card>
                 </div>
               );
             })}

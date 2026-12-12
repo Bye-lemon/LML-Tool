@@ -1,13 +1,14 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-type CardTag = "div" | "section" | "article" | "aside" | "details";
+type CardTag = "div" | "section" | "article" | "aside" | "details" | "button";
 
 export interface CardProps extends React.HTMLAttributes<HTMLElement> {
   /** 保留调用方的语义标签：设置分组用 section，可列表项用 article。 */
   as?: CardTag;
   /** details 展开状态；其它标签忽略该属性。 */
   open?: boolean;
+  type?: "button" | "submit" | "reset";
   ref?: React.Ref<HTMLElement>;
 }
 
