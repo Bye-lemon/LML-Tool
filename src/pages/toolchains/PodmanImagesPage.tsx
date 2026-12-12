@@ -15,6 +15,7 @@ import {
   type PodmanResult,
 } from "@/lib/podman-images";
 import { toast } from "@/lib/toast";
+import { Card } from "@/components/ui/card";
 
 interface PodmanTask {
   job: string | null;
@@ -110,7 +111,7 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
     <Shell>
       {!embedded && <ToolPageHead title="容器镜像" />}
 
-      <section className="bg-card/70 space-y-3 rounded-lg border p-4" aria-labelledby="registry-download-title">
+      <Card as="section" className="space-y-3 p-4" aria-labelledby="registry-download-title">
         <h2 id="registry-download-title" className="text-sm font-semibold">
           公开镜像 → OCI archive
         </h2>
@@ -161,9 +162,9 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
             切换页面不会取消下载，任务在后台继续，可回到本页点"取消任务"。
           </p>
         </details>
-      </section>
+      </Card>
 
-      <section className="bg-card/70 mt-3 space-y-3 rounded-lg border p-4" aria-label="镜像文件层">
+      <Card as="section" className="mt-3 space-y-3 p-4" aria-label="镜像文件层">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">镜像文件层</h2>
           {busy && (
@@ -206,7 +207,7 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
           </p>
         )}
         {result?.path && <p className="text-sm break-all">归档：{result.path}</p>}
-      </section>
+      </Card>
     </Shell>
   );
 }

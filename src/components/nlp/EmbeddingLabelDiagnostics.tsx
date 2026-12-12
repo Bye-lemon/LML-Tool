@@ -17,6 +17,7 @@ import { MetricHeading } from "./EmbeddingMetricHelp";
 import { ChartWorkbench } from "./ChartWorkbench";
 import { Metric } from "./VectorMetric";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
+import { Card } from "@/components/ui/card";
 
 const fmt = (value: number | null) => (value == null ? "不适用" : value.toFixed(4));
 
@@ -189,7 +190,7 @@ export function EmbeddingLabelDiagnostics({
           )}
         </ChartWorkbench>
       </div>
-      <details className="bg-card rounded-xl border p-4">
+      <Card as="details" className="p-4">
         <summary className="cursor-pointer text-sm font-medium">分组明细 · {shown.length} 组</summary>
         <DataGridScrollRegion
           label="分组邻域诊断明细滚动区域"
@@ -269,9 +270,9 @@ export function EmbeddingLabelDiagnostics({
             </Button>
           </div>
         )}
-      </details>
+      </Card>
       {profile.conflictingRows > 0 && (
-        <details open className="bg-card rounded-xl border p-4">
+        <Card as="details" open className="p-4">
           <summary className="cursor-pointer text-sm font-medium">
             同文异组复核 · {profile.conflictingRows} 条记录
           </summary>
@@ -302,7 +303,7 @@ export function EmbeddingLabelDiagnostics({
               ))}
             </ul>
           </DataGridScrollRegion>
-        </details>
+        </Card>
       )}
     </section>
   );

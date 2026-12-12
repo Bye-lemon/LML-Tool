@@ -12,6 +12,7 @@ import {
   DataGridRow,
   DataGridScrollRegion,
 } from "@/components/ui/data-grid";
+import { Card } from "@/components/ui/card";
 
 export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) {
   const cosine = report.global.cosine;
@@ -48,7 +49,7 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
       { label: "低密度比例 · 3σ", value: report.local.threeSigmaRate, metric: "threeSigma", percent: true },
     ];
   return (
-    <details className="bg-card rounded-xl border p-4">
+    <Card as="details" className="p-4">
       <summary className="cursor-pointer text-sm font-medium">分布分位数、谱集中度与低密度统计</summary>
       <DataGridScrollRegion label="扩展向量统计，可键盘滚动" className="mt-3 max-h-80">
         <DataGridRecords
@@ -81,7 +82,7 @@ export function EmbeddingProfileDetails({ report }: { report: VectorAnalysis }) 
           }
         />
       </DataGridScrollRegion>
-    </details>
+    </Card>
   );
 }
 

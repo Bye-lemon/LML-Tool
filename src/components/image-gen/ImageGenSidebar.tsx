@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { notifyOperationError } from "@/lib/feedback";
 import { isTauriRuntime } from "@/lib/tools";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
+import { Card } from "@/components/ui/card";
 
 function resolveDialogPath(file: string | string[] | null): string[] {
   if (!file) return [];
@@ -85,7 +86,10 @@ export function ImageGenSidebar({
   };
 
   return (
-    <aside className="bg-card flex max-h-72 min-h-0 w-full shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border p-4 @min-[60rem]/page:max-h-none @min-[60rem]/page:w-60">
+    <Card
+      as="aside"
+      className="flex max-h-72 min-h-0 w-full shrink-0 flex-col gap-3 overflow-y-auto p-4 @min-[60rem]/page:max-h-none @min-[60rem]/page:w-60"
+    >
       <div className="flex items-center gap-2 text-sm font-semibold">
         <SlidersHorizontal className="text-muted-foreground size-4" aria-hidden="true" />
         生成设置
@@ -280,6 +284,6 @@ export function ImageGenSidebar({
           </div>
         </>
       )}
-    </aside>
+    </Card>
   );
 }

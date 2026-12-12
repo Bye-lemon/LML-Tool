@@ -8,6 +8,7 @@ import { StaggerList } from "@/components/layout/motion";
 import { modelResources, type ModelRecord } from "@/lib/model-resources";
 import { listTokenizers } from "@/lib/tauri-commands";
 import { refreshEmbeddingCache } from "@/lib/nlp-embedding-models";
+import { Card } from "@/components/ui/card";
 
 export const MODEL_TYPES = ["未分类", "LLM", "Embedding", "Tokenizer", "Reranker", "视觉", "语音", "多模态"];
 export function modelAssetKey(record: ModelRecord) {
@@ -177,7 +178,7 @@ export function ModelInventory({
       )}
       <StaggerList className="space-y-3">
         {visible.map(([key, files]) => (
-          <article key={key} className="bg-card/70 space-y-3 rounded-lg border p-4">
+          <Card as="article" key={key} className="space-y-3 p-4">
             <h3 className="font-medium break-all">{files[0].repository}</h3>
             <p className="text-muted-foreground text-xs break-all">
               {files[0].storage ? "NLP 实验缓存" : (files[0].source ?? "huggingface")} · {files[0].revision} ·{" "}
@@ -225,7 +226,7 @@ export function ModelInventory({
                 ))}
               </div>
             </details>
-          </article>
+          </Card>
         ))}
       </StaggerList>
     </section>

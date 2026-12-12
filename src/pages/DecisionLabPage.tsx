@@ -30,6 +30,7 @@ import {
   type DecisionQuestion,
   type DecisionRun,
 } from "@/lib/decision-lab";
+import { Card } from "@/components/ui/card";
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 const requestPreview = (value: unknown) =>
@@ -307,8 +308,9 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
         minFirst={400}
         minSecond={340}
       >
-        <section
-          className="bg-card/60 flex min-h-0 min-w-0 flex-col rounded-lg border [@media(min-height:640px)]:group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-10rem)]"
+        <Card
+          as="section"
+          className="flex min-h-0 min-w-0 flex-col [@media(min-height:640px)]:group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-10rem)]"
           aria-label="实验输入"
         >
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
@@ -491,9 +493,10 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
               </section>
             </fieldset>
           </div>
-        </section>
-        <section
-          className="bg-card/60 flex min-h-0 min-w-0 flex-col rounded-lg border [@media(min-height:640px)]:group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-10rem)]"
+        </Card>
+        <Card
+          as="section"
+          className="flex min-h-0 min-w-0 flex-col [@media(min-height:640px)]:group-data-[layout=horizontal]/workbench:max-h-[calc(100dvh-10rem)]"
           aria-label="实验结果"
         >
           <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
@@ -557,7 +560,7 @@ function DecisionWorkbench({ protocol }: { protocol: "systemone" | "openai" }) {
               </div>
             </details>
           </div>
-        </section>
+        </Card>
       </WorkbenchSplit>
     </div>
   );

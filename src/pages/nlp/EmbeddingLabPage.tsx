@@ -579,7 +579,7 @@ export default function EmbeddingLabPage() {
                     onSelectLines={setSelectionLines}
                   />
                   {!report.labelProfile && !!report.groupCoverage?.length && (
-                    <details className="bg-card rounded-xl border p-4 text-xs">
+                    <Card as="details" className="p-4 text-xs">
                       <summary className="cursor-pointer font-medium">各分组抽样覆盖</summary>
                       <DataGridScrollRegion label="各分组抽样覆盖，可键盘滚动" className="mt-3 max-h-64">
                         <DataGridRecords
@@ -615,7 +615,7 @@ export default function EmbeddingLabPage() {
                           }
                         />
                       </DataGridScrollRegion>
-                    </details>
+                    </Card>
                   )}
                   {report.pairReview && (
                     <Card as="section" className="space-y-3 p-4">
