@@ -7,13 +7,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown } from "@/components/ui/fluent-icons";
+import { ChevronDown, Terminal } from "@/components/ui/fluent-icons";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { notifyOperationError } from "@/lib/feedback";
+import { openSshSession } from "@/lib/ssh-session-api";
 import {
   buildCommand,
   directionMeta,
@@ -109,6 +111,17 @@ export function TunnelDetail({
             删除
           </Button>
         )}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!draft.hostAlias.trim()}
+          onClick={() => {
+            void openSshSession(draft.hostAlias).catch((error) => notifyOperationError("打开终端失败", error));
+          }}
+        >
+          <Terminal />
+          打开终端
+        </Button>
         <Button variant="outline" size="sm" onClick={onSave} disabled={!dirty || saving || invalid}>
           {saving ? "保存中…" : "保存"}
         </Button>

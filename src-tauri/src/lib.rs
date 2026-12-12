@@ -33,6 +33,8 @@ mod process;
 mod progress_channel;
 mod project_session;
 mod ssh_config;
+mod ssh_program;
+mod ssh_session;
 mod startup_nav;
 mod startup_protocol;
 mod task_manager;
@@ -387,6 +389,7 @@ pub fn run() {
             commands::ec2_ssh_known_hosts_stale,
             commands::ec2_ssh_known_hosts_clean,
             commands::ec2_ssh_watch_start,
+            commands::open_ssh_session,
             commands::list_port_listeners_cmd,
             commands::lookup_port_cmd,
             commands::kill_port_process_cmd,

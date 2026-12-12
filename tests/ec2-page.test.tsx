@@ -127,6 +127,13 @@ it("keeps the virtualized instance table inside the same keyboard scroll region"
   expect(table.parentElement).toBe(scrollRegion);
 });
 
+it("asks for a binding before opening a terminal", async () => {
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "打开终端" }));
+  await waitFor(() => expect(mocks.info).toHaveBeenCalledWith("先绑定 SSH 主机", expect.any(String)));
+});
+
 it("reports a mocked start failure and releases the action lock", async () => {
   mocks.instances.mockReturnValue({ data: [{ ...row, state: "stopped" }], refetch: mocks.refetch });
   mocks.start.mockRejectedValue(new Error("实例不在配置中"));

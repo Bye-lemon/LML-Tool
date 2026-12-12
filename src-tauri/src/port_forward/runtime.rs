@@ -3,7 +3,7 @@
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Child, ChildStderr, Command, Stdio},
     sync::{Arc, Mutex, MutexGuard},
     thread,
@@ -680,22 +680,5 @@ fn listener_owner(addr: &str, port: u16) -> Option<String> {
 }
 
 fn ssh_program() -> Result<PathBuf, String> {
-    if let Ok(windir) = std::env::var("WINDIR") {
-        let candidate = Path::new(&windir)
-            .join("System32")
-            .join("OpenSSH")
-            .join("ssh.exe");
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-    }
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path) {
-            let candidate = dir.join("ssh.exe");
-            if candidate.is_file() {
-                return Ok(candidate);
-            }
-        }
-    }
-    Err("未找到 ssh.exe：请在「设置 → 可选功能」安装 OpenSSH 客户端，或把 Git 自带的 ssh 加入 PATH。".into())
+    crate::ssh_program::locate()
 }

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, Copy, FileText, FolderOpen, Trash2 } from "@/components/ui/fluent-icons";
+import { AlertTriangle, Copy, FileText, FolderOpen, Terminal, Trash2 } from "@/components/ui/fluent-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { notifyOperationError } from "@/lib/feedback";
+import { openSshSession } from "@/lib/ssh-session-api";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -138,6 +140,8 @@ export function SshHostForm({
     );
   };
 
+  const terminalAlias = host.patterns.find((pattern) => !isWildcardPattern(pattern)) ?? null;
+
   const selectIdentity = (value: string) => {
     const nextIndex = Number(value);
     setIdentityIndex(nextIndex);
@@ -160,6 +164,19 @@ export function SshHostForm({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!terminalAlias}
+            onClick={() => {
+              if (!terminalAlias) return;
+              void openSshSession(terminalAlias).catch((error) => notifyOperationError("打开终端失败", error));
+            }}
+          >
+            <Terminal />
+            打开终端
+          </Button>
           <Button type="button" size="sm" variant="outline" onClick={onShowSource}>
             <FileText />
             原文

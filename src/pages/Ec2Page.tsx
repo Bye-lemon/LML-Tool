@@ -10,6 +10,7 @@ import {
   Search,
   ServerCrash,
   Info,
+  Terminal,
 } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
@@ -46,6 +47,7 @@ import {
 import { useSshConfigQuery } from "@/hooks/useSshConfigQueries";
 import { summarizeSync } from "@/lib/ec2-ssh";
 import { watchEc2SshAfterStart } from "@/lib/ec2-ssh-api";
+import { openSshSession } from "@/lib/ssh-session-api";
 import { directiveOf, parseSshConfig } from "@/lib/ssh-config";
 import type { Ec2SshBinding } from "@/types/ec2-ssh";
 import { getEc2InstanceDetail } from "@/lib/tauri-commands";
@@ -147,6 +149,19 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       }
     }
   }, [tracked]);
+
+  const handleOpenTerminal = async (row: Ec2InstanceRow) => {
+    const binding = bindingMap.get(row.key);
+    if (!binding) {
+      toast.info("先绑定 SSH 主机", "在「SSH 绑定」列选择要连接的 Host");
+      return;
+    }
+    try {
+      await openSshSession(binding.sshHost);
+    } catch (error) {
+      notifyOperationError("打开终端失败", error);
+    }
+  };
 
   const handleSyncRow = async (row: Ec2InstanceRow) => {
     try {
@@ -450,6 +465,11 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="center">
+                          <DropdownMenuItem onClick={() => void handleOpenTerminal(row)}>
+                            <Terminal className="h-4 w-4" />
+                            打开终端
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => handleDetail(selectedTenantId, row.id)}>
                             <Info className="h-4 w-4" />
                             查看详情

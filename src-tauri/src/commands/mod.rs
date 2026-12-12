@@ -60,6 +60,8 @@ mod ports;
 mod proxy;
 mod settings;
 mod ssh_config;
+mod ssh_session;
+pub use ssh_session::*;
 mod system;
 mod toolchain;
 pub use development_workbench::*;
