@@ -7,6 +7,7 @@ mod bounded_http;
 mod code_stats;
 mod commands;
 mod config;
+mod diagnostics;
 mod crash;
 mod desktop_integration;
 mod dsh_plugins;
@@ -390,6 +391,7 @@ pub fn run() {
             commands::ec2_ssh_known_hosts_clean,
             commands::ec2_ssh_watch_start,
             commands::open_ssh_session,
+            commands::diagnostics_run,
             commands::list_port_listeners_cmd,
             commands::lookup_port_cmd,
             commands::kill_port_process_cmd,

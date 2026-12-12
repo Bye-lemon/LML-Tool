@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, Copy, FileText, FolderOpen, Terminal, Trash2 } from "@/components/ui/fluent-icons";
+import { AlertTriangle, Copy, FileText, FolderOpen, Network, Terminal, Trash2 } from "@/components/ui/fluent-icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { notifyOperationError } from "@/lib/feedback";
 import { openSshSession } from "@/lib/ssh-session-api";
+import { DiagnosticsDialog } from "@/components/diagnostics/DiagnosticsDialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -141,6 +142,7 @@ export function SshHostForm({
   };
 
   const terminalAlias = host.patterns.find((pattern) => !isWildcardPattern(pattern)) ?? null;
+  const [diagOpen, setDiagOpen] = useState(false);
 
   const selectIdentity = (value: string) => {
     const nextIndex = Number(value);
@@ -164,6 +166,10 @@ export function SshHostForm({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={!terminalAlias} onClick={() => setDiagOpen(true)}>
+            <Network />
+            远程诊断
+          </Button>
           <Button
             type="button"
             size="sm"
@@ -360,6 +366,8 @@ export function SshHostForm({
           </dl>
         </details>
       )}
+
+      <DiagnosticsDialog open={diagOpen} onOpenChange={setDiagOpen} alias={terminalAlias ?? ""} />
     </div>
   );
 }

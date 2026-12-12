@@ -127,6 +127,26 @@ it("keeps the virtualized instance table inside the same keyboard scroll region"
   expect(table.parentElement).toBe(scrollRegion);
 });
 
+it("hides diagnostics and terminal for an instance that is not running", async () => {
+  mocks.instances.mockReturnValue({
+    data: [{ ...row, state: "stopped" }],
+    isLoading: false,
+    isFetching: false,
+    refetch: mocks.refetch,
+  });
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  expect(screen.queryByRole("menuitem", { name: "远程诊断" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "打开终端" })).not.toBeInTheDocument();
+});
+
+it("asks for a binding before running diagnostics", async () => {
+  render(page());
+  await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "远程诊断" }));
+  await waitFor(() => expect(mocks.info).toHaveBeenCalledWith("先绑定 SSH 主机", expect.any(String)));
+});
+
 it("asks for a binding before opening a terminal", async () => {
   render(page());
   await userEvent.click(screen.getByRole("button", { name: "更多操作" }));

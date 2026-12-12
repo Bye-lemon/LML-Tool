@@ -10,6 +10,7 @@ import {
   Search,
   ServerCrash,
   Info,
+  Network,
   Terminal,
 } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -20,6 +21,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { Ec2InstanceTable, type Ec2InstanceRow } from "@/components/ec2/Ec2InstanceTable";
 import { Ec2SshBindDialog } from "@/components/ec2/Ec2SshBindDialog";
 import { Ec2SshBindingCell } from "@/components/ec2/Ec2SshBindingCell";
+import { DiagnosticsDialog } from "@/components/diagnostics/DiagnosticsDialog";
 import { StatusBadge } from "@/components/layout/StatusBadge";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
@@ -102,6 +104,8 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
   const createSshHost = useCreateEc2SshHost();
   const [bindRow, setBindRow] = useState<Ec2InstanceRow | null>(null);
   const [bindOpen, setBindOpen] = useState(false);
+  const [diagAlias, setDiagAlias] = useState("");
+  const [diagOpen, setDiagOpen] = useState(false);
 
   const sshContent = sshConfig.data?.content ?? "";
   const sshHosts = useMemo(() => {
@@ -149,6 +153,16 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       }
     }
   }, [tracked]);
+
+  const handleDiagnostics = (row: Ec2InstanceRow) => {
+    const binding = bindingMap.get(row.key);
+    if (!binding) {
+      toast.info("先绑定 SSH 主机", "在「SSH 绑定」列选择要诊断的 Host");
+      return;
+    }
+    setDiagAlias(binding.sshHost);
+    setDiagOpen(true);
+  };
 
   const handleOpenTerminal = async (row: Ec2InstanceRow) => {
     const binding = bindingMap.get(row.key);
@@ -465,10 +479,18 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="center">
-                          <DropdownMenuItem onClick={() => void handleOpenTerminal(row)}>
-                            <Terminal className="h-4 w-4" />
-                            打开终端
-                          </DropdownMenuItem>
+                          {isRunning && (
+                            <>
+                              <DropdownMenuItem onClick={() => handleDiagnostics(row)}>
+                                <Network className="h-4 w-4" />
+                                远程诊断
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => void handleOpenTerminal(row)}>
+                                <Terminal className="h-4 w-4" />
+                                打开终端
+                              </DropdownMenuItem>
+                            </>
+                          )}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => handleDetail(selectedTenantId, row.id)}>
                             <Info className="h-4 w-4" />
@@ -515,6 +537,8 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
           </CardContent>
         </Card>
       ) : null}
+
+      <DiagnosticsDialog open={diagOpen} onOpenChange={setDiagOpen} alias={diagAlias} />
 
       <Ec2SshBindDialog
         open={bindOpen}
