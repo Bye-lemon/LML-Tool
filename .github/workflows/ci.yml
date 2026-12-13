@@ -235,6 +235,13 @@ jobs:
         uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
           tool: cargo-audit
+      # cargo audit 每次都会重新拉 RustSec advisory-db（实测有一次耗时 206s）。
+      - name: Cache RustSec advisory database
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/advisory-db
+          key: advisory-db-${{ github.run_id }}
+          restore-keys: advisory-db-
       - name: Cargo audit
         run: cargo audit --file src-tauri/Cargo.lock
 
