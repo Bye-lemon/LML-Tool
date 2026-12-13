@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  # 允许手动重跑：不制造空提交也能在 master 上重新验证一次。
+  workflow_dispatch:
   push:
     branches:
       - master
@@ -264,6 +266,9 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: clippy
+          # 只让 master 写缓存：同一 key 在不同 ref 上会各存一份（每份约 1 GB），
+          # PR 分支也写的话很快就把 10 GB 配额挤满，反而把 master 的缓存挤掉。
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Check formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Clippy
@@ -289,6 +294,8 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: test
+          # 同上：缓存只在 master 上落盘，PR 只读复用。
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --tests
 
