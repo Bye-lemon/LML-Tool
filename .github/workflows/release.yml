@@ -7,23 +7,67 @@ on:
   workflow_dispatch:
 
 permissions:
+  # actions: read 用来查这个提交的 CI 结论；contents: write 用于发布 Release。
+  actions: read
   contents: write
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  CARGO_TERM_COLOR: always
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+
 jobs:
+  # 格式化、lint、clippy、单元测试在 master 推送时已经由 CI 跑过一遍。
+  # 这里不再重复跑 20 分钟的同一套检查，改为验证"这个提交确实通过了 CI"。
+  verify-ci:
+    name: Verify CI passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Ensure the tagged commit passed CI
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha="${GITHUB_SHA}"
+          for attempt in $(seq 1 60); do
+            runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=100")"
+            success="$(printf '%s' "${runs}" | jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+            if [ "${success}" -gt 0 ]; then
+              echo "CI 已通过 ${sha}"
+              exit 0
+            fi
+            running="$(printf '%s' "${runs}" | jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress")] | length')"
+            if [ "${running}" -gt 0 ]; then
+              echo "CI 还在跑（第 ${attempt} 次等待），20 秒后重试"
+              sleep 20
+              continue
+            fi
+            failed="$(printf '%s' "${runs}" | jq '[.workflow_runs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out" or .conclusion == "startup_failure")] | length')"
+            if [ "${failed}" -gt 0 ]; then
+              echo "该提交的 CI 没有通过，先修好再发版：${sha}"
+              exit 1
+            fi
+            echo "找不到该提交的 CI 运行记录：请先让 master 上的 CI 跑完 ${sha}"
+            exit 1
+          done
+          echo "等待 CI 超时"
+          exit 1
+
   publish-tauri:
     name: Build and publish (Windows)
+    needs: verify-ci
     runs-on: windows-latest
+    timeout-minutes: 90
     env:
       SCCACHE_GHA_ENABLED: "true"
     steps:
-      - name: Disable Git autocrlf
-        shell: bash
-        run: git config --global core.autocrlf false
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -32,33 +76,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: package-lock.json
 
       - name: Install pinned Rust toolchain
         shell: pwsh
         run: rustup show active-toolchain
 
+      # release profile 的目标目录在 CI 里几乎没有可复用的增量产物，
+      # 只有跨 tag 的对象级缓存（sccache）能真正省下编译时间。
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
-      - name: Rust cache
-        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: "./src-tauri -> target"
-
       - name: Install frontend dependencies
         shell: bash
-        run: npm ci --registry=https://registry.npmjs.org
-
-      - name: Quality gates
-        shell: bash
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check &&
-          cargo clippy --locked --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings &&
-          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --tests &&
-          npm test &&
-          npm run typecheck &&
-          npm run lint:ci &&
-          npm run format:check
+        run: npm ci --prefer-offline
 
       - name: Build and publish release
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
