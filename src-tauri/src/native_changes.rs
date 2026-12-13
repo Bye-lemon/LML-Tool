@@ -175,7 +175,7 @@ mod native {
                     None,
                 )
                 .or_else(|e| {
-                    if e.code() == windows::core::HRESULT::from_win32(ERROR_IO_PENDING.0) {
+                    if e.code() == windows::core::WIN32_ERROR(ERROR_IO_PENDING.0).to_hresult() {
                         Ok(())
                     } else {
                         Err(e)
@@ -197,7 +197,8 @@ mod native {
                 }),
                 Ok(()) => true,
                 Err(e)
-                    if e.code() == windows::core::HRESULT::from_win32(ERROR_NOTIFY_ENUM_DIR.0) =>
+                    if e.code()
+                        == windows::core::WIN32_ERROR(ERROR_NOTIFY_ENUM_DIR.0).to_hresult() =>
                 {
                     true
                 }
@@ -246,7 +247,7 @@ mod native {
                     REG_NOTIFY_CHANGE_LAST_SET
                         | REG_NOTIFY_CHANGE_NAME
                         | REG_NOTIFY_THREAD_AGNOSTIC,
-                    self.event.handle(),
+                    Some(self.event.handle()),
                     true,
                 )
                 .ok()
@@ -293,7 +294,7 @@ mod native {
                     AF_UNSPEC,
                     Some(interface_changed),
                     Some(context),
-                    false,
+                    0,
                     &mut handle,
                 )
                 .ok()
@@ -303,13 +304,13 @@ mod native {
                     AF_UNSPEC,
                     Some(address_changed),
                     Some(context),
-                    false,
+                    0,
                     &mut handle,
                 )
                 .ok()
                 .map_err(err)?;
                 network.registrations.push(handle);
-                NotifyRouteChange2(AF_UNSPEC, Some(route_changed), context, false, &mut handle)
+                NotifyRouteChange2(AF_UNSPEC, Some(route_changed), context, 0, &mut handle)
                     .ok()
                     .map_err(err)?;
                 network.registrations.push(handle);

@@ -74,7 +74,7 @@ mod native {
         let height = (32 * dpi + 48) / 96;
         let _ = SetWindowPos(
             overlay,
-            HWND_TOP,
+            Some(HWND_TOP),
             (rect.right - button * 2).max(0),
             0,
             button,
@@ -134,8 +134,12 @@ mod native {
                     } else {
                         SC_MAXIMIZE
                     };
-                    let _ =
-                        PostMessageW(parent, WM_SYSCOMMAND, WPARAM(command as usize), LPARAM(0));
+                    let _ = PostMessageW(
+                        Some(parent),
+                        WM_SYSCOMMAND,
+                        WPARAM(command as usize),
+                        LPARAM(0),
+                    );
                 }
                 return LRESULT(0);
             }
@@ -203,9 +207,9 @@ mod native {
                 0,
                 0,
                 0,
-                parent,
+                Some(parent),
                 None,
-                instance,
+                Some(instance.into()),
                 None,
             )
             .map_err(|e| e.to_string())?;
@@ -214,7 +218,7 @@ mod native {
                 return Err("Cannot install native window message handler".into());
             }
             let power = RegisterPowerSettingNotification(
-                parent,
+                parent.into(),
                 &GUID_POWER_SAVING_STATUS,
                 DEVICE_NOTIFY_WINDOW_HANDLE,
             )
@@ -269,13 +273,18 @@ mod native {
                 TPM_RETURNCMD | TPM_RIGHTBUTTON,
                 point.x,
                 point.y,
-                0,
+                Some(0),
                 hwnd,
                 None,
             )
             .0;
             if selected != 0 {
-                let _ = PostMessageW(hwnd, WM_SYSCOMMAND, WPARAM(selected as usize), LPARAM(0));
+                let _ = PostMessageW(
+                    Some(hwnd),
+                    WM_SYSCOMMAND,
+                    WPARAM(selected as usize),
+                    LPARAM(0),
+                );
             }
         }
         Ok(())

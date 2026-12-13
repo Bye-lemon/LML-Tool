@@ -290,7 +290,8 @@ export function TaskCenter() {
   const finishedActivities = activities.filter((activity) => !isActive(activity));
   const failedActivities = finishedActivities.filter((activity) => activity.state === "failed");
   // 长驻服务一直在跑，让徽标永远挂个数字反而盖掉了「有活正在干」这个信号；
-  // 它们照样列在面板里，只是不计入标题栏的计数。
+  // 它们照样列在面板里，只是不计入标题栏的计数。面板内的合计仍按全部活动统计，
+  // 否则会和「进行中」分区标题的项数对不上。
   const count = activeActivities.filter((activity) => activity.source !== "service").length;
   const sections =
     filter === "all"
@@ -336,9 +337,7 @@ export function TaskCenter() {
       <DialogContent size="wide">
         <DialogHeader>
           <DialogTitle>任务资源管理器</DialogTitle>
-          <DialogDescription>
-            列出本应用托管的后台活动：计算任务、生图请求、开发环境操作和下载。取消只是请求，实际停在下一次检查点。
-          </DialogDescription>
+          <DialogDescription>取消只是请求，实际停在下一次检查点；长驻服务停止后整行消失，不留历史。</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {resourceError && (
@@ -414,7 +413,7 @@ export function TaskCenter() {
           )}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm tabular-nums">
-              进行中 {count} · 已结束 {finishedActivities.length} · 失败 {failedActivities.length}
+              进行中 {activeActivities.length} · 已结束 {finishedActivities.length} · 失败 {failedActivities.length}
             </p>
             <ToggleGroup
               type="single"

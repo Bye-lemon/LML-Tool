@@ -648,7 +648,7 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
             .strip_prefix("data:")
             .and_then(|rest| rest.split_once(',').map(|(_, p)| p))
             .unwrap_or(mask_b64);
-        let bytes = base64::engine::general_purpose::STANDARD
+        let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
             .decode(payload.replace(['\n', '\r', ' '], ""))
             .map_err(|e| format!("解析 mask base64 失败: {e}"))?;
         if bytes.is_empty() {

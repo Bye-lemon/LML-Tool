@@ -81,6 +81,7 @@ async fn transfer(
     let session = SessionGuard(
         XetSessionBuilder::new_with_config(config)
             .with_tokio_handle(tokio::runtime::Handle::current())
+            .with_cache_dir(cache_root())
             .build()
             .map_err(|_| "无法初始化官方 Xet 会话")?,
     );
@@ -170,9 +171,22 @@ async fn transfer_stream(
     }
     .await;
     stream.cancel();
+    if result.is_ok() {
+        // 成功后显式收尾：终端遥测在有界等待内投递，而不是走 Drop 的分离路径。
+        group.finish().await;
+    } else {
+        // 取消或失败：只取消本组的任务子树，由 SessionGuard 的 Drop 兜底整个会话。
+        let _ = group.abort();
+    }
     result?;
     checkpoint(id)?;
     Ok(())
+}
+
+/// Shard 缓存与暂存根。落在本应用自己的配置目录下（与 tokenizers、image-gen-history 一致），
+/// 不再回落到 %USERPROFILE%/.cache/huggingface/xet；库会在其后追加 endpoint 派生子目录并按需创建。
+fn cache_root() -> PathBuf {
+    crate::paths::config_dir().join("xet")
 }
 
 fn refresh_url(resolve: &Url) -> Result<Url, String> {
@@ -395,6 +409,12 @@ mod tests {
             "8"
         );
         assert_eq!(config.get("chunk_cache.size_bytes").unwrap(), "0");
+    }
+    #[test]
+    fn cache_root_stays_in_the_application_config_dir() {
+        let root = cache_root();
+        assert!(root.starts_with(crate::paths::config_dir()));
+        assert_eq!(root.file_name().and_then(|name| name.to_str()), Some("xet"));
     }
     #[tokio::test]
     async fn cancellation_interrupts_a_pending_transport() {

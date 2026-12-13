@@ -34,7 +34,7 @@ pub fn encrypt(plaintext: &[u8], password: &str) -> Result<(String, String, Stri
         .encrypt(&nonce, plaintext)
         .map_err(|e| format!("加密失败: {e}"))?;
 
-    let b64 = base64::engine::general_purpose::STANDARD;
+    let b64 = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT;
     Ok((
         b64.encode(salt),
         b64.encode(nonce_bytes),
@@ -48,12 +48,16 @@ pub fn decrypt(
     ciphertext_b64: &str,
     password: &str,
 ) -> Result<Vec<u8>, String> {
-    let b64 = base64::engine::general_purpose::STANDARD;
+    let b64 = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT;
     let salt_b64 = salt_b64.trim();
     let nonce_b64 = nonce_b64.trim();
     let ciphertext_b64 = ciphertext_b64.trim();
     let max_ciphertext_b64 = MAX_CIPHERTEXT_BYTES.div_ceil(3) * 4;
-    if salt_b64.len() != 24 || nonce_b64.len() != 16 || ciphertext_b64.len() > max_ciphertext_b64 {
+    // 16 字节 salt 的规范编码是 24 字符，未填充版本 22 字符；12 字节 nonce 恰好 16 字符。
+    if !matches!(salt_b64.len(), 24 | 22)
+        || nonce_b64.len() != 16
+        || ciphertext_b64.len() > max_ciphertext_b64
+    {
         return Err("备份中的加密字段长度无效或超过上限".into());
     }
     let mut salt = [0u8; SALT_LEN];
@@ -101,5 +105,21 @@ mod tests {
         let too_long = "A".repeat((MAX_CIPHERTEXT_BYTES.div_ceil(3) * 4) + 4);
         let error = decrypt(&"A".repeat(24), &"A".repeat(16), &too_long, "password").unwrap_err();
         assert!(error.contains("超过上限"));
+    }
+
+    #[test]
+    fn unpadded_fields_still_decrypt() {
+        let (salt, nonce, ciphertext) = encrypt(b"payload", "pw").unwrap();
+        let unpadded = |value: String| value.trim_end_matches('=').to_string();
+        assert_eq!(
+            decrypt(
+                &unpadded(salt),
+                &unpadded(nonce),
+                &unpadded(ciphertext),
+                "pw"
+            )
+            .unwrap(),
+            b"payload"
+        );
     }
 }

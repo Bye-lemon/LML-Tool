@@ -24,8 +24,8 @@ pub fn read() -> WindowsPreferences {
     };
     #[cfg(windows)]
     {
+        use windows::core::BOOL;
         use windows::Win32::{
-            Foundation::BOOL,
             Graphics::Dwm::DwmGetColorizationColor,
             System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
             UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},

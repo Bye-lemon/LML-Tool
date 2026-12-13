@@ -30,8 +30,8 @@ fn supported_font(path: &Path) -> bool {
 #[cfg(windows)]
 fn enumerate_system_fonts() -> Result<Vec<SystemFont>, String> {
     use windows::{
-        core::{w, Interface},
-        Win32::{Foundation::BOOL, Graphics::DirectWrite::*},
+        core::{w, Interface, BOOL},
+        Win32::Graphics::DirectWrite::*,
     };
     fn error(error: windows::core::Error) -> String {
         format!("DirectWrite 字体读取失败：{error}")

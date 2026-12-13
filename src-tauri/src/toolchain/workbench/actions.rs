@@ -400,6 +400,8 @@ pub fn start(plan_token: String) -> Result<WorkbenchOperation, String> {
         truncated: false,
     });
     drop(state);
+    // 锁放开之后再推：notify() 重新列举时要拿同一把 state 锁。
+    crate::activity::notify();
     std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             execute(&id, &pending.public, &cancelled)
@@ -415,12 +417,28 @@ pub fn start(plan_token: String) -> Result<WorkbenchOperation, String> {
     Ok(public)
 }
 
-fn update(id: &str, change: impl FnOnce(&mut Operation)) {
-    if let Ok(mut state) = state().lock() {
-        if let Some(record) = state.operations.iter_mut().find(|r| r.public.id == id) {
-            change(record);
+/// Returns whether the public state changed. Only those transitions reach the
+/// activity feed: stdout arrives in chunks, and rebuilding the whole list for
+/// every chunk would flood the panel with pushes it cannot use.
+fn update(id: &str, change: impl FnOnce(&mut Operation)) -> bool {
+    let changed = {
+        let Ok(mut state) = state().lock() else {
+            return false;
+        };
+        match state.operations.iter_mut().find(|r| r.public.id == id) {
+            Some(record) => {
+                let before = record.public.state.clone();
+                change(record);
+                before != record.public.state
+            }
+            None => false,
         }
+    };
+    if changed {
+        // state 锁已放开，notify() 里的 list() 才能再锁它。
+        crate::activity::notify();
     }
+    changed
 }
 
 fn execute(id: &str, plan: &WorkbenchPlan, cancelled: &AtomicBool) {
@@ -613,17 +631,21 @@ pub fn list() -> Result<Vec<WorkbenchOperation>, String> {
 }
 
 pub fn cancel(id: String) -> Result<(), String> {
-    let mut state = state().lock().map_err(|_| "操作状态不可用")?;
-    let record = state
-        .operations
-        .iter_mut()
-        .find(|r| r.public.id == id)
-        .ok_or("任务不存在")?;
-    if !["running", "cancel_requested"].contains(&record.public.state.as_str()) {
-        return Err("任务已结束或正在只读验证，不能取消".into());
+    {
+        let mut state = state().lock().map_err(|_| "操作状态不可用")?;
+        let record = state
+            .operations
+            .iter_mut()
+            .find(|r| r.public.id == id)
+            .ok_or("任务不存在")?;
+        if !["running", "cancel_requested"].contains(&record.public.state.as_str()) {
+            return Err("任务已结束或正在只读验证，不能取消".into());
+        }
+        record.cancelled.store(true, Ordering::Release);
+        record.public.state = "cancel_requested".into();
     }
-    record.cancelled.store(true, Ordering::Release);
-    record.public.state = "cancel_requested".into();
+    // 同上：先放锁再推送。
+    crate::activity::notify();
     Ok(())
 }
 
@@ -696,6 +718,38 @@ mod tests {
             "stable-x86_64-pc-windows-msvc (default)",
             "stable"
         ));
+    }
+    #[test]
+    fn activity_feed_only_sees_state_transitions_not_log_chunks() {
+        let id = token();
+        state().lock().unwrap().operations.push_back(Operation {
+            public: WorkbenchOperation {
+                id: id.clone(),
+                tool: "go".into(),
+                operation: "install".into(),
+                state: "succeeded".into(),
+                started_at_ms: 0,
+                finished_at_ms: None,
+                command: String::new(),
+                logs: String::new(),
+                exit_code: None,
+                verification: String::new(),
+            },
+            cancelled: Arc::new(AtomicBool::new(false)),
+            output: Vec::new(),
+            truncated: false,
+        });
+        // 日志分块不是状态变化：不推，否则 stdout 每来一块就重建一次活动列表。
+        assert!(!update(&id, |record| record
+            .output
+            .extend_from_slice(b"chunk")));
+        // 状态真变了才推。
+        assert!(update(&id, |record| record.public.state = "verifying".into()));
+        state()
+            .lock()
+            .unwrap()
+            .operations
+            .retain(|record| record.public.id != id);
     }
     #[test]
     fn fabricated_or_consumed_plan_cannot_execute() {

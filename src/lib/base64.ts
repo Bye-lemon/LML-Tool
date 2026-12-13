@@ -22,7 +22,7 @@ export function splitBase64Input(text: string) {
   const trimmed = String(text || "").trim();
   if (!trimmed) return { mime: null as string | null, payload: "", size: 0, valid: false };
   let mime: string | null = null;
-  let payload = trimmed;
+  let payload: string;
   if (trimmed.startsWith("data:")) {
     const match = trimmed.match(/^data:([^;]*);base64,([\s\S]*)$/i);
     if (!match) return { mime: null, payload: "", size: 0, valid: false, error: "Data URI 格式无效" };

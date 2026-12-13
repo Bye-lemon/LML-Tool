@@ -9,8 +9,8 @@ import process from "node:process";
 const root = process.cwd();
 const errors = [];
 const roots = ["AGENTS.md", "README.md", "SECURITY.md", "TODO4Human.md"];
-// Third-party sources and the CLI skill template shipped inside the product are not repository context.
-const vendorPrefixes = ["vendor/", "src-tauri/vendor/", "src-tauri/src/samples/"];
+// Third-party sources, generated license texts and the CLI skill template shipped inside the product are not repository context.
+const vendorPrefixes = ["vendor/", "src-tauri/vendor/", "src-tauri/licenses/", "src-tauri/src/samples/"];
 const isVendor = (file) => vendorPrefixes.some((prefix) => file.startsWith(prefix));
 
 function git(args) {

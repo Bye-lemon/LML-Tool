@@ -232,6 +232,7 @@ async function validateSavedPackage(bytes: Uint8Array, format: FileFormat): Prom
           name +
           " 无法解析，已阻止导出以免文件损坏：" +
           (error instanceof Error ? error.message : String(error)),
+        { cause: error },
       );
     }
   }

@@ -201,7 +201,7 @@ export async function validateEmbeddingCache(
     });
     await refreshEmbeddingCache();
     if (signal.aborted) throw error;
-    throw new Error(`模型已缓存，但推理验证失败：${String(error)}`);
+    throw new Error(`模型已缓存，但推理验证失败：${String(error)}`, { cause: error });
   }
   const verified = await invoke<EmbeddingCache>("nlp_embedding_validate", {
     model: imported.model,

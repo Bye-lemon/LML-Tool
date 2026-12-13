@@ -58,7 +58,7 @@
 - 每份可变业务数据只有一个可写所有者。不维护 Query、Store 和组件三份副本再用 Effect 互相同步。
 - 派生值直接计算；Effect 负责外部同步、订阅和取消。异步任务保留请求身份、过期响应检查、取消和串行保存。
 - Store 声明组件、scope、会话或应用生命周期；页面卸载不能无意取消模块拥有的后台任务。
-- 后台活动只有一份只读投影：`src-tauri/src/activity.rs` 把计算任务、生图队列、开发环境操作和下载汇总成活动快照，各子系统继续持有自己的任务状态与取消原语。新增长耗时操作在入口用 `begin_transfer` 登记，登记失败不能影响操作本身。
+- 后台活动只有一份只读投影：`src-tauri/src/activity.rs` 把计算任务、生图队列、开发环境操作、下载、插件安装、长驻服务与首次环境准备汇总成活动快照，各子系统继续持有自己的任务状态与取消原语。新增长耗时操作在入口用 `begin_transfer` 登记，登记失败不能影响操作本身。
 - 不用 Form 包装每个即时开关、搜索框和播放器控件；需要字段集合校验、提交或保存基线时进入 Form 边界。
 - `localStorage` 只保存非敏感界面偏好或明确可恢复草稿；处理损坏值，不作为响应式状态或第二套后端配置。
 
@@ -66,7 +66,7 @@
 
 - **图标**：Segoe Fluent Icons 具名导入，尺寸用 `size-*`，颜色用 `currentColor` 与语义 token。Windows 10 回退 Segoe MDL2 Assets；纯图标按钮必须有可访问名称。
 - **图表**：通用折线、柱形、散点、面积和环图用 TanStack Charts，优先扩展共享模型。零值、缺失值和非有限值不可混同；图表、表格和导出必须声明数据范围、单位及版本。分页和虚拟化不能隐式截断统计范围。
-- 图表职责例外：正则结构图 / 向量投影 / Trace 时间轴 / 证据关系允许 SVG 或 Canvas；图像掩膜编辑用 Konva；单值额度环和音频波形允许局部 SVG；独立导出报告保持自包含。Recharts 只用于 `tests/fixtures`。
+- 图表职责例外：正则结构图 / 向量投影 / Trace 时间轴 / 证据关系允许 SVG 或 Canvas；图像掩膜编辑用 Konva；单值额度环和音频波形允许局部 SVG；独立导出报告保持自包含。
 - **动效**：进入、退出、列表和布局编排用 Motion；简单 hover / focus / pressed 颜色过渡和持续加载允许 CSS。默认参数为 `DURATION.micro`、`DURATION.ui`、`EASE.expoOut`、`ENTER_Y`、`STAGGER_MS`，启动前调用 `applyMotionTokens()` 发布为 CSS 变量。React 用 `useWindowsReducedMotion`，CSS 同时处理媒体查询与 `data-windows-reduced-motion`；减少动态效果时保留文字状态和操作反馈。
 - **控件**：普通按钮、复选框、输入和选择器使用 `src/components/ui`。原生元素允许存在于共享控件内部、隐藏文件输入、range / color 等专用控件、标题栏和图节点中。自定义可见控件须明确热区、焦点、禁用、键盘和高对比度行为。
 - **UI SDK**：行为、ARIA、焦点与键盘由 `@ui-sdk/react` parts 提供；颜色、尺寸、材质和动效由 Tailwind 与 Windows token 提供。业务页面只从 `src/components/ui/` 导入。使用前读 `node_modules/@ui-sdk/react/docs/llms.txt`，自建 primitive 再读 `core.md` 与 `rendering.md`。不引入 `@ui-sdk/core/web.css`；浮层使用浏览器 top layer，需检查父级选择器和事件冒泡。

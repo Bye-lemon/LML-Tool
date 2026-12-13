@@ -189,8 +189,6 @@ fn latest(product: &StoreProduct, arch: &str) -> Option<String> {
 }
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .tls_built_in_webpki_certs(true)
-        .tls_built_in_native_certs(true)
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(45))
         .build()

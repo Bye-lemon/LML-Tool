@@ -448,7 +448,7 @@ fn snapshot_request(directory: &Path, mut request: Request) -> Result<Request, S
                 *path = snapshot(path, "mask")?;
                 r.mask_base64 = None;
             } else if let Some(encoded) = r.mask_base64.take() {
-                let bytes = base64::engine::general_purpose::STANDARD
+                let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
                     .decode(encoded)
                     .map_err(|_| "蒙版编码无效")?;
                 super::validate_shared_png(&bytes)?;
@@ -486,7 +486,7 @@ fn save_results(
             if image.b64.len() > 90 * 1024 * 1024 {
                 return Err("单张结果超过 64 MB 限制".into());
             }
-            let bytes = base64::engine::general_purpose::STANDARD
+            let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
                 .decode(image.b64)
                 .map_err(|_| "服务返回图片编码无效")?;
             if bytes.len() > 64 * 1024 * 1024
@@ -972,7 +972,7 @@ mod queue_tests {
     fn inputs_are_snapshotted_and_inline_masks_are_materialized() {
         let dir = Fixture::new();
         let original = dir.0.join("original.png");
-        let png = include_bytes!("../../../tests/fixtures/visual-pipeline.png");
+        let png = include_bytes!("../../../tests/data/visual-pipeline.png");
         std::fs::write(&original, png).unwrap();
         let request = Request::Edit(ImageEditRequest {
             service_id: "mock".into(),

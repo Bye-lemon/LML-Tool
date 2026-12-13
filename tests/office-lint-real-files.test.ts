@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defaultRuleIds, fixOfficeFile, lintOfficeFile } from "@/lib/office-lint/engine";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 
 function readFixture(name: string): Uint8Array {
   return new Uint8Array(fs.readFileSync(path.join(FIXTURES, name)));

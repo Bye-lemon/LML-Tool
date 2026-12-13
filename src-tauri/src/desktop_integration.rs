@@ -1,3 +1,4 @@
+use tauri::Manager as _;
 use tauri_plugin_opener::OpenerExt;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -59,6 +60,33 @@ pub fn reveal_in_explorer(app: tauri::AppHandle, path: String) -> Result<(), Str
     let canonical = path.canonicalize().map_err(|_| "路径不存在或不可访问")?;
     app.opener()
         .reveal_item_in_dir(canonical)
+        .map_err(|e| e.to_string())
+}
+
+/// 打开随安装包分发的第三方许可证清单；开发态资源未复制时回落到仓库里的原件。
+#[tauri::command]
+pub fn open_third_party_licenses(app: tauri::AppHandle) -> Result<(), String> {
+    let bundled = app
+        .path()
+        .resolve(
+            "licenses/THIRD-PARTY-LICENSES.md",
+            tauri::path::BaseDirectory::Resource,
+        )
+        .map_err(|e| e.to_string())?;
+    let path = if bundled.is_file() {
+        bundled
+    } else {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("licenses")
+            .join("THIRD-PARTY-LICENSES.md")
+    };
+    if !path.is_file() {
+        return Err("许可证清单不存在，请先运行 npm run licenses:generate".into());
+    }
+    // 没有 .md 关联程序时退回到资源管理器定位。
+    app.opener()
+        .open_path(path.to_string_lossy().to_string(), None::<&str>)
+        .or_else(|_| app.opener().reveal_item_in_dir(&path))
         .map_err(|e| e.to_string())
 }
 

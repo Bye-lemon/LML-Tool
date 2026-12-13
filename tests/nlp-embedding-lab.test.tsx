@@ -5,7 +5,7 @@ import EmbeddingLabPage from "@/pages/nlp/EmbeddingLabPage";
 import { EMBEDDING_MODELS, type EmbeddingModel } from "@/lib/nlp-embedding";
 import { setNlpText } from "@/lib/nlp-workspace";
 import type { VectorAnalysis, VectorCollection, VectorDataset } from "@/lib/nlp-vector-lab";
-import { vectorReport } from "./fixtures/diagnostic-tables-data";
+import { vectorReport } from "./data/diagnostic-tables-data";
 import {
   getEmbeddingExperiments,
   updateEmbeddingExperiments,

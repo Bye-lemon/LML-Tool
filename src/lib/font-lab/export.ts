@@ -44,7 +44,7 @@ export function layoutSvg(row: LayoutRow, guides: boolean, boxes: boolean): stri
 export function buildFontReport(params: LabParams, fonts: Record<FontSlot, FontInfo>, result: LabResult) {
   return {
     schema: "lml-tool/font-lab@1",
-    engine: "fontkit@2.0.4",
+    engine: "fontkit@3.0.0",
     coordinateSystem: "pixels; x right, y down; descender metrics signed",
     params,
     fonts,

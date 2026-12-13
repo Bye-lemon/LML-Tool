@@ -51,9 +51,9 @@ export function createRng(seed: string): SeededRng {
       spare = null;
       return v;
     }
-    let u = 0;
-    let v = 0;
-    let s = 0;
+    let u: number;
+    let v: number;
+    let s: number;
     do {
       u = float64() * 2 - 1;
       v = float64() * 2 - 1;

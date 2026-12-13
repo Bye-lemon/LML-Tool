@@ -5,7 +5,7 @@ import { DocxDocument, paragraphText, wordAttribute } from "@/lib/office-lint/do
 import { defaultRuleIds, fixOfficeFile, lintOfficeFile } from "@/lib/office-lint/engine";
 import { OfficePackage } from "@/lib/office-lint/package";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 const EVIDENCE = path.resolve("target/doc-lint-test");
 
 const DEFAULT_IDS = defaultRuleIds("docx");

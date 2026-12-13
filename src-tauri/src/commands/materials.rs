@@ -30,6 +30,12 @@ use tauri_plugin_dialog::DialogExt;
 const IDS: [&str; 4] = ["fluent", "tabler", "lucide", "heroicons"];
 const MAX_CATALOG: usize = 48 * 1024 * 1024;
 const MAX_EXPORT: usize = 64 * 1024 * 1024;
+/// 面板进度里打包占的份额，剩下的留给写盘。整包一次写盘中间没有检查点，
+/// 进度先冲到 100% 再写文件，会让人以为卡在最后一步。
+const ARCHIVE_SHARE: f64 = 0.9;
+/// 写盘阶段推进的进度跨度；sync_all 成功后才补到 100%。
+const WRITE_SPAN: f64 = 0.09;
+const WRITE_CHUNK: usize = 1024 * 1024;
 const LICENSE_PROVENANCE: &str = include_str!("../../resources/material-licenses/provenance.json");
 type Jobs = HashMap<String, Arc<AtomicBool>>;
 static JOBS: OnceLock<Mutex<Jobs>> = OnceLock::new();
@@ -408,6 +414,52 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
         drop(file);
         let _ = std::fs::remove_file(path);
         return Err(error.to_string());
+    }
+    Ok(())
+}
+/// 归档写盘：整包一次 write_all 中途没有检查点，所以按块写，每块之间看一次取消。
+/// 失败或取消都删掉半成品，保证「要么完整文件，要么没有」；进度在 sync 成功后才到 100%。
+fn write_archive(
+    path: &Path,
+    bytes: &[u8],
+    cancel: &AtomicBool,
+    activity: Option<&TransferHandle>,
+) -> Result<(), String> {
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| format!("无法新建文件（已有文件不会覆盖）：{e}"))?;
+    let total = bytes.len().max(1);
+    let mut written = 0usize;
+    let mut failure = None;
+    for chunk in bytes.chunks(WRITE_CHUNK) {
+        if let Err(error) = check(cancel) {
+            failure = Some(error);
+            break;
+        }
+        if let Err(error) = file.write_all(chunk) {
+            failure = Some(error.to_string());
+            break;
+        }
+        written += chunk.len();
+        if let Some(activity) = activity {
+            activity.progress(Some(
+                ARCHIVE_SHARE + WRITE_SPAN * written as f64 / total as f64,
+            ));
+        }
+    }
+    let result = match failure {
+        Some(error) => Err(error),
+        None => file.sync_all().map_err(|e| e.to_string()),
+    };
+    drop(file);
+    if let Err(error) = result {
+        let _ = std::fs::remove_file(path);
+        return Err(error);
+    }
+    if let Some(activity) = activity {
+        activity.progress(Some(1.0));
     }
     Ok(())
 }
@@ -1042,14 +1094,18 @@ fn validate_png_copy(asset: &MaterialRef, long_edge: u32, color: &str) -> Result
         color: color.into(),
     })
 }
-fn copy_png_bytes(item: &MaterialItem, long_edge: u32, color: &str) -> Result<Vec<u8>, String> {
+fn copy_png_bytes(
+    item: &MaterialItem,
+    long_edge: u32,
+    color: &str,
+) -> Result<clipboard::CopyImage, String> {
     validate_png_copy(&item.asset, long_edge, color)?;
     let scale = f64::from(long_edge) / f64::from(item.width.max(item.height));
     let width = (f64::from(item.width) * scale).round().max(1.0) as u32;
     let height = (f64::from(item.height) * scale).round().max(1.0) as u32;
     // Rasterize vector paths at the requested resolution; never enlarge a small bitmap.
     let svg = export_svg_dimensions(item, width, height, color)?;
-    clipboard::render_png(&svg, &icon_notice(item)?)
+    clipboard::render_copy(&svg, &icon_notice(item)?)
 }
 fn resolve(
     asset: &MaterialRef,
@@ -1096,7 +1152,8 @@ fn archive_with_catalogs(
             None,
         );
         if let Some(activity) = activity {
-            activity.progress(Some(index as f64 / request.items.len() as f64));
+            let fraction = index as f64 / request.items.len() as f64;
+            activity.progress(Some(ARCHIVE_SHARE * fraction));
         }
         let item = resolve(asset, catalogs)?;
         let svg = export_svg(&item, request.size, &request.color)?;
@@ -1131,7 +1188,8 @@ fn archive_with_catalogs(
             None,
         );
         if let Some(activity) = activity {
-            activity.progress(Some((index + 1) as f64 / request.items.len() as f64));
+            let fraction = (index + 1) as f64 / request.items.len() as f64;
+            activity.progress(Some(ARCHIVE_SHARE * fraction));
         }
     }
     let mut text = String::new();
@@ -1158,6 +1216,10 @@ pub async fn materials_export(
 ) -> Result<Option<MaterialExportResult>, String> {
     validate_export(&request)?;
     let (job, cancel) = reserve(&id)?;
+    // 先登记这一行再弹保存对话框：用户挑路径的这段时间如果一行都没有，面板就
+    // 看不出有个导出排在前面。取消钩子等路径定了再挂（arm），所以等待期间不给按钮。
+    let activity = Arc::new(begin_transfer("素材导出", None));
+    activity.detail("等待选择保存位置");
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
@@ -1170,10 +1232,11 @@ pub async fn materials_export(
             let _ = tx.send(file);
         });
     let Some(file) = rx.await.map_err(|_| "保存对话框失败")? else {
+        // 放弃选择：句柄一丢，这一行自动从面板撤掉。
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
-    let activity = Arc::new(begin_transfer("素材导出", cancel_hook(&cancel)));
+    activity.arm(cancel_hook(&cancel));
     activity.detail(format!(
         "导出 {} 项 · {}",
         request.items.len(),
@@ -1204,7 +1267,7 @@ async fn export_materials(
         let _job = job;
         let bytes = archive(&request, &cancel, &output, Some(report.as_ref()))?;
         check(&cancel)?;
-        write_new(&target, &bytes)?;
+        write_archive(&target, &bytes, &cancel, Some(report.as_ref()))?;
         for asset in &request.items {
             notify(
                 &output,
@@ -1355,8 +1418,8 @@ pub async fn materials_copy_png(
             .0 as usize;
         crate::blocking::run(move || {
             let item = resolve(&asset, &mut HashMap::new())?;
-            let png = copy_png_bytes(&item, long_edge, &color)?;
-            clipboard::write_png(owner, &png)
+            let image = copy_png_bytes(&item, long_edge, &color)?;
+            clipboard::write_png(owner, &image)
         })
         .await?
     }

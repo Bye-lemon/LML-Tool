@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ConfigFormHandle } from "@/pages/settings/config-forms/types";
 import { Ec2ConfigForm } from "@/pages/settings/config-forms/Ec2ConfigForm";
 import { EnvProjectsConfigForm } from "@/pages/settings/config-forms/EnvProjectsConfigForm";
-import { FORM_MIGRATION_CASES } from "./fixtures/form-migration-cases";
+import { FORM_MIGRATION_CASES } from "./data/form-migration-cases";
 
 afterEach(cleanup);
 it.each(["rename", "remove"] as const)(

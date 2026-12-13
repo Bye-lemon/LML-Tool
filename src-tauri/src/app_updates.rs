@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Default)]
@@ -87,21 +87,33 @@ pub async fn install_app_update(
         }
         pending.take().ok_or("请先检查更新")?
     };
+    // 更新下载也登进面板：updater 没有中止 API，所以这一行只报进度、不给按钮。
+    let activity = Arc::new(crate::activity::begin_transfer("应用更新", None));
+    activity.detail(format!("下载 {version}"));
     let mut downloaded = 0;
+    let download_report = Arc::clone(&activity);
+    let installing_report = Arc::clone(&activity);
+    let download_channel = on_progress.clone();
+    let installing_channel = on_progress.clone();
     // The official updater verifies the signature before executing the installer.
     // It retains the installed app if downloading/verification fails and restarts after installation.
     let result = update
         .download_and_install(
-            |chunk, total| {
+            move |chunk, total| {
                 downloaded += chunk;
-                let _ = on_progress.send(UpdateProgress {
+                if let Some(total) = total.filter(|total| *total > 0) {
+                    download_report.progress(Some(downloaded as f64 / total as f64));
+                }
+                let _ = download_channel.send(UpdateProgress {
                     phase: "downloading",
                     downloaded,
                     total,
                 });
             },
-            || {
-                let _ = on_progress.send(UpdateProgress {
+            move || {
+                installing_report.detail("下载完成，正在安装");
+                installing_report.progress(None);
+                let _ = installing_channel.send(UpdateProgress {
                     phase: "installing",
                     downloaded: 0,
                     total: None,
@@ -109,6 +121,14 @@ pub async fn install_app_update(
             },
         )
         .await;
+    if let Ok(activity) = Arc::try_unwrap(activity) {
+        match &result {
+            Ok(()) => activity.finish(Ok(())),
+            Err(error) => activity.finish(Err(crate::task_manager::TaskError::failed(
+                error.to_string(),
+            ))),
+        }
+    }
     if let Err(error) = result {
         *state.pending.lock().map_err(|e| e.to_string())? = Some(update);
         return Err(error.to_string());

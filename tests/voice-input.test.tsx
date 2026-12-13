@@ -39,7 +39,7 @@ function renderPage() {
 beforeEach(() => {
   vi.resetAllMocks();
   api.loadVoiceSettings.mockResolvedValue(defaults);
-  api.getVoiceDevices.mockResolvedValue(["Microphone"]);
+  api.getVoiceDevices.mockResolvedValue([{ id: null, name: "Microphone", device_type: "麦克风", interface_type: "" }]);
   api.getVoiceStatus.mockResolvedValue({
     phase: "idle",
     text: null,

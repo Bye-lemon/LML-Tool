@@ -1,0 +1,186 @@
+# cargo-deny 配置：licenses / bans / sources 三类依赖治理检查。
+#
+# 本地：cd src-tauri; cargo deny check
+# CI  ：cargo deny --manifest-path src-tauri/Cargo.toml check（.github/workflows/ci.yml 的 rust-windows job）
+#
+# 字段以 cargo-deny 0.22.3 的 schema 为准（本地与 CI 使用同一版本）。
+
+[graph]
+# 只检查真正发布到 Windows 的依赖图：与 scripts/generate-third-party-licenses.mjs 的
+# 「shipped packages」口径一致（本产品只支持 Windows 10/11），也避免 Linux GTK 依赖
+# （atk / cairo-rs / glib 等）混进许可证与来源审计。
+targets = ["x86_64-pc-windows-msvc"]
+
+[output]
+feature-depth = 1
+
+# ---------------------------------------------------------------------------
+# licenses
+# ---------------------------------------------------------------------------
+# allow 列表来源：对 Cargo.lock 的 Windows 依赖图跑
+#   cargo deny list -l license -f json
+# 再用 cargo metadata 统计真实出现的 license 表达式，逐个确认后才写进 allow。
+# 本次配置下 licenses 检查覆盖 644 个第三方 crate（cargo deny check --show-stats）。
+# 表达式里带 OR 的 crate 只要有一条分支命中 allow 即通过；带 AND 的组合
+# （aws-lc-sys、ring、zstd-sys、encoding_rs、unicode-ident 等）要求每一段都命中。
+[licenses]
+allow = [
+  # 双许可主力："MIT OR Apache-2.0" / "Apache-2.0 OR MIT" 共 359 个 crate
+  "MIT",
+  "Apache-2.0",
+  # ar_archive_writer（Rust 标准库的归档实现）单独使用该表达式
+  "Apache-2.0 WITH LLVM-exception",
+  # BSD 家族：zstd-sys 是 "BSD-3-Clause AND BSD-2-Clause"，Brotli、encoding_rs 也带 BSD-3-Clause
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  # ring 的 "Apache-2.0 AND ISC"、aws-lc-rs 的 "ISC AND (Apache-2.0 OR ISC)"
+  "ISC",
+  # Zlib：压缩/图像链路；miniz_oxide、bytemuck 等为 "Zlib OR Apache-2.0 OR MIT"
+  "Zlib",
+  # Unicode-3.0：unicode-ident、unicode-normalization 等
+  "Unicode-3.0",
+  # MPL-2.0（文件级弱 copyleft）：cssparser、selectors、colored 等，可安全链接
+  "MPL-2.0",
+  # CC0-1.0 / Unlicense / 0BSD：公共领域类声明
+  "CC0-1.0",
+  "Unlicense",
+  "0BSD",
+  # BSL-1.0：ryu 的 "Apache-2.0 OR BSL-1.0" 备选分支（Boost，宽松）
+  "BSL-1.0",
+  # MIT-0：aws-lc-sys 的 "(Apache-2.0 OR ISC OR MIT-0)" 分支，以及 dunce、constant_time_eq
+  "MIT-0",
+  # zlib-acknowledgement：fastdivide 的 "zlib-acknowledgement OR MIT"
+  "zlib-acknowledgement",
+]
+confidence-threshold = 0.8
+
+# r-efi（UEFI 目标）声明 "MIT OR Apache-2.0 OR LGPL-2.1-or-later"，LGPL 分支不在链接路径上，
+# 因此不把 LGPL 放进 allow。将来若真出现只能靠 LGPL 满足的 crate，
+# 用下面的 exceptions 按 crate + 理由单独放行，不要往 allow 里加宽泛许可。
+exceptions = []
+
+# 私有应用：src-tauri/Cargo.toml 声明了 publish = false，且没有 license 字段。
+# 只有 publish = false 的 workspace crate 会被这里忽略；第三方 crate 缺许可证仍然硬失败。
+[licenses.private]
+ignore = true
+registries = []
+
+# ---------------------------------------------------------------------------
+# bans
+# ---------------------------------------------------------------------------
+[bans]
+# 起步用 warn：重复版本先暴露、逐条判断，不阻断合并。
+# 下面的 skip 只覆盖「已经确认合理且本轮不动依赖」的重复；新增的重复仍会 warn。
+multiple-versions = "warn"
+# Cargo.toml 里用 "*" 声明依赖视为错误（当前 0 处）。
+wildcards = "deny"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+
+# 每条 skip 的版本与来源都用 cargo metadata 的依赖图核对过（谁依赖谁写在理由里），
+# 不是凭猜测。
+skip = [
+  # --- Windows API 绑定：两代生成器产物无法共存 ---
+  # 项目直接依赖 windows 0.101（见 src-tauri/Cargo.toml），
+  # 0.62 由 tauri / tao / cpal / sysinfo / webview2-com 等上游钉死，API 集合与 ABI 都不兼容。
+  { crate = "windows@0.62.2", reason = "tauri / tao / cpal / sysinfo / webview2-com 仍绑定 windows 0.62，与应用直接依赖的 0.101 不兼容" },
+  { crate = "windows-core@0.62.2", reason = "被 windows 0.62、cpal、tao、webview2-com 共同依赖" },
+  { crate = "windows-interface@0.59.3", reason = "windows-core 0.62 的宏依赖" },
+  { crate = "windows-implement@0.60.2", reason = "windows-core 0.62 的宏依赖" },
+  { crate = "windows-strings@0.5.1", reason = "windows-core 0.62 / windows-registry 的配套 crate" },
+  { crate = "windows-result@0.4.1", reason = "windows-core 0.62 / windows-registry 的配套 crate" },
+  { crate = "windows-numerics@0.3.1", reason = "windows 0.62 的配套 crate" },
+  { crate = "windows-future@0.3.2", reason = "windows 0.62 的配套 crate" },
+  { crate = "windows-threading@0.2.1", reason = "随 windows-future 0.3 传入" },
+  { crate = "windows-collections@0.3.2", reason = "windows 0.62 的配套 crate" },
+  { crate = "windows-link@0.2.1", reason = "chrono / jiff / parking_lot_core / windows-* 0.62 世代仍按 0.2 链接" },
+  # windows-sys / windows-targets：三代 sys 绑定并存，各自的上游钉死主版本。
+  { crate = "windows-sys@0.48.0", reason = "etcetera（tokei 依赖）仍用 windows-sys 0.48" },
+  { crate = "windows-sys@0.52.0", reason = "colored 2（table_formatter 依赖）仍用 windows-sys 0.52" },
+  { crate = "windows-sys@0.61.2", reason = "mio / home / muda / colored 3 / quinn-udp / nu-ansi-term 仍在 0.61" },
+  { crate = "windows-targets@0.48.5", reason = "随 windows-sys 0.48" },
+  { crate = "windows-targets@0.52.6", reason = "随 windows-sys 0.52" },
+  { crate = "windows_x86_64_msvc@0.48.5", reason = "随 windows-targets 0.48" },
+  { crate = "windows_x86_64_msvc@0.52.6", reason = "随 windows-targets 0.52" },
+
+  # --- 随机数：RngCore trait 跨大版本不兼容，crypto 生态分批迁移中 ---
+  { crate = "rand@0.8.8", reason = "tera（语法高亮/模板）与 phf_generator 0.11 仍要求 rand 0.8" },
+  { crate = "rand@0.9.5", reason = "tantivy-columnar 与 tokenizers 仍要求 rand 0.9" },
+  { crate = "rand_core@0.6.4", reason = "随 rand 0.8" },
+  { crate = "rand_core@0.9.5", reason = "随 rand 0.9" },
+  { crate = "rand_chacha@0.3.1", reason = "随 rand 0.8" },
+  { crate = "rand_chacha@0.9.0", reason = "随 rand 0.9" },
+  { crate = "getrandom@0.2.17", reason = "rand_core 0.6 与 ring 仍用 getrandom 0.2" },
+  { crate = "getrandom@0.3.4", reason = "rand_core 0.9、tauri、tokenizers 仍在 getrandom 0.3" },
+
+  # --- 编码/摘要：SHA-2 0.11 与 0.10 生态并存的过渡期 ---
+  { crate = "digest@0.10.7", reason = "crc-fast 仍构建在 digest 0.10 上" },
+  { crate = "crypto-common@0.1.7", reason = "随 digest 0.10" },
+  { crate = "base64@0.13.1", reason = "spm_precompiled（tokenizers 词表）固定在 base64 0.13" },
+  { crate = "base64@0.22.1", reason = "xet-client / xet-core-structures 固定在 base64 0.22" },
+
+  # --- 哈希表 / 索引 ---
+  { crate = "hashbrown@0.12.3", reason = "indexmap 1.9.3（schemars 0.8 依赖）使用 hashbrown 0.12" },
+  { crate = "hashbrown@0.14.5", reason = "dashmap 6.2 使用 hashbrown 0.14" },
+  { crate = "hashbrown@0.16.1", reason = "libflate_lz77（jieba-rs 的 include-flate）使用 hashbrown 0.16" },
+  { crate = "indexmap@1.9.3", reason = "schemars 0.8 仍使用 indexmap 1.x" },
+
+  # --- 编译期宏依赖的大版本迁移（不进产物） ---
+  { crate = "syn@2.0.119", reason = "aws-smithy-*-macros、derive_builder、derive_more、darling 0.20 仍在 syn 2；其余已在 syn 3" },
+  { crate = "thiserror@1.0.69", reason = "table_formatter 仍用 thiserror 1" },
+  { crate = "thiserror-impl@1.0.69", reason = "随 thiserror 1" },
+  { crate = "darling@0.20.11", reason = "derive_builder_core 仍用 darling 0.20，bon/serde_with 已到 0.24" },
+  { crate = "darling_core@0.20.11", reason = "随 darling 0.20" },
+  { crate = "darling_macro@0.20.11", reason = "随 darling 0.20" },
+  { crate = "phf@0.11.3", reason = "chrono-tz 0.9 使用 phf 0.11；tauri-utils、cssparser、web_atoms 已在 0.14" },
+  { crate = "phf_shared@0.11.3", reason = "随 phf 0.11" },
+  { crate = "phf_codegen@0.11.3", reason = "随 phf 0.11" },
+  { crate = "phf_generator@0.11.3", reason = "随 phf 0.11" },
+  { crate = "itertools@0.11.0", reason = "table_formatter 仍用 itertools 0.11" },
+
+  # --- TOML 解析器新老并存 ---
+  { crate = "toml@0.9.12+spec-1.1.0", reason = "tokei 15 仍用 toml 0.9；应用与 tauri 生态已到 toml 1" },
+  { crate = "toml_datetime@0.7.5+spec-1.1.0", reason = "随 toml 0.9" },
+  { crate = "winnow@0.7.15", reason = "随 toml 0.9" },
+
+  # --- 其余锁死在上游的大版本 ---
+  { crate = "miniz_oxide@0.8.9", reason = "png 0.18（image 依赖）仍用 miniz_oxide 0.8，flate2 已到 0.9" },
+  { crate = "colored@2.2.0", reason = "table_formatter 仍用 colored 2；xet-runtime 已用 colored 3" },
+  { crate = "dirs@6.0.0", reason = "shellexpand / xet-runtime 仍用 dirs 6，应用与 tauri 已用 dirs 7" },
+  { crate = "lz4_flex@0.13.2", reason = "xet-core-structures 固定在 lz4_flex 0.13，tantivy 用 0.14" },
+]
+
+# ---------------------------------------------------------------------------
+# sources
+# ---------------------------------------------------------------------------
+[sources]
+# 项目通过 .cargo/config.toml 用 rsproxy 做 source replacement，但它只是镜像：
+# 替换后的 registry 仍然是 crates.io 索引（registry+https://github.com/rust-lang/crates.io-index），
+# 所以这里只允许 crates.io，不额外放行 rsproxy URL。
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
+
+[sources.allow-org]
+github = []
+gitlab = []
+bitbucket = []
+
+# ---------------------------------------------------------------------------
+# advisories
+# ---------------------------------------------------------------------------
+# 安全公告部分：CI 已有 cargo audit（同一份 RUSTSEC 数据库）做硬门禁，
+# 这里只补齐「不需要人工判断」的两类设置：
+# - unmaintained / unsound 是「范围」而不是级别，设为 none 关闭。上游 unmaintained 公告
+#   （例如 RUSTSEC-2026-0543 chrono）会让 cargo deny 直接失败，而 cargo audit 只当 warning，
+#   两边标准不一致；未维护依赖的处置不属于本任务，先不在这里重复拦截。
+# - yanked 降为 warn。
+# 真正有漏洞（vulnerability）时 cargo-deny 0.22 依然会失败，与 cargo audit 结论一致
+# （0.22 已移除 vulnerability / notice 这两个配置键）。
+# 注意：本地与 CI 跑 `cargo deny check` 都会拉一次 advisory-db。
+[advisories]
+unmaintained = "none"
+unsound = "none"
+yanked = "warn"

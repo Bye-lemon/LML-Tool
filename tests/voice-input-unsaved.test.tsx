@@ -35,7 +35,7 @@ const defaults: VoiceSettings = {
 beforeEach(() => {
   vi.resetAllMocks();
   api.loadVoiceSettings.mockResolvedValue(defaults);
-  api.getVoiceDevices.mockResolvedValue(["Microphone"]);
+  api.getVoiceDevices.mockResolvedValue([{ id: null, name: "Microphone", device_type: "麦克风", interface_type: "" }]);
   api.getVoiceStatus.mockResolvedValue({
     phase: "idle",
     text: null,
@@ -54,6 +54,7 @@ afterEach(cleanup);
 const changedFields: Array<[string, Partial<VoiceSettings>]> = [
   ["启用", { enabled: true }],
   ["麦克风", { microphone: "Microphone" }],
+  ["麦克风设备", { microphone_id: "wasapi:{0.0.1.00000000}.{id}" }],
   ["识别语言", { language: "zh" }],
   ["智能整理", { polish: true }],
   ["局部上下文", { read_context: true }],

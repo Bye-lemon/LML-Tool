@@ -14,14 +14,14 @@ use crate::paths::ec2_config_path;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 
-/// 使用 rustls-ring 的 HTTPS 客户端（避免 Windows 上编译 aws-lc-sys）
+/// 使用 rustls-aws-lc 的 HTTPS 客户端（与 reqwest 共用同一套加密后端）
 fn ec2_http_client() -> &'static aws_smithy_runtime_api::client::http::SharedHttpClient {
     static CLIENT: OnceLock<aws_smithy_runtime_api::client::http::SharedHttpClient> =
         OnceLock::new();
     CLIENT.get_or_init(|| {
         HttpBuilder::new()
             .tls_provider(tls::Provider::Rustls(
-                tls::rustls_provider::CryptoMode::Ring,
+                tls::rustls_provider::CryptoMode::AwsLc,
             ))
             .build_https()
     })

@@ -8,7 +8,7 @@ import { RetrievalDiagnostics } from "@/components/nlp/RetrievalDiagnostics";
 import { RetrievalJudgments } from "@/components/nlp/RetrievalJudgments";
 import { RetrievalSensitivity } from "@/components/nlp/RetrievalSensitivity";
 import { RETRIEVAL_STRATEGIES } from "@/lib/nlp-retrieval-explorer";
-import { vectorReport, retrievalReport, retrievalDocuments, retrievalActive } from "./fixtures/diagnostic-tables-data";
+import { vectorReport, retrievalReport, retrievalDocuments, retrievalActive } from "./data/diagnostic-tables-data";
 
 afterEach(cleanup);
 it("does not add an empty changed-query table to keyboard navigation", () => {

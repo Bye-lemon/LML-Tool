@@ -20,12 +20,9 @@
 | 项 | 状态 | 原因 / 触发条件 |
 | --- | --- | --- |
 | `@tanstack/react-virtual` | 固定 `3.14.3` | 3.14.31 在 jsdom 下让虚拟化导航列表渲染后清空可见区间（`tests/nav-page.test.tsx`）；3.15 发布后验证并恢复覆盖再升级。 |
-| `eslint` 10 | 暂不升级 | Dependabot PR #27 因 `eslint-plugin-jsx-a11y` 等仍声明 eslint ^9 peer 而 ERESOLVE；等插件声明支持 eslint 10。 |
-| `chrono` + `humantime`（xet） | 不迁移 | xet-* 1.8.1 仍依赖 chrono ^0.4 / humantime；迁移本项目 36 处调用也无法消除 advisory。等 xet 上游迁移。 |
-| `hf-xet` | 固定 1.6.0 | 传输协议/API 固定；1.8.x 仍拖入 chrono/humantime，无安全收益。等上游移除或有安全公告。 |
-| `tokenizers` / `nalgebra` / `tokei` | 不升级 | 稳定版 tokenizers 0.22.2 仍依赖 paste；tokei 15.0.0 仍用 term_size/chrono-tz，并新增 serde_yaml 0.9（重新引入 unsafe-libyaml）；明确保留 tokei 14.0.0。等 tokenizers 1.0 稳定。 |
+| `chrono` | 不迁移 | 0.4.46 有 RUSTSEC-2026-0543（unmaintained）。xet 自 1.8.2 起已不再拉 chrono；残留来自本项目直用与 `tera`（tokei 的构建依赖，经 chrono-tz → chrono）。迁移本项目调用无法移除该 crate，等 tokei 的构建依赖不再用 chrono-tz，或本项目改用 time/jiff 且不牵动该链路。 |
+| `tokenizers` | 暂不升级 | 0.23.2 的 `Encoding` 提供 token 文本与 offsets，分词高亮依赖它们；1.0.0-rc.6 的 `Encoding`（`tk-encode`）只剩 `ids`/`type_ids`/`attention_mask`，两者都没有。自己按解码结果重对齐要在 byte-level BPE 上处理被切断的 UTF-8 与 normalizer 改写，等于重写库内部映射，不可靠。代价只剩 `paste`（unmaintained advisory，`cargo audit` 默认不因此失败）。触发条件：`tk-encode` 的 `Encoding` 重新提供 offsets 或 token 文本，且 `tokenizers` 发布 1.0 正式版。 |
 | `pin-utils`（AWS SDK） | 暂缓 | 需整条 AWS SDK 升级才可能移除，成本高于收益。 |
-| `reqwest` 0.13 | 暂留 `0.12` | 0.13 的 `rustls` 特性固定 aws-lc-rs，即本项目在 Windows MSVC 上刻意避开的 aws-lc-sys；换 `rustls-no-provider` 又要在每个入口和测试里安装进程级 CryptoProvider，31 处 client 构造一起改。0.12 仍在维护，等 0.13 给出 ring 直选或独立证书源特性再评估。 |
 
 - 安全审计：`npm audit --registry=https://registry.npmjs.org`（镜像源不实现 audit API）与 `cargo audit --file src-tauri/Cargo.lock`；CI 每次推送执行。
 - DSH 沙箱内 `cargo update/fetch` 可能因 schannel 报 `SEC_E_NO_CREDENTIALS`，`npm` 缓存需指向工作区；这是环境限制，不是依赖故障。
@@ -45,7 +42,7 @@
 
 ## 6. 图表例外
 
-- 统计图表统一 TanStack Charts；Recharts 只保留在 `tests/fixtures` 作为历史性能对照，生产依赖图不引用。
+- 统计图表统一 TanStack Charts；Recharts 已从依赖与夹具中移除（历史性能对照见 git 历史），生产依赖图不引用。
 - 正则结构图、向量投影、Trace 时间轴和证据关系允许 SVG / Canvas；图像掩膜编辑用 Konva；单值额度环和音频波形允许局部 SVG。
 
 ## 7. 去掉 base-ui 与 vendored 组件源码
@@ -76,6 +73,7 @@
 - 分词器加载原本没有取消，这次补了一个进程内标志：分块循环、等待共享下载锁、uv 转换三处都会检查它，转换进程走 Job Object 连树一起停。
 - Embedding 用 epoch：`nlp_embedding_begin` 每次加一，旧 job 的检查全部失效。「取消」在这里等于「作废这一轮」，所以页面按钮与任务面板调用同一个 `nlp_embedding_cancel(job)`。
 - 模型资源与素材用查表加 `Arc<AtomicBool>`，镜像拉取用单槽标志。它们的取消粒度和副作用各不相同，活动层只调用各子系统已有的入口，不发明第六种语义。
+- 登记成活动不等于可中断：镜像归档发布的硬链接、Xet 会话（粒度由第三方库决定）仍要等当前步骤结束。Embedding 缓存校验按 4 MiB 分块读、素材导出按 1 MiB 分块写，块与块之间各查一次取消；导出进度在文件 sync 成功后才到 100%。
 - 复核条件：新增下载入口时先确认它属于哪一种原语；三种都不适合（例如没有可中断点）时，先在入口补检查点再登记活动。
 
 ## 11. 长驻服务在活动面板里只列不归档
@@ -83,6 +81,7 @@
 - 端口转发是服务不是任务：它没有完成态，只有「在跑」和「已停止」。所以面板里只出现运行中与错误两类，停止后整行消失，不留历史记录。
 - 动作名称由后端给出（停止 / 取消任务 / 取消排队 / 取消安装 / 取消录音），前端不按来源猜文案。这样以后新增一类活动，面板不需要跟着改。
 - 隧道状态变化不反向调用活动推送：port_forward 的 stderr 读取线程在持有数据锁时调用 emit，从那里回调活动层会和面板的 list() 形成锁序反转。所以面板改为监听 port-forward-changed 事件，收到后拉一次列表。
+- 有推送钩子的来源就自己推：计算任务、生图队列、下载、插件、语音三段与工作台操作都在状态变化后调 `activity::notify()`，调用点一律在自己那把锁放开之后（notify 会重新列举，重新列举要拿同一把锁）。这样面板关着时标题栏徽标也能跟着变，不必等人打开面板。port_forward 是唯一例外，理由见上一条。
 - 本机推理运行时是真的常驻子进程：空闲 300 秒自动回收，面板里也能手动停止。停止在空闲时直接丢掉进程，正在推理时置一个停止标志让等待循环在 50 毫秒内退出。不能用阻塞式释放——推理线程在整段推理期间占着运行时锁，阻塞释放会让面板一直等到推理结束。
 - 语音输入的监听是常开特性，不是会结束的活，所以不列进面板。列出来的是录音、识别、整理这三段，动作是取消；空闲、就绪、失败都不留「进行中」的行。
 - 复核条件：如果要保留服务的历史（比如记录隧道断过几次），应另开一块服务记录，而不是把停止事件塞进任务历史。
@@ -92,3 +91,11 @@
 - 首次本机推理要现场装 Python 依赖。uv 的进度输出不是机器可读的，所以这里不造百分比：活动行只写阶段和模型名，进展靠已用时间判断。假进度比没有进度更糟，用户会把卡在 80% 当成快好了。
 - 取消会杀掉整棵进程树，但已经落盘的 wheel 不回滚。uv 有缓存，所以取消后重来通常比第一次快。
 - 复核条件：uv 提供结构化进度（或能读到它自己的进度条输出）时，再换成真实百分比。
+
+## 13. TLS 加密后端统一到 aws-lc-rs
+
+- reqwest 0.13 的 `rustls` 特性固定 aws-lc-rs；ring 自 rustls 0.23.48 起被标记 deprecated（没有后量子算法支持），所以跟随上游：reqwest 与 EC2 的 smithy client（`rustls-ring` → `rustls-aws-lc`）都走 aws-lc。
+- aws-lc-sys 要编译 C 代码，构建机需要 CMake；不需要 NASM（rustls 打开了 `prebuilt-nasm`）。GitHub 的 windows runner 自带 CMake。
+- `tauri-plugin-updater` 的 `rustls-tls` 特性仍硬编码 `rustls/ring`，且它会在进程没有默认 provider 时装 ring 作为默认；所以 ring 仍在依赖树里并链接进二进制。我们自己的 client 都显式使用 aws-lc，不依赖这个默认值。
+- 复核条件：updater 提供非 ring 的 rustls 特性，或 ring 补上后量子算法后，去掉 ring 回到单一后端。
+

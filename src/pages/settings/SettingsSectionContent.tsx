@@ -96,6 +96,7 @@ export function SettingsSectionContent({
             items={[
               { id: "updates", label: "版本与更新", content: <AppUpdateSection /> },
               { id: "cli", label: "CLI 使用帮助", content: <Sections.LazyCliParitySettings /> },
+              { id: "licenses", label: "第三方许可证", content: <Sections.LazyLicensesSettings /> },
             ]}
           />
         )}

@@ -61,7 +61,7 @@
     },
     "longDescription": "英平的工具箱：EC2 / 网络 / 导航等工具",
     "shortDescription": "英平的工具箱",
-    "resources": ["licenses/opencv/"],
+    "resources": ["licenses/opencv/", "licenses/THIRD-PARTY-LICENSES.md"],
     "category": "DeveloperTool",
     "copyright": "",
     "macOS": {

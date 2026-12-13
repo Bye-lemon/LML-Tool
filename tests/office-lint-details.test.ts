@@ -6,7 +6,7 @@ import { lintOfficeFile } from "@/lib/office-lint/engine";
 import { writeZip } from "@/lib/office-lint/zip";
 import type { LintIssue, LintReport } from "@/lib/office-lint/types";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 
 function readFixture(name: string): Uint8Array {
   return new Uint8Array(fs.readFileSync(path.join(FIXTURES, name)));

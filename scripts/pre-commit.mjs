@@ -24,7 +24,7 @@ function run(command, args) {
 const isFrontend = (path) => /^(src|tests)\//.test(path);
 // Cargo also embeds resources and fixtures; these inputs must match the index too.
 const isRust = (path) =>
-  path.startsWith("src-tauri/") || path.startsWith("tests/fixtures/") || path === "rust-toolchain.toml";
+  path.startsWith("src-tauri/") || path.startsWith("tests/data/") || path === "rust-toolchain.toml";
 const isConfig = (path) =>
   /^(package(-lock)?\.json|eslint(\.compiler)?\.config\.js|\.prettierrc|\.prettierignore|\.editorconfig|scripts\/react-compiler-scope\.mjs)$/.test(
     path,

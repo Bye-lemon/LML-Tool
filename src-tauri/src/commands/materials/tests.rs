@@ -220,6 +220,22 @@ fn copied_svg_contains_notices_and_cancelled_exports_produce_no_archive() {
     assert!(validate_export(&invalid).is_err());
 }
 #[test]
+fn archive_write_is_interruptible_and_never_leaves_a_partial_file() {
+    let path = std::env::temp_dir().join(format!(
+        "lml-material-archive-write-{:032x}.zip",
+        rand::random::<u128>()
+    ));
+    // 已经取消：一个字节都不写，也不留下半截文件。
+    let cancelled = AtomicBool::new(true);
+    assert!(write_archive(&path, b"archive", &cancelled, None).is_err());
+    assert!(!path.exists());
+    // 正常路径写出完整内容，进度在最后补到 100%。
+    let running = AtomicBool::new(false);
+    write_archive(&path, b"archive", &running, None).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"archive");
+    std::fs::remove_file(path).unwrap();
+}
+#[test]
 fn existing_export_file_is_never_overwritten() {
     let path = std::env::temp_dir().join(format!(
         "lml-material-no-overwrite-{:032x}.zip",
@@ -344,8 +360,9 @@ fn copied_png_rasterizes_vector_paths_at_the_independent_requested_resolution() 
     let mut icon = fixture().item("search").unwrap();
     icon.width = 48;
     icon.height = 24;
-    let png = copy_png_bytes(&icon, 1024, "#abcdef").unwrap();
-    let image = image::load_from_memory(&png).unwrap().to_rgba8();
+    let copy = copy_png_bytes(&icon, 1024, "#abcdef").unwrap();
+    let png = copy.png.as_slice();
+    let image = image::load_from_memory(png).unwrap().to_rgba8();
     assert_eq!(image.dimensions(), (1024, 512));
     assert_eq!(image.get_pixel(0, 0)[3], 0);
     let solid = image.get_pixel(256, 256);
@@ -358,9 +375,9 @@ fn copied_png_rasterizes_vector_paths_at_the_independent_requested_resolution() 
         .any(|bytes| bytes == b"Cole Bemis"));
     icon.width = 24;
     icon.height = 48;
-    let png = copy_png_bytes(&icon, 2048, "#0067c0").unwrap();
+    let copy = copy_png_bytes(&icon, 2048, "#0067c0").unwrap();
     assert_eq!(
-        image::load_from_memory(&png)
+        image::load_from_memory(&copy.png)
             .unwrap()
             .to_rgba8()
             .dimensions(),

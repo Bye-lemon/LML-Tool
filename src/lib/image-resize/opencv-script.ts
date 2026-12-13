@@ -4,7 +4,7 @@ import type { ImageResizeParams } from "./params";
 export function buildImageResizeOpenCvScript(params: ImageResizeParams): string {
   const header = buildOpenCvScriptHeader("图像缩放");
   const interp = params.interp === "nearest" ? "cv2.INTER_NEAREST" : "cv2.INTER_LINEAR";
-  let body = "";
+  let body: string;
   if (params.mode === "scale") {
     body = `    out = cv2.resize(bgr, None, fx=${pyLiteral(params.scale)}, fy=${pyLiteral(params.scale)}, interpolation=${interp})`;
   } else if (params.keepAspect) {

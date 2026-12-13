@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc, Mutex,
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::Manager;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
@@ -32,6 +32,8 @@ pub struct Status {
     pub recorder_ready: bool,
     pub position_guard: bool,
     pub overlay_phase: String,
+    /// 录音中断等提示；不中断本次输入，与 `error` 分开显示。
+    pub notice: Option<String>,
 }
 
 struct Feedback {
@@ -70,13 +72,38 @@ struct Shared {
 static SHARED: std::sync::OnceLock<Shared> = std::sync::OnceLock::new();
 pub(crate) struct VoiceSnapshot {
     pub phase: String,
+    /// 进入当前阶段的时刻。面板要的是「这一段从什么时候开始」，不是每次列举的
+    /// 当下，否则同一行每次刷新都像刚创建，排序也跟着跳。
+    pub since_ms: u64,
     pub audio_level: f32,
     pub error: Option<String>,
 }
+/// (阶段, 进入时刻)。阶段一变就换时间戳，同一阶段内保持不动。
+static PHASE_SINCE: std::sync::OnceLock<Mutex<Option<(String, u64)>>> = std::sync::OnceLock::new();
+fn phase_since(phase: &str) -> u64 {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+        .min(u64::MAX as u128) as u64;
+    let mut slot = PHASE_SINCE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    match slot.as_ref() {
+        Some((known, at)) if known == phase => *at,
+        _ => {
+            *slot = Some((phase.to_string(), now));
+            now
+        }
+    }
+}
 pub(crate) fn snapshot() -> Option<VoiceSnapshot> {
     let status = SHARED.get()?.status.lock().ok()?.clone();
+    let since_ms = phase_since(&status.phase);
     Some(VoiceSnapshot {
         phase: status.phase,
+        since_ms,
         audio_level: status.audio_level,
         error: status.error,
     })
@@ -165,6 +192,17 @@ impl Service {
     }
 }
 
+/// 面板只列录音、转写、整理这三段。阶段从无到有、在这三段之间切换、或退出这三段
+/// 都算一次变化：面板关着时不再轮询，只能靠这里主动推。
+fn activity_phase(phase: super::session::Phase) -> Option<super::session::Phase> {
+    use super::session::Phase;
+    matches!(
+        phase,
+        Phase::Recording | Phase::Recognizing | Phase::Polishing
+    )
+    .then_some(phase)
+}
+
 fn publish(status: &Mutex<Status>, session: &Session, context_available: bool) {
     if let Ok(mut status) = status.lock() {
         status.phase = format!("{:?}", session.phase).to_lowercase();
@@ -188,7 +226,9 @@ fn run(
     let mut overlay_active = false;
     let mut feedback: Option<Feedback> = None;
     let mut position_guard = false;
+    let mut capture_notice: Option<String> = None;
     let mut observed_phase = super::session::Phase::Idle;
+    let mut last_activity_phase = activity_phase(super::session::Phase::Idle);
     let mut recording: Option<Recording> = None;
     let mut prepared: Option<Recording> = None;
     let mut id = 0;
@@ -233,7 +273,10 @@ fn run(
                 super::overlay::update(&app, true);
                 overlay_active = true;
             }
-            match Recording::prepare(config.microphone.as_deref()) {
+            match Recording::prepare(
+                config.microphone_id.as_deref(),
+                config.microphone.as_deref(),
+            ) {
                 Ok(stream) => {
                     prepared = Some(stream);
                     enabled.store(true, Ordering::Release);
@@ -264,6 +307,7 @@ fn run(
                 diagnostic_pending = true;
                 feedback = None;
                 position_guard = false;
+                capture_notice = None;
                 let start = (|| -> Result<(), String> {
                     config = settings::load()?;
                     if !config.enabled {
@@ -318,6 +362,7 @@ fn run(
                 if let Some(recording) = recording.take() {
                     released = Some(Instant::now());
                     timings.recording_ms = Some(diagnostics::milliseconds(started.elapsed()));
+                    capture_notice = recording.notice();
                     match recording
                         .stop()
                         .and_then(|(samples, rate)| signal::prepare(&samples, rate))
@@ -588,6 +633,7 @@ fn run(
             status.matched_rule = matched_rule;
             status.delivery_state = delivery_state.clone();
             status.position_guard = position_guard;
+            status.notice = capture_notice.clone();
             status.overlay_phase = if active {
                 status.phase.clone()
             } else {
@@ -640,6 +686,12 @@ fn run(
                 diagnostic_pending = false;
             }
         }
+        // 状态锁在上面那个块结束时就放了；notify() 会重新列举，其中又要锁一次状态。
+        let current = activity_phase(session.phase);
+        if current != last_activity_phase {
+            last_activity_phase = current;
+            crate::activity::notify();
+        }
         let active = active || feedback.is_some();
         if active != overlay_active {
             super::overlay::update(&app, active);
@@ -651,6 +703,17 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_recording_transcribing_and_polishing_are_activities() {
+        use super::super::session::Phase;
+        assert_eq!(activity_phase(Phase::Recording), Some(Phase::Recording));
+        assert_eq!(activity_phase(Phase::Recognizing), Some(Phase::Recognizing));
+        assert_eq!(activity_phase(Phase::Polishing), Some(Phase::Polishing));
+        // 空闲、就绪、失败都不该留下一条「进行中」，也不该触发推送。
+        assert_eq!(activity_phase(Phase::Idle), None);
+        assert_eq!(activity_phase(Phase::Ready), None);
+        assert_eq!(activity_phase(Phase::Failed), None);
+    }
     #[test]
     fn starting_or_cancelling_does_not_remove_recoverable_result() {
         let status = Mutex::new(Status {

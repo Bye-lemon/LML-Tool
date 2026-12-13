@@ -30,7 +30,7 @@ beforeEach(() => {
     read_context: false,
     polish: false,
   });
-  api.getVoiceDevices.mockResolvedValue(["Microphone"]);
+  api.getVoiceDevices.mockResolvedValue([{ id: null, name: "Microphone", device_type: "麦克风", interface_type: "" }]);
   api.getVoiceStatus.mockResolvedValue({
     phase: "idle",
     text: null,

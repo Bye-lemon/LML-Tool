@@ -2,6 +2,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
+    io::Read,
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -63,7 +64,13 @@ pub(super) fn regular(path: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn read_cached_file(path: &Path, checksum: &Path, limit: usize) -> Result<Option<Vec<u8>>, String> {
+const HASH_CHUNK: usize = 4 * 1024 * 1024;
+fn read_cached_file(
+    path: &Path,
+    checksum: &Path,
+    limit: usize,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<Option<Vec<u8>>, String> {
     regular(path)?;
     regular(checksum)?;
     if !path.exists() || !checksum.exists() {
@@ -76,8 +83,22 @@ fn read_cached_file(path: &Path, checksum: &Path, limit: usize) -> Result<Option
     if fs::metadata(checksum).map_err(|e| e.to_string())?.len() != 64 {
         return Ok(None);
     }
-    let data = fs::read(path).map_err(|e| e.to_string())?;
-    let digest = format!("{:x}", crate::hash::hexd(Sha256::digest(&data)));
+    // 分块读、分块哈希：单个 500 MB 文件的 SHA-256 曾经是整段不可打断的一步，
+    // 现在每块之前查一次取消，取消后不必等它算完。
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut data = Vec::with_capacity(size as usize);
+    let mut buffer = vec![0u8; HASH_CHUNK];
+    loop {
+        check()?;
+        let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        data.extend_from_slice(&buffer[..read]);
+    }
+    let digest = format!("{:x}", crate::hash::hexd(hasher.finalize()));
     if fs::read(checksum).map_err(|e| e.to_string())? == digest.as_bytes() {
         Ok(Some(data))
     } else {
@@ -214,7 +235,7 @@ async fn embedding_file_body(
     } else {
         24 * 1024 * 1024
     };
-    if let Some(data) = read_cached_file(&path, &checksum, limit)? {
+    if let Some(data) = read_cached_file(&path, &checksum, limit, || active(job))? {
         return Ok(crate::progress_channel::BinaryResponse::new(data));
     }
     if offline || spec.local {
@@ -407,32 +428,78 @@ mod tests {
     fn cached_bytes_require_matching_checksum_and_limits_without_modifying_existing_files() {
         let (path, checksum) = cached_fixture();
         let bytes = br#"{"model_type":"bert"}"#;
-        assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
+        assert_eq!(
+            read_cached_file(&path, &checksum, 1024, || Ok(())).unwrap(),
+            None
+        );
         fs::write(&path, bytes).unwrap();
-        assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
+        assert_eq!(
+            read_cached_file(&path, &checksum, 1024, || Ok(())).unwrap(),
+            None
+        );
         fs::write(
             &checksum,
             format!("{:x}", crate::hash::hexd(Sha256::digest(bytes))),
         )
         .unwrap();
         assert_eq!(
-            read_cached_file(&path, &checksum, bytes.len()).unwrap(),
+            read_cached_file(&path, &checksum, bytes.len(), || Ok(())).unwrap(),
             Some(bytes.to_vec())
         );
-        assert!(read_cached_file(&path, &checksum, bytes.len() - 1)
-            .unwrap_err()
-            .contains("容量限制"));
+        assert!(
+            read_cached_file(&path, &checksum, bytes.len() - 1, || Ok(()))
+                .unwrap_err()
+                .contains("容量限制")
+        );
         fs::write(&path, b"different bytes").unwrap();
-        assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
+        assert_eq!(
+            read_cached_file(&path, &checksum, 1024, || Ok(())).unwrap(),
+            None
+        );
         assert_eq!(fs::read(&path).unwrap(), b"different bytes");
         fs::write(&checksum, b"truncated checksum").unwrap();
-        assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
+        assert_eq!(
+            read_cached_file(&path, &checksum, 1024, || Ok(())).unwrap(),
+            None
+        );
         fs::write(&checksum, [0xff; 64]).unwrap();
-        assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
+        assert_eq!(
+            read_cached_file(&path, &checksum, 1024, || Ok(())).unwrap(),
+            None
+        );
         assert_eq!(fs::read(&path).unwrap(), b"different bytes");
         assert_eq!(fs::read(&checksum).unwrap(), [0xff; 64]);
         fs::write(&path, b"").unwrap();
-        assert!(read_cached_file(&path, &checksum, 1024).is_err());
+        assert!(read_cached_file(&path, &checksum, 1024, || Ok(())).is_err());
+    }
+    #[test]
+    fn cached_bytes_verification_stops_between_chunks() {
+        let (path, checksum) = cached_fixture();
+        let bytes = vec![7u8; HASH_CHUNK + 1];
+        fs::write(&path, &bytes).unwrap();
+        fs::write(
+            &checksum,
+            format!("{:x}", crate::hash::hexd(Sha256::digest(&bytes))),
+        )
+        .unwrap();
+        let limit = bytes.len();
+        assert_eq!(
+            read_cached_file(&path, &checksum, limit, || Ok(())).unwrap(),
+            Some(bytes)
+        );
+        // 第二个分块开始前取消：直接返回错误，不把整个文件算完。
+        let checks = std::cell::Cell::new(0);
+        let error = read_cached_file(&path, &checksum, limit + 1, || {
+            checks.set(checks.get() + 1);
+            if checks.get() > 1 {
+                Err("embedding 任务已取消".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+        assert!(error.contains("已取消"));
+        assert_eq!(checks.get(), 2);
     }
     #[cfg(windows)]
     fn junction(target: &Path, link: &Path) {
@@ -466,7 +533,7 @@ mod tests {
         assert!(!target.exists());
         assert!(!path.exists());
         assert!(regular(&path).is_err());
-        assert!(read_cached_file(&path, &checksum, 1024).is_err());
+        assert!(read_cached_file(&path, &checksum, 1024, || Ok(())).is_err());
         let (path, checksum) = cached_fixture();
         fs::write(&path, b"valid bytes").unwrap();
         let target = path.with_file_name("checksum-junction-target");
@@ -474,7 +541,7 @@ mod tests {
         junction(&target, &checksum);
         fs::rename(&target, target.with_file_name("moved-checksum-target")).unwrap();
         assert!(!checksum.exists());
-        assert!(read_cached_file(&path, &checksum, 1024).is_err());
+        assert!(read_cached_file(&path, &checksum, 1024, || Ok(())).is_err());
         assert!(!target.exists());
         assert_eq!(fs::read(&path).unwrap(), b"valid bytes");
     }

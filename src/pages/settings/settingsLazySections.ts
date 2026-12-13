@@ -13,6 +13,7 @@ export const LazyActivityLogSettings = lazy(() => import("./ActivityLogSettings"
 export const LazyHealthCheckSettings = lazy(() => import("./HealthCheckSettings"));
 export const LazyCrashReportSettings = lazy(() => import("./CrashReportSettings"));
 export const LazyCliParitySettings = lazy(() => import("./CliParitySettings"));
+export const LazyLicensesSettings = lazy(() => import("./LicensesSettings"));
 export const LazyConfigEditorPanel = lazy(() => import("./ConfigEditorPanel"));
 
 export const SETTINGS_LAZY_SECTION_IDS = SETTINGS_SECTIONS.map((section) => section.id);

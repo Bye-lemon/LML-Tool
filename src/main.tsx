@@ -14,8 +14,11 @@ import { lazy } from "react";
 import "./index.css";
 import "./agent";
 import { applyMotionTokens } from "@/lib/motion-tokens";
+import { preloadFeatures } from "motion/react";
 
 applyMotionTokens();
+// 侧栏共享 layoutId 的首帧需要 layout 特性；先预热，避免导航时等待异步分块。
+void preloadFeatures();
 
 document.dispatchEvent(new CustomEvent("lml-startup-stage", { detail: "应用模块就绪，初始化主题与导航" }));
 

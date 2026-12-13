@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import fixtures from "./fixtures/openai-urls.json";
+import fixtures from "./data/openai-urls.json";
 import { createOpenAiFetch, normalizeOpenAiEndpoint } from "../src/lib/llm-settings";
 
 describe("OpenAI endpoint contract (shared with Rust)", () => {

@@ -61,7 +61,7 @@ function* csvRows(text: string): Generator<string[]> {
 export function parseTextCorpus(name: string, input: string, limit = CORPUS_ROW_LIMIT): CorpusFile {
   const text = input.replace(/^\uFEFF/, "");
   const ext = name.split(".").pop()?.toLowerCase();
-  let fields = ["text"];
+  let fields: string[];
   let rows: CorpusRow[];
   let total: number;
   if (ext === "csv") {

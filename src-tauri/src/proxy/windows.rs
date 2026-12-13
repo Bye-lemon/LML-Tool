@@ -68,7 +68,7 @@ impl Drop for QueryOptions {
             unsafe {
                 let ptr = option.Value.pszValue.0;
                 if !ptr.is_null() {
-                    let _ = GlobalFree(HGLOBAL(ptr.cast()));
+                    let _ = GlobalFree(Some(HGLOBAL(ptr.cast())));
                 }
             }
         }

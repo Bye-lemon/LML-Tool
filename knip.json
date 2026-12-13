@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "scripts/*.mjs",
+    "tests/**/*.{test.ts,test.tsx,test.mjs}",
+    "tests/smoke/*.html",
+    "tests/smoke/*.mjs"
+  ],
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.mjs", "tests/**/*"],
+  "rules": {
+    "exports": "off",
+    "types": "off",
+    "duplicates": "off"
+  },
+  "ignoreBinaries": ["sccache"]
+}

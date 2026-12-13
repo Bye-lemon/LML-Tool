@@ -6,7 +6,7 @@ import { XlsxDocument } from "@/lib/office-lint/excel";
 import { writeZip } from "@/lib/office-lint/zip";
 import { children, firstElement } from "@/lib/office-lint/xml";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 const FIXTURE_NAME = "source-extra.xlsx";
 
 const NEW_RULE_IDS = [

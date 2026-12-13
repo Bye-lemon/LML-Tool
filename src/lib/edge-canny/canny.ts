@@ -133,8 +133,8 @@ function nonMaxSuppression(magnitude: Float32Array, direction: Float32Array, w: 
       let deg = (angle * 180) / Math.PI;
       if (deg < 0) deg += 180;
 
-      let n1 = 0;
-      let n2 = 0;
+      let n1: number;
+      let n2: number;
       if (deg < 22.5 || deg >= 157.5) {
         n1 = magnitude[i - 1]!;
         n2 = magnitude[i + 1]!;

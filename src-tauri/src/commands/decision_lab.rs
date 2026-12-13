@@ -29,7 +29,7 @@ fn validate_image_assets(payload: &Value) -> Result<bool, String> {
             .get("data_base64")
             .and_then(Value::as_str)
             .ok_or("图片缺少 base64 数据")?;
-        let bytes = base64::engine::general_purpose::STANDARD
+        let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
             .decode(encoded)
             .map_err(|_| "图片 base64 无效")?;
         total += bytes.len();

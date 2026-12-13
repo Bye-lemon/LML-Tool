@@ -1,4 +1,5 @@
 use crate::voice_input::{
+    audio::DeviceInfo,
     service::{Service, Status},
     settings::{self, Settings},
 };
@@ -32,6 +33,6 @@ pub fn voice_input_cancel(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn voice_input_devices() -> Result<Vec<String>, String> {
+pub fn voice_input_devices() -> Result<Vec<DeviceInfo>, String> {
     crate::voice_input::audio::devices()
 }

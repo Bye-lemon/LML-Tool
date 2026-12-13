@@ -115,7 +115,7 @@ mod endpoint_contract_tests {
     #[test]
     fn shared_frontend_backend_fixtures() {
         let fixtures: serde_json::Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/openai-urls.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/data/openai-urls.json")).unwrap();
         for case in fixtures.as_array().unwrap() {
             assert_eq!(
                 super::normalize_openai_url(case["input"].as_str().unwrap()).unwrap(),

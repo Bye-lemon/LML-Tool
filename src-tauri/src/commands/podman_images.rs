@@ -78,6 +78,10 @@ pub async fn download_registry_image(
     let reference = registry_images::parse_reference(&image)?;
     let cancel = reserve(&id)?;
     let release = Release;
+    // 先登记再弹对话框：挑路径的这段时间面板上也看得见这一行。取消钩子等路径
+    // 定了再挂，所以等待期间不给按钮；放弃选择时句柄一丢，行自动撤掉。
+    let activity = Arc::new(crate::activity::begin_transfer("容器镜像下载", None));
+    activity.detail("等待选择保存位置");
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
@@ -93,7 +97,7 @@ pub async fn download_registry_image(
     // The activity row mirrors the same flag `cancel_podman_operation` sets.
     let flag = cancel.clone();
     let hook: Arc<dyn Fn() + Send + Sync> = Arc::new(move || flag.store(true, Ordering::Release));
-    let activity = Arc::new(crate::activity::begin_transfer("容器镜像下载", Some(hook)));
+    activity.arm(Some(hook));
     activity.detail(format!("{image} · {platform}"));
     let report = activity.clone();
     let verdict = cancel.clone();

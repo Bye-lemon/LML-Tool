@@ -7,13 +7,6 @@ let NlpPage: (typeof import("@/pages/NlpPage"))["default"];
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), load: vi.fn(), encode: vi.fn() }));
 vi.mock("@/lib/tauri-commands", () => ({
-  getTokenizerDownloadProgress: async () => ({
-    model: "org/model",
-    source: "huggingface",
-    phase: "downloading",
-    downloaded: 50,
-    total: 100,
-  }),
   getNlpCacheSettings: async () => ({ directory: "C:\\cache" }),
   listTokenizers: mocks.list,
   loadTokenizer: mocks.load,

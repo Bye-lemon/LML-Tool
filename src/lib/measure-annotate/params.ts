@@ -121,7 +121,7 @@ function parseCalibration(raw: unknown): MeasureCalibration | null {
   const o = raw as { pxPerUnit?: unknown; unitLabel?: unknown };
   const base = defaultMeasureCalibration();
   const unitLabel = typeof o.unitLabel === "string" && o.unitLabel.trim() ? o.unitLabel.trim() : base.unitLabel;
-  let pxPerUnit: number | null = base.pxPerUnit;
+  let pxPerUnit: number | null;
   if (o.pxPerUnit == null) pxPerUnit = null;
   else if (typeof o.pxPerUnit === "number" && Number.isFinite(o.pxPerUnit) && o.pxPerUnit > 0) {
     pxPerUnit = o.pxPerUnit;

@@ -8,7 +8,7 @@ import { writeZip } from "@/lib/office-lint/zip";
 // source-extra2.xlsx is a real openpyxl 3.1.5 workbook: 数据表 uses print area A1:B5 while cells reach F12,
 // carries comments in xl/comments + VML, a file: hyperlink, an https link, a UNC link, an untitled chart
 // (chart1) next to a titled one (chart2); the workbook also has a #REF! defined name and a narrow numeric column.
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 const FIXTURE_NAME = "source-extra2.xlsx";
 
 const CHECK_RULE_IDS = [

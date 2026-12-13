@@ -37,7 +37,10 @@ pub struct AppRule {
 pub struct Settings {
     pub clipboard_delivery: bool,
     pub enabled: bool,
+    /// 旧设置只有设备名字；优先按 `microphone_id` 选择，找不到再按名字，最后回退默认设备。
     pub microphone: Option<String>,
+    /// `cpal::DeviceId` 的字符串形式，设备改名后仍能选中同一只麦克风。
+    pub microphone_id: Option<String>,
     /// Legacy local settings must not silently start uploading microphone audio.
     pub provider: Option<String>,
     pub language: Option<String>,
@@ -134,6 +137,13 @@ impl Settings {
             v.len() > 16 || !v.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-')
         }) {
             return Err("语音语言必须使用语言代码".into());
+        }
+        if self
+            .microphone_id
+            .as_ref()
+            .is_some_and(|id| id.len() > 512 || id.contains('\0'))
+        {
+            return Err("录音设备标识无效".into());
         }
         Ok(())
     }
@@ -291,5 +301,28 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(settings.scene("code.exe"), Scene::Document);
+    }
+    #[test]
+    fn legacy_settings_without_device_id_keep_the_device_name() {
+        let legacy: Settings = serde_json::from_value(
+            serde_json::json!({"microphone":"麦克风 (Realtek Audio)","enabled":true}),
+        )
+        .unwrap();
+        assert_eq!(legacy.microphone.as_deref(), Some("麦克风 (Realtek Audio)"));
+        assert_eq!(legacy.microphone_id, None);
+        assert!(legacy.validate().is_ok());
+        let current = Settings {
+            microphone: Some("麦克风 (Realtek Audio)".into()),
+            microphone_id: Some("wasapi:{0.0.1.00000000}.{id}".into()),
+            ..Default::default()
+        };
+        let roundtrip: Settings =
+            serde_json::from_value(serde_json::to_value(&current).unwrap()).unwrap();
+        assert_eq!(roundtrip.microphone_id, current.microphone_id);
+        assert_eq!(roundtrip.microphone, current.microphone);
+        assert!(roundtrip.validate().is_ok());
+        let mut oversized = current;
+        oversized.microphone_id = Some("x".repeat(513));
+        assert!(oversized.validate().is_err());
     }
 }

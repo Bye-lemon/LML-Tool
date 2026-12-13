@@ -32,6 +32,7 @@ import {
   getVoiceStatus,
   loadVoiceSettings,
   saveVoiceSettings,
+  type VoiceDevice,
   type VoiceSettings,
   type VoiceStatus,
 } from "@/lib/voice-input";
@@ -65,6 +66,7 @@ function editableVoiceSettings(settings: VoiceSettings) {
   return {
     enabled: settings.enabled,
     microphone: settings.microphone ?? null,
+    microphone_id: settings.microphone_id ?? null,
     language: settings.language ?? null,
     polish: settings.polish,
     read_context: settings.read_context,
@@ -137,7 +139,7 @@ function InputWorkbench({
   refresh,
 }: {
   initial: VoiceSettings;
-  devices: string[];
+  devices: VoiceDevice[];
   devicesError: unknown;
   status?: VoiceStatus;
   statusError: unknown;
@@ -179,6 +181,22 @@ function InputWorkbench({
   const set = <K extends keyof VoiceSettings>(key: K, value: VoiceSettings[K]) => {
     save.reset();
     setSettings((current) => ({ ...current, [key]: value }));
+  };
+  // 旧设置只有设备名字：先按 id 命中，再按名字，下拉与已保存配置保持一致。
+  const selectedDevice =
+    (settings.microphone_id ? devices.find((device) => device.id === settings.microphone_id) : undefined) ??
+    (settings.microphone ? devices.find((device) => device.name === settings.microphone) : undefined);
+  const deviceValue = selectedDevice
+    ? (selectedDevice.id ?? selectedDevice.name)
+    : (settings.microphone_id ?? settings.microphone ?? "");
+  const chooseDevice = (value: string) => {
+    const device = devices.find((item) => (item.id ?? item.name) === value);
+    save.reset();
+    setSettings((current) => ({
+      ...current,
+      microphone: device?.name ?? null,
+      microphone_id: device?.id ?? null,
+    }));
   };
   const copy = async (text: string) => {
     setCopyError("");
@@ -358,6 +376,9 @@ function InputWorkbench({
                     {status.error}
                   </p>
                 )}
+                {status?.notice && !status.error && (
+                  <p className="text-muted-foreground mt-3 text-[0.8125rem]">{status.notice}</p>
+                )}
               </Card>
               <Card as="section" className="min-w-0 p-4" aria-label="本次输入结果">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -433,19 +454,24 @@ function InputWorkbench({
                     </label>
                     <NativeSelect
                       id="voice-microphone"
-                      value={settings.microphone ?? ""}
-                      onChange={(event) => set("microphone", event.target.value || null)}
+                      value={deviceValue}
+                      onChange={(event) => chooseDevice(event.target.value)}
                       className="w-full"
                     >
                       <option value="">系统默认设备</option>
-                      {settings.microphone && !devices.includes(settings.microphone) && (
-                        <option value={settings.microphone}>{settings.microphone}（不可用）</option>
+                      {deviceValue && !selectedDevice && (
+                        <option value={deviceValue}>{settings.microphone ?? "已保存的录音设备"}（不可用）</option>
                       )}
-                      {devices.map((device, index) => (
-                        <option key={`${device}-${index}`} value={device}>
-                          {device}
-                        </option>
-                      ))}
+                      {devices.map((device, index) => {
+                        const hint = [device.device_type === "麦克风" ? "" : device.device_type, device.interface_type]
+                          .filter(Boolean)
+                          .join(" · ");
+                        return (
+                          <option key={`${device.id ?? device.name}-${index}`} value={device.id ?? device.name}>
+                            {hint ? `${device.name}（${hint}）` : device.name}
+                          </option>
+                        );
+                      })}
                     </NativeSelect>
                     {Boolean(devicesError) && (
                       <p role="alert" className="text-destructive mt-2 text-[0.8125rem]">

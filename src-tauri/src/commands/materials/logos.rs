@@ -832,9 +832,7 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
             _ => {}
         }
     }
-    let resolvers = resvg::usvg::Resolvers::default();
-    let tree = resvg::usvg::Tree::from_str(raw, &resvg::usvg::Options::default(), &resolvers)
-        .map_err(|e| format!("Logo SVG 无法解析：{e}"))?;
+    let tree = clipboard::parse_svg(raw).map_err(|e| format!("Logo SVG 无法解析：{e}"))?;
     let size = tree.size();
     if size.width() > 16_384.0 || size.height() > 16_384.0 || tree.root().children().is_empty() {
         return Err("Logo SVG 画布或内容无效".into());
@@ -1018,6 +1016,18 @@ fn export_bytes(
         _ => Err("Logo 仅支持 SVG 或 PNG".into()),
     }
 }
+#[cfg(windows)]
+fn copy_image(
+    base: &Path,
+    asset: &MaterialLogoRef,
+    size: u32,
+) -> Result<clipboard::CopyImage, String> {
+    let (catalog, item) = resolve(base, asset)?;
+    let raw = cached_svg(base, asset, &item)?;
+    let notice = notice(&catalog, &item)?;
+    let (svg, _, _) = annotated(&raw, &notice, Some(size))?;
+    clipboard::render_copy(&svg, &notice)
+}
 #[tauri::command]
 pub async fn materials_logos_download(
     app: tauri::AppHandle,
@@ -1043,6 +1053,10 @@ pub async fn materials_logos_download(
     } else {
         filename
     };
+    // 先登记再弹对话框：挑路径的这段时间面板上也看得见这一行。取消钩子等路径
+    // 定了再挂，所以等待期间不给按钮；放弃选择时句柄一丢，行自动撤掉。
+    let activity = begin_transfer("Logo 素材", None);
+    activity.detail("等待选择保存位置");
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
@@ -1055,7 +1069,7 @@ pub async fn materials_logos_download(
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
-    let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
+    activity.arm(cancel_hook(&cancel));
     activity.detail(format!("{} · {}", asset.id, format.to_uppercase()));
     // Exporting a cached SVG has no measurable transfer progress.
     activity.progress(None);
@@ -1094,8 +1108,8 @@ pub async fn materials_logos_copy_png(
     {
         let owner = window.hwnd().map_err(|e| e.to_string())?.0 as usize;
         crate::blocking::run(move || {
-            let bytes = export_bytes(&root(), &asset, "png", size)?;
-            clipboard::write_png(owner, &bytes)
+            let image = copy_image(&root(), &asset, size)?;
+            clipboard::write_png(owner, &image)
         })
         .await?
     }

@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { HotkeysProvider } from "@tanstack/react-hotkeys";
+import { HotkeysProvider, findAppHotkeyConflicts } from "@tanstack/react-hotkeys";
 import type { PropsWithChildren } from "react";
 import { useAppShortcut } from "@/hooks/useAppShortcut";
 import { APP_HOTKEYS } from "@/lib/shortcuts";
@@ -94,4 +94,8 @@ it("does not suppress a native command until the action claims it", () => {
   renderHook(() => useAppShortcut("command", callback));
   expect(press().defaultPrevented).toBe(false);
   expect(callback).toHaveBeenCalledTimes(1);
+});
+
+it("declares no colliding app hotkeys on any platform", () => {
+  expect(findAppHotkeyConflicts(APP_HOTKEYS)).toEqual([]);
 });

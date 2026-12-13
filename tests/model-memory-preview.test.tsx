@@ -156,4 +156,5 @@ it("renders every state into standalone preview files", async () => {
   await user.click(screen.getByRole("button", { name: "估算显存" }));
   await screen.findByRole("region", { name: "估算结果" });
   save("05-local", document.body.innerHTML);
+  view.unmount();
 }, 30000);

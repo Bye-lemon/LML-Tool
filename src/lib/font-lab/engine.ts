@@ -1,6 +1,21 @@
-import { create, type Font } from "fontkit";
+import type { Font } from "fontkit";
+import { create, registerFormat, registerShaper } from "fontkit/core";
+import { TTFFont } from "fontkit/formats/TTFFont";
+import { WOFFFont } from "fontkit/formats/WOFFFont";
+import { WOFF2Font } from "fontkit/formats/WOFF2Font";
+import { TrueTypeCollection } from "fontkit/formats/TrueTypeCollection";
+import { HangulShaper } from "fontkit/shapers/HangulShaper";
 import { alignmentShift, isCjk, positionRuns, scaleBounds, splitRuns, validateParams } from "./layout";
 import type { Bounds, FontInfo, FontMetrics, FontSlot, LabParams, LabResult, ShapedRun } from "./types";
+
+// The aggregate "fontkit" entry pulls in every shaper and the macOS DFont reader. Register only
+// the formats the picker accepts (TTF/OTF/WOFF/WOFF2/TTC) plus Hangul; unregistered scripts
+// shape through fontkit's DefaultShaper, matching the lab's LTR-only boundary.
+registerFormat(TTFFont);
+registerFormat(WOFFFont);
+registerFormat(WOFF2Font);
+registerFormat(TrueTypeCollection);
+registerShaper(HangulShaper);
 
 export const MAX_FONT_BYTES = 64 * 1024 * 1024;
 const MAX_DECODED_BYTES = 128 * 1024 * 1024;
@@ -15,28 +30,44 @@ const finiteBounds = (b: Bounds): Bounds | null =>
     ? { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY }
     : null;
 
-/** fontkit's v0 OS/2 decoder omits valid Windows metrics. Read the table by spec offsets.
- * _getTableStream is isolated here, version-pinned and covered by real-font tests.
+/** Each metric source is labeled with its raw SFNT table. fontkit 3 reports its effective
+ * ascent/descent (the OS/2 typo metrics when USE_TYPO_METRICS is set) and never exposes the v0
+ * OS/2 Windows metrics, so read both tables by spec offsets. _getTableStream is isolated here,
+ * version-pinned and covered by real-font tests.
  */
-function readOs2(font: Font) {
-  const length = font.directory.tables["OS/2"]?.length ?? 0;
-  if (length < 64) return null;
-  const stream = font._getTableStream("OS/2");
+function readTable<T>(font: Font, tag: string, minLength: number, decode: (view: DataView) => T | null): T | null {
+  const length = font.directory.tables[tag]?.length ?? 0;
+  if (length < minLength) return null;
+  const stream = font._getTableStream(tag);
   if (!stream) return null;
   const pos = stream.pos;
   try {
     const bytes = stream.readBuffer(length);
-    const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return {
-      useTypo: Boolean(d.getUint16(62) & 128),
-      typo: length >= 78 ? { ascent: d.getInt16(68), descent: d.getInt16(70), lineGap: d.getInt16(72) } : null,
-      win: length >= 78 ? { ascent: d.getUint16(74), descent: -d.getUint16(76), lineGap: 0 } : null,
-      xHeight: d.getUint16(0) >= 2 && length >= 90 ? d.getInt16(86) || null : null,
-      capHeight: d.getUint16(0) >= 2 && length >= 90 ? d.getInt16(88) || null : null,
-    };
+    return decode(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
   } finally {
     stream.pos = pos;
   }
+}
+
+function readHhea(font: Font) {
+  return readTable(font, "hhea", 36, (d) => ({
+    ascent: d.getInt16(4),
+    descent: d.getInt16(6),
+    lineGap: d.getInt16(8),
+  }));
+}
+
+function readOs2(font: Font) {
+  return readTable(font, "OS/2", 64, (d) => {
+    const v2 = d.byteLength >= 90 && d.getUint16(0) >= 2;
+    return {
+      useTypo: Boolean(d.getUint16(62) & 128),
+      typo: d.byteLength >= 78 ? { ascent: d.getInt16(68), descent: d.getInt16(70), lineGap: d.getInt16(72) } : null,
+      win: d.byteLength >= 78 ? { ascent: d.getUint16(74), descent: -d.getUint16(76), lineGap: 0 } : null,
+      xHeight: v2 ? d.getInt16(86) || null : null,
+      capHeight: v2 ? d.getInt16(88) || null : null,
+    };
+  });
 }
 
 export function inspectFont(fonts: Font[], index: number, fileName: string, fileSize: number): FontInfo {
@@ -60,7 +91,7 @@ export function inspectFont(fonts: Font[], index: number, fileName: string, file
     const category = isCjk(char) ? 0 : /\p{Script=Latin}/u.test(char) ? 1 : cp > 0xffff ? 2 : 3;
     counts[category]++;
   }
-  const hhea = { ascent: font.ascent, descent: font.descent, lineGap: font.lineGap };
+  const hhea = readHhea(font) ?? { ascent: font.ascent, descent: font.descent, lineGap: font.lineGap };
   if (!Object.values(hhea).every(Number.isFinite)) throw new Error("字体的 hhea 度量无效");
   return {
     fileName,

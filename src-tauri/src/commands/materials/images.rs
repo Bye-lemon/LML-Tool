@@ -866,6 +866,10 @@ pub async fn materials_images_export(
 ) -> Result<Option<MaterialExportResult>, String> {
     validate_export(&request)?;
     let (_job, cancel) = reserve(&id)?;
+    // 先登记再弹对话框：挑路径的这段时间面板上也看得见这一行。取消钩子等路径
+    // 定了再挂，所以等待期间不给按钮；放弃选择时句柄一丢，行自动撤掉。
+    let activity = begin_transfer("图片素材", None);
+    activity.detail("等待选择保存位置");
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
@@ -877,12 +881,19 @@ pub async fn materials_images_export(
         .save_file(move |file| {
             let _ = tx.send(file);
         });
-    let file = tokio::select! { _ = cancelled(&cancel) => return Err("任务已取消".into()), file = rx => file.map_err(|_| "保存对话框失败")? };
+    let file = tokio::select! {
+        _ = cancelled(&cancel) => {
+            let error = "任务已取消".to_string();
+            finish_transfer(activity, Some(&error), &cancel);
+            return Err(error);
+        }
+        file = rx => file.map_err(|_| "保存对话框失败")?,
+    };
     let Some(file) = file else {
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
-    let activity = begin_transfer("图片素材", cancel_hook(&cancel));
+    activity.arm(cancel_hook(&cancel));
     activity.detail(format!("导出 {} 张原图", request.items.len()));
     let outcome = export_archive(
         request,

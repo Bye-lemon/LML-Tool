@@ -614,7 +614,6 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
           const value = textElement.textContent ?? "";
           const match = LEADING_SPACE.exec(value);
           if (!match) {
-            leading = false;
             break;
           }
           const rest = value.slice(match[0].length);

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
-    core::{BSTR, PCWSTR, VARIANT},
+    core::{BSTR, PCWSTR},
     Win32::{
         Foundation::RPC_E_CHANGED_MODE,
         System::{Com::*, Ole::*, Variant::*, Wmi::*},
@@ -39,7 +39,7 @@ pub(crate) struct Object {
 impl Object {
     pub(crate) fn value(&self, name: &str) -> Result<VARIANT, String> {
         let name = wide(name);
-        let mut value = VARIANT::new();
+        let mut value = VARIANT::default();
         unsafe {
             self.inner
                 .Get(PCWSTR(name.as_ptr()), 0, &mut value, None, None)
@@ -49,10 +49,12 @@ impl Object {
     }
     pub(crate) fn string(&self, name: &str) -> Result<String, String> {
         let value = self.value(name)?;
-        if unsafe { value.as_raw().Anonymous.Anonymous.vt } <= 1 {
+        if value.vt().0 <= 1 {
             return Ok(String::new());
         }
-        BSTR::try_from(&value).map(|v| v.to_string()).map_err(error)
+        BSTR::try_from(&value)
+            .map(|v| v.display().to_string())
+            .map_err(error)
     }
     pub(crate) fn number(&self, name: &str) -> Result<u32, String> {
         u32::try_from(&self.value(name)?).map_err(error)
@@ -63,11 +65,11 @@ impl Object {
     pub(crate) fn strings(&self, name: &str) -> Result<Vec<String>, String> {
         let value = self.value(name)?;
         unsafe {
-            let raw = value.as_raw().Anonymous.Anonymous;
-            if raw.vt <= 1 {
+            let raw = &value.Anonymous.Anonymous;
+            if raw.vt.0 <= 1 {
                 return Ok(Vec::new());
             }
-            if raw.vt != (VT_ARRAY.0 | VT_BSTR.0) {
+            if raw.vt.0 != (VT_ARRAY.0 | VT_BSTR.0) {
                 return Err(format!("{name} 不是字符串数组"));
             }
             let array = raw.Anonymous.parray.cast();
@@ -84,7 +86,7 @@ impl Object {
                 let mut item = BSTR::new();
                 SafeArrayGetElement(array, &index, (&mut item as *mut BSTR).cast())
                     .map_err(error)?;
-                values.push(item.to_string());
+                values.push(item.display().to_string());
             }
             Ok(values)
         }
@@ -235,16 +237,30 @@ impl Wmi {
         }
     }
 }
+/// Wraps a `SAFEARRAY` in a `VARIANT`; the variant owns the array and clears
+/// it on drop, matching the conversion the former `windows_core::VARIANT`
+/// helpers performed.
+fn array_variant(vt: u16, array: *mut SAFEARRAY) -> VARIANT {
+    use std::mem::ManuallyDrop;
+    VARIANT {
+        Anonymous: VARIANT_0 {
+            Anonymous: ManuallyDrop::new(VARIANT_0_0 {
+                vt: VARENUM(vt),
+                wReserved1: 0,
+                wReserved2: 0,
+                wReserved3: 0,
+                Anonymous: VARIANT_0_0_0 { parray: array },
+            }),
+        },
+    }
+}
 pub(crate) fn string_array(values: &[&str]) -> Result<VARIANT, String> {
     unsafe {
         let array = SafeArrayCreateVector(VT_BSTR, 0, values.len() as u32);
         if array.is_null() {
             return Err("无法分配系统参数数组".into());
         }
-        let mut raw = *VARIANT::new().as_raw();
-        raw.Anonymous.Anonymous.vt = VT_ARRAY.0 | VT_BSTR.0;
-        raw.Anonymous.Anonymous.Anonymous.parray = array.cast();
-        let result = VARIANT::from_raw(raw);
+        let result = array_variant(VT_ARRAY.0 | VT_BSTR.0, array);
         for (index, value) in values.iter().enumerate() {
             let item = BSTR::from(*value);
             SafeArrayPutElement(array, &(index as i32), item.as_ptr().cast()).map_err(error)?;
@@ -258,10 +274,7 @@ pub(crate) fn uint16_array(values: &[u16]) -> Result<VARIANT, String> {
         if array.is_null() {
             return Err("无法分配系统参数数组".into());
         }
-        let mut raw = *VARIANT::new().as_raw();
-        raw.Anonymous.Anonymous.vt = VT_ARRAY.0 | VT_I4.0;
-        raw.Anonymous.Anonymous.Anonymous.parray = array.cast();
-        let result = VARIANT::from_raw(raw);
+        let result = array_variant(VT_ARRAY.0 | VT_I4.0, array);
         // WMI represents CIM uint16 as VT_I4, including array elements.
         for (index, value) in values.iter().enumerate() {
             let value = i32::from(*value);

@@ -14,7 +14,7 @@ import {
 import { RULE_BY_ID, defaultRuleIds, fixOfficeFile, lintOfficeFile } from "@/lib/office-lint/engine";
 import { elements, firstChild, firstElement } from "@/lib/office-lint/xml";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 const SOURCE = "source-extra.docx";
 const EMU_PER_TWIP = 635;
 

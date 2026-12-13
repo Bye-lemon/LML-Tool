@@ -188,6 +188,7 @@ pub fn run() {
             windows_preferences::get_windows_preferences,
             startup_nav::consume_startup_pdf,
             desktop_integration::reveal_in_explorer,
+            desktop_integration::open_third_party_licenses,
             desktop_integration::show_native_notification,
             desktop_integration::sync_desktop_destinations,
             app_updates::get_update_channel_status,

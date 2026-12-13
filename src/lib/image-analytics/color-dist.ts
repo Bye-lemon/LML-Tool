@@ -109,9 +109,7 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   const c = v * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
   const m = v - c;
-  let rp = 0,
-    gp = 0,
-    bp = 0;
+  let rp: number, gp: number, bp: number;
   if (h < 60) [rp, gp, bp] = [c, x, 0];
   else if (h < 120) [rp, gp, bp] = [x, c, 0];
   else if (h < 180) [rp, gp, bp] = [0, c, x];

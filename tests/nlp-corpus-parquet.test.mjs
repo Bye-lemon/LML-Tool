@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { readCorpusFile } from "../src/lib/nlp-corpus.ts";
 
 it("reads a real SNAPPY Parquet fixture with unicode, nullable text and numeric columns", async () => {
-  const bytes = readFileSync(new URL("./fixtures/corpus-snappy.parquet", import.meta.url));
+  const bytes = readFileSync(new URL("./data/corpus-snappy.parquet", import.meta.url));
   expect(bytes.subarray(0, 4).toString()).toBe("PAR1");
   const data = await readCorpusFile(new File([bytes], "real.parquet"));
   expect(data.fields).toEqual(["text", "id"]);

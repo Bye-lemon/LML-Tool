@@ -136,7 +136,7 @@ export function sniffImageMime(bytes: Uint8Array): string | null {
  */
 export async function parseImageExif(bytes: Uint8Array): Promise<ImageExifMeta> {
   const mimeType = sniffImageMime(bytes);
-  let raw: Record<string, unknown> | null = null;
+  let raw: Record<string, unknown> | null;
 
   try {
     const parsed = await exifr.parse(bytes, {

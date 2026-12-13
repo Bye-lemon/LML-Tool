@@ -53,7 +53,7 @@ fn native_focus_password_and_unicode() {
             20,
             400,
             70,
-            window,
+            Some(window),
             None,
             None,
             None,
@@ -68,20 +68,20 @@ fn native_focus_password_and_unicode() {
             110,
             400,
             50,
-            window,
+            Some(window),
             None,
             None,
             None,
         )
         .unwrap();
         let _ = SetForegroundWindow(window);
-        let _ = SetFocus(edit);
+        let _ = SetFocus(Some(edit));
         ready_tx
             .send((window.0 as usize, edit.0 as usize, secret.0 as usize))
             .unwrap();
         while !worker_stop.load(Ordering::Acquire) {
             while let Ok(handle) = focus_rx.try_recv() {
-                let _ = SetFocus(HWND(handle as *mut _));
+                let _ = SetFocus(Some(HWND(handle as *mut _)));
             }
             let mut message = MSG::default();
             while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
@@ -174,8 +174,8 @@ fn native_focus_password_and_unicode() {
             SendMessageW(
                 HWND(edit as *mut _),
                 EM_SETSEL,
-                windows::Win32::Foundation::WPARAM(0),
-                windows::Win32::Foundation::LPARAM(0),
+                Some(windows::Win32::Foundation::WPARAM(0)),
+                Some(windows::Win32::Foundation::LPARAM(0)),
             );
         }
         assert!(
@@ -191,8 +191,8 @@ fn native_focus_password_and_unicode() {
             SendMessageW(
                 HWND(edit as *mut _),
                 EM_SETSEL,
-                windows::Win32::Foundation::WPARAM(0),
-                windows::Win32::Foundation::LPARAM(3),
+                Some(windows::Win32::Foundation::WPARAM(0)),
+                Some(windows::Win32::Foundation::LPARAM(3)),
             );
         }
         assert!(
@@ -203,8 +203,8 @@ fn native_focus_password_and_unicode() {
             SendMessageW(
                 HWND(edit as *mut _),
                 EM_SETSEL,
-                windows::Win32::Foundation::WPARAM(0),
-                windows::Win32::Foundation::LPARAM(0),
+                Some(windows::Win32::Foundation::WPARAM(0)),
+                Some(windows::Win32::Foundation::LPARAM(0)),
             );
         }
         assert!(reader.capture_position(&target).unwrap());
@@ -267,7 +267,7 @@ fn native_focus_password_and_unicode() {
 fn native_microphone_capture() {
     let devices = super::audio::devices().unwrap();
     let started = std::time::Instant::now();
-    let recording = Recording::prepare(None).unwrap();
+    let recording = Recording::prepare(None, None).unwrap();
     let prepare_ms = super::diagnostics::milliseconds(started.elapsed());
     std::thread::sleep(Duration::from_millis(250));
     assert_eq!(
@@ -281,6 +281,13 @@ fn native_microphone_capture() {
     std::thread::sleep(Duration::from_secs(1));
     let (samples, rate) = recording.stop().unwrap();
     assert!(!samples.is_empty());
+    // 新设置按 id 选择、旧设置按名字选择，都必须解析回真实设备。
+    if let Some(device) = devices.first() {
+        let by_id = Recording::prepare(device.id.as_deref(), None).unwrap();
+        assert_eq!(by_id.captured_samples(), 0);
+        let by_name = Recording::prepare(None, Some(&device.name)).unwrap();
+        assert_eq!(by_name.captured_samples(), 0);
+    }
     let prepared = super::signal::prepare(&samples, rate).unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/voice-validation");
     std::fs::create_dir_all(&root).unwrap();

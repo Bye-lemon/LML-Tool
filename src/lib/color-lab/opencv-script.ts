@@ -28,7 +28,7 @@ if __name__ == "__main__":
 `;
   }
 
-  let body = "";
+  let body: string;
   switch (params.enhance) {
     case "clahe":
       body = `    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)

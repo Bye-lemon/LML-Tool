@@ -100,7 +100,7 @@ fn decode_base64_bytes(payload: &str) -> Result<Vec<u8>, String> {
     if payload.is_empty() {
         return Err("Base64 内容为空".to_string());
     }
-    let bytes = base64::engine::general_purpose::STANDARD
+    let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
         .decode(payload.as_bytes())
         .map_err(|e| format!("Base64 解码失败：{e}"))?;
     if bytes.len() as u64 > MAX_BYTES {

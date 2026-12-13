@@ -153,7 +153,7 @@ let customPresetSequence = 0;
 
 function createCustomPresetId(existing: readonly RulePreset[]): string {
   const used = new Set(existing.map((preset) => preset.id));
-  let id = "";
+  let id: string;
   do {
     customPresetSequence += 1;
     id = "custom-" + Date.now().toString(36) + "-" + customPresetSequence.toString(36);

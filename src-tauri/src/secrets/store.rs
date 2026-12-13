@@ -46,6 +46,22 @@ pub fn get(key: &str) -> Option<String> {
     get_checked(key).ok().flatten()
 }
 
+/// 平台凭据存储是否可用。首次调用会初始化平台钥匙串，与 get_checked 里的
+/// Entry::new 共用同一次初始化结果，因此不会额外打开凭据条目。
+pub(crate) fn health() -> Result<(), String> {
+    #[cfg(test)]
+    {
+        Ok(())
+    }
+    #[cfg(not(test))]
+    {
+        match keyring::Entry::store_status() {
+            Ok(()) => Ok(()),
+            Err(error) => Err(format!("凭据存储不可用: {error}")),
+        }
+    }
+}
+
 pub fn get_checked(key: &str) -> Result<Option<String>, String> {
     #[cfg(test)]
     check_failure("get", key)?;

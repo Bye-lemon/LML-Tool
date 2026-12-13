@@ -30,6 +30,11 @@ export async function revealInExplorer(path: string): Promise<void> {
   await invoke("reveal_in_explorer", { path });
 }
 
+/** 打开随安装包分发的第三方许可证清单。 */
+export async function openThirdPartyLicenses(): Promise<void> {
+  await invoke("open_third_party_licenses");
+}
+
 export async function setWindowBackdrop(dark: boolean, enabled: boolean): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   return invoke<boolean>("set_window_backdrop", { dark, enabled });
@@ -126,10 +131,6 @@ export async function cancelTokenizerLoad(): Promise<boolean> {
   requireNlpDesktop();
   return invoke("nlp_cancel_tokenizer");
 }
-export async function getTokenizerDownloadProgress(): Promise<TokenizerDownloadProgress | null> {
-  requireNlpDesktop();
-  return invoke("nlp_download_progress");
-}
 export async function listTokenizers(): Promise<TokenizerInfo[]> {
   requireNlpDesktop();
   return invoke("nlp_list_tokenizers");
@@ -141,10 +142,6 @@ export async function encodeTokens(model: string, text: string, special: boolean
 import type { GeneralSettingsPayload } from "@/types/settings";
 import type { NavGroupDto, WebstackMirrorPayloadDto } from "@/types/nav";
 /** 类型化 Tauri invoke 封装；页面应优先使用此模块而非直接 invoke。 */
-
-export async function getConfigDir(): Promise<string> {
-  return invoke<string>("get_config_dir");
-}
 
 export async function readConfigFile(name: string): Promise<string> {
   return invoke<string>("read_config_file", { name });
@@ -232,18 +229,6 @@ export async function stageVisualImageBytes(bytes: Uint8Array): Promise<string> 
 
 export async function getImageGenServices(): Promise<ImageGenServicesResponseDto> {
   return invoke<ImageGenServicesResponseDto>("get_image_gen_services");
-}
-
-export async function saveImageGenSettings(cfg: Record<string, unknown>): Promise<void> {
-  return invoke("save_image_gen_settings", { cfg });
-}
-
-export async function generateGptImages(req: ImageGenRequestDto): Promise<GeneratedImageDto[]> {
-  return invoke<GeneratedImageDto[]>("generate_gpt_images", { req });
-}
-
-export async function editGptImages(req: ImageEditRequestDto): Promise<GeneratedImageDto[]> {
-  return invoke<GeneratedImageDto[]>("edit_gpt_images", { req });
 }
 
 export async function getMcpToolCategories(): Promise<
@@ -361,10 +346,6 @@ export async function applyProxy(
   return invoke<string>("apply_proxy", { serverProfileId, bypassProfileIds, bypassLocal, settings });
 }
 
-export async function applyProxyProfile(profileId: string): Promise<string> {
-  return invoke<string>("apply_proxy_profile", { profileId });
-}
-
 export interface NetworkConfigDto {
   default_interface: string;
   profiles: Array<{
@@ -436,22 +417,6 @@ export async function loadWebstackMirrorCache<T = WebstackMirrorPayloadDto>(): P
 
 export async function openUrl(url: string): Promise<void> {
   return invoke("open_url", { url });
-}
-
-export async function getMcpEnabled(): Promise<boolean> {
-  return invoke<boolean>("get_mcp_enabled");
-}
-
-export async function toggleMcpServer(): Promise<boolean> {
-  return invoke<boolean>("toggle_mcp_server");
-}
-
-export async function showMainWindow(): Promise<void> {
-  return invoke("show_main_window");
-}
-
-export async function quitApp(): Promise<void> {
-  return invoke("quit_app");
 }
 
 export async function cacheWebstackLogo(url: string): Promise<string> {
@@ -644,10 +609,6 @@ export async function getCredentialStatus(): Promise<CredentialKeyStatusDto[]> {
 
 export async function exportDiagnosticBundle(path: string): Promise<string> {
   return invoke<string>("export_diagnostic_bundle", { path });
-}
-
-export async function refreshWindowsJumpList(): Promise<void> {
-  return invoke("refresh_windows_jump_list");
 }
 
 export async function consumeStartupNavigation(): Promise<string | null> {

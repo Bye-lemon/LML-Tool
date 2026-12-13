@@ -11,7 +11,7 @@ export function buildImageDiffOpenCvScript(params: ImageDiffParams): string {
     ].filter(Boolean),
   );
 
-  let body = "";
+  let body: string;
   if (params.mode === "abs-diff") {
     body = `    diff = cv2.absdiff(a, b)
     out = diff`;

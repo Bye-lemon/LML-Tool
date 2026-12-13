@@ -8,10 +8,21 @@ export interface VoiceReplacement {
   executable: string | null;
   word_boundary: boolean;
 }
+export interface VoiceDevice {
+  /** cpal 的稳定设备标识；后端无法提供时为 null，改用 name 匹配。 */
+  id: string | null;
+  name: string;
+  /** 设备类别（如「麦克风」「耳麦」），后端未提供时为空串。 */
+  device_type: string;
+  /** 连接方式（如「内置」「USB」），后端未提供时为空串。 */
+  interface_type: string;
+}
 export interface VoiceSettings {
   clipboard_delivery: boolean;
   enabled: boolean;
   microphone: string | null;
+  /** 优先按设备 id 选择，找不到再按 microphone 名字；旧设置没有该字段。 */
+  microphone_id?: string | null;
   provider: string | null;
   language: string | null;
   vocabulary: string[];
@@ -47,9 +58,11 @@ export interface VoiceStatus {
   diagnostics?: { timings: VoiceStatus["timings"]; outcome: string }[];
   matched_rule?: boolean;
   delivery_state?: "" | "sent" | "copied" | "blocked";
+  /** 录音中断等提示；不表示本次输入失败。 */
+  notice?: string | null;
 }
 export const loadVoiceSettings = () => invoke<VoiceSettings>("voice_input_settings");
 export const saveVoiceSettings = (settings: VoiceSettings) => invoke<void>("voice_input_save_settings", { settings });
 export const getVoiceStatus = () => invoke<VoiceStatus>("voice_input_status");
 export const cancelVoiceInput = () => invoke<void>("voice_input_cancel");
-export const getVoiceDevices = () => invoke<string[]>("voice_input_devices");
+export const getVoiceDevices = () => invoke<VoiceDevice[]>("voice_input_devices");

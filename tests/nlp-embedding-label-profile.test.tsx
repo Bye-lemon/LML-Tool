@@ -4,7 +4,7 @@ import { EmbeddingLabelDiagnostics } from "@/components/nlp/EmbeddingLabelDiagno
 import { Metric } from "@/components/nlp/VectorMetric";
 import { VectorAnalysisCharts } from "@/components/nlp/VectorCharts";
 import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
-import { labelDataset, labelProfile } from "./fixtures/embedding-label-profile-data";
+import { labelDataset, labelProfile } from "./data/embedding-label-profile-data";
 
 afterEach(cleanup);
 const report = {

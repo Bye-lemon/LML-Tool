@@ -17,6 +17,6 @@ export function stringifyToml(obj: unknown): string {
   try {
     return stringify(obj as TOML.JsonMap);
   } catch (e) {
-    throw new Error(`序列化 TOML 失败: ${String(e)}`);
+    throw new Error(`序列化 TOML 失败: ${String(e)}`, { cause: e });
   }
 }

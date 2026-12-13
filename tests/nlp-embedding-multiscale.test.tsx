@@ -2,7 +2,7 @@ import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { EmbeddingMultiscaleProfile } from "@/components/nlp/EmbeddingMultiscaleProfile";
-import { row, report } from "./fixtures/embedding-multiscale-data";
+import { row, report } from "./data/embedding-multiscale-data";
 
 afterEach(cleanup);
 

@@ -20,7 +20,7 @@ function ensureExtension(filename: string, ext: string): string {
 
 /** 在 Tauri 内弹出保存对话框并注册写入白名单 */
 export async function pickSavePath(defaultName: string, extensions: string[] = ["png"]): Promise<string | null> {
-  let savePath: string | null = null;
+  let savePath: string | null;
   const filterLabel = extensions.includes("py")
     ? "Python 脚本"
     : extensions.includes("json")

@@ -14,7 +14,7 @@ pub fn stage_visual_image(input: String) -> Result<String, String> {
     if input.len() > 90 * 1024 * 1024 {
         return Err("共享图片编码超过 64 MB 限制".into());
     }
-    let bytes = base64::engine::general_purpose::STANDARD
+    let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
         .decode(input)
         .map_err(|_| "共享图片编码无效".to_string())?;
     stage_shared_image(&bytes)
@@ -81,7 +81,7 @@ mod visual_resource_tests {
     use super::*;
     #[test]
     fn accepts_rgba_png_with_transparency() {
-        let bytes = include_bytes!("../../../tests/fixtures/visual-pipeline.png");
+        let bytes = include_bytes!("../../../tests/data/visual-pipeline.png");
         assert!(validate_shared_png(bytes).is_ok());
         let mut truncated = bytes.to_vec();
         truncated.truncate(40);

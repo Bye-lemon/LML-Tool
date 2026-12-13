@@ -126,6 +126,8 @@ jobs:
           # 跳过它既避免网络抖动弄挂装依赖，也省掉一次大文件下载。
           ONNXRUNTIME_NODE_INSTALL: skip
         run: npm ci --prefer-offline
+      - name: Check unused files and dependencies
+        run: npx knip
       - name: Check generated IPC contract
         run: npm run ipc:check
       - name: Typecheck frontend
@@ -233,6 +235,14 @@ jobs:
           node-version: 22
       - name: NPM audit
         run: npm audit --audit-level=high
+      # 许可证 / 重复依赖 / 来源三类检查，配置见 src-tauri/deny.toml。
+      # 版本与本地保持一致（0.22.3 的配置 schema：advisories 已无 vulnerability / notice 键）。
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Cargo deny
+        run: cargo deny --manifest-path src-tauri/Cargo.toml check
       - name: Install cargo-audit
         uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
@@ -273,6 +283,11 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Clippy
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --lib --tests -- -D warnings
+
+      # 依赖清单要和 Cargo.lock 一致：加依赖后忘记重新生成会在这里失败。
+      # 脚本用 cargo tree --target x86_64-pc-windows-msvc 取实际链接的 crate，必须留在 Windows job。
+      - name: Check third-party licenses
+        run: node scripts/generate-third-party-licenses.mjs --check
 
   rust-test:
     name: Rust tests (Windows)

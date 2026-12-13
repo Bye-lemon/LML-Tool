@@ -14,7 +14,6 @@ export const KEYBOARD_SHORTCUTS = [
   { id: "open-file", hotkey: "Control+O", keys: ["Ctrl", "O"], description: "打开当前工作区的文件选择器" },
   { id: "save-result", hotkey: "Control+S", keys: ["Ctrl", "S"], description: "保存或导出当前页面支持的结果" },
   { id: "window-menu", hotkey: "Alt+Space", keys: ["Alt", "Space"], description: "打开窗口系统菜单" },
-  { id: "window-context-menu", hotkey: "Shift+F10", keys: ["Shift", "F10"], description: "标题栏聚焦时打开系统菜单" },
   { id: "command", hotkey: "Control+K", keys: ["Ctrl", "K"], description: "打开命令面板" },
   {
     id: "resource-share",
@@ -42,7 +41,6 @@ export const KEYBOARD_SHORTCUTS = [
   { id: "search", hotkey: "[Slash]", keys: ["/"], description: "聚焦 Home 搜索框", routePrefix: "/home" },
   { id: "escape", hotkey: "Escape", keys: ["Esc"], description: "关闭对话框 / 快捷键帮助" },
   { id: "region-previous", hotkey: "Shift+F6", keys: ["Shift", "F6"], description: "切换到上一个工作区" },
-  { id: "trace-library-close", hotkey: "Escape", keys: ["Esc"], description: "关闭聚焦的会话库" },
 ] as const satisfies readonly ShortcutDef[];
 
 export function formatShortcutKeys(keys: readonly string[]): string {

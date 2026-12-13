@@ -4,7 +4,7 @@ import type { FilterLabParams } from "./params";
 export function buildFilterLabOpenCvScript(params: FilterLabParams): string {
   const header = buildOpenCvScriptHeader("滤波实验室");
   const k = Math.max(1, Math.round(params.radius) * 2 + 1);
-  let body = "";
+  let body: string;
   switch (params.kind) {
     case "box":
       body = `    out = cv2.blur(bgr, (${pyLiteral(k)}, ${pyLiteral(k)})) if ${pyLiteral(k)} > 1 else bgr`;

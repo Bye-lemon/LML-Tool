@@ -19,8 +19,8 @@ use tantivy::schema::{Field, IndexRecordOption, Schema, TextFieldIndexing, TextO
 use tantivy::tokenizer::WhitespaceTokenizer;
 use tantivy::{doc, DocAddress, DocSet, Index, IndexReader, TantivyDocument, Term, TERMINATED};
 
-const ENGINE: &str = "tantivy-0.26.2/lml-configurable-bm25-v1";
-const INDEX_FORMAT: &str = "tantivy-0.26.2/lexical-v1";
+const ENGINE: &str = "tantivy-0.27.0/lml-configurable-bm25-v1";
+const INDEX_FORMAT: &str = "tantivy-0.27.0/lexical-v1";
 #[derive(Clone, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LexicalOptions {

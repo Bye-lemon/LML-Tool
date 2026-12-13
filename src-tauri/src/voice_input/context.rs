@@ -177,7 +177,11 @@ impl ContextReader {
                             TextUnit_Character,
                             256,
                         )?;
-                        nearby.GetText(512)?.to_string().hash(&mut fingerprint);
+                        nearby
+                            .GetText(512)?
+                            .display()
+                            .to_string()
+                            .hash(&mut fingerprint);
                     }
                     selections.push((start_offset, end_offset, fingerprint.finish()));
                 }
@@ -351,7 +355,7 @@ impl ContextReader {
                 range.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, 256)?;
                 Ok(Some(range.GetText(1024)?))
             });
-            let result = text.ok().flatten().map(|text| text.to_string());
+            let result = text.ok().flatten().map(|text| text.display().to_string());
             if self.target()? != *expected {
                 return Err("读取上下文期间焦点已变化".into());
             }

@@ -282,7 +282,7 @@ fn thumbnail(id: &str, path: &str) -> Result<String, String> {
             .map_err(|e| e.to_string())?;
         return Ok(format!(
             "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
+            base64::engine::Simd::standard(base64::engine::general_purpose::PAD).encode(bytes)
         ));
     }
     drop(connection);
@@ -312,7 +312,7 @@ fn thumbnail(id: &str, path: &str) -> Result<String, String> {
     })?;
     Ok(format!(
         "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
+        base64::engine::Simd::standard(base64::engine::general_purpose::PAD).encode(bytes)
     ))
 }
 

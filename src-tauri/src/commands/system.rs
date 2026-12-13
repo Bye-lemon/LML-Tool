@@ -157,6 +157,8 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
         .and_then(|r| r.get("tenants").and_then(|t| t.as_table()).map(|t| t.len()))
         .unwrap_or(0) as u32;
     let network_online = probe_network_online().await;
+    // keyring 4 的 store_status 会给出平台钥匙串初始化结果（与取/存凭据共用同一次初始化）。
+    let credential_store = secrets::health();
 
     let mut checks = Vec::new();
     checks.push(HealthCheckItem {
@@ -168,13 +170,18 @@ pub async fn build_health_status(app: &AppHandle) -> Result<HealthStatusDto, Str
     checks.push(HealthCheckItem {
         id: "credential_manager".into(),
         label: credential_manager_label(),
-        status: if total == 0 || stored > 0 {
+        status: if credential_store.is_err() {
+            "error"
+        } else if total == 0 || stored > 0 {
             "ok"
         } else {
             "warn"
         }
         .into(),
-        detail: format!("已存储 {stored}/{total} 个敏感项"),
+        detail: match &credential_store {
+            Ok(()) => format!("已存储 {stored}/{total} 个敏感项"),
+            Err(error) => format!("{error}；已存储 {stored}/{total} 个敏感项"),
+        },
     });
     checks.push(HealthCheckItem {
         id: "mcp".into(),

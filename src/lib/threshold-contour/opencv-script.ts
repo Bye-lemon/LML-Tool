@@ -7,7 +7,7 @@ export function buildThresholdContourOpenCvScript(params: ThresholdContourParams
   const kernel = normalizeMorphKernel(params.morphKernel);
   const threshType = params.invert ? "cv2.THRESH_BINARY_INV" : "cv2.THRESH_BINARY";
 
-  let threshBlock = "";
+  let threshBlock: string;
   if (params.mode === "global") {
     threshBlock = `    _, mask = cv2.threshold(gray, ${pyLiteral(params.thresh)}, 255, ${threshType})`;
   } else if (params.mode === "otsu") {

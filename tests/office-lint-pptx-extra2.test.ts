@@ -5,7 +5,7 @@ import { defaultRuleIds, fixOfficeFile, lintOfficeFile } from "@/lib/office-lint
 import { PptxDocument, imageSizeFromHeader } from "@/lib/office-lint/pptx";
 import { writeZip } from "@/lib/office-lint/zip";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 const EMU_PER_INCH = 914400;
 const NEW_RULE_IDS = ["pptx-shape-overlap", "pptx-picture-distortion", "pptx-image-dpi", "pptx-title-size"] as const;
 

@@ -1,6 +1,6 @@
 import { useWindowsReducedMotion } from "@/hooks/useWindowsReducedMotion";
 import { Children, type CSSProperties, type ReactNode } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { DURATION, EASE, ENTER_Y, STAGGER_MS } from "@/lib/motion-tokens";
@@ -122,21 +122,24 @@ interface LoadingOverlayProps {
 export function LoadingOverlay({ show, label = "加载中…", className }: LoadingOverlayProps) {
   const reduceMotion = useWindowsReducedMotion();
 
-  if (!show) return null;
-
   return (
-    <motion.div
-      className={cn(
-        "bg-background/90 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit]",
-        className,
+    <AnimatePresence>
+      {show && (
+        <motion.div
+          key="loading-overlay"
+          className={cn(
+            "bg-background/90 absolute inset-0 z-10 flex items-center justify-center rounded-[inherit]",
+            className,
+          )}
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduceMotion ? 0 : DURATION.micro, ease: EASE.expoOut }}
+          aria-hidden
+        >
+          <Spinner size="md" label={label} />
+        </motion.div>
       )}
-      initial={reduceMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reduceMotion ? 0 : DURATION.micro, ease: EASE.expoOut }}
-      aria-hidden
-    >
-      <Spinner size="md" label={label} />
-    </motion.div>
+    </AnimatePresence>
   );
 }

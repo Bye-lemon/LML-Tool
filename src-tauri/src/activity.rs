@@ -261,7 +261,9 @@ struct TransferRecord {
     detail: Mutex<Option<String>>,
     state: Mutex<TransferState>,
     progress: AtomicU64,
-    cancel: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// 有的入口要先把活登记出来、再等用户选路径，取消钩子只能后挂；
+    /// 所以这里是可替换的，None 表示此刻没有可执行的动作。
+    cancel: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     created_at_ms: u64,
     started_at_ms: Option<u64>,
     last_push: Mutex<Instant>,
@@ -312,6 +314,18 @@ impl TransferHandle {
                 return;
             };
             *record.detail.lock().unwrap_or_else(|p| p.into_inner()) = Some(text.into());
+        }
+        notify();
+    }
+    /// 登记时还不知道取消入口的场合（例如先弹保存对话框、选完路径才开始干活）
+    /// 用它补挂：挂上之前面板不给按钮，挂上之后按钮立刻出现。
+    pub fn arm(&self, cancel: Option<Arc<dyn Fn() + Send + Sync>>) {
+        {
+            let table = transfers().lock().unwrap_or_else(|p| p.into_inner());
+            let Some(record) = table.get(&self.id) else {
+                return;
+            };
+            *record.cancel.lock().unwrap_or_else(|p| p.into_inner()) = cancel;
         }
         notify();
     }
@@ -372,7 +386,9 @@ fn prune_transfers(table: &mut Transfers) {
 }
 
 /// Register a transfer. `cancel` should set the owner's own cancel flag; it is
-/// only called while the transfer is still running.
+/// only called while the transfer is still running. Pass `None` when the entry
+/// point has to wait for the user first (save dialogs) and call
+/// [`TransferHandle::arm`] once the cancel flag exists.
 pub fn begin_transfer(
     title: impl Into<String>,
     cancel: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -400,7 +416,7 @@ pub fn begin_activity(
             error: None,
         }),
         progress: AtomicU64::new(UNKNOWN_PROGRESS),
-        cancel,
+        cancel: Mutex::new(cancel),
         created_at_ms: created,
         started_at_ms: Some(created),
         last_push: Mutex::new(Instant::now()),
@@ -431,7 +447,17 @@ impl Provider for TransferProvider {
         table
             .iter()
             .map(|(id, record)| {
-                let state = record.state.lock().unwrap_or_else(|p| p.into_inner());
+                // 状态锁与钩子锁分开取、不嵌套：任意一把单独持有，就不会和
+                // cancel() 形成互相等待。
+                let (state, finished_at_ms, error) = {
+                    let state = record.state.lock().unwrap_or_else(|p| p.into_inner());
+                    (state.state, state.finished_at_ms, state.error.clone())
+                };
+                let armed = record
+                    .cancel
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .is_some();
                 ActivitySnapshot {
                     id: id.clone(),
                     source: record.source,
@@ -441,35 +467,38 @@ impl Provider for TransferProvider {
                         .lock()
                         .unwrap_or_else(|p| p.into_inner())
                         .clone(),
-                    state: state.state,
+                    state,
                     progress: decode_progress(record.progress.load(Ordering::Relaxed)),
-                    action: (record.cancel.is_some()
-                        && !state.state.terminal()
-                        && state.state != ActivityState::CancelRequested)
+                    action: (armed && !state.terminal() && state != ActivityState::CancelRequested)
                         .then(|| action_label(record.source).to_string()),
                     created_at_ms: record.created_at_ms,
                     started_at_ms: record.started_at_ms,
-                    finished_at_ms: state.finished_at_ms,
-                    error: state.error.clone(),
+                    finished_at_ms,
+                    error,
                 }
             })
             .collect()
     }
     fn cancel(&self, id: &str) -> Result<(), TaskError> {
-        let table = transfers().lock().unwrap_or_else(|p| p.into_inner());
-        let record = table
-            .get(id)
-            .ok_or_else(|| TaskError::new("not_found", "活动已结束或记录已清理", false))?;
-        let Some(cancel) = &record.cancel else {
-            return Err(TaskError::new("not_cancellable", "该活动不支持取消", false));
-        };
-        {
+        let cancel = {
+            let table = transfers().lock().unwrap_or_else(|p| p.into_inner());
+            let record = table
+                .get(id)
+                .ok_or_else(|| TaskError::new("not_found", "活动已结束或记录已清理", false))?;
+            let cancel = {
+                let hook = record.cancel.lock().unwrap_or_else(|p| p.into_inner());
+                hook.clone()
+            }
+            .ok_or_else(|| TaskError::new("not_cancellable", "该活动不支持取消", false))?;
             let mut state = record.state.lock().unwrap_or_else(|p| p.into_inner());
             if state.state.terminal() {
                 return Ok(());
             }
             state.state = ActivityState::CancelRequested;
-        }
+            cancel
+        };
+        // 钩子只置各子系统自己的标志，但调用那一刻不能持表锁：钩子若回头触发推送，
+        // notify() 重新列举会再要这把锁。
         cancel();
         Ok(())
     }
@@ -619,8 +648,8 @@ impl Provider for VoiceProvider {
             state: ActivityState::Running,
             progress: None,
             action: Some(action.to_string()),
-            created_at_ms: now_ms(),
-            started_at_ms: None,
+            created_at_ms: voice.since_ms,
+            started_at_ms: Some(voice.since_ms),
             finished_at_ms: None,
             error: None,
         }]
@@ -807,6 +836,32 @@ mod tests {
         assert!(find(&list(), &id).is_some());
         drop(handle);
         assert!(find(&list(), &id).is_none());
+    }
+
+    #[test]
+    fn a_transfer_can_be_armed_after_it_is_registered() {
+        let handle = begin_transfer("等待选择保存位置", None);
+        let id = {
+            let table = transfers().lock().unwrap();
+            table
+                .iter()
+                .find(|(_, record)| record.title == "等待选择保存位置")
+                .map(|(id, _)| id.clone())
+                .expect("registered")
+        };
+        // 还没挂取消钩子：面板此刻不给按钮。
+        assert!(find(&list(), &id).expect("listed").action.is_none());
+        let flag = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&flag);
+        handle.arm(Some(Arc::new(move || signal.store(true, Ordering::SeqCst))));
+        let armed = find(&list(), &id).and_then(|item| item.action.clone());
+        assert_eq!(armed.as_deref(), Some("取消"));
+        cancel(&id).expect("cancel");
+        assert!(flag.load(Ordering::SeqCst));
+        handle.finish(Ok(()));
+        assert!(find(&list(), &id)
+            .and_then(|item| item.action.clone())
+            .is_none());
     }
 
     #[test]

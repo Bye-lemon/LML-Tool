@@ -5,7 +5,7 @@ export function buildImageReshapeOpenCvScript(params: ImageReshapeParams): strin
   const header = buildOpenCvScriptHeader("画布重塑", [
     "pad/crop are geometric; reinterpret rewraps buffer when pixel count matches.",
   ]);
-  let body = "";
+  let body: string;
   if (params.mode === "pad") {
     body = `    tw, th = ${pyLiteral(params.width)}, ${pyLiteral(params.height)}
     h, w = bgr.shape[:2]

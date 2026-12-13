@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import { EmbeddingThresholdProfile } from "@/components/nlp/EmbeddingThresholdProfile";
 import type { VectorAnalysis } from "@/lib/nlp-vector-lab";
-import { thresholdProfile } from "./fixtures/embedding-threshold-data";
+import { thresholdProfile } from "./data/embedding-threshold-data";
 
 vi.mock("@/lib/nlp-vector-lab", () => ({ exportVectorText: vi.fn() }));
 afterEach(cleanup);

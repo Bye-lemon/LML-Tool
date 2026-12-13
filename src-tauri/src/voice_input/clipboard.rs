@@ -57,24 +57,24 @@ pub fn paste_with_method(
         let memory = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2).map_err(|e| e.to_string())?;
         let pointer = GlobalLock(memory);
         if pointer.is_null() {
-            let _ = GlobalFree(memory);
+            let _ = GlobalFree(Some(memory));
             return Err("剪贴板内存不可用".into());
         }
         std::ptr::copy_nonoverlapping(units.as_ptr(), pointer.cast::<u16>(), units.len());
         let _ = GlobalUnlock(memory);
-        if let Err(error) = OpenClipboard(owner) {
-            let _ = GlobalFree(memory);
+        if let Err(error) = OpenClipboard(Some(owner)) {
+            let _ = GlobalFree(Some(memory));
             return Err(format!("剪贴板被占用：{error}"));
         }
         if cancelled.load(Ordering::Acquire) {
             let _ = CloseClipboard();
-            let _ = GlobalFree(memory);
+            let _ = GlobalFree(Some(memory));
             return Err("本次语音输入已取消".into());
         }
-        let result = EmptyClipboard().and_then(|_| SetClipboardData(13, HANDLE(memory.0)));
+        let result = EmptyClipboard().and_then(|_| SetClipboardData(13, Some(HANDLE(memory.0))));
         let _ = CloseClipboard();
         if let Err(error) = result {
-            let _ = GlobalFree(memory);
+            let _ = GlobalFree(Some(memory));
             return Err(format!("剪贴板写入失败：{error}"));
         }
         super::delivery::validate_target(reader, target)?;

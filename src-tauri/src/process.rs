@@ -407,7 +407,7 @@ mod tests {
                     let _ = CloseHandle(handle);
                     assert_eq!(status, WAIT_OBJECT_0, "descendant survived timeout");
                 }
-                Err(error) => assert_eq!(error.code(), windows::core::HRESULT::from_win32(87)),
+                Err(error) => assert_eq!(error.code(), windows::core::WIN32_ERROR(87).to_hresult()),
             }
         }
         assert!(

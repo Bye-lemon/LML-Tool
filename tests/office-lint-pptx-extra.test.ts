@@ -6,7 +6,7 @@ import { PptxDocument } from "@/lib/office-lint/pptx";
 import { elements, firstChild, firstElement } from "@/lib/office-lint/xml";
 import { writeZip } from "@/lib/office-lint/zip";
 
-const FIXTURES = path.resolve("tests/fixtures/office-lint");
+const FIXTURES = path.resolve("tests/data/office-lint");
 const THEME_FONT = "阿里巴巴普惠体";
 const NEW_RULE_IDS = [
   "pptx-empty-placeholder",
