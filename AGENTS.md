@@ -23,6 +23,7 @@ npm run lint:ci
 npm run lint:compiler
 npm run format:check
 npm test                 # Vitest + pre-commit hook 测试
+npm run test:affected    # 只跑改动影响的测试；命中共享面自动回退全量
 cd src-tauri; cargo test --lib
 npx tauri build --bundles msi   # 只构建 MSI；允许一次 danger-full-access
 ```
@@ -81,6 +82,7 @@ npm run tauri:dev
 - 原生 Mica + Fluent：窗口与内容留白共享 Mica，卡片半透明，编辑器与对话框实色；避免卡片上浮、按钮整体缩放、弹性回弹。
 - 文案只保留输入格式、适用条件、操作后果、陌生概念；重复标题/按钮、功能清单、宣传语删除。可选说明放 `HelpTooltip` 或 `ToolPageHead.help`；错误、截断、覆盖/删除/外传等后果就地显示。
 - 视觉 token、间距、焦点、材质和平台边界见 [docs/design-spec.md](docs/design-spec.md)。
+- 测试分层：本地用 `npm run test:affected` 按 import 图选用例，共享面（`src/components/ui/`、`src/types/`、`src/lib/generated/`、枢纽 `src/lib/*.ts`、`tests/setup.ts` 与测试夹具）由同一脚本回退全量；子集只换反馈时间，CI 与发版仍跑全量分片。
 - 技术选型、状态所有权和统一入口见 [docs/engineering-standards.md](docs/engineering-standards.md)。
 
 ## 非显然的为什么

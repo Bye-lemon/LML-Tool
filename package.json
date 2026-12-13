@@ -14,6 +14,7 @@
     "build": "node --require ./scripts/vite-sandbox-shim.cjs ./node_modules/vite/bin/vite.js build --configLoader native",
     "preview": "node --require ./scripts/vite-sandbox-shim.cjs ./node_modules/vite/bin/vite.js preview --configLoader native",
     "test": "npm run test:unit && npm run test:hooks",
+    "test:affected": "node scripts/affected-tests.mjs",
     "test:unit": "node --require ./scripts/vite-sandbox-shim.cjs ./node_modules/vitest/vitest.mjs run --configLoader native --maxWorkers=1 --testTimeout=30000",
     "test:coverage": "node --require ./scripts/vite-sandbox-shim.cjs ./node_modules/vitest/vitest.mjs run --configLoader native --coverage --maxWorkers=1 --testTimeout=30000 && npm run test:hooks",
     "test:hooks": "node scripts/test-hooks.mjs",

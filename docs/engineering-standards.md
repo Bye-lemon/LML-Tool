@@ -40,7 +40,7 @@
 | 确认对话框 | `ConfirmProvider` / `useModals` | 不新增 `window.confirm`、`alert` 或独立全局确认状态 |
 | 文件导入 | `FileDropzone` | 点击、键盘和拖拽共享校验；保留 Tauri 路径授权 |
 | IPC 与错误契约 | 类型化领域 API | `src/lib/tauri-commands.ts` 或领域 `*-api.ts`；领域层调 `invokeCommand`，DTO 由脚本生成 |
-| 质量检查 | Vitest + Testing Library、Rust tests、ESLint、Prettier | 按影响范围运行；原生、真实网络和视觉分别验收 |
+| 质量检查 | Vitest + Testing Library、Rust tests、ESLint、Prettier | `npm run test:affected` 按影响范围运行；全量分片留在 CI 与发版；原生、真实网络和视觉分别验收 |
 
 ## 3. 状态所有权
 
@@ -87,5 +87,8 @@
 新增或修改功能先确认默认入口，并执行仓库 Intent 检查。评审须回答：状态由谁持有，数据范围是什么，任务由谁取消，错误在哪里显示，是否保留键盘和 Windows 偏好。
 
 - 文档修改：跑 `npm run check:agent`，检查链接与格式，不重跑全量应用测试。
-- UI / 状态 / 数据层修改：按影响运行类型检查、相关 lint 和行为测试；涉及表格或 IPC 时补跑契约检查。
+- `src/` 或单个测试文件：`npm run test:affected` 用 Vitest 的 import 图选相关用例；零命中时脚本自动回退全量，不会静默通过。
+- 共享面改动（`src/components/ui/`、`src/types/`、`src/lib/generated/`、`src/lib/` 枢纽模块、`tests/setup.ts` 与测试夹具、测试配置）：同一脚本回退全量。子集只换本地反馈时间，不改变「PR 与发版跑全量分片」这条信任来源。
+- `src-tauri/`：跑 `cargo test --lib`；IPC 漂移由 `npm run ipc:check` 拦截，Rust 改动不触发前端全量。
+- 类型检查与 lint 单独跑：选择器不覆盖类型错误和 lint 规则。
 - 构建只证明打包；视觉、原生窗口、真实网络、模型推理和云操作分别报告证据。

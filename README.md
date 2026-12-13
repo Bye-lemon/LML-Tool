@@ -48,6 +48,7 @@ npm run lint:ci
 npm run lint:compiler
 npm run format:check
 npm test
+npm run test:affected
 npm run check:agent
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 npm run tauri:build
