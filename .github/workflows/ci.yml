@@ -259,8 +259,6 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: clippy
-          # 只在 master 上写缓存：PR 只读复用它，免得 10 GB 配额被每个分支的临时缓存挤爆。
-          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Check formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Clippy
@@ -289,7 +287,6 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: test
-          save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --tests
 
