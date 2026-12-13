@@ -1,5 +1,8 @@
 import { ImageGenPromptButton } from "./ImageGenPromptDialog";
-import { ChevronLeft, ChevronRight, Download, ImageIcon, Trash2 } from "@/components/ui/fluent-icons";
+import { ChevronLeft, ChevronRight, Download, Trash2 } from "@/components/ui/fluent-icons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { downloadGeneratedImage } from "@/components/image-gen/downloadImage";
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 import { Button } from "@/components/ui/button";
@@ -63,11 +66,14 @@ export function ImageGenPreview({
     }
 
     return (
-      <div className="border-border bg-muted/20 flex min-h-0 min-w-0 flex-1 items-center justify-center rounded-xl border border-dashed">
-        <div className="bg-muted flex h-14 w-14 items-center justify-center rounded-xl">
-          <ImageIcon className="text-muted-foreground h-7 w-7" />
-        </div>
-      </div>
+      <EmptyState
+        className="min-h-0 min-w-0 flex-1 justify-center"
+        illustration={<DrawerArt className="w-[160px]" />}
+        title={STATE_COPY.empty.title}
+        description="生成结果会出现在这里。"
+        quote={STATE_COPY.empty.quote}
+        quoteBy={STATE_COPY.empty.quoteBy}
+      />
     );
   }
 

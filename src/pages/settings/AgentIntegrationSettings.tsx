@@ -2,7 +2,9 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { ProfileCardsSkeleton } from "@/components/layout/PageSkeletons";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { MissingArt } from "@/components/layout/state-art";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
@@ -122,7 +124,16 @@ export default function AgentIntegrationSettings() {
       );
     }
     if (!skillTargets?.length) {
-      return <EmptyState title="没有可用的 Skill 目录" className="py-8" />;
+      return (
+        <EmptyState
+          className="py-8"
+          illustration={<MissingArt className="w-[160px]" />}
+          title={STATE_COPY.missing.title}
+          description="本机没有找到 Skill 目录，装好对应工具后刷新本页。"
+          quote={STATE_COPY.missing.quote}
+          quoteBy={STATE_COPY.missing.quoteBy}
+        />
+      );
     }
     return skillTargets.map((t) => (
       <IntegrationRow
@@ -156,7 +167,16 @@ export default function AgentIntegrationSettings() {
       );
     }
     if (!mcpTargets?.length) {
-      return <EmptyState title="没有可用的 MCP 配置文件" className="py-8" />;
+      return (
+        <EmptyState
+          className="py-8"
+          illustration={<MissingArt className="w-[160px]" />}
+          title={STATE_COPY.missing.title}
+          description="本机没有找到 MCP 配置文件，装好对应工具后刷新本页。"
+          quote={STATE_COPY.missing.quote}
+          quoteBy={STATE_COPY.missing.quoteBy}
+        />
+      );
     }
     return mcpTargets.map((t) => (
       <IntegrationRow

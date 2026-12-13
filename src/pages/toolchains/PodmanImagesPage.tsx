@@ -2,6 +2,8 @@ import { createStore, useSelector } from "@tanstack/react-store";
 import { Fragment, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +17,7 @@ import {
   type PodmanResult,
 } from "@/lib/podman-images";
 import { toast } from "@/lib/toast";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Card } from "@/components/ui/card";
 
 interface PodmanTask {
@@ -196,10 +199,17 @@ export default function PodmanImagesPage({ embedded = false }: { embedded?: bool
                 />
               </div>
             ))}
-            {!busy && Object.keys(layers).length === 0 && (
-              <p className="text-muted-foreground rounded border border-dashed p-4 text-xs">尚未开始下载镜像层。</p>
-            )}
           </div>
+          {!busy && Object.keys(layers).length === 0 && (
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[160px]" />}
+              title={STATE_COPY.empty.title}
+              description="开始下载后，镜像层会逐层列在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
+          )}
         </div>
         {error && (
           <p role="alert" className="text-destructive text-sm">

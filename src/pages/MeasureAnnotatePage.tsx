@@ -7,9 +7,12 @@ import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
 import { VisualHubToolbar } from "@/components/visual/VisualHubLayout";
 import { VisualImageDropzone } from "@/components/visual/VisualImageDropzone";
 import { VisualWorkbench } from "@/components/visual/VisualWorkbench";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { useVisualFileInput } from "@/hooks/useVisualFileInput";
 import { useVisualState, useVisualWorkbench } from "@/hooks/useVisualWorkbench";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   annotationSummary,
   clampPointToImage,
@@ -591,7 +594,14 @@ export default function MeasureAnnotatePage() {
             <div className="flex flex-col gap-2">
               <Label className="text-muted-foreground text-xs">计算结果</Label>
               {annotations.length === 0 ? (
-                <p className="text-muted-foreground text-xs">尚无标注</p>
+                <EmptyState
+                  className="py-6"
+                  illustration={<DrawerArt className="w-[112px]" />}
+                  title={STATE_COPY.empty.title}
+                  description="点画布或输入坐标后，结果会列在这里。"
+                  quote={STATE_COPY.empty.quote}
+                  quoteBy={STATE_COPY.empty.quoteBy}
+                />
               ) : (
                 <ul className="flex max-h-64 flex-col gap-2 overflow-auto">
                   {annotations.map((ann, i) => (

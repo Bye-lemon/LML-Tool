@@ -13,6 +13,8 @@ import {
   DataGridScrollRegion,
 } from "@/components/ui/data-grid";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt } from "@/components/layout/state-art";
 import {
   CODE_STATS_PAGE_SIZE,
   codeStatsCsv,
@@ -25,6 +27,7 @@ import {
   type StatsSort,
   type StatsSortKey,
 } from "@/lib/code-stats";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { CodeStatsReport } from "@/types/code-stats";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
 
@@ -251,11 +254,29 @@ export function CodeStatsTable({
                 <>
                   {!visible.length && (
                     <DataGridRow>
-                      <DataGridCell
-                        colSpan={kind === "languages" ? 7 : 6}
-                        className="text-muted-foreground h-28 text-center"
-                      >
-                        没有匹配的记录，请调整搜索或语言筛选。
+                      <DataGridCell colSpan={kind === "languages" ? 7 : 6} className="p-3">
+                        <EmptyState
+                          className="py-6"
+                          illustration={<SearchArt className="w-[160px]" />}
+                          title={STATE_COPY["no-results"].title}
+                          description="当前搜索与语言筛选下没有任何一行。"
+                          quote={STATE_COPY["no-results"].quote}
+                          quoteBy={STATE_COPY["no-results"].quoteBy}
+                          action={
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setQuery("");
+                                onLanguageChange("");
+                                setPage(0);
+                              }}
+                            >
+                              {STATE_COPY["no-results"].action}
+                            </Button>
+                          }
+                        />
                       </DataGridCell>
                     </DataGridRow>
                   )}

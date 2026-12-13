@@ -16,6 +16,7 @@ import { CardsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { colorForEnvProject } from "@/lib/envProjects";
 import { ROUTES } from "@/lib/routes";
+import { STATE_COPY } from "@/lib/state-copy";
 import { toast } from "@/lib/toast";
 
 interface EnvVarDto {
@@ -106,7 +108,16 @@ function EnvVarRows({
   const names = managerMeta.vars.length ? [...managerMeta.vars] : fromState.map((ev) => ev.name);
 
   if (names.length === 0) {
-    return <p className="text-muted-foreground text-sm">暂无关联环境变量</p>;
+    return (
+      <EmptyState
+        className="border-0 bg-transparent px-0 py-2"
+        illustration={<DrawerArt className="w-[132px]" />}
+        title={STATE_COPY.empty.title}
+        description="先给这个项目添加变量，它们会列在这里。"
+        quote={STATE_COPY.empty.quote}
+        quoteBy={STATE_COPY.empty.quoteBy}
+      />
+    );
   }
 
   return (
@@ -415,7 +426,11 @@ function UserEnvironmentPanel() {
           <QueryErrorState title="加载失败" error={error} onRetry={() => void handleRefresh()} />
         ) : managerDisplays.length === 0 ? (
           <EmptyState
-            title="暂无环境变量项目"
+            illustration={<DrawerArt className="w-[200px]" />}
+            title={STATE_COPY.empty.title}
+            description="新建环境变量项目后，各项目的变量会列在这里。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
             action={
               <Button asChild>
                 <Link to="/env/projects">配置环境变量项目</Link>

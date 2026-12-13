@@ -17,6 +17,8 @@ import { FileText, ZoomIn, ZoomOut } from "@/components/ui/fluent-icons";
 import { Spinner } from "@/components/ui/spinner";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { WorkbenchSplit } from "@/components/ui/workbench-split";
@@ -29,6 +31,7 @@ import { Separator } from "@/components/ui/separator";
 import { isTauriRuntime } from "@/lib/tools";
 
 import { cn } from "@/lib/utils";
+import { STATE_COPY } from "@/lib/state-copy";
 import { PdfAnnotationList } from "@/components/pdf/PdfAnnotationList";
 import { useWindowDocument } from "@/lib/window-document";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
@@ -700,9 +703,14 @@ export default function PdfViewerPage() {
                   </p>
                 ) : null}
                 {allAnnotations.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    {indexedPages < totalPages ? "尚未发现注释" : "本 PDF 暂无注释"}
-                  </p>
+                  <EmptyState
+                    className="py-6"
+                    illustration={<DrawerArt className="w-[112px]" />}
+                    title={STATE_COPY.empty.title}
+                    description="PDF 中的批注、高亮与文字标记会列在这里。"
+                    quote={STATE_COPY.empty.quote}
+                    quoteBy={STATE_COPY.empty.quoteBy}
+                  />
                 ) : (
                   <PdfAnnotationList
                     annotations={allAnnotations}

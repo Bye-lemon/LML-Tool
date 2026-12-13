@@ -6,8 +6,11 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { FadeIn, StaggerList } from "@/components/layout/motion";
 import { TabsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SlotArt } from "@/components/layout/state-art";
 import { BypassRulesDialogButton } from "@/components/proxy/BypassRulesDialog";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -354,7 +357,19 @@ export default function ProxyPage({ embedded = false }: { embedded?: boolean }) 
                     </summary>
                     <div role="group" aria-label="排除 Profile（可多选组合）" className="mt-2">
                       {bypassProfiles.length === 0 ? (
-                        <p className="text-muted-foreground mt-3 text-sm">未配置排除 Profile。</p>
+                        <EmptyState
+                          className="mt-3 py-6"
+                          illustration={<SlotArt className="w-[112px]" />}
+                          title={STATE_COPY.unconfigured.title}
+                          description="先在代理管理里建一组排除规则，这里就能选用。"
+                          quote={STATE_COPY.unconfigured.quote}
+                          quoteBy={STATE_COPY.unconfigured.quoteBy}
+                          action={
+                            <Button variant="link" className="h-auto px-0" asChild>
+                              <a href="#/net/proxy/manage">{STATE_COPY.unconfigured.action}</a>
+                            </Button>
+                          }
+                        />
                       ) : (
                         <StaggerList className="divide-y">
                           {bypassProfiles.map((p) => (

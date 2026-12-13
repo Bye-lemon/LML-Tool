@@ -18,6 +18,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { TablePageSkeleton, TableRowsSkeleton } from "@/components/layout/PageSkeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt, SlotArt } from "@/components/layout/state-art";
 import { Ec2InstanceTable, type Ec2InstanceRow } from "@/components/ec2/Ec2InstanceTable";
 import { Ec2SshBindDialog } from "@/components/ec2/Ec2SshBindDialog";
 import { Ec2SshBindingCell } from "@/components/ec2/Ec2SshBindingCell";
@@ -58,6 +59,7 @@ import { toast } from "@/lib/toast";
 import { parseConnectionError } from "@/lib/connection-error";
 import { getAlwaysShowTableActions } from "@/lib/toolbox-storage";
 import { cn } from "@/lib/utils";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { Ec2Detail } from "@/types/modals";
 
 function safeState(s: string | null | undefined): string {
@@ -288,10 +290,15 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       <Container>
         {!embedded && <ToolPageHead title="EC2 机器" />}
         <EmptyState
-          title="未找到租户配置"
+          className="py-6"
+          illustration={<SlotArt className="w-[200px]" />}
+          title={STATE_COPY.unconfigured.title}
+          description="先添加一个 AWS 租户，填好密钥与区域才能读取实例。"
+          quote={STATE_COPY.unconfigured.quote}
+          quoteBy={STATE_COPY.unconfigured.quoteBy}
           action={
             <Button asChild>
-              <Link to="/ec2/manage">配置 EC2 租户</Link>
+              <Link to="/ec2/manage">{STATE_COPY.unconfigured.action}</Link>
             </Button>
           }
         />
@@ -394,7 +401,13 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
       {tableLoading && instances.length === 0 ? (
         <TableRowsSkeleton rows={4} />
       ) : instances.length === 0 && !listError ? (
-        <EmptyState title="该租户下暂无实例" />
+        <EmptyState
+          illustration={<DrawerArt className="w-[200px]" />}
+          title={STATE_COPY.empty.title}
+          description="选中租户并同步后，实例会列在这里。"
+          quote={STATE_COPY.empty.quote}
+          quoteBy={STATE_COPY.empty.quoteBy}
+        />
       ) : instances.length > 0 ? (
         <Card className="relative overflow-hidden">
           <CardContent className="p-0">
@@ -417,7 +430,19 @@ export default function Ec2Page({ embedded = false }: { embedded?: boolean }) {
               </span>
             </div>
             {visibleInstances.length === 0 ? (
-              <EmptyState title="没有匹配的实例" className="mx-4 my-5" />
+              <EmptyState
+                className="mx-4 my-5"
+                illustration={<SearchArt className="w-[160px]" />}
+                title={STATE_COPY["no-results"].title}
+                description={STATE_COPY["no-results"].description}
+                quote={STATE_COPY["no-results"].quote}
+                quoteBy={STATE_COPY["no-results"].quoteBy}
+                action={
+                  <Button type="button" size="sm" variant="outline" onClick={() => setInstanceQuery("")}>
+                    {STATE_COPY["no-results"].action}
+                  </Button>
+                }
+              />
             ) : (
               <Ec2InstanceTable
                 instances={visibleInstances}

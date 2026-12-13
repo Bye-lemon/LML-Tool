@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImageIcon, Star, Trash2 } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { cn } from "@/lib/utils";
 import {
   listImageGenFavorites,
@@ -231,9 +234,25 @@ export function ImageGenGallery({
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {!filtered.length && !loading ? (
-          <p className="text-muted-foreground py-12 text-center text-sm">
-            {onlyFavorites ? "暂无收藏图片" : "暂无结果图片"}
-          </p>
+          onlyFavorites ? (
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[200px]" />}
+              title={STATE_COPY.empty.title}
+              description="收藏过的图片会出现在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
+          ) : (
+            <EmptyState
+              className="py-6"
+              illustration={<SearchArt className="w-[200px]" />}
+              title={STATE_COPY["no-results"].title}
+              description="生成或修改的图片会按任务列在这里。"
+              quote={STATE_COPY["no-results"].quote}
+              quoteBy={STATE_COPY["no-results"].quoteBy}
+            />
+          )
         ) : null}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-3 pb-2">
           {filtered.slice(currentPage * 24, (currentPage + 1) * 24).map(({ task, result, index }) => (

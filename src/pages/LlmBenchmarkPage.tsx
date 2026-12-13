@@ -6,6 +6,8 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { StaggerList } from "@/components/layout/motion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,6 +19,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DataGridScrollRegion } from "@/components/ui/data-grid";
 import { CartesianChart } from "@/components/charts/CartesianChart";
 import { notifyOperationError, notifyOperationSuccess, formatError } from "@/lib/feedback";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   saveBenchmarkReport,
   benchmarkDistribution,
@@ -619,7 +622,14 @@ export default function LlmBenchmarkPage() {
           {run ? (
             <Results key={run.id} run={run} />
           ) : (
-            <p className="text-muted-foreground py-8 text-sm">尚无测试结果。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[200px]" />}
+              title={STATE_COPY.empty.title}
+              description="跑完一次压测后，延迟与吞吐会列在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
           )}
         </TabsContent>
         <TabsContent value="history">
@@ -654,7 +664,16 @@ export default function LlmBenchmarkPage() {
               </div>
             ))}
           </StaggerList>
-          {!runs.length && <p className="text-muted-foreground py-8 text-sm">尚无历史记录。</p>}
+          {!runs.length && (
+            <EmptyState
+              className="mt-3 py-6"
+              illustration={<DrawerArt className="w-[200px]" />}
+              title={STATE_COPY.empty.title}
+              description="每次压测的报告都保存在本机，跑过一次就出现在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </PageShell>

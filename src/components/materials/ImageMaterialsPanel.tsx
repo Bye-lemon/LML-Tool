@@ -25,6 +25,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { StaggerList } from "@/components/layout/motion";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SlotArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { useLatestTask } from "@/hooks/useLatestTask";
 import { useStackedPreviewNavigation } from "@/hooks/useStackedPreviewNavigation";
@@ -707,7 +710,14 @@ export function ImageMaterialsPanel({
               </details>
             </>
           ) : (
-            <p className="text-muted-foreground text-sm">尚未选择图片。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<SlotArt className="w-[132px]" />}
+              title={STATE_COPY.unconfigured.title}
+              description="从搜索结果里选一张图片查看来源与许可。"
+              quote={STATE_COPY.unconfigured.quote}
+              quoteBy={STATE_COPY.unconfigured.quoteBy}
+            />
           )}
         </aside>
       </div>
@@ -896,7 +906,18 @@ export function ImageMaterialsPanel({
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3 text-sm">
-            <p>{configured ? "已保存 Access Key；搜索时检查访问权限。" : "尚未配置 Access Key。"}</p>
+            {configured ? (
+              <p>已保存 Access Key；搜索时检查访问权限。</p>
+            ) : (
+              <EmptyState
+                className="py-6"
+                illustration={<SlotArt className="w-[112px]" />}
+                title={STATE_COPY.unconfigured.title}
+                description="填入下面的 Access Key 才能搜索图片。"
+                quote={STATE_COPY.unconfigured.quote}
+                quoteBy={STATE_COPY.unconfigured.quoteBy}
+              />
+            )}
             <label className="block space-y-2">
               <span>Unsplash Access Key</span>
               <Input

@@ -82,6 +82,7 @@ const HoughDetectPage = lazy(() => import("@/pages/HoughDetectPage"));
 const WebcamCapturePage = lazy(() => import("@/pages/WebcamCapturePage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 const DesignIconComparisonPage = lazy(() => import("@/pages/DesignIconComparisonPage"));
+const DesignStatesPage = lazy(() => import("@/pages/DesignStatesPage"));
 
 const GeomLabLayout = lazy(() => import("@/pages/visual/GeomLabLayout"));
 const ColorLabHubLayout = lazy(() => import("@/pages/visual/ColorLabHubLayout"));
@@ -163,6 +164,7 @@ const router = createHashRouter(
         <Route path={ROUTES.dshPlugins} element={<DshPluginsPage />} errorElement={routeErrorElement()} />
         <Route path="font-lab" element={<FontLabPage />} errorElement={routeErrorElement()} />
         <Route path="design/icons" element={<DesignIconComparisonPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.designStates} element={<DesignStatesPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.imageGen} element={<ImageGenPage />} errorElement={routeErrorElement()} />
         <Route path="look-scanned" element={<LookScannedPage />} errorElement={routeErrorElement()} />
 

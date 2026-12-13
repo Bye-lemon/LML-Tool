@@ -5,6 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { useDevelopmentOperations } from "@/hooks/useDevelopmentWorkbench";
 import {
   downloadDevelopmentReport,
@@ -62,7 +65,14 @@ export function OperationsSheet({ onClose }: { onClose: () => void }) {
             </Alert>
           )}
           {!query.data?.length && !query.error && (
-            <p className="text-muted-foreground rounded-md border p-4 text-sm">本次会话还没有执行管理操作。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[120px]" />}
+              title={STATE_COPY.empty.title}
+              description="导出、安装或更新命令结束后会记录在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
           )}
           {query.data?.map((operation) => (
             <details

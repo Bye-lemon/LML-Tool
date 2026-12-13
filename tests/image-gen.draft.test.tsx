@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ImageGenPage from "@/pages/ImageGenPage";
 import { encodeFileAsBase64 } from "@/lib/tauri-commands";
 import { getVisualValue } from "@/lib/visual/workspace";
+import { STATE_COPY } from "@/lib/state-copy";
 
 const mocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
@@ -20,6 +21,11 @@ const mocks = vi.hoisted(() => ({
     error: null as Error | null,
   },
   refetch: vi.fn(),
+  desktopRuntime: true,
+}));
+vi.mock("@/lib/tools", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isTauriRuntime: () => mocks.desktopRuntime,
 }));
 vi.mock("@/hooks/useQueries", () => ({ useImageGenServicesQuery: () => ({ ...mocks.query, refetch: mocks.refetch }) }));
 vi.mock("@/lib/image-gen-queue", async (original) => ({
@@ -32,6 +38,9 @@ vi.mock("@/lib/image-gen-queue", async (original) => ({
   deleteImageGenHistory: mocks.deleteHistory,
   listImageGenFavorites: vi.fn().mockResolvedValue([]),
   readImageGenThumbnail: vi.fn().mockResolvedValue("data:image/png;base64,AAAA"),
+}));
+vi.mock("@/hooks/useNativeWatch", () => ({
+  useNativeWatch: () => ({ ready: false, visible: true, error: "" }),
 }));
 vi.mock("@/lib/tauri-commands", () => ({
   stageVisualImage: vi.fn().mockResolvedValue("staged-mask.png"),
@@ -131,6 +140,8 @@ vi.mock("@/components/image-gen/ImageGenMaskEditor", async () => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  // The page distinguishes a missing Tauri bridge from a failed query; these tests model the desktop app.
+  mocks.desktopRuntime = true;
   mocks.tasks = [];
   mocks.list.mockImplementation(async () => [...mocks.tasks]);
   mocks.read.mockResolvedValue([{ b64: "AAAA", output_format: "png" }]);
@@ -195,10 +206,25 @@ it("shows a recoverable query failure instead of claiming no services exist", as
     </MemoryRouter>,
   );
   expect(screen.getByText("加载生图服务失败")).toBeInTheDocument();
-  expect(screen.queryByText("尚未配置服务")).not.toBeInTheDocument();
+  expect(screen.queryByText(STATE_COPY.unconfigured.title)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "提交" })).toBeDisabled();
   await userEvent.click(screen.getByRole("button", { name: "重试" }));
   expect(mocks.refetch).toHaveBeenCalledOnce();
+});
+
+it("points to the desktop app when the browser has no Tauri bridge", async () => {
+  mocks.desktopRuntime = false;
+  mocks.query.data = undefined;
+  mocks.query.error = new Error("Cannot read properties of undefined (reading 'invoke')");
+  render(
+    <MemoryRouter>
+      <ImageGenPage />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("此环境无法加载生图服务")).toBeInTheDocument();
+  expect(screen.getByText(/请从桌面端打开/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "提交" })).toBeDisabled();
 });
 
 it("reloads backend history across navigation and permits another submission while a request runs", async () => {
@@ -417,7 +443,7 @@ it("previews deletion, supports cancel, and removes history with the last image"
   await userEvent.click(screen.getByRole("button", { name: "删除当前图片" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("这是最后一张图片");
   await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
-  expect(await screen.findByText("暂无历史")).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY.empty.title)).length).toBeGreaterThan(0);
   expect(screen.getByText("结果预览：0 张")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "删除当前图片" })).not.toBeInTheDocument();
 });
@@ -430,14 +456,14 @@ it("whole-history deletion clears the active preview and survives remount", asyn
   await userEvent.click(screen.getByRole("button", { name: "删除历史" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("2 张结果图片");
   await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
-  expect(await screen.findByText("暂无历史")).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY.empty.title)).length).toBeGreaterThan(0);
   view.unmount();
   render(
     <MemoryRouter>
       <ImageGenPage />
     </MemoryRouter>,
   );
-  expect(await screen.findByText("暂无历史")).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY.empty.title)).length).toBeGreaterThan(0);
   expect(screen.getByText("结果预览：0 张")).toBeInTheDocument();
 });
 
@@ -522,7 +548,7 @@ it("supports the delete confirmation while history is open in the right drawer",
   await userEvent.click(within(drawer).getByRole("button", { name: "删除历史" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("删除这条历史");
   await userEvent.click(screen.getByRole("button", { name: "确认删除" }));
-  await waitFor(() => expect(within(drawer).getByText("暂无历史")).toBeInTheDocument());
+  await waitFor(() => expect(within(drawer).getAllByText(STATE_COPY.empty.title).length).toBeGreaterThan(0));
 });
 
 it("previews Gallery images in a dialog and edits the selected result only on request", async () => {

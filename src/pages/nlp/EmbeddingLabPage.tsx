@@ -1,6 +1,8 @@
 import type { ReactNode as DataGridRowContent } from "react";
 import { DataGridRecords } from "@/components/ui/data-grid";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SlotArt } from "@/components/layout/state-art";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmbeddingBuildPanel } from "@/components/nlp/EmbeddingBuildPanel";
@@ -35,6 +37,7 @@ import {
 import { useDesktopTask } from "@/hooks/useDesktopTask";
 import { listVectorCollections, removeVectorCollection } from "@/lib/vector-pages";
 import { EMBEDDING_PROTOCOL } from "@/lib/nlp-embedding";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   analysisKey,
   invalidateVectorAnalysis,
@@ -440,9 +443,19 @@ export default function EmbeddingLabPage() {
                 {loadingLibrary && " · 正在读取语料…"}
               </p>
             ) : (
-              <p className="text-muted-foreground py-5 text-sm">
-                还没有保存的向量库。请在语料建库中导入语料并完成向量化。
-              </p>
+              <EmptyState
+                className="py-6"
+                illustration={<SlotArt className="w-[160px]" />}
+                title={STATE_COPY.unconfigured.title}
+                description="先在「向量建库」导入语料并完成向量化。"
+                quote={STATE_COPY.unconfigured.quote}
+                quoteBy={STATE_COPY.unconfigured.quoteBy}
+                action={
+                  <Button size="sm" variant="outline" onClick={() => setTab("build")}>
+                    {STATE_COPY.unconfigured.action}
+                  </Button>
+                }
+              />
             )}
           </Card>
           {tab === "analysis" && selectedCollection && (

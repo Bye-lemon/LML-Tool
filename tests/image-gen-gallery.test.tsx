@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ImageGenGallery } from "@/components/image-gen/ImageGenGallery";
 import { ImageGenTaskDetails } from "@/components/image-gen/ImageGenTaskDetails";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { QueuedImageTask } from "@/lib/image-gen-queue";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), set: vi.fn(), thumbnail: vi.fn(), copy: vi.fn() }));
@@ -76,7 +77,7 @@ it("favorites individual results and shows full prompts only in a bounded modal"
   await userEvent.click(screen.getByRole("button", { name: "查看结果图片 2" }));
   expect(onView).toHaveBeenCalledWith(record, 1);
   await userEvent.click(screen.getByRole("button", { name: "取消收藏" }));
-  expect(await screen.findByText("暂无收藏图片")).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY.empty.title)).length).toBeGreaterThan(0);
 });
 
 it("does not optimistically lose favorites after a write failure", async () => {

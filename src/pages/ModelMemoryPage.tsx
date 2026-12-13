@@ -7,10 +7,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { MemoryExplainPanel } from "@/components/memory/MemoryExplainPanel";
 import { MemoryNumberField } from "@/components/memory/MemoryNumberField";
 import { MemoryResult } from "@/components/memory/MemoryResult";
 import { formatError } from "@/lib/feedback";
+import { STATE_COPY } from "@/lib/state-copy";
 import { toast } from "@/lib/toast";
 import {
   modelMemoryEstimate,
@@ -758,29 +761,40 @@ export default function ModelMemoryPage() {
               </AlertDescription>
             </Alert>
           )}
-          {!result && !error && (
-            <Card
-              as="div"
-              className="border-border/70 flex flex-col items-center justify-center gap-2 px-6 py-14 text-center"
-            >
-              <svg width={96} height={96} viewBox="0 0 96 96" aria-hidden="true">
-                <circle cx={48} cy={48} r={34} fill="none" stroke="var(--muted)" strokeWidth={12} />
-                <circle
-                  cx={48}
-                  cy={48}
-                  r={34}
-                  fill="none"
-                  stroke="var(--border)"
-                  strokeWidth={12}
-                  strokeDasharray="3 7"
-                />
-              </svg>
-              <p className="text-[13px] font-semibold">{busy ? "正在读取元数据…" : "还没有结果"}</p>
-              <p className="text-muted-foreground max-w-[38ch] text-xs leading-5">
-                填模型仓库或选本地目录，估算后这里显示单卡合计、构成与上下文曲线。
-              </p>
-            </Card>
-          )}
+          {!result &&
+            !error &&
+            (busy ? (
+              <Card
+                as="div"
+                className="border-border/70 flex flex-col items-center justify-center gap-2 px-6 py-14 text-center"
+              >
+                <svg width={96} height={96} viewBox="0 0 96 96" aria-hidden="true">
+                  <circle cx={48} cy={48} r={34} fill="none" stroke="var(--muted)" strokeWidth={12} />
+                  <circle
+                    cx={48}
+                    cy={48}
+                    r={34}
+                    fill="none"
+                    stroke="var(--border)"
+                    strokeWidth={12}
+                    strokeDasharray="3 7"
+                  />
+                </svg>
+                <p className="text-[13px] font-semibold">正在读取元数据…</p>
+                <p className="text-muted-foreground max-w-[38ch] text-xs leading-5">
+                  估算后显示单卡合计、构成与上下文曲线。
+                </p>
+              </Card>
+            ) : (
+              <EmptyState
+                className="py-10"
+                illustration={<DrawerArt className="w-[160px]" />}
+                title={STATE_COPY.empty.title}
+                description="填模型仓库或选本地目录并估算，这里显示显存构成。"
+                quote={STATE_COPY.empty.quote}
+                quoteBy={STATE_COPY.empty.quoteBy}
+              />
+            ))}
           {result && (
             <MemoryResult
               estimate={result}

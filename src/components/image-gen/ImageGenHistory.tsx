@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { Copy, History, Images, RefreshCw, RotateCcw, Trash2, X } from "@/components/ui/fluent-icons";
+import { Copy, Images, RefreshCw, RotateCcw, Trash2, X } from "@/components/ui/fluent-icons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { ImageGenTaskDetails } from "./ImageGenTaskDetails";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -65,10 +68,14 @@ export function ImageGenHistory({
           </Alert>
         )}
         {!tasks.length && (
-          <div className="text-muted-foreground flex flex-col items-center gap-2 py-12 text-sm">
-            <History className="h-6 w-6" />
-            <p>暂无历史</p>
-          </div>
+          <EmptyState
+            className="py-6"
+            illustration={<DrawerArt className="w-[120px]" />}
+            title={STATE_COPY.empty.title}
+            description="提交过的生图任务会留在这里。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
+          />
         )}
         <div className="space-y-2">
           {tasks.slice(0, limit).map((task) => (

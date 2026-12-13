@@ -8,6 +8,9 @@ import { useNlpDownload, startNlpDownload, cancelNlpDownload } from "@/lib/nlp-d
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { listTokenizers, getNlpCacheSettings } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenizerSource } from "@/types/nlp";
 import { Card } from "@/components/ui/card";
@@ -51,6 +54,9 @@ export default function TokenizerManagerPage() {
     setError("");
     void startNlpDownload(id, source);
   }
+  const filteredCached = cached.filter((item) =>
+    (item.model + item.algorithm).toLowerCase().includes(search.toLowerCase()),
+  );
   return (
     <div>
       <Card as="section" className="space-y-4 p-4" aria-label="Tokenizer 配置">
@@ -228,25 +234,46 @@ export default function TokenizerManagerPage() {
           </div>
         )}
         <div className="responsive-cards">
-          {cached
-            .filter((item) => (item.model + item.algorithm).toLowerCase().includes(search.toLowerCase()))
-            .map((item) => (
-              <Button
-                variant="ghost"
-                size="bare"
-                key={item.model}
-                className="interactive-card rounded-lg border p-4 text-left"
-                onClick={() => setBrowse(item.model)}
-                aria-pressed={active?.model === item.model}
-              >
-                <p className="font-medium break-all">{item.model}</p>
-                <p className="text-muted-foreground mt-2 text-xs">
-                  {item.algorithm} · 词表 {item.vocab_size.toLocaleString()} · {(item.bytes / 1048576).toFixed(1)} MiB
-                </p>
-              </Button>
-            ))}
+          {filteredCached.map((item) => (
+            <Button
+              variant="ghost"
+              size="bare"
+              key={item.model}
+              className="interactive-card rounded-lg border p-4 text-left"
+              onClick={() => setBrowse(item.model)}
+              aria-pressed={active?.model === item.model}
+            >
+              <p className="font-medium break-all">{item.model}</p>
+              <p className="text-muted-foreground mt-2 text-xs">
+                {item.algorithm} · 词表 {item.vocab_size.toLocaleString()} · {(item.bytes / 1048576).toFixed(1)} MiB
+              </p>
+            </Button>
+          ))}
         </div>
-        {!cached.length && <p className="text-muted-foreground text-sm">尚无已缓存分词器。</p>}
+        {!cached.length ? (
+          <EmptyState
+            className="py-6"
+            illustration={<DrawerArt className="w-[160px]" />}
+            title={STATE_COPY.empty.title}
+            description="下载过的 Tokenizer 会缓存到这里，切换页面也不会重下。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
+          />
+        ) : filteredCached.length === 0 ? (
+          <EmptyState
+            className="py-6"
+            illustration={<SearchArt className="w-[160px]" />}
+            title={STATE_COPY["no-results"].title}
+            description={`没有模型名称或算法包含「${search.trim()}」。`}
+            quote={STATE_COPY["no-results"].quote}
+            quoteBy={STATE_COPY["no-results"].quoteBy}
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={() => setSearch("")}>
+                {STATE_COPY["no-results"].action}
+              </Button>
+            }
+          />
+        ) : null}
       </section>
     </div>
   );

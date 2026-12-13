@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { STATE_COPY } from "@/lib/state-copy";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { ToolInstances } from "@/components/development/WorkbenchStatus";
 import { VersionPicker } from "@/components/development/VersionPicker";
@@ -290,7 +291,7 @@ function VersionManager({
                     : check?.status === "verified"
                       ? scopeLabel + "范围内已确认安装记录"
                       : check?.status === "not_found"
-                        ? scopeLabel + "范围内未找到匹配的安装记录"
+                        ? `${scopeLabel}范围：${STATE_COPY["no-results"].title}`
                         : check?.status === "unparsed"
                           ? "安装记录格式无法识别，请查看核验输出。"
                           : "安装记录尚未确认"}

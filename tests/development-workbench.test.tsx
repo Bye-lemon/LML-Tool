@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import DevelopmentWorkbenchPage from "@/pages/toolchains/DevelopmentWorkbenchPage";
 import { LegacyToolchainRedirect } from "@/pages/toolchains/LegacyToolchainRedirect";
@@ -485,7 +486,7 @@ describe("management plans", () => {
     expect(mocks.start).not.toHaveBeenCalled();
     await userEvent.click(formControl(screen.getByRole("combobox", { name: "安装作用域" })));
     await userEvent.click(screen.getByRole("option", { name: "计算机 · 可能需要管理员权限" }));
-    expect(await screen.findByText("计算机范围内未找到匹配的安装记录")).toBeInTheDocument();
+    expect(await screen.findByText("计算机范围：" + STATE_COPY["no-results"].title)).toBeInTheDocument();
     expect(screen.queryByText("WinGet 已登记 · 当前用户")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "移除版本" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
@@ -828,6 +829,6 @@ describe("saved company mirrors", () => {
     await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
     expect(await screen.findByText("镜像库读取失败")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增镜像" })).toBeDisabled();
-    expect(screen.queryByText("尚未保存此工具的镜像。")).not.toBeInTheDocument();
+    expect(screen.queryByText(STATE_COPY.empty.title)).not.toBeInTheDocument();
   });
 });

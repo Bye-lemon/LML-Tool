@@ -1,4 +1,6 @@
 import { PageShell } from "@/components/layout/PageShell";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +54,7 @@ import {
   type PixelProbe,
 } from "@/lib/image-hist";
 import { isTauriRuntime } from "@/lib/tools";
+import { STATE_COPY } from "@/lib/state-copy";
 import { exportOpenCvScript } from "@/lib/visual/export-script";
 import { decodeImageBytes } from "@/lib/visual/image-io";
 import { Crosshair, FileCode, RotateCcw } from "@/components/ui/fluent-icons";
@@ -78,7 +81,16 @@ function ImageMetaPanel({
   meta: ImageExifMeta | null;
 }) {
   if (!source && !meta) {
-    return <p className="text-muted-foreground text-sm">暂无数据。</p>;
+    return (
+      <EmptyState
+        className="border-0 bg-transparent px-0 py-2"
+        illustration={<DrawerArt className="w-[160px]" />}
+        title={STATE_COPY.empty.title}
+        description="载入图片后，这里显示尺寸与 EXIF 字段。"
+        quote={STATE_COPY.empty.quote}
+        quoteBy={STATE_COPY.empty.quoteBy}
+      />
+    );
   }
 
   const { width, height } = resolveImageSize(source, meta);

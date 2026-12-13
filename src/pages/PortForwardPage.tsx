@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { TunnelDetail } from "@/components/port-forward/TunnelDetail";
@@ -15,6 +16,7 @@ import { TunnelList } from "@/components/port-forward/TunnelList";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { copyTextToClipboard, formatError, notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import { parseSshConfig } from "@/lib/ssh-config";
+import { STATE_COPY } from "@/lib/state-copy";
 import { ROUTES } from "@/lib/routes";
 import {
   buildCommand,
@@ -232,9 +234,9 @@ export default function PortForwardPage() {
               </TabsTrigger>
             ))}
           </TabsList>
-          <span className="text-muted-foreground text-xs">
-            {tunnels.length ? `${running} 条运行中 · 关闭应用后全部断开` : "还没有隧道"}
-          </span>
+          {tunnels.length > 0 && (
+            <span className="text-muted-foreground text-xs">{`${running} 条运行中 · 关闭应用后全部断开`}</span>
+          )}
         </div>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -298,6 +300,17 @@ export default function PortForwardPage() {
                   onKeep={() => void handleKeep()}
                   onCopy={() => void handleCopy()}
                 />
+              ) : tunnels.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    className="py-10"
+                    illustration={<DrawerArt className="w-[160px]" />}
+                    title={STATE_COPY.empty.title}
+                    description="建一条隧道，把服务器端口接到本机，或反过来。"
+                    quote={STATE_COPY.empty.quote}
+                    quoteBy={STATE_COPY.empty.quoteBy}
+                  />
+                </div>
               ) : (
                 <div className="py-10">
                   <EmptyState

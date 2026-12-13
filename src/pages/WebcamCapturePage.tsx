@@ -8,6 +8,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VisualCanvasPreview } from "@/components/visual/VisualCanvasPreview";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { notifyOperationError } from "@/lib/feedback";
 import {
   bindStreamToVideo,
@@ -173,7 +176,16 @@ export default function WebcamCapturePage() {
                 muted
                 autoPlay
               />
-              {!live ? <p className="text-muted-foreground px-6 text-center text-sm">暂无画面</p> : null}
+              {!live ? (
+                <EmptyState
+                  className="border-0 bg-transparent px-6 py-6"
+                  illustration={<DrawerArt className="w-[112px]" />}
+                  title={STATE_COPY.empty.title}
+                  description="点右上角「启动摄像头」，画面会出现在这里。"
+                  quote={STATE_COPY.empty.quote}
+                  quoteBy={STATE_COPY.empty.quoteBy}
+                />
+              ) : null}
             </div>
           </CardContent>
         </Card>

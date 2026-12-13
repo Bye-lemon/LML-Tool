@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Button } from "@/components/ui/button";
-import { Boxes } from "@/components/ui/fluent-icons";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { StaggerList } from "@/components/layout/motion";
@@ -161,9 +162,11 @@ export function ModelInventory({
       )}
       {records && !cachesLoading && groups.size === 0 && (
         <EmptyState
-          icon={Boxes}
+          illustration={<DrawerArt className="w-[200px]" />}
           title="本机还没有模型记录"
           description="在「下载模型」页签读取仓库并下载，或下载 Ollama Library 模型；完成或中断的下载都会在这里留下记录。"
+          quote={STATE_COPY.empty.quote}
+          quoteBy={STATE_COPY.empty.quoteBy}
           action={
             onBrowseDownloads ? (
               <Button size="sm" variant="outline" onClick={onBrowseDownloads}>
@@ -174,7 +177,26 @@ export function ModelInventory({
         />
       )}
       {records && groups.size > 0 && !visible.length && (
-        <p className="text-muted-foreground text-sm">暂无匹配的模型。</p>
+        <EmptyState
+          className="py-6"
+          illustration={<SearchArt className="w-[200px]" />}
+          title={STATE_COPY["no-results"].title}
+          description="当前搜索词或类型标签没有留下记录。"
+          quote={STATE_COPY["no-results"].quote}
+          quoteBy={STATE_COPY["no-results"].quoteBy}
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSearch("");
+                setFilter("全部");
+              }}
+            >
+              {STATE_COPY["no-results"].action}
+            </Button>
+          }
+        />
       )}
       <StaggerList className="space-y-3">
         {visible.map(([key, files]) => (

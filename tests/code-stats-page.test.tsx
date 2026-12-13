@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import CodeStatsPage from "@/pages/CodeStatsPage";
 import { CodeStatsTable } from "@/components/code-stats/CodeStatsTable";
 import type { CodeStatsReport } from "@/types/code-stats";
@@ -119,7 +120,7 @@ it("selects a directory, sends options, displays both views and filters files by
   const search = screen.getByRole("textbox", { name: "搜索统计明细" });
   await userEvent.clear(search);
   await userEvent.type(search, "not-found");
-  expect(await screen.findByText("没有匹配的记录，请调整搜索或语言筛选。")).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY["no-results"].title)).length).toBeGreaterThan(0);
   expect(screen.getByRole("region", { name: "文件明细表，可横向滚动" })).not.toHaveAttribute("tabindex");
 });
 
@@ -159,7 +160,7 @@ it("handles directory picker cancellation and an empty result", async () => {
   await userEvent.click(screen.getByRole("button", { name: "选择目录" }));
   expect(screen.getByLabelText("项目目录")).toHaveValue("");
   await start();
-  expect(await screen.findByText(/未找到可统计的源文件/)).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY.unconfigured.title)).length).toBeGreaterThan(0);
   expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
 });
 

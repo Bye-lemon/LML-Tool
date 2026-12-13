@@ -26,6 +26,8 @@ import type { FileFormat, FixChange, LintIssue, LintReport, RuleCategory, Severi
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { useModals } from "@/components/layout/ConfirmProvider";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt } from "@/components/layout/state-art";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,6 +49,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   CheckCircle2,
   ChevronDown,
@@ -611,7 +614,29 @@ export default function DocLintPage() {
 
   const rulesBody = (
     <div className="space-y-3">
-      {visibleRuleCount === 0 && <p className="text-muted-foreground px-1 text-xs">没有匹配的规则。</p>}
+      {visibleRuleCount === 0 && (
+        <EmptyState
+          className="py-6"
+          illustration={<SearchArt className="w-[132px]" />}
+          title={STATE_COPY["no-results"].title}
+          description="搜索词与「仅可修复」条件排除了全部规则。"
+          quote={STATE_COPY["no-results"].quote}
+          quoteBy={STATE_COPY["no-results"].quoteBy}
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setRuleQuery("");
+                setOnlyFixableRules(false);
+              }}
+            >
+              {STATE_COPY["no-results"].action}
+            </Button>
+          }
+        />
+      )}
       {ruleSections.map(({ format, rules }) => {
         const enabled = rules.filter((rule) => !disabledIds.has(rule.id)).length;
         return (
@@ -1051,12 +1076,19 @@ export default function DocLintPage() {
                           <p className="text-sm font-medium">未发现所选规则的问题</p>
                         </div>
                       ) : (
-                        <div className="text-muted-foreground flex flex-wrap items-center gap-2 rounded-md border border-dashed p-4 text-sm">
-                          当前筛选没有匹配的问题。
-                          <Button variant="link" size="sm" onClick={clearIssueFilters}>
-                            清除筛选
-                          </Button>
-                        </div>
+                        <EmptyState
+                          className="py-6"
+                          illustration={<SearchArt className="w-[160px]" />}
+                          title={STATE_COPY["no-results"].title}
+                          description="当前严重级别与可修复筛选下没有留下问题。"
+                          quote={STATE_COPY["no-results"].quote}
+                          quoteBy={STATE_COPY["no-results"].quoteBy}
+                          action={
+                            <Button type="button" size="sm" variant="outline" onClick={clearIssueFilters}>
+                              {STATE_COPY["no-results"].action}
+                            </Button>
+                          }
+                        />
                       )
                     ) : (
                       <div className="space-y-1.5">

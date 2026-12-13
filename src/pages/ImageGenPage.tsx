@@ -21,20 +21,23 @@ import {
   type ImageGenMaskEditorHandle,
   type MaskStroke,
 } from "@/components/image-gen/ImageGenMaskEditor";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SlotArt } from "@/components/layout/state-art";
 
 import type { ImageGenMode } from "@/components/image-gen/imageGenTypes";
 
 import { PageShell } from "@/components/layout/PageShell";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { ROUTES } from "@/lib/routes";
+import { isTauriRuntime } from "@/lib/tools";
+import { STATE_COPY } from "@/lib/state-copy";
 
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 
@@ -380,6 +383,9 @@ export default function ImageGenPage() {
 
   const noServices = services.length === 0 && !servicesLoading && !servicesError;
   const serviceUnavailable = !services.some((service) => service.id === serviceId);
+  const servicesUnavailable = services.length === 0 && !!servicesError;
+  const staleServicesError = services.length > 0 && !!servicesError;
+  const desktopRuntime = isTauriRuntime();
 
   const sharedReq = useMemo(
     () => ({
@@ -717,7 +723,7 @@ export default function ImageGenPage() {
               {showEditDraft ? "查看修改结果" : "返回编辑"}
             </Button>
           )}
-          {mode === "edit" && sourceImageSrc && (
+          {mode === "edit" && sourceImageSrc && !servicesUnavailable && (
             <div className={showMaskEditor ? "flex min-h-0 flex-1 flex-col" : "hidden"} inert={busy}>
               <ImageGenMaskEditor
                 ref={maskEditorRef}
@@ -727,7 +733,37 @@ export default function ImageGenPage() {
               />
             </div>
           )}
-          {!showMaskEditor && (
+          {noServices ? (
+            <EmptyState
+              className="min-h-0 flex-1 justify-center"
+              illustration={<SlotArt className="w-[200px]" />}
+              title={STATE_COPY.unconfigured.title}
+              description="在设置里填好服务地址与密钥，结果会出现在这里。"
+              quote={STATE_COPY.unconfigured.quote}
+              quoteBy={STATE_COPY.unconfigured.quoteBy}
+              action={
+                <Button asChild>
+                  <Link to={ROUTES.settingsSection("ai") + "?tab=image"}>{STATE_COPY.unconfigured.action}</Link>
+                </Button>
+              }
+            />
+          ) : servicesUnavailable ? (
+            desktopRuntime ? (
+              <QueryErrorState
+                className="min-h-0 flex-1 justify-center"
+                title="加载生图服务失败"
+                error={servicesError}
+                onRetry={() => void refetchServices()}
+              />
+            ) : (
+              <QueryErrorState
+                className="min-h-0 flex-1 justify-center"
+                title="此环境无法加载生图服务"
+                error={servicesError}
+                description="浏览器里没有本地应用进程，重试无法恢复。请从桌面端打开（npm run tauri:dev 或安装版）。"
+              />
+            )
+          ) : !showMaskEditor ? (
             <ImageGenPreview
               mode={mode}
               results={results}
@@ -743,7 +779,7 @@ export default function ImageGenPage() {
                   : undefined
               }
             />
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -839,30 +875,17 @@ export default function ImageGenPage() {
             />
           ) : (
             <>
-              {servicesError && (
-                <QueryErrorState
-                  title="加载生图服务失败"
-                  error={servicesError}
-                  onRetry={() => void refetchServices()}
-                />
-              )}
-
-              {noServices ? (
-                <Alert>
-                  <ImagePlus className="h-4 w-4" />
-
-                  <AlertTitle>尚未配置服务</AlertTitle>
-
-                  <AlertDescription>
-                    <Link
-                      to={ROUTES.settingsSection("ai") + "?tab=image"}
-                      className="text-primary underline-offset-4 hover:underline"
-                    >
-                      前往设置
-                    </Link>
-                  </AlertDescription>
+              {staleServicesError && (
+                <Alert
+                  variant="destructive"
+                  className="flex shrink-0 flex-wrap items-center justify-between gap-3 py-2"
+                >
+                  <span className="text-[13px] leading-5">生图服务列表刷新失败，当前仍使用上次加载的服务。</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void refetchServices()}>
+                    重试
+                  </Button>
                 </Alert>
-              ) : null}
+              )}
 
               <Tabs value={mode} onValueChange={handleModeChange} className="flex min-h-0 flex-1 flex-col gap-3">
                 <TabsList>

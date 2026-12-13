@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { StaggerList } from "@/components/layout/motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +38,7 @@ import { sceneApi, type EnvironmentScene, type ScenePreview, type SceneResult } 
 import { getCurrentProxyState, getEnvStates, getNetworkInterfaceDetails, getPublicIpInfo } from "@/lib/tauri-commands";
 import { WORKBENCH_MODES, modeSummary, proxyDisplay } from "@/lib/workbench-home";
 import { getRecentActions, recordRecentAction } from "@/lib/toolbox-storage";
+import { STATE_COPY } from "@/lib/state-copy";
 import { setDesktopTask } from "@/lib/desktop-tasks";
 import { formatError } from "@/lib/feedback";
 
@@ -352,7 +355,14 @@ export default function HomePage() {
           <CardContent className="space-y-2 p-4">
             <h2 className="text-sm font-semibold">最近操作</h2>
             {!recent.length && !lastRun.data ? (
-              <p className="text-muted-foreground text-sm">暂无操作记录</p>
+              <EmptyState
+                className="border-0 bg-transparent px-0 py-2"
+                illustration={<DrawerArt className="w-[160px]" />}
+                title={STATE_COPY.empty.title}
+                description="切换环境或安装完成后，最近一次操作会记在这里。"
+                quote={STATE_COPY.empty.quote}
+                quoteBy={STATE_COPY.empty.quoteBy}
+              />
             ) : (
               <ul className="space-y-2 text-sm">
                 {lastRun.data && (

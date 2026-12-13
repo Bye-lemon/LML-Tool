@@ -2,7 +2,10 @@ import { Progress } from "@/components/ui/progress";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { Activity } from "@/components/ui/fluent-icons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { Badge } from "@/components/ui/badge";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -436,7 +439,20 @@ export function TaskCenter() {
               </p>
             )}
           {sections.every((section) => !section.items.length) && (
-            <p className="text-muted-foreground text-sm">{emptyText[filter]}</p>
+            <>
+              {filter === "all" ? (
+                <EmptyState
+                  className="py-6"
+                  illustration={<DrawerArt className="w-[112px]" />}
+                  title={STATE_COPY.empty.title}
+                  description={emptyText.all}
+                  quote={STATE_COPY.empty.quote}
+                  quoteBy={STATE_COPY.empty.quoteBy}
+                />
+              ) : (
+                <p className="text-muted-foreground text-sm">{emptyText[filter]}</p>
+              )}
+            </>
           )}
           {sections
             .filter((section) => section.items.length > 0)

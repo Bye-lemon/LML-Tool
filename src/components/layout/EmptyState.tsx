@@ -6,18 +6,27 @@ import { cn } from "@/lib/utils";
 import { DURATION, EASE, ENTER_Y } from "@/lib/motion-tokens";
 
 interface EmptyStateProps {
+  /** Optional illustration that carries the state's visual lead; it supplies its own width. */
+  illustration?: ReactNode;
   icon?: FluentIconComponent;
   title: string;
   description?: ReactNode;
+  /** A line that speaks to this state, shown under the description; kept short so it never becomes a second paragraph. */
+  quote?: string;
+  /** Who said it, without a leading dash: 老子《道德经》. */
+  quoteBy?: string;
   action?: ReactNode;
   className?: string;
   variant?: "default" | "error";
 }
 
 export function EmptyState({
+  illustration,
   icon: Icon,
   title,
   description,
+  quote,
+  quoteBy,
   action,
   className,
   variant = "default",
@@ -26,6 +35,7 @@ export function EmptyState({
 
   const content = (
     <>
+      {illustration && <div className="mb-2.5">{illustration}</div>}
       {Icon && (
         <div
           className={cn(
@@ -41,6 +51,14 @@ export function EmptyState({
         <p className="text-muted-foreground [&_code]:bg-muted [&_strong]:text-foreground mt-1.5 max-w-md text-[13px] leading-5 [&_code]:rounded [&_code]:px-1">
           {description}
         </p>
+      )}
+      {quote && (
+        <figure className="mt-2.5 max-w-md">
+          <blockquote className="text-muted-foreground text-[13px] leading-5">{quote}</blockquote>
+          {quoteBy && (
+            <figcaption className="text-muted-foreground/70 mt-0.5 text-[11px] leading-4">—— {quoteBy}</figcaption>
+          )}
+        </figure>
       )}
       {action && <div className="mt-3">{action}</div>}
     </>

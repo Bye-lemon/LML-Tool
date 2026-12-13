@@ -408,6 +408,10 @@ pub fn run() {
         ])
         .on_window_event(|window, event| {
             window_state::observe(window, event);
+            if matches!(event, tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                // 缩放变化后 SM_CXSMICON 也变了，托盘位图要按新尺寸重画。
+                tray::refresh_icon(window.app_handle());
+            }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 native_changes::stop_window(window.label());
             }

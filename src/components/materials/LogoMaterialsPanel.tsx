@@ -2,6 +2,9 @@ import { scheduleDebounced } from "@/lib/pacing";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, RefreshCw, Search } from "@/components/ui/fluent-icons";
 import { StaggerList } from "@/components/layout/motion";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt, SlotArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -304,13 +307,36 @@ export function LogoMaterialsPanel({
           <p className="mb-3 text-sm" role="status">
             {loading ? "正在搜索 Logo…" : result ? `${result.total.toLocaleString()} 个结果` : "尚无结果"}
           </p>
-          {!loading && !result?.items.length && (
-            <p className="text-muted-foreground py-12 text-center text-sm">
-              {result?.sources.every((s) => !s.count)
-                ? "来源尚未可用，请检查来源状态后重试。"
-                : "没有匹配的 Logo，请使用品牌名称或调整筛选。"}
-            </p>
-          )}
+          {!loading &&
+            !result?.items.length &&
+            (result?.sources.every((s) => !s.count) ? (
+              <p className="text-muted-foreground py-12 text-center text-sm">来源尚未可用，请检查来源状态后重试。</p>
+            ) : (
+              <EmptyState
+                className="py-6"
+                illustration={<SearchArt className="w-[160px]" />}
+                title={STATE_COPY["no-results"].title}
+                description="换个品牌名称，或还原来源与版本筛选。"
+                quote={STATE_COPY["no-results"].quote}
+                quoteBy={STATE_COPY["no-results"].quoteBy}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setQuery("");
+                      setSource("all");
+                      setTheme("all");
+                      invalidate();
+                    }}
+                  >
+                    {STATE_COPY["no-results"].action}
+                  </Button>
+                }
+              />
+            ))}
           <StaggerList className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
             {result?.items.map((i) => {
               const key = logoKey(i.asset);
@@ -541,7 +567,14 @@ export function LogoMaterialsPanel({
               </div>
             </>
           ) : (
-            <p className="text-muted-foreground text-sm">尚未选择 Logo。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<SlotArt className="w-[132px]" />}
+              title={STATE_COPY.unconfigured.title}
+              description="在左侧品牌库里选一个 Logo 后显示详情。"
+              quote={STATE_COPY.unconfigured.quote}
+              quoteBy={STATE_COPY.unconfigured.quoteBy}
+            />
           )}
         </aside>
       </div>

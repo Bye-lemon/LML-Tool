@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import type { SystemFontInfo } from "@/lib/tauri-commands";
 import type { FontSlot } from "@/lib/font-lab/types";
+import { STATE_COPY } from "@/lib/state-copy";
 
 export function SystemFontPicker({
   slot,
@@ -71,7 +72,7 @@ export function SystemFontPicker({
         ))}
       </NativeSelect>
       {desktop && query && matches.length === 0 && (
-        <p className="text-muted-foreground text-xs">没有匹配的字体，试试英文家族名或文件名。</p>
+        <p className="text-muted-foreground text-xs">{STATE_COPY["no-results"].title}，试试英文家族名或文件名。</p>
       )}
     </div>
   );

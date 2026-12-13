@@ -3,6 +3,9 @@ import { useModals } from "@/components/layout/ConfirmProvider";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -284,9 +287,28 @@ export default function StoreAppsPage() {
           {loading ? (
             <p role="status">正在读取收藏…</p>
           ) : !favorites.length ? (
-            <p className="text-muted-foreground text-sm">尚未收藏软件。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[160px]" />}
+              title={STATE_COPY.empty.title}
+              description="从上面的软件库搜索并收藏，检查更新会汇总在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
           ) : !shown.length ? (
-            <p className="text-sm">没有匹配的收藏。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<SearchArt className="w-[160px]" />}
+              title={STATE_COPY["no-results"].title}
+              description="当前筛选词没有命中任何标题或 Product ID。"
+              quote={STATE_COPY["no-results"].quote}
+              quoteBy={STATE_COPY["no-results"].quoteBy}
+              action={
+                <Button type="button" size="sm" variant="outline" onClick={() => setFilter("")}>
+                  {STATE_COPY["no-results"].action}
+                </Button>
+              }
+            />
           ) : (
             <StaggerList className="grid gap-3 @min-[90rem]/page:grid-cols-2">
               {shown.map((f) => (

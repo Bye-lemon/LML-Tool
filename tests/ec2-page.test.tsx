@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import Ec2Page from "@/pages/Ec2Page";
 import { MemoryRouter } from "react-router-dom";
 import { clearEc2Tracking } from "@/lib/ec2-tracking";
@@ -69,7 +70,7 @@ it("surfaces a failed list request without claiming the tenant is empty and supp
   });
   render(page());
   expect(screen.getByText("AWS 凭证问题")).toBeInTheDocument();
-  expect(screen.queryByText("该租户下暂无实例")).not.toBeInTheDocument();
+  expect(screen.queryByText(STATE_COPY.empty.title)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "刷新" }));
   expect(mocks.refetch).toHaveBeenCalledOnce();
 });

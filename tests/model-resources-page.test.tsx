@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Link, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import ModelResourcesPage from "@/pages/ModelResourcesPage";
 import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 
@@ -419,7 +420,7 @@ it("explains the empty model list and offers a way back to downloads", async () 
 
   await user.click(screen.getByRole("tab", { name: "模型列表" }));
   expect(await screen.findByText("本机还没有模型记录")).toBeInTheDocument();
-  expect(screen.queryByText("暂无匹配的模型。")).not.toBeInTheDocument();
+  expect(screen.queryByText(STATE_COPY["no-results"].title)).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "去下载模型" }));
   expect(screen.getByRole("tab", { name: "下载模型" })).toHaveAttribute("aria-selected", "true");

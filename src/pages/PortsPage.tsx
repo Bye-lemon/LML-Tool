@@ -9,6 +9,8 @@ import { FadeIn } from "@/components/layout/motion";
 import { TablePageSkeleton } from "@/components/layout/PageSkeletons";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   DataTableCard,
   DataTableCell,
@@ -54,6 +56,9 @@ import { previewKillPortProcess } from "@/lib/tauri-commands";
 
 const AUTO_REFRESH_MS = 30_000;
 const PAGE_SIZE = 30;
+
+const EMPTY_COPY = STATE_COPY.empty;
+const NO_RESULTS_COPY = STATE_COPY["no-results"];
 
 type ProtocolFilter = "all" | "TCP" | "UDP";
 
@@ -493,10 +498,37 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
         >
           <div className="relative">
             {filtered.length === 0 ? (
-              <EmptyState
-                className={dataTableLayout.emptyState}
-                title={listeners.length === 0 ? "暂无监听端口" : "无匹配结果"}
-              />
+              listeners.length === 0 ? (
+                <EmptyState
+                  className={dataTableLayout.emptyState}
+                  illustration={<DrawerArt className="w-[160px]" />}
+                  title={EMPTY_COPY.title}
+                  description="系统里现在没有进程在监听端口。"
+                  quote={EMPTY_COPY.quote}
+                  quoteBy={EMPTY_COPY.quoteBy}
+                />
+              ) : (
+                <EmptyState
+                  className={dataTableLayout.emptyState}
+                  illustration={<SearchArt className="w-[160px]" />}
+                  title={NO_RESULTS_COPY.title}
+                  description="当前筛选条件没有命中任何监听项。"
+                  quote={NO_RESULTS_COPY.quote}
+                  quoteBy={NO_RESULTS_COPY.quoteBy}
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setFilterText("");
+                        setProtocolFilter("all");
+                      }}
+                    >
+                      {NO_RESULTS_COPY.action}
+                    </Button>
+                  }
+                />
+              )
             ) : (
               <DataGridScrollRegion label="端口监听列表，可横向滚动" axis="horizontal">
                 <DataGridRecords

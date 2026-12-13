@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import DocLintPage from "@/pages/DocLintPage";
 import { writeZip } from "@/lib/office-lint/zip";
 
@@ -54,7 +55,7 @@ describe("DocLintPage", () => {
     expect(screen.getAllByText("字体规范").length).toBeGreaterThan(0);
 
     fireEvent.change(search, { target: { value: "不存在的规则" } });
-    expect(screen.getByText("没有匹配的规则。")).toBeInTheDocument();
+    expect(screen.getAllByText(STATE_COPY["no-results"].title).length).toBeGreaterThan(0);
 
     fireEvent.change(search, { target: { value: "" } });
     fireEvent.click(screen.getByLabelText("仅显示可修复规则"));

@@ -4,7 +4,7 @@
 #[cfg(windows)]
 mod native {
     use std::cell::RefCell;
-    use tauri::Emitter;
+    use tauri::{Emitter, Manager};
     use windows::{
         core::w,
         Win32::{
@@ -169,6 +169,13 @@ mod native {
         let result = DefSubclassProc(hwnd, msg, w, l);
         if msg == WM_SIZE || msg == WM_DPICHANGED {
             position(hwnd);
+        }
+        if matches!(msg, WM_DPICHANGED | WM_SETTINGCHANGE | WM_DISPLAYCHANGE) {
+            // 缩放或显示设置变了，托盘位图要按新的 SM_CXSMICON 重画。
+            let window = CHROME.with(|slot| slot.borrow().as_ref().map(|s| s.window.clone()));
+            if let Some(window) = window {
+                crate::tray::refresh_icon(window.app_handle());
+            }
         }
         if matches!(
             msg,

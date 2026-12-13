@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import NetworkPage from "@/pages/net/NetworkPage";
 import { MemoryRouter } from "react-router-dom";
 
@@ -189,7 +190,10 @@ it("links an empty network configuration to its specific settings page", () => {
     refetch: vi.fn(),
   });
   renderPage();
-  expect(screen.getByRole("link", { name: "配置网络 profile" })).toHaveAttribute("href", "/net/interface/manage");
+  expect(screen.getByRole("link", { name: STATE_COPY.unconfigured.action })).toHaveAttribute(
+    "href",
+    "/net/interface/manage",
+  );
   expect(mocks.preview).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });

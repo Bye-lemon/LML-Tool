@@ -11,8 +11,10 @@ import { NetworkDiagnosticsPanel } from "@/components/network/NetworkDiagnostics
 import { ProfileCardsSkeleton } from "@/components/layout/PageSkeletons";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { SlotArt } from "@/components/layout/state-art";
 import { ActionProfileCard } from "@/components/layout/ActionProfileCard";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -206,10 +208,15 @@ function NetworkProfilePanel({ onBusyChange }: { onBusyChange: (busy: boolean) =
           />
         ) : networkProfiles.length === 0 ? (
           <EmptyState
-            title="未配置网络 profile"
+            className="py-6"
+            illustration={<SlotArt className="w-[200px]" />}
+            title={STATE_COPY.unconfigured.title}
+            description="先建一个网络方案，再回来切换 IP 与 DNS。"
+            quote={STATE_COPY.unconfigured.quote}
+            quoteBy={STATE_COPY.unconfigured.quoteBy}
             action={
               <Button asChild>
-                <Link to="/net/interface/manage">配置网络 profile</Link>
+                <Link to="/net/interface/manage">{STATE_COPY.unconfigured.action}</Link>
               </Button>
             }
           />

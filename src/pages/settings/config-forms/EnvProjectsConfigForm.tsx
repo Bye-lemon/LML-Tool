@@ -9,6 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { suggestSecretVars } from "@/lib/envProjects";
 import { DURATION, EASE } from "@/lib/motion-tokens";
 import { Plus, Trash2 } from "@/components/ui/fluent-icons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { AnimatePresence, motion } from "motion/react";
 import { forwardRef, useRef, useState } from "react";
 
@@ -287,9 +290,14 @@ export const EnvProjectsConfigForm = forwardRef<ConfigFormHandle, ConfigFormProp
         <p className="text-muted-foreground text-sm">变量与凭据归属在此定义；Profile 取值在「Profile 管理」中维护。</p>
 
         {fields.length === 0 ? (
-          <div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-            尚无自定义项目。
-          </div>
+          <EmptyState
+            className="py-6"
+            illustration={<DrawerArt className="w-[132px]" />}
+            title={STATE_COPY.empty.title}
+            description="自定义项目会决定变量与凭据归属，添加一个就开始。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
+          />
         ) : (
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="flex h-auto flex-wrap justify-start gap-1">

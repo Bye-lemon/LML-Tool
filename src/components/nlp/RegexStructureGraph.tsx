@@ -10,6 +10,9 @@ import { useNlpResource } from "@/lib/nlp-resources";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RegexStateGraph } from "./RegexStateGraph";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 
 export function RegexStructureGraph({
   source,
@@ -220,7 +223,17 @@ export function RegexStructureGraph({
           </div>
         </>
       ) : (
-        !busy && !error && <p className="text-muted-foreground rounded-lg border border-dashed p-5 text-sm">尚未解析</p>
+        !busy &&
+        !error && (
+          <EmptyState
+            className="py-6"
+            illustration={<DrawerArt className="w-[160px]" />}
+            title={STATE_COPY.empty.title}
+            description="点上方按钮解析后，语法树会显示在这里。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
+          />
+        )
       )}
     </Card>
   );

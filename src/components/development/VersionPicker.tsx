@@ -4,6 +4,9 @@ import { TableAgent } from "@/components/ui/table-agent";
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The bounded version table region needs focus for keyboard scrolling. */
 import { DataGridHeader, DataGridRow, DataGridHead, DataGridCell } from "@/components/ui/data-grid";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,17 +119,52 @@ export function VersionPicker({
             }
             afterRows={
               <>
-                {!filtered.length && (
-                  <DataGridRow>
-                    <DataGridCell colSpan={3} className="text-muted-foreground p-3">
-                      {rows.length
-                        ? "没有匹配的版本。"
-                        : output === null
-                          ? "暂无版本列表，请查询可用版本。"
-                          : "未识别到版本，请检查原始输出或手动指定。"}
-                    </DataGridCell>
-                  </DataGridRow>
-                )}
+                {!filtered.length &&
+                  (rows.length === 0 && output === null ? (
+                    <DataGridRow>
+                      <DataGridCell colSpan={3} className="p-3">
+                        <EmptyState
+                          className="py-6"
+                          illustration={<DrawerArt className="w-[132px]" />}
+                          title={STATE_COPY.empty.title}
+                          description="先点「查询可用版本」，结果会列在这里。"
+                          quote={STATE_COPY.empty.quote}
+                          quoteBy={STATE_COPY.empty.quoteBy}
+                        />
+                      </DataGridCell>
+                    </DataGridRow>
+                  ) : rows.length === 0 ? (
+                    <DataGridRow>
+                      <DataGridCell colSpan={3} className="p-3">
+                        <EmptyState
+                          className="py-6"
+                          illustration={<DrawerArt className="w-[132px]" />}
+                          title={STATE_COPY.empty.title}
+                          description="原始输出里没有可识别的版本，可手动填写。"
+                          quote={STATE_COPY.empty.quote}
+                          quoteBy={STATE_COPY.empty.quoteBy}
+                        />
+                      </DataGridCell>
+                    </DataGridRow>
+                  ) : (
+                    <DataGridRow>
+                      <DataGridCell colSpan={3} className="p-3">
+                        <EmptyState
+                          className="py-6"
+                          illustration={<SearchArt className="w-[132px]" />}
+                          title={STATE_COPY["no-results"].title}
+                          description="当前筛选词没有留下任何版本。"
+                          quote={STATE_COPY["no-results"].quote}
+                          quoteBy={STATE_COPY["no-results"].quoteBy}
+                          action={
+                            <Button type="button" size="sm" variant="outline" onClick={() => setSearch("")}>
+                              {STATE_COPY["no-results"].action}
+                            </Button>
+                          }
+                        />
+                      </DataGridCell>
+                    </DataGridRow>
+                  ))}
               </>
             }
           />

@@ -8,6 +8,7 @@ import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { PageShell } from "@/components/layout/PageShell";
 import { TabsPageSkeleton, NavMirrorSkeleton } from "@/components/layout/PageSkeletons";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { VirtualScrollList, type VirtualScrollListHandle } from "@/components/layout/VirtualScrollList";
 import { StaggerList } from "@/components/layout/motion";
@@ -17,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { STATE_COPY } from "@/lib/state-copy";
 import { formatError, notifyOperationError } from "@/lib/feedback";
 import { openUrl } from "@/lib/tauri-commands";
 import { scheduleMirrorLogoHydration, setRefreshWebstackMirrorView } from "@/app/webstack";
@@ -74,8 +76,11 @@ function LocalNavPanel({
   if (!groups.length) {
     return (
       <EmptyState
-        icon={Bookmark}
-        title="暂无本地导航"
+        illustration={<DrawerArt className="w-[200px]" />}
+        title={STATE_COPY.empty.title}
+        description="添加链接后，分组会出现在这里。"
+        quote={STATE_COPY.empty.quote}
+        quoteBy={STATE_COPY.empty.quoteBy}
         action={
           <Button asChild>
             <Link to="/nav/manage">配置导航链接</Link>
@@ -216,7 +221,13 @@ function MirrorBody({
     return (
       <div ref={bodyRef}>
         {errBanner}
-        <EmptyState icon={Globe2} title="暂无镜像数据" />
+        <EmptyState
+          illustration={<DrawerArt className="w-[160px]" />}
+          title={STATE_COPY.empty.title}
+          description="同步一次后，镜像站点会按分组列在这里。"
+          quote={STATE_COPY.empty.quote}
+          quoteBy={STATE_COPY.empty.quoteBy}
+        />
       </div>
     );
   }
@@ -445,7 +456,13 @@ export default function NavPage() {
                   listRef={mirrorListRef}
                 />
               ) : (
-                <EmptyState icon={Globe2} title="暂无镜像数据" />
+                <EmptyState
+                  illustration={<DrawerArt className="w-[200px]" />}
+                  title={STATE_COPY.empty.title}
+                  description="点上方「立即同步」拉取一次镜像数据。"
+                  quote={STATE_COPY.empty.quote}
+                  quoteBy={STATE_COPY.empty.quoteBy}
+                />
               )}
             </div>
           </div>

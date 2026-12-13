@@ -1,11 +1,14 @@
 import { RefreshCw } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useOperationLogsQuery } from "@/hooks/useSystemQueries";
+import { STATE_COPY } from "@/lib/state-copy";
 
 function statusVariant(status?: string | null) {
   if (status === "ok") return "success" as const;
@@ -45,7 +48,14 @@ export default function ActivityLogSettings() {
 
       <SettingsSection title="最近操作" note={`共 ${logs.length} 条 · 最多显示 150 条`}>
         {logs.length === 0 ? (
-          <p className="text-muted-foreground text-sm">暂无操作记录。</p>
+          <EmptyState
+            className="py-6"
+            illustration={<DrawerArt className="w-[160px]" />}
+            title={STATE_COPY.empty.title}
+            description="应用内的写操作和设置变更会记录在这里。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
+          />
         ) : (
           <ul className="min-w-0 divide-y rounded-lg border">
             {logs.map((entry, i) => (

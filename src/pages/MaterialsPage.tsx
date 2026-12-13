@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, RefreshCw, Search } from "@/components/ui/fluent-icons";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt, SlotArt } from "@/components/layout/state-art";
 import { StaggerList } from "@/components/layout/motion";
 import { ImageMaterialsPanel } from "@/components/materials/ImageMaterialsPanel";
 import { LogoMaterialsPanel } from "@/components/materials/LogoMaterialsPanel";
@@ -33,6 +35,7 @@ import { handlePreviewGridKeyDown } from "@/lib/preview-grid-navigation";
 import type { SketchMatch, SketchStroke } from "@/lib/sketch/types";
 import { openUrl } from "@/lib/tauri-commands";
 import { cn } from "@/lib/utils";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   cancelMaterialTask,
   copyMaterialSvg,
@@ -604,11 +607,38 @@ export default function MaterialsPage() {
                   <p className="text-muted-foreground mb-3 text-xs">检索词：{result.expandedQueries.join("、")}</p>
                 )}
                 {mode === "keyword" && !loading && !result?.items.length && (
-                  <p className="text-muted-foreground py-12 text-center text-sm">
-                    {result?.collections.every((source) => !source.version)
-                      ? "图标库尚未可用，请检查来源状态后重试。"
-                      : "没有匹配的图标，请调整关键词或筛选条件。"}
-                  </p>
+                  <>
+                    {result?.collections.every((source) => !source.version) ? (
+                      <p className="text-muted-foreground py-12 text-center text-sm">
+                        图标库尚未可用，请检查来源状态后重试。
+                      </p>
+                    ) : (
+                      <EmptyState
+                        className="py-6"
+                        illustration={<SearchArt className="w-[160px]" />}
+                        title={STATE_COPY["no-results"].title}
+                        description="换个关键词，或还原图标库与风格筛选。"
+                        quote={STATE_COPY["no-results"].quote}
+                        quoteBy={STATE_COPY["no-results"].quoteBy}
+                        action={
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              setQuery("");
+                              setCollection("all");
+                              setStyle("all");
+                              invalidate();
+                            }}
+                          >
+                            {STATE_COPY["no-results"].action}
+                          </Button>
+                        }
+                      />
+                    )}
+                  </>
                 )}
                 {mode === "sketch" && sketch.status === "idle" && (
                   <p className="text-muted-foreground py-12 text-center text-sm">
@@ -805,7 +835,14 @@ export default function MaterialsPage() {
                     </div>
                   </>
                 ) : (
-                  <p className="text-muted-foreground text-sm">尚未选择图标。</p>
+                  <EmptyState
+                    className="border-0 bg-transparent px-0 py-2"
+                    illustration={<SlotArt className="w-[132px]" />}
+                    title={STATE_COPY.unconfigured.title}
+                    description="从结果里选一个图标，这里显示详情与变体。"
+                    quote={STATE_COPY.unconfigured.quote}
+                    quoteBy={STATE_COPY.unconfigured.quoteBy}
+                  />
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex min-w-0 flex-col gap-1">

@@ -4,6 +4,8 @@ import { ROUTES } from "@/lib/routes";
 import { Download, RefreshCw } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt } from "@/components/layout/state-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -38,6 +40,7 @@ import {
   toolPath,
   toolVersion,
 } from "@/lib/development-workbench";
+import { STATE_COPY } from "@/lib/state-copy";
 import * as api from "@/lib/development-workbench-api";
 import type { WorkbenchIssue, WorkbenchOperation, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -95,6 +98,10 @@ export default function DevelopmentWorkbenchPage() {
     void scan.refetch();
     void client.invalidateQueries({ queryKey: developmentKeys.installations });
     if (tab === "sources") void sources.refetch();
+  }
+  function clearFilters() {
+    setSearch("");
+    update({ tab });
   }
   function exportView() {
     if (tab === "sources") {
@@ -238,6 +245,7 @@ export default function DevelopmentWorkbenchPage() {
             latest={latestByTool}
             onManage={openTool}
             onOpenEnv={() => navigate(ROUTES.env)}
+            onClearFilters={clearFilters}
           />
         )}
         {!sources.error && tab === "sources" && (
@@ -247,6 +255,7 @@ export default function DevelopmentWorkbenchPage() {
             onConfigure={(id) =>
               update({ tab: "sources", source: id, ecosystem: ecosystem === "all" ? null : ecosystem })
             }
+            onClearFilters={clearFilters}
           />
         )}
 
@@ -342,6 +351,7 @@ function ToolTable({
   latest,
   onManage,
   onOpenEnv,
+  onClearFilters,
 }: {
   loading: boolean;
   tools: WorkbenchTool[];
@@ -349,6 +359,7 @@ function ToolTable({
   latest: Map<string, WorkbenchOperation>;
   onManage: (id: string) => void;
   onOpenEnv: () => void;
+  onClearFilters: () => void;
 }) {
   if (loading) {
     return (
@@ -389,7 +400,23 @@ function ToolTable({
           })}
         </tbody>
       </DataGridTable>
-      {tools.length === 0 && <p className="text-muted-foreground border-t p-4 text-sm">没有匹配的工具。</p>}
+      {tools.length === 0 && (
+        <div className="border-t p-4">
+          <EmptyState
+            className="border-0 bg-transparent px-0 py-0"
+            illustration={<SearchArt className="w-[160px]" />}
+            title={STATE_COPY["no-results"].title}
+            description="当前搜索、生态或可用性筛选排除了全部工具。"
+            quote={STATE_COPY["no-results"].quote}
+            quoteBy={STATE_COPY["no-results"].quoteBy}
+            action={
+              <Button type="button" size="sm" variant="outline" onClick={onClearFilters}>
+                {STATE_COPY["no-results"].action}
+              </Button>
+            }
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -464,10 +491,12 @@ function SourceTable({
   loading,
   sources,
   onConfigure,
+  onClearFilters,
 }: {
   loading: boolean;
   sources: WorkbenchSource[];
   onConfigure: (id: string) => void;
+  onClearFilters: () => void;
 }) {
   if (loading) {
     return (
@@ -516,7 +545,23 @@ function SourceTable({
           ))}
         </tbody>
       </DataGridTable>
-      {sources.length === 0 && <p className="text-muted-foreground border-t p-4 text-sm">没有匹配的软件源。</p>}
+      {sources.length === 0 && (
+        <div className="border-t p-4">
+          <EmptyState
+            className="border-0 bg-transparent px-0 py-0"
+            illustration={<SearchArt className="w-[160px]" />}
+            title={STATE_COPY["no-results"].title}
+            description="当前搜索或生态筛选排除了全部软件源。"
+            quote={STATE_COPY["no-results"].quote}
+            quoteBy={STATE_COPY["no-results"].quoteBy}
+            action={
+              <Button type="button" size="sm" variant="outline" onClick={onClearFilters}>
+                {STATE_COPY["no-results"].action}
+              </Button>
+            }
+          />
+        </div>
+      )}
     </div>
   );
 }

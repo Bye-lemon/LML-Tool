@@ -1,5 +1,8 @@
 import { RotateCcw } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { RollbackCheckpoint } from "@/types/dsh-plugins";
 
 interface SnapshotListProps {
@@ -20,7 +23,16 @@ function formatTime(iso: string): string {
 /** 安装前自动留下的回滚点，每条都能一键恢复。 */
 export function SnapshotList({ snapshots, disabled, onRollback, className }: SnapshotListProps) {
   if (snapshots.length === 0) {
-    return <p className="text-muted-foreground text-sm">还没有快照；安装前会自动创建。</p>;
+    return (
+      <EmptyState
+        className="py-6"
+        illustration={<DrawerArt className="w-[160px]" />}
+        title={STATE_COPY.empty.title}
+        description="安装插件前会自动留下回滚点。"
+        quote={STATE_COPY.empty.quote}
+        quoteBy={STATE_COPY.empty.quoteBy}
+      />
+    );
   }
   return (
     <ul className={className ?? "space-y-1"}>

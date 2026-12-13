@@ -14,6 +14,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
 import * as api from "@/lib/development-workbench-api";
 import type { WorkbenchCustomSource } from "@/lib/generated/ipc-types";
@@ -119,7 +122,14 @@ export function CustomSourceLibrary({
         <QueryErrorState title="镜像库读取失败" error={query.error} onRetry={() => void query.refetch()} />
       )}
       {!query.isPending && !query.error && !items.length && (
-        <p className="text-muted-foreground py-4 text-sm">尚未保存此工具的镜像。</p>
+        <EmptyState
+          className="py-6"
+          illustration={<DrawerArt className="w-[160px]" />}
+          title={STATE_COPY.empty.title}
+          description="保存过的镜像会列在这里，点「新增镜像」开始。"
+          quote={STATE_COPY.empty.quote}
+          quoteBy={STATE_COPY.empty.quoteBy}
+        />
       )}
       <StaggerList className="responsive-cards max-h-[clamp(12rem,40dvh,36rem)] gap-2 overflow-y-auto">
         {items.map((item) => (

@@ -1,4 +1,7 @@
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { directionMeta, STATUS_META } from "@/lib/port-forward";
 import type { PortForwardTunnel, TunnelTab } from "@/types/port-forward";
 
@@ -14,18 +17,22 @@ export function TunnelList({ items, selectedId, tab, onSelect, emptyAction }: Tu
   if (!items.length) {
     const isTemp = tab === "T";
     return (
-      <div
-        className={cn("px-3 py-8 text-center", isTemp && "border-border bg-muted/30 rounded-md border border-dashed")}
-      >
-        <p className="text-[13px] font-medium">{isTemp ? "还没有临时隧道" : "还没有隧道"}</p>
-        <p className="text-muted-foreground mt-1 text-xs leading-5">
-          {isTemp
-            ? "临时隧道只在本次运行有效，关闭应用就消失。"
-            : tab === "L"
-              ? "把服务器上跑着的端口接到本机。"
-              : "把本机跑着的端口挂到服务器上。"}
-        </p>
-        {emptyAction && <div className="mt-3">{emptyAction}</div>}
+      <div className={cn("px-3 py-6", isTemp && "border-border bg-muted/30 rounded-md border border-dashed")}>
+        <EmptyState
+          className="border-0 bg-transparent px-0 py-0"
+          illustration={<DrawerArt className="w-[120px]" />}
+          title={STATE_COPY.empty.title}
+          description={
+            isTemp
+              ? "临时隧道只在本次运行有效，关闭应用就消失。"
+              : tab === "L"
+                ? "把服务器上跑着的端口接到本机。"
+                : "把本机跑着的端口挂到服务器上。"
+          }
+          quote={STATE_COPY.empty.quote}
+          quoteBy={STATE_COPY.empty.quoteBy}
+          action={emptyAction}
+        />
       </div>
     );
   }

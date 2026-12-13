@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Search, X, Wrench } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt } from "@/components/layout/state-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -9,6 +10,7 @@ import { StaggerList } from "@/components/layout/motion";
 import { Card } from "@/components/ui/card";
 import { TOOLS } from "@/lib/tools";
 import { TOOL_ICONS } from "@/lib/tool-icons";
+import { STATE_COPY } from "@/lib/state-copy";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 
 interface FeatureToggleProps {
@@ -121,7 +123,19 @@ export default function FeatureToggle({ enabledToolIds, onChangeEnabledTools }: 
       </div>
 
       {filteredTools.length === 0 ? (
-        <EmptyState icon={Search} title="未找到匹配的功能" />
+        <EmptyState
+          className="py-6"
+          illustration={<SearchArt className="w-[160px]" />}
+          title={STATE_COPY["no-results"].title}
+          description={`没有名称或标签包含「${query.trim()}」的功能。`}
+          quote={STATE_COPY["no-results"].quote}
+          quoteBy={STATE_COPY["no-results"].quoteBy}
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => setQuery("")}>
+              {STATE_COPY["no-results"].action}
+            </Button>
+          }
+        />
       ) : (
         <StaggerList className="responsive-cards">
           {filteredTools.map((t) => {

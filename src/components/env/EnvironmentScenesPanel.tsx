@@ -35,6 +35,9 @@ import {
 import { formatError } from "@/lib/feedback";
 import { setupScriptAddressError } from "@/lib/proxy-preview";
 import { useModals } from "@/components/layout/ConfirmProvider";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 
 type EnvConfig = { managers: { manager: string; label: string; profiles: { profile_id: string; name: string }[] }[] };
 const blank = (): EnvironmentScene => ({
@@ -282,7 +285,16 @@ export default function EnvironmentScenesPanel({
               <Button variant="outline" disabled={busy} onClick={() => void switchTo(blank())}>
                 新建场景
               </Button>
-              {!scenes.length && <p className="text-muted-foreground text-sm">尚未保存场景</p>}
+              {!scenes.length && (
+                <EmptyState
+                  className="py-6"
+                  illustration={<DrawerArt className="w-[132px]" />}
+                  title={STATE_COPY.empty.title}
+                  description="点「新建场景」保存一套变量与环境设置。"
+                  quote={STATE_COPY.empty.quote}
+                  quoteBy={STATE_COPY.empty.quoteBy}
+                />
+              )}
               {scenes.map((scene) => (
                 <Card key={scene.id}>
                   <CardContent className="flex items-center justify-between gap-2 p-3">

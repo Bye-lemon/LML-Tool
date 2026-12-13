@@ -4,6 +4,8 @@ import { AlertCircle, ChartColumn, Download, FileCode2, FolderOpen } from "@/com
 import { Spinner } from "@/components/ui/spinner";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SlotArt } from "@/components/layout/state-art";
 import { StaggerList } from "@/components/layout/motion";
 import { CodeStatsCharts } from "@/components/code-stats/CodeStatsCharts";
 import { CodeStatsTable } from "@/components/code-stats/CodeStatsTable";
@@ -24,6 +26,7 @@ import {
 import { formatError } from "@/lib/feedback";
 import { cancelCodeStats, getCodeStatsProgress, scanCodeStats } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { CodeStatsReport } from "@/types/code-stats";
 
 export default function CodeStatsPage() {
@@ -352,12 +355,24 @@ export default function CodeStatsPage() {
                 />
               </>
             ) : (
-              <div
-                role="status"
-                className="text-muted-foreground rounded-md border border-dashed p-10 text-center text-sm"
-              >
-                未找到可统计的源文件。请检查目录、隐藏文件开关及排除规则。
-              </div>
+              <EmptyState
+                illustration={<SlotArt className="w-[200px]" />}
+                title={STATE_COPY.unconfigured.title}
+                description="目录里没有可统计的源文件；换目录或调整排除规则。"
+                quote={STATE_COPY.unconfigured.quote}
+                quoteBy={STATE_COPY.unconfigured.quoteBy}
+                action={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy || picking || !desktop}
+                    onClick={() => void chooseDirectory()}
+                  >
+                    {STATE_COPY.unconfigured.action}
+                  </Button>
+                }
+              />
             )}
           </div>
         )}

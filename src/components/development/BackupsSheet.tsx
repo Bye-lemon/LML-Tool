@@ -4,6 +4,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
 import * as api from "@/lib/development-workbench-api";
@@ -58,7 +61,16 @@ export function BackupsSheet({ onClose }: { onClose: () => void }) {
           {backups.error && (
             <QueryErrorState title="备份读取失败" error={backups.error} onRetry={() => void backups.refetch()} />
           )}
-          {backups.data?.length === 0 && <p className="text-muted-foreground text-sm">尚无工作台配置备份。</p>}
+          {backups.data?.length === 0 && (
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[120px]" />}
+              title={STATE_COPY.empty.title}
+              description="恢复或应用一次配置后，备份会出现在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
+          )}
           {backups.data?.map((backup) => (
             <div key={backup.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
               <div className="min-w-0 flex-1">

@@ -1,4 +1,6 @@
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt } from "@/components/layout/state-art";
 import { StaggerList } from "@/components/layout/motion";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
@@ -17,6 +19,7 @@ import { type RegexRequest, type RegexResult } from "@/lib/nlp-regex";
 import { runRegexWorker } from "@/lib/nlp-regex-client";
 import { useNlpResource } from "@/lib/nlp-resources";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Play } from "@/components/ui/fluent-icons";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
@@ -367,7 +370,21 @@ function RegexWorkbench() {
             <p className="text-muted-foreground text-xs">
               点击匹配或捕获组，在原文中高亮并选中对应范围。未参与匹配的组记为 null。
             </p>
-            {!result.matches.length && <p className="text-muted-foreground text-sm">没有匹配结果。</p>}
+            {!result.matches.length && (
+              <EmptyState
+                className="py-6"
+                illustration={<SearchArt className="w-[160px]" />}
+                title={STATE_COPY["no-results"].title}
+                description="当前表达式在原文里没有命中任何位置。"
+                quote={STATE_COPY["no-results"].quote}
+                quoteBy={STATE_COPY["no-results"].quoteBy}
+                action={
+                  <Button type="button" size="sm" variant="outline" onClick={() => setPattern("")}>
+                    {STATE_COPY["no-results"].action}
+                  </Button>
+                }
+              />
+            )}
             <StaggerList className="responsive-cards" staggerMs={8}>
               {result.matches.slice(0, visible).map((match, index) => (
                 <div key={index} className="space-y-2 rounded-md border p-3">

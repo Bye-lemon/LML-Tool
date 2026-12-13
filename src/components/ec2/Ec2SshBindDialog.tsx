@@ -18,6 +18,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import { useEc2SshPreview } from "@/hooks/useEc2Ssh";
 import type { Ec2SshBinding, SshIpSource } from "@/types/ec2-ssh";
@@ -182,13 +185,9 @@ function BindForm({
           </Button>
         </div>
 
-        {mode === "existing" ? (
-          <Field
-            label="目标主机"
-            description={hosts.length ? "来自 ~/.ssh/config 的 Host 别名" : "配置里还没有 Host，可切到「新建 Host」"}
-          >
+        {mode === "existing" && hosts.length > 0 ? (
+          <Field label="目标主机" description="来自 ~/.ssh/config 的 Host 别名">
             <NativeSelect className="w-full" value={sshHost} onChange={(event) => setSshHost(event.target.value)}>
-              {hosts.length === 0 && <NativeSelectOption value="">（没有可用 Host）</NativeSelectOption>}
               {hosts.map((host) => (
                 <NativeSelectOption key={host} value={host}>
                   {host}
@@ -196,6 +195,15 @@ function BindForm({
               ))}
             </NativeSelect>
           </Field>
+        ) : mode === "existing" ? (
+          <EmptyState
+            className="py-6"
+            illustration={<DrawerArt className="w-[112px]" />}
+            title={STATE_COPY.empty.title}
+            description="这里会列出 ~/.ssh/config 里的 Host；也可以切到「新建 Host」。"
+            quote={STATE_COPY.empty.quote}
+            quoteBy={STATE_COPY.empty.quoteBy}
+          />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Host 别名">

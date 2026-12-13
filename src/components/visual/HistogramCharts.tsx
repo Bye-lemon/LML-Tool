@@ -1,5 +1,8 @@
 import { useMemo } from "react";
 import { CartesianChart } from "@/components/charts/CartesianChart";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { ChannelHist, ImageHistograms } from "@/lib/image-hist";
 
 type HistPoint = { bin: number; count: number };
@@ -166,7 +169,16 @@ export function ProfileLineChart({ samples }: { samples: number[] }) {
   const data = useMemo(() => samples.map((intensity, index) => ({ index, intensity })), [samples]);
 
   if (samples.length === 0) {
-    return <p className="text-muted-foreground text-sm">暂无采样数据</p>;
+    return (
+      <EmptyState
+        className="py-6"
+        illustration={<DrawerArt className="w-[160px]" />}
+        title={STATE_COPY.empty.title}
+        description="在预览图上拖拽或点击两点，采样结果会显示在这里。"
+        quote={STATE_COPY.empty.quote}
+        quoteBy={STATE_COPY.empty.quoteBy}
+      />
+    );
   }
 
   return (

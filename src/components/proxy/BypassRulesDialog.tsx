@@ -2,6 +2,9 @@
 import { useRef, useState } from "react";
 import { List } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   Dialog,
   DialogContent,
@@ -44,7 +47,14 @@ export function BypassRulesDialog({ open, onOpenChange, onCloseAutoFocus, title,
         </DialogHeader>
         <DialogBody>
           {entries.length === 0 ? (
-            <p className="text-muted-foreground text-sm">暂无排除规则。</p>
+            <EmptyState
+              className="py-6"
+              illustration={<DrawerArt className="w-[112px]" />}
+              title={STATE_COPY.empty.title}
+              description="从代理设置里加入排除规则后会列在这里。"
+              quote={STATE_COPY.empty.quote}
+              quoteBy={STATE_COPY.empty.quoteBy}
+            />
           ) : (
             <div
               role="region"

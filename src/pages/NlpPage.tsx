@@ -6,6 +6,7 @@ import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { useNlpDownload } from "@/lib/nlp-download";
 
 import { Fragment, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertTriangle } from "@/components/ui/fluent-icons";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
@@ -16,9 +17,13 @@ import { TokenizerComparison } from "@/components/nlp/TokenizerComparison";
 import { downloadNlpJson, tokenizerReport } from "@/lib/nlp-tokenizer-report";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { MissingArt } from "@/components/layout/state-art";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { useNavigationButtonFocus } from "@/hooks/useNavigationButtonFocus";
+import { ROUTES } from "@/lib/routes";
+import { STATE_COPY } from "@/lib/state-copy";
 
 import { Textarea } from "@/components/ui/textarea";
 import { encodeTokens, listTokenizers } from "@/lib/tauri-commands";
@@ -159,9 +164,19 @@ export default function NlpPage() {
           )}
           {!compare && <TokenizerPicker items={cached} value={model} onValueChange={setModel} loading={cacheLoading} />}
           {!cacheLoading && !cached.length && !pageError && (
-            <p className="text-muted-foreground mt-3 text-sm">
-              尚无可用分词器，请在资产中心的模型仓库中下载 Tokenizer。
-            </p>
+            <EmptyState
+              className="mt-3 py-6"
+              illustration={<MissingArt className="w-[160px]" />}
+              title={STATE_COPY.missing.title}
+              description="在模型仓库下载一个 Tokenizer，这里就能选。"
+              quote={STATE_COPY.missing.quote}
+              quoteBy={STATE_COPY.missing.quoteBy}
+              action={
+                <Button asChild>
+                  <Link to={ROUTES.modelResources}>{STATE_COPY.missing.action}</Link>
+                </Button>
+              }
+            />
           )}
           <div className={`mt-4 ${labMode === "single" ? "responsive-panels" : "grid gap-5"}`}>
             <Card as="section" className="space-y-4 p-4">

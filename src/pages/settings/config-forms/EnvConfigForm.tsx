@@ -7,6 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isVarSecret, newProfileId } from "@/lib/envProjects";
 import { Plus, Trash2 } from "@/components/ui/fluent-icons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SlotArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
+import { Link } from "react-router-dom";
 import { forwardRef, useState } from "react";
 
 import { ConfigFormSection } from "./ConfigFormSection";
@@ -227,9 +231,19 @@ export const EnvConfigForm = forwardRef<ConfigFormHandle, ConfigFormProps>(funct
 
   if (fields.length === 0) {
     return (
-      <p className="text-muted-foreground text-sm">
-        尚无环境变量项目。请先在「项目管理」中创建项目（或使用默认模板初始化配置）。
-      </p>
+      <EmptyState
+        className="py-6"
+        illustration={<SlotArt className="w-[132px]" />}
+        title={STATE_COPY.unconfigured.title}
+        description="先在「项目管理」里建一个项目，或点下方「用默认模板创建」。"
+        quote={STATE_COPY.unconfigured.quote}
+        quoteBy={STATE_COPY.unconfigured.quoteBy}
+        action={
+          <Button asChild>
+            <Link to="/env/projects">{STATE_COPY.unconfigured.action}</Link>
+          </Button>
+        }
+      />
     );
   }
 

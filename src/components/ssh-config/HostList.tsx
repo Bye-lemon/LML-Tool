@@ -1,7 +1,9 @@
-import { AlertTriangle, KeyRound, Plus, Search } from "@/components/ui/fluent-icons";
+import { AlertTriangle, Plus, Search } from "@/components/ui/fluent-icons";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt, SlotArt } from "@/components/layout/state-art";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { STATE_COPY } from "@/lib/state-copy";
 import { directiveOf, hostLabel, isWildcardPattern, type SshHostBlock, type SshIssue } from "@/lib/ssh-config";
 import { cn } from "@/lib/utils";
 
@@ -67,8 +69,11 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
         {hosts.length === 0 ? (
           <EmptyState
-            icon={KeyRound}
-            title="还没有主机"
+            illustration={<SlotArt className="w-[132px]" />}
+            title={STATE_COPY.unconfigured.title}
+            description="这里列出 ~/.ssh/config 里的 Host，选一个就能连。"
+            quote={STATE_COPY.unconfigured.quote}
+            quoteBy={STATE_COPY.unconfigured.quoteBy}
             action={
               <Button type="button" size="sm" onClick={onAdd}>
                 <Plus />
@@ -77,7 +82,18 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
             }
           />
         ) : filtered.length === 0 ? (
-          <p className="text-muted-foreground px-2 py-8 text-center text-sm">没有匹配的主机。</p>
+          <EmptyState
+            illustration={<SearchArt className="w-[120px]" />}
+            title={STATE_COPY["no-results"].title}
+            description={query ? `没有别名、主机名或用户包含「${search.trim()}」。` : "当前没有被筛出来的主机。"}
+            quote={STATE_COPY["no-results"].quote}
+            quoteBy={STATE_COPY["no-results"].quoteBy}
+            action={
+              <Button type="button" size="sm" variant="outline" onClick={() => onSearchChange("")}>
+                清除条件
+              </Button>
+            }
+          />
         ) : (
           filtered.map((host) => {
             const hostIssues = issues.filter(

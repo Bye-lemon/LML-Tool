@@ -7,6 +7,7 @@ import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 import { ModelInventory, modelAssetKey } from "@/components/model-inventory";
 import { SIDEBAR_NAV_GROUPS } from "@/lib/nav-groups";
 import { TOOL_ICONS } from "@/lib/tool-icons";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { ModelProgress, ModelRecord } from "@/lib/model-resources";
 
 const api = vi.hoisted(() => vi.fn());
@@ -154,7 +155,7 @@ it("searches grouped model inventory by repository, revision, and file without c
   expect(screen.getByRole("heading", { name: "team/model-alpha" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "搜索模型资源" }), { target: { value: "not-found" } });
   expect(resultStatus).toHaveTextContent("显示 0 / 4 个模型版本");
-  expect(screen.getByText("暂无匹配的模型。")).toBeInTheDocument();
+  expect(screen.getByText(STATE_COPY["no-results"].title)).toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "搜索模型资源" }), { target: { value: "" } });
   expect(resultStatus).toHaveTextContent("显示 4 / 4 个模型版本");
 });

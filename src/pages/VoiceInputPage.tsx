@@ -12,8 +12,10 @@ import {
   Square,
   Trash2,
   Plus,
-  Keyboard,
 } from "@/components/ui/fluent-icons";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt, SearchArt, SlotArt } from "@/components/layout/state-art";
+import { STATE_COPY } from "@/lib/state-copy";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { StaggerList } from "@/components/layout/motion";
@@ -417,10 +419,14 @@ function InputWorkbench({
                     )}
                   </>
                 ) : (
-                  <div className="text-muted-foreground flex min-h-44 flex-col items-center justify-center gap-3 px-5 text-center">
-                    <Keyboard className="size-7" aria-hidden="true" />
-                    <p className="text-sm">还没有输入结果</p>
-                  </div>
+                  <EmptyState
+                    className="py-6"
+                    illustration={<DrawerArt className="w-[132px]" />}
+                    title={STATE_COPY.empty.title}
+                    description="说出或键入文字后，识别结果会出现在这里。"
+                    quote={STATE_COPY.empty.quote}
+                    quoteBy={STATE_COPY.empty.quoteBy}
+                  />
                 )}
                 {copyFeedback && (
                   <p role="status" className="text-primary mt-3 flex items-center gap-2 text-sm">
@@ -699,7 +705,19 @@ function InputWorkbench({
             </div>
             {settings.vocabulary.length > 0 &&
               !settings.vocabulary.some((word) => word.toLocaleLowerCase().includes(filter.toLocaleLowerCase())) && (
-                <p className="text-muted-foreground py-8 text-center text-sm">没有匹配的术语</p>
+                <EmptyState
+                  className="py-6"
+                  illustration={<SearchArt className="w-[160px]" />}
+                  title={STATE_COPY["no-results"].title}
+                  description="搜索词没有命中任何术语。"
+                  quote={STATE_COPY["no-results"].quote}
+                  quoteBy={STATE_COPY["no-results"].quoteBy}
+                  action={
+                    <Button type="button" size="sm" variant="outline" onClick={() => setFilter("")}>
+                      {STATE_COPY["no-results"].action}
+                    </Button>
+                  }
+                />
               )}
           </Card>
         </TabsContent>
@@ -720,7 +738,22 @@ function InputWorkbench({
               按进程文件名覆盖自动场景，最多 128 项；未匹配的应用按普通文本处理。
             </p>
             {!settings.app_rules.length && (
-              <p className="text-muted-foreground py-8 text-center text-sm">尚未配置应用规则</p>
+              <EmptyState
+                className="py-6"
+                illustration={<SlotArt className="w-[160px]" />}
+                title={STATE_COPY.unconfigured.title}
+                description="添加一条规则，按进程文件名指定输入场景。"
+                quote={STATE_COPY.unconfigured.quote}
+                quoteBy={STATE_COPY.unconfigured.quoteBy}
+                action={
+                  <Button
+                    size="sm"
+                    onClick={() => set("app_rules", [...settings.app_rules, { executable: "", scene: "plain" }])}
+                  >
+                    {STATE_COPY.unconfigured.action}
+                  </Button>
+                }
+              />
             )}
             <StaggerList className="max-h-[55vh] space-y-3 overflow-y-auto">
               {settings.app_rules.map((rule, index) => (
@@ -885,7 +918,7 @@ function InputWorkbench({
                     <dt className="text-muted-foreground">{label}</dt>
                     <dd className="tabular-nums">
                       {status?.timings?.[key as keyof NonNullable<VoiceStatus["timings"]>] == null
-                        ? "尚无数据"
+                        ? STATE_COPY.empty.title
                         : `${status.timings[key as keyof NonNullable<VoiceStatus["timings"]>]} ms`}
                     </dd>
                   </div>

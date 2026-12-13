@@ -15,6 +15,8 @@ import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,6 +32,7 @@ import {
 import { TextTransfer } from "@/components/nlp/TextTransfer";
 import { Card } from "@/components/ui/card";
 import { useNlpWorkspace } from "@/lib/nlp-workspace";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   inspectUnicode,
   indexUnicodeEntries,
@@ -245,7 +248,17 @@ export default function UnicodePage() {
                     <DialogDescription>基于当前输入生成 NFC、NFD、NFKC、NFKD，对照不会修改原文。</DialogDescription>
                   </DialogHeader>
                   <DialogBody className="responsive-cards space-y-0">
-                    {!tooLong &&
+                    {!tooLong && !text ? (
+                      <EmptyState
+                        className="py-6"
+                        illustration={<DrawerArt className="w-[120px]" />}
+                        title={STATE_COPY.empty.title}
+                        description="输入文本后，这里会列出四种规范化形式。"
+                        quote={STATE_COPY.empty.quote}
+                        quoteBy={STATE_COPY.empty.quoteBy}
+                      />
+                    ) : (
+                      !tooLong &&
                       (["NFC", "NFD", "NFKC", "NFKD"] as const).map((kind) => {
                         const value = text.normalize(kind);
                         return (
@@ -259,11 +272,12 @@ export default function UnicodePage() {
                               {Array.from(value).length} 码点 · {value === text ? "无变化" : "有变化"}
                             </p>
                             <pre className="bg-muted/40 max-h-48 min-h-24 overflow-auto rounded p-3 font-mono text-sm break-all whitespace-pre-wrap">
-                              {value || "暂无输入"}
+                              {value}
                             </pre>
                           </section>
                         );
-                      })}
+                      })
+                    )}
                   </DialogBody>
                 </DialogContent>
               </Dialog>

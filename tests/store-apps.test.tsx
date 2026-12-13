@@ -1,6 +1,7 @@
 import { formControl } from "./helpers/form-control";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STATE_COPY } from "@/lib/state-copy";
 import StoreAppsPage from "@/pages/StoreAppsPage";
 import { hasStoreUpdate, type StoreFavorite } from "@/lib/store-apps";
 import { openUrl } from "@/lib/tauri-commands";
@@ -195,7 +196,7 @@ it("removes a favorite only after the confirmation is accepted", async () => {
   const row = await screen.findByRole("article", { name: "ChatGPT x64" });
   fireEvent.click(within(row).getByRole("button", { name: "取消收藏" }));
   await waitFor(() => expect(api.remove).toHaveBeenCalledWith(favorite));
-  expect(await screen.findByText("尚未收藏软件。")).toBeInTheDocument();
+  expect((await screen.findAllByText(STATE_COPY.empty.title)).length).toBeGreaterThan(0);
   expect(api.confirm).toHaveBeenCalledOnce();
 });
 
@@ -209,5 +210,5 @@ it("announces the visible favorite count as the filter changes", async () => {
 
   fireEvent.change(filter, { target: { value: "not-found" } });
   expect(screen.getByRole("status")).toHaveTextContent("当前筛选显示 0 / 1 项");
-  expect(screen.getByText("没有匹配的收藏。")).toBeInTheDocument();
+  expect(screen.getAllByText(STATE_COPY["no-results"].title).length).toBeGreaterThan(0);
 });

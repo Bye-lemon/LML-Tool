@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { STATE_COPY } from "@/lib/state-copy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DshPluginsPage from "@/pages/DshPluginsPage";
 import { PluginDetail } from "@/components/dsh-plugins/PluginDetail";
@@ -247,7 +248,7 @@ describe("SnapshotList", () => {
 
   it("没有快照时给出说明", () => {
     render(<SnapshotList snapshots={[]} onRollback={() => {}} />);
-    expect(screen.getByText(/还没有快照/)).toBeInTheDocument();
+    expect(screen.getAllByText(STATE_COPY.empty.title).length).toBeGreaterThan(0);
   });
 });
 
