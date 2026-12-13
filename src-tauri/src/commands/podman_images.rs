@@ -90,13 +90,27 @@ pub async fn download_registry_image(
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
-    crate::blocking::run(move || {
+    // The activity row mirrors the same flag `cancel_podman_operation` sets.
+    let flag = cancel.clone();
+    let hook: Arc<dyn Fn() + Send + Sync> = Arc::new(move || flag.store(true, Ordering::Release));
+    let activity = Arc::new(crate::activity::begin_transfer("容器镜像下载", Some(hook)));
+    activity.detail(format!("{image} · {platform}"));
+    let report = activity.clone();
+    let verdict = cancel.clone();
+    let joined = crate::blocking::run(move || {
         let _release = release;
         // File writes stay on a blocking worker; HTTP remains asynchronous/cancellable.
         let result = tauri::async_runtime::block_on(async {
             tokio::time::timeout(
                 Duration::from_secs(7200),
-                registry_images::download(reference, &platform, target, cancel.clone(), output),
+                registry_images::download(
+                    reference,
+                    &platform,
+                    target,
+                    cancel.clone(),
+                    output,
+                    Some(report.as_ref()),
+                ),
             )
             .await
             .map_err(|_| "镜像下载超过 2 小时限制，未发布归档".to_owned())?
@@ -116,5 +130,16 @@ pub async fn download_registry_image(
             },
         })
     })
-    .await
+    .await;
+    let outcome = joined;
+    if let Ok(activity) = Arc::try_unwrap(activity) {
+        activity.finish(match &outcome {
+            Ok(_) => Ok(()),
+            Err(_) if verdict.load(Ordering::Acquire) => {
+                Err(crate::task_manager::TaskError::cancelled())
+            }
+            Err(error) => Err(crate::task_manager::TaskError::failed(error.as_str())),
+        });
+    }
+    outcome
 }

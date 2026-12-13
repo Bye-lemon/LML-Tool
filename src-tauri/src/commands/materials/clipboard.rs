@@ -1,6 +1,7 @@
 //! Render once for file export and clipboard; Windows owns successful transfers.
 pub(super) fn render_png(svg: &str, notice: &str) -> Result<Vec<u8>, String> {
-    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default())
+    let resolvers = resvg::usvg::Resolvers::default();
+    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default(), &resolvers)
         .map_err(|e| e.to_string())?;
     let size = tree.size().to_int_size();
     if size.width() > 4096 || size.height() > 4096 {

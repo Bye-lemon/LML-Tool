@@ -29,9 +29,9 @@ pub fn encrypt(plaintext: &[u8], password: &str) -> Result<(String, String, Stri
     rand::rng().fill(&mut nonce_bytes);
     let cipher =
         Aes256Gcm::new_from_slice(key.as_ref()).map_err(|e| format!("初始化加密器失败: {e}"))?;
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
     let ciphertext = cipher
-        .encrypt(nonce, plaintext)
+        .encrypt(&nonce, plaintext)
         .map_err(|e| format!("加密失败: {e}"))?;
 
     let b64 = base64::engine::general_purpose::STANDARD;
@@ -76,9 +76,9 @@ pub fn decrypt(
     let key = derive_key(password, &salt)?;
     let cipher =
         Aes256Gcm::new_from_slice(key.as_ref()).map_err(|e| format!("初始化解密器失败: {e}"))?;
-    let nonce = Nonce::from_slice(&nonce_bytes);
+    let nonce = Nonce::from(nonce_bytes);
     cipher
-        .decrypt(nonce, ciphertext.as_ref())
+        .decrypt(&nonce, ciphertext.as_ref())
         .map_err(|_| "密码错误或备份文件已损坏".to_string())
 }
 

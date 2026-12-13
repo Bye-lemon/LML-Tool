@@ -1,6 +1,6 @@
 //! Process-wide bounded CPU work. Cancellation is cooperative: an opaque parser,
 //! tokenizer call or eigensolver keeps its worker until the next checkpoint.
-use crate::native_runtime::ProcessResources;
+use crate::native_runtime::{ChildResources, ProcessResources};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -23,7 +23,7 @@ pub struct TaskError {
     pub retryable: bool,
 }
 impl TaskError {
-    fn new(code: &str, message: &str, retryable: bool) -> Self {
+    pub(crate) fn new(code: &str, message: &str, retryable: bool) -> Self {
         Self {
             code: code.into(),
             message: message.chars().take(512).collect(),
@@ -358,7 +358,7 @@ impl TaskManager {
             .map(|record| record.snapshot.clone())
             .ok_or_else(|| TaskError::new("not_found", "任务不存在或历史记录已清理", false))
     }
-    fn list(&self) -> Vec<TaskSnapshot> {
+    pub(crate) fn list(&self) -> Vec<TaskSnapshot> {
         self.registry
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -428,15 +428,9 @@ impl TaskManager {
         self.publish();
     }
     fn publish(&self) {
-        let mut subscribers = subscribers().lock().unwrap_or_else(|p| p.into_inner());
-        if subscribers.is_empty() {
-            return;
-        }
-        // Serialize pushes under the subscription lock. The registry lock taken
-        // by list() is released before IPC; concurrent writers cannot send an
-        // older snapshot after a newer one.
-        let snapshots = self.list();
-        subscribers.retain(|_, channel| channel.send(snapshots.clone()).is_ok());
+        // Every task transition is also an activity transition; the unified feed
+        // serializes its own pushes, so this never runs with a registry lock held.
+        crate::activity::notify();
     }
 }
 
@@ -493,11 +487,13 @@ pub struct TaskResourceUsage {
 #[derive(Serialize)]
 pub struct TaskResourceReport {
     pub process: ProcessResources,
+    pub children: ChildResources,
     pub tasks: Vec<TaskResourceUsage>,
 }
 #[tauri::command]
 pub fn task_resource_report() -> Result<TaskResourceReport, TaskError> {
     let process = crate::native_runtime::process_resources();
+    let children = crate::native_runtime::child_resources();
     let tasks = manager()?
         .registry
         .lock()
@@ -512,41 +508,11 @@ pub fn task_resource_report() -> Result<TaskResourceReport, TaskError> {
             })
         })
         .collect();
-    Ok(TaskResourceReport { process, tasks })
-}
-
-type Subscribers = BTreeMap<u64, crate::progress_channel::HostChannel<Vec<TaskSnapshot>>>;
-fn subscribers() -> &'static Mutex<Subscribers> {
-    static SUBSCRIBERS: OnceLock<Mutex<Subscribers>> = OnceLock::new();
-    SUBSCRIBERS.get_or_init(|| Mutex::new(BTreeMap::new()))
-}
-#[tauri::command]
-pub fn task_subscribe(
-    on_update: crate::progress_channel::HostChannel<Vec<TaskSnapshot>>,
-) -> Result<u64, TaskError> {
-    static SEQUENCE: AtomicU64 = AtomicU64::new(1);
-    let manager = manager()?;
-    let mut subscribers = subscribers().lock().unwrap_or_else(|p| p.into_inner());
-    if subscribers.len() >= 8 {
-        return Err(TaskError::new(
-            "subscription_limit",
-            "任务状态订阅数已达上限",
-            true,
-        ));
-    }
-    let id = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    on_update
-        .send(manager.list())
-        .map_err(|_| TaskError::internal())?;
-    subscribers.insert(id, on_update);
-    Ok(id)
-}
-#[tauri::command]
-pub fn task_unsubscribe(subscription: u64) {
-    subscribers()
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .remove(&subscription);
+    Ok(TaskResourceReport {
+        process,
+        children,
+        tasks,
+    })
 }
 
 #[cfg(test)]

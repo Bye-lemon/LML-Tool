@@ -52,7 +52,7 @@ export const DTO_SOURCES = [
       "WorkbenchCustomSourceRequest",
     ],
   ],
-  ["src-tauri/src/native_runtime.rs", ["ProcessResources"]],
+  ["src-tauri/src/native_runtime.rs", ["ProcessResources", "ChildResources"]],
   ["src-tauri/src/native_changes.rs", ["NativeChange"]],
   [
     "src-tauri/src/task_manager.rs",
@@ -65,6 +65,10 @@ export const DTO_SOURCES = [
       "TaskResourceUsage",
       "TaskResourceReport",
     ],
+  ],
+  [
+    "src-tauri/src/activity.rs",
+    ["ActivitySource", "ActivityState", "ActivitySnapshot"],
   ],
   ["src-tauri/src/commands/nlp.rs", ["DownloadProgress"]],
   ["src-tauri/src/commands/nlp_embedding.rs", ["EmbeddingDownload"]],

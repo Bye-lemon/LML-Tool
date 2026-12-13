@@ -398,7 +398,9 @@ fn read_page(
     }
     let snapshot = format!(
         "{:x}",
-        Sha256::digest(serde_json::to_vec(&collection).map_err(|e| e.to_string())?)
+        crate::hash::hexd(Sha256::digest(
+            serde_json::to_vec(&collection).map_err(|e| e.to_string())?
+        ))
     );
     if expected_snapshot.is_some_and(|expected| expected != snapshot) {
         return Err("向量库已变化，请重新加载".into());

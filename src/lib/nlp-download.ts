@@ -1,5 +1,5 @@
 import { createStore, useSelector } from "@tanstack/react-store";
-import { loadTokenizer, type TokenizerDownloadProgress } from "@/lib/tauri-commands";
+import { cancelTokenizerLoad, loadTokenizer, type TokenizerDownloadProgress } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenizerSource } from "@/types/nlp";
 
 interface DownloadState {
@@ -8,6 +8,7 @@ interface DownloadState {
   busy: boolean;
   info: TokenizerInfo | null;
   error: string;
+  cancelled: boolean;
   progress: TokenizerDownloadProgress | null;
 }
 const downloadStore = createStore<DownloadState>({
@@ -16,6 +17,7 @@ const downloadStore = createStore<DownloadState>({
   busy: false,
   info: null,
   error: "",
+  cancelled: false,
   progress: null,
 });
 function publish(update: Partial<DownloadState>) {
@@ -34,6 +36,7 @@ export async function startNlpDownload(model: string, source: TokenizerSource) {
     busy: true,
     info: null,
     error: "",
+    cancelled: false,
     progress: { model, source, phase: "waiting", downloaded: 0, total: null, detail: "" },
   });
   let finished = false;
@@ -43,9 +46,23 @@ export async function startNlpDownload(model: string, source: TokenizerSource) {
     });
     publish({ info, model: info.model });
   } catch (e) {
-    publish({ error: e instanceof Error ? e.message : String(e) });
+    const message = e instanceof Error ? e.message : String(e);
+    // 用户主动取消不算失败：卡片上写「已取消」，不弹红色错误。
+    if (downloadStore.get().cancelled || message.includes("已取消")) {
+      publish({ cancelled: true, error: "" });
+    } else {
+      publish({ error: message });
+    }
   } finally {
     finished = true;
     publish({ busy: false, progress: null });
   }
+}
+
+export async function cancelNlpDownload() {
+  const state = downloadStore.get();
+  if (!state.busy || !state.progress || state.progress.phase === "cancelling") return;
+  const accepted = await cancelTokenizerLoad();
+  if (!accepted) return;
+  publish({ cancelled: true, progress: { ...state.progress, phase: "cancelling" } });
 }

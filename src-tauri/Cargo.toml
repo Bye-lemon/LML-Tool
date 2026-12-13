@@ -63,16 +63,15 @@ tokei = { version = "14", default-features = false }
 ignore = "0.4"
 rayon = "1"
 tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
-toml = "0.8"
-toml_edit = "0.22.27"
+toml = "1"
+toml_edit = "0.25"
 serde_norway = "0.9"
 dirs = "7"
-base64 = "0.22"
+base64 = "0.23"
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "net", "io-util", "macros", "time"] }
-getrandom = "0.2"
+getrandom = "0.4"
 httparse = "1"
 # 关闭 default-https-client 以避开 aws-lc-sys（Windows 上 MSVC 编译 C99 易失败），改用 rustls-ring 自建 client
-aws-config = { version = "1.4", default-features = false, features = ["rt-tokio"] }
 aws-sdk-ec2 = { version = "1.4", default-features = false, features = ["behavior-version-latest", "rt-tokio"] }
 aws-credential-types = "1.2"
 aws-smithy-http-client = { version = "1", default-features = false, features = ["default-client", "rustls-ring"] }
@@ -80,32 +79,33 @@ aws-smithy-runtime-api = { version = "1", features = ["client"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "rustls-tls-native-roots", "system-proxy", "socks"] }
 # Official native Xet streaming transport; Windows native TLS avoids aws-lc-sys.
 hf-xet = { version = "=1.6.0", default-features = false, features = ["native-tls", "no-default-cache"] }
-sha2 = "0.10"
-rusqlite = { version = "0.43", features = ["bundled"] }
+sha2 = "0.11"
+rusqlite = { version = "0.44", features = ["bundled"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 sqlite-vec = "=0.1.9"
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }
-tantivy = { version = "=0.26.2", default-features = false, features = ["lz4-compression"] }
-jieba-rs = "=0.11.0"
-quick-xml = { version = "0.41", features = ["serialize"] }
-dom_query = "=0.28.0"
+tantivy = { version = "=0.27.0", default-features = false, features = ["lz4-compression"] }
+jieba-rs = "=0.12.0"
+quick-xml = { version = "0.42", features = ["serialize"] }
+dom_query = "=0.30.0"
 flate2 = "1"
 tar = "0.4"
-resvg = { version = "0.45.1", default-features = false }
-auto-launch = "0.5"
+resvg = { version = "0.51", default-features = false }
+# resvg 不再透出 usvg 的 writer 特性；写回 SVG 需要直接开在 usvg 上。
+usvg = { version = "0.51", default-features = false, features = ["writer"] }
+auto-launch = "0.6"
 argon2 = "0.6"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 rand = "0.10"
 zeroize = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
-object = { version = "0.41", default-features = false, features = ["read", "pe"] }
 semver = "1.0.28"
 
 [target.'cfg(windows)'.dependencies]
-cpal = "0.16"
-keyring = { version = "3", features = ["windows-native"] }
-winreg = "0.55"
+cpal = "0.18"
+keyring = { version = "4", features = ["v1"] }
+winreg = "0.56"
 windows = { version = "0.58", features = [
   "Data_Xml_Dom",
   "UI_Notifications",
@@ -149,17 +149,11 @@ windows = { version = "0.58", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
+keyring = { version = "4", features = ["v1"] }
 
 [target.'cfg(all(not(windows), not(target_os = "macos")))'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service"] }
+keyring = { version = "4", features = ["v1"] }
 
 [[bin]]
 name = "lml-tool"
 path = "src/bin/lml-tool.rs"
-
-# Tantivy 0.26 still requires lru 0.16; the vendor copy backports its pop() panic fix.
-# GTK/GLib are no longer patched: Tauri 2.13 uses glib 0.22 where the VariantStrIter
-# unsoundness (RUSTSEC-2024-0429) is fixed upstream.
-[patch.crates-io]
-lru = { path = "vendor/lru" }

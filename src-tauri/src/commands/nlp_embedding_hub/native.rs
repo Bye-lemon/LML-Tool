@@ -342,7 +342,7 @@ async fn stream_file(
     if size == 0 || total.is_some_and(|n| n != size) || entry.bytes().is_some_and(|n| n != size) {
         return Err("权重下载不完整".into());
     }
-    let digest = format!("{:x}", hash.finalize());
+    let digest = format!("{:x}", crate::hash::hexd(hash.finalize()));
     if entry
         .lfs
         .as_ref()
@@ -529,7 +529,7 @@ pub(super) async fn download(
                     fs::create_dir_all(path.parent().ok_or("模型路径无效")?)
                         .map_err(|e| e.to_string())?;
                     fs::write(&path, bytes).map_err(|e| e.to_string())?;
-                    format!("{:x}", Sha256::digest(bytes))
+                    format!("{:x}", crate::hash::hexd(Sha256::digest(bytes)))
                 } else {
                     stream_file(
                         job,
@@ -563,7 +563,7 @@ pub(super) async fn download(
             .map_err(|e| e.to_string())?;
         }
         active(job)?;
-        let hash = format!("{:x}", fingerprint.finalize());
+        let hash = format!("{:x}", crate::hash::hexd(fingerprint.finalize()));
         let spec = ModelSpec {
             id: format!("local/{hash}"),
             revision: hash.clone(),

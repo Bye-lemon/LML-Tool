@@ -6,7 +6,8 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub mod dto;
@@ -45,7 +46,10 @@ fn confirm_token(action: &str, subject: &str) -> String {
     use sha2::{Digest, Sha256};
     let bucket = now_secs() / 300;
     let payload = format!("lml-tool-dsh-{action}-{subject}-{bucket}");
-    format!("{:x}", Sha256::digest(payload.as_bytes()))
+    format!(
+        "{:x}",
+        crate::hash::hexd(Sha256::digest(payload.as_bytes()))
+    )
 }
 
 fn check_confirm(action: &str, subject: &str, token: &str) -> Result<(), String> {
@@ -59,7 +63,9 @@ fn check_confirm(action: &str, subject: &str, token: &str) -> Result<(), String>
     let bucket = (now_secs() / 300).saturating_sub(1);
     let prev = format!(
         "{:x}",
-        Sha256::digest(format!("lml-tool-dsh-{action}-{subject}-{bucket}").as_bytes())
+        crate::hash::hexd(Sha256::digest(
+            format!("lml-tool-dsh-{action}-{subject}-{bucket}").as_bytes()
+        ))
     );
     if token == prev {
         Ok(())
@@ -218,32 +224,123 @@ fn tool_env() -> Vec<(String, String)> {
     env
 }
 
-/// 启动子进程。Windows 上必须带 CREATE_NO_WINDOW：否则每调用一次 pnpm / node 都会闪出一个控制台窗口。
-fn run_raw(program: &str, args: &[&str], cwd: Option<&Path>) -> (bool, String, String) {
+/// 查询类命令（版本、清单、pnpm -v）的上限：卡住的 registry 请求不该无限等。
+const QUERY_TIMEOUT: Duration = Duration::from_secs(60);
+/// pnpm 安装与回滚的上限。冷缓存装一组插件在 Windows 上要几分钟，但卡死的下载会一直挂着；
+/// 二十分钟足够正常安装跑完，剩下的等待由用户按「取消」结束。
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+/// 停止与拉起 daemon 的脚本上限：脚本本身只做端口探测和进程管理。
+const DAEMON_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// 一次安装/回滚的取消把手。命令层持有副本交给统一任务面板，这里只负责把同一个标志
+/// 传给每个子进程，并在步骤之间检查它。
+#[derive(Clone, Default)]
+pub struct RunControl {
+    cancel: Arc<AtomicBool>,
+}
+impl RunControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn flag(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
+    }
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Acquire)
+    }
+}
+
+/// 同一时刻只允许一次安装或回滚：两次并发改写 package.json 会把清单写成两半。
+static ACTIVE_RUN: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+struct ActiveGuard;
+impl Drop for ActiveGuard {
+    fn drop(&mut self) {
+        *ACTIVE_RUN.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+}
+fn begin_run(control: &RunControl) -> Result<ActiveGuard, String> {
+    let mut slot = ACTIVE_RUN.lock().unwrap_or_else(|p| p.into_inner());
+    if slot.is_some() {
+        return Err("已有安装或回滚正在进行，请等它结束或先取消".into());
+    }
+    *slot = Some(control.flag());
+    Ok(ActiveGuard)
+}
+/// 页面「取消安装」按钮的入口：取消当前那一次运行。
+pub fn cancel_active_run() -> bool {
+    let slot = ACTIVE_RUN.lock().unwrap_or_else(|p| p.into_inner());
+    match slot.as_ref() {
+        Some(flag) => {
+            flag.store(true, Ordering::Release);
+            true
+        }
+        None => false,
+    }
+}
+
+/// 启动子进程。Windows 上必须带 CREATE_NO_WINDOW：否则每调用一次 pnpm / node 都会闪出控制台窗口。
+/// 一律走 process::run_observed：它把进程挂进 Job Object，超时或取消时杀掉整棵进程树。
+fn run_controlled(
+    program: &str,
+    args: &[&str],
+    cwd: Option<&Path>,
+    timeout: Duration,
+    control: Option<&RunControl>,
+) -> (bool, String, String) {
     let mut command = spawn::hidden_command(program);
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.args(args);
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
     for (key, value) in tool_env() {
         command.env(key, value);
     }
-    match command.output() {
+    let flag = control.map(RunControl::flag);
+    match crate::process::run_observed(&mut command, timeout, flag.as_deref(), None) {
         Ok(output) => (
             output.status.success(),
             String::from_utf8_lossy(&output.stdout).to_string(),
             String::from_utf8_lossy(&output.stderr).to_string(),
         ),
-        Err(error) => (false, String::new(), error.to_string()),
+        // 超时与取消都以失败返回，错误文本里写清是哪种。
+        Err(error) => (false, String::new(), error),
     }
 }
 
+fn run_raw(program: &str, args: &[&str], cwd: Option<&Path>) -> (bool, String, String) {
+    run_controlled(program, args, cwd, QUERY_TIMEOUT, None)
+}
+
 fn run_lines(program: &str, args: &[&str], cwd: Option<&Path>) -> (bool, Vec<String>) {
-    let (ok, stdout, stderr) = run_raw(program, args, cwd);
+    split_lines(run_raw(program, args, cwd))
+}
+
+fn run_lines_timed(
+    program: &str,
+    args: &[&str],
+    cwd: Option<&Path>,
+    timeout: Duration,
+) -> (bool, Vec<String>) {
+    split_lines(run_controlled(program, args, cwd, timeout, None))
+}
+
+/// 安装/回滚路径：带取消标志与安装级超时。
+fn run_lines_controlled(
+    program: &str,
+    args: &[&str],
+    cwd: Option<&Path>,
+    control: &RunControl,
+) -> (bool, Vec<String>) {
+    split_lines(run_controlled(
+        program,
+        args,
+        cwd,
+        INSTALL_TIMEOUT,
+        Some(control),
+    ))
+}
+
+fn split_lines((ok, stdout, stderr): (bool, String, String)) -> (bool, Vec<String>) {
     let mut lines = stdout.lines().map(str::to_string).collect::<Vec<_>>();
     lines.extend(stderr.lines().map(str::to_string));
     (ok, lines)
@@ -750,8 +847,10 @@ fn subject(profile: &str, plugins: &[String]) -> String {
 
 pub fn apply(
     request: ApplyRequestDto,
+    control: &RunControl,
     on_event: impl FnMut(PluginRunEvent) -> bool,
 ) -> Result<PluginRunDto, String> {
+    let _guard = begin_run(control)?;
     let profile = resolve_profile(Some(&request.profile))?;
     let plugins = canonical_plugins(&request.profile, &request.plugins)?;
     check_confirm(
@@ -762,13 +861,14 @@ pub fn apply(
     if request.dry_run {
         return Ok(PluginRunDto {
             ok: true,
+            cancelled: false,
             strategy: "none".into(),
             message: "预演完成，未安装".into(),
             steps: vec!["dry-run：未做任何改动".into()],
             snapshot: None,
         });
     }
-    run_install(&profile, &plugins, &request.targets, on_event)
+    run_install(&profile, &plugins, &request.targets, control, on_event)
 }
 
 fn canonical_plugins(profile: &str, plugins: &[String]) -> Result<Vec<String>, String> {
@@ -816,16 +916,19 @@ pub fn rollback(
     profile: &str,
     snapshot: &str,
     token: &str,
+    control: &RunControl,
     on_event: impl FnMut(PluginRunEvent) -> bool,
 ) -> Result<PluginRunDto, String> {
+    let _guard = begin_run(control)?;
     let profile_path = resolve_profile(Some(profile))?;
     check_confirm("rollback", &format!("{profile}|{snapshot}"), token)?;
-    restore_snapshot(&profile_path, snapshot, on_event)
+    restore_snapshot(&profile_path, snapshot, control, on_event)
 }
 
 fn restore_snapshot(
     profile: &Path,
     snapshot: &str,
+    control: &RunControl,
     mut on_event: impl FnMut(PluginRunEvent) -> bool,
 ) -> Result<PluginRunDto, String> {
     let dir = profile.join(snapshot);
@@ -855,14 +958,24 @@ fn restore_snapshot(
     if !ok {
         steps.push("未找到 pnpm，未重新安装".into());
     } else {
-        let (success, lines) = run_lines(&pnpm, &["install", "--frozen-lockfile"], Some(profile));
+        let (success, lines) = run_lines_controlled(
+            &pnpm,
+            &["install", "--frozen-lockfile"],
+            Some(profile),
+            control,
+        );
         steps.extend(lines.into_iter().filter(|line| !line.trim().is_empty()));
-        if !success {
+        if control.cancelled() {
+            steps.push(
+                "已取消：进程树已终止，快照文件已恢复，node_modules 可能未回到快照状态".into(),
+            );
+        } else if !success {
             steps.push("恢复快照后安装失败，请查看输出".into());
         }
     }
     Ok(PluginRunDto {
-        ok: true,
+        ok: !control.cancelled(),
+        cancelled: control.cancelled(),
         strategy: "rollback".into(),
         message: format!("已回滚到 {snapshot}"),
         steps,
@@ -881,6 +994,7 @@ fn run_install(
     profile: &Path,
     plugins: &[String],
     targets_by_name: &std::collections::BTreeMap<String, String>,
+    control: &RunControl,
     mut on_event: impl FnMut(PluginRunEvent) -> bool,
 ) -> Result<PluginRunDto, String> {
     let mut steps = Vec::new();
@@ -934,6 +1048,7 @@ fn run_install(
         };
         return Ok(PluginRunDto {
             ok: true,
+            cancelled: false,
             strategy: "none".into(),
             message,
             steps,
@@ -942,6 +1057,13 @@ fn run_install(
     }
 
     let settings = load_settings();
+    // 取消时给用户的说法要跟实际收尾一致：建过快照才会回退清单。
+    let cancel_message = if settings.auto_snapshot {
+        "已取消：pnpm 进程树已终止，清单与锁文件已回退，node_modules 可能停在半完成状态"
+    } else {
+        "已取消：pnpm 进程树已终止，清单保留目标版本；请重新安装后再使用"
+    }
+    .to_string();
 
     // 1. 快照
     let mut snapshot = None;
@@ -950,6 +1072,19 @@ fn run_install(
         let created = create_snapshot(profile, "更新前自动快照")?;
         snapshot = Some(created.id.clone());
         emit("log", "", format!("快照 {}", created.id), 0.08, "snapshot");
+    }
+
+    // 取消发生在动文件之前时直接收尾：此时 daemon 还没停、清单也没改。
+    if control.cancelled() {
+        emit("log", "", cancel_message.clone(), 0.1, "snapshot");
+        return Ok(PluginRunDto {
+            ok: false,
+            cancelled: true,
+            strategy: "none".into(),
+            message: cancel_message,
+            steps,
+            snapshot,
+        });
     }
 
     // 2. 停止占用进程：必须看到端口空出来才继续
@@ -989,6 +1124,7 @@ fn run_install(
         emit("phase", "", message.clone(), 0.15, "error");
         return Ok(PluginRunDto {
             ok: false,
+            cancelled: false,
             strategy: "none".into(),
             message,
             steps,
@@ -1049,14 +1185,17 @@ fn run_install(
             0.3,
             "install",
         );
-        let (mut success, mut lines) = run_lines(&pnpm, &args, Some(profile));
+        let (mut success, mut lines) = run_lines_controlled(&pnpm, &args, Some(profile), control);
         for line in lines.iter().take(200) {
             if !line.trim().is_empty() {
                 emit("log", "", line.clone(), 0.4, "install");
             }
         }
 
-        if !success && lock_existed && looks_like_lockfile_mismatch(&lines) {
+        // 取消后不再重试：重试会立刻又拉起一个 pnpm，用户等的就是它停下。
+        if control.cancelled() {
+            install_error = Some(cancel_message.clone());
+        } else if !success && lock_existed && looks_like_lockfile_mismatch(&lines) {
             // 预期内的不一致：放宽一次，但把"不再受锁文件约束"说出来。
             emit(
                 "phase",
@@ -1065,7 +1204,8 @@ fn run_install(
                 0.5,
                 "install",
             );
-            let (retry_ok, retry_lines) = run_lines(&pnpm, &["install"], Some(profile));
+            let (retry_ok, retry_lines) =
+                run_lines_controlled(&pnpm, &["install"], Some(profile), control);
             for line in retry_lines.iter().take(200) {
                 if !line.trim().is_empty() {
                     emit("log", "", line.clone(), 0.55, "install");
@@ -1083,7 +1223,8 @@ fn run_install(
                 "install",
             );
             std::thread::sleep(Duration::from_secs(3));
-            let (retry_ok, retry_lines) = run_lines(&pnpm, &args, Some(profile));
+            let (retry_ok, retry_lines) =
+                run_lines_controlled(&pnpm, &args, Some(profile), control);
             for line in retry_lines.iter().take(200) {
                 if !line.trim().is_empty() {
                     emit("log", "", line.clone(), 0.55, "install");
@@ -1093,7 +1234,7 @@ fn run_install(
             lines = retry_lines;
         }
 
-        if !success {
+        if !success && !control.cancelled() {
             if looks_like_network_failure(&lines) {
                 install_error = Some(
                     "pnpm 下载失败（网络中断，常见于镜像源 ECONNRESET）；可换源或稍后重试".into(),
@@ -1105,7 +1246,7 @@ fn run_install(
                 install_error = Some(format!("pnpm 安装失败：{}", tail_lines(&lines, 3)));
             }
         }
-        installed_ok = success;
+        installed_ok = success && !control.cancelled();
     } else {
         emit(
             "log",
@@ -1117,41 +1258,49 @@ fn run_install(
     }
 
     // 5. 校验
-    emit("phase", "", "校验安装结果".into(), 0.7, "verify");
-    let after = build_inventory(profile, &settings)?;
+    // 取消后不跑校验：版本必然还没到目标，查一遍只会多拖一次进程启动。
+    let cancelled = control.cancelled();
     let mut failed = Vec::new();
     let mut verified = Vec::new();
-    for name in &outdated {
-        let row = after.rows.iter().find(|row| &row.name == name);
-        match row {
-            Some(row)
-                if row.installed == target_version(row) || row.source == PluginSourceKind::Git =>
-            {
-                verified.push(name.clone());
-                emit(
-                    "log",
+    if cancelled {
+        emit("log", "", cancel_message.clone(), 0.62, "install");
+        failed.push(cancel_message.clone());
+    } else {
+        emit("phase", "", "校验安装结果".into(), 0.7, "verify");
+        let after = build_inventory(profile, &settings)?;
+        for name in &outdated {
+            let row = after.rows.iter().find(|row| &row.name == name);
+            match row {
+                Some(row)
+                    if row.installed == target_version(row)
+                        || row.source == PluginSourceKind::Git =>
+                {
+                    verified.push(name.clone());
+                    emit(
+                        "log",
+                        name,
+                        format!("{} → {}", row.installed, target_version(row)),
+                        0.75,
+                        "verify",
+                    );
+                }
+                Some(row) => failed.push(format!(
+                    "{} 安装后版本仍是 {}（目标 {}）",
                     name,
-                    format!("{} → {}", row.installed, target_version(row)),
-                    0.75,
-                    "verify",
-                );
+                    row.installed,
+                    target_version(row)
+                )),
+                None => failed.push(format!("{name} 不在安装后的清单里")),
             }
-            Some(row) => failed.push(format!(
-                "{} 安装后版本仍是 {}（目标 {}）",
-                name,
-                row.installed,
-                target_version(row)
-            )),
-            None => failed.push(format!("{name} 不在安装后的清单里")),
         }
-    }
-    if let Some(reason) = &install_error {
-        if !installed_ok {
-            failed.insert(0, reason.clone());
+        if let Some(reason) = &install_error {
+            if !installed_ok {
+                failed.insert(0, reason.clone());
+            }
         }
-    }
-    if !installed_ok && failed.is_empty() {
-        failed.push("pnpm 安装返回失败".into());
+        if !installed_ok && failed.is_empty() {
+            failed.push("pnpm 安装返回失败".into());
+        }
     }
 
     // 6. 自动回退失败的插件
@@ -1236,7 +1385,9 @@ fn run_install(
     }
 
     let ok = failed.is_empty();
-    let message = if ok {
+    let message = if cancelled {
+        cancel_message.clone()
+    } else if ok {
         format!("{} 个插件已更新并通过校验", verified.len())
     } else {
         failed.join("；")
@@ -1244,6 +1395,7 @@ fn run_install(
     steps.extend(failed.iter().cloned());
     Ok(PluginRunDto {
         ok,
+        cancelled,
         strategy: if has_pnpm {
             "pnpm".into()
         } else {
@@ -1311,10 +1463,11 @@ fn node_bin() -> String {
 
 fn stop_daemon(profile: &Path, name: &str) {
     if let Some(script) = daemon_script(profile, name) {
-        let _ = run_lines(
+        let _ = run_lines_timed(
             &node_bin(),
             &[script.to_string_lossy().as_ref(), "daemon", "stop"],
             Some(profile),
+            DAEMON_TIMEOUT,
         );
     }
 }
@@ -1354,7 +1507,12 @@ fn start_daemon(profile: &Path, name: &str, port: u16) -> Result<(), String> {
         if attempt > 0 {
             std::thread::sleep(Duration::from_millis(1500));
         }
-        let (ok, lines) = run_lines(&node_bin(), &[&script, "daemon", "ensure"], Some(profile));
+        let (ok, lines) = run_lines_timed(
+            &node_bin(),
+            &[&script, "daemon", "ensure"],
+            Some(profile),
+            DAEMON_TIMEOUT,
+        );
         if !ok {
             last = tail_lines(&lines, 4);
             continue;
@@ -1725,6 +1883,9 @@ mod window_visibility {
 
     /// 页面里剩下的唯一子进程是 pnpm（git 只对 git 跟踪的插件才会调用，安装 daemon 才跑 node）。
     /// 这里验证：通过 spawn::hidden_command 启动 pnpm 时，不会再留下一个常驻的 conhost。
+    ///
+    /// 这条断言看的是全机 conhost 增量，注册表一慢就会挂住或误报，所以先给命令加超时：
+    /// 拿不到结果就跳过，而不是让整个测试进程等网络。
     #[cfg(windows)]
     #[test]
     fn pnpm_shim_leaves_no_console_host() {
@@ -1742,13 +1903,16 @@ mod window_visibility {
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
-            command.output().expect("spawn pnpm")
+            crate::process::run(&mut command, std::time::Duration::from_secs(60))
         };
         // 预热：第一次启动可能带出一次性的解释器宿主。
         let _ = run();
         std::thread::sleep(std::time::Duration::from_millis(800));
         let before = conhost_pids();
-        let output = run();
+        let Ok(output) = run() else {
+            // 网络或 registry 不可用：这条测试证明不了 conhost 行为，跳过而不是误报。
+            return;
+        };
         assert!(
             output.status.success(),
             "{}",
@@ -1824,5 +1988,33 @@ mod window_visibility {
             let _ = CloseHandle(snapshot);
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod run_control_tests {
+    use super::*;
+
+    // 一个测试覆盖注册表全生命周期：并行跑两个测试会互相看到同一个 ACTIVE_RUN。
+    #[test]
+    fn only_one_run_at_a_time_and_cancel_reaches_the_active_flag() {
+        assert!(!cancel_active_run(), "空闲时取消应返回 false");
+        let first = RunControl::new();
+        let guard = begin_run(&first).expect("第一次运行应能登记");
+        assert!(
+            begin_run(&RunControl::new()).is_err(),
+            "同一时刻只允许一个安装或回滚"
+        );
+        assert!(!first.cancelled());
+        assert!(cancel_active_run());
+        assert!(first.cancelled(), "取消必须落到正在跑的那一个标志上");
+        drop(guard);
+
+        // 结束后能再跑，且新的标志不会被上一次的取消带偏。
+        let second = RunControl::new();
+        let guard = begin_run(&second).expect("结束后应能重新登记");
+        assert!(!second.cancelled());
+        drop(guard);
+        assert!(!cancel_active_run());
     }
 }

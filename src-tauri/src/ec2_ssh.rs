@@ -84,7 +84,7 @@ fn save_bindings_at(path: &std::path::Path, bindings: &[Binding]) -> Result<(), 
     };
     let bytes =
         serde_json::to_vec_pretty(&file).map_err(|error| format!("序列化绑定失败：{error}"))?;
-    crate::atomic_file::write(&path, &bytes)
+    crate::atomic_file::write(path, &bytes)
 }
 
 /// 取 SSH 配置行里第一个空白前的关键字和其余内容；关键字大小写不敏感，空白含 tab。
@@ -267,12 +267,14 @@ fn sync_with_ip(binding: &Binding, ip: String) -> SyncResult {
 }
 
 /// 同步实现；store 与绑定文件路径可注入，测试用临时文件走同一条逻辑。
+type SyncWriter<'a> = dyn Fn(&str, &str) -> Result<(), String> + 'a;
+
 fn sync_at(
     binding: &Binding,
     ip: String,
     store: Option<&ssh_config::Store>,
     bindings_path: Option<&std::path::Path>,
-    writer: Option<&dyn Fn(&str, &str) -> Result<(), String>>,
+    writer: Option<&SyncWriter<'_>>,
 ) -> SyncResult {
     if ip.trim().is_empty() {
         return failed(binding, "实例还没有可用 IP（可能未开机）".to_string());

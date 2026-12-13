@@ -10,7 +10,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let mut nonce = [0u8; 8];
-        getrandom::getrandom(&mut nonce).unwrap();
+        getrandom::fill(&mut nonce).unwrap();
         let root = std::env::temp_dir().join(format!(
             "lml-storage-test-{}-{:x}",
             std::process::id(),
@@ -295,7 +295,7 @@ fn cross_volume_migration_copies_and_keeps_the_old_path_readable() {
     let target_parent = std::env::current_dir().unwrap().join("target");
     fs::create_dir_all(&target_parent).unwrap();
     let mut nonce = [0u8; 8];
-    getrandom::getrandom(&mut nonce).unwrap();
+    getrandom::fill(&mut nonce).unwrap();
     let target = target_parent.join(format!(
         "lml-storage-cross-test-{:x}",
         u64::from_le_bytes(nonce)

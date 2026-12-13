@@ -10,11 +10,11 @@ pub struct Recording {
 }
 
 pub fn devices() -> Result<Vec<String>, String> {
-    cpal::default_host()
+    Ok(cpal::default_host()
         .input_devices()
         .map_err(|e| e.to_string())?
-        .map(|device| device.name().map_err(|e| e.to_string()))
-        .collect()
+        .map(|device| device.to_string())
+        .collect())
 }
 
 impl Recording {
@@ -47,15 +47,15 @@ impl Recording {
         let device = if let Some(name) = name.filter(|name| !name.is_empty()) {
             host.input_devices()
                 .map_err(|e| e.to_string())?
-                .find(|d| d.name().ok().as_deref() == Some(name))
+                .find(|d| d.to_string() == name)
         } else {
             host.default_input_device()
         }
         .ok_or("找不到录音设备")?;
         let supported = device.default_input_config().map_err(|e| e.to_string())?;
-        let config: cpal::StreamConfig = supported.clone().into();
+        let config: cpal::StreamConfig = supported.into();
         let samples = Arc::new(Mutex::new(Vec::with_capacity(
-            config.sample_rate.0 as usize * 120,
+            config.sample_rate as usize * 120,
         )));
         let error = Arc::new(Mutex::new(None));
         let stream = match supported.sample_format() {
@@ -74,7 +74,7 @@ impl Recording {
             stream,
             samples,
             error,
-            rate: config.sample_rate.0,
+            rate: config.sample_rate,
         })
     }
 
@@ -115,11 +115,11 @@ where
     f32: cpal::FromSample<T>,
 {
     let channels = config.channels as usize;
-    let limit = config.sample_rate.0 as usize * 120;
+    let limit = config.sample_rate as usize * 120;
     let capture_error = error.clone();
     device
         .build_input_stream(
-            config,
+            *config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
                 if let Ok(mut output) = samples.lock() {
                     for frame in data.chunks_exact(channels) {

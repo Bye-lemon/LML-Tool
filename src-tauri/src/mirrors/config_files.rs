@@ -295,7 +295,7 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let name = e.name().as_ref().to_string();
                 if name == "mirror" && is_lml_mirror_start(&e) {
                     skip_until_mirror_end = true;
                     write_lml_mirror(&mut writer, mirror_url)?;
@@ -324,7 +324,7 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
                 writer.write_event(Event::Start(e)).map_err(xml_write_err)?;
             }
             Ok(Event::End(e)) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let name = e.name().as_ref().to_string();
                 if skip_until_mirror_end {
                     if name == "mirror" {
                         depth = depth.saturating_sub(1);
@@ -397,7 +397,7 @@ pub(crate) fn upsert_maven_mirror(xml: &str, mirror_url: &str) -> Result<String,
 
 fn is_lml_mirror_start(e: &BytesStart<'_>) -> bool {
     for attr in e.attributes().flatten() {
-        if attr.key.as_ref() == b"id" {
+        if attr.key.as_ref() == "id" {
             if let Ok(v) = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0) {
                 return v == LML_MAVEN_MIRROR_ID;
             }
@@ -560,14 +560,14 @@ fn extract_lml_mirror_url(xml: &str) -> Option<String> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
-                if e.name().as_ref() == b"mirror" && is_lml_mirror_start(&e) {
+                if e.name().as_ref() == "mirror" && is_lml_mirror_start(&e) {
                     in_lml = true;
                 }
             }
             Ok(Event::Empty(e)) => {
-                if e.name().as_ref() == b"mirror" && is_lml_mirror_start(&e) {
+                if e.name().as_ref() == "mirror" && is_lml_mirror_start(&e) {
                     for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"url" {
+                        if attr.key.as_ref() == "url" {
                             if let Ok(v) = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)
                             {
                                 return Some(v.into_owned());
@@ -577,7 +577,7 @@ fn extract_lml_mirror_url(xml: &str) -> Option<String> {
                 }
             }
             Ok(Event::End(e)) => {
-                if e.name().as_ref() == b"mirror" {
+                if e.name().as_ref() == "mirror" {
                     in_lml = false;
                 }
             }

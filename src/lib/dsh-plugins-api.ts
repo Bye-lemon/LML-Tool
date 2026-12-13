@@ -77,6 +77,10 @@ export async function applyDshPluginUpdates(
   return invoke<PluginRun>("dsh_plugins_apply", { request, onEvent: channel });
 }
 
+export function cancelDshPluginRun(): Promise<boolean> {
+  return invoke<boolean>("dsh_plugins_cancel");
+}
+
 export function getDshPluginRollbackToken(profile: string, snapshot: string): Promise<string> {
   return invoke<string>("dsh_plugins_rollback_token", { profile, snapshot });
 }

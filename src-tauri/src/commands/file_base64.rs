@@ -170,7 +170,9 @@ fn binary_target(header: &str) -> Result<String, String> {
     }
     let bytes = header
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let value = std::str::from_utf8(pair).map_err(|_| "保存路径无效")?;
             u8::from_str_radix(value, 16).map_err(|_| "保存路径无效")

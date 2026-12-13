@@ -51,7 +51,7 @@ pub fn replace(text: &str, executable: &str, rules: &[Replacement]) -> String {
                 .is_none_or(|e| e.eq_ignore_ascii_case(executable))
         })
         .collect();
-    rules.sort_by(|a, b| b.from.chars().count().cmp(&a.from.chars().count()));
+    rules.sort_by_key(|rule| std::cmp::Reverse(rule.from.chars().count()));
     let mut output = String::with_capacity(text.len());
     let mut offset = 0;
     while offset < text.len() {

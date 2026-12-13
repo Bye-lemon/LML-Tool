@@ -23,6 +23,9 @@ fn changed() -> &'static tokio::sync::Notify {
     NOTICE.get_or_init(tokio::sync::Notify::new)
 }
 const IDLE: Duration = Duration::from_secs(300);
+/// 面板「停止」用的标志：推理等待循环每 50 毫秒看一次，看到就退出，
+/// 退出路径会把进程从槽里丢掉（ManagedProcess 的 Drop 杀掉整棵树）。
+static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn idle_delay() -> Option<Duration> {
     let mut guard = slot().try_lock().ok()?;
     if guard
@@ -60,6 +63,43 @@ pub(crate) fn release(expected: &str) -> Result<(), String> {
 /// Call only while the download/cache lock excludes active inference.
 pub(crate) fn release_all() -> Result<(), String> {
     *slot().lock().map_err(|_| "本机运行时锁错误")? = None;
+    changed().notify_one();
+    Ok(())
+}
+
+/// 面板里那一行的只读快照。用 try_lock：推理进行中槽是被占着的，
+/// 面板不能为了画一行就把自己卡到推理结束。
+pub(crate) struct ResidentStatus {
+    pub key: String,
+    pub pid: Option<u32>,
+    /// 距离空闲回收还有多少秒。
+    pub release_in_seconds: u64,
+    pub busy: bool,
+}
+pub(crate) fn status() -> Option<ResidentStatus> {
+    match slot().try_lock() {
+        Ok(guard) => guard.as_ref().map(|worker| ResidentStatus {
+            key: worker.key.clone(),
+            pid: Some(worker.process.child.id()),
+            release_in_seconds: IDLE.saturating_sub(worker.last_used.elapsed()).as_secs(),
+            busy: false,
+        }),
+        // 锁被推理握着：确实有人在用这个运行时，只是拿不到 pid。
+        Err(_) => Some(ResidentStatus {
+            key: String::new(),
+            pid: None,
+            release_in_seconds: 0,
+            busy: true,
+        }),
+    }
+}
+
+/// 停止常驻运行时：空闲就直接丢掉进程，推理中就置标志等它自己退出。
+pub(crate) fn request_stop() -> Result<(), String> {
+    STOP.store(true, std::sync::atomic::Ordering::Release);
+    if let Ok(mut guard) = slot().try_lock() {
+        *guard = None;
+    }
     changed().notify_one();
     Ok(())
 }
@@ -119,6 +159,8 @@ pub(crate) fn execute(
     channel: Option<crate::progress_channel::HostChannel<Value>>,
 ) -> Result<(), String> {
     start_reaper();
+    // 新的推理请求清掉上一次的停止标记。
+    STOP.store(false, std::sync::atomic::Ordering::Release);
     let mut guard = slot().lock().map_err(|_| "本机运行时锁错误")?;
     if cancelled.load(std::sync::atomic::Ordering::Acquire) {
         return Err("本机推理已取消".into());
@@ -148,6 +190,9 @@ pub(crate) fn execute(
         loop {
             if cancelled.load(std::sync::atomic::Ordering::Acquire) {
                 return Err("本机推理已取消".into());
+            }
+            if STOP.load(std::sync::atomic::Ordering::Acquire) {
+                return Err("本机推理运行时已停止，请重新发起".into());
             }
             if Instant::now() >= deadline {
                 return Err("本机推理超时，已终止进程树".into());

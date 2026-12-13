@@ -109,7 +109,7 @@ async fn streams_to_disk_checks_hash_and_rejects_corruption_without_overwriting_
         size: Some(body.len() as u64),
         lfs: Some(LfsFile {
             size: None,
-            sha256: Some(format!("{:x}", Sha256::digest(body))),
+            sha256: Some(format!("{:x}", crate::hash::hexd(Sha256::digest(body)))),
         }),
     };
     let (url, task) = server(response.clone()).await;
@@ -212,4 +212,16 @@ async fn bounds_streamed_bytes_even_without_content_length_and_cancels_before_cr
     .is_err());
     assert!(!temp.join("cancelled").exists());
     fs::remove_dir_all(temp).unwrap();
+}
+
+#[test]
+fn only_prepare_requests_register_the_environment_activity() {
+    // 首次准备才登记活动；已就绪之后的普通推理不往面板里塞行。
+    assert!(runtime::prepare_requested(&serde_json::json!({
+        "prepareRuntime": true
+    })));
+    assert!(!runtime::prepare_requested(&serde_json::json!({
+        "prepareRuntime": false
+    })));
+    assert!(!runtime::prepare_requested(&serde_json::json!({})));
 }

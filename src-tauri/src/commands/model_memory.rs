@@ -90,8 +90,8 @@ impl Weights {
         }
         // Expert tensors may change precision too; keep their totals in step with the cast.
         if self.expert_bytes > 0 && self.bytes > 0 {
-            result.expert_bytes = ((self.expert_bytes as u128 * result.bytes as u128)
-                / self.bytes as u128) as u64;
+            result.expert_bytes =
+                ((self.expert_bytes as u128 * result.bytes as u128) / self.bytes as u128) as u64;
             result.expert_params = self.expert_params;
         }
         result
@@ -314,22 +314,24 @@ fn model_shape(text: &Value, config: &Value) -> Result<Shape, String> {
             "n_ctx",
         ],
     );
-    let rope_table = if (text.get("rope_theta").is_some() || number(text, &["qk_rope_head_dim"]).unwrap_or(0) > 0)
+    let rope_table = if (text.get("rope_theta").is_some()
+        || number(text, &["qk_rope_head_dim"]).unwrap_or(0) > 0)
         && max_tokens.is_some()
     {
-        max_tokens.unwrap_or(0).saturating_mul(head_dim).saturating_mul(2)
+        max_tokens
+            .unwrap_or(0)
+            .saturating_mul(head_dim)
+            .saturating_mul(2)
     } else {
         0
     };
-    let compress_ratio = text["compress_ratios"]
-        .as_array()
-        .and_then(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_u64())
-                .filter(|value| *value > 0)
-                .min()
-        });
+    let compress_ratio = text["compress_ratios"].as_array().and_then(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_u64())
+            .filter(|value| *value > 0)
+            .min()
+    });
     Ok(Shape {
         hidden,
         layers,
@@ -466,9 +468,17 @@ fn graph_capacity(engine: kv::Engine, gpu_gib: f64, tp: u64) -> f64 {
     if gpu_gib < 20.0 {
         8.0
     } else if gpu_gib < 35.0 {
-        if tp < 4 { 48.0 } else { 160.0 }
+        if tp < 4 {
+            48.0
+        } else {
+            160.0
+        }
     } else if gpu_gib < 60.0 {
-        if tp < 4 { 32.0 } else { 160.0 }
+        if tp < 4 {
+            32.0
+        } else {
+            160.0
+        }
     } else if tp < 4 && gpu_gib < 160.0 {
         256.0
     } else {
@@ -536,9 +546,8 @@ fn overhead_bytes(
     let moe = if shape.moe { 1.0 } else { 0.0 };
     let hybrid = if shape.linear_layers { 1.0 } else { 0.0 };
 
-    let graph_small = 0.16 * GIB
-        + layers * (5.4 * MIB + moe * 5.6 * MIB)
-        + 6174.0 * (hidden + intermediate);
+    let graph_small =
+        0.16 * GIB + layers * (5.4 * MIB + moe * 5.6 * MIB) + 6174.0 * (hidden + intermediate);
     let graph_large = 0.29 * GIB
         + layers * (moe * 12.9 * MIB + hybrid * 7.6 * MIB + 248.8 * hidden)
         + 23908.0 * (hidden + intermediate);
@@ -566,7 +575,11 @@ fn overhead_bytes(
     } else {
         let small = 2048.0 * (6.6 * intermediate / ranks + 24.0 * activation_width);
         let mut workspace = if hardware.hopper {
-            (if engine == kv::Engine::Vllm { 0.55 } else { 0.70 }) + 0.35 / ranks
+            (if engine == kv::Engine::Vllm {
+                0.55
+            } else {
+                0.70
+            }) + 0.35 / ranks
         } else {
             0.72 / ranks
         };
@@ -589,7 +602,11 @@ fn overhead_bytes(
     if shape.linear_layers && shape.linear_value_heads > 0 {
         let width = shape.linear_value_head_dim.max(1) as f64;
         let local_width = (shape.linear_value_heads as f64 / ranks).ceil() * width;
-        let per_token = if engine == kv::Engine::Vllm { 24.0 } else { 96.0 };
+        let per_token = if engine == kv::Engine::Vllm {
+            24.0
+        } else {
+            96.0
+        };
         activations += tokens_f * local_width * per_token;
     }
 
@@ -598,8 +615,10 @@ fn overhead_bytes(
     if let (Some(ratio), true) = (shape.compress_ratio, engine == kv::Engine::Vllm) {
         let ratio = ratio.max(1) as f64;
         let keys = (ceiling / ratio).ceil();
-        buffers +=
-            tokens_f.min(4.0) * (keys + shape.sliding_window.unwrap_or(0) as f64 + tokens_f) * head_dim * 2.0;
+        buffers += tokens_f.min(4.0)
+            * (keys + shape.sliding_window.unwrap_or(0) as f64 + tokens_f)
+            * head_dim
+            * 2.0;
         if shape.index_head_dim.is_some() {
             activations += tokens_f.min(capacity) * keys * 4.0;
         }
@@ -660,8 +679,8 @@ fn overhead_bytes(
         }
     }
 
-    let mut non_torch = (0.27 * GIB / 256.0 + fraction * (0.87 * GIB / 1024.0 - 0.27 * GIB / 256.0))
-        * bounded;
+    let mut non_torch =
+        (0.27 * GIB / 256.0 + fraction * (0.87 * GIB / 1024.0 - 0.27 * GIB / 256.0)) * bounded;
     if !hardware.hopper {
         non_torch *= head_factor;
     }
@@ -1661,14 +1680,7 @@ fn assemble(assembly: Assembly) -> Result<Value, String> {
     let (activations, graphs, runtime) = if format_is_gguf {
         llama_overhead(&shape, tokens, gpu_gib.unwrap_or(80.0))
     } else {
-        overhead_bytes(
-            &shape,
-            tokens,
-            batch,
-            gpu_gib.unwrap_or(80.0),
-            engine,
-            tp,
-        )
+        overhead_bytes(&shape, tokens, batch, gpu_gib.unwrap_or(80.0), engine, tp)
     };
     let encoder_peak = encoder_bytes(encoder.as_ref(), tokens);
     let overhead = activations
@@ -1677,7 +1689,8 @@ fn assemble(assembly: Assembly) -> Result<Value, String> {
         .saturating_add(encoder_peak);
     // GGUF is sharded by layer count (llama.cpp -ts), so the busiest card carries the
     // rounded-up layer share; safetensors shards by tensor parallelism and divides evenly.
-    let expert_parallel = shape.moe && shape.experts > 1 && casted.expert_bytes > 0 && !format_is_gguf;
+    let expert_parallel =
+        shape.moe && shape.experts > 1 && casted.expert_bytes > 0 && !format_is_gguf;
     let expert_per_gpu = if format_is_gguf {
         layer_split_share(casted.expert_bytes, shape.layers, tp)
     } else if expert_parallel {
@@ -1689,7 +1702,10 @@ fn assemble(assembly: Assembly) -> Result<Value, String> {
     let weights_per_gpu = if format_is_gguf {
         layer_split_share(casted.bytes, shape.layers, tp)
     } else if expert_parallel && tp > 1 {
-        let dense_per_gpu = casted.bytes.saturating_sub(casted.expert_bytes).div_ceil(tp);
+        let dense_per_gpu = casted
+            .bytes
+            .saturating_sub(casted.expert_bytes)
+            .div_ceil(tp);
         dense_per_gpu.saturating_add(expert_per_gpu)
     } else {
         casted.bytes.div_ceil(tp)
@@ -1708,10 +1724,7 @@ fn assemble(assembly: Assembly) -> Result<Value, String> {
     if expert_parallel && tp > 1 && shape.experts % tp != 0 {
         warnings.push(format!(
             "专家数 {} 不能被张量并行 {} 整除：按每卡 ceil({}/{}) 个专家估算（vLLM 会补齐专家）。",
-            shape.experts,
-            tp,
-            shape.experts,
-            tp
+            shape.experts, tp, shape.experts, tp
         ));
     }
     let utilization = if engine == kv::Engine::Sglang {
@@ -1928,7 +1941,8 @@ async fn estimate_gguf(
                 notes: vec![
                     "权重按 GGUF 张量偏移与文件大小统计，未读取权重数据。".into(),
                     "KV 缓存按 GGUF 元数据的层数、KV 头数与上下文计算。".into(),
-                    "运行时开销按 llama.cpp 的 compute buffer 与运行时预留口径估算，不计 CUDA 图。".into(),
+                    "运行时开销按 llama.cpp 的 compute buffer 与运行时预留口径估算，不计 CUDA 图。"
+                        .into(),
                 ],
                 weight_dtype: "auto".into(),
                 kv_dtype: "auto".into(),
@@ -2654,9 +2668,21 @@ mod tests {
         value.layer_types = vec!["full_attention".into(); 36];
         let (activations, graphs, runtime) =
             overhead_bytes(&value, 32768, 1, 80.0, kv::Engine::Vllm, 1);
-        assert!((activations as f64 / GIB - 2.37).abs() < 0.05, "activations {}", activations);
-        assert!((graphs as f64 / GIB - 0.20).abs() < 0.03, "graphs {}", graphs);
-        assert!((runtime as f64 / GIB - 0.74).abs() < 0.05, "runtime {}", runtime);
+        assert!(
+            (activations as f64 / GIB - 2.37).abs() < 0.05,
+            "activations {}",
+            activations
+        );
+        assert!(
+            (graphs as f64 / GIB - 0.20).abs() < 0.03,
+            "graphs {}",
+            graphs
+        );
+        assert!(
+            (runtime as f64 / GIB - 0.74).abs() < 0.05,
+            "runtime {}",
+            runtime
+        );
     }
 
     #[test]
@@ -2690,7 +2716,10 @@ mod tests {
         wide.intermediate = 14336 * 2;
         let single = overhead_bytes(&expert, 4096, 1, 80.0, kv::Engine::Vllm, 1).0;
         let plain = overhead_bytes(&wide, 4096, 1, 80.0, kv::Engine::Vllm, 1).0;
-        assert_eq!(single, plain, "single GPU MoE keeps no extra activation term");
+        assert_eq!(
+            single, plain,
+            "single GPU MoE keeps no extra activation term"
+        );
     }
 
     #[test]

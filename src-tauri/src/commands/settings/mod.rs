@@ -121,7 +121,7 @@ pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, String> 
 pub fn generate_mcp_auth_token() -> Result<String, String> {
     use base64::Engine;
     let mut buf = [0u8; 24];
-    getrandom::getrandom(&mut buf).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut buf).map_err(|e| e.to_string())?;
     let token = base64::engine::general_purpose::STANDARD.encode(buf);
     let mut settings = load_general_settings_checked()?;
     settings.mcp_auth_token = Some(token.clone());

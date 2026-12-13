@@ -1,11 +1,14 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { startNlpDownload, useNlpDownload } from "@/lib/nlp-download";
+import { cancelNlpDownload, startNlpDownload, useNlpDownload } from "@/lib/nlp-download";
 import type { TokenizerDownloadProgress } from "@/lib/tauri-commands";
 import type { TokenizerInfo } from "@/types/nlp";
 
-const api = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock("@/lib/tauri-commands", () => ({ loadTokenizer: api.load }));
+const api = vi.hoisted(() => ({ load: vi.fn(), cancel: vi.fn(async () => true) }));
+vi.mock("@/lib/tauri-commands", () => ({
+  loadTokenizer: api.load,
+  cancelTokenizerLoad: api.cancel,
+}));
 afterEach(cleanup);
 
 it("keeps module-owned downloads alive across unmount, rejects duplicate starts and ignores late progress", async () => {
@@ -53,4 +56,28 @@ it("keeps module-owned downloads alive across unmount, rejects duplicate starts 
     }),
   );
   expect(next.result.current).toMatchObject({ busy: false, progress: null, info: { model: "org/model" } });
+});
+it("cancelling marks the download as cancelled instead of failed", async () => {
+  let reject!: (error: Error) => void;
+  api.load.mockImplementation(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  const view = renderHook(useNlpDownload);
+  let pending!: Promise<void>;
+  act(() => {
+    pending = startNlpDownload("org/model", "huggingface");
+  });
+  await act(async () => {
+    await cancelNlpDownload();
+  });
+  expect(api.cancel).toHaveBeenCalledTimes(1);
+  expect(view.result.current.progress?.phase).toBe("cancelling");
+  await act(async () => {
+    reject(new Error("已取消分词器加载"));
+    await pending;
+  });
+  expect(view.result.current).toMatchObject({ busy: false, cancelled: true, error: "" });
 });

@@ -1,6 +1,9 @@
 //! 打开一个交互式 SSH 终端窗口：不接管输入输出，认证与 known_hosts 提示都交给 ssh。
 
-use std::{path::{Path, PathBuf}, process::{Command, Stdio}};
+use std::{
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
 
 pub(crate) fn validate_alias(alias: &str) -> Result<&str, String> {
     let alias = alias.trim();

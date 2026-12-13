@@ -223,7 +223,51 @@ fn client() -> Result<reqwest::Client, String> {
         .build()
         .map_err(|e| e.to_string())
 }
-type Progress = crate::progress_channel::ProgressChannel<EmbeddingDownload>;
+/// 统一活动面板要的常驻运行时快照与停止入口。
+pub(crate) fn native_runtime_status() -> Option<native::resident::ResidentStatus> {
+    native::resident::status()
+}
+pub(crate) fn stop_native_runtime() -> Result<(), String> {
+    native::resident::request_stop()
+}
+
+/// Hub 的进度同时喂给页面（IPC 通道）和统一任务面板：两处看到的是同一份字节数。
+struct Progress {
+    channel: crate::progress_channel::ProgressChannel<EmbeddingDownload>,
+    activity: Option<std::sync::Arc<crate::activity::TransferHandle>>,
+}
+impl Progress {
+    fn new(channel: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>) -> Self {
+        Self {
+            channel: crate::progress_channel::ProgressChannel::new(channel),
+            activity: None,
+        }
+    }
+    fn with_activity(
+        channel: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
+        activity: Option<std::sync::Arc<crate::activity::TransferHandle>>,
+    ) -> Self {
+        Self {
+            activity,
+            ..Self::new(channel)
+        }
+    }
+    fn send(&mut self, value: &EmbeddingDownload, force: bool) {
+        if let Some(activity) = &self.activity {
+            activity.progress(
+                value
+                    .total
+                    .filter(|total| *total > 0)
+                    .map(|total| value.downloaded as f64 / total as f64),
+            );
+            // 每个文件开始时推一次文件名，避免把每个分块都塞进副标题。
+            if force {
+                activity.detail(value.file.clone());
+            }
+        }
+        self.channel.send(value, force);
+    }
+}
 async fn fetch(
     job: u64,
     client: &reqwest::Client,
@@ -331,7 +375,8 @@ async fn get_file(
     }
     if let Some(expected) = entry.lfs.as_ref().and_then(|lfs| lfs.sha256.as_deref()) {
         if expected.len() != 64
-            || !expected.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
+            || !expected
+                .eq_ignore_ascii_case(&format!("{:x}", crate::hash::hexd(Sha256::digest(&bytes))))
         {
             return Err(format!("{} 的 SHA-256 与仓库清单不一致", entry.rfilename));
         }
@@ -584,18 +629,27 @@ pub async fn nlp_embedding_hub_inspect(
     webview: tauri::Webview,
     on_progress: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<EmbeddingHubPreview, String> {
-    let mut progress = Progress::new(on_progress.map(|id| id.channel_on(webview)));
-    Ok(inspect(
-        job,
-        &repository,
-        &revision,
-        &source,
-        &client()?,
-        &mut progress,
-        weight_file.as_deref(),
-    )
-    .await?
-    .preview)
+    let activity = begin_hub_activity(job, "Embedding 仓库检查", &repository);
+    let mut progress = Progress::with_activity(
+        on_progress.map(|id| id.channel_on(webview)),
+        Some(activity.clone()),
+    );
+    let result = async {
+        Ok(inspect(
+            job,
+            &repository,
+            &revision,
+            &source,
+            &client()?,
+            &mut progress,
+            weight_file.as_deref(),
+        )
+        .await?
+        .preview)
+    }
+    .await;
+    finish_hub_activity(activity, job, &result);
+    result
 }
 
 #[tauri::command]
@@ -605,12 +659,54 @@ pub async fn nlp_embedding_hub_download(
     webview: tauri::Webview,
     on_progress: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<ModelCache, String> {
-    download(job, request, on_progress.map(|id| id.channel_on(webview))).await
+    let activity = begin_hub_activity(job, "Embedding 模型下载", &request.repository);
+    let result = download(
+        job,
+        request,
+        on_progress.map(|id| id.channel_on(webview)),
+        Some(activity.clone()),
+    )
+    .await;
+    finish_hub_activity(activity, job, &result);
+    result
+}
+/// 取消与页面同一个 epoch：面板点取消等于调用 nlp_embedding_cancel(job)。
+fn begin_hub_activity(
+    job: u64,
+    title: &str,
+    detail: &str,
+) -> std::sync::Arc<crate::activity::TransferHandle> {
+    let activity = std::sync::Arc::new(crate::activity::begin_transfer(
+        title,
+        Some(std::sync::Arc::new(move || {
+            // 与页面按钮走同一条路径，避免两套取消语义。
+            crate::commands::nlp_embedding_cancel(job);
+        })),
+    ));
+    activity.detail(detail.to_string());
+    activity
+}
+fn finish_hub_activity<T>(
+    activity: std::sync::Arc<crate::activity::TransferHandle>,
+    job: u64,
+    result: &Result<T, String>,
+) {
+    let cancelled = super::nlp_embedding::active(job).is_err();
+    if let Ok(activity) = std::sync::Arc::try_unwrap(activity) {
+        match (result, cancelled) {
+            (Ok(_), _) => activity.finish(Ok(())),
+            (Err(_), true) => activity.finish(Err(crate::task_manager::TaskError::cancelled())),
+            (Err(error), false) => {
+                activity.finish(Err(crate::task_manager::TaskError::failed(error)))
+            }
+        }
+    }
 }
 pub(super) async fn download(
     job: u64,
     request: EmbeddingHubRequest,
     channel: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
+    activity: Option<std::sync::Arc<crate::activity::TransferHandle>>,
 ) -> Result<ModelCache, String> {
     active(job)?;
     revision(&request.revision, true)?;
@@ -628,7 +724,7 @@ pub(super) async fn download(
         tokio::select! { guard = &mut lock => break guard, _ = tokio::time::sleep(Duration::from_millis(100)) => {} }
     };
     let client = client()?;
-    let mut progress = Progress::new(channel);
+    let mut progress = Progress::with_activity(channel, activity);
     let inspected = inspect(
         job,
         &request.repository,
@@ -843,7 +939,7 @@ mod tests {
             size: None,
             lfs: Some(LfsFile {
                 size: Some(body.len() as u64),
-                sha256: Some(format!("{:x}", Sha256::digest(body))),
+                sha256: Some(format!("{:x}", crate::hash::hexd(Sha256::digest(body)))),
             }),
         };
         let (host, server_task) = server(response.clone()).await;

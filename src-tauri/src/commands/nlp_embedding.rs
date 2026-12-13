@@ -5,7 +5,7 @@ use std::{
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
-        Mutex,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -77,7 +77,7 @@ fn read_cached_file(path: &Path, checksum: &Path, limit: usize) -> Result<Option
         return Ok(None);
     }
     let data = fs::read(path).map_err(|e| e.to_string())?;
-    let digest = format!("{:x}", Sha256::digest(&data));
+    let digest = format!("{:x}", crate::hash::hexd(Sha256::digest(&data)));
     if fs::read(checksum).map_err(|e| e.to_string())? == digest.as_bytes() {
         Ok(Some(data))
     } else {
@@ -126,6 +126,51 @@ pub(super) async fn embedding_file_impl(
     offline: bool,
     on_progress: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
 ) -> Result<crate::progress_channel::BinaryResponse, String> {
+    let activity = Arc::new(crate::activity::begin_transfer(
+        "Embedding 下载",
+        Some(Arc::new(move || {
+            // 与 nlp_embedding_cancel 写同一个 epoch：页面和面板取消的是同一件事。
+            let _ = EPOCH.compare_exchange(
+                job,
+                job.saturating_add(1),
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+        })),
+    ));
+    activity.detail(file.clone());
+    let result = embedding_file_body(
+        job,
+        model,
+        source,
+        file,
+        offline,
+        on_progress,
+        Some(&activity),
+    )
+    .await;
+    let cancelled = active(job).is_err();
+    if let Ok(activity) = Arc::try_unwrap(activity) {
+        match (&result, cancelled) {
+            (Ok(_), _) => activity.finish(Ok(())),
+            (Err(_), true) => activity.finish(Err(crate::task_manager::TaskError::cancelled())),
+            (Err(error), false) => {
+                activity.finish(Err(crate::task_manager::TaskError::failed(error)))
+            }
+        }
+    }
+    result
+}
+
+async fn embedding_file_body(
+    job: u64,
+    model: String,
+    source: String,
+    file: String,
+    offline: bool,
+    on_progress: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
+    activity: Option<&Arc<crate::activity::TransferHandle>>,
+) -> Result<crate::progress_channel::BinaryResponse, String> {
     let mut channel = crate::progress_channel::ProgressChannel::new(on_progress);
     active(job)?;
     let spec = super::nlp_embedding_registry::model_spec(&model)?;
@@ -151,7 +196,10 @@ pub(super) async fn embedding_file_impl(
     active(job)?;
     let root = super::nlp_cache::cache_root()?;
     let base = root.join("embeddings");
-    let directory = base.join(format!("{:x}", Sha256::digest(format!("{model}@{rev}"))));
+    let directory = base.join(format!(
+        "{:x}",
+        crate::hash::hexd(Sha256::digest(format!("{model}@{rev}")))
+    ));
     let path = directory.join(&file);
     for candidate in [&root, &base, &directory, &directory.join("onnx"), &path] {
         regular(candidate)?;
@@ -205,6 +253,14 @@ pub(super) async fn embedding_file_impl(
         if let Ok(mut progress) = PROGRESS.lock() {
             *progress = Some(snapshot.clone());
         }
+        if let Some(activity) = activity {
+            activity.progress(
+                snapshot
+                    .total
+                    .filter(|total| *total > 0)
+                    .map(|total| snapshot.downloaded as f64 / total as f64),
+            );
+        }
         channel.send(&snapshot, false);
     }
     channel.send(
@@ -228,7 +284,11 @@ pub(super) async fn embedding_file_impl(
     regular(&temp)?;
     fs::write(&temp, &data).map_err(|e| e.to_string())?;
     fs::rename(&temp, &path).map_err(|e| e.to_string())?;
-    fs::write(checksum, format!("{:x}", Sha256::digest(&data))).map_err(|e| e.to_string())?;
+    fs::write(
+        checksum,
+        format!("{:x}", crate::hash::hexd(Sha256::digest(&data))),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(crate::progress_channel::BinaryResponse::new(data))
 }
 
@@ -350,7 +410,11 @@ mod tests {
         assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
         fs::write(&path, bytes).unwrap();
         assert_eq!(read_cached_file(&path, &checksum, 1024).unwrap(), None);
-        fs::write(&checksum, format!("{:x}", Sha256::digest(bytes))).unwrap();
+        fs::write(
+            &checksum,
+            format!("{:x}", crate::hash::hexd(Sha256::digest(bytes))),
+        )
+        .unwrap();
         assert_eq!(
             read_cached_file(&path, &checksum, bytes.len()).unwrap(),
             Some(bytes.to_vec())

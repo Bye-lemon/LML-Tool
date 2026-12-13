@@ -1,9 +1,10 @@
 //! Brand logos are separate from commercially reusable generic icons.
 use super::{
-    check, clipboard, digest, reserve, write_new, MaterialExportResult, MaterialLogo,
-    MaterialLogoPrepared, MaterialLogoRef, MaterialLogoSearchRequest, MaterialLogoSearchResult,
-    MaterialLogoSource, MaterialProgress,
+    begin_transfer, cancel_hook, check, clipboard, digest, finish_transfer, reserve, write_new,
+    Job, MaterialExportResult, MaterialLogo, MaterialLogoPrepared, MaterialLogoRef,
+    MaterialLogoSearchRequest, MaterialLogoSearchResult, MaterialLogoSource, MaterialProgress,
 };
+use crate::activity::TransferHandle;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use quick_xml::{events::Event, Reader};
 use serde::{Deserialize, Serialize};
@@ -595,11 +596,26 @@ pub async fn materials_logos_search(
         definition(&request.source)?;
     }
     let (_job, cancel) = reserve(&id)?;
+    let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
+    activity.detail(format!("搜索 {}", request.query.trim()));
+    let outcome = search_logos(request, output, cancel.clone(), &activity).await;
+    finish_transfer(activity, outcome.as_ref().err(), &cancel);
+    outcome
+}
+async fn search_logos(
+    request: MaterialLogoSearchRequest,
+    output: Channel<MaterialProgress>,
+    cancel: Arc<AtomicBool>,
+    activity: &TransferHandle,
+) -> Result<MaterialLogoSearchResult, String> {
+    let sources_total = if request.source == "all" { 3 } else { 1 };
+    let sources_done = AtomicU64::new(0);
     // Each source reports its own outcome; an unavailable source does not hide others.
     let read_source = |source: &'static str| {
         let request = &request;
         let cancel = &cancel;
         let output = &output;
+        let sources_done = &sources_done;
         async move {
             if request.source != "all" && request.source != source {
                 return Ok(None);
@@ -638,6 +654,8 @@ pub async fn materials_logos_search(
                 total: 1,
                 error: info.error.clone(),
             });
+            let finished = sources_done.fetch_add(1, Ordering::Relaxed) + 1;
+            activity.progress(Some(finished as f64 / sources_total as f64));
             Ok::<_, String>(Some((info, available)))
         }
     };
@@ -736,7 +754,7 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
                 if count > 8192 {
                     return Err("Logo SVG 结构过于复杂".into());
                 }
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let name = e.name().as_ref().to_string();
                 if !matches!(
                     name.as_str(),
                     "svg"
@@ -783,12 +801,9 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
                 }
                 for attr in e.attributes() {
                     let attr = attr.map_err(|e| e.to_string())?;
-                    let key = String::from_utf8_lossy(attr.key.as_ref()).to_ascii_lowercase();
+                    let key = attr.key.as_ref().to_ascii_lowercase();
                     let value = attr
-                        .decoded_and_normalized_value(
-                            quick_xml::XmlVersion::Implicit1_0,
-                            reader.decoder(),
-                        )
+                        .normalized_value(quick_xml::XmlVersion::Implicit1_0)
                         .map_err(|e| e.to_string())?;
                     if key.starts_with("on") || key == "xml:base" {
                         return Err("Logo SVG 含活动内容".into());
@@ -801,13 +816,11 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
                     }
                 }
             }
-            Event::Text(e) if in_style => {
-                style_text.push_str(&e.decode().map_err(|e| e.to_string())?)
-            }
+            Event::Text(e) if in_style => style_text.push_str(e.as_ref()),
             Event::GeneralRef(e) if in_style => {
                 style_text.push_str(&crate::xml::reference_text(&e)?)
             }
-            Event::CData(e) if in_style => style_text.push_str(&String::from_utf8_lossy(&e)),
+            Event::CData(e) if in_style => style_text.push_str(e.as_ref()),
             Event::End(_) => {
                 if in_style {
                     style_safe(&style_text)?;
@@ -819,7 +832,8 @@ fn normalize_svg(raw: &str) -> Result<(String, f32, f32), String> {
             _ => {}
         }
     }
-    let tree = resvg::usvg::Tree::from_str(raw, &resvg::usvg::Options::default())
+    let resolvers = resvg::usvg::Resolvers::default();
+    let tree = resvg::usvg::Tree::from_str(raw, &resvg::usvg::Options::default(), &resolvers)
         .map_err(|e| format!("Logo SVG 无法解析：{e}"))?;
     let size = tree.size();
     if size.width() > 16_384.0 || size.height() > 16_384.0 || tree.root().children().is_empty() {
@@ -915,6 +929,18 @@ pub async fn materials_logos_prepare(
     asset: MaterialLogoRef,
 ) -> Result<MaterialLogoPrepared, String> {
     let (_job, cancel) = reserve(&id)?;
+    let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
+    activity.detail(format!("{} · {}", asset.source, asset.id));
+    // One SVG transfer with no byte progress channel: report state only.
+    activity.progress(None);
+    let outcome = prepare_logo(asset, cancel.clone()).await;
+    finish_transfer(activity, outcome.as_ref().err(), &cancel);
+    outcome
+}
+async fn prepare_logo(
+    asset: MaterialLogoRef,
+    cancel: Arc<AtomicBool>,
+) -> Result<MaterialLogoPrepared, String> {
     let (catalog, item) = resolve(&root(), &asset)?;
     let mut selected = asset.clone();
     // Reuse a verified file from this immutable catalogue snapshot when available.
@@ -1029,6 +1055,22 @@ pub async fn materials_logos_download(
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
+    let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
+    activity.detail(format!("{} · {}", asset.id, format.to_uppercase()));
+    // Exporting a cached SVG has no measurable transfer progress.
+    activity.progress(None);
+    let outcome = download_logo(job, asset, format, size, target, cancel.clone()).await;
+    finish_transfer(activity, outcome.as_ref().err(), &cancel);
+    outcome
+}
+async fn download_logo(
+    job: Job,
+    asset: MaterialLogoRef,
+    format: String,
+    size: u32,
+    target: PathBuf,
+    cancel: Arc<AtomicBool>,
+) -> Result<Option<MaterialExportResult>, String> {
     crate::blocking::run(move || {
         let _job = job;
         check(&cancel)?;

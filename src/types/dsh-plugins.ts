@@ -106,6 +106,8 @@ export interface PluginRunEvent {
 
 export interface PluginRun {
   ok: boolean;
+  /** 用户取消或超时被杀，而不是安装本身失败。 */
+  cancelled: boolean;
   strategy: string;
   message: string;
   steps: string[];

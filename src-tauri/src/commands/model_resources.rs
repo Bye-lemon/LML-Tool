@@ -1,11 +1,13 @@
 //! Generic resources deliberately live outside the inference-verified embedding cache.
+use crate::activity::{begin_transfer, TransferHandle};
+use crate::task_manager::TaskError;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
 #[path = "model_resources_hubs.rs"]
@@ -27,8 +29,8 @@ type DeletePlans = HashMap<String, (String, String, String, Instant)>;
 static DELETE_PLANS: OnceLock<Mutex<DeletePlans>> = OnceLock::new();
 fn delete_token(base: &str, model: &str, digest: &str) -> Result<String, String> {
     let mut random = [0u8; 32];
-    getrandom::getrandom(&mut random).map_err(|e| e.to_string())?;
-    let token = format!("{:x}", Sha256::digest(random));
+    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
+    let token = format!("{:x}", crate::hash::hexd(Sha256::digest(random)));
     let mut plans = DELETE_PLANS
         .get_or_init(Default::default)
         .lock()
@@ -241,7 +243,27 @@ async fn cancellable<T, E: std::fmt::Display>(
         }
     }
 }
-fn emit(channel: &Option<tauri::ipc::Channel<Value>>, value: Value) {
+/// Mirror one progress event into the unified activity feed. The feed is a side
+/// channel: it never holds a caller lock and never changes the transfer itself.
+fn report(activity: Option<&TransferHandle>, value: &Value) {
+    let Some(activity) = activity else {
+        return;
+    };
+    let (Some(completed), Some(total)) = (value["completed"].as_u64(), value["total"].as_u64())
+    else {
+        return;
+    };
+    if total == 0 {
+        return;
+    }
+    activity.progress(Some(completed.min(total) as f64 / total as f64));
+}
+fn emit(
+    channel: &Option<tauri::ipc::Channel<Value>>,
+    activity: Option<&TransferHandle>,
+    value: Value,
+) {
+    report(activity, &value);
     if let Some(c) = channel {
         let _ = c.send(value);
     }
@@ -281,6 +303,57 @@ fn download_engine(request: &Value) -> Result<&str, String> {
     }
 }
 
+fn transfer_cancelled(error: &str) -> bool {
+    error.starts_with("任务已取消") || error.starts_with("已取消") || error.starts_with("已断开")
+}
+fn transfer_detail(request: &Value) -> Option<String> {
+    match request["action"].as_str()? {
+        "hf-download" => Some(format!(
+            "{} / {}",
+            request["repository"].as_str()?,
+            request["file"].as_str()?
+        )),
+        "library-download" => Some(request["model"].as_str()?.to_owned()),
+        _ => None,
+    }
+}
+/// The activity cancel closure only writes the same CANCELLED entry the
+/// existing cancel action writes, for the id the running download owns.
+fn transfer_cancel(request: &Value) -> Option<Arc<dyn Fn() + Send + Sync>> {
+    let id = match request["action"].as_str()? {
+        "hf-download" => hubs::resource_id(
+            hubs::source(request).ok()?,
+            request["repository"].as_str()?,
+            request["revision"].as_str()?,
+            request["file"].as_str()?,
+        ),
+        "library-download" => {
+            let (repo, tag) = library::model_name(request["model"].as_str()?).ok()?;
+            format!(
+                "ollama-library:{repo}:{tag}@{}",
+                request["digest"].as_str()?
+            )
+        }
+        _ => return None,
+    };
+    Some(Arc::new(move || {
+        // Both guards are released before the activity feed is touched, so the
+        // panel list() can never wait on a table this closure holds.
+        let running = ACTIVE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&id);
+        if running {
+            CANCELLED
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id.clone());
+        }
+    }))
+}
+
 fn xet_fallback_reason(
     source: &str,
     offset: u64,
@@ -304,6 +377,7 @@ fn xet_fallback_reason(
 async fn download(
     request: &Value,
     channel: &Option<tauri::ipc::Channel<Value>>,
+    activity: Option<&TransferHandle>,
 ) -> Result<Value, String> {
     let engine = download_engine(request)?;
     let revision = field(request, "revision")?;
@@ -336,7 +410,7 @@ async fn download(
     let expected_hash = remote["lfs"]["sha256"]
         .as_str()
         .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
-    let key = format!("{:x}", Sha256::digest(id.as_bytes()));
+    let key = format!("{:x}", crate::hash::hexd(Sha256::digest(id.as_bytes())));
     let directory = root()?;
     let part = directory.join(format!("{key}.part"));
     let snapshot_root = if source == "modelscope" {
@@ -413,7 +487,7 @@ async fn download(
         } else {
             let url = hubs::download_url(source, repo, revision, file)?;
             // Keep the third-party transfer state out of the Tauri IPC future's stack.
-            match Box::pin(xet::try_download(&id, &url, size, &part, channel)).await? {
+            match Box::pin(xet::try_download(&id, &url, size, &part, channel, activity)).await? {
                 xet::XetOutcome::Downloaded => {
                     offset = size;
                     metadata["transferEngine"] = json!("xet");
@@ -430,6 +504,7 @@ async fn download(
         if let Some(reason) = fallback {
             emit(
                 channel,
+                activity,
                 json!({"status":"http-fallback","engine":"http","message":reason,"completed":offset,"total":size}),
             );
         }
@@ -482,6 +557,7 @@ async fn download(
             offset += chunk.len() as u64;
             emit(
                 channel,
+                activity,
                 json!({"status": "downloading", "completed": offset, "total": size}),
             );
         }
@@ -498,6 +574,7 @@ async fn download(
     let mut buffer = vec![0u8; 1024 * 1024];
     emit(
         channel,
+        activity,
         json!({"status": "verifying", "completed": offset, "total": size}),
     );
     loop {
@@ -512,7 +589,7 @@ async fn download(
         tokio::task::yield_now().await;
     }
     drop(input);
-    let actual = format!("{:x}", hash.finalize());
+    let actual = format!("{:x}", crate::hash::hexd(hash.finalize()));
     if expected_hash.is_some_and(|expected| !expected.eq_ignore_ascii_case(&actual)) {
         return Err("可信 SHA-256 校验失败；临时文件未标记为可用".into());
     }
@@ -544,24 +621,48 @@ pub async fn model_resources(
         request["action"].as_str(),
         Some("hf-download" | "library-download")
     );
-    if transfer {
-        emit(&on_progress, json!({"status": "starting", "completed": 0}));
+    // Side channel: a download behaves exactly as before when this is None.
+    let activity = transfer.then(|| begin_transfer("模型下载", transfer_cancel(&request)));
+    if let Some(activity) = activity.as_ref() {
+        if let Some(detail) = transfer_detail(&request) {
+            activity.detail(detail);
+        }
     }
-    let result = execute(request, &on_progress).await;
+    if transfer {
+        emit(
+            &on_progress,
+            activity.as_ref(),
+            json!({"status": "starting", "completed": 0}),
+        );
+    }
+    let result = execute(request, &on_progress, activity.as_ref()).await;
     if transfer {
         match &result {
-            Ok(_) => emit(&on_progress, json!({"status": "completed"})),
+            Ok(_) => emit(
+                &on_progress,
+                activity.as_ref(),
+                json!({"status": "completed"}),
+            ),
             Err(error) => emit(
                 &on_progress,
-                json!({"status": if error.starts_with("任务已取消") || error.starts_with("已取消") || error.starts_with("已断开") { "cancelled" } else { "failed" }, "message": error}),
+                activity.as_ref(),
+                json!({"status": if transfer_cancelled(error) { "cancelled" } else { "failed" }, "message": error}),
             ),
         }
+    }
+    if let Some(activity) = activity {
+        activity.finish(match &result {
+            Ok(_) => Ok(()),
+            Err(error) if transfer_cancelled(error) => Err(TaskError::cancelled()),
+            Err(error) => Err(TaskError::failed(error.as_str())),
+        });
     }
     result
 }
 async fn execute(
     request: Value,
     on_progress: &Option<tauri::ipc::Channel<Value>>,
+    activity: Option<&TransferHandle>,
 ) -> Result<Value, String> {
     let action = field(&request, "action")?;
     match action {
@@ -611,14 +712,14 @@ async fn execute(
             return Ok(json!(tags));
         }
         "hf-list" => return listing(&request).await,
-        "hf-download" => return download(&request, on_progress).await,
+        "hf-download" => return download(&request, on_progress, activity).await,
         "memory-estimate" => return memory::estimate(&request).await,
         "memory-estimate-local" => return memory::estimate_local(&request).await,
         "memory-sweep" => return memory::sweep(&request).await,
         "memory-sweep-local" => return memory::local_sweep(&request).await,
         "memory-files" => return memory::list_files(&request).await,
         "library-preview" => return library::preview(&request).await,
-        "library-download" => return library::download(&request, on_progress).await,
+        "library-download" => return library::download(&request, on_progress, activity).await,
         "cancel" => {
             let id = field(&request, "id")?;
             if ACTIVE
@@ -758,7 +859,7 @@ mod tests {
         }
         let request = json!({"action": "hf-download"});
         let progress = None;
-        let download_size = future_size(|| download(&request, &progress));
+        let download_size = future_size(|| download(&request, &progress, None));
         assert!(
             download_size < 64 * 1024,
             "download future occupies {download_size} bytes"
@@ -768,7 +869,8 @@ mod tests {
         let url = reqwest::Url::parse("https://huggingface.co/org/model/resolve/main/weights.bin")
             .unwrap();
         let part = std::path::Path::new("unused-xet-stack-test.part");
-        let xet_size = future_size(|| xet::try_download("stack-test", &url, 1, part, &progress));
+        let xet_size =
+            future_size(|| xet::try_download("stack-test", &url, 1, part, &progress, None));
         assert!(xet_size < 64 * 1024, "Xet future occupies {xet_size} bytes");
         let channel = tauri::ipc::Channel::<Value>::new(|_| Ok(()));
         let command_size = future_size(|| model_resources(request, channel));

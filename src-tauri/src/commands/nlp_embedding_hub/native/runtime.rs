@@ -4,7 +4,48 @@ use std::sync::{
     Arc,
 };
 
+/// 首次本机推理要现场装 Python 依赖：uv 的进度不是机器可读的，所以这里不造百分比，
+/// 只把这一段登记成可取消的活动，让面板至少能显示它跑了多久。
+pub(crate) fn prepare_requested(message: &Value) -> bool {
+    message["prepareRuntime"].as_bool().unwrap_or(false)
+}
+
 pub(crate) async fn infer(
+    job: u64,
+    model: String,
+    message: Value,
+    channel: Option<crate::progress_channel::HostChannel<Value>>,
+) -> Result<Value, String> {
+    let activity = prepare_requested(&message).then(|| {
+        let cancel_job = job;
+        std::sync::Arc::new(crate::activity::begin_activity(
+            "准备本机推理环境",
+            crate::activity::ActivitySource::Environment,
+            Some(std::sync::Arc::new(move || {
+                crate::commands::nlp_embedding_cancel(cancel_job);
+            })),
+        ))
+    });
+    if let Some(activity) = &activity {
+        activity.detail(format!("{} · 第一次会慢，因为没有缓存", model));
+    }
+    let result = infer_inner(job, model, message, channel).await;
+    if let Some(activity) = activity {
+        let cancelled = active(job).is_err();
+        if let Ok(handle) = std::sync::Arc::try_unwrap(activity) {
+            match (&result, cancelled) {
+                (Ok(_), _) => handle.finish(Ok(())),
+                (Err(_), true) => handle.finish(Err(crate::task_manager::TaskError::cancelled())),
+                (Err(error), false) => {
+                    handle.finish(Err(crate::task_manager::TaskError::failed(error)))
+                }
+            }
+        }
+    }
+    result
+}
+
+async fn infer_inner(
     job: u64,
     model: String,
     message: Value,

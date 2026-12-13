@@ -487,14 +487,14 @@ fn explore(
     let canonical: Vec<_> = docs.iter().map(|d| (d.line, key(d), &d.text)).collect();
     let corpus_fingerprint = format!(
         "{:x}",
-        Sha256::digest(serde_json::to_vec(&canonical).map_err(err)?)
+        crate::hash::hexd(Sha256::digest(serde_json::to_vec(&canonical).map_err(err)?))
     );
     let index_fingerprint = format!(
         "{:x}",
-        Sha256::digest(
+        crate::hash::hexd(Sha256::digest(
             serde_json::to_vec(&(INDEX_FORMAT, &corpus_fingerprint, &request.lexical))
                 .map_err(err)?
-        )
+        ))
     );
     checkpoint()?;
     let index_start = Instant::now();

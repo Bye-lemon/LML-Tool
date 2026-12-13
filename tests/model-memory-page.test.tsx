@@ -35,8 +35,24 @@ const estimate: MemoryEstimate = {
   contextLength: 32768,
   batchSize: 1,
   weightDtype: "auto",
-  weights: { bytes: 16 * GIB, parameters: 8_200_000_000, dtypes: [{ dtype: "BF16", bytes: 16 * GIB, parameters: 8_200_000_000 }] },
-  kvCache: { bytes: 2 * GIB, dtype: "BF16", tokens: 32768, batchSize: 1, fullLayers: 36, otherLayers: 0, pageSize: 16, perTokenBytes: 65536, kvHeads: 8, headDim: 128, layers: 36 },
+  weights: {
+    bytes: 16 * GIB,
+    parameters: 8_200_000_000,
+    dtypes: [{ dtype: "BF16", bytes: 16 * GIB, parameters: 8_200_000_000 }],
+  },
+  kvCache: {
+    bytes: 2 * GIB,
+    dtype: "BF16",
+    tokens: 32768,
+    batchSize: 1,
+    fullLayers: 36,
+    otherLayers: 0,
+    pageSize: 16,
+    perTokenBytes: 65536,
+    kvHeads: 8,
+    headDim: 128,
+    layers: 36,
+  },
   shape: { hidden: 4096, layers: 36, heads: 32, kvHeads: 8, headDim: 128, intermediate: 12288, vocab: 151936 },
   overhead: { bytes: GIB, activations: GIB / 2, graphs: GIB / 4, runtime: GIB / 4, encoder: 0 },
   total: 19 * GIB,
@@ -88,16 +104,18 @@ it("submits the workload and renders total, recommendation and breakdown", async
   fireEvent.blur(gpuBox);
   await user.click(screen.getByRole("button", { name: "估算显存" }));
 
-  expect(api).toHaveBeenCalledWith(expect.objectContaining({
-    source: "huggingface",
-    repository: "Qwen/Qwen3-8B",
-    revision: "main",
-    contextLength: undefined,
-    batchSize: 1,
-    gpuMemory: 24,
-    engine: "vllm",
-    tensorParallel: 1,
-  }));
+  expect(api).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source: "huggingface",
+      repository: "Qwen/Qwen3-8B",
+      revision: "main",
+      contextLength: undefined,
+      batchSize: 1,
+      gpuMemory: 24,
+      engine: "vllm",
+      tensorParallel: 1,
+    }),
+  );
   const region = await screen.findByRole("region", { name: "估算结果" });
   expect(region).toHaveTextContent("19.00");
   expect(region).toHaveTextContent("22.00 GiB");
@@ -132,7 +150,13 @@ it("shows backend errors and clears a previous estimate", async () => {
 it("submits the chosen weight file group and shows its quantization", async () => {
   files.mockResolvedValue({
     files: [
-      { id: "dense", label: "model-00001-of-00002.safetensors", format: "safetensors", bytes: 16 * GIB, shards: ["model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"] },
+      {
+        id: "dense",
+        label: "model-00001-of-00002.safetensors",
+        format: "safetensors",
+        bytes: 16 * GIB,
+        shards: ["model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"],
+      },
       { id: "q4", label: "model-Q4_K_M.gguf", format: "gguf", bytes: 5 * GIB, shards: ["model-Q4_K_M.gguf"] },
     ],
     defaultId: "dense",
@@ -149,7 +173,9 @@ it("submits the chosen weight file group and shows its quantization", async () =
   await waitFor(() => expect(picker()).toBeEnabled());
   fireEvent.change(formControl(picker()), { target: { value: "q4" } });
   await user.click(screen.getByRole("button", { name: "估算显存" }));
-  await waitFor(() => expect(api).toHaveBeenCalledWith(expect.objectContaining({ weightFiles: ["model-Q4_K_M.gguf"] })));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({ weightFiles: ["model-Q4_K_M.gguf"] })),
+  );
   expect(await screen.findByRole("region", { name: "估算结果" })).toHaveTextContent("Q4_K_M");
 
   fireEvent.change(screen.getByRole("textbox", { name: "版本" }), { target: { value: "v2" } });
@@ -164,7 +190,9 @@ it("estimates a local directory after switching the source", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "本地目录" }), { target: { value: "D:\\models\\Qwen3-8B" } });
   await user.click(screen.getByRole("button", { name: "估算显存" }));
 
-  expect(localApi).toHaveBeenCalledWith(expect.objectContaining({ path: "D:\\models\\Qwen3-8B", batchSize: 1, engine: "vllm", tensorParallel: 1 }));
+  expect(localApi).toHaveBeenCalledWith(
+    expect.objectContaining({ path: "D:\\models\\Qwen3-8B", batchSize: 1, engine: "vllm", tensorParallel: 1 }),
+  );
   expect(api).not.toHaveBeenCalled();
   expect(await screen.findByRole("region", { name: "估算结果" })).toHaveTextContent("Qwen3-8B");
 });
@@ -175,13 +203,24 @@ it("passes the engine, tensor parallel and draft tokens to the backend", async (
   renderPage();
   fireEvent.change(repoBox(), { target: { value: "Qwen/Qwen3-8B" } });
   fireEvent.change(formControl(screen.getByRole("combobox", { name: "推理引擎" })), { target: { value: "sglang" } });
-  for (const [name, value] of [["张量并行", "4"], ["训批 token", "4096"], ["投机解码", "2"]] as const) {
+  for (const [name, value] of [
+    ["张量并行", "4"],
+    ["训批 token", "4096"],
+    ["投机解码", "2"],
+  ] as const) {
     const box = screen.getByRole("textbox", { name });
     fireEvent.change(box, { target: { value } });
     fireEvent.blur(box);
   }
   await user.click(screen.getByRole("button", { name: "估算显存" }));
-  expect(api).toHaveBeenCalledWith(expect.objectContaining({ engine: "sglang", tensorParallel: 4, maxNumBatchedTokens: 4096, numSpeculativeTokens: 2 }));
+  expect(api).toHaveBeenCalledWith(
+    expect.objectContaining({
+      engine: "sglang",
+      tensorParallel: 4,
+      maxNumBatchedTokens: 4096,
+      numSpeculativeTokens: 2,
+    }),
+  );
   const region = await screen.findByRole("region", { name: "估算结果" });
   expect(region).toHaveTextContent("SGLang");
   expect(screen.getAllByText("4 卡").length).toBeGreaterThan(0);
@@ -243,7 +282,9 @@ it("exposes sliders for the workload and re-estimates on a context change", asyn
   const contextBox = screen.getByRole("textbox", { name: "上下文长度" });
   fireEvent.change(contextBox, { target: { value: "8192" } });
   fireEvent.blur(contextBox);
-  await waitFor(() => expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ contextLength: 8192 })), { timeout: 4000 });
+  await waitFor(() => expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ contextLength: 8192 })), {
+    timeout: 4000,
+  });
 });
 
 it("draws the context curve from the sweep endpoint", async () => {

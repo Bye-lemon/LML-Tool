@@ -297,6 +297,7 @@ fn online_unsplash_search_and_archive() {
             &name,
             Arc::new(AtomicBool::new(false)),
             Channel::new(|_| Ok(())),
+            None,
         )
         .await
         .unwrap();

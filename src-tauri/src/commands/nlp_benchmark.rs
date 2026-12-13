@@ -220,7 +220,7 @@ fn from_bytes(model: &str, bytes: &[u8], revision: Option<String>) -> Result<Loa
         tokenizer,
         algorithm: value["model"]["type"].as_str().unwrap_or("Unknown").into(),
         revision,
-        digest: format!("{:x}", Sha256::digest(bytes)),
+        digest: format!("{:x}", crate::hash::hexd(Sha256::digest(bytes))),
         unknown_id,
     })
 }

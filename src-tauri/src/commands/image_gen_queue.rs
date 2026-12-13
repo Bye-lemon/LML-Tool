@@ -511,6 +511,7 @@ fn start_worker() {
                 Ok(Ok(Some(task))) => task,
                 _ => return,
             };
+            crate::activity::notify();
             let service_id = match &task.request {
                 Request::Generate(r) => &r.service_id,
                 Request::Edit(r) => &r.service_id,
@@ -572,6 +573,7 @@ fn start_worker() {
                 })
             })
             .await;
+            crate::activity::notify();
             if !matches!(completed, Ok(Ok(()))) {
                 let _ = with_queue(|q| {
                     q.workers = q.workers.saturating_sub(1);
@@ -600,6 +602,74 @@ pub async fn list_image_gen_tasks() -> Result<Vec<Task>, String> {
     crate::blocking::run(list_tasks).await?
 }
 
+/// Read-only projection for the unified activity feed. Listing must never load
+/// the queue or start a worker, so a queue that was never opened reports nothing.
+pub(crate) struct ActivityItem {
+    pub id: String,
+    pub mode: &'static str,
+    pub state: &'static str,
+    pub created_at_ms: u64,
+    pub started_at_ms: Option<u64>,
+    pub finished_at_ms: Option<u64>,
+    pub error: Option<String>,
+    pub prompt: Option<String>,
+}
+fn activity_state(state: &str) -> &'static str {
+    match state {
+        "queued" => "queued",
+        "running" => "running",
+        "succeeded" => "succeeded",
+        "failed" => "failed",
+        "cancelled" => "cancelled",
+        _ => "interrupted",
+    }
+}
+fn activity_prompt(request: &Request) -> String {
+    let prompt = match request {
+        Request::Generate(request) => &request.prompt,
+        Request::Edit(request) => &request.prompt,
+    };
+    let limit = 60;
+    let mut text: String = prompt.chars().take(limit).collect();
+    if prompt.chars().count() > limit {
+        text.push('…');
+    }
+    text
+}
+pub(crate) fn activity_items() -> Vec<ActivityItem> {
+    let Ok(guard) = store().lock() else {
+        return Vec::new();
+    };
+    let Some(queue) = guard.as_ref() else {
+        return Vec::new();
+    };
+    queue
+        .tasks
+        .iter()
+        .rev()
+        .map(|task| ActivityItem {
+            id: task.id.clone(),
+            mode: match &task.request {
+                Request::Generate(_) => "generate",
+                Request::Edit(_) => "edit",
+            },
+            state: activity_state(&task.state),
+            created_at_ms: task.created_at,
+            started_at_ms: task.started_at,
+            finished_at_ms: task.finished_at,
+            error: task.error.clone(),
+            prompt: Some(activity_prompt(&task.request)),
+        })
+        .collect()
+}
+pub(crate) fn cancel_activity(id: &str) -> Result<(), String> {
+    let result = with_queue(|queue| queue.cancel(id));
+    if result.is_ok() {
+        crate::activity::notify();
+    }
+    result
+}
+
 fn enqueue_task(id: String, request: Request, retry_of: Option<String>) -> Result<Task, String> {
     valid_id(&id)?;
     // Reusing an invocation ID is idempotent, including after an ambiguous IPC response.
@@ -611,6 +681,7 @@ fn enqueue_task(id: String, request: Request, retry_of: Option<String>) -> Resul
     for _ in 0..spawn {
         start_worker();
     }
+    crate::activity::notify();
     Ok(task)
 }
 #[tauri::command]
@@ -623,7 +694,7 @@ pub async fn enqueue_image_gen_task(
 }
 #[tauri::command]
 pub async fn cancel_image_gen_task(id: String) -> Result<(), String> {
-    crate::blocking::run(move || with_queue(|q| q.cancel(&id))).await?
+    crate::blocking::run(move || cancel_activity(&id)).await?
 }
 #[tauri::command]
 pub async fn read_image_gen_task_results(id: String) -> Result<Vec<GeneratedImage>, String> {

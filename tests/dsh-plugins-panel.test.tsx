@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   versions: vi.fn(async () => []),
   applyToken: vi.fn(async () => "apply-token"),
   apply: vi.fn(),
+  cancelRun: vi.fn(async () => true),
   rollbackToken: vi.fn(async () => "rollback-token"),
   rollback: vi.fn(),
   snapshots: vi.fn(async () => []),
@@ -41,6 +42,7 @@ vi.mock("@/lib/dsh-plugins-api", () => ({
   getDshPluginVersions: api.versions,
   getDshPluginApplyToken: api.applyToken,
   applyDshPluginUpdates: api.apply,
+  cancelDshPluginRun: api.cancelRun,
   getDshPluginRollbackToken: api.rollbackToken,
   rollbackDshPlugins: api.rollback,
   listDshPluginSnapshots: api.snapshots,
@@ -380,6 +382,7 @@ describe("DshPluginsPage", () => {
     api.applyToken.mockResolvedValue("apply-token");
     api.apply.mockResolvedValue({
       ok: true,
+      cancelled: false,
       strategy: "pnpm",
       message: "2 个插件已更新并通过校验",
       steps: [],
@@ -442,5 +445,36 @@ describe("DshPluginsPage", () => {
     const submitted = api.apply.mock.calls[0][0];
     expect(submitted.plugins).toEqual(["dsh-b", "dsh-a"]);
     expect(submitted.confirmToken).toBe("apply-token");
+  });
+
+  it("安装进行中可以取消，取消后标为已取消而不是失败", async () => {
+    let resolveApply!: (value: unknown) => void;
+    api.apply.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+    render(<DshPluginsPage />);
+    const grid = await screen.findByRole("region", { name: "插件清单，可滚动查看" });
+    await within(grid).findByText("dsh-a");
+    fireEvent.click(screen.getByRole("button", { name: "安装 2 项" }));
+    fireEvent.click(await screen.findByRole("button", { name: "开始安装" }));
+    const cancel = await screen.findByRole("button", { name: "取消安装" });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(api.cancelRun).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "正在取消，等待当前步骤结束" })).toBeDisabled();
+    await act(async () => {
+      resolveApply({
+        ok: false,
+        cancelled: true,
+        strategy: "pnpm",
+        message: "已取消：pnpm 进程树已终止，清单与锁文件已回退",
+        steps: [],
+        snapshot: null,
+      });
+    });
+    expect(await screen.findByText(/已取消：pnpm 进程树已终止/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "取消安装" })).not.toBeInTheDocument();
   });
 });

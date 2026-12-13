@@ -319,7 +319,7 @@ pub(super) fn validate_package_files(
             return Err("任务前缀和特殊 Token 已占满 Token 上限，请缩短前缀或提高上限".into());
         }
     }
-    let hash = format!("{:x}", fingerprint.finalize());
+    let hash = format!("{:x}", crate::hash::hexd(fingerprint.finalize()));
     let spec = ModelSpec {
         id: format!("local/{hash}"),
         revision: hash.clone(),
@@ -371,7 +371,11 @@ pub(super) fn register_package(
         regular(&path)?;
         regular(&checksum)?;
         fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-        fs::write(checksum, format!("{:x}", Sha256::digest(&bytes))).map_err(|e| e.to_string())?;
+        fs::write(
+            checksum,
+            format!("{:x}", crate::hash::hexd(Sha256::digest(&bytes))),
+        )
+        .map_err(|e| e.to_string())?;
     }
     let registration = registry.join(format!("{}.json", spec.revision));
     checkpoint()?;

@@ -108,7 +108,7 @@ pub fn hash_file(path: &Path) -> Result<String, String> {
         }
         hash.update(&buffer[..count]);
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(format!("{:x}", crate::hash::hexd(hash.finalize())))
 }
 
 pub fn content_digest(root: &Path, entries: &[Entry]) -> Result<String, String> {
@@ -122,7 +122,7 @@ pub fn content_digest(root: &Path, entries: &[Entry]) -> Result<String, String> 
             hash.update(hash_file(&root.join(&entry.relative))?);
         }
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(format!("{:x}", crate::hash::hexd(hash.finalize())))
 }
 
 #[derive(Default, Serialize)]

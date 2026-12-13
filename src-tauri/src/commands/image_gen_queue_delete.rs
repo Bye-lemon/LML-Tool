@@ -146,7 +146,9 @@ fn plan(q: &Queue, id: &str, result_path: Option<String>) -> Result<ImageDeleteP
         files,
         revision: format!(
             "{:x}",
-            Sha256::digest(serde_json::to_vec(task).map_err(|error| error.to_string())?)
+            crate::hash::hexd(Sha256::digest(
+                serde_json::to_vec(task).map_err(|error| error.to_string())?
+            ))
         ),
     })
 }

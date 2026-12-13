@@ -60,6 +60,36 @@ pub struct Service {
     _hook: Hook,
 }
 
+/// 面板要的只读视图。语音监听本身是一个常开特性，不会结束；能列成「活」的只有
+/// 录音、识别、整理这三段，所以这里只交出状态快照与取消入口。
+struct Shared {
+    status: Arc<Mutex<Status>>,
+    cancelled: Arc<AtomicBool>,
+    sender: mpsc::Sender<Action>,
+}
+static SHARED: std::sync::OnceLock<Shared> = std::sync::OnceLock::new();
+pub(crate) struct VoiceSnapshot {
+    pub phase: String,
+    pub audio_level: f32,
+    pub error: Option<String>,
+}
+pub(crate) fn snapshot() -> Option<VoiceSnapshot> {
+    let status = SHARED.get()?.status.lock().ok()?.clone();
+    Some(VoiceSnapshot {
+        phase: status.phase,
+        audio_level: status.audio_level,
+        error: status.error,
+    })
+}
+pub(crate) fn cancel_active() -> Result<(), String> {
+    let shared = SHARED.get().ok_or("语音输入服务未启动")?;
+    shared.cancelled.store(true, Ordering::Release);
+    shared
+        .sender
+        .send(Action::Cancel)
+        .map_err(|e| e.to_string())
+}
+
 impl Service {
     pub fn start(app: tauri::AppHandle) -> Result<Self, String> {
         let config = settings::load()?;
@@ -70,6 +100,11 @@ impl Service {
         }));
         let (sender, receiver) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
+        let _ = SHARED.set(Shared {
+            status: status.clone(),
+            cancelled: cancelled.clone(),
+            sender: sender.clone(),
+        });
         let hook = Hook::start(sender.clone(), enabled.clone(), cancelled.clone())?;
         let worker_status = status.clone();
         let worker_cancelled = cancelled.clone();

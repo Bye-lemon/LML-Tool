@@ -31,7 +31,7 @@ pub async fn stage_visual_image_binary(request: tauri::ipc::Request<'_>) -> Resu
 
 fn stage_shared_image(bytes: &[u8]) -> Result<String, String> {
     validate_shared_png(bytes)?;
-    let digest = format!("{:x}", Sha256::digest(bytes));
+    let digest = format!("{:x}", crate::hash::hexd(Sha256::digest(bytes)));
     let directory = crate::paths::app_cache_dir().join("visual-resources");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let path = directory.join(format!("{digest}.png"));

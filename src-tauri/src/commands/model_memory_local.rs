@@ -753,6 +753,7 @@ mod tests {
         fs::write(dir.join("model.safetensors"), bytes).unwrap();
     }
 
+    #[allow(dead_code)]
     fn write_tensor_file(path: &Path, name: &str, shape: [u64; 2]) {
         let elements = shape[0] * shape[1];
         let header = json!({
@@ -771,7 +772,6 @@ mod tests {
         }
         fs::write(path, bytes).unwrap();
     }
-
 
     #[tokio::test]
     async fn sweep_ends_at_the_declared_context() {

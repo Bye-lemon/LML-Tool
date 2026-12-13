@@ -87,6 +87,8 @@ struct Inner {
     emit_gate: Mutex<Option<Instant>>,
 }
 
+static GLOBAL: std::sync::OnceLock<PortForwardState> = std::sync::OnceLock::new();
+
 #[derive(Clone)]
 pub struct PortForwardState {
     inner: Arc<Inner>,
@@ -136,6 +138,14 @@ impl PortForwardState {
             *gate = Some(Instant::now());
         }
         let _ = self.inner.app.emit(EVENT_NAME, ());
+    }
+
+    /// 让统一活动面板在没有 Tauri State 的地方读到隧道状态。只发布一次。
+    pub fn publish_global(&self) {
+        let _ = GLOBAL.set(self.clone());
+    }
+    pub fn global() -> Option<&'static PortForwardState> {
+        GLOBAL.get()
     }
 
     pub fn list(&self) -> Vec<TunnelDto> {
@@ -274,7 +284,11 @@ impl PortForwardState {
     pub fn note_host_changed(&self, host: &str, old: Option<&str>, new: &str) {
         let mut data = self.lock();
         let mut touched = false;
-        for tunnel in data.tunnels.iter_mut().filter(|t| t.config.host_alias == host) {
+        for tunnel in data
+            .tunnels
+            .iter_mut()
+            .filter(|t| t.config.host_alias == host)
+        {
             let message = match old {
                 Some(old) => format!("SSH 主机地址已更新（{old} → {new}），下次启动生效"),
                 None => format!("SSH 主机地址已更新为 {new}，下次启动生效"),

@@ -51,7 +51,11 @@ function weightsCalc(estimate: MemoryEstimate, child?: string): Calculation | nu
       subtitle: gib(dtype.bytes) + " · " + countParams(dtype.parameters) + " 参数",
       steps: [
         isFloatDtype(dtype.dtype)
-          ? { label: "参数量 × 每元素字节", expression: countParams(dtype.parameters) + " × " + dtypeBytes(dtype.dtype) + " B", value: gib(dtype.bytes) }
+          ? {
+              label: "参数量 × 每元素字节",
+              expression: countParams(dtype.parameters) + " × " + dtypeBytes(dtype.dtype) + " B",
+              value: gib(dtype.bytes),
+            }
           : { label: "量化权重", expression: "按文件实际字节统计", value: gib(dtype.bytes) },
         ...(tp > 1 ? [{ label: "张量并行", expression: "÷ " + tp + " 卡", value: gib(dtype.bytes / tp) }] : []),
       ],
@@ -62,7 +66,9 @@ function weightsCalc(estimate: MemoryEstimate, child?: string): Calculation | nu
   }
   const steps: CalcStep[] = dtypes.map((dtype) => ({
     label: dtype.dtype,
-    expression: isFloatDtype(dtype.dtype) ? countParams(dtype.parameters) + " 参数 × " + dtypeBytes(dtype.dtype) + " B" : "量化 · 按文件字节",
+    expression: isFloatDtype(dtype.dtype)
+      ? countParams(dtype.parameters) + " 参数 × " + dtypeBytes(dtype.dtype) + " B"
+      : "量化 · 按文件字节",
     value: gib(dtype.bytes),
   }));
   if (tp > 1) {
@@ -95,7 +101,8 @@ function kvCalc(estimate: MemoryEstimate): Calculation {
     const others = Math.max(0, (kv.otherLayers ?? 0) + (kv.stateLayers ?? 0));
     steps.push({
       label: "层结构",
-      expression: kv.layers + " 层 · 全注意力 " + (kv.fullLayers ?? kv.layers) + (others > 0 ? " · 其他 " + others : ""),
+      expression:
+        kv.layers + " 层 · 全注意力 " + (kv.fullLayers ?? kv.layers) + (others > 0 ? " · 其他 " + others : ""),
       value: fullOnly ? "全部按全注意力计" : "混排",
     });
   }
@@ -107,7 +114,11 @@ function kvCalc(estimate: MemoryEstimate): Calculation {
     });
   }
   if (kv.perTokenBytes) {
-    steps.push({ label: "每 token（已折算）", expression: groupDigits(kv.perTokenBytes) + " B × " + groupDigits(kv.tokens) + " × " + kv.batchSize, value: gib(kv.bytes) });
+    steps.push({
+      label: "每 token（已折算）",
+      expression: groupDigits(kv.perTokenBytes) + " B × " + groupDigits(kv.tokens) + " × " + kv.batchSize,
+      value: gib(kv.bytes),
+    });
   }
   if (kv.pageSize) steps.push({ label: "页对齐", expression: kv.pageSize + " tokens", value: "向上取整" });
   return {
@@ -132,8 +143,16 @@ function overheadCalc(estimate: MemoryEstimate, child?: string): Calculation | n
         title: "运行时开销 · 激活",
         subtitle: gib(oh.activations) + " · " + (estimate.engine ?? "vLLM"),
         steps: [
-          { label: "上下文", expression: groupDigits(estimate.contextLength) + " tokens", value: estimate.engine ?? "vLLM" },
-          { label: "引擎默认并发", expression: estimate.engine === "sglang" ? "SGLang 显存档位" : "vLLM 经验模型", value: gib(oh.activations) },
+          {
+            label: "上下文",
+            expression: groupDigits(estimate.contextLength) + " tokens",
+            value: estimate.engine ?? "vLLM",
+          },
+          {
+            label: "引擎默认并发",
+            expression: estimate.engine === "sglang" ? "SGLang 显存档位" : "vLLM 经验模型",
+            value: gib(oh.activations),
+          },
         ],
         total: gib(oh.activations),
         note: "激活按上下文长度与所选引擎的分段经验模型估算；整段上下文一次性前向的假设，不是分块 prefill 的实测峰值。",
@@ -142,7 +161,13 @@ function overheadCalc(estimate: MemoryEstimate, child?: string): Calculation | n
       "overhead:graphs": {
         title: "运行时开销 · 计算图",
         subtitle: gib(oh.graphs),
-        steps: [{ label: "图容量", expression: estimate.engine === "sglang" ? "SGLang 图容量" : "vLLM 图容量", value: gib(oh.graphs) }],
+        steps: [
+          {
+            label: "图容量",
+            expression: estimate.engine === "sglang" ? "SGLang 图容量" : "vLLM 图容量",
+            value: gib(oh.graphs),
+          },
+        ],
         total: gib(oh.graphs),
         note: "按所选引擎的默认图容量预留，不含实际形状枚举。",
         parent: "overhead",
@@ -174,8 +199,6 @@ function overheadCalc(estimate: MemoryEstimate, child?: string): Calculation | n
     note: "三段按所选引擎的经验模型估算；关闭前缀缓存或开启投机解码会改变激活占用。",
   };
 }
-
-
 
 /**
  * Turns one composition row — or one of its children — into arithmetic.

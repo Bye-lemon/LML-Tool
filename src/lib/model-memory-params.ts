@@ -16,13 +16,7 @@ export const groupDigits = (value: number): string => value.toLocaleString("zh-C
 
 export type ParamScale = "linear" | "log";
 
-export type ParamKey =
-  | "context"
-  | "batch"
-  | "batchedTokens"
-  | "speculative"
-  | "gpu"
-  | "tensorParallel";
+export type ParamKey = "context" | "batch" | "batchedTokens" | "speculative" | "gpu" | "tensorParallel";
 
 export interface MemoryParam {
   key: ParamKey;
@@ -47,12 +41,59 @@ export type MemoryParams = Record<ParamKey, MemoryParam>;
 export function memoryParams(contextMax: number): MemoryParams {
   const ceiling = Math.max(512, Math.round(contextMax));
   return {
-    context: { key: "context", label: "上下文长度", unit: "tokens", min: 512, max: ceiling, step: 512, scale: "log", fallback: ceiling },
+    context: {
+      key: "context",
+      label: "上下文长度",
+      unit: "tokens",
+      min: 512,
+      max: ceiling,
+      step: 512,
+      scale: "log",
+      fallback: ceiling,
+    },
     batch: { key: "batch", label: "批大小", unit: "seq", min: 1, max: 256, step: 1, scale: "log", fallback: 1 },
-    batchedTokens: { key: "batchedTokens", label: "训批 token", unit: "tokens", min: 256, max: 131072, step: 256, scale: "log", fallback: 8192 },
-    speculative: { key: "speculative", label: "投机解码", unit: "个", min: 0, max: 16, step: 1, scale: "linear", fallback: 0 },
-    gpu: { key: "gpu", label: "GPU 显存", unit: "GiB", min: 8, max: 4096, step: 8, scale: "log", fallback: 80, presets: [24, 48, 80, 141, 192] },
-    tensorParallel: { key: "tensorParallel", label: "张量并行", unit: "卡", min: 1, max: 64, step: 1, scale: "linear", fallback: 1, presets: [1, 2, 4, 8] },
+    batchedTokens: {
+      key: "batchedTokens",
+      label: "训批 token",
+      unit: "tokens",
+      min: 256,
+      max: 131072,
+      step: 256,
+      scale: "log",
+      fallback: 8192,
+    },
+    speculative: {
+      key: "speculative",
+      label: "投机解码",
+      unit: "个",
+      min: 0,
+      max: 16,
+      step: 1,
+      scale: "linear",
+      fallback: 0,
+    },
+    gpu: {
+      key: "gpu",
+      label: "GPU 显存",
+      unit: "GiB",
+      min: 8,
+      max: 4096,
+      step: 8,
+      scale: "log",
+      fallback: 80,
+      presets: [24, 48, 80, 141, 192],
+    },
+    tensorParallel: {
+      key: "tensorParallel",
+      label: "张量并行",
+      unit: "卡",
+      min: 1,
+      max: 64,
+      step: 1,
+      scale: "linear",
+      fallback: 1,
+      presets: [1, 2, 4, 8],
+    },
   };
 }
 
@@ -91,9 +132,7 @@ export function parseParamNumber(raw: string): number | null {
   const text = raw.trim().replace(/[,\s]/g, "");
   if (text === "") return null;
   const suffixed = /^(\d+(?:\.\d+)?)([kKmM])$/.exec(text);
-  const value = suffixed
-    ? Number(suffixed[1]) * (suffixed[2].toLowerCase() === "m" ? 1_000_000 : 1024)
-    : Number(text);
+  const value = suffixed ? Number(suffixed[1]) * (suffixed[2].toLowerCase() === "m" ? 1_000_000 : 1024) : Number(text);
   return Number.isFinite(value) ? value : null;
 }
 

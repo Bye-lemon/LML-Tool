@@ -161,7 +161,9 @@ pub(crate) fn target_fingerprint(targets: &[String]) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     Ok(format!(
         "{:x}",
-        Sha256::digest(serde_json::to_vec(targets).map_err(|e| e.to_string())?)
+        crate::hash::hexd(Sha256::digest(
+            serde_json::to_vec(targets).map_err(|e| e.to_string())?
+        ))
     ))
 }
 pub(crate) fn is_approved(scene: &Scene, fingerprint: &str, saved: &Scenes) -> bool {

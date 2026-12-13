@@ -27,4 +27,4 @@ Out of scope: findings that require an attacker to already control the local Win
 
 ## Dependency security
 
-Dependabot and CI gate dependency advisories (`npm audit`, `cargo audit`, OSV scan). The remaining known-accepted advisory is the backported lru patch under `src-tauri/vendor/lru`; it is tracked with a review date in `docs/dependency-audit.md`.
+Dependabot and CI gate dependency advisories (`npm audit`, `cargo audit`, OSV scan); no advisory is currently waived.

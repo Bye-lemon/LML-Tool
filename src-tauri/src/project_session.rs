@@ -177,7 +177,7 @@ fn launch_confirmed<L: Launcher>(
 pub fn preview(profile: SessionProfile) -> Result<SessionPreview, String> {
     let profile = NativeLauncher.prepare(profile)?;
     let mut random = [0u8; 24];
-    getrandom::getrandom(&mut random).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
     let token: String = random.iter().map(|v| format!("{v:02x}")).collect();
     let mut entries = pending().lock().map_err(|_| "会话确认锁不可用")?;
     entries.retain(|_, p| p.created.elapsed() < Duration::from_secs(300));

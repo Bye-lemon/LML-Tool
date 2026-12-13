@@ -148,8 +148,14 @@ fn convert(
         .env("TRANSFORMERS_OFFLINE", "1");
     super::network_proxy::configure_command(proxy, &mut command)?;
 
-    let output = crate::process::run(&mut command, Duration::from_secs(600))
-        .map_err(|e| format!("无法运行分词器转换，请检查 uv、Python 包下载网络：{e}"))?;
+    // 转换会联网装 transformers / sentencepiece，取消时连同 uv 与 python 进程树一起停。
+    let output = crate::process::run_observed(
+        &mut command,
+        Duration::from_secs(600),
+        Some(&super::nlp::TOKENIZER_CANCEL),
+        None,
+    )
+    .map_err(|e| format!("无法运行分词器转换，请检查 uv、Python 包下载网络：{e}"))?;
     if !output.status.success() {
         let log = String::from_utf8_lossy(&output.stderr);
         let tail: String = log

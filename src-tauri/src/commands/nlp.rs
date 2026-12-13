@@ -2,7 +2,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock,
+    },
     time::Duration,
 };
 use tokenizers::Tokenizer;
@@ -15,14 +18,59 @@ static PROGRESS: Mutex<Option<DownloadProgress>> = Mutex::new(None);
 static TOKENIZER_OPERATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static PROGRESS_CHANNEL: Mutex<Option<crate::progress_channel::ProgressChannel<DownloadProgress>>> =
     Mutex::new(None);
+/// 分词器加载没有自己的取消机制，取消就在这里停下：分块下载、uv 转换与等待缓存锁都会看它。
+pub(super) static TOKENIZER_CANCEL: AtomicBool = AtomicBool::new(false);
+pub(super) fn tokenizer_cancelled() -> bool {
+    TOKENIZER_CANCEL.load(Ordering::Acquire)
+}
+/// 活动层那一份把手，进度与取消都从这条链路分发给面板。
+static TOKENIZER_ACTIVITY: Mutex<Option<Arc<crate::activity::TransferHandle>>> = Mutex::new(None);
+/// 最近一次推给面板的阶段文字，用来避免同一阶段反复通知。
+static ACTIVITY_DETAIL: Mutex<String> = Mutex::new(String::new());
 
 fn publish_progress(force: bool) {
+    let snapshot = PROGRESS.lock().ok().and_then(|state| state.clone());
+    let Some(snapshot) = snapshot else {
+        return;
+    };
     {
-        let snapshot = PROGRESS.lock().ok().and_then(|state| state.clone());
-        if let (Some(snapshot), Ok(mut channel)) = (snapshot, PROGRESS_CHANNEL.lock()) {
+        if let Ok(mut channel) = PROGRESS_CHANNEL.lock() {
             if let Some(channel) = channel.as_mut() {
                 channel.send(&snapshot, force);
             }
+        }
+    }
+    // 面板里的那一行跟页面用同一份进度：拿得到总字节就按比例，拿不到就只更新阶段文字。
+    let activity = TOKENIZER_ACTIVITY
+        .lock()
+        .ok()
+        .and_then(|handle| handle.clone());
+    if let Some(activity) = activity {
+        activity.progress(
+            snapshot
+                .total
+                .filter(|total| *total > 0)
+                .map(|total| snapshot.downloaded as f64 / total as f64),
+        );
+        let text = if snapshot.detail.is_empty() {
+            snapshot.phase.clone()
+        } else {
+            format!("{} · {}", snapshot.phase, snapshot.detail)
+        };
+        // 阶段文字只在变化时推：每个分块都发一次会让面板每秒重建上百次列表。
+        let changed = ACTIVITY_DETAIL
+            .lock()
+            .map(|mut last| {
+                if *last == text {
+                    false
+                } else {
+                    *last = text.clone();
+                    true
+                }
+            })
+            .unwrap_or(true);
+        if changed {
+            activity.detail(text);
         }
     }
 }
@@ -123,7 +171,7 @@ pub(super) fn model_id(input: &str) -> Result<String, String> {
 
 pub(super) fn cache_file(id: &str) -> Result<std::path::PathBuf, String> {
     // Hashing avoids case collisions, Windows reserved names and long paths.
-    let key = format!("{:x}", Sha256::digest(id.as_bytes()));
+    let key = format!("{:x}", crate::hash::hexd(Sha256::digest(id.as_bytes())));
     Ok(super::nlp_cache::cache_root()?
         .join(key)
         .join("tokenizer.json"))
@@ -193,8 +241,18 @@ pub async fn nlp_load_tokenizer(
     *PROGRESS_CHANNEL.lock().map_err(|e| e.to_string())? = Some(
         crate::progress_channel::ProgressChannel::new(on_progress.map(|id| id.channel_on(webview))),
     );
+    TOKENIZER_CANCEL.store(false, Ordering::Release);
+    if let Ok(mut last) = ACTIVITY_DETAIL.lock() {
+        last.clear();
+    }
+    let activity = Arc::new(crate::activity::begin_transfer(
+        "分词器加载",
+        Some(Arc::new(|| TOKENIZER_CANCEL.store(true, Ordering::Release))),
+    ));
+    *TOKENIZER_ACTIVITY.lock().map_err(|e| e.to_string())? = Some(activity.clone());
     publish_progress(true);
     let result = load_tokenizer_file(id, origin).await;
+    let cancelled = tokenizer_cancelled();
     if let Ok(mut state) = PROGRESS.lock() {
         if let Some(state) = state.as_mut() {
             state.phase = if result.is_ok() { "complete" } else { "failed" }.into();
@@ -204,7 +262,33 @@ pub async fn nlp_load_tokenizer(
     if let Ok(mut channel) = PROGRESS_CHANNEL.lock() {
         *channel = None;
     }
+    if let Ok(mut handle) = TOKENIZER_ACTIVITY.lock() {
+        *handle = None;
+    }
+    if let Ok(activity) = Arc::try_unwrap(activity) {
+        match (&result, cancelled) {
+            (Ok(_), _) => activity.finish(Ok(())),
+            (Err(_), true) => activity.finish(Err(crate::task_manager::TaskError::cancelled())),
+            (Err(error), false) => {
+                activity.finish(Err(crate::task_manager::TaskError::failed(error)))
+            }
+        }
+    }
     result
+}
+
+/// 页面与任务面板共用的取消入口：只有真有一次加载在跑时才置位。
+#[tauri::command]
+pub fn nlp_cancel_tokenizer() -> bool {
+    let running = PROGRESS
+        .lock()
+        .ok()
+        .and_then(|state| state.clone())
+        .is_some_and(|progress| !matches!(progress.phase.as_str(), "complete" | "failed"));
+    if running {
+        TOKENIZER_CANCEL.store(true, Ordering::Release);
+    }
+    running
 }
 
 fn download_error(error: reqwest::Error) -> String {
@@ -273,6 +357,9 @@ pub(super) async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<V
     let total = response.content_length();
     progress("downloading", 0, total);
     loop {
+        if tokenizer_cancelled() {
+            return Err("已取消分词器加载".into());
+        }
         let chunk = response.chunk().await.map_err(download_error)?;
         let Some(chunk) = chunk else {
             break;
@@ -290,7 +377,18 @@ pub(super) async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<V
 }
 
 async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo, String> {
-    let _guard = DOWNLOAD.lock().await;
+    // 等缓存锁时也要能被取消：embedding 下载可能已经占着这把锁很久。
+    let lock = DOWNLOAD.lock();
+    tokio::pin!(lock);
+    let _guard = loop {
+        if tokenizer_cancelled() {
+            return Err("已取消分词器加载".into());
+        }
+        tokio::select! {
+            guard = &mut lock => break guard,
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+        }
+    };
     let path = cache_file(&id)?;
     progress("connecting", 0, None);
     let mut repository = None;

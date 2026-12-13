@@ -60,19 +60,16 @@ fn xml(body: &str) -> Result<Xml, String> {
                     _ => unreachable!(),
                 };
                 let mut node = Xml {
-                    name: String::from_utf8_lossy(e.local_name().as_ref()).into(),
+                    name: e.local_name().as_ref().to_string(),
                     ..Default::default()
                 };
                 for a in e.attributes() {
                     let a = a.map_err(|e| e.to_string())?;
                     node.attrs.insert(
-                        String::from_utf8_lossy(a.key.local_name().as_ref()).into(),
-                        a.decoded_and_normalized_value(
-                            quick_xml::XmlVersion::Implicit1_0,
-                            reader.decoder(),
-                        )
-                        .map_err(|e| e.to_string())?
-                        .into_owned(),
+                        a.key.local_name().as_ref().to_string(),
+                        a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                            .map_err(|e| e.to_string())?
+                            .into_owned(),
                     );
                 }
                 if stack.len() > 128 {
@@ -91,21 +88,13 @@ fn xml(body: &str) -> Result<Xml, String> {
                 let n = stack.pop().unwrap();
                 stack.last_mut().unwrap().children.push(n);
             }
-            Event::Text(e) => stack
-                .last_mut()
-                .unwrap()
-                .text
-                .push_str(&e.decode().map_err(|e| e.to_string())?),
+            Event::Text(e) => stack.last_mut().unwrap().text.push_str(e.as_ref()),
             Event::GeneralRef(e) => stack
                 .last_mut()
                 .unwrap()
                 .text
                 .push_str(&crate::xml::reference_text(&e)?),
-            Event::CData(e) => stack
-                .last_mut()
-                .unwrap()
-                .text
-                .push_str(&String::from_utf8_lossy(&e)),
+            Event::CData(e) => stack.last_mut().unwrap().text.push_str(e.as_ref()),
             Event::DocType(_) => return Err("不支持 XML DTD".into()),
             Event::Eof => break,
             _ => {}

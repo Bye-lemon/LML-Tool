@@ -63,7 +63,7 @@ fn optimization_plan(directory: &Path) -> Result<GalleryOptimizationPlan, String
     }
     plan.revision = format!(
         "{:x}",
-        Sha256::digest(
+        crate::hash::hexd(Sha256::digest(
             serde_json::to_vec(&(
                 &plan.path,
                 plan.database_bytes,
@@ -72,7 +72,7 @@ fn optimization_plan(directory: &Path) -> Result<GalleryOptimizationPlan, String
                 plan.unused_page_bytes
             ))
             .map_err(|e| e.to_string())?
-        )
+        ))
     );
     Ok(plan)
 }

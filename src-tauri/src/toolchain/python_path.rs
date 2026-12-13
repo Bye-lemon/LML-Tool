@@ -18,7 +18,7 @@ fn normalize_path_key(path: &str) -> String {
 pub fn preferred_python_confirm_key(python_exe: &str) -> String {
     let hash = format!(
         "{:x}",
-        Sha256::digest(normalize_path_key(python_exe).as_bytes())
+        crate::hash::hexd(Sha256::digest(normalize_path_key(python_exe).as_bytes()))
     );
     format!("python-use-{}", &hash[..16.min(hash.len())])
 }

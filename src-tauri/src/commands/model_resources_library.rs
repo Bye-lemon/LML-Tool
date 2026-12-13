@@ -5,7 +5,7 @@ const REGISTRY: &str = "https://registry.ollama.ai";
 const MANIFEST_TYPE: &str = "application/vnd.docker.distribution.manifest.v2+json";
 type LibraryManifest = (Value, String, Vec<(String, u64)>);
 
-fn model_name(input: &str) -> Result<(String, String), String> {
+pub(super) fn model_name(input: &str) -> Result<(String, String), String> {
     let (name, tag) = input
         .trim()
         .rsplit_once(':')
@@ -37,7 +37,7 @@ fn digest(value: &str) -> Result<&str, String> {
         .ok_or_else(|| "Library 摘要必须为 sha256: 加 64 位十六进制".into())
 }
 fn manifest(bytes: &[u8], expected: Option<&str>) -> Result<LibraryManifest, String> {
-    let actual = format!("sha256:{:x}", Sha256::digest(bytes));
+    let actual = format!("sha256:{:x}", crate::hash::hexd(Sha256::digest(bytes)));
     if expected.is_some_and(|value| value != actual) {
         return Err("Library manifest 摘要与预览不一致".into());
     }
@@ -118,11 +118,13 @@ async fn hash_file(path: &Path, id: &str, size: u64, expected: &str) -> Result<(
         hash.update(&buffer[..count]);
         tokio::task::yield_now().await;
     }
-    if format!("sha256:{:x}", hash.finalize()) != expected {
+    if format!("sha256:{:x}", crate::hash::hexd(hash.finalize())) != expected {
         return Err("Library SHA-256 校验失败，未发布模型".into());
     }
     Ok(())
 }
+// 下载与活动镜像共用一份参数；拆结构体只会让调用处多一层转手。
+#[allow(clippy::too_many_arguments)]
 async fn blob(
     (base, repo): (&str, &str),
     hash: &str,
@@ -131,6 +133,7 @@ async fn blob(
     id: &str,
     client: &reqwest::Client,
     channel: &Option<tauri::ipc::Channel<Value>>,
+    activity: Option<&TransferHandle>,
 ) -> Result<(), String> {
     let file = format!("sha256-{}", digest(hash)?);
     let target = directory.join(&file);
@@ -191,6 +194,7 @@ async fn blob(
             offset += chunk.len() as u64;
             emit(
                 channel,
+                activity,
                 json!({"status":"downloading","digest":hash,"completed":offset,"total":size}),
             );
         }
@@ -200,6 +204,7 @@ async fn blob(
     }
     emit(
         channel,
+        activity,
         json!({"status":"verifying","digest":hash,"completed":offset,"total":size}),
     );
     hash_file(&part, id, size, hash).await?;
@@ -212,6 +217,7 @@ async fn blob(
 pub(super) async fn download(
     request: &Value,
     channel: &Option<tauri::ipc::Channel<Value>>,
+    activity: Option<&TransferHandle>,
 ) -> Result<Value, String> {
     let (repo, tag) = model_name(field(request, "model")?)?;
     let hash = field(request, "digest")?;
@@ -234,7 +240,10 @@ pub(super) async fn download(
         .join("manifests/registry.ollama.ai")
         .join(&repo)
         .join(&tag);
-    let record = directory.join(format!("{:x}.json", Sha256::digest(id.as_bytes())));
+    let record = directory.join(format!(
+        "{:x}.json",
+        crate::hash::hexd(Sha256::digest(id.as_bytes()))
+    ));
     for path in [&models, &manifest_path, &record] {
         regular_cache_path(path)?;
     }
@@ -247,6 +256,7 @@ pub(super) async fn download(
     for (index, (blob_hash, size)) in blobs.iter().enumerate() {
         emit(
             channel,
+            activity,
             json!({"status":"starting-blob","digest":blob_hash,"fileIndex":index+1,"fileCount":blobs.len(),"completed":0,"total":size}),
         );
         blob(
@@ -257,12 +267,21 @@ pub(super) async fn download(
             &id,
             &client,
             channel,
+            activity,
         )
         .await?;
         emit(
             channel,
+            activity,
             json!({"status":"completed","digest":blob_hash,"completed":size,"total":size}),
         );
+        // One activity row spans every blob: report the model-wide fraction last,
+        // so the per-blob 100% does not end the row at each layer.
+        if let Some(activity) = activity {
+            let done = blobs[..=index].iter().map(|(_, n)| *n).sum::<u64>();
+            let total = blobs.iter().map(|(_, n)| *n).sum::<u64>();
+            activity.progress(Some(done as f64 / total.max(1) as f64));
+        }
     }
     if cancelled(&id) {
         return Err("任务已取消；Library 文件已保留，可恢复发布".into());
@@ -340,7 +359,7 @@ mod tests {
     #[tokio::test]
     async fn fixture_blob_resumes_and_verifies_digest() {
         let body = b"abcdef";
-        let hash = format!("sha256:{:x}", Sha256::digest(body));
+        let hash = format!("sha256:{:x}", crate::hash::hexd(Sha256::digest(body)));
         let directory = std::env::temp_dir().join(format!(
             "lml-library-fixture-{}",
             crate::toolchain::workbench::token()
@@ -370,6 +389,7 @@ mod tests {
             "fixture-library-resume",
             &client(true).unwrap(),
             &None,
+            None,
         )
         .await
         .unwrap();
@@ -417,6 +437,6 @@ mod tests {
     #[test]
     fn library_futures_fit_normal_worker_stack() {
         let request = json!({"model":"test","digest":format!("sha256:{}","a".repeat(64))});
-        assert!(std::mem::size_of_val(&download(&request, &None)) < 65536);
+        assert!(std::mem::size_of_val(&download(&request, &None, None)) < 65536);
     }
 }

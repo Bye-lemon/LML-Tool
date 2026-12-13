@@ -85,7 +85,7 @@ fn cache_path(registry: &str, name: &str) -> PathBuf {
     let digest = Sha256::digest(format!("{registry}|{name}").as_bytes());
     crate::paths::app_cache_dir()
         .join("dsh-plugins")
-        .join(format!("{:x}.json", digest))
+        .join(format!("{:x}.json", crate::hash::hexd(digest)))
 }
 
 fn read_cache(registry: &str, name: &str) -> Option<DistInfo> {

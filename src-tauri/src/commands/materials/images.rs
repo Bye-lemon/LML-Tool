@@ -1,5 +1,8 @@
 //! Unsplash API: hotlinked previews, photographer credits, and download tracking.
-use super::{cancelled, check, digest, dto::*, reserve};
+use super::{
+    begin_transfer, cancel_hook, cancelled, check, digest, dto::*, finish_transfer, reserve,
+};
+use crate::activity::TransferHandle;
 use reqwest::{Client, Url};
 use serde_json::{json, Value};
 use std::{
@@ -432,10 +435,22 @@ pub async fn materials_images_search(
     id: String,
     request: MaterialImageSearchRequest,
 ) -> Result<MaterialImageSearchResult, String> {
+    let (_job, cancel) = reserve(&id)?;
+    let activity = begin_transfer("图片素材", cancel_hook(&cancel));
+    activity.detail(format!("搜索 {}", request.query.trim()));
+    let outcome = search_images(request, cancel.clone(), &activity).await;
+    finish_transfer(activity, outcome.as_ref().err(), &cancel);
+    outcome
+}
+async fn search_images(
+    request: MaterialImageSearchRequest,
+    cancel: Arc<AtomicBool>,
+    activity: &TransferHandle,
+) -> Result<MaterialImageSearchResult, String> {
+    activity.progress(None);
     let (url, query) = search_url(&request)?;
     let key = access_key()?;
     let cache_key = format!("{}:{}", digest(key.as_bytes()), url);
-    let (_job, cancel) = reserve(&id)?;
     let cache = SEARCH_CACHE.get_or_init(Default::default);
     let hit = {
         let mut entries = cache.lock().map_err(|_| "图片搜索缓存锁失败")?;
@@ -514,6 +529,7 @@ async fn read_image(
     cancel: &AtomicBool,
     output: &Channel<MaterialImageProgress>,
     id: &str,
+    activity: Option<&TransferHandle>,
 ) -> Result<Vec<u8>, String> {
     check(cancel)?;
     let future = async {
@@ -561,6 +577,9 @@ async fn read_image(
             let mut bytes = Vec::new();
             let mut last = Instant::now();
             notify(output, id, "downloading", 0, total, None);
+            if let Some(activity) = activity {
+                activity.progress(total.map(|_| 0.0));
+            }
             while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
                 check(cancel)?;
                 if bytes.len().saturating_add(chunk.len()) > MAX_IMAGE {
@@ -569,10 +588,18 @@ async fn read_image(
                 bytes.extend_from_slice(&chunk);
                 if last.elapsed() >= Duration::from_millis(150) {
                     notify(output, id, "downloading", bytes.len() as u64, total, None);
+                    if let Some(activity) = activity {
+                        activity.progress(
+                            total.map(|total| (bytes.len() as f64 / total as f64).min(1.0)),
+                        );
+                    }
                     last = Instant::now();
                 }
             }
             notify(output, id, "downloaded", bytes.len() as u64, total, None);
+            if let Some(activity) = activity {
+                activity.progress(Some(1.0));
+            }
             return Ok(bytes);
         }
         Err("原图下载未完成".into())
@@ -718,6 +745,7 @@ async fn export_archive(
     id: &str,
     cancel: Arc<AtomicBool>,
     output: Channel<MaterialImageProgress>,
+    activity: Option<&TransferHandle>,
 ) -> Result<MaterialExportResult, String> {
     validate_export(&request)?;
     if target.exists() {
@@ -739,7 +767,7 @@ async fn export_archive(
     let mut records = Vec::new();
     let mut attribution = String::from("图片来源与署名\n来源：Unsplash；使用 Unsplash License。下载 full 版本，本应用未修改图片。\n人物、商标等其他权利需按具体用途核对。\n\n");
     let mut total_size = 0;
-    for selected in &request.items {
+    for (index, selected) in request.items.iter().enumerate() {
         let id = &selected.id;
         let result: Result<(MaterialImage, Vec<u8>), String> = async {
             check(&cancel)?;
@@ -760,6 +788,7 @@ async fn export_archive(
                 &cancel,
                 &output,
                 id,
+                activity,
             )
             .await?;
             total_size += bytes.len();
@@ -807,6 +836,9 @@ async fn export_archive(
         zip = next.0;
         records.push(next.1);
         notify(&output, id, "prepared", 0, None, None);
+        if let Some(activity) = activity {
+            activity.progress(Some((index + 1) as f64 / request.items.len() as f64));
+        }
     }
     let completed_ids: Vec<_> = request.items.iter().map(|item| item.id.clone()).collect();
     let publish_cancel = cancel.clone();
@@ -850,9 +882,19 @@ pub async fn materials_images_export(
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
-    export_archive(request, target, &id, cancel, output)
-        .await
-        .map(Some)
+    let activity = begin_transfer("图片素材", cancel_hook(&cancel));
+    activity.detail(format!("导出 {} 张原图", request.items.len()));
+    let outcome = export_archive(
+        request,
+        target,
+        &id,
+        cancel.clone(),
+        output,
+        Some(&activity),
+    )
+    .await;
+    finish_transfer(activity, outcome.as_ref().err(), &cancel);
+    outcome.map(Some)
 }
 
 #[cfg(test)]

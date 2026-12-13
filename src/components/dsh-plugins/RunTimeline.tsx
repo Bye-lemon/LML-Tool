@@ -28,9 +28,20 @@ interface RunTimelineProps {
   result: PluginRun | null;
   onRollback: () => void;
   canRollback: boolean;
+  onCancel?: () => void;
+  cancelling?: boolean;
 }
 
-export function RunTimeline({ running, phase, events, result, onRollback, canRollback }: RunTimelineProps) {
+export function RunTimeline({
+  running,
+  phase,
+  events,
+  result,
+  onRollback,
+  canRollback,
+  onCancel,
+  cancelling = false,
+}: RunTimelineProps) {
   const progress = events.reduce((max, event) => Math.max(max, event.progress), 0);
   const logRef = useRef<HTMLDivElement>(null);
   // 用户往上翻看历史时不再跟随，回到底部后恢复。
@@ -57,6 +68,8 @@ export function RunTimeline({ running, phase, events, result, onRollback, canRol
           ) : result ? (
             result.ok ? (
               <CheckCircle2 className="text-success size-3.5" aria-hidden="true" />
+            ) : result.cancelled ? (
+              <TriangleAlert className="text-warning size-3.5" aria-hidden="true" />
             ) : (
               <XCircle className="text-destructive size-3.5" aria-hidden="true" />
             )
@@ -68,7 +81,18 @@ export function RunTimeline({ running, phase, events, result, onRollback, canRol
             {result ? " · " + result.message : ""}
           </span>
         </span>
-        {result?.snapshot && canRollback ? (
+        {running && onCancel ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onCancel}
+            disabled={cancelling}
+            className="gap-1.5"
+          >
+            {cancelling ? "正在取消，等待当前步骤结束" : "取消安装"}
+          </Button>
+        ) : result?.snapshot && canRollback ? (
           <Button type="button" variant="outline" size="sm" onClick={onRollback} className="gap-1.5">
             <RotateCcw className="size-3.5" aria-hidden="true" />
             回滚到这次快照

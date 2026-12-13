@@ -181,7 +181,7 @@ fn plan(source: &Path, destination: &Path) -> Result<CacheMigrationPlan, String>
         destination: destination.to_string_lossy().into_owned(),
         files,
         bytes,
-        digest: format!("{:x}", hash.finalize()),
+        digest: format!("{:x}", crate::hash::hexd(hash.finalize())),
     })
 }
 
@@ -278,7 +278,7 @@ mod tests {
             let checksum = path.with_extension("sha256");
             fs::write(
                 source.join(&checksum),
-                format!("{:x}", Sha256::digest(&bytes)),
+                format!("{:x}", crate::hash::hexd(Sha256::digest(&bytes))),
             )
             .unwrap();
             files.push(path);

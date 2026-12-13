@@ -39,6 +39,7 @@ import { formatError } from "@/lib/feedback";
 import { isTauriRuntime } from "@/lib/tools";
 import {
   applyDshPluginUpdates,
+  cancelDshPluginRun,
   getDshPluginApplyToken,
   getDshHome,
   getDshPluginInventory,
@@ -93,6 +94,7 @@ export default function DshPluginsPage() {
   const [checking, setChecking] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [running, setRunning] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [phase, setPhase] = useState("idle");
   const [events, setEvents] = useState<PluginRunEvent[]>([]);
   const [result, setResult] = useState<PluginRun | null>(null);
@@ -266,6 +268,7 @@ export default function DshPluginsPage() {
     const plugins = Array.from(selected);
     setConfirmApply(false);
     setRunning(true);
+    setCancelling(false);
     setTab("workspace");
     setPhase("plan");
     setEvents([]);
@@ -292,7 +295,23 @@ export default function DshPluginsPage() {
         setError(formatError(cause));
       }
     } finally {
-      if (mounted.current) setRunning(false);
+      if (mounted.current) {
+        setRunning(false);
+        setCancelling(false);
+      }
+    }
+  }
+
+  async function cancelRun() {
+    if (!running || cancelling) return;
+    setCancelling(true);
+    try {
+      // 后端只置取消标志；真正的收尾由正在跑的那次 apply 返回。
+      const accepted = await cancelDshPluginRun();
+      if (!accepted) setCancelling(false);
+    } catch (cause) {
+      if (mounted.current) setCancelling(false);
+      setError(formatError(cause));
     }
   }
 
@@ -300,6 +319,7 @@ export default function DshPluginsPage() {
     if (!settings) return;
     setConfirmRollback(null);
     setRunning(true);
+    setCancelling(false);
     setTab("workspace");
     setEvents([]);
     setPhase("snapshot");
@@ -320,7 +340,10 @@ export default function DshPluginsPage() {
         setError(formatError(cause));
       }
     } finally {
-      if (mounted.current) setRunning(false);
+      if (mounted.current) {
+        setRunning(false);
+        setCancelling(false);
+      }
     }
   }
 
@@ -473,6 +496,8 @@ export default function DshPluginsPage() {
               <CardContent className="pt-4">
                 <RunTimeline
                   running={running}
+                  cancelling={cancelling}
+                  onCancel={cancelRun}
                   phase={phase}
                   events={events}
                   result={result}

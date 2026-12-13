@@ -396,6 +396,16 @@ export interface ProcessResources {
   writeBytes: number | null;
 }
 
+// Source: src-tauri/src/native_runtime.rs
+export interface ChildResources {
+  count: number;
+  cpuMs: number | null;
+  workingSetBytes: number | null;
+  privateBytes: number | null;
+  readBytes: number | null;
+  writeBytes: number | null;
+}
+
 // Source: src-tauri/src/native_changes.rs
 export interface NativeChange {
   scope: string;
@@ -446,7 +456,31 @@ export interface TaskResourceUsage {
 // Source: src-tauri/src/task_manager.rs
 export interface TaskResourceReport {
   process: ProcessResources;
+  children: ChildResources;
   tasks: TaskResourceUsage[];
+}
+
+// Source: src-tauri/src/activity.rs
+export type ActivitySource =
+  "compute" | "image_gen" | "development" | "transfer" | "plugin" | "service" | "environment";
+
+// Source: src-tauri/src/activity.rs
+export type ActivityState =
+  "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled" | "interrupted";
+
+// Source: src-tauri/src/activity.rs
+export interface ActivitySnapshot {
+  id: string;
+  source: ActivitySource;
+  title: string;
+  detail: string | null;
+  state: ActivityState;
+  progress: number | null;
+  action: string | null;
+  createdAtMs: number;
+  startedAtMs: number | null;
+  finishedAtMs: number | null;
+  error: TaskError | null;
 }
 
 // Source: src-tauri/src/commands/nlp.rs

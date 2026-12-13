@@ -96,9 +96,9 @@ pub fn plan(logical: &Path, destination: &Path) -> Result<MigrationPlan, String>
     }
     let revision = format!(
         "{:x}",
-        Sha256::digest(
+        crate::hash::hexd(Sha256::digest(
             serde_json::to_vec(&(&source, &destination, &entries)).map_err(|e| e.to_string())?
-        )
+        ))
     );
     Ok(MigrationPlan {
         logical_path: logical.display().to_string(),
@@ -203,7 +203,7 @@ pub fn schedule(
         return Err("目录内容或目标已变化，请重新预览迁移范围".into());
     }
     let mut random = [0_u8; 16];
-    getrandom::getrandom(&mut random).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
     let id: String = random.iter().map(|b| format!("{b:02x}")).collect();
     let state = MigrationState {
         staging: Path::new(&actual.destination)
@@ -272,7 +272,9 @@ fn copy_tree(source: &Path, target: &Path, entries: &[Entry]) -> Result<(), Stri
         }
         output.sync_all().map_err(|e| e.to_string())?;
         drop(output);
-        if count != entry.bytes || format!("{:x}", hash.finalize()) != scan::hash_file(&to)? {
+        if count != entry.bytes
+            || format!("{:x}", crate::hash::hexd(hash.finalize())) != scan::hash_file(&to)?
+        {
             return Err("副本校验失败，未切换目录".into());
         }
     }
@@ -468,7 +470,7 @@ pub fn cleanup_plan(control: &Path, logical: &Path) -> Result<CleanupPlan, Strin
         plan.files += entries.iter().filter(|e| !e.directory).count();
         plan.paths.push(path.display().to_string());
     }
-    plan.revision = format!("{:x}", hash.finalize());
+    plan.revision = format!("{:x}", crate::hash::hexd(hash.finalize()));
     Ok(plan)
 }
 

@@ -31,9 +31,10 @@ pub(super) async fn try_download(
     size: u64,
     part: &Path,
     channel: &Option<Channel<Value>>,
+    activity: Option<&crate::activity::TransferHandle>,
 ) -> Result<XetOutcome, String> {
     checkpoint(id)?;
-    let result = transfer(id, resolve_url, size, part, channel).await;
+    let result = transfer(id, resolve_url, size, part, channel, activity).await;
     checkpoint(id)?;
     Ok(match result {
         Ok(()) => XetOutcome::Downloaded,
@@ -47,11 +48,13 @@ async fn transfer(
     size: u64,
     part: &Path,
     channel: &Option<Channel<Value>>,
+    activity: Option<&crate::activity::TransferHandle>,
 ) -> Result<(), String> {
     let refresh = refresh_url(resolve_url)?;
     let mut staging = Staging::new(part)?;
     super::emit(
         channel,
+        activity,
         json!({"status":"xet-preparing", "completed":0, "total":size}),
     );
     let client = reqwest::Client::builder()
@@ -81,7 +84,17 @@ async fn transfer(
             .build()
             .map_err(|_| "无法初始化官方 Xet 会话")?,
     );
-    transfer_stream(id, size, channel, &session.0, refresh, hash, &mut staging).await?;
+    transfer_stream(
+        id,
+        size,
+        channel,
+        activity,
+        &session.0,
+        refresh,
+        hash,
+        &mut staging,
+    )
+    .await?;
     checkpoint(id)?;
     staging.publish(part)
 }
@@ -103,10 +116,13 @@ fn bounded_config() -> Result<XetConfig, String> {
     Ok(config)
 }
 
+// 传输参数本来就多，再加一条活动镜像不该迫使调用处包结构体。
+#[allow(clippy::too_many_arguments)]
 async fn transfer_stream(
     id: &str,
     size: u64,
     channel: &Option<Channel<Value>>,
+    activity: Option<&crate::activity::TransferHandle>,
     session: &XetSession,
     refresh: Url,
     hash: String,
@@ -140,6 +156,7 @@ async fn transfer_stream(
             if reported_at.elapsed() >= Duration::from_millis(100) || completed == size {
                 super::emit(
                     channel,
+                    activity,
                     json!({"status":"xet-downloading", "completed":completed, "total":size}),
                 );
                 reported_at = std::time::Instant::now();
@@ -350,7 +367,7 @@ mod tests {
             ))
             .unwrap();
             let id = format!("xet-smoke-{:032x}", rand::random::<u128>());
-            match try_download(&id, &resolve, size, &files.part, &None)
+            match try_download(&id, &resolve, size, &files.part, &None, None)
                 .await
                 .expect("Xet smoke cancelled")
             {
@@ -360,7 +377,7 @@ mod tests {
             let bytes = fs::read(&files.part).expect("Xet output is missing");
             assert_eq!(bytes.len() as u64, size);
             assert_eq!(
-                format!("{:x}", Sha256::digest(&bytes)),
+                format!("{:x}", crate::hash::hexd(Sha256::digest(&bytes))),
                 expected.to_ascii_lowercase()
             );
             size

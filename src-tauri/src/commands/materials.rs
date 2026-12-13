@@ -7,6 +7,8 @@ mod clipboard;
 mod logos;
 pub use logos::*;
 
+use crate::activity::{begin_transfer, TransferHandle};
+use crate::task_manager::TaskError;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use quick_xml::{events::Event, Reader};
 use serde::{Deserialize, Serialize};
@@ -50,7 +52,7 @@ fn root() -> PathBuf {
     crate::paths::config_dir().join("materials/catalogs")
 }
 fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    format!("{:x}", crate::hash::hexd(Sha256::digest(bytes)))
 }
 fn check(cancel: &AtomicBool) -> Result<(), String> {
     if cancel.load(Ordering::Acquire) {
@@ -93,6 +95,26 @@ pub fn materials_cancel(id: String) -> Result<bool, String> {
         return Ok(true);
     }
     Ok(false)
+}
+/// The activity cancel closure sets exactly the flag `materials_cancel` sets.
+fn cancel_hook(cancel: &Arc<AtomicBool>) -> Option<Arc<dyn Fn() + Send + Sync>> {
+    let flag = cancel.clone();
+    Some(Arc::new(move || flag.store(true, Ordering::Release)))
+}
+/// Close an activity row with the same verdict the command returns.
+fn finish_transfer(activity: TransferHandle, error: Option<&String>, cancel: &AtomicBool) {
+    activity.finish(match error {
+        None => Ok(()),
+        Some(_) if cancel.load(Ordering::Acquire) => Err(TaskError::cancelled()),
+        Some(error) => Err(TaskError::failed(error.as_str())),
+    });
+}
+/// Same as `finish_transfer` for handles cloned into a blocking worker.
+fn finish_shared(activity: Arc<TransferHandle>, error: Option<&String>, cancel: &AtomicBool) {
+    let Ok(activity) = Arc::try_unwrap(activity) else {
+        return;
+    };
+    finish_transfer(activity, error, cancel);
 }
 
 fn definition(id: &str) -> Result<MaterialCollection, String> {
@@ -776,6 +798,27 @@ pub async fn materials_search(
         definition(&request.collection)?;
     }
     let (_job, cancel) = reserve(&id)?;
+    let activity = begin_transfer("素材搜索", cancel_hook(&cancel));
+    activity.detail(if request.collection == "all" {
+        format!("全部图标库 · {}", request.query.trim())
+    } else {
+        format!("{} · {}", request.collection, request.query.trim())
+    });
+    let outcome = search_materials(request, output, cancel.clone(), &activity).await;
+    finish_transfer(activity, outcome.as_ref().err(), &cancel);
+    outcome
+}
+async fn search_materials(
+    request: MaterialSearchRequest,
+    output: Channel<MaterialProgress>,
+    cancel: Arc<AtomicBool>,
+    activity: &TransferHandle,
+) -> Result<MaterialSearchResult, String> {
+    let total = IDS
+        .iter()
+        .filter(|source| request.collection == "all" || request.collection == **source)
+        .count()
+        .max(1);
     let mut tasks = tokio::task::JoinSet::new();
     for source in IDS {
         if request.collection == "all" || request.collection == source {
@@ -790,12 +833,15 @@ pub async fn materials_search(
     }
     let mut catalogs = Vec::new();
     let mut statuses = Vec::new();
+    let mut done = 0_usize;
     while let Some(result) = tasks.join_next().await {
         let (catalog, status) = result.map_err(|e| e.to_string())?;
         if let Some(catalog) = catalog {
             catalogs.push(catalog);
         }
         statuses.push(status);
+        done += 1;
+        activity.progress(Some(done as f64 / total as f64));
     }
     check(&cancel)?;
     statuses.sort_by(|a, b| a.id.cmp(&b.id));
@@ -822,7 +868,7 @@ fn validate_svg(svg: &str) -> Result<(), String> {
                     return Err("SVG 元素过多".into());
                 }
                 let name = element.name();
-                let tag = std::str::from_utf8(name.as_ref()).map_err(|_| "SVG 标签无效")?;
+                let tag = name.as_ref();
                 if ![
                     "svg",
                     "path",
@@ -846,8 +892,7 @@ fn validate_svg(svg: &str) -> Result<(), String> {
                 }
                 for attribute in element.attributes() {
                     let attribute = attribute.map_err(|_| "SVG 属性无效")?;
-                    let key =
-                        std::str::from_utf8(attribute.key.as_ref()).map_err(|_| "SVG 属性无效")?;
+                    let key = attribute.key.as_ref();
                     if ![
                         "xmlns",
                         "width",
@@ -919,7 +964,7 @@ fn validate_svg(svg: &str) -> Result<(), String> {
             Event::DocType(_) | Event::PI(_) | Event::CData(_) => {
                 return Err("SVG 含不支持的声明".into())
             }
-            Event::Text(text) if !text.decode().map_err(|_| "SVG 文本无效")?.trim().is_empty() => {
+            Event::Text(text) if !text.as_ref().trim().is_empty() => {
                 return Err("图标含不支持的文本".into())
             }
             Event::GeneralRef(reference)
@@ -1021,13 +1066,15 @@ fn archive(
     request: &MaterialExportRequest,
     cancel: &AtomicBool,
     output: &Channel<MaterialProgress>,
+    activity: Option<&TransferHandle>,
 ) -> Result<Vec<u8>, String> {
-    archive_with_catalogs(request, cancel, output, &mut HashMap::new())
+    archive_with_catalogs(request, cancel, output, activity, &mut HashMap::new())
 }
 fn archive_with_catalogs(
     request: &MaterialExportRequest,
     cancel: &AtomicBool,
     output: &Channel<MaterialProgress>,
+    activity: Option<&TransferHandle>,
     catalogs: &mut HashMap<String, Arc<Catalog>>,
 ) -> Result<Vec<u8>, String> {
     validate_export(request)?;
@@ -1048,6 +1095,9 @@ fn archive_with_catalogs(
             request.items.len() as u32,
             None,
         );
+        if let Some(activity) = activity {
+            activity.progress(Some(index as f64 / request.items.len() as f64));
+        }
         let item = resolve(asset, catalogs)?;
         let svg = export_svg(&item, request.size, &request.color)?;
         let bytes = if request.format == "svg" {
@@ -1080,6 +1130,9 @@ fn archive_with_catalogs(
             request.items.len() as u32,
             None,
         );
+        if let Some(activity) = activity {
+            activity.progress(Some((index + 1) as f64 / request.items.len() as f64));
+        }
     }
     let mut text = String::new();
     for (id, source) in notices {
@@ -1120,9 +1173,36 @@ pub async fn materials_export(
         return Ok(None);
     };
     let target = file.into_path().map_err(|_| "仅支持本地文件路径")?;
+    let activity = Arc::new(begin_transfer("素材导出", cancel_hook(&cancel)));
+    activity.detail(format!(
+        "导出 {} 项 · {}",
+        request.items.len(),
+        request.format.to_uppercase()
+    ));
+    let outcome = export_materials(
+        job,
+        request,
+        output,
+        cancel.clone(),
+        target,
+        activity.clone(),
+    )
+    .await;
+    finish_shared(activity, outcome.as_ref().err(), &cancel);
+    outcome
+}
+async fn export_materials(
+    job: Job,
+    request: MaterialExportRequest,
+    output: Channel<MaterialProgress>,
+    cancel: Arc<AtomicBool>,
+    target: PathBuf,
+    activity: Arc<TransferHandle>,
+) -> Result<Option<MaterialExportResult>, String> {
+    let report = activity;
     crate::blocking::run(move || {
         let _job = job;
-        let bytes = archive(&request, &cancel, &output)?;
+        let bytes = archive(&request, &cancel, &output, Some(report.as_ref()))?;
         check(&cancel)?;
         write_new(&target, &bytes)?;
         for asset in &request.items {

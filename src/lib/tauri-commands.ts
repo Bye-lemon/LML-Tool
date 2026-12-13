@@ -120,6 +120,12 @@ export async function loadTokenizer(
   return invoke("nlp_load_tokenizer", { model, source, onProgress: channel });
 }
 export type TokenizerDownloadProgress = DownloadProgress;
+
+/// 取消正在进行的分词器加载：后端在分块下载、等缓存锁和 uv 转换三处检查这个标志。
+export async function cancelTokenizerLoad(): Promise<boolean> {
+  requireNlpDesktop();
+  return invoke("nlp_cancel_tokenizer");
+}
 export async function getTokenizerDownloadProgress(): Promise<TokenizerDownloadProgress | null> {
   requireNlpDesktop();
   return invoke("nlp_download_progress");

@@ -17,7 +17,7 @@ pub fn generate_install_confirm_token(tool: &str) -> String {
         / CONFIRM_BUCKET_SECS;
     let payload = format!("lml-tool-install-{tool}-{bucket}");
     let hash = Sha256::digest(payload.as_bytes());
-    format!("{:x}", hash)
+    format!("{:x}", crate::hash::hexd(hash))
 }
 
 pub fn verify_install_confirm_token(tool: &str, token: &str) -> bool {
@@ -34,7 +34,10 @@ pub fn verify_install_confirm_token(tool: &str, token: &str) -> bool {
         .as_secs()
         / CONFIRM_BUCKET_SECS;
     let prev_payload = format!("lml-tool-install-{tool}-{}", bucket.saturating_sub(1));
-    let prev_hash = format!("{:x}", Sha256::digest(prev_payload.as_bytes()));
+    let prev_hash = format!(
+        "{:x}",
+        crate::hash::hexd(Sha256::digest(prev_payload.as_bytes()))
+    );
     token == prev_hash
 }
 

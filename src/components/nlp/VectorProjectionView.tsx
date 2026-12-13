@@ -372,7 +372,11 @@ function ProjectionView({
   function pointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (event.button !== 0) return;
     event.currentTarget.focus();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 合成事件没有活动指针时 jsdom 与浏览器会抛 NotFoundError；元素内的拖拽不依赖捕获。
+    }
     const start = localPosition(event);
     const target = event.target as Element;
     const line = target.getAttribute("data-line");

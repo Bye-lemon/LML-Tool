@@ -157,7 +157,7 @@ fn check_digest(value: &str) -> Result<&str, String> {
     Ok(encoded)
 }
 fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{:x}", crate::hash::hexd(Sha256::digest(bytes)))
 }
 fn verify(bytes: &[u8], expected: &str) -> Result<(), String> {
     check_digest(expected)?;
@@ -184,10 +184,16 @@ async fn checked<F: Future>(future: F, cancel: &AtomicBool) -> Result<F::Output,
 }
 fn progress(
     output: &Channel<PodmanOutput>,
+    activity: Option<&crate::activity::TransferHandle>,
     text: impl Into<String>,
     completed: Option<u64>,
     total: Option<u64>,
 ) {
+    if let (Some(activity), Some(completed), Some(total)) = (activity, completed, total) {
+        if total > 0 {
+            activity.progress(Some(completed.min(total) as f64 / total as f64));
+        }
+    }
     let _ = output.send(PodmanOutput {
         digest: None,
         phase: None,
@@ -695,6 +701,7 @@ pub(super) async fn download(
     target: PathBuf,
     cancel: Arc<AtomicBool>,
     output: Channel<PodmanOutput>,
+    activity: Option<&crate::activity::TransferHandle>,
 ) -> Result<String, String> {
     let proxy_settings = crate::commands::network_proxy::get_network_proxy()?;
     let base =
@@ -708,7 +715,15 @@ pub(super) async fn download(
         #[cfg(test)]
         allow_http: false,
     };
-    download_with(&mut registry, reference, requested, target, &output).await
+    download_with(
+        &mut registry,
+        reference,
+        requested,
+        target,
+        &output,
+        activity,
+    )
+    .await
 }
 async fn select_manifest(
     registry: &mut RegistryClient,
@@ -800,6 +815,7 @@ async fn download_with(
     requested: &str,
     target: PathBuf,
     output: &Channel<PodmanOutput>,
+    activity: Option<&crate::activity::TransferHandle>,
 ) -> Result<String, String> {
     let wanted = platform(requested)?;
     let cancel = registry.cancel.clone();
@@ -808,6 +824,7 @@ async fn download_with(
     let mut archive = Archive::new(&target)?;
     progress(
         output,
+        activity,
         format!("解析公开镜像 {} · {requested}\n", reference.display),
         None,
         None,
@@ -855,6 +872,7 @@ async fn download_with(
     }
     progress(
         output,
+        activity,
         format!("源 manifest 已验证：{source_digest}\n"),
         None,
         None,
@@ -902,6 +920,7 @@ async fn download_with(
     let mut completed = config.size;
     progress(
         output,
+        activity,
         "配置已验证，正在下载镜像层",
         Some(completed),
         Some(total),
@@ -946,6 +965,7 @@ async fn download_with(
                 layer_progress(output, &layer.digest, size, layer.size, "downloading");
                 progress(
                     output,
+                    activity,
                     format!("下载镜像层 {}/{}", index + 1, layers.len()),
                     Some(completed),
                     Some(total),
@@ -953,13 +973,16 @@ async fn download_with(
                 last_progress = Instant::now();
             }
         }
-        if size != layer.size || format!("sha256:{:x}", hash.finalize()) != layer.digest {
+        if size != layer.size
+            || format!("sha256:{:x}", crate::hash::hexd(hash.finalize())) != layer.digest
+        {
             return Err("镜像层大小或 SHA-256 校验失败，未发布归档".into());
         }
         tar_padding(archive.file(), size).map_err(|_| "归档层填充写入失败")?;
         layer_progress(output, &layer.digest, size, layer.size, "completed");
         progress(
             output,
+            activity,
             format!("镜像层 {}/{} 已验证", index + 1, layers.len()),
             Some(completed),
             Some(total),
@@ -968,6 +991,7 @@ async fn download_with(
     checkpoint(&cancel)?;
     progress(
         output,
+        activity,
         "全部 blob 已验证，正在完成 OCI archive",
         Some(total),
         Some(total),
@@ -975,6 +999,7 @@ async fn download_with(
     let path = archive.publish(&cancel)?;
     progress(
         output,
+        activity,
         format!("OCI archive 已保存，manifest {oci_digest}\n"),
         None,
         None,
@@ -1249,6 +1274,7 @@ mod tests {
             "linux/amd64",
             target.clone(),
             &output,
+            None,
         )
         .await;
         assert!(result.is_ok(), "{result:?}");
@@ -1319,6 +1345,7 @@ mod tests {
             "linux/amd64",
             target.clone(),
             &Channel::new(|_| Ok(())),
+            None,
         )
         .await
         .unwrap();
@@ -1379,6 +1406,7 @@ mod tests {
                     "linux/amd64",
                     target.clone(),
                     &Channel::new(|_| Ok(())),
+                    None,
                 ),
             )
             .await

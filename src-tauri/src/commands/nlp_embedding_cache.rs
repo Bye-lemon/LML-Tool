@@ -32,7 +32,7 @@ pub(super) fn directory_for(spec: &ModelSpec) -> Result<PathBuf, String> {
     let base = root.join("embeddings");
     let dir = base.join(format!(
         "{:x}",
-        Sha256::digest(format!("{}@{}", spec.id, spec.revision))
+        crate::hash::hexd(Sha256::digest(format!("{}@{}", spec.id, spec.revision)))
     ));
     for path in [&root, &base, &dir, &dir.join("onnx")] {
         regular(path)?;
@@ -50,7 +50,7 @@ fn hash_file(path: &Path) -> Result<String, String> {
         }
         hash.update(&buffer[..count]);
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(format!("{:x}", crate::hash::hexd(hash.finalize())))
 }
 pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
     let spec = model_spec(model)?;
@@ -185,7 +185,7 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
         bytes,
         ready,
         files,
-        fingerprint: format!("{:x}", fingerprint.finalize()),
+        fingerprint: format!("{:x}", crate::hash::hexd(fingerprint.finalize())),
         descriptor: Some(spec),
         status: if ready {
             "ready"

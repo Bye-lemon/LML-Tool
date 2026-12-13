@@ -3,7 +3,7 @@ import { Progress } from "@/components/ui/progress";
 import { useEffect, useState } from "react";
 import { Info } from "@/components/ui/fluent-icons";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { useNlpDownload, startNlpDownload } from "@/lib/nlp-download";
+import { useNlpDownload, startNlpDownload, cancelNlpDownload } from "@/lib/nlp-download";
 
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -164,13 +164,27 @@ export default function TokenizerManagerPage() {
         />
         {task.model && (
           <div className="space-y-2 rounded-lg border p-3" role="status">
-            <p className="font-medium break-all">{task.model}</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-medium break-all">{task.model}</p>
+              {task.busy && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={task.progress?.phase === "cancelling"}
+                  onClick={() => void cancelNlpDownload()}
+                >
+                  {task.progress?.phase === "cancelling" ? "正在取消…" : "取消下载"}
+                </Button>
+              )}
+            </div>
             {task.progress ? (
               <>
                 <p className="text-sm">
                   {(
                     {
                       waiting: "等待任务",
+                      cancelling: "正在取消",
                       connecting: "正在连接下载源",
                       inspecting: "正在分析仓库",
                       converting: "正在加载并转换分词器",
@@ -207,7 +221,9 @@ export default function TokenizerManagerPage() {
                 </p>
               </>
             ) : (
-              <p className="text-muted-foreground text-xs">{task.error ? "下载失败" : "已缓存 · Tokenizer"}</p>
+              <p className="text-muted-foreground text-xs">
+                {task.cancelled ? "已取消下载" : task.error ? "下载失败" : "已缓存 · Tokenizer"}
+              </p>
             )}
           </div>
         )}

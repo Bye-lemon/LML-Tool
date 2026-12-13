@@ -162,6 +162,8 @@ pub struct PluginRunEvent {
 #[serde(rename_all = "camelCase")]
 pub struct PluginRunDto {
     pub ok: bool,
+    /// 用户主动取消（或超时被杀）而不是安装本身失败。页面据此显示「已取消」。
+    pub cancelled: bool,
     pub strategy: String,
     pub message: String,
     pub steps: Vec<String>,

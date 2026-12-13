@@ -253,7 +253,7 @@ pub(crate) struct NativeEnvStore;
 #[cfg(windows)]
 #[derive(PartialEq)]
 pub(crate) struct NativeSnapshot {
-    persisted: Option<winreg::RegValue>,
+    persisted: Option<winreg::RegValue<'static>>,
     process: Option<std::ffi::OsString>,
 }
 
@@ -261,8 +261,15 @@ pub(crate) struct NativeSnapshot {
 impl NativeSnapshot {
     pub(crate) fn matches_target(&self, value: Option<&str>) -> bool {
         use winreg::types::ToRegValue;
-        self.persisted == value.map(|v| v.to_reg_value())
-            && self.process.as_deref() == value.map(std::ffi::OsStr::new)
+        let persisted_matches = match (self.persisted.as_ref(), value) {
+            (None, None) => true,
+            (Some(persisted), Some(value)) => {
+                let expected = value.to_reg_value();
+                persisted.bytes == expected.bytes && persisted.vtype == expected.vtype
+            }
+            _ => false,
+        };
+        persisted_matches && self.process.as_deref() == value.map(std::ffi::OsStr::new)
     }
 }
 

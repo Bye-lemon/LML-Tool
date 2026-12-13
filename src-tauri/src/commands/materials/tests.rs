@@ -93,7 +93,12 @@ fn sketch_pack_exports_only_searchable_icons_as_tsv() {
 #[test]
 fn aliases_are_searchable_without_duplicating_or_leaking_icons() {
     let catalog = fixture();
-    let by_alias = search_catalogs(&request("legacy-search"), std::slice::from_ref(&catalog), vec![]).unwrap();
+    let by_alias = search_catalogs(
+        &request("legacy-search"),
+        std::slice::from_ref(&catalog),
+        vec![],
+    )
+    .unwrap();
     assert_eq!(by_alias.items.len(), 1);
     assert_eq!(by_alias.items[0].asset.name, "search");
     // 别名只是另一种说法：空查询下可检索图标仍是两个，不额外冒卡片。
@@ -155,8 +160,14 @@ fn png_archive_has_transparency_size_color_and_complete_licenses() {
     let catalog = fixture();
     let request = export_request(&catalog, "png");
     let mut cache = HashMap::from([(format!("lucide:{}", catalog.revision), catalog)]);
-    let bytes =
-        archive_with_catalogs(&request, &AtomicBool::new(false), &channel(), &mut cache).unwrap();
+    let bytes = archive_with_catalogs(
+        &request,
+        &AtomicBool::new(false),
+        &channel(),
+        None,
+        &mut cache,
+    )
+    .unwrap();
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
     let mut png = Vec::new();
     zip.by_index(0).unwrap().read_to_end(&mut png).unwrap();
@@ -194,6 +205,7 @@ fn copied_svg_contains_notices_and_cancelled_exports_produce_no_archive() {
         &export_request(&catalog, "svg"),
         &AtomicBool::new(true),
         &channel(),
+        None,
         &mut HashMap::new()
     )
     .is_err());
@@ -255,6 +267,7 @@ async fn online_catalogues_and_real_svg_png_exports() {
             },
             &cancel,
             &channel(),
+            None,
             &mut cache,
         )
         .unwrap();

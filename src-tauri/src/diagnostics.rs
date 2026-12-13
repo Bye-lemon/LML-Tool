@@ -152,7 +152,11 @@ pub(crate) fn run(alias: &str) -> Result<Diagnostics, String> {
     let containers = parse_containers(containers_raw);
     let disks = parse_disks(disks_raw);
     let platform = platform_raw.trim().trim_matches('"').trim().to_string();
-    let platform = if platform.is_empty() { None } else { Some(platform) };
+    let platform = if platform.is_empty() {
+        None
+    } else {
+        Some(platform)
+    };
 
     if listeners.is_empty() && !status.success() {
         return Err(friendly_error(&err));
@@ -224,7 +228,11 @@ pub(crate) fn parse_listeners(text: &str) -> Vec<RemoteListener> {
             continue;
         };
         let (process, pid) = parse_process(&process_text);
-        let protocol = if local.starts_with('[') { "TCP6" } else { "TCP" };
+        let protocol = if local.starts_with('[') {
+            "TCP6"
+        } else {
+            "TCP"
+        };
         listeners.push(RemoteListener {
             protocol: protocol.to_string(),
             address,
@@ -299,7 +307,11 @@ fn split_local(local: &str) -> Option<(String, u16)> {
     let (address, port) = local.rsplit_once(':')?;
     let port: u16 = port.parse().ok()?;
     let address = address.trim_matches(['[', ']']).to_string();
-    let address = if address == "*" { "0.0.0.0".to_string() } else { address };
+    let address = if address == "*" {
+        "0.0.0.0".to_string()
+    } else {
+        address
+    };
     Some((address, port))
 }
 
@@ -310,13 +322,10 @@ fn parse_process(text: &str) -> (String, Option<u32>) {
         .and_then(|rest| rest.split('\"').next())
         .unwrap_or("")
         .to_string();
-    let pid = text
-        .split("pid=")
-        .nth(1)
-        .and_then(|rest| {
-            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-            digits.parse().ok()
-        });
+    let pid = text.split("pid=").nth(1).and_then(|rest| {
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        digits.parse().ok()
+    });
     (name, pid)
 }
 
@@ -373,7 +382,9 @@ mod tests {
     #[test]
     fn maps_common_ssh_errors() {
         assert!(friendly_error("Permission denied (publickey).").contains("密钥"));
-        assert!(friendly_error("ssh: connect to host x port 22: Connection timed out").contains("超时"));
+        assert!(
+            friendly_error("ssh: connect to host x port 22: Connection timed out").contains("超时")
+        );
         assert!(friendly_error("Host key verification failed.").contains("指纹"));
     }
 }

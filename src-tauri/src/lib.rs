@@ -1,3 +1,4 @@
+mod activity;
 mod app_state;
 mod app_updates;
 mod audit;
@@ -7,18 +8,19 @@ mod bounded_http;
 mod code_stats;
 mod commands;
 mod config;
-mod diagnostics;
 mod crash;
 mod desktop_integration;
+mod diagnostics;
 mod dsh_plugins;
 mod dto;
 mod ec2;
-mod ec2_ssh;
 mod ec2_model;
+mod ec2_ssh;
 mod env;
 mod environment_scenes;
 mod external_links;
 mod general_settings;
+mod hash;
 mod image_gen;
 mod llm;
 mod mirrors;
@@ -163,15 +165,18 @@ pub fn run() {
             commands::dsh_plugins_processes,
             commands::dsh_plugins_apply_token,
             commands::dsh_plugins_apply,
+            commands::dsh_plugins_cancel,
             commands::dsh_plugins_rollback_token,
             commands::dsh_plugins_rollback,
             commands::dsh_plugins_snapshots,
             commands::dsh_plugins_home,
+            activity::activity_list,
+            activity::activity_cancel,
+            activity::activity_subscribe,
+            activity::activity_unsubscribe,
             task_manager::task_list,
             task_manager::task_get,
             task_manager::task_cancel,
-            task_manager::task_subscribe,
-            task_manager::task_unsubscribe,
             task_manager::task_diagnostics_status,
             task_manager::task_resource_report,
             native_changes::native_watch_subscribe,
@@ -195,6 +200,7 @@ pub fn run() {
             commands::nlp_preview_cache_migration,
             commands::nlp_apply_cache_migration,
             commands::nlp_load_tokenizer,
+            commands::nlp_cancel_tokenizer,
             commands::nlp_download_progress,
             commands::nlp_list_tokenizers,
             commands::nlp_encode,
@@ -428,6 +434,7 @@ pub fn run() {
             webstack_scheduler::start(app.handle().clone());
             // 端口转发：先挂状态，再在后台拉起随应用启动的隧道。
             let port_forward_state = port_forward::PortForwardState::new(app.handle().clone());
+            port_forward_state.publish_global();
             app.manage(port_forward_state.clone());
             let autostart_state = port_forward_state.clone();
             let _ = std::thread::Builder::new()
