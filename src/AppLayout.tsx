@@ -7,6 +7,7 @@ import { TitleBar } from "@/components/layout/TitleBar";
 import { WorkbenchKeyboard } from "@/components/layout/WorkbenchKeyboard";
 import { WorkspaceRecovery } from "@/components/layout/WorkspaceRecovery";
 import { MicaBackdrop } from "@/components/layout/MicaBackdrop";
+import { SwarmRebuild } from "@/components/easter-egg/swarm-rebuild";
 import { FetchProgressBar } from "@/components/layout/FetchProgressBar";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { QueryDevtools } from "@/components/QueryDevtools";
@@ -64,6 +65,7 @@ function AppLayoutInner() {
   return (
     <div className="app-shell bg-background flex h-dvh flex-col overflow-hidden">
       <MicaBackdrop />
+      <SwarmRebuild />
       <TitleBar />
       <WorkbenchKeyboard />
       {nativeChangesError && (
