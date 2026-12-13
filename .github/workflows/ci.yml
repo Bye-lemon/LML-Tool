@@ -137,7 +137,7 @@ jobs:
       - name: Test pre-commit hooks
         run: npm run test:hooks
 
-  # 322 个 jsdom 用例原本挤在一台 Windows 机器上串行跑 3.5 分钟；按文件切成 3 片并行。
+  # 322 个 jsdom 测试文件原本挤在一台 Windows 机器上串行跑 3.5 分钟；按文件切成 3 片并行。
   frontend-test:
     name: Frontend tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
@@ -275,6 +275,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     timeout-minutes: 60
+    env:
+      # 测试二进制不需要调试信息：链接阶段能省掉一大截，失败时的堆栈仍可定位到断言。
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
