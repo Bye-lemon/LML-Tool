@@ -74,6 +74,10 @@ function SwarmStage({ onExit }: { onExit: () => void }) {
           speed: 2,
           onPhase: setPhase,
           onProgress: (done, total) => setProgress(total > 0 ? done / total : 1),
+          onError: (error) => {
+            console.error("Swarm 重绘中断", error);
+            closeRef.current();
+          },
         });
         engineRef.current = engine;
         engine.start();

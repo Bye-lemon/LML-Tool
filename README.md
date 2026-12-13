@@ -116,3 +116,4 @@ AWS 密钥、LLM `api_key`、MCP Token、OpenAI `api_key` 与项目 `secret_vars
 ## 致谢
 
 - [hf-mem](https://github.com/alvarobartt/hf-mem)：通过 Safetensors、GGUF 与 ONNX 元数据估算推理显存的方法。本项目的显存估算参考其公开口径独立实现，不包含其源代码；hf-mem 以 MIT 许可发布，Copyright (c) 2026-present Alvaro Bartolome。
+- [Swarm](https://califa.github.io/swarm-site/) 与 [swarm-cursors](https://github.com/DhvanilPatel/swarm-cursors)：界面重绘彩蛋的光标编排与动效灵感；本项目为基于 Canvas 的独立实现，未复用其代码。

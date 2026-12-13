@@ -1,3 +1,8 @@
+/**
+ * Cursor choreography inspired by Swarm (https://califa.github.io/swarm-site/) by Joel Califa
+ * and swarm-cursors (https://github.com/DhvanilPatel/swarm-cursors) by Dhvanil Patel.
+ * This is an independent Canvas implementation; no source code was copied.
+ */
 import { clamp, type SwarmBlueprint, type SwarmLayer, type SwarmTextLayer } from "./blueprint";
 import {
   createPalette,
@@ -75,6 +80,7 @@ export interface SwarmEngineOptions {
   speed?: number;
   onPhase?: (phase: SwarmPhase) => void;
   onProgress?: (done: number, total: number) => void;
+  onError?: (error: unknown) => void;
 }
 
 function easeOutCubic(value: number): number {
@@ -101,6 +107,11 @@ function backgroundCss(blueprint: SwarmBlueprint, alpha = 1): string {
   return "rgba(" + Math.round(r) + ", " + Math.round(g) + ", " + Math.round(b) + ", " + clamp(a * alpha, 0, 1) + ")";
 }
 
+/** Short labels still need a visible typing beat; long paragraphs cap out. */
+export function swarmTypeDuration(charCount: number): number {
+  return clamp(0.3 + Math.max(1, charCount) / 50, 0.35, 1.7);
+}
+
 export class SwarmEngine {
   private readonly canvas: HTMLCanvasElement;
   private readonly view: CanvasRenderingContext2D;
@@ -119,6 +130,7 @@ export class SwarmEngine {
   private readonly cursors: SwarmCursor[];
   private readonly onPhase?: (phase: SwarmPhase) => void;
   private readonly onProgress?: (done: number, total: number) => void;
+  private readonly onError?: (error: unknown) => void;
 
   private phase: SwarmPhase = "intro";
   private phaseTime = 0;
@@ -139,6 +151,7 @@ export class SwarmEngine {
     this.palette = createPalette(options.blueprint.theme);
     this.onPhase = options.onPhase;
     this.onProgress = options.onProgress;
+    this.onError = options.onError;
     this.speed = clamp(options.speed ?? 2, 0.5, 4);
     this.layers = options.blueprint.layers;
     this.width = options.blueprint.width;
@@ -275,13 +288,18 @@ export class SwarmEngine {
 
   private tick = (now: number): void => {
     if (this.disposed) return;
-    const deltaMs = Math.min(64, Math.max(0, now - this.lastTime));
-    this.lastTime = now;
-    const dt = (deltaMs / 1000) * this.speed;
-    if (this.phase !== "done") this.clock += dt;
-    this.update(dt);
-    this.draw();
-    this.raf = window.requestAnimationFrame(this.tick);
+    try {
+      const deltaMs = Math.min(64, Math.max(0, now - this.lastTime));
+      this.lastTime = now;
+      const dt = (deltaMs / 1000) * this.speed;
+      if (this.phase !== "done") this.clock += dt;
+      this.update(dt);
+      this.draw();
+      this.raf = window.requestAnimationFrame(this.tick);
+    } catch (error) {
+      this.dispose();
+      this.onError?.(error);
+    }
   };
 
   private update(dt: number): void {
@@ -434,7 +452,7 @@ export class SwarmEngine {
     let typeDuration = 0.26;
     if (layer.kind === "text") {
       draftDuration = 0.12;
-      typeDuration = clamp(layer.text.length / 55, 0.12, 1.5);
+      typeDuration = swarmTypeDuration(layer.text.length);
       if (layer.glyph) typeDuration = 0.08;
     }
     cursor.task = {

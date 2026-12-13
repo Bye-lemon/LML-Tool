@@ -54,6 +54,8 @@ interface SwarmLayerBase {
   depth: number;
   rect: SwarmRect;
   clip: SwarmClip | null;
+  /** Normalized 0/90/180/270 CSS rotation; 90° is only painted on square boxes. */
+  rotation: number;
 }
 
 export interface SwarmBoxLayer extends SwarmLayerBase {
@@ -271,6 +273,59 @@ export function parseLength(value: string | null | undefined, fallback = 0): num
   if (!value) return fallback;
   const parsed = parseFloat(value);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function normalizeRotation(degrees: number): number {
+  if (!Number.isFinite(degrees)) return 0;
+  const normalized = ((Math.round(degrees) % 360) + 360) % 360;
+  return normalized === 90 || normalized === 180 || normalized === 270 ? normalized : 0;
+}
+
+/** Reads the standalone CSS rotate property, e.g. Tailwind's rotate-180. */
+export function rotationFromAngle(value: string | null | undefined): number {
+  if (!value) return 0;
+  const match = /^(?:[xyz]\s+)?(-?[\d.]+)(deg|rad|grad|turn)$/i.exec(value.trim());
+  if (!match) return 0;
+  const amount = parseFloat(match[1]);
+  if (!Number.isFinite(amount)) return 0;
+  switch (match[2].toLowerCase()) {
+    case "rad":
+      return normalizeRotation((amount * 180) / Math.PI);
+    case "grad":
+      return normalizeRotation(amount * 0.9);
+    case "turn":
+      return normalizeRotation(amount * 360);
+    default:
+      return normalizeRotation(amount);
+  }
+}
+
+/** Reads rotate transforms; mirror and non-uniform scale are left to the AABB. */
+export function rotationFromMatrix(transform: string | null | undefined): number {
+  if (!transform || transform === "none") return 0;
+  const match = /^matrix\(([^)]+)\)$/.exec(transform.trim());
+  if (!match) return 0;
+  const values = match[1].split(",").map((token) => parseFloat(token));
+  if (values.length < 6 || values.some((number) => !Number.isFinite(number))) return 0;
+  const [a, b, c, d] = values;
+  const scaleX = Math.hypot(a, b);
+  const scaleY = Math.hypot(c, d);
+  if (Math.abs(scaleX - 1) > 0.02 || Math.abs(scaleY - 1) > 0.02) return 0;
+  if (Math.abs(a * c + b * d) > 0.02) return 0;
+  if (a * d - b * c < 0) return 0;
+  return normalizeRotation((Math.atan2(b, a) * 180) / Math.PI);
+}
+
+export function rotationFromStyle(style: CSSStyleDeclaration): number {
+  const standalone = rotationFromAngle(style.getPropertyValue("rotate"));
+  if (standalone !== 0) return standalone;
+  return rotationFromMatrix(style.transform);
+}
+
+/** Secrets never reach the rebuild canvas verbatim, not even their length. */
+export function maskSwarmFieldValue(value: string, secret: boolean): string {
+  if (!secret || !value) return value;
+  return "•".repeat(8);
 }
 
 export function decodeCssString(raw: string | null | undefined): string {
@@ -607,6 +662,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     depth: number,
     alpha: number,
     clip: SwarmClip | null,
+    rotation: number,
   ) => {
     const whiteSpace = style.whiteSpace || "normal";
     const text = applyTextTransform(normalizeTextNode(node.data, whiteSpace), style.textTransform);
@@ -636,6 +692,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
         h: Math.max(...visible.map((rect) => rect.h)),
       },
       clip,
+      rotation,
       text,
       font: fontString(style),
       color,
@@ -658,6 +715,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     depth: number,
     alpha: number,
     clip: SwarmClip | null,
+    rotation: number,
   ) => {
     if (!element.classList.contains("fluent-icon")) return;
     const glyph = readGlyph(element, style);
@@ -669,6 +727,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       depth,
       rect,
       clip,
+      rotation,
       text: glyph,
       font: style.fontSize + ' "Segoe Fluent Icons", "Segoe MDL2 Assets", sans-serif',
       color,
@@ -698,6 +757,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     depth: number,
     alpha: number,
     clip: SwarmClip | null,
+    rotation: number,
   ) => {
     const style = window.getComputedStyle(element, pseudo);
     if (!style.content || style.content === "none" || style.content === "normal") return;
@@ -761,6 +821,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       depth,
       rect: local,
       clip,
+      rotation,
       alpha: alpha * (Number.isFinite(opacity) ? clamp(opacity, 0, 1) : 1),
       fill: bgColor && bgColor.a > 0.004 ? bgColor : null,
       gradient: null,
@@ -781,11 +842,14 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     depth: number,
     alpha: number,
     clip: SwarmClip | null,
+    rotation: number,
   ) => {
     let text = "";
     let placeholder = false;
+    let secret = element.hasAttribute("data-agent-secret");
     if (element instanceof HTMLInputElement) {
       if (["checkbox", "radio", "range", "file", "color", "hidden"].includes(element.type)) return;
+      if (element.type === "password") secret = true;
       text = element.value;
       placeholder = !text && !!element.placeholder;
       if (placeholder) text = element.placeholder;
@@ -797,6 +861,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       text = element.selectedOptions[0]?.text ?? "";
     }
     if (!text.trim()) return;
+    text = maskSwarmFieldValue(text, secret && !placeholder);
     const placeholderStyle = placeholder ? window.getComputedStyle(element, "::placeholder") : null;
     const color = parseCssColor(placeholderStyle?.color || style.color) ?? { r: 96, g: 96, b: 96, a: 1 };
     const contentWidth = Math.max(4, rect.w - parseLength(style.paddingLeft) - parseLength(style.paddingRight));
@@ -808,6 +873,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       depth,
       rect: content,
       clip,
+      rotation,
       text: text.length > 400 ? text.slice(0, 400) + "…" : text,
       font: fontString(style),
       color,
@@ -831,6 +897,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     depth: number,
     alpha: number,
     clip: SwarmClip | null,
+    rotation: number,
   ) => {
     const radius = maxRadius(borderRadiusOf(style, rect));
     const source = mediaSource(element);
@@ -842,6 +909,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       depth,
       rect,
       clip,
+      rotation,
       source,
       fit,
       radius,
@@ -873,6 +941,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     const opacity = Number(style.opacity);
     if (!Number.isFinite(opacity) || opacity <= 0.001) return;
     const alpha = inheritedAlpha * clamp(opacity, 0, 1);
+    const rotation = rotationFromStyle(style);
     const rect = toLocal(rectOf(element));
     if (rect.w < 1 || rect.h < 1) return;
     if (rect.x + rect.w < -2 || rect.x > width + 2 || rect.y + rect.h < -2 || rect.y > height + 2) return;
@@ -884,7 +953,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       element instanceof HTMLCanvasElement ||
       element instanceof HTMLVideoElement
     ) {
-      visitMedia(element, style, rect, parent, depth, alpha, clip);
+      visitMedia(element, style, rect, parent, depth, alpha, clip, rotation);
       return;
     }
 
@@ -915,6 +984,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
           depth,
           rect,
           clip,
+          rotation,
           color: borderColor,
           thickness: Math.max(1, rect.w <= LINE_EPSILON ? rect.w : rect.h),
           alpha,
@@ -927,6 +997,7 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
         depth,
         rect,
         clip,
+        rotation,
         alpha,
         fill: visibleFill ? bgColor : null,
         gradient,
@@ -946,15 +1017,15 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
     }
     const layerParent = paintLayerId ?? parent;
     const childDepth = depth + 1;
-    visitGlyph(element, style, rect, layerParent, childDepth, alpha, clip);
-    visitPseudoShape(element, "::before", layerParent, childDepth, alpha, clip);
+    visitGlyph(element, style, rect, layerParent, childDepth, alpha, clip, rotation);
+    visitPseudoShape(element, "::before", layerParent, childDepth, alpha, clip, rotation);
 
     if (
       element instanceof HTMLInputElement ||
       element instanceof HTMLTextAreaElement ||
       element instanceof HTMLSelectElement
     ) {
-      visitField(element, style, rect, layerParent, childDepth, alpha, clip);
+      visitField(element, style, rect, layerParent, childDepth, alpha, clip, rotation);
       return;
     }
 
@@ -964,16 +1035,16 @@ export async function captureSwarmBlueprint(options: CaptureOptions = {}): Promi
       if (child.nodeType === Node.ELEMENT_NODE) {
         visitElement(child as Element, layerParent, childDepth, alpha, childClip);
       } else if (child.nodeType === Node.TEXT_NODE) {
-        visitText(child as Text, style, layerParent, childDepth, alpha, childClip);
+        visitText(child as Text, style, layerParent, childDepth, alpha, childClip, rotation);
       }
     }
-    visitPseudoShape(element, "::after", layerParent, childDepth, alpha, clip);
+    visitPseudoShape(element, "::after", layerParent, childDepth, alpha, clip, rotation);
   };
 
   for (const child of Array.from(root.childNodes)) {
     if (child.nodeType === Node.ELEMENT_NODE) visitElement(child as Element, null, 0, 1, null);
     else if (child.nodeType === Node.TEXT_NODE)
-      visitText(child as Text, window.getComputedStyle(root), null, 0, 1, null);
+      visitText(child as Text, window.getComputedStyle(root), null, 0, 1, null, 0);
   }
 
   if (pending.length > 0) {

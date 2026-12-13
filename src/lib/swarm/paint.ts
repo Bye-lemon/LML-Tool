@@ -7,6 +7,7 @@ import {
   type SwarmColor,
   type SwarmCorners,
   type SwarmLineLayer,
+  type SwarmLayer,
   type SwarmMediaLayer,
   type SwarmRect,
   type SwarmTextLayer,
@@ -71,6 +72,18 @@ export function applyClip(ctx: CanvasRenderingContext2D, clip: SwarmClip | null)
   if (rect.w <= 0 || rect.h <= 0) return;
   roundedRectPath(ctx, rect, clip.radius);
   ctx.clip();
+}
+
+function applyLayerRotation(ctx: CanvasRenderingContext2D, layer: SwarmLayer): void {
+  const normalized = ((layer.rotation % 360) + 360) % 360;
+  const square = Math.abs(layer.rect.w - layer.rect.h) <= 2;
+  const angle = normalized === 180 ? 180 : (normalized === 90 || normalized === 270) && square ? normalized : 0;
+  if (!angle) return;
+  const centerX = layer.rect.x + layer.rect.w / 2;
+  const centerY = layer.rect.y + layer.rect.h / 2;
+  ctx.translate(centerX, centerY);
+  ctx.rotate((angle * Math.PI) / 180);
+  ctx.translate(-centerX, -centerY);
 }
 
 function shadowFor(ctx: CanvasRenderingContext2D, layer: SwarmBoxLayer): boolean {
@@ -174,6 +187,7 @@ function paintBorder(ctx: CanvasRenderingContext2D, layer: SwarmBoxLayer, color:
 export function paintBox(ctx: CanvasRenderingContext2D, layer: SwarmBoxLayer, alphaScale = 1): void {
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   ctx.globalAlpha = clamp(layer.alpha * alphaScale, 0, 1);
   const fill = fillStyleFor(ctx, layer);
   if (fill) {
@@ -248,6 +262,7 @@ export function paintBoxPlaceholder(
   };
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   roundedRectPath(ctx, rect, layer.radius);
   ctx.fillStyle = palette.placeholderFill;
   ctx.fill();
@@ -322,6 +337,7 @@ function drawText(
 ): void {
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   ctx.globalAlpha = clamp(layer.alpha * alphaScale, 0, 1);
   ctx.font = layer.font;
   const spacingTarget = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
@@ -393,6 +409,7 @@ export function paintTextPlaceholder(
   };
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   ctx.setLineDash([3, 3]);
   ctx.lineWidth = 1;
   ctx.strokeStyle = palette.placeholder;
@@ -423,6 +440,7 @@ export function paintTextProgress(
   const fontSize = textFontSize(layer);
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   ctx.font = layer.font;
   const spacingTarget = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
   if (spacingTarget.letterSpacing !== undefined) spacingTarget.letterSpacing = layer.letterSpacing + "px";
@@ -446,6 +464,7 @@ export function paintMedia(
 ): void {
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   ctx.globalAlpha = clamp(layer.alpha * alphaScale, 0, 1);
   const rect = layer.rect;
   roundedRectPath(ctx, rect, layer.radius);
@@ -489,6 +508,7 @@ export function paintMediaPlaceholder(
   };
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   roundedRectPath(ctx, rect, layer.radius);
   ctx.fillStyle = palette.placeholderFill;
   ctx.fill();
@@ -505,6 +525,7 @@ export function paintLine(ctx: CanvasRenderingContext2D, layer: SwarmLineLayer, 
   const thickness = Math.max(1, layer.thickness);
   ctx.save();
   applyClip(ctx, layer.clip);
+  applyLayerRotation(ctx, layer);
   ctx.globalAlpha = clamp(layer.alpha, 0, 1);
   ctx.strokeStyle = colorToCss(layer.color);
   ctx.lineWidth = thickness;

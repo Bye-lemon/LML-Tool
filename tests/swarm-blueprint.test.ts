@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   decodeCssString,
   layoutTextLines,
+  maskSwarmFieldValue,
   normalizeTextNode,
   parseCssColor,
   parseLinearGradient,
+  rotationFromAngle,
+  rotationFromMatrix,
   splitTopLevel,
   tokenizeText,
 } from "../src/lib/swarm/blueprint";
-import { swarmCursorCount } from "../src/lib/swarm/engine";
+import { swarmCursorCount, swarmTypeDuration } from "../src/lib/swarm/engine";
 
 describe("swarm color parsing", () => {
   it("reads rgb, rgba, hex and transparent colors", () => {
@@ -89,5 +92,43 @@ describe("swarm engine sizing", () => {
     expect(swarmCursorCount(1920, 1080)).toBe(10);
     expect(swarmCursorCount(320, 200)).toBe(8);
     expect(swarmCursorCount(0, 0)).toBe(8);
+  });
+});
+
+describe("swarm rotation", () => {
+  it("reads standalone rotate angles at right angles only", () => {
+    expect(rotationFromAngle("180deg")).toBe(180);
+    expect(rotationFromAngle("-90deg")).toBe(270);
+    expect(rotationFromAngle("0.5turn")).toBe(180);
+    expect(rotationFromAngle("3.141592653589793rad")).toBe(180);
+    expect(rotationFromAngle("45deg")).toBe(0);
+    expect(rotationFromAngle("none")).toBe(0);
+  });
+
+  it("reads rotate matrices and ignores mirrors or scales", () => {
+    expect(rotationFromMatrix("matrix(0, -1, 1, 0, 0, 0)")).toBe(270);
+    expect(rotationFromMatrix("matrix(-1, 0, 0, -1, 0, 0)")).toBe(180);
+    expect(rotationFromMatrix("matrix(-1, 0, 0, 1, 0, 0)")).toBe(0);
+    expect(rotationFromMatrix("matrix(2, 0, 0, 2, 0, 0)")).toBe(0);
+    expect(rotationFromMatrix("matrix(0.866, 0.5, -0.5, 0.866, 0, 0)")).toBe(0);
+    expect(rotationFromMatrix("none")).toBe(0);
+  });
+});
+
+describe("swarm secrets", () => {
+  it("masks secret field values without leaking their length", () => {
+    expect(maskSwarmFieldValue("hunter2", true)).toBe("••••••••");
+    expect(maskSwarmFieldValue("a-very-long-token", true)).toBe("••••••••");
+    expect(maskSwarmFieldValue("", true)).toBe("");
+    expect(maskSwarmFieldValue("visible", false)).toBe("visible");
+  });
+});
+
+describe("swarm typing duration", () => {
+  it("gives short labels a visible typing beat and caps long paragraphs", () => {
+    expect(swarmTypeDuration(1)).toBeCloseTo(0.35, 5);
+    expect(swarmTypeDuration(2)).toBeCloseTo(0.35, 5);
+    expect(swarmTypeDuration(10)).toBeCloseTo(0.5, 5);
+    expect(swarmTypeDuration(200)).toBeCloseTo(1.7, 5);
   });
 });
