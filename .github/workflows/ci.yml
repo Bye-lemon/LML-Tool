@@ -19,6 +19,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/main' }}
 
+# 分支保护里只把汇总检查 "CI" 设为必需检查：
+# 文档改动时重活 job 会上报 skipped 而不是缺失，汇总 job 始终存在并汇总结果。
+# 不要把矩阵 job（Frontend tests (1/3) 等）单独设成必需检查——被跳过的矩阵 job
+# 不会展开名字，那条检查在 PR 上就一直等不到上报。
 env:
   # CI 环境不需要增量编译：增量产物只会撑大缓存，对冷启动没有帮助。
   CARGO_INCREMENTAL: "0"
@@ -242,18 +246,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     timeout-minutes: 45
-    env:
-      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         shell: pwsh
         run: rustup show active-toolchain
-      # Cargo.lock 一变更 rust-cache 的 key 就变了，它只能做前缀部分恢复；
-      # sccache 按对象缓存、跨分支共享，能让依赖升级的 PR 不必全量重编。
-      - name: Setup sccache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Rust cache
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -270,18 +268,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     timeout-minutes: 60
-    env:
-      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         shell: pwsh
         run: rustup show active-toolchain
-      # Cargo.lock 一变更 rust-cache 的 key 就变了，它只能做前缀部分恢复；
-      # sccache 按对象缓存、跨分支共享，能让依赖升级的 PR 不必全量重编。
-      - name: Setup sccache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Rust cache
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
