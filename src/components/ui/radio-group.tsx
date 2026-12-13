@@ -1,6 +1,5 @@
 import * as React from "react";
 import { RadioGroup as UIRadioGroup, Radio, RadioIndicator } from "@ui-sdk/react/radio";
-import { Circle } from "@/components/ui/fluent-icons";
 import { cn } from "@/lib/utils";
 
 const RadioGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIRadioGroup>>(
@@ -53,7 +52,8 @@ const RadioGroupItem = React.forwardRef<HTMLButtonElement, React.ComponentProps<
       {...props}
     >
       <RadioIndicator className="flex items-center justify-center">
-        <Circle className="h-2 w-2 fill-current text-current" />
+        {/* .fluent-icon forces 1em sizing, so draw the dot as a shape instead of a glyph. */}
+        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
       </RadioIndicator>
     </Radio>
   ),

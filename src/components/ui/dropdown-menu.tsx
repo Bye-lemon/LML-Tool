@@ -16,7 +16,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@ui-sdk/react/menu";
-import { Check, ChevronRight, Circle } from "@/components/ui/fluent-icons";
+import { Check, ChevronRight } from "@/components/ui/fluent-icons";
 import { cn } from "@/lib/utils";
 
 type MenuTriggerProps = Omit<React.ComponentProps<typeof MenuTrigger>, "children"> & {
@@ -178,7 +178,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   >
     <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
       <MenuItemIndicator>
-        <Circle className="h-2 w-2 fill-current" />
+        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
       </MenuItemIndicator>
     </span>
     {children}

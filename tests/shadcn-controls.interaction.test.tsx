@@ -7,6 +7,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { VisualParamRow } from "@/components/visual/VisualParamRow";
 import { LabModeTabs } from "@/components/layout/LabModeTabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 afterEach(cleanup);
 
@@ -174,4 +175,20 @@ it("supports keyboard selection, Escape focus return, and native form reset", as
   await user.click(screen.getByRole("button", { name: "重置" }));
   expect(control).toHaveTextContent("全部");
   expect(new FormData(view.container.querySelector("form")!).get("filter")).toBe("");
+});
+
+it("draws the checked radio dot as a shape instead of a font glyph", () => {
+  render(
+    <RadioGroup value="system" aria-label="主题">
+      <RadioGroupItem value="system" aria-label="跟随系统" />
+      <RadioGroupItem value="light" aria-label="浅色" />
+    </RadioGroup>,
+  );
+  const checked = screen.getByRole("radio", { name: "跟随系统" });
+  expect(checked).toHaveAttribute("aria-checked", "true");
+  const indicator = checked.querySelector('[data-slot="radio-indicator"]');
+  expect(indicator).not.toBeNull();
+  expect(indicator?.querySelector(".fluent-icon")).toBeNull();
+  expect(indicator?.firstElementChild?.className).toContain("rounded-full");
+  expect(screen.getByRole("radio", { name: "浅色" }).querySelector('[data-slot="radio-indicator"]')).toBeNull();
 });
