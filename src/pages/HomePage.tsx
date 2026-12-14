@@ -41,6 +41,7 @@ import { getRecentActions, recordRecentAction } from "@/lib/toolbox-storage";
 import { STATE_COPY } from "@/lib/state-copy";
 import { setDesktopTask } from "@/lib/desktop-tasks";
 import { formatError } from "@/lib/feedback";
+import { toast } from "@/lib/toast";
 
 const EnvironmentScenesPanel = lazy(() => import("@/components/env/EnvironmentScenesPanel"));
 
@@ -197,12 +198,18 @@ export default function HomePage() {
       const pending = sceneApi.apply(preview.token, rememberChoice);
       void client.invalidateQueries({ queryKey: ["environment-scenes", "run"] });
       const value = await pending;
-      setResult({ name: scene.name, value });
       setConfirmation(null);
       recordRecentAction({
         id: `mode:${scene.id}:${Date.now()}`,
         label: `${scene.name} · ${value.success ? "切换完成" : "未完整切换"}`,
       });
+      // 无告警的成功只留 toast；就地横幅只承载失败与「成功但有告警」。
+      if (value.success && !value.warning) {
+        toast.success(`${scene.name} · 切换完成`);
+        setResult(null);
+        return;
+      }
+      setResult({ name: scene.name, value });
     },
     [client],
   );
@@ -243,10 +250,10 @@ export default function HomePage() {
         </Alert>
       )}
       {result && (
-        <Alert variant={result.value.success && !result.value.warning ? "default" : "destructive"}>
+        <Alert variant="destructive">
           <AlertDescription className="space-y-2">
             <p>
-              {result.name} · {result.value.success ? "切换完成" : "未完整切换"}
+              {result.name} · {result.value.success ? "切换完成，有告警" : "未完整切换"}
             </p>
             {result.value.warning && <p>{result.value.warning}</p>}
             {!result.value.success &&

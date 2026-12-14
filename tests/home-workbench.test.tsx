@@ -15,7 +15,9 @@ const mocks = vi.hoisted(() => ({
   apply: vi.fn(),
   publicIp: vi.fn(),
 }));
+const notifications = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/lib/environment-scenes", () => ({ sceneApi: mocks }));
+vi.mock("@/lib/toast", () => ({ toast: notifications }));
 vi.mock("@/lib/tauri-commands", () => ({
   getPublicIpInfo: mocks.publicIp,
   getNetworkInterfaceDetails: async () => [
@@ -168,7 +170,21 @@ describe("daily workbench and mode switching", () => {
     await userEvent.click(await screen.findByRole("button", { name: "切换到工作模式" }));
     await userEvent.click(await screen.findByRole("button", { name: "确认切换" }));
     await waitFor(() => expect(mocks.apply).toHaveBeenCalledExactlyOnceWith("bound-mode", true));
-    expect(await screen.findByText("工作模式 · 切换完成")).toBeInTheDocument();
+    await waitFor(() => expect(notifications.success).toHaveBeenCalledExactlyOnceWith("工作模式 · 切换完成"));
+    expect(screen.queryByText("工作模式 · 切换完成")).not.toBeInTheDocument();
+  });
+  it("keeps a warned switch in place instead of reporting a clean one", async () => {
+    mocks.preview.mockResolvedValue({ name: "工作模式", token: "warned", one_click_ready: true, items: [] });
+    mocks.apply.mockResolvedValue({
+      success: true,
+      warning: "网卡未切换，其余项目已生效",
+      steps: [{ label: "网络", status: "skipped", message: "未获得管理员授权" }],
+    });
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "切换到工作模式" }));
+    expect(await screen.findByText("工作模式 · 切换完成，有告警")).toBeInTheDocument();
+    expect(screen.getByText("网卡未切换，其余项目已生效")).toBeInTheDocument();
+    expect(notifications.success).not.toHaveBeenCalled();
   });
   it("directly applies unchanged approved targets after fresh preflight", async () => {
     mocks.preview.mockResolvedValue({ name: "工作模式", token: "fresh-approved", one_click_ready: true, items: [] });
