@@ -238,13 +238,13 @@ jobs:
       # 许可证 / 重复依赖 / 来源三类检查，配置见 src-tauri/deny.toml。
       # 版本与本地保持一致（0.22.3 的配置 schema：advisories 已无 vulnerability / notice 键）。
       - name: Install cargo-deny
-        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-deny@0.22.3
       - name: Cargo deny
         run: cargo deny --manifest-path src-tauri/Cargo.toml check
       - name: Install cargo-audit
-        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-audit
       # cargo audit 每次都会重新拉 RustSec advisory-db（实测有一次耗时 206s）。
