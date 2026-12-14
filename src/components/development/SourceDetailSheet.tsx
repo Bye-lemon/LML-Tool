@@ -23,8 +23,9 @@ const LAYER_LABEL: Record<string, string> = {
 };
 
 function layerChoices(source: string) {
+  if (source === "nvm") return [{ value: "file", label: "nvm settings.txt" }];
   return [
-    ...(["rustup", "go"].includes(source) ? [] : [{ value: "file", label: "用户配置文件" }]),
+    ...(["rustup", "go", "corepack"].includes(source) ? [] : [{ value: "file", label: "用户配置文件" }]),
     ...(source === "cargo" ? [] : [{ value: "env", label: "用户环境变量" }]),
   ];
 }
@@ -32,6 +33,8 @@ function layerChoices(source: string) {
 function addressHint(source: string) {
   if (source === "go") return "HTTP(S) 地址，可用逗号连接 direct 或 off。";
   if (source === "cargo") return "HTTP(S) 索引地址；Sparse 索引使用 sparse+https:// 前缀。";
+  if (source === "nvm") return "镜像目录地址，nvm 从这里读 index.json 和各版本的 node.exe；不要填到具体文件。";
+  if (source === "corepack") return "Registry 地址，例如 https://registry.npmjs.org；corepack 从这里下载包管理器本体。";
   return "完整 HTTP(S) 地址，不含凭据、查询参数或片段。";
 }
 
@@ -48,7 +51,9 @@ export function SourceDetailSheet({
   const [result, setResult] = useState<WorkbenchDownloadTest | null>(null);
   const [value, setValue] = useState("");
   const [presetId, setPresetId] = useState<string | null>(null);
-  const [layers, setLayers] = useState<string[]>(() => (["rustup", "go"].includes(source.id) ? ["env"] : ["file"]));
+  const [layers, setLayers] = useState<string[]>(() =>
+    ["rustup", "go", "corepack"].includes(source.id) ? ["env"] : ["file"],
+  );
   const [libraryLoaded, setLibraryLoaded] = useState(false);
   const [busy, setBusy] = useState<"test" | "preview" | "apply" | null>(null);
   const [error, setError] = useState("");

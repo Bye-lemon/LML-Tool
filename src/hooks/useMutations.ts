@@ -115,10 +115,11 @@ export function useApplyEnvProfileMutation() {
     mutationFn: ({ manager, profileId }: { manager: string; profileId: string }) =>
       api.applyEnvProfile(manager, profileId),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.mirrors.scan() });
       void qc.invalidateQueries({ queryKey: ["toolchain", "node"] });
       void qc.invalidateQueries({ queryKey: ["toolchain", "python"] });
       void qc.invalidateQueries({ queryKey: ["toolchain", "bun"] });
+      void qc.invalidateQueries({ queryKey: ["development-workbench", "sources"] });
+      void qc.invalidateQueries({ queryKey: ["development-workbench", "scan"] });
       return Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.env.config }),
         qc.invalidateQueries({ queryKey: queryKeys.env.states }),

@@ -151,13 +151,6 @@ pub(crate) fn collect_registry_layers(project_dir: Option<&Path>) -> Vec<Registr
     layers
 }
 
-pub fn effective_bun_registry(project_dir: Option<&Path>) -> Option<String> {
-    collect_registry_layers(project_dir)
-        .into_iter()
-        .find_map(|l| l.value)
-        .filter(|v| !v.is_empty())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

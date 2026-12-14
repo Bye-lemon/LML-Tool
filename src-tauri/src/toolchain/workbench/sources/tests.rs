@@ -205,3 +205,36 @@ fn network_targets_cannot_carry_credentials_or_non_http_schemes() {
     assert!(backup_path("../../other").is_err());
     assert!(apply_config("fabricated-plan".into()).is_err());
 }
+
+#[test]
+fn nvm_settings_rewrite_keeps_other_keys_and_refuses_env_layer() {
+    let original = "root: C:/nvm\r\npath: C:/nvm/nodejs\r\narch: 64\r\nproxy: none\r\nnode_mirror: https://npmmirror.com/mirrors/node\r\nnpm_mirror: https://registry.npmmirror.com/\r\n";
+    assert_eq!(
+        configured_value("nvm", original).unwrap().as_deref(),
+        Some("https://npmmirror.com/mirrors/node")
+    );
+    assert_eq!(configured_value("nvm", "root: C:/nvm\n").unwrap(), None);
+    let updated = rewrite(
+        "nvm",
+        original,
+        "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release",
+    )
+    .unwrap();
+    assert!(updated.contains("root: C:/nvm"));
+    assert!(updated.contains("proxy: none"));
+    assert!(updated.contains("npm_mirror: https://registry.npmmirror.com/"));
+    assert!(updated.contains("\r\n"));
+    assert_eq!(
+        configured_value("nvm", &updated).unwrap().as_deref(),
+        Some("https://mirrors.tuna.tsinghua.edu.cn/nodejs-release")
+    );
+    let appended = rewrite("nvm", "root: C:/nvm\n", "https://nodejs.org/dist").unwrap();
+    assert!(appended.contains("node_mirror: https://nodejs.org/dist"));
+    assert!(preview_config_layers(
+        "nvm".into(),
+        vec!["env".into()],
+        "https://nodejs.org/dist".into()
+    )
+    .unwrap_err()
+    .contains("环境变量"));
+}

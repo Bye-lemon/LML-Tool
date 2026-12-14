@@ -51,11 +51,6 @@ pub const SECTIONS: &[BackupSectionDef] = &[
         root_keys: &["image_gen"],
     },
     BackupSectionDef {
-        id: "mirrors",
-        label: "镜像",
-        root_keys: &["mirrors"],
-    },
-    BackupSectionDef {
         id: "toolchain",
         label: "工具链",
         root_keys: &["toolchain"],

@@ -344,13 +344,27 @@ pub fn versions(tool: String, provider: String) -> Result<String, String> {
         Command::new(program).args(args).current_dir(base_dir()),
         Duration::from_secs(45),
     )?;
+    let stdout = String::from_utf8_lossy(&result.stdout).trim().to_string();
     if !result.status.success() {
-        return Err(redact(String::from_utf8_lossy(&result.stderr).trim()));
+        // nvm 这类管理器把失败原因写在 stdout、stderr 留空，两路都要看。
+        let stderr = String::from_utf8_lossy(&result.stderr).trim().to_string();
+        let detail = redact(if stderr.is_empty() { &stdout } else { &stderr });
+        let detail: String = detail.chars().take(4000).collect();
+        let detail = if detail.trim().is_empty() {
+            "命令没有输出可读的原因".to_string()
+        } else {
+            detail
+        };
+        let code = result
+            .status
+            .code()
+            .map(|code| code.to_string())
+            .unwrap_or_else(|| "未知".into());
+        return Err(format!(
+            "{provider} 查询可用版本失败（退出码 {code}）：{detail}"
+        ));
     }
-    Ok(redact(String::from_utf8_lossy(&result.stdout).trim())
-        .chars()
-        .take(32000)
-        .collect())
+    Ok(redact(&stdout).chars().take(32000).collect())
 }
 
 pub fn start(plan_token: String) -> Result<WorkbenchOperation, String> {

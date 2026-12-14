@@ -6,7 +6,6 @@ use crate::ec2::{
 };
 use crate::ec2_model::TenantDto;
 use crate::env;
-use crate::mirrors;
 use crate::network;
 use crate::paths::{ec2_config_path, env_config_path, network_config_path, proxy_config_path};
 use crate::proxy;
@@ -216,36 +215,42 @@ pub(super) async fn handle_tools_call(
             let dto = nvm_use(&version, None, true)?;
             Ok(serde_json::to_string_pretty(&dto).unwrap_or_else(|_| "{}".to_string()))
         }
-        "mirrors_scan" => {
-            let project_dir = get("project_dir");
-            let dir = project_dir.map(std::path::PathBuf::from);
-            let rows = mirrors::scan_all_mirrors(dir)?;
+        "sources_scan" => {
+            let rows = crate::toolchain::workbench::sources::scan(get("project_dir"))?;
             Ok(serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_string()))
         }
-        "mirrors_config_status" => {
-            let status = mirrors::check_mirrors_config()?;
-            Ok(serde_json::to_string_pretty(&status).unwrap_or_else(|_| "{}".to_string()))
+        "sources_preview" => {
+            let source = get("source").ok_or("缺少 source")?;
+            let value = get("value").ok_or("缺少 value")?;
+            let layers = obj
+                .get("layers")
+                .and_then(|value| value.as_array())
+                .ok_or("缺少 layers")?
+                .iter()
+                .filter_map(|value| value.as_str().map(String::from))
+                .collect::<Vec<_>>();
+            let plan =
+                crate::toolchain::workbench::sources::preview_config_layers(source, layers, value)?;
+            Ok(serde_json::to_string_pretty(&plan).unwrap_or_else(|_| "{}".to_string()))
         }
-        "mirrors_list_backups" => {
-            let ecosystem = get("ecosystem");
-            let rows = mirrors::list_mirror_backups(ecosystem.as_deref())?;
+        "sources_apply" => {
+            let token = get("token").ok_or("缺少 token")?;
+            crate::toolchain::workbench::sources::apply_config_layers(token)
+        }
+        "sources_backups" => {
+            let rows = crate::toolchain::workbench::sources::backups()?;
             Ok(serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_string()))
         }
-        "mirrors_apply_preset" => {
-            let ecosystem = get("ecosystem").ok_or("缺少 ecosystem")?;
-            let preset_id = get("preset_id").ok_or("缺少 preset_id")?;
-            let scope = get("scope").unwrap_or_else(|| "both".to_string());
-            let scope = match scope.to_lowercase().as_str() {
-                "env" => mirrors::ApplyScope::Env,
-                "file" => mirrors::ApplyScope::File,
-                _ => mirrors::ApplyScope::Both,
-            };
-            let report = mirrors::apply_mirror_preset(&ecosystem, &preset_id, scope)?;
-            Ok(serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string()))
-        }
-        "mirrors_restore_backup" => {
+        "sources_restore" => {
             let backup_id = get("backup_id").ok_or("缺少 backup_id")?;
-            mirrors::restore_mirror_backup(&backup_id)
+            let plan = crate::toolchain::workbench::sources::preview_restore(backup_id)?;
+            let token = plan.token.clone();
+            let message = crate::toolchain::workbench::sources::apply_config(token)?;
+            Ok(serde_json::to_string_pretty(&serde_json::json!({
+                "plan": plan,
+                "message": message,
+            }))
+            .unwrap_or_else(|_| "{}".to_string()))
         }
         _ => Err(format!("未知工具: {}", name)),
     };

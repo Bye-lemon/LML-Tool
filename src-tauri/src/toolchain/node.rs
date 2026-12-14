@@ -7,8 +7,6 @@ use super::dto::{NodeEcosystemDto, RegistryLayerDto, ToolVersionDto};
 use super::nvm::{detect_nvm_status, nvm_detection_warnings};
 use crate::env::read_process_env;
 
-const MANAGED_NPMRC_MARKER: &str = "# lml-tool managed";
-
 pub fn detect_node_ecosystem(project_dir: Option<&Path>) -> NodeEcosystemDto {
     let mut warnings = Vec::new();
     let tools = detect_tools();
@@ -160,54 +158,6 @@ pub(crate) fn collect_registry_layers(project_dir: Option<&Path>) -> Vec<Registr
 
     layers.sort_by_key(|l| l.priority);
     layers
-}
-
-pub fn effective_npm_registry(project_dir: Option<&Path>) -> Option<String> {
-    collect_registry_layers(project_dir)
-        .into_iter()
-        .find_map(|l| l.value)
-        .filter(|v| !v.is_empty())
-}
-
-pub fn write_user_npmrc_registry(registry_url: &str) -> Result<String, String> {
-    let path = user_npmrc_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let mut lines: Vec<String> = if path.is_file() {
-        std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())?
-            .lines()
-            .map(str::to_string)
-            .collect()
-    } else {
-        Vec::new()
-    };
-
-    let mut found = false;
-    for line in &mut lines {
-        let trimmed = line.trim();
-        if trimmed.to_lowercase().starts_with("registry=") {
-            *line = format!("registry={registry_url}");
-            found = true;
-            break;
-        }
-    }
-    if !found {
-        if !lines.is_empty() && !lines.last().map(|l| l.is_empty()).unwrap_or(true) {
-            lines.push(String::new());
-        }
-        lines.push(MANAGED_NPMRC_MARKER.to_string());
-        lines.push(format!("registry={registry_url}"));
-    }
-
-    let body = if lines.last().map(|l| l.is_empty()).unwrap_or(false) {
-        lines.join("\n")
-    } else {
-        format!("{}\n", lines.join("\n"))
-    };
-    std::fs::write(&path, body).map_err(|e| e.to_string())?;
-    Ok(path.display().to_string())
 }
 
 #[cfg(test)]

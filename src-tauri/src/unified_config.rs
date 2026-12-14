@@ -206,7 +206,6 @@ pub const SECTION_VIRTUAL_FILES: &[&str] = &[
     "proxy.toml",
     "env.toml",
     "env-projects.toml",
-    "mirrors.toml",
     "image-gen.toml",
     CONFIG_FILE_NAME,
 ];
@@ -410,8 +409,9 @@ fn section_key(name: &str) -> Result<&str, String> {
     match name {
         "ec2.toml" => Ok("tenants"),
         "image-gen.toml" => Ok("image_gen"),
-        "network.toml" | "proxy.toml" | "env.toml" | "mirrors.toml" | "general.toml"
-        | "llm.toml" => Ok(name.strip_suffix(".toml").expect("matched TOML filename")),
+        "network.toml" | "proxy.toml" | "env.toml" | "general.toml" | "llm.toml" => {
+            Ok(name.strip_suffix(".toml").expect("matched TOML filename"))
+        }
         _ => Err(format!("未知配置片段: {name}")),
     }
 }
@@ -555,12 +555,10 @@ model = ""
 
 {env}
 
-{mirrors}
 "#,
         network = include_str!("samples/network_full.toml"),
         proxy = include_str!("samples/proxy_full.toml"),
         env = include_str!("samples/env_full.toml"),
-        mirrors = include_str!("samples/mirrors.toml"),
         mcp_port = DEFAULT_MCP_PORT,
         webstack_mirror_url = DEFAULT_WEBSTACK_MIRROR_URL,
     )

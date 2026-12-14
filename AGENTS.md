@@ -53,6 +53,7 @@ npm run tauri:dev
 - 清理顺序：先删 `target/debug/incremental`，再 `cargo clean -p <crate>`。禁止全量 `cargo clean` 或删整个 target。
 - 不要给单条命令加 `--target-dir`；确需外置时统一设 `CARGO_TARGET_DIR`，并确认 `cargo metadata` 与 `tauri build` 读到同一路径。
 - 编辑大文件不要「整读 → 改字符串 → 整体写回」：单次读取 2000 行会静默截断。用定点编辑，写完核对文件末尾与语法。
+- `npm ci` 在本机会装不全：`cdn.npmmirror.com` 的连接被重置，私有仓库 `192.168.64.212:9091` 也会断连或校验不过。装依赖时把 registry 与 lockfile 里的 `resolved` 临时指向 `https://mirrors.huaweicloud.com/repository/npm/`，装完把 lockfile 还原。
 - 报「已验证」前跑对应命令并贴真实输出；环境错误先区分沙箱/权限（`spawn EPERM`、`Os { code: 5 }`）与代码。
 
 ## 代码入口

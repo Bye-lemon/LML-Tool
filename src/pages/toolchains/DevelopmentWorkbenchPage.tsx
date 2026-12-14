@@ -307,7 +307,7 @@ export default function DevelopmentWorkbenchPage() {
           source={selectedSource}
           onApplied={() => {
             void sources.refetch();
-            void client.invalidateQueries({ queryKey: ["mirrors"] });
+            void client.invalidateQueries({ queryKey: ["env"] });
           }}
           onClose={() => update({ tab: "sources", ecosystem: ecosystem === "all" ? null : ecosystem })}
         />

@@ -115,6 +115,33 @@ const cargo: readonly DevelopmentSourcePreset[] = [
     documentationUrl: "https://mirrors.ustc.edu.cn/help/crates.io-index.html",
   },
 ];
+const nvm: readonly DevelopmentSourcePreset[] = [
+  {
+    id: "official",
+    label: "Node.js 官方",
+    kind: "official",
+    value: "https://nodejs.org/dist",
+    testUrl: "https://nodejs.org/dist/index.json",
+    documentationUrl: "https://nodejs.org/en/download/releases",
+  },
+  {
+    id: "npmmirror",
+    label: "npmmirror",
+    kind: "mirror",
+    value: "https://npmmirror.com/mirrors/node",
+    testUrl: "https://npmmirror.com/mirrors/node/index.json",
+    documentationUrl: "https://npmmirror.com/",
+    note: "国内常用；镜像停止同步后 nvm 会查不到新版本，可换回官方地址。",
+  },
+  {
+    id: "tuna",
+    label: "清华 TUNA",
+    kind: "mirror",
+    value: "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release",
+    testUrl: "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/index.json",
+    documentationUrl: "https://mirrors.tuna.tsinghua.edu.cn/help/nodejs-release/",
+  },
+];
 const go: readonly DevelopmentSourcePreset[] = [
   {
     id: "official",
@@ -137,6 +164,8 @@ const go: readonly DevelopmentSourcePreset[] = [
 const catalogue: Readonly<Record<string, readonly DevelopmentSourcePreset[]>> = {
   npm,
   bun: npm,
+  nvm,
+  corepack: npm,
   pip: pypi,
   uv: pypi,
   rustup,
@@ -162,7 +191,10 @@ export function matchingSourcePreset(source: string, value: string | null | unde
 }
 
 export const SOURCE_PRESET_CONDITIONS: Readonly<Record<string, string>> = {
+  npm: "npm、pnpm 与 Yarn 1 都读 .npmrc；Yarn 2+ 使用 .yarnrc.yml，本项不覆盖。",
   bun: "此处只修改 Bun 的 npm 包仓库，不修改 Bun 自身的安装下载地址。",
+  corepack: "只影响 corepack 下载 pnpm、yarn 等包管理器的来源；项目依赖仍按各自的 Registry 安装。",
+  nvm: "只修改 nvm-windows 的 node_mirror；npm_mirror 不改，已开终端也不受影响，新的 nvm 命令才读新地址。",
   uv: "此处只修改 Python 包索引；不修改 Python 解释器下载镜像，后续解析依赖可能更新 uv.lock 中的源地址。",
   rustup: "只修改 Rust 工具链下载地址 RUSTUP_DIST_SERVER；rustup 自更新地址与 Cargo 包索引单独配置。",
   cargo: "Sparse 索引要求 Cargo 1.68 或以上；通过用户配置文件中的源替换指定索引和依赖下载来源。",

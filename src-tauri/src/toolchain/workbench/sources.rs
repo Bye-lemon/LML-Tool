@@ -22,57 +22,72 @@ struct SourceSpec {
     id: &'static str,
     label: &'static str,
     ecosystem: &'static str,
-    env: &'static str,
+    /// 该工具用环境变量指定源的变量名；只认自己配置文件时为空。
+    env: Option<&'static str>,
     default: &'static str,
 }
 const SOURCES: &[SourceSpec] = &[
     SourceSpec {
         id: "npm",
-        label: "npm Registry",
+        label: "npm / pnpm Registry",
         ecosystem: "javascript",
-        env: "NPM_CONFIG_REGISTRY",
+        env: Some("NPM_CONFIG_REGISTRY"),
         default: "https://registry.npmjs.org/",
     },
     SourceSpec {
         id: "bun",
         label: "Bun Registry",
         ecosystem: "javascript",
-        env: "BUN_CONFIG_REGISTRY",
+        env: Some("BUN_CONFIG_REGISTRY"),
         default: "https://registry.npmjs.org/",
+    },
+    SourceSpec {
+        id: "nvm",
+        label: "Node 版本下载（nvm-windows）",
+        ecosystem: "javascript",
+        env: None,
+        default: "https://nodejs.org/dist",
+    },
+    SourceSpec {
+        id: "corepack",
+        label: "Corepack 包管理器下载",
+        ecosystem: "javascript",
+        env: Some("COREPACK_NPM_REGISTRY"),
+        default: "https://registry.npmjs.org",
     },
     SourceSpec {
         id: "pip",
         label: "pip 包索引",
         ecosystem: "python",
-        env: "PIP_INDEX_URL",
+        env: Some("PIP_INDEX_URL"),
         default: "https://pypi.org/simple/",
     },
     SourceSpec {
         id: "uv",
         label: "uv 默认索引",
         ecosystem: "python",
-        env: "UV_DEFAULT_INDEX",
+        env: Some("UV_DEFAULT_INDEX"),
         default: "https://pypi.org/simple/",
     },
     SourceSpec {
         id: "rustup",
         label: "Rust 工具链下载",
         ecosystem: "rust",
-        env: "RUSTUP_DIST_SERVER",
+        env: Some("RUSTUP_DIST_SERVER"),
         default: "https://static.rust-lang.org",
     },
     SourceSpec {
         id: "cargo",
         label: "Cargo crates.io 索引",
         ecosystem: "rust",
-        env: "CARGO_REGISTRIES_CRATES_IO_INDEX",
+        env: Some("CARGO_REGISTRIES_CRATES_IO_INDEX"),
         default: "sparse+https://index.crates.io/",
     },
     SourceSpec {
         id: "go",
         label: "Go 模块代理",
         ecosystem: "go",
-        env: "GOPROXY",
+        env: Some("GOPROXY"),
         default: "https://proxy.golang.org,direct",
     },
 ];
@@ -84,7 +99,23 @@ fn source(id: &str) -> Result<&'static SourceSpec, String> {
         .ok_or_else(|| "不支持的软件源".into())
 }
 pub(crate) fn scene_env_name(id: &str) -> Result<&'static str, String> {
-    Ok(source(id)?.env)
+    source(id)?
+        .env
+        .ok_or_else(|| "该软件源只读自己的配置文件，没有用户环境变量层".into())
+}
+/// nvm-windows 的根目录：优先 NVM_HOME，其次 PATH 中 nvm.exe 所在目录。
+fn nvm_root() -> Result<PathBuf, String> {
+    if let Some(root) = std::env::vars_os()
+        .find(|(key, _)| key.to_string_lossy().eq_ignore_ascii_case("NVM_HOME"))
+        .map(|(_, value)| PathBuf::from(value))
+        .filter(|path| path.is_dir())
+    {
+        return Ok(root);
+    }
+    super::inventory::resolve("nvm")
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .ok_or_else(|| "未找到 nvm 安装目录；请确认 NVM_HOME 或 PATH 中的 nvm.exe".into())
 }
 fn user_file(id: &str) -> Result<PathBuf, String> {
     let home = base_dir();
@@ -98,6 +129,7 @@ fn user_file(id: &str) -> Result<PathBuf, String> {
         "bun" => home.join(".bunfig.toml"),
         "pip" => appdata.join("pip/pip.ini"),
         "uv" => appdata.join("uv/uv.toml"),
+        "nvm" => nvm_root()?.join("settings.txt"),
         "cargo" => std::env::var_os("CARGO_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".cargo"))
@@ -141,7 +173,10 @@ fn backup_dir() -> PathBuf {
 fn target(id: &str, scope: &str) -> Result<String, String> {
     let spec = source(id)?;
     match scope {
-        "env" => Ok(spec.env.into()),
+        "env" => spec
+            .env
+            .map(str::to_string)
+            .ok_or_else(|| "该软件源没有用户环境变量层，请只写入它自己的配置文件".into()),
         "file" => {
             let path = user_file(id)?;
             if !path.is_absolute() {
@@ -191,6 +226,11 @@ fn build_plan(id: &str, scope: &str, value: &str) -> Result<(WorkbenchConfigPlan
     let clean = validate_source_value(id, value)?;
     let destination = target(id, scope)?;
     let before = current(&destination, scope)?;
+    if id == "nvm" && scope == "file" && before.is_none() {
+        return Err(
+            "nvm 的 settings.txt 不存在；先运行一次 nvm 命令让它生成默认配置，再回来修改".into(),
+        );
+    }
     let after = if scope == "env" {
         clean.clone()
     } else {
@@ -199,11 +239,21 @@ fn build_plan(id: &str, scope: &str, value: &str) -> Result<(WorkbenchConfigPlan
     let mut impact = vec![format!("仅修改{}：{destination}", if scope == "env" { "Windows 用户环境变量 HKCU" } else { "用户配置文件" }), "执行前备份原值；文件备份可能包含原配置中的凭据，保存在本机 .lml-tool/development-backups。".into()];
     if scope == "env" {
         impact.push("仅写入持久化用户环境；已打开终端和当前应用进程不会同步更新。新进程仍可能继承父进程的旧环境。".into());
-    } else {
+        impact.push(
+            "若该变量由「环境变量」页的 Profile 管理，下次套用 Profile 会覆盖这里的值。".into(),
+        );
+    } else if let Some(env) = spec.env {
         impact.push(format!(
             "不会修改项目文件或 {}。更高优先级配置仍可能覆盖本次修改。",
-            spec.env
+            env
         ));
+    } else {
+        impact.push(
+            "nvm 只读取这一处配置；改动对之后启动的 nvm 命令生效，已打开的终端不受影响。".into(),
+        );
+        impact.push(
+            "settings.txt 在 nvm 安装目录；写入失败时请用管理员终端执行 nvm node_mirror。".into(),
+        );
     }
     let before_display = if scope == "env" {
         before.as_deref().map(redact)

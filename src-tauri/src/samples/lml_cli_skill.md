@@ -32,11 +32,11 @@ description: 通过 lml-tool CLI 操作本机 EC2、网络、代理、镜像源�
 - `lml-tool toolchain git detect [--json]`
 - `lml-tool toolchain node install --tool pnpm|corepack [--yes] [--json]`
 - `lml-tool toolchain python install --tool uv [--yes] [--json]`
-- `lml-tool mirrors scan [--project-dir .] [--json]`
-- `lml-tool mirrors config-status [--json]`
-- `lml-tool mirrors apply --ecosystem <eco> --preset <preset_id> [--scope env|file|both] [--json]`
-- `lml-tool mirrors backups [--ecosystem npmrc|pip|uv|bunfig|maven|gradle|cargo] [--json]`
-- `lml-tool mirrors restore --id <backup_id> [--json]`
+- `lml-tool sources scan [--project-dir .] [--json]`
+- `lml-tool sources preview --source <id> --layers file,env --value <url> [--json]`
+- `lml-tool sources apply --token <token> [--json]`
+- `lml-tool sources backups [--json]`
+- `lml-tool sources restore --id <backup_id> [--json]`
 - `lml-tool config path [--json]`
 - `lml-tool config init [--json]`
 
@@ -74,13 +74,13 @@ description: 通过 lml-tool CLI 操作本机 EC2、网络、代理、镜像源�
 2. `lml-tool env state --json`
 3. `lml-tool env apply --manager npm --profile npmmirror --json`
 
-### 扫描并应用镜像 preset
+### 修改软件源
 
-1. `lml-tool mirrors scan --json`
-2. `lml-tool mirrors scan --project-dir . --json`（含项目 uv.toml / poetry pyproject / bunfig 层）
-3. `lml-tool mirrors config-status --json`
-4. `lml-tool mirrors apply --ecosystem npm --preset npm_npmmirror --scope both --json`
-5. `lml-tool mirrors backups --ecosystem npm --json`
+1. `lml-tool sources scan --json`
+2. `lml-tool sources preview --source npm --layers file,env --value https://registry.npmmirror.com --json`
+3. `lml-tool sources apply --token <token> --json`
+4. `lml-tool sources backups --json`
+5. `lml-tool sources restore --id <backup_id> --json`
 
 ### 检测 Node / Python / Bun / Git 工具链
 

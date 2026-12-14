@@ -314,57 +314,58 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                     }
                 },
             },
-            Commands::Mirrors(cmd) => match cmd.command {
-                MirrorsSubcommand::Scan { project_dir } => {
+            Commands::Sources(cmd) => match cmd.command {
+                SourcesSubcommand::Scan { project_dir } => {
                     let dir = (project_dir != ".").then_some(project_dir);
-                    let rows = crate::cli_scan_all_mirrors(dir)?;
+                    let rows = crate::toolchain::workbench::sources::scan(dir)?;
                     if json {
                         print_json(&rows);
                     } else {
                         for row in rows {
                             println!(
-                                "{}\t{}\t{}\tdrift={}",
-                                row.ecosystem,
-                                row.current_url.as_deref().unwrap_or("-"),
-                                row.expected_preset_id.as_deref().unwrap_or("-"),
-                                row.drifted
+                                "{}\t{}\t{}\t{}",
+                                row.id,
+                                row.status,
+                                row.value.as_deref().unwrap_or("-"),
+                                row.origin
                             );
                         }
                     }
                 }
-                MirrorsSubcommand::ConfigStatus => {
-                    let status = crate::cli_get_mirrors_config_status()?;
+                SourcesSubcommand::Preview {
+                    source,
+                    layers,
+                    value,
+                } => {
+                    let plan = crate::toolchain::workbench::sources::preview_config_layers(
+                        source, layers, value,
+                    )?;
                     if json {
-                        print_json(&status);
+                        print_json(&plan);
                     } else {
-                        println!("{}", status.message);
-                        if !status.missing_sections.is_empty() {
-                            for item in &status.missing_sections {
-                                println!("missing: {item}");
-                            }
+                        println!("token: {}", plan.token);
+                        for layer in &plan.layers {
+                            println!("{}\t{}\t{}", layer.scope, layer.before, layer.after);
                         }
                     }
                 }
-                MirrorsSubcommand::Apply {
-                    ecosystem,
-                    preset,
-                    scope,
-                } => {
-                    let report = crate::cli_apply_mirror_preset(ecosystem, preset, scope)?;
-                    print_result(json, &report, &report.message);
+                SourcesSubcommand::Apply { token } => {
+                    let msg = crate::toolchain::workbench::sources::apply_config_layers(token)?;
+                    print_message(json, msg);
                 }
-                MirrorsSubcommand::Backups { ecosystem } => {
-                    let rows = crate::cli_list_mirror_backups(ecosystem)?;
+                SourcesSubcommand::Backups => {
+                    let rows = crate::toolchain::workbench::sources::backups()?;
                     if json {
                         print_json(&rows);
                     } else {
                         for row in rows {
-                            println!("{}\t{}\t{}", row.id, row.ecosystem, row.backup_path);
+                            println!("{}\t{}\t{}\t{}", row.id, row.source, row.target, row.created_at_ms);
                         }
                     }
                 }
-                MirrorsSubcommand::Restore { id } => {
-                    let msg = crate::cli_restore_mirror_backup(id)?;
+                SourcesSubcommand::Restore { id } => {
+                    let plan = crate::toolchain::workbench::sources::preview_restore(id)?;
+                    let msg = crate::toolchain::workbench::sources::apply_config(plan.token.clone())?;
                     print_message(json, msg);
                 }
             },

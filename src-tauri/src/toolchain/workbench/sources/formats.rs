@@ -24,12 +24,56 @@ fn ini_value(body: &str, section: &str, key: &str) -> Option<String> {
     value
 }
 
+/// nvm-windows 的 settings.txt 是 key: value 行，值本身可能含冒号（URL）。
+pub(super) fn nvm_key_value(body: &str, key: &str) -> Option<String> {
+    body.lines().find_map(|line| {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            return None;
+        }
+        let (name, value) = trimmed.split_once(':')?;
+        if name.trim().eq_ignore_ascii_case(key) {
+            let value = value.trim();
+            (!value.is_empty()).then(|| value.to_string())
+        } else {
+            None
+        }
+    })
+}
+
+/// 只替换目标键，保留 root、path、proxy 等其余行与换行风格。
+fn upsert_nvm_setting(body: &str, key: &str, value: &str) -> String {
+    let newline = if body.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = body.lines().map(str::to_string).collect();
+    let mut matched = false;
+    for line in lines.iter_mut() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if trimmed
+            .split_once(':')
+            .is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case(key))
+        {
+            *line = format!("{key}: {value}");
+            matched = true;
+        }
+    }
+    if !matched {
+        lines.push(format!("{key}: {value}"));
+    }
+    format!("{}{newline}", lines.join(newline))
+}
+
 pub(super) fn configured_value(id: &str, body: &str) -> Result<Option<String>, String> {
     if id == "npm" {
         return Ok(ini_value(body, "", "registry"));
     }
     if id == "pip" {
         return Ok(ini_value(body, "global", "index-url"));
+    }
+    if id == "nvm" {
+        return Ok(nvm_key_value(body, "node_mirror"));
     }
     let value: toml::Value = toml::from_str(body).map_err(|e| format!("TOML 解析失败：{e}"))?;
     Ok(configured_toml_value(id, &value))
@@ -134,6 +178,9 @@ pub(super) fn rewrite(id: &str, old: &str, value: &str) -> Result<String, String
     }
     if id == "pip" {
         return Ok(upsert_ini(old, "global", "index-url", value));
+    }
+    if id == "nvm" {
+        return Ok(upsert_nvm_setting(old, "node_mirror", value));
     }
     let mut doc: toml_edit::DocumentMut = old
         .parse()

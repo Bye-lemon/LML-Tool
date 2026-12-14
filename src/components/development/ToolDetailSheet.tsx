@@ -154,7 +154,7 @@ function VersionManager({
         }),
       );
     } catch (error) {
-      setError(String(error));
+      setError(String(error).trim() || "查询可用版本失败，管理器没有返回可读原因。");
     } finally {
       setBusy(false);
     }

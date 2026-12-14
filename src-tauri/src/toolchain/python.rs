@@ -609,18 +609,6 @@ fn read_poetry_pyproject_source(path: &Path) -> Option<(String, String)> {
     None
 }
 
-pub fn effective_pypi_url(project_dir: Option<&Path>) -> Option<String> {
-    collect_pypi_layers(project_dir)
-        .into_iter()
-        .find(|l| {
-            l.source.contains("INDEX")
-                || l.source.contains("index-url")
-                || l.source == "UV_DEFAULT_INDEX"
-        })
-        .and_then(|l| l.value)
-        .filter(|v| !v.is_empty())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

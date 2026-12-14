@@ -64,12 +64,12 @@ tool_catalog! {
         ("toolchain_nvm_list", "nvm 列表", "列出 nvm-windows 已安装 Node 版本与当前版本"),
         ("toolchain_nvm_use", "nvm 切换", "受控执行 nvm use（需 confirm: true）"),
     ],
-    mirrors_tool_ids: ("mirrors", "镜像") => [
-        ("mirrors_scan", "扫描镜像", "聚合各生态当前镜像与漂移状态"),
-        ("mirrors_config_status", "配置完整性", "检测 config.toml 镜像相关段是否齐全"),
-        ("mirrors_apply_preset", "应用 preset", "应用镜像 preset（env/file/both）"),
-        ("mirrors_list_backups", "列出备份", "列出 ~/.lml-tool/backups 中的镜像配置备份"),
-        ("mirrors_restore_backup", "恢复备份", "从 ~/.lml-tool/backups 恢复配置文件"),
+    sources_tool_ids: ("sources", "软件源") => [
+        ("sources_scan", "扫描软件源", "读取各开发工具当前的软件源地址与配置层"),
+        ("sources_preview", "预览修改", "预览一次软件源写入，返回令牌与逐层修改前后"),
+        ("sources_apply", "应用修改", "应用预览令牌，写入前备份并做并发校验"),
+        ("sources_backups", "列出备份", "列出本机软件源配置备份"),
+        ("sources_restore", "从备份恢复", "从指定备份恢复软件源配置"),
     ],
 }
 
@@ -83,7 +83,7 @@ pub fn input_schema_for(id: &str) -> Value {
         | "toolchain_python_detect"
         | "toolchain_git_detect"
         | "toolchain_bun_detect"
-        | "mirrors_scan" => {
+        | "sources_scan" => {
             json!({"type": "object", "properties": {"project_dir": {"type": "string", "description": "可选项目目录"}}, "required": []})
         }
         "ec2_list_tenants" => json!({"type": "object", "properties": {}, "required": []}),
@@ -116,11 +116,12 @@ pub fn input_schema_for(id: &str) -> Value {
         "env_apply_profile" => {
             json!({"type": "object", "properties": {"manager": {"type": "string"}, "profile_id": {"type": "string"}}, "required": ["manager", "profile_id"]})
         }
-        "mirrors_config_status" => {
-            json!({"type": "object", "properties": {}, "required": []})
+        "sources_backups" => json!({"type": "object", "properties": {}, "required": []}),
+        "sources_preview" => {
+            json!({"type": "object", "properties": {"source": {"type": "string", "description": "软件源 ID，例如 npm、pip、uv、rustup、cargo、go、bun、nvm、corepack"}, "layers": {"type": "array", "items": {"type": "string", "enum": ["file", "env"]}}, "value": {"type": "string", "description": "新的地址"}}, "required": ["source", "layers", "value"]})
         }
-        "mirrors_list_backups" => {
-            json!({"type": "object", "properties": {"ecosystem": {"type": "string", "description": "可选：npmrc|pip|uv|bunfig|maven|gradle|cargo"}}, "required": []})
+        "sources_apply" => {
+            json!({"type": "object", "properties": {"token": {"type": "string", "description": "sources_preview 返回的令牌"}}, "required": ["token"]})
         }
         "toolchain_install" => {
             json!({"type": "object", "properties": {"ecosystem": {"type": "string", "enum": ["node", "python"]}, "tool": {"type": "string"}, "confirm": {"type": "boolean"}}, "required": ["ecosystem", "tool", "confirm"]})
@@ -131,10 +132,7 @@ pub fn input_schema_for(id: &str) -> Value {
         "toolchain_nvm_use" => {
             json!({"type": "object", "properties": {"version": {"type": "string"}, "confirm": {"type": "boolean"}}, "required": ["version", "confirm"]})
         }
-        "mirrors_apply_preset" => {
-            json!({"type": "object", "properties": {"ecosystem": {"type": "string"}, "preset_id": {"type": "string"}, "scope": {"type": "string", "enum": ["env", "file", "both"]}}, "required": ["ecosystem", "preset_id"]})
-        }
-        "mirrors_restore_backup" => {
+        "sources_restore" => {
             json!({"type": "object", "properties": {"backup_id": {"type": "string"}}, "required": ["backup_id"]})
         }
         _ => json!({"type": "object", "properties": {}, "required": []}),
@@ -197,7 +195,7 @@ mod tests {
             + proxy_tool_ids().len()
             + env_tool_ids().len()
             + toolchain_tool_ids().len()
-            + mirrors_tool_ids().len();
+            + sources_tool_ids().len();
         assert_eq!(n, ALL_MCP_TOOL_IDS.len());
         let mut i = 0;
         for id in ec2_tool_ids() {
@@ -220,7 +218,7 @@ mod tests {
             assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
             i += 1;
         }
-        for id in mirrors_tool_ids() {
+        for id in sources_tool_ids() {
             assert_eq!(ALL_MCP_TOOL_IDS[i], *id);
             i += 1;
         }

@@ -15,7 +15,7 @@ mod python;
 mod python_path;
 pub mod workbench;
 
-pub use bun::{detect_bun_ecosystem, effective_bun_registry};
+pub use bun::detect_bun_ecosystem;
 pub use discovery::detect_dev_environment;
 pub use dto::{
     BunEcosystemDto, DevEnvironmentDto, GitEcosystemDto, InstallResultDto, NodeEcosystemDto,
@@ -24,9 +24,9 @@ pub use dto::{
 };
 pub use git::detect_git_ecosystem;
 pub use install::{generate_install_confirm_token, install_node_tool, install_python_tool};
-pub use node::{detect_node_ecosystem, effective_npm_registry, write_user_npmrc_registry};
+pub use node::detect_node_ecosystem;
 pub use nvm::{nvm_list_status, nvm_use};
 pub use path_env::append_user_path_for_tool;
 pub use path_governance::{clean_user_path, reveal_path_in_explorer};
-pub use python::{detect_python_ecosystem, effective_pypi_url};
+pub use python::detect_python_ecosystem;
 pub use python_path::{apply_preferred_python_path, preferred_python_confirm_token};

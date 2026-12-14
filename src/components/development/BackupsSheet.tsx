@@ -40,8 +40,10 @@ export function BackupsSheet({ onClose }: { onClose: () => void }) {
       setPlan(null);
       await Promise.all([
         client.invalidateQueries({ queryKey: ["development-workbench", "sources"] }),
+        client.invalidateQueries({ queryKey: ["development-workbench", "scan"] }),
         client.invalidateQueries({ queryKey: developmentKeys.backups }),
-        client.invalidateQueries({ queryKey: ["mirrors"] }),
+        client.invalidateQueries({ queryKey: ["env"] }),
+        client.invalidateQueries({ queryKey: ["toolchain"] }),
       ]);
     } catch (error) {
       setError(String(error));

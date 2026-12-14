@@ -3,7 +3,7 @@ import { matchingSourcePreset, sourcePresets } from "@/lib/development-source-pr
 
 describe("curated development source presets", () => {
   it("covers every configurable tool with official and mirror options and separate safe probe URLs", () => {
-    for (const source of ["npm", "bun", "pip", "uv", "rustup", "cargo", "go"]) {
+    for (const source of ["npm", "bun", "nvm", "corepack", "pip", "uv", "rustup", "cargo", "go"]) {
       const presets = sourcePresets(source);
       expect(presets.length).toBeGreaterThanOrEqual(2);
       expect(presets.filter((preset) => preset.kind === "official")).toHaveLength(1);

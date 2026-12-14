@@ -103,12 +103,6 @@ export const queryKeys = {
     dev: ["toolchain", "dev"] as const,
   },
 
-  mirrors: {
-    scan: (projectDir?: string | null) => ["mirrors", "scan", projectDir ?? ""] as const,
-    configStatus: ["mirrors", "config-status"] as const,
-    backups: (ecosystem: string) => ["mirrors", "backups", ecosystem] as const,
-  },
-
   ports: {
     listeners: ["ports", "listeners"] as const,
     lookup: (port: number) => ["ports", "lookup", port] as const,

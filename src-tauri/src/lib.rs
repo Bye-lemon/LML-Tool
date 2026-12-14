@@ -23,7 +23,6 @@ mod general_settings;
 mod hash;
 mod image_gen;
 mod llm;
-mod mirrors;
 mod paths;
 mod storage;
 mod xml;
@@ -78,16 +77,15 @@ pub use startup_nav::apply_runtime_args;
 pub use startup_protocol::parse_protocol_launch;
 
 pub use commands::{
-    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_mirror_preset,
-    cli_apply_network_profile, cli_apply_preferred_python, cli_apply_proxy,
-    cli_apply_proxy_profile, cli_config_dir, cli_detect_bun_ecosystem, cli_detect_git_ecosystem,
-    cli_detect_node_ecosystem, cli_detect_python_ecosystem, cli_disable_proxy,
-    cli_export_config_backup, cli_get_env_states, cli_get_mirrors_config_status,
+    cli_all_backup_section_ids, cli_apply_env_profile, cli_apply_network_profile,
+    cli_apply_preferred_python, cli_apply_proxy, cli_apply_proxy_profile, cli_config_dir,
+    cli_detect_bun_ecosystem, cli_detect_git_ecosystem, cli_detect_node_ecosystem,
+    cli_detect_python_ecosystem, cli_disable_proxy, cli_export_config_backup, cli_get_env_states,
     cli_import_config_backup, cli_init_config_dir, cli_install_node_tool, cli_install_python_tool,
-    cli_list_ec2_instances, cli_list_mirror_backups, cli_list_network_interfaces,
-    cli_list_network_profiles, cli_list_proxy_profiles, cli_load_ec2_tenants, cli_load_env_config,
-    cli_nvm_list, cli_nvm_use, cli_preview_config_backup, cli_proxy_state, cli_reboot_ec2_instance,
-    cli_restore_mirror_backup, cli_scan_all_mirrors, cli_start_ec2_instance, cli_stop_ec2_instance,
+    cli_list_ec2_instances, cli_list_network_interfaces, cli_list_network_profiles,
+    cli_list_proxy_profiles, cli_load_ec2_tenants, cli_load_env_config, cli_nvm_list, cli_nvm_use,
+    cli_preview_config_backup, cli_proxy_state, cli_reboot_ec2_instance, cli_start_ec2_instance,
+    cli_stop_ec2_instance,
 };
 
 use tauri::{Emitter, Manager};
@@ -376,11 +374,6 @@ pub fn run() {
             commands::apply_preferred_python_cmd,
             commands::get_nvm_status,
             commands::nvm_use_cmd,
-            commands::get_mirrors_config_status,
-            commands::scan_all_mirrors_cmd,
-            commands::list_mirror_backups_cmd,
-            commands::apply_mirror_preset_cmd,
-            commands::restore_mirror_backup_cmd,
             commands::load_ssh_config,
             commands::save_ssh_config,
             commands::port_forward_list,

@@ -33,29 +33,36 @@ pub fn scan(project: Option<String>) -> Result<Vec<WorkbenchSource>, String> {
 fn scan_one(s: &SourceSpec, directory: &Path) -> WorkbenchSource {
     let mut layers = Vec::new();
     let mut errors = Vec::new();
-    let current = process_env(s.env).or_else(|| {
-        if s.id == "uv" {
-            process_env("UV_INDEX_URL")
-        } else {
-            None
+    // 只读自身配置文件的源（如 nvm-windows）没有环境变量层。
+    let (current, env_label) = match s.env {
+        Some(env) => {
+            let current = process_env(env).or_else(|| {
+                if s.id == "uv" {
+                    process_env("UV_INDEX_URL")
+                } else {
+                    None
+                }
+            });
+            if let Some(value) = &current {
+                layers.push(WorkbenchFact {
+                    tool_id: s.id.into(),
+                    label: format!("应用进程 {env}"),
+                    value: redact(value),
+                    status: "observed".into(),
+                });
+            }
+            if let Some(value) = crate::env::read_user_env(env) {
+                layers.push(WorkbenchFact {
+                    tool_id: s.id.into(),
+                    label: format!("Windows 用户 {env}（未合并进当前进程）"),
+                    value: redact(&value),
+                    status: "persisted".into(),
+                });
+            }
+            (current, format!("应用进程 {env}"))
         }
-    });
-    if let Some(value) = &current {
-        layers.push(WorkbenchFact {
-            tool_id: s.id.into(),
-            label: format!("应用进程 {}", s.env),
-            value: redact(value),
-            status: "observed".into(),
-        });
-    }
-    if let Some(value) = crate::env::read_user_env(s.env) {
-        layers.push(WorkbenchFact {
-            tool_id: s.id.into(),
-            label: format!("Windows 用户 {}（未合并进当前进程）", s.env),
-            value: redact(&value),
-            status: "persisted".into(),
-        });
-    }
+        None => (None, s.label.to_string()),
+    };
     let mut file_value = None;
     let project_files: &[&str] = match s.id {
         "npm" => &[".npmrc"],
@@ -94,8 +101,26 @@ fn scan_one(s: &SourceSpec, directory: &Path) -> WorkbenchSource {
             Err(error) => errors.push(error),
         }
     }
+    // nvm 的 npm_mirror 只影响「nvm 单独安装旧版 npm」这一步，不是 npm 装包地址；
+    // 作为证据展示，不单独提供写入入口。
+    if s.id == "nvm" {
+        if let Ok(body) = user_file(s.id).and_then(|path| read_file(&path)) {
+            if let Some(value) =
+                body.and_then(|body| super::formats::nvm_key_value(&body, "npm_mirror"))
+            {
+                layers.push(WorkbenchFact {
+                    tool_id: s.id.into(),
+                    label: "settings.txt · npm_mirror（仅旧版 Node 单独安装 npm 时使用）".into(),
+                    value: redact(&value),
+                    status: "observed".into(),
+                });
+            }
+        }
+    }
+    let from_file = file_value.is_some();
+    let from_env = current.is_some();
     let (mut value, mut origin) = current
-        .map(|v| (Some(v), format!("应用进程 {}", s.env)))
+        .map(|v| (Some(v), env_label))
         .or_else(|| file_value.map(|(v, path)| (Some(v), path)))
         .unwrap_or((Some(s.default.into()), "默认地址（尚未由工具验证）".into()));
     let mut status = "inferred";
@@ -127,6 +152,12 @@ fn scan_one(s: &SourceSpec, directory: &Path) -> WorkbenchSource {
     if s.id == "rustup" {
         status = "observed";
     }
+    if s.id == "nvm" && from_file {
+        status = "observed";
+    }
+    if s.id == "corepack" && from_env {
+        status = "observed";
+    }
     if !errors.is_empty() {
         status = "unknown";
         layers.extend(errors.into_iter().map(|error| WorkbenchFact {
@@ -145,9 +176,10 @@ fn scan_one(s: &SourceSpec, directory: &Path) -> WorkbenchSource {
             .unwrap_or(v.split([',', '|']).next()?);
         let base = validated_url(first).ok()?;
         let suffix = match s.id {
-            "npm" | "bun" => "-/ping",
+            "npm" | "bun" | "corepack" => "-/ping",
             "rustup" => "dist/channel-rust-stable.toml.sha256",
             "cargo" => "config.json",
+            "nvm" => "index.json",
             _ => "",
         };
         Some(format!(

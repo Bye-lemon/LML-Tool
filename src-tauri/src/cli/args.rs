@@ -21,7 +21,7 @@ pub(super) enum Commands {
     Env(EnvCommand),
     Config(ConfigCommand),
     Toolchain(ToolchainCommand),
-    Mirrors(MirrorsCommand),
+    Sources(SourcesCommand),
 }
 
 #[derive(Args, Debug)]
@@ -266,30 +266,35 @@ pub(super) enum ToolchainGitSubcommand {
 }
 
 #[derive(Args, Debug)]
-pub(super) struct MirrorsCommand {
+pub(super) struct SourcesCommand {
     #[command(subcommand)]
-    pub(super) command: MirrorsSubcommand,
+    pub(super) command: SourcesSubcommand,
 }
 
 #[derive(Subcommand, Debug)]
-pub(super) enum MirrorsSubcommand {
+pub(super) enum SourcesSubcommand {
+    /// 读取各软件源当前地址与配置层
     Scan {
         #[arg(long, default_value = ".")]
         project_dir: String,
     },
-    ConfigStatus,
+    /// 预览一次软件源修改，返回应用令牌
+    Preview {
+        #[arg(long)]
+        source: String,
+        #[arg(long, value_delimiter = ',')]
+        layers: Vec<String>,
+        #[arg(long)]
+        value: String,
+    },
+    /// 应用预览令牌
     Apply {
         #[arg(long)]
-        ecosystem: String,
-        #[arg(long)]
-        preset: String,
-        #[arg(long, default_value = "both")]
-        scope: String,
+        token: String,
     },
-    Backups {
-        #[arg(long)]
-        ecosystem: Option<String>,
-    },
+    /// 列出本机软件源配置备份
+    Backups,
+    /// 从备份恢复
     Restore {
         #[arg(long)]
         id: String,
