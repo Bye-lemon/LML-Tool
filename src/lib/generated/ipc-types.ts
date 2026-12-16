@@ -538,3 +538,25 @@ export interface EmbeddingHubRequest {
   queryPrefix: string;
   passagePrefix: string;
 }
+
+// Source: src-tauri/src/third_party_licenses.rs
+export interface ThirdPartyLicenses {
+  schemaVersion: number;
+  packages: ThirdPartyPackage[];
+  licenses: ThirdPartyLicenseText[];
+}
+
+// Source: src-tauri/src/third_party_licenses.rs
+export interface ThirdPartyPackage {
+  name: string;
+  version: string;
+  license: string;
+  licenseIds: string[];
+  repository: string | null;
+}
+
+// Source: src-tauri/src/third_party_licenses.rs
+export interface ThirdPartyLicenseText {
+  id: string;
+  text: string;
+}

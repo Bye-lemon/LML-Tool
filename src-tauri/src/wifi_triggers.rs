@@ -411,8 +411,8 @@ mod windows_engine {
                             });
                     }
                     unsafe { WlanFreeMemory(data as *const c_void) };
-                    if connected.is_some() {
-                        return Ok(connected.unwrap());
+                    if let Some(link) = connected {
+                        return Ok(link);
                     }
                 } else if code != 0 {
                     failure = Some(format!("WLAN 错误码 {code}"));
@@ -622,7 +622,7 @@ mod windows_engine {
                 _ => {}
             }
         }
-        if hex.is_empty() || hex.len() % 2 != 0 {
+        if hex.is_empty() || !hex.len().is_multiple_of(2) {
             return None;
         }
         let bytes = (0..hex.len())

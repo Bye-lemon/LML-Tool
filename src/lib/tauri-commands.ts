@@ -17,7 +17,7 @@ export * from "./podman-images";
 import { Channel } from "@tauri-apps/api/core";
 export * from "./development-workbench-api";
 import { invokeCommand as invoke } from "@/lib/command-error";
-import type { DownloadProgress } from "@/lib/generated/ipc-types";
+import type { DownloadProgress, ThirdPartyLicenses } from "@/lib/generated/ipc-types";
 import type { CodeStatsOptions, CodeStatsReport } from "@/types/code-stats";
 import type { TokenizerInfo, TokenizerSource, TokenResult } from "@/types/nlp";
 import { isTauriRuntime } from "@/lib/tools-constants";
@@ -30,9 +30,9 @@ export async function revealInExplorer(path: string): Promise<void> {
   await invoke("reveal_in_explorer", { path });
 }
 
-/** 打开随安装包分发的第三方许可证清单。 */
-export async function openThirdPartyLicenses(): Promise<void> {
-  await invoke("open_third_party_licenses");
+/** 读取随安装包分发的第三方库与许可证全文，由设置页在应用内直接展示。 */
+export async function getThirdPartyLicenses(): Promise<ThirdPartyLicenses> {
+  return invoke<ThirdPartyLicenses>("get_third_party_licenses");
 }
 
 export async function setWindowBackdrop(dark: boolean, enabled: boolean): Promise<boolean> {
