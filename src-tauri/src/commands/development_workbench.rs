@@ -106,7 +106,7 @@ pub fn list_development_backups() -> Result<Vec<WorkbenchConfigBackup>, String> 
     sources::backups()
 }
 #[tauri::command]
-pub fn preview_development_restore(id: String) -> Result<WorkbenchConfigPlan, String> {
+pub fn preview_development_restore(id: String) -> Result<WorkbenchSourceLayersPlan, String> {
     sources::preview_restore(id)
 }
 

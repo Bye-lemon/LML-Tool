@@ -47,7 +47,7 @@ const work = {
 };
 beforeAll(async () => {
   // Load the real lazy editor before measuring interaction waits.
-  await import("@/components/env/EnvironmentScenesPanel");
+  await import("@/components/scenarios/ScenarioEditor");
 }, 60_000);
 beforeEach(() => {
   vi.resetAllMocks();
@@ -200,13 +200,13 @@ describe("daily workbench and mode switching", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(await within(dialog).findByRole("combobox", { name: "环境 · SDK" }));
     await userEvent.click(screen.getByRole("option", { name: "公司配置" }));
-    await userEvent.click(within(dialog).getByRole("tab", { name: "镜像源" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: /镜像源/ }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "npm" }));
     await userEvent.click(screen.getByRole("option", { name: "npmmirror" }));
-    await userEvent.click(within(dialog).getByRole("tab", { name: "代理" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: /代理/ }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "手动代理" }));
     await userEvent.click(screen.getByRole("option", { name: "关闭" }));
-    await userEvent.click(within(dialog).getByRole("tab", { name: "IP / DNS" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: /IP.*DNS/ }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "网卡配置" }));
     await userEvent.click(screen.getByRole("option", { name: "自动获取" }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "目标网卡" }));
@@ -259,7 +259,7 @@ describe("daily workbench and mode switching", () => {
     fireEvent.click(document.body, { button: 0 });
     expect(screen.getByRole("dialog", { name: title })).toBe(dialog);
     expect(within(dialog).getByRole("combobox", { name: "环境 · SDK" })).toHaveTextContent("公司配置");
-    await userEvent.click(within(dialog).getByRole("tab", { name: "代理" }));
+    await userEvent.click(within(dialog).getByRole("tab", { name: /代理/ }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "手动代理" }));
     await userEvent.click(screen.getByRole("option", { name: "关闭" }));
     expect(screen.getByRole("dialog", { name: title })).toBe(dialog);

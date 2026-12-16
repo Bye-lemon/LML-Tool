@@ -14,6 +14,7 @@ import { STATE_COPY } from "@/lib/state-copy";
 import { listTokenizers, getNlpCacheSettings } from "@/lib/tauri-commands";
 import type { TokenizerInfo, TokenizerSource } from "@/types/nlp";
 import { Card } from "@/components/ui/card";
+import { Link } from "react-router-dom";
 const SOURCE_KEY = "lml-nlp-source";
 function initialSource(): TokenizerSource {
   try {
@@ -143,12 +144,12 @@ export default function TokenizerManagerPage() {
           <span className="text-muted-foreground text-xs break-all">
             {cacheDirectory || "缓存目录在桌面应用中读取"} · 两个下载源共用缓存
           </span>
-          <a href="#/settings/data?tab=nlp-cache" className="text-sm underline underline-offset-4">
+          <Link to="/settings/data?tab=nlp-cache" className="text-sm underline underline-offset-4">
             缓存设置
-          </a>
-          <a href="#/settings/data?tab=downloads" className="text-sm underline underline-offset-4">
+          </Link>
+          <Link to="/settings/data?tab=downloads" className="text-sm underline underline-offset-4">
             网络代理设置
-          </a>
+          </Link>
         </div>
         {active?.repository && (
           <details className="rounded-lg border p-3 text-sm">

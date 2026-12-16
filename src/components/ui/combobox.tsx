@@ -5,6 +5,7 @@ import {
   ComboboxContent as UIComboboxContent,
   ComboboxEmpty as UIComboboxEmpty,
   ComboboxGroup as UIComboboxGroup,
+  ComboboxGroupLabel as UIComboboxGroupLabel,
   ComboboxInput as UIComboboxInput,
   ComboboxItem as UIComboboxItem,
   ComboboxItemIndicator as UIComboboxItemIndicator,
@@ -90,6 +91,17 @@ const ComboboxGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<type
 );
 ComboboxGroup.displayName = "ComboboxGroup";
 
+const ComboboxGroupLabel = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxGroupLabel>>(
+  ({ className, ...props }, ref) => (
+    <UIComboboxGroupLabel
+      ref={ref}
+      className={cn("text-muted-foreground px-2 py-1.5 text-xs font-medium", className)}
+      {...props}
+    />
+  ),
+);
+ComboboxGroupLabel.displayName = "ComboboxGroupLabel";
+
 const ComboboxEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxEmpty>>(
   ({ className, ...props }, ref) => (
     <UIComboboxEmpty
@@ -131,5 +143,6 @@ export {
   ComboboxList,
   ComboboxEmpty,
   ComboboxGroup,
+  ComboboxGroupLabel,
   ComboboxItem,
 };

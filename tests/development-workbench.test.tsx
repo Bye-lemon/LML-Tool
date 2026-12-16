@@ -9,14 +9,27 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import DevelopmentWorkbenchPage from "@/pages/toolchains/DevelopmentWorkbenchPage";
 import { LegacyToolchainRedirect } from "@/pages/toolchains/LegacyToolchainRedirect";
 import { AppSidebar } from "@/components/layout/AppSidebar";
+import { BackupsSheet } from "@/components/development/BackupsSheet";
 import { developmentKeys } from "@/hooks/useDevelopmentWorkbench";
 import {
   defaultProvider,
   filterDevelopmentSources,
   filterDevelopmentTools,
   isDevelopmentOperationActive,
-  providersForTool,
+  toolHealth,
 } from "@/lib/development-workbench";
+import { providersForTool } from "@/lib/development-workbench";
+import {
+  WORKBENCH_GROUPS,
+  componentChips,
+  managerFor,
+  panelsOf,
+  providerFor,
+  resolveGroup,
+  sourcesOfGroup,
+  toolRole,
+  versionRows,
+} from "@/components/development/workbench-model";
 import { SIDEBAR_NAV_GROUPS, getVisibleNavGroups } from "@/lib/nav-groups";
 import type { WorkbenchActionRequest, WorkbenchScan, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
 
@@ -256,6 +269,70 @@ describe("development maintenance navigation and models", () => {
     expect(isDevelopmentOperationActive({ state: "needs_verification" })).toBe(false);
     expect(isDevelopmentOperationActive({ state: "cancel_requested" })).toBe(true);
   });
+
+  it("keeps ownership narrow: managers from WinGet, runtimes from managers, components from their host", () => {
+    // 管理器由 WinGet 装：Node 的版本来源只剩 nvm，WinGet 不再直接装组件。
+    expect(providersForTool("node").map((provider) => provider.id)).toEqual(["nvm"]);
+    expect(providersForTool("nvm").map((provider) => provider.id)).toEqual(["winget"]);
+    expect(providersForTool("uv").map((provider) => provider.id)).toEqual(["winget"]);
+    expect(providersForTool("rustup").map((provider) => provider.id)).toEqual(["winget"]);
+    // 没有管理器的工具由 WinGet 单版本管理。
+    for (const id of ["go", "git", "gh", "bun"]) {
+      expect(providersForTool(id).map((provider) => provider.id)).toEqual(["winget"]);
+    }
+    // 组件随宿主，不单独出现在来源里。
+    for (const id of ["npm", "pnpm", "corepack", "pip", "cargo"]) expect(providersForTool(id)).toEqual([]);
+    expect(toolRole("node")).toBe("runtime");
+    expect(toolRole("nvm")).toBe("manager");
+    expect(toolRole("cargo")).toBe("component");
+    expect(toolRole("go")).toBe("single");
+    expect(managerFor(tools[0], tools)?.id).toBe("nvm");
+    expect(providerFor(tools[0], tools)).toBe("nvm");
+    expect(
+      providerFor(
+        tools.find((item) => item.id === "python")!,
+        tools,
+      ),
+    ).toBe("uv");
+    expect(
+      providerFor(
+        tools.find((item) => item.id === "go")!,
+        tools,
+      ),
+    ).toBe("winget");
+    expect(
+      componentChips(
+        tools.find((item) => item.id === "rustc")!,
+        tools,
+      ),
+    ).toEqual([{ id: "cargo", label: "cargo", version: "1.2.3" }]);
+    expect(WORKBENCH_GROUPS.map((group) => group.label)).toEqual(["基础环境", "JavaScript", "Python", "Rust", "Go"]);
+    expect(resolveGroup("git").id).toBe("base");
+    expect(resolveGroup("system").id).toBe("base");
+    expect(resolveGroup("rust").id).toBe("rust");
+    expect(panelsOf(tools, resolveGroup("javascript")).map((item) => item.id)).toEqual(["node", "nvm"]);
+    expect(panelsOf(tools, resolveGroup("rust")).map((item) => item.id)).toEqual(["rustc", "rustup"]);
+    expect(panelsOf(tools, resolveGroup("base")).map((item) => item.id)).toEqual(["winget"]);
+    expect(sourcesOfGroup(sources, resolveGroup("rust")).map((item) => item.id)).toEqual(["rustup", "cargo"]);
+  });
+
+  it("pins the current version and sorts installed versions newest first", () => {
+    const rows = versionRows({
+      provider: "nvm",
+      tool: tools[0],
+      facts: [
+        {
+          toolId: "nvm",
+          label: "nvm 已安装版本",
+          value: "| 20.1.0 |\n| 10.2.0 |\n| 18.1.0 | Currently using 64-bit executable",
+          status: "observed",
+        },
+      ],
+    });
+    expect(rows.current.map((row) => row.version)).toEqual(["18.1.0", "1.2.3"]);
+    expect(rows.installed.map((row) => row.version)).toEqual(["20.1.0", "10.2.0"]);
+    expect(toolHealth(tools[0], false)).toBe("ready");
+  });
 });
 
 function LocationProbe() {
@@ -372,18 +449,17 @@ describe("tool workbench", () => {
         },
       ],
     });
-    mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools");
-    const table = await screen.findByRole("table", { name: "开发工具状态" });
-    const rows = within(table).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent(/python/i);
-    expect(rows[1]).toHaveTextContent("需处理");
-    expect(within(table).getByText("pip 已发现，但当前 PATH 不可见")).toBeVisible();
-    expect(within(availabilityGroup()).getByRole("button", { name: /需处理/ })).toBeInTheDocument();
-    expect(within(availabilityGroup()).getByText("可运行 8")).toBeInTheDocument();
-    expect(resultStatus()).toHaveTextContent("显示 9 / 9 个工具");
-
-    await userEvent.click(within(table).getByRole("button", { name: "管理 Go" }));
-    expect(await screen.findByRole("heading", { name: "版本管理" })).toBeVisible();
+    mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&ecosystem=python");
+    const panel = await screen.findByRole("region", { name: "python 生态面板" });
+    expect(panel).toHaveTextContent("需处理");
+    expect(within(panel).getByText("pip 已发现，但当前 PATH 不可见")).toBeVisible();
+    expect(within(availabilityGroup()).getByRole("button", { name: "只看需要处理" })).toBeInTheDocument();
+    expect(resultStatus()).toHaveTextContent("显示 2 / 2 个生态面板");
+    await userEvent.click(within(availabilityGroup()).getByRole("button", { name: "只看需要处理" }));
+    expect(resultStatus()).toHaveTextContent("显示 1 / 2 个生态面板");
+    await userEvent.click(within(panel).getByRole("button", { name: "详情" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
+    expect(await screen.findByRole("button", { name: "查询可用版本" })).toBeVisible();
     expect(mocks.preview).not.toHaveBeenCalled();
   });
   it("keeps one fix action on the issue line and opens the environment editor", async () => {
@@ -405,7 +481,7 @@ describe("tool workbench", () => {
         client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
       >
         <TooltipProvider>
-          <MemoryRouter initialEntries={["/toolchains?tab=tools"]}>
+          <MemoryRouter initialEntries={["/toolchains?tab=tools&ecosystem=python"]}>
             <Routes>
               <Route path="/toolchains" element={<DevelopmentWorkbenchPage />} />
               <Route path="/env" element={<LocationProbe />} />
@@ -415,7 +491,7 @@ describe("tool workbench", () => {
       </QueryClientProvider>,
     );
     const fix = await screen.findByRole("button", { name: "打开环境变量" });
-    expect(screen.queryByRole("button", { name: "查看检测证据" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "打开环境变量" })).toHaveLength(1);
     await userEvent.click(fix);
     expect(screen.getByTestId("location")).toHaveTextContent("/env");
   });
@@ -434,24 +510,27 @@ describe("tool workbench", () => {
         verification: "verified",
       },
     ]);
-    mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools");
-    expect(await screen.findByText(/分钟前 · 验证通过/)).toBeInTheDocument();
+    mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&ecosystem=go");
+    const panel = await screen.findByRole("region", { name: "Go 生态面板" });
+    expect(await within(panel).findByText(/分钟前 · 验证通过/)).toBeInTheDocument();
   });
-  it("filters by ecosystem and search and reports the visible count", async () => {
+  it("switches groups from the rail and filters panels by search", async () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools");
-    await screen.findByRole("table", { name: "开发工具状态" });
-    await userEvent.click(formControl(screen.getByRole("combobox", { name: "生态筛选" })));
-    await userEvent.click(screen.getByRole("option", { name: "Rust" }));
-    expect(screen.getByRole("cell", { name: "cargo" })).toBeInTheDocument();
-    expect(screen.queryByRole("cell", { name: "Go" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "winget 生态面板" })).toBeInTheDocument();
+    expect(resultStatus()).toHaveTextContent("显示 1 / 1 个生态面板");
+    await userEvent.click(screen.getByRole("button", { name: /^Rust/ }));
+    expect(await screen.findByRole("region", { name: "Rust 生态面板" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Go 生态面板" })).not.toBeInTheDocument();
+    expect(resultStatus()).toHaveTextContent("显示 2 / 2 个生态面板");
     await userEvent.type(screen.getByRole("textbox", { name: "搜索工具、版本或路径" }), "cargo");
-    expect(resultStatus()).toHaveTextContent("显示 1 / 9 个工具");
+    expect(resultStatus()).toHaveTextContent("显示 1 / 2 个生态面板");
+    expect(screen.getByRole("region", { name: "Rust 生态面板" })).toBeInTheDocument();
   });
   it("shows a failed scan instead of treating it as a healthy empty system", async () => {
     mocks.scan.mockRejectedValueOnce(new Error("读取权限不足"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools");
     expect(await screen.findByText("环境检测失败")).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "开发工具状态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "工具分组" })).not.toBeInTheDocument();
   });
   it("keeps PATH evidence collapsed and focusable only when entries exist", async () => {
     mocks.scan.mockResolvedValue({
@@ -476,38 +555,48 @@ describe("management plans", () => {
       checkedAtMs: 1000,
     }));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
     expect(await screen.findByText("WinGet 已登记 · 当前用户")).toBeInTheDocument();
     expect(mocks.installation).toHaveBeenCalledWith("go", "user");
-    await userEvent.click(screen.getByRole("button", { name: "选择版本 1.2.3" }));
-    expect(screen.queryByRole("button", { name: "安装版本" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "移除版本" }));
-    expect(screen.getByRole("button", { name: "预览变更" })).toBeEnabled();
-    expect(mocks.preview).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "安装 1.2.3" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "移除 1.2.3" }));
+    expect(mocks.preview).toHaveBeenCalledWith({
+      tool: "go",
+      provider: "winget",
+      operation: "uninstall",
+      version: "1.2.3",
+      scope: "user",
+    });
     expect(mocks.start).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: /移除 1.2.3 · Go/ })).getByRole("button", { name: "取消" }),
+    );
     await userEvent.click(formControl(screen.getByRole("combobox", { name: "安装作用域" })));
     await userEvent.click(screen.getByRole("option", { name: "计算机 · 可能需要管理员权限" }));
-    expect(await screen.findByText("计算机范围：" + STATE_COPY["no-results"].title)).toBeInTheDocument();
+    expect(
+      await screen.findByText("本机检测到的版本不在所选作用域的安装记录里；升级与移除需要先核验。"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("WinGet 已登记 · 当前用户")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "移除版本" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
+    expect(
+      within(screen.getByRole("region", { name: "已安装" })).getByText("本机检测到 · 作用域内无登记"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "移除 1.2.3" })).not.toBeInTheDocument();
   });
   it("shows a failed installation query without claiming absence or allowing removal", async () => {
     mocks.installation.mockRejectedValue(new Error("软件源不可用"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("软件源不可用");
-    expect(screen.getByText("检测到 · 核验失败")).toBeInTheDocument();
-    expect(screen.queryByText(/范围内未找到匹配的安装记录/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "选择版本 1.2.3" }));
-    await userEvent.click(screen.getByRole("button", { name: "移除版本" }));
-    expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
+    expect(screen.getByText("本机检测到 · 核验失败")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "移除 1.2.3" })).not.toBeInTheDocument();
     expect(mocks.preview).not.toHaveBeenCalled();
   });
   it("previews Go version and impact, sends only the confirmed token, and records the operation", async () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
     await userEvent.type(await screen.findByLabelText("目标版本"), "1.2.3");
-    await userEvent.click(screen.getByRole("button", { name: "安装版本" }));
-    await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
-    let dialog = await screen.findByRole("dialog", { name: /安装版本 · Go/ });
+    await userEvent.click(screen.getByRole("button", { name: "使用此版本" }));
+    let dialog = await screen.findByRole("dialog", { name: /安装 1.2.3 · Go/ });
     expect(within(dialog).getByText("仅修改所选作用域")).toBeInTheDocument();
     expect(mocks.preview).toHaveBeenCalledWith({
       tool: "go",
@@ -519,8 +608,8 @@ describe("management plans", () => {
     expect(mocks.start).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
     expect(mocks.start).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
-    dialog = await screen.findByRole("dialog", { name: /安装版本 · Go/ });
+    await userEvent.click(screen.getByRole("button", { name: "使用此版本" }));
+    dialog = await screen.findByRole("dialog", { name: /安装 1.2.3 · Go/ });
     await userEvent.click(within(dialog).getByRole("button", { name: "确认执行" }));
     await waitFor(() => expect(mocks.start).toHaveBeenCalledWith("bound-plan"));
     await userEvent.keyboard("{Escape}");
@@ -529,17 +618,52 @@ describe("management plans", () => {
       await within(screen.getByRole("dialog", { name: "操作记录" })).findByText("已执行，待验证"),
     ).toBeInTheDocument();
   });
+  it("upgrades a single-version tool to the newest WinGet version without listing candidates", async () => {
+    mocks.installation.mockResolvedValue({
+      packageId: "GoLang.Go",
+      scope: "user",
+      status: "verified",
+      versions: ["1.2.3"],
+      evidence: "Go GoLang.Go 1.2.3",
+      checkedAtMs: 1000,
+    });
+    mocks.versions.mockResolvedValue("1.2.3\n1.2.2");
+    mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&ecosystem=go");
+    const panel = await screen.findByRole("region", { name: "Go 生态面板" });
+    const upgrade = await within(panel).findByRole("button", { name: "升级" });
+    await waitFor(() => expect(upgrade).toBeEnabled());
+    await userEvent.click(upgrade);
+    expect(mocks.versions).toHaveBeenCalledWith("go", "winget");
+    expect(mocks.preview).toHaveBeenCalledWith({
+      tool: "go",
+      provider: "winget",
+      operation: "upgrade",
+      version: "1.2.3",
+      scope: "user",
+    });
+    expect(screen.queryByRole("button", { name: "安装 1.2.2" })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: /升级 1.2.3 · Go/ });
+    await userEvent.click(within(dialog).getByRole("button", { name: "确认执行" }));
+    await waitFor(() => expect(mocks.start).toHaveBeenCalledWith("bound-plan"));
+  });
+  it("opens the version tab from the panel's install entry", async () => {
+    mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&ecosystem=javascript");
+    const panel = await screen.findByRole("region", { name: "node 生态面板" });
+    await userEvent.click(within(panel).getByRole("button", { name: "安装新版本" }));
+    const dialog = await screen.findByRole("dialog", { name: "node" });
+    expect(await within(dialog).findByRole("button", { name: "查询可用版本" })).toBeVisible();
+  });
   it("requires a new preview after a rejected plan", async () => {
     mocks.start.mockRejectedValueOnce(new Error("管理器文件或 PATH 已变化，请重新预览"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
     await userEvent.type(await screen.findByLabelText("目标版本"), "1.2.3");
-    await userEvent.click(screen.getByRole("button", { name: "安装版本" }));
-    await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+    await userEvent.click(screen.getByRole("button", { name: "使用此版本" }));
     await userEvent.click(
-      within(await screen.findByRole("dialog", { name: /安装版本 · Go/ })).getByRole("button", { name: "确认执行" }),
+      within(await screen.findByRole("dialog", { name: /安装 1.2.3 · Go/ })).getByRole("button", { name: "确认执行" }),
     );
     expect(await screen.findByText(/管理器文件或 PATH 已变化/)).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: /安装版本 · Go/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /安装 1.2.3 · Go/ })).not.toBeInTheDocument();
   });
   it("does not enable Rust management when rustup is unavailable", async () => {
     mocks.scan.mockResolvedValueOnce({
@@ -547,33 +671,27 @@ describe("management plans", () => {
       tools: tools.map((item) => (item.id === "rustup" ? { ...item, status: "missing", instances: [] } : item)),
     });
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=rustc");
-    await userEvent.type(await screen.findByLabelText("目标版本或工具链"), "stable");
-    expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
+    expect(await screen.findByRole("button", { name: "查询可用版本" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "查看管理器安装" }));
     expect(await screen.findByRole("dialog", { name: "rustup" })).toBeInTheDocument();
   });
   it("lists available versions before choosing an action and never executes a query", async () => {
     mocks.versions.mockResolvedValue("1.2.3\n1.2.2");
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
     await userEvent.click(await screen.findByRole("button", { name: "查询可用版本" }));
-    expect(await screen.findByRole("button", { name: "选择版本 1.2.2" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "版本操作" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "选择版本 1.2.2" }));
-    expect(screen.getByRole("button", { name: "安装版本" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "移除版本" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "安装版本" }));
+    expect(await screen.findByRole("button", { name: "安装 1.2.2" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "查看版本查询原始输出" }));
     expect(await screen.findByText(/1.2.3\s+1.2.2/)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    expect(screen.getByRole("button", { name: "选择版本 1.2.2" })).toHaveAttribute("aria-pressed", "true");
     expect(mocks.versions).toHaveBeenCalledWith("go", "winget");
     expect(mocks.preview).not.toHaveBeenCalled();
     expect(mocks.start).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+    await userEvent.click(screen.getByRole("button", { name: "安装 1.2.2" }));
     expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({ version: "1.2.2", operation: "install" }));
   });
-  it("uses only the selected manager installation evidence and clears selection on manager changes", async () => {
+  it("uses only the manager installation evidence for the current runtime", async () => {
     mocks.scan.mockResolvedValueOnce({
       ...snapshot,
       facts: [
@@ -586,22 +704,17 @@ describe("management plans", () => {
       ],
     });
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=node");
-    await userEvent.click(await screen.findByRole("button", { name: "选择版本 20.1.0" }));
-    expect(screen.getByRole("button", { name: "选择版本 18.1.0" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "设置默认" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "移除版本" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "安装版本" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "移除版本" }));
-    await userEvent.click(screen.getByRole("button", { name: "预览变更" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
+    expect(await screen.findByRole("button", { name: "切换到 20.1.0" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "移除 20.1.0" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "安装 20.1.0" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "移除 20.1.0" }));
     expect(mocks.preview).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "nvm", version: "20.1.0", operation: "uninstall" }),
     );
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(formControl(screen.getByRole("combobox", { name: "管理器" })));
-    await userEvent.click(screen.getByRole("option", { name: "WinGet" }));
-    expect(screen.queryByRole("button", { name: "选择版本 18.1.0" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "版本操作" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "预览变更" })).toBeDisabled();
+    const planDialogs = await screen.findAllByRole("dialog");
+    await userEvent.click(within(planDialogs[planDialogs.length - 1]).getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("combobox", { name: "管理器" })).not.toBeInTheDocument();
   });
   it("disables a running operation's stop action and announces the in-flight request", async () => {
     mocks.operations.mockResolvedValue([
@@ -637,14 +750,16 @@ describe("management plans", () => {
 describe("software sources and download diagnostics", () => {
   it("keeps Rust toolchain distribution separate from Cargo, and never auto-probes addresses", async () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=rust&source=rustup");
-    const table = await screen.findByRole("table", { name: "软件源状态" });
-    expect(within(table).getByRole("cell", { name: "Cargo crates.io 索引" })).toBeInTheDocument();
-    expect(within(table).queryByRole("cell", { name: "Go 模块代理" })).not.toBeInTheDocument();
-    expect(await screen.findByRole("dialog", { name: "Rust 工具链下载" })).toBeInTheDocument();
+    const editor = await screen.findByRole("region", { name: "Rust 工具链下载 软件源" });
+    const list = screen.getByRole("region", { name: "Rust 软件源" });
+    expect(within(list).getByText("Cargo crates.io 索引")).toBeInTheDocument();
+    expect(within(list).queryByText("Go 模块代理")).not.toBeInTheDocument();
+    expect(within(editor).getByRole("heading", { name: "Rust 工具链下载" })).toBeInTheDocument();
+    expect(within(editor).getByText("写在")).toBeInTheDocument();
     expect(mocks.test).not.toHaveBeenCalled();
     expect(mocks.customSources).not.toHaveBeenCalled();
-    expect(screen.getByRole("group", { name: "内置预设" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "我的镜像" })).toBeVisible();
+    expect(within(editor).getByRole("group", { name: "内置预设" })).toBeVisible();
+    expect(within(editor).getByRole("region", { name: "我的镜像" })).toBeVisible();
   });
   it("retains the tested URL when the input changes", async () => {
     mocks.test.mockResolvedValueOnce({
@@ -732,9 +847,8 @@ describe("software sources and download diagnostics", () => {
   it("uses a file replacement for Cargo and does not reuse a Rust distribution draft", async () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=rust&source=rustup");
     await userEvent.click(await screen.findByRole("radio", { name: "RsProxy" }));
-    await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByRole("button", { name: "配置 Cargo crates.io 索引" }));
-    expect(await screen.findByRole("dialog", { name: "Cargo crates.io 索引" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Cargo crates.io 索引 软件源" })).toBeInTheDocument();
     expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("");
     await userEvent.click(screen.getByRole("radio", { name: "RsProxy" }));
     expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("sparse+https://rsproxy.cn/index/");
@@ -830,5 +944,102 @@ describe("saved company mirrors", () => {
     expect(await screen.findByText("镜像库读取失败")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增镜像" })).toBeDisabled();
     expect(screen.queryByText(STATE_COPY.empty.title)).not.toBeInTheDocument();
+  });
+});
+
+const batchBackups = [
+  {
+    id: "backup-file",
+    source: "go",
+    target: "C:\\Users\\test\\AppData\\Roaming\\go\\env",
+    createdAtMs: 2000,
+    restored: false,
+    batch: "batch-1",
+  },
+  { id: "backup-env", source: "go", target: "GOPROXY", createdAtMs: 2000, restored: false, batch: "batch-1" },
+];
+
+function mountBackups() {
+  return mount(<BackupsSheet onClose={() => {}} />, "/toolchains");
+}
+
+describe("config backup batches", () => {
+  it("shows one card and one restore button per write batch and previews every target", async () => {
+    mocks.backups.mockResolvedValue(batchBackups);
+    mocks.restore.mockResolvedValue({
+      token: "restore-batch",
+      source: "go",
+      value: "",
+      layers: [
+        {
+          scope: "file",
+          target: "C:\\Users\\test\\AppData\\Roaming\\go\\env",
+          before: "https://mirror.corp/go,direct",
+          after: "https://proxy.golang.org,direct",
+        },
+        {
+          scope: "env",
+          target: "GOPROXY",
+          before: "https://proxy.golang.org,direct",
+          after: "https://mirror.corp/go,direct",
+        },
+      ],
+      impact: [
+        "写回备份时的原值；这次恢复本身也会留下新备份，原文件不存在时恢复为空文件。",
+        "GOPROXY：备份之后被修改过，保留当前值",
+      ],
+      expiresAtMs: Date.now() + 300000,
+    });
+    mountBackups();
+    expect(await screen.findByText("2 个目标")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "预览恢复" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "预览恢复" }));
+    await waitFor(() => expect(mocks.restore).toHaveBeenCalledTimes(1));
+    // 批次内任一条都能预览整批：卡片按钮挑第一条未恢复的记录。
+    expect(["backup-env", "backup-file"]).toContain(mocks.restore.mock.calls[0]?.[0]);
+    const preview = await screen.findByRole("region", { name: "恢复预览 · go" });
+    expect(within(preview).getByText("用户配置文件")).toBeInTheDocument();
+    expect(within(preview).getByText("用户环境变量")).toBeInTheDocument();
+    expect(within(preview).getByText("C:\\Users\\test\\AppData\\Roaming\\go\\env")).toBeInTheDocument();
+    expect(within(preview).getByText("GOPROXY")).toBeInTheDocument();
+    expect(within(preview).getByText(/保留当前值/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "确认恢复" }));
+    await waitFor(() => expect(mocks.applyLayers).toHaveBeenCalledWith("restore-batch"));
+    expect(mocks.apply).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("region", { name: "恢复预览 · go" })).not.toBeInTheDocument());
+    expect(await screen.findByText("配置已写入并回读确认")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.backups).toHaveBeenCalledTimes(2));
+  });
+  it("keeps records without a batch as single cards and disables a fully restored batch", async () => {
+    mocks.backups.mockResolvedValue([
+      {
+        id: "legacy-a",
+        source: "go",
+        target: "C:\\Users\\test\\go\\env",
+        createdAtMs: 1000,
+        restored: false,
+        batch: "",
+      },
+      {
+        id: "legacy-b",
+        source: "go",
+        target: "C:\\Users\\test\\go\\env2",
+        createdAtMs: 1000,
+        restored: false,
+        batch: "",
+      },
+      {
+        id: "done",
+        source: "npm",
+        target: "C:\\Users\\test\\.npmrc",
+        createdAtMs: 3000,
+        restored: true,
+        batch: "batch-done",
+      },
+    ]);
+    mountBackups();
+    expect(await screen.findAllByRole("button", { name: "预览恢复" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "已恢复" })).toBeDisabled();
+    expect(screen.getAllByText("1 个目标")).toHaveLength(3);
   });
 });

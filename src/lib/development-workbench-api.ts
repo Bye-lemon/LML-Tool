@@ -8,11 +8,11 @@ import type {
   WorkbenchOperation,
   WorkbenchSource,
   WorkbenchDownloadTest,
-  WorkbenchConfigPlan,
   WorkbenchSourceLayersPlan,
   WorkbenchConfigBackup,
   WorkbenchCustomSource,
   WorkbenchCustomSourceRequest,
+  InstallResultDto,
 } from "@/lib/generated/ipc-types";
 
 function invoke<T>(command: string, args?: Record<string, unknown>) {
@@ -32,6 +32,9 @@ export const listDevelopmentVersions = (tool: string, provider: string) =>
   invoke<string>("list_development_versions", { tool, provider });
 export const scanDevelopmentSources = (projectDir?: string | null) =>
   invoke<WorkbenchSource[]>("scan_development_sources", { projectDir: projectDir || null });
+export const getInstallConfirmToken = (tool: string) => invoke<string>("get_install_confirm_token", { tool });
+export const installNodeTool = (tool: string, confirmToken: string) =>
+  invoke<InstallResultDto>("install_node_tool_cmd", { tool, confirmToken });
 export const testDevelopmentDownload = (url: string) =>
   invoke<WorkbenchDownloadTest>("test_development_download", { url });
 export const previewDevelopmentSourceLayers = (source: string, layers: string[], value: string) =>
@@ -41,7 +44,7 @@ export const applyDevelopmentSourceLayers = (token: string) =>
 export const applyDevelopmentSource = (token: string) => invoke<string>("apply_development_source", { token });
 export const listDevelopmentBackups = () => invoke<WorkbenchConfigBackup[]>("list_development_backups");
 export const previewDevelopmentRestore = (id: string) =>
-  invoke<WorkbenchConfigPlan>("preview_development_restore", { id });
+  invoke<WorkbenchSourceLayersPlan>("preview_development_restore", { id });
 export const listDevelopmentCustomSources = () => invoke<WorkbenchCustomSource[]>("list_development_custom_sources");
 export const saveDevelopmentCustomSource = (request: WorkbenchCustomSourceRequest) =>
   invoke<WorkbenchCustomSource>("save_development_custom_source", { request });

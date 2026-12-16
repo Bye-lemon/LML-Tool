@@ -313,6 +313,12 @@ pub fn preview(scene: Scene) -> Result<ScenePreview, String> {
     cache.insert(token, prepared);
     Ok(result)
 }
+/// 自动触发预检后若未获授权，丢弃这次预检令牌；不触碰任何系统设置。
+pub fn discard_preview(token: &str) {
+    if let Ok(mut cache) = pending().lock() {
+        cache.remove(token);
+    }
+}
 fn verify(prepared: &Prepared) -> Result<(), String> {
     if prepared.created.elapsed() >= Duration::from_secs(120) {
         return Err("预览已过期，请重新预览".into());
@@ -443,11 +449,14 @@ pub fn apply(token: String, remember: bool) -> Result<SceneResult, String> {
         .map(|i| i.label.clone())
         .collect::<Vec<_>>();
     super::state::begin(&prepared.scene)?;
+    // 情景自身可能改网卡或代理并引起短暂的 WiFi 抖动；切换期间和之后的变更只更新基线，不再次触发。
+    crate::wifi_triggers::suppress_after_apply();
     let mut backend = NativeExecutor {
         steps: prepared.steps,
         env_written: false,
     };
     let mut result = execute(&mut backend, &labels);
+    crate::wifi_triggers::suppress_after_apply();
     if backend.env_written {
         NativeEnvStore.notify();
     }

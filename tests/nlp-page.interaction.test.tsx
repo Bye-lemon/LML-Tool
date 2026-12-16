@@ -2,6 +2,7 @@ import { formControl } from "./helpers/form-control";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 let TokenizerManagerPage: (typeof import("@/pages/nlp/TokenizerManagerPage"))["default"];
 let NlpPage: (typeof import("@/pages/NlpPage"))["default"];
 
@@ -92,7 +93,11 @@ it("continues a download across tabs and restores its completion on return", asy
         });
       }),
   );
-  const view = render(<TokenizerManagerPage />);
+  const view = render(
+    <MemoryRouter>
+      <TokenizerManagerPage />
+    </MemoryRouter>,
+  );
   fireEvent.change(formControl(screen.getByLabelText("Hugging Face 模型")), { target: { value: "org/model" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
   await waitFor(() =>
@@ -108,7 +113,11 @@ it("continues a download across tabs and restores its completion on return", asy
 
 it("retries failed downloads through the selected mirror", async () => {
   mocks.load.mockRejectedValueOnce("网络错误");
-  render(<TokenizerManagerPage />);
+  render(
+    <MemoryRouter>
+      <TokenizerManagerPage />
+    </MemoryRouter>,
+  );
   fireEvent.change(formControl(screen.getByLabelText("Hugging Face 模型")), { target: { value: "org/model" } });
   fireEvent.click(screen.getByRole("button", { name: "加载 Tokenizer" }));
   await screen.findByText("网络错误");

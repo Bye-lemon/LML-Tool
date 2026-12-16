@@ -97,24 +97,28 @@ export function MemoryExplainPanel({
       <Card as="div" className="border-border/70 p-3.5">
         <div className="mb-0.5 flex items-start justify-between gap-2">
           <h3 className="text-[12.5px] font-semibold">计算过程</h3>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
             aria-label="关闭计算过程"
-            className="text-muted-foreground hover:text-foreground focus-windows rounded-sm p-0.5"
+            className="text-muted-foreground hover:text-foreground size-6 rounded-sm"
           >
             <X className="size-3.5" />
-          </button>
+          </Button>
         </div>
         {calculation.parent && (
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="bare"
             onClick={() => onClose()}
-            className="text-muted-foreground hover:text-foreground focus-windows mb-1 inline-flex items-center gap-1 text-[10.5px]"
+            className="text-muted-foreground hover:text-foreground mb-1 text-[10.5px] font-normal no-underline hover:underline"
           >
             <span aria-hidden="true">‹</span> 返回
             {calculation.parent === "weights" ? "权重" : calculation.parent === "overhead" ? "运行时开销" : "上一级"}
-          </button>
+          </Button>
         )}
         <p className="text-muted-foreground mb-2 text-[10.5px]">
           {calculation.title} · {calculation.subtitle}

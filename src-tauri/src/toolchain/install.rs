@@ -1,10 +1,10 @@
 //! 白名单工具安装（Phase 4）。
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use super::detect::run_command_timeout;
+use super::detect::{run_command_timeout, run_command_timeout_env};
 use super::dto::InstallResultDto;
 
 const CONFIRM_BUCKET_SECS: u64 = 300;
@@ -65,12 +65,61 @@ pub fn install_node_tool(
 ) -> Result<InstallResultDto, String> {
     assert_install_confirmed(tool, confirm_token, force_yes)?;
     match tool {
-        "pnpm" => run_install("npm", &["install", "-g", "pnpm@latest"], tool),
-        "corepack" => run_install("corepack", &["enable"], tool),
+        // npm 与 corepack 都是 cmd 脚本，CreateProcess 不能直接执行，统一经 cmd /C 调用。
+        "pnpm" => run_install("cmd", &["/C", "npm", "install", "-g", "pnpm@latest"], tool),
+        "corepack" => install_corepack(),
         _ => Err(format!(
             "不支持的 Node 工具: {tool}（白名单: pnpm, corepack）"
         )),
     }
+}
+
+/// corepack enable 只写 shim，pnpm 本体要等首次运行才下载；这里一次做到可用。
+fn install_corepack() -> Result<InstallResultDto, String> {
+    let enable = run_command_timeout_env(
+        "cmd",
+        &["/C", "corepack", "enable"],
+        &[],
+        Duration::from_secs(120),
+    )?;
+    if !enable.success {
+        return Ok(InstallResultDto {
+            tool: "corepack".into(),
+            success: false,
+            message: format!("corepack enable 失败 (exit {:?})", enable.status_code),
+            stdout: enable.stdout,
+            stderr: enable.stderr,
+        });
+    }
+    // 探测阶段故意禁网，所以这里主动跑一次 pnpm，让本体进缓存后离线也能读出版本。
+    let prepare = run_command_timeout_env(
+        "cmd",
+        &["/C", "pnpm", "--version"],
+        &[("COREPACK_ENABLE_NETWORK", "1")],
+        Duration::from_secs(300),
+    )?;
+    let version = prepare.stdout.trim().to_string();
+    let success = prepare.success && !version.is_empty();
+    let message = if success {
+        format!("corepack 已启用，pnpm {version} 已下载并验证可用")
+    } else {
+        "corepack 已启用，但 pnpm 本体没有下载成功；请检查网络，或在软件源里给 Corepack 换一个可用镜像后再试".to_string()
+    };
+    Ok(InstallResultDto {
+        tool: "corepack".into(),
+        success,
+        message,
+        stdout: format!(
+            "{}\n{}",
+            enable.stdout.trim_end(),
+            prepare.stdout.trim_end()
+        ),
+        stderr: format!(
+            "{}\n{}",
+            enable.stderr.trim_end(),
+            prepare.stderr.trim_end()
+        ),
+    })
 }
 
 pub fn install_python_tool(

@@ -41,6 +41,7 @@ fn file_change_backs_up_exact_content_and_refuses_concurrent_edits() {
             target: target.display().to_string(),
             created_at_ms: 1,
             restored: false,
+            batch: String::new(),
         },
         scope: "file".into(),
         before: Some(original.into()),
@@ -100,6 +101,7 @@ fn rollback_layer_writes_the_original_value_back_and_is_idempotent() {
             target: target.display().to_string(),
             created_at_ms: 1,
             restored: false,
+            batch: String::new(),
         },
         scope: "file".into(),
         before: Some(original.into()),
@@ -126,6 +128,7 @@ fn backup_failure_keeps_configuration_unchanged() {
             target: target.display().to_string(),
             created_at_ms: 1,
             restored: false,
+            batch: String::new(),
         },
         scope: "file".into(),
         before: Some("before".into()),
@@ -237,4 +240,104 @@ fn nvm_settings_rewrite_keeps_other_keys_and_refuses_env_layer() {
     )
     .unwrap_err()
     .contains("环境变量"));
+}
+/// 明文地址必须和它需要的信任声明一起预览；只写地址、不写声明时 pip 会拒绝这个源。
+#[test]
+fn pip_plain_http_previews_address_and_trust_together() {
+    let plan = preview_config_layers(
+        "pip".into(),
+        vec!["env".into()],
+        "http://mirror.corp:8081/simple/".into(),
+    )
+    .unwrap();
+    let targets: Vec<&str> = plan
+        .layers
+        .iter()
+        .map(|layer| layer.target.as_str())
+        .collect();
+    assert!(
+        targets.contains(&"PIP_INDEX_URL"),
+        "地址变量缺失：{targets:?}"
+    );
+    let trust = plan
+        .layers
+        .iter()
+        .find(|layer| layer.target == "PIP_TRUSTED_HOST")
+        .unwrap_or_else(|| panic!("明文地址没有一起预览信任声明：{targets:?}"));
+    assert!(
+        trust.after.contains("mirror.corp"),
+        "信任声明没有包含目标主机：{}",
+        trust.after
+    );
+}
+
+/// 没有信任要求的源仍然只写一个变量，不会被这层机制多写一条。
+#[test]
+fn source_without_trust_requirement_keeps_one_variable() {
+    let plan = preview_config_layers(
+        "npm".into(),
+        vec!["env".into()],
+        "https://registry.npmjs.org/".into(),
+    )
+    .unwrap();
+    assert_eq!(plan.layers.len(), 1);
+    assert_eq!(plan.layers[0].target, "NPM_CONFIG_REGISTRY");
+}
+/// 一次写入写下的所有目标共用同一个批次号，恢复时才能整批找回。
+#[test]
+fn one_write_shares_one_batch_across_its_targets() {
+    let env = build_layer("pip", "env", "http://mirror.corp:8081/simple/", "batch-1").unwrap();
+    assert_eq!(env.len(), 2);
+    assert!(env
+        .iter()
+        .all(|(_, backup)| backup.public.batch == "batch-1"));
+    let file = build_layer("pip", "file", "http://mirror.corp:8081/simple/", "batch-1").unwrap();
+    assert_eq!(file.len(), 1);
+    assert_eq!(file[0].1.public.batch, "batch-1");
+}
+
+/// 同批次判断只认同批次、未恢复、非自身的记录；旧记录（无批次号）各自成批。
+#[test]
+fn batch_membership_ignores_restored_foreign_and_legacy_records() {
+    let record = |id: &str, batch: &str, restored: bool| Backup {
+        public: WorkbenchConfigBackup {
+            id: id.into(),
+            source: "pip".into(),
+            target: format!("PIP_{id}"),
+            created_at_ms: 0,
+            restored,
+            batch: batch.into(),
+        },
+        scope: "env".into(),
+        before: None,
+        after: Some("mirror.corp".into()),
+    };
+    let original = record("a", "batch-1", false);
+    assert!(same_batch(&record("b", "batch-1", false), &original));
+    assert!(!same_batch(&record("a", "batch-1", false), &original));
+    assert!(!same_batch(&record("b", "batch-1", true), &original));
+    assert!(!same_batch(&record("b", "batch-2", false), &original));
+    assert!(!same_batch(
+        &record("d", "", false),
+        &record("c", "", false)
+    ));
+}
+/// 恢复只写回仍是这次写入结果的目标：同值放行，已被改成原值的跳过，其他改动保留。
+#[test]
+fn restore_only_writes_back_values_the_write_left_behind() {
+    let after = Some("http://mirror.corp:8081/simple/".to_string());
+    let before = Some("https://pypi.org/simple/".to_string());
+    assert_eq!(restore_skip(&after, &after, &before), None);
+    assert_eq!(
+        restore_skip(&before, &after, &before),
+        Some("当前已经是写入前的值")
+    );
+    assert_eq!(
+        restore_skip(
+            &Some("https://edited.example/simple/".into()),
+            &after,
+            &before
+        ),
+        Some("备份之后被修改过，保留当前值")
+    );
 }

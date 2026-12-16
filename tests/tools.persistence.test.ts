@@ -52,6 +52,7 @@ describe("tools persistence", () => {
         "port-forward",
         "dsh-plugins",
         "doc-lint",
+        "scenarios",
         ...UPGRADE_TOOL_IDS,
       ]),
     );
@@ -104,6 +105,13 @@ describe("tools persistence", () => {
     expect(loadEnabledTools()?.has("ssh-config")).toBe(true);
     saveEnabledTools(["ec2"]);
     expect(loadEnabledTools()?.has("ssh-config")).toBe(false);
+  });
+
+  it("introduces scenarios once and preserves an explicit disable", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    expect(loadEnabledTools()?.has("scenarios")).toBe(true);
+    saveEnabledTools(["ec2"]);
+    expect(loadEnabledTools()?.has("scenarios")).toBe(false);
   });
 
   it("preserves explicitly selected tools without re-enabling upgrade defaults", () => {

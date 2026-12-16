@@ -43,6 +43,7 @@ const DISCOVERED_TOOLS = {
   "ssh-config": "lml-tool-ssh-config-discovered",
   "port-forward": "lml-tool-port-forward-discovered",
   "dsh-plugins": "lml-tool-dsh-plugins-discovered",
+  scenarios: "lml-tool-scenarios-discovered",
 } as const;
 
 function markToolsDiscovered() {

@@ -30,6 +30,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { SearchArt } from "@/components/layout/state-art";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { toggleVariants } from "@/components/ui/toggle";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -173,13 +174,16 @@ function SummaryTile({
 }) {
   const Icon = tone === "error" ? CircleAlert : tone === "warning" ? TriangleAlert : tone === "success" ? Wand2 : Info;
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="bare"
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "focus-windows bg-control/40 hover:bg-control-hover flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default disabled:opacity-55",
+        toggleVariants({ variant: "default" }),
+        "bg-control/40 data-pressed:bg-primary/10 disabled:bg-control-disabled flex min-w-0 items-center justify-start gap-2 rounded-lg px-3 py-2 text-left font-normal disabled:cursor-default",
         active && "border-primary/60 bg-primary/10",
       )}
     >
@@ -188,7 +192,7 @@ function SummaryTile({
         <span className="text-muted-foreground block text-[11px] leading-none">{label}</span>
         <span className="mt-0.5 block text-lg leading-none font-semibold tabular-nums">{count}</span>
       </span>
-    </button>
+    </Button>
   );
 }
 

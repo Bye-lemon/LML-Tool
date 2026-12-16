@@ -124,6 +124,23 @@ const ALLOWED: LedgerEntry[] = [
     text: '<Input readOnly value={importPath} placeholder="尚未选择文件" />',
   },
 
+  // 说明与校验：触发器配置说明、计时说明、输入校验，不是空状态。
+  {
+    file: "src/components/scenarios/WifiTriggerFields.tsx",
+    text: "<ComboboxEmpty>没有匹配的 SSID，可直接使用输入的名称</ComboboxEmpty>",
+  },
+  {
+    file: "src/components/scenarios/WifiTriggerFields.tsx",
+    text: "还没有 WiFi 触发器。添加后，当连上符合条件的 WiFi 时，可以自动切换到这个情景。",
+  },
+  {
+    file: "src/components/scenarios/WifiTriggerStatusCard.tsx",
+    text: "尚未触发过。应用在托盘运行时会监听 WiFi；自动切换只执行已授权且预检通过的情景。",
+  },
+  {
+    file: "src/lib/wifi-trigger.ts",
+    text: "if (trigger.ssids.length === 0) return `第 ${position} 个 WiFi 触发器还没有填写 SSID`;",
+  },
   // 错误、确认与文档字符串：失败态另有 StatePanel 与 toast，不走空状态。
   {
     file: "src/components/development/ToolDetailSheet.tsx",
@@ -132,10 +149,6 @@ const ALLOWED: LedgerEntry[] = [
   {
     file: "src/components/env/EnvironmentScenesPanel.tsx",
     text: '"当前编辑尚未保存，切换后将丢失名称、环境变量、镜像源、代理和网卡配置的修改。",',
-  },
-  {
-    file: "src/components/env/ProjectSessionPanel.tsx",
-    text: '"当前编辑尚未保存，切换后将丢失名称、目录、程序、参数和环境变量的修改。",',
   },
   {
     file: "src/components/materials/LogoMaterialsPanel.tsx",

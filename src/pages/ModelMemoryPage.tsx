@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { toggleVariants } from "@/components/ui/toggle";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -31,6 +32,7 @@ import {
 import { memoryParams, readParamInput, type ParamKey } from "@/lib/model-memory-params";
 import { hubSourceLabels, type HubSource } from "@/lib/model-resources";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "model-memory:params";
 
@@ -621,20 +623,24 @@ export default function ModelMemoryPage() {
             />
             <div className="mt-1.5 flex flex-wrap gap-1">
               {params.gpu.presets?.map((preset) => (
-                <button
+                <Button
                   key={preset}
                   type="button"
+                  variant="outline"
+                  size="sm"
                   aria-pressed={gpu === String(preset)}
                   disabled={busy}
                   onClick={() => setGpu(gpu === String(preset) ? "" : String(preset))}
-                  className={
+                  className={cn(
+                    toggleVariants({ variant: "default", size: "default" }),
+                    "data-pressed:border-primary/40 data-pressed:bg-primary/10 h-5 gap-0 px-1.5 text-[10.5px] font-normal tabular-nums",
                     gpu === String(preset)
-                      ? "focus-windows border-primary/40 bg-primary/10 text-foreground h-5 rounded border px-1.5 text-[10.5px] tabular-nums"
-                      : "focus-windows border-border bg-control text-muted-foreground hover:bg-control-hover h-5 rounded border px-1.5 text-[10.5px] tabular-nums"
-                  }
+                      ? "border-primary/40 bg-primary/10 text-foreground"
+                      : "text-muted-foreground",
+                  )}
                 >
                   {preset}G
-                </button>
+                </Button>
               ))}
             </div>
             <div className="mt-2.5">
@@ -646,20 +652,24 @@ export default function ModelMemoryPage() {
               />
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {params.tensorParallel.presets?.map((preset) => (
-                  <button
+                  <Button
                     key={preset}
                     type="button"
+                    variant="outline"
+                    size="sm"
                     aria-pressed={tensorParallel === String(preset)}
                     disabled={busy}
                     onClick={() => setTensorParallel(String(preset))}
-                    className={
+                    className={cn(
+                      toggleVariants({ variant: "default", size: "default" }),
+                      "data-pressed:border-primary/40 data-pressed:bg-primary/10 h-5 gap-0 px-1.5 text-[10.5px] font-normal tabular-nums",
                       tensorParallel === String(preset)
-                        ? "focus-windows border-primary/40 bg-primary/10 text-foreground h-5 rounded border px-1.5 text-[10.5px] tabular-nums"
-                        : "focus-windows border-border bg-control text-muted-foreground hover:bg-control-hover h-5 rounded border px-1.5 text-[10.5px] tabular-nums"
-                    }
+                        ? "border-primary/40 bg-primary/10 text-foreground"
+                        : "text-muted-foreground",
+                    )}
                   >
                     TP {preset}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -679,22 +689,26 @@ export default function ModelMemoryPage() {
                   hint={result?.maxTokens ? undefined : "模型未声明上限，按 262,144 处理"}
                 />
                 <div className="mt-1.5 flex gap-1">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={busy}
                     onClick={() => setContext(String(params.context.max))}
-                    className="focus-windows border-border bg-control text-muted-foreground hover:bg-control-hover h-5 rounded border px-1.5 text-[10.5px]"
+                    className="text-muted-foreground h-5 gap-0 px-1.5 text-[10.5px] font-normal"
                   >
                     用满
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={busy}
                     onClick={() => setContext("")}
-                    className="focus-windows border-border bg-control text-muted-foreground hover:bg-control-hover h-5 rounded border px-1.5 text-[10.5px]"
+                    className="text-muted-foreground h-5 gap-0 px-1.5 text-[10.5px] font-normal"
                   >
                     用默认
-                  </button>
+                  </Button>
                 </div>
               </div>
               <MemoryNumberField

@@ -205,7 +205,9 @@ export function StepperList({ className, children, ...props }: React.ComponentPr
       data-slot="stepper-list"
       className={cn(
         "flex min-w-0 outline-none",
-        root.orientation === "horizontal" ? "flex-row items-center" : "flex-col items-start",
+        root.orientation === "horizontal"
+          ? "bg-card/60 w-full flex-row items-center gap-1 rounded-lg border p-1"
+          : "flex-col items-start gap-1",
         className,
       )}
       {...props}
@@ -251,8 +253,8 @@ export function StepperItem({
       data-state={dataState}
       data-disabled={step?.disabled ? "" : undefined}
       className={cn(
-        "relative flex min-w-0 items-center not-last:flex-1",
-        root.orientation === "horizontal" ? "flex-row" : "flex-col",
+        "relative flex min-w-0 items-center",
+        root.orientation === "horizontal" ? "flex-1 flex-row" : "flex-col",
         className,
       )}
       {...props}
@@ -330,7 +332,7 @@ export function StepperTrigger({
       disabled={isDisabled}
       tabIndex={list.tabStop === item.value ? 0 : -1}
       className={cn(
-        "focus-windows disabled:text-text-disabled inline-flex min-w-0 items-center justify-start gap-2 rounded-lg text-left transition-colors outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "focus-windows group hover:bg-control-hover data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=completed]:text-foreground disabled:text-text-disabled inline-flex min-h-10 w-full min-w-0 items-center justify-start gap-2.5 rounded-md px-3 py-1.5 text-left transition-colors outline-none disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       onClick={handleClick}
@@ -359,7 +361,7 @@ export function StepperIndicator({ className, children, ...props }: StepperIndic
       data-slot="stepper-indicator"
       data-state={item.dataState}
       className={cn(
-        "border-border text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=completed]:border-primary data-[state=completed]:text-primary flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-medium transition-colors",
+        "border-border text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=completed]:border-primary/40 data-[state=completed]:bg-primary/10 data-[state=completed]:text-primary flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors",
         className,
       )}
       {...props}

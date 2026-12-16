@@ -35,6 +35,7 @@ const NetLayout = lazy(() => import("@/pages/net/NetLayout"));
 const ProxyPage = lazy(() => import("@/pages/net/ProxyPage"));
 const NetworkPage = lazy(() => import("@/pages/net/NetworkPage"));
 const EnvPage = lazy(() => import("@/pages/EnvPage"));
+const ScenariosPage = lazy(() => import("@/pages/ScenariosPage"));
 const ToolchainsLayout = lazy(() => import("@/pages/toolchains/ToolchainsLayout"));
 const DevelopmentWorkbenchPage = lazy(() => import("@/pages/toolchains/DevelopmentWorkbenchPage"));
 const LegacyToolchainRedirect = lazy(() =>
@@ -123,6 +124,11 @@ const router = createHashRouter(
         <Route path={ROUTES.env} element={<EnvPage />} errorElement={routeErrorElement()}>
           <Route path="projects" element={null} />
           <Route path="profiles" element={null} />
+        </Route>
+        <Route path={ROUTES.scenarios} element={<ScenariosPage />} errorElement={routeErrorElement()}>
+          <Route index element={null} />
+          <Route path="new" element={null} />
+          <Route path=":id/edit" element={null} />
         </Route>
         <Route path="toolchains" element={<ToolchainsLayout />} errorElement={routeErrorElement()}>
           <Route index element={<DevelopmentWorkbenchPage />} />

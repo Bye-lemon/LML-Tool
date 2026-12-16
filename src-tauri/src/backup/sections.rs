@@ -71,11 +71,6 @@ pub const SECTIONS: &[BackupSectionDef] = &[
         root_keys: &["nlp_cache"],
     },
     BackupSectionDef {
-        id: "project_sessions",
-        label: "项目会话预设",
-        root_keys: &["project_sessions"],
-    },
-    BackupSectionDef {
         id: "environment_scenes",
         label: "环境场景与工作模式",
         root_keys: &["environment_scenes"],

@@ -175,6 +175,10 @@ pub struct WorkbenchConfigBackup {
     pub target: String,
     pub created_at_ms: u64,
     pub restored: bool,
+    /// 一次写入写下多个目标时共用同一个批次号，恢复按批次整批进行。
+    /// 空字符串表示这条备份独自成批（旧版本留下的记录）。
+    #[serde(default)]
+    pub batch: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

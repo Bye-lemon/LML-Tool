@@ -29,6 +29,7 @@ export const DTO_SOURCES = [
       "MaterialLogoPrepared",
     ],
   ],
+  ["src-tauri/src/toolchain/dto.rs", ["InstallResultDto"]],
   [
     "src-tauri/src/toolchain/workbench/dto.rs",
     [
@@ -66,10 +67,7 @@ export const DTO_SOURCES = [
       "TaskResourceReport",
     ],
   ],
-  [
-    "src-tauri/src/activity.rs",
-    ["ActivitySource", "ActivityState", "ActivitySnapshot"],
-  ],
+  ["src-tauri/src/activity.rs", ["ActivitySource", "ActivityState", "ActivitySnapshot"]],
   ["src-tauri/src/commands/nlp.rs", ["DownloadProgress"]],
   ["src-tauri/src/commands/nlp_embedding.rs", ["EmbeddingDownload"]],
   ["src-tauri/src/commands/nlp_embedding_hub.rs", ["EmbeddingHubPreview", "EmbeddingHubRequest"]],

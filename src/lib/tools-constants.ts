@@ -32,6 +32,7 @@ export type ToolId =
   | "ec2"
   | "net"
   | "env"
+  | "scenarios"
   | "toolchains"
   | "mirrors"
   | "ports"
@@ -107,6 +108,13 @@ export const TOOLS: ToolDef[] = [
     label: "环境变量",
     tags: ["开发", "系统"],
     desc: "管理 NPM、PIP、UV、Rustup、OpenAI 等用户环境变量",
+  },
+
+  {
+    id: "scenarios",
+    label: "情景模式",
+    tags: ["系统", "情景", "模式", "环境"],
+    desc: "把环境变量、镜像源、代理和网络配置打包成一组，切换时一起生效",
   },
 
   {

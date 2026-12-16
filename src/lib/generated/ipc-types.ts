@@ -204,6 +204,15 @@ export interface MaterialLogoPrepared {
   height: number;
 }
 
+// Source: src-tauri/src/toolchain/dto.rs
+export interface InstallResultDto {
+  tool: string;
+  success: boolean;
+  message: string;
+  stdout: string;
+  stderr: string;
+}
+
 // Source: src-tauri/src/toolchain/workbench/dto.rs
 export interface WorkbenchInstance {
   path: string;
@@ -363,6 +372,7 @@ export interface WorkbenchConfigBackup {
   target: string;
   createdAtMs: number;
   restored: boolean;
+  batch: string;
 }
 
 // Source: src-tauri/src/toolchain/workbench/dto.rs

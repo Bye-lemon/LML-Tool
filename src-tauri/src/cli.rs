@@ -365,7 +365,8 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
                 }
                 SourcesSubcommand::Restore { id } => {
                     let plan = crate::toolchain::workbench::sources::preview_restore(id)?;
-                    let msg = crate::toolchain::workbench::sources::apply_config(plan.token.clone())?;
+                    let msg =
+                        crate::toolchain::workbench::sources::apply_config_layers(plan.token.clone())?;
                     print_message(json, msg);
                 }
             },

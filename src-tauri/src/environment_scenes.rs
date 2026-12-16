@@ -18,6 +18,40 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup_script: Option<SetupScriptSelection>,
     pub network: Option<NetworkSelection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<WifiTrigger>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WifiTrigger {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    pub operator: SsidOperator,
+    #[serde(default)]
+    pub ssids: Vec<String>,
+}
+fn default_true() -> bool {
+    true
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SsidOperator {
+    Equals,
+    NotEquals,
+    In,
+    NotIn,
+}
+impl WifiTrigger {
+    /// 只判断连上的 WiFi 名称；断开不是触发源。
+    pub fn matches(&self, ssid: &str) -> bool {
+        if !self.enabled || ssid.is_empty() {
+            return false;
+        }
+        let listed = self.ssids.iter().any(|item| item == ssid);
+        match self.operator {
+            SsidOperator::Equals | SsidOperator::In => listed,
+            SsidOperator::NotEquals | SsidOperator::NotIn => !listed,
+        }
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MirrorSelection {
@@ -126,7 +160,55 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
     {
         return Err("网络变更需要 Profile 和目标网卡".into());
     }
+    validate_wifi_triggers(&scene.triggers)?;
     Ok(())
+}
+fn validate_wifi_triggers(triggers: &[WifiTrigger]) -> Result<(), String> {
+    if triggers.len() > 16 {
+        return Err("一个情景最多包含 16 个 WiFi 触发器".into());
+    }
+    for (index, trigger) in triggers.iter().enumerate() {
+        let position = index + 1;
+        if trigger.ssids.is_empty() {
+            return Err(format!("第 {position} 个 WiFi 触发器还没有填写 SSID"));
+        }
+        if matches!(
+            trigger.operator,
+            SsidOperator::Equals | SsidOperator::NotEquals
+        ) && trigger.ssids.len() != 1
+        {
+            return Err(format!(
+                "第 {position} 个 WiFi 触发器的「等于/不等于」只能填写一个 SSID"
+            ));
+        }
+        if trigger.ssids.len() > 32 {
+            return Err(format!("第 {position} 个 WiFi 触发器最多填写 32 个 SSID"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for ssid in &trigger.ssids {
+            if ssid.is_empty() || ssid.len() > 32 {
+                return Err(format!(
+                    "第 {position} 个 WiFi 触发器的 SSID 须为 1–32 字节"
+                ));
+            }
+            if ssid.trim() != ssid || ssid.chars().any(char::is_control) {
+                return Err(format!(
+                    "第 {position} 个 WiFi 触发器的 SSID 不能包含控制字符或首尾空白"
+                ));
+            }
+            if !seen.insert(ssid.as_str()) {
+                return Err(format!("第 {position} 个 WiFi 触发器的 SSID 重复：{ssid}"));
+            }
+        }
+    }
+    Ok(())
+}
+/// 一次 WiFi 连接只处理一个情景；调用方据此判断是否出现同时命中。
+pub fn matching_scenes<'a>(scenes: &'a [Scene], ssid: &str) -> Vec<&'a Scene> {
+    scenes
+        .iter()
+        .filter(|scene| scene.triggers.iter().any(|trigger| trigger.matches(ssid)))
+        .collect()
 }
 
 pub(crate) fn merge_mirror_changes(
@@ -151,11 +233,38 @@ pub(crate) fn merge_mirror_changes(
             ));
         }
         if wants_env(&mirror.scope) {
+            // 地址变量与它需要的信任声明一起进同一个环境变更集合，两者不能分头写。
+            let previous =
+                pending_env_value(changes, name).or_else(|| crate::env::read_user_env(name));
             changes.retain(|(key, _)| !key.eq_ignore_ascii_case(name));
-            changes.push((name.into(), Some(value)));
+            changes.push((name.into(), Some(value.clone())));
+            for trust_name in crate::toolchain::workbench::sources::trust::env_names(&mirror.source)
+            {
+                let existing = pending_env_value(changes, trust_name)
+                    .or_else(|| crate::env::read_user_env(trust_name));
+                let desired = crate::toolchain::workbench::sources::trust::env_value(
+                    &mirror.source,
+                    &value,
+                    trust_name,
+                    existing.as_deref(),
+                    previous.as_deref(),
+                );
+                changes.retain(|(key, _)| !key.eq_ignore_ascii_case(trust_name));
+                if existing.is_some() || desired.is_some() {
+                    changes.push(((*trust_name).to_string(), desired));
+                }
+            }
         }
     }
     Ok(())
+}
+
+fn pending_env_value(changes: &[(String, Option<String>)], name: &str) -> Option<String> {
+    changes
+        .iter()
+        .rev()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        .and_then(|(_, value)| value.clone())
 }
 pub(crate) fn target_fingerprint(targets: &[String]) -> Result<String, String> {
     use sha2::{Digest, Sha256};
@@ -452,6 +561,30 @@ mod tests {
             )]
         );
     }
+    /// 明文软件源在场景里也必须把地址和信任声明放进同一个变更集合，否则套用后 pip 会拒绝该源。
+    #[test]
+    fn plain_http_mirror_keeps_its_trust_declaration_in_the_same_change_set() {
+        let mirrors = vec![MirrorSelection {
+            source: "pip".into(),
+            scope: "env".into(),
+            value: "http://mirror.corp:8081/simple/".into(),
+        }];
+        let mut changes: Vec<(String, Option<String>)> = Vec::new();
+        merge_mirror_changes(&mut changes, &mirrors).unwrap();
+        assert_eq!(changes.len(), 2);
+        let address = changes
+            .iter()
+            .find(|(key, _)| key == "PIP_INDEX_URL")
+            .and_then(|(_, value)| value.clone())
+            .unwrap();
+        assert_eq!(address, "http://mirror.corp:8081/simple/");
+        let trust = changes
+            .iter()
+            .find(|(key, _)| key == "PIP_TRUSTED_HOST")
+            .and_then(|(_, value)| value.clone())
+            .expect("明文地址缺少信任声明");
+        assert!(trust.contains("mirror.corp:8081"), "{trust}");
+    }
     #[test]
     fn approval_is_invalidated_by_resolved_profile_changes_and_does_not_store_secrets() {
         let scene = Scene {
@@ -591,6 +724,7 @@ mod tests {
             network: None,
             setup_script: None,
             mirrors: vec![],
+            triggers: vec![],
         };
         let data = Scenes {
             scenes: vec![scene.clone()],
@@ -601,5 +735,143 @@ mod tests {
         assert_eq!(decoded.scenes, [scene]);
         assert!(!encoded.contains("secret_access_key"));
         assert!(!encoded.contains("snapshot"));
+    }
+    fn wifi_scene(id: &str, name: &str, triggers: Vec<WifiTrigger>) -> Scene {
+        Scene {
+            id: id.into(),
+            name: name.into(),
+            environment: vec![EnvSelection {
+                manager: "npm".into(),
+                profile_id: "home".into(),
+            }],
+            triggers,
+            ..Default::default()
+        }
+    }
+    fn trigger(enabled: bool, operator: SsidOperator, ssids: &[&str]) -> WifiTrigger {
+        WifiTrigger {
+            enabled,
+            operator,
+            ssids: ssids.iter().map(|item| (*item).to_string()).collect(),
+        }
+    }
+    #[test]
+    fn wifi_trigger_primitives_judge_the_connected_ssid() {
+        let office = trigger(true, SsidOperator::Equals, &["Office"]);
+        assert!(office.matches("Office"));
+        assert!(!office.matches("Cafe"));
+        assert!(!office.matches(""));
+        let away = trigger(true, SsidOperator::NotEquals, &["Office"]);
+        assert!(away.matches("Cafe"));
+        assert!(!away.matches("Office"));
+        let listed = trigger(true, SsidOperator::In, &["Office", "Lab"]);
+        assert!(listed.matches("Lab"));
+        assert!(!listed.matches("Home"));
+        let unlisted = trigger(true, SsidOperator::NotIn, &["Office"]);
+        assert!(unlisted.matches("Home"));
+        assert!(!unlisted.matches("Office"));
+        let paused = trigger(false, SsidOperator::In, &["Office"]);
+        assert!(!paused.matches("Office"));
+    }
+    #[test]
+    fn wifi_trigger_with_legacy_disconnect_event_is_rejected_during_extract() {
+        let old = r#"{"enabled":true,"event":"disconnected","operator":"in","ssids":["Office"]}"#;
+        assert!(toml::from_str::<WifiTrigger>(&format!("trigger = {old}")).is_err());
+        let connected =
+            r#"{"enabled":true,"event":"connected","operator":"in","ssids":["Office"]}"#;
+        assert!(toml::from_str::<WifiTrigger>(&format!("trigger = {connected}")).is_err());
+    }
+    #[test]
+    fn wifi_trigger_validation_rejects_empty_oversized_duplicate_and_untrimmed_ssids() {
+        let scene = wifi_scene(
+            "wifi",
+            "WiFi",
+            vec![trigger(true, SsidOperator::In, &["Office"])],
+        );
+        assert!(validate(&scene).is_ok());
+        let mut empty = scene.clone();
+        empty.triggers[0].ssids.clear();
+        assert!(validate(&empty).unwrap_err().contains("还没有填写 SSID"));
+        let mut too_long = scene.clone();
+        too_long.triggers[0].ssids = vec!["x".repeat(33)];
+        assert!(validate(&too_long).unwrap_err().contains("1–32 字节"));
+        let mut duplicate = scene.clone();
+        duplicate.triggers[0].ssids = vec!["Office".into(), "Office".into()];
+        assert!(validate(&duplicate).unwrap_err().contains("SSID 重复"));
+        let mut padded = scene.clone();
+        padded.triggers[0].ssids = vec![" Office".into()];
+        assert!(validate(&padded).unwrap_err().contains("首尾空白"));
+        let mut multi_single = scene.clone();
+        multi_single.triggers[0].operator = SsidOperator::Equals;
+        multi_single.triggers[0].ssids = vec!["Office".into(), "Lab".into()];
+        assert!(validate(&multi_single)
+            .unwrap_err()
+            .contains("只能填写一个 SSID"));
+        let mut multi_not_equals = scene.clone();
+        multi_not_equals.triggers[0].operator = SsidOperator::NotEquals;
+        multi_not_equals.triggers[0].ssids = vec!["Office".into(), "Lab".into()];
+        assert!(validate(&multi_not_equals)
+            .unwrap_err()
+            .contains("只能填写一个 SSID"));
+        let mut disabled_invalid = scene.clone();
+        disabled_invalid.triggers[0].enabled = false;
+        disabled_invalid.triggers[0].ssids.clear();
+        assert!(validate(&disabled_invalid).is_err());
+    }
+    #[test]
+    fn wifi_triggers_survive_toml_roundtrip_and_legacy_scenes_keep_their_shape() {
+        let scene = wifi_scene(
+            "office-wifi",
+            "公司 WiFi",
+            vec![
+                trigger(true, SsidOperator::In, &["Office", "Lab"]),
+                trigger(false, SsidOperator::NotIn, &["Office"]),
+            ],
+        );
+        let saved = Scenes {
+            scenes: vec![scene.clone()],
+            ..Default::default()
+        };
+        let encoded = toml::to_string(&saved).unwrap();
+        assert!(encoded.contains("not_in") && !encoded.contains("event"));
+        assert_eq!(toml::from_str::<Scenes>(&encoded).unwrap().scenes, [scene]);
+        let legacy_scene: Scene = serde_json::from_str(
+            r#"{"id":"old","name":"旧","environment":[],"mirrors":[],"proxy":null,"setup_script":null,"network":null}"#,
+        )
+        .unwrap();
+        assert!(legacy_scene.triggers.is_empty());
+        assert!(!serde_json::to_string(&legacy_scene)
+            .unwrap()
+            .contains("triggers"));
+    }
+    #[test]
+    fn one_wifi_connection_collects_each_matching_scene_once() {
+        let work = wifi_scene(
+            "work",
+            "工作",
+            vec![
+                trigger(true, SsidOperator::Equals, &["Office"]),
+                trigger(true, SsidOperator::In, &["Office"]),
+            ],
+        );
+        let home = wifi_scene(
+            "home",
+            "居家",
+            vec![trigger(true, SsidOperator::NotEquals, &["Office"])],
+        );
+        let scenes = [work, home];
+        let office_hits = matching_scenes(&scenes, "Office");
+        assert_eq!(
+            office_hits
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            ["work"]
+        );
+        let cafe_hits = matching_scenes(&scenes, "Cafe");
+        assert_eq!(
+            cafe_hits.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["home"]
+        );
     }
 }

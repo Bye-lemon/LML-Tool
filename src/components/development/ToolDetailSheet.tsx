@@ -1,41 +1,252 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { List, ArrowRight } from "@/components/ui/fluent-icons";
+import { useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "@/components/ui/fluent-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { MonospacePath } from "@/components/ui/path-display";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
-  DialogBody,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { STATE_COPY } from "@/lib/state-copy";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
+import { RelatedSourcesList } from "@/components/development/RelatedSourcesList";
+import { WorkbenchListRow } from "@/components/development/WorkbenchListRow";
+import { VersionList, VersionPlanDialog } from "@/components/development/VersionList";
+import { useToolVersions } from "@/components/development/useToolVersions";
+import {
+  componentChips,
+  hostOf,
+  managerFor,
+  toolRole,
+  versionFromText,
+  type DetailTab,
+} from "@/components/development/workbench-model";
 import { ToolInstances } from "@/components/development/WorkbenchStatus";
-import { VersionPicker } from "@/components/development/VersionPicker";
 import { developmentKeys, useDevelopmentOperations } from "@/hooks/useDevelopmentWorkbench";
 import {
-  defaultProvider,
   isDevelopmentOperationActive,
-  managerLabel,
   OPERATION_LABELS,
   OPERATION_STATES,
-  providersForTool,
+  managerLabel,
+  toolPath,
   toolVersion,
 } from "@/lib/development-workbench";
 import * as api from "@/lib/development-workbench-api";
-import { installedVersionRows, parseVersionRows, versionActions } from "@/lib/development-versions";
-import type { WorkbenchFact, WorkbenchOperation, WorkbenchPlan, WorkbenchTool } from "@/lib/generated/ipc-types";
+import type { WorkbenchFact, WorkbenchSource, WorkbenchTool } from "@/lib/generated/ipc-types";
 
-function VersionManager({
+/** nvm-windows 把全局包放在各版本目录下，例如 ...\\nvm\\v22.20.0\\pnpm.cmd。 */
+function nvmVersionOf(path: string) {
+  return path.match(/[\\/]nvm[\\/]v(\d+\.\d+\.\d+)[\\/]/i)?.[1] ?? null;
+}
+
+/** 全局包跟着旧 Node 版本留在旧目录时，给出用 Corepack 在当前版本补 shim 的入口。 */
+function NodeVersionIsolation({
+  tool,
+  tools,
+  onDone,
+}: {
+  tool: WorkbenchTool;
+  tools: WorkbenchTool[];
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const current =
+    tools
+      .find((item) => item.id === "node")
+      ?.instances.find((item) => item.active)
+      ?.version?.replace(/^v/, "") ?? null;
+  const isolated =
+    tool.id === "pnpm" && tool.status !== "ready"
+      ? tool.instances
+          .map((item) => ({ path: item.path, version: nvmVersionOf(item.path) }))
+          .find((item) => item.version && current && item.version !== current)
+      : undefined;
+  if (!isolated?.version || !current) return null;
+  async function enable() {
+    setConfirming(false);
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await api.getInstallConfirmToken("corepack");
+      const result = await api.installNodeTool("corepack", token);
+      setMessage(result.success ? result.message || "已用 Corepack 启用 pnpm" : result.message || "Corepack 未完成");
+      onDone();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Alert variant="warning">
+      <AlertDescription className="space-y-2">
+        <p>
+          pnpm 装在 Node v{isolated.version} 下，当前使用 v{current}。nvm 按版本隔离全局包，切版本后旧目录就不在 PATH
+          里了。
+        </p>
+        <p className="text-muted-foreground font-mono text-xs break-all">{isolated.path}</p>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
+          {busy && <Spinner size="sm" />}用 Corepack 在当前版本启用
+        </Button>
+        <Dialog open={confirming} onOpenChange={setConfirming}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>用 Corepack 启用 pnpm</DialogTitle>
+              <DialogDescription>
+                会在当前 Node v{current} 的目录写入 pnpm 的 shim，并立刻下载 pnpm
+                本体做一次版本验证（需要联网，可能几十秒）；旧版本目录不动。
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirming(false)}>
+                取消
+              </Button>
+              <Button onClick={() => void enable()}>启用</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {message && <p className="text-sm">{message}</p>}
+        {error && (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 border-b py-1.5 text-sm last:border-b-0">
+      <span className="text-muted-foreground w-20 shrink-0 pt-0.5 text-xs">{label}</span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+function OverviewPanel({
+  tool,
+  tools,
+  sources,
+  onOpenTool,
+  onOpenSource,
+  onComponentFixed,
+}: {
+  tool: WorkbenchTool;
+  tools: WorkbenchTool[];
+  sources: WorkbenchSource[];
+  onOpenTool: (id: string) => void;
+  onOpenSource: (id: string) => void;
+  onComponentFixed: () => void;
+}) {
+  const role = toolRole(tool.id);
+  const manager = managerFor(tool, tools);
+  const chips = componentChips(tool, tools);
+  const path = toolPath(tool);
+  const relatedSources = sources.filter((source) => source.ecosystem === tool.ecosystem);
+  return (
+    <div className="space-y-4">
+      <section className="space-y-2" aria-labelledby="development-overview-current">
+        <h2 id="development-overview-current" className="text-sm font-semibold">
+          当前与管理器
+        </h2>
+        <div>
+          <InfoRow label="当前">
+            <span className="font-mono text-base tabular-nums">{toolVersion(tool) ?? "—"}</span>
+          </InfoRow>
+          <InfoRow label="管理器">
+            {role === "runtime" ? (
+              manager ? (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span>
+                    {manager.label}{" "}
+                    <span className="font-mono tabular-nums">{versionFromText(toolVersion(manager)) ?? ""}</span>
+                  </span>
+                  <Badge variant="outline" className="font-normal">
+                    WinGet
+                  </Badge>
+                  <Button size="sm" variant="link" onClick={() => onOpenTool(manager.id)}>
+                    管理器详情
+                  </Button>
+                </span>
+              ) : (
+                <span className="text-muted-foreground">本机安装，没有受支持的管理器</span>
+              )
+            ) : (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span>{role === "system" ? "Windows 应用安装程序" : "WinGet"}</span>
+                {role === "single" && (
+                  <Badge variant="outline" className="font-normal">
+                    单版本
+                  </Badge>
+                )}
+              </span>
+            )}
+          </InfoRow>
+          <InfoRow label="路径">
+            {path ? <MonospacePath value={path} /> : <span className="text-muted-foreground">当前 PATH 没有入口</span>}
+          </InfoRow>
+        </div>
+      </section>
+      {chips.length > 0 && (
+        <section className="space-y-2" aria-labelledby="development-overview-components">
+          <h2 id="development-overview-components" className="text-sm font-semibold">
+            随宿主组件 · {chips.length}
+          </h2>
+          <div className="rounded-md border">
+            {chips.map((chip) => {
+              const component = tools.find((item) => item.id === chip.id);
+              return (
+                <WorkbenchListRow
+                  key={chip.id}
+                  inline
+                  title={<span className="text-sm">{chip.label}</span>}
+                  description={chip.version ?? "版本待确认"}
+                  descriptionClassName="font-mono text-xs"
+                  meta={
+                    <span className="text-muted-foreground text-xs">
+                      {managerLabel(component?.instances[0]?.manager)}
+                    </span>
+                  }
+                  actions={
+                    <Button size="sm" variant="outline" onClick={() => onOpenTool(chip.id)}>
+                      打开
+                    </Button>
+                  }
+                />
+              );
+            })}
+          </div>
+        </section>
+      )}
+      <section className="space-y-2" aria-labelledby="development-related-sources">
+        <h2 id="development-related-sources" className="text-sm font-semibold">
+          相关软件源 · {relatedSources.length}
+        </h2>
+        <RelatedSourcesList sources={relatedSources} onOpenSource={onOpenSource} />
+      </section>
+      <NodeVersionIsolation tool={tool} tools={tools} onDone={onComponentFixed} />
+    </div>
+  );
+}
+
+function VersionsPanel({
   tool,
   tools,
   facts,
@@ -48,416 +259,152 @@ function VersionManager({
   running: boolean;
   onOpenTool: (id: string) => void;
 }) {
-  const client = useQueryClient();
-  const providers = providersForTool(tool.id);
-  const [provider, setProvider] = useState(() => defaultProvider(tool, tools));
-  const [operation, setOperation] = useState("");
-  const [version, setVersion] = useState("");
-  const [scope, setScope] = useState("user");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [versions, setVersions] = useState<string | null>(null);
-  const [plan, setPlan] = useState<WorkbenchPlan | null>(null);
-  const selected = providers.find((p) => p.id === provider);
-  const manager = tools.find((t) => t.id === provider);
-  const managerReady = manager?.status === "ready";
-  const installation = useQuery({
-    queryKey: [...developmentKeys.installations, tool.id, scope],
-    queryFn: () => api.checkDevelopmentInstallation(tool.id, scope),
-    enabled: provider === "winget" && managerReady && !running,
-    staleTime: 30_000,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const check =
-    provider === "winget" && !installation.isFetching && !installation.isError ? installation.data : undefined;
-  const scopeLabel = scope === "user" ? "当前用户" : "计算机";
-  const confirmed =
-    check?.status === "verified"
-      ? check.versions.map((version) => ({
-          version,
-          installed: true,
-          active: false,
-          default: false,
-          statusLabel: "WinGet 已登记 · " + scopeLabel,
-        }))
-      : [];
-  const installed = installedVersionRows(provider, facts);
-  const available = parseVersionRows(provider, provider === "rustup" ? "stable\nbeta\nnightly" : (versions ?? ""));
-  const detected =
-    provider === "winget"
-      ? [
-          ...new Set(
-            tool.instances
-              .filter((item) => item.status === "ready")
-              .flatMap(
-                (item) =>
-                  item.version?.match(/(?:^|\s)(?:go|v)?(\d+\.\d+(?:\.\d+)+(?:[-+][a-zA-Z0-9.-]+)?)(?:\s|$)/)?.[1] ??
-                  [],
-              ),
-          ),
-        ]
-          .filter((version) => !confirmed.some((row) => row.version === version))
-          .map((version) => ({
-            version,
-            installed: false,
-            active: false,
-            default: false,
-            detected: true,
-            unmanaged: check?.status === "not_found" || check?.status === "verified",
-            statusLabel: !managerReady
-              ? "检测到 · WinGet 不可用"
-              : installation.isFetching
-                ? "检测到 · 核验中"
-                : installation.isError
-                  ? "检测到 · 核验失败"
-                  : check?.status === "unparsed"
-                    ? "检测到 · 记录无法识别"
-                    : check
-                      ? "检测到 · 所选作用域无匹配记录"
-                      : "检测到 · 待核验",
-          }))
-      : [];
-  const rows = [
-    ...confirmed,
-    ...detected,
-    ...installed.rows,
-    ...available.filter(
-      (row) => ![...confirmed, ...installed.rows, ...detected].some((local) => local.version === row.version),
-    ),
-  ];
-  const selectedVersion = rows.find((row) => row.version === version.trim());
-  const actions = versionActions(provider, selectedVersion, selected?.operations ?? []);
-  const effectiveOperation = actions.includes(operation) ? operation : "";
-  const verificationBlocked =
-    provider === "winget" &&
-    ["upgrade", "uninstall"].includes(effectiveOperation) &&
-    (installation.isFetching || installation.isError || check?.status !== "verified");
-  function selectVersion(value: string) {
-    setVersion(value);
-    setOperation("");
-    setPlan(null);
-    setError("");
-  }
-
-  async function preview() {
-    setBusy(true);
-    setError("");
-    try {
-      setPlan(
-        await api.previewDevelopmentAction({
-          tool: tool.id,
-          provider,
-          operation: effectiveOperation,
-          version: version.trim(),
-          scope: provider === "winget" ? scope : "user",
-        }),
-      );
-    } catch (error) {
-      setError(String(error).trim() || "查询可用版本失败，管理器没有返回可读原因。");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function start() {
-    if (!plan) return;
-    setBusy(true);
-    setError("");
-    try {
-      const operation = await api.startDevelopmentAction(plan.token);
-      client.setQueryData<WorkbenchOperation[]>(developmentKeys.operations, (previous = []) => [
-        operation,
-        ...previous.filter((item) => item.id !== operation.id),
-      ]);
-      setPlan(null);
-    } catch (error) {
-      setError(String(error));
-      setPlan(null);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function listVersions() {
-    setBusy(true);
-    setError("");
-    try {
-      setVersions(await api.listDevelopmentVersions(tool.id, provider));
-    } catch (error) {
-      setError(String(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!providers.length) {
-    const owner = tool.id === "cargo" ? "rustc" : tool.id === "pip" ? "python" : "node";
+  const versions = useToolVersions({ tool, tools, facts, running });
+  const [manual, setManual] = useState("");
+  const busy = versions.busy || running;
+  const role = toolRole(tool.id);
+  const ownerId = role === "component" ? hostOf(tool.id) : undefined;
+  const owner = ownerId ? tools.find((item) => item.id === ownerId) : undefined;
+  if (!versions.provider && role !== "runtime") {
     return (
-      <div className="space-y-2">
+      <div className="space-y-3">
         <p className="text-muted-foreground text-sm">
-          {tool.id === "winget"
-            ? "WinGet 由 Windows App Installer 提供；请通过 Microsoft Store 管理。"
-            : `${tool.label} 的生命周期由对应运行时或包管理器负责。`}
+          {role === "component"
+            ? "该组件随宿主运行时提供，版本由宿主的安装记录决定。"
+            : "该工具由 Windows 或安装器维护，界面不提供版本操作。"}
         </p>
-        {tool.id !== "winget" && (
-          <Button variant="outline" size="sm" onClick={() => onOpenTool(owner)}>
-            管理 {owner}
+        {owner && (
+          <Button size="sm" variant="outline" onClick={() => onOpenTool(owner.id)}>
+            打开 {owner.label}
           </Button>
         )}
       </div>
     );
   }
   return (
-    <section className="space-y-3" aria-labelledby="development-version-manager">
-      <h2 id="development-version-manager" className="text-sm font-semibold">
-        版本管理
-      </h2>
-      <fieldset disabled={busy || running} className="space-y-3">
-        <div className="responsive-fields gap-3">
-          <div className="space-y-2">
-            <Label htmlFor="development-provider">管理器</Label>
-            <Select
-              value={provider}
-              onValueChange={(value) => {
-                setProvider(value);
-                setOperation("");
-                setVersions(null);
-                setVersion("");
-                setPlan(null);
-                setError("");
-              }}
-              disabled={busy || running}
+    <div className="space-y-4">
+      {role === "runtime" && !versions.manager && (
+        <p className="text-muted-foreground text-sm">没有受支持的管理器；版本以本机检测到的安装为准。</p>
+      )}
+      {!versions.managerReady && versions.manager && (
+        <Alert variant="warning">
+          <AlertDescription>
+            {versions.manager.label} 当前不可用。
+            <Button
+              type="button"
+              variant="link"
+              size="bare"
+              className="ml-1"
+              onClick={() => onOpenTool(versions.manager!.id)}
             >
-              <SelectTrigger id="development-provider">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {providers.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-end">
+              查看管理器安装
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {versions.provider === "winget" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={versions.scope} onValueChange={versions.setScope} disabled={busy}>
+            <SelectTrigger aria-label="安装作用域" className="h-8 w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="user">当前用户</SelectItem>
+              <SelectItem value="machine">计算机 · 可能需要管理员权限</SelectItem>
+            </SelectContent>
+          </Select>
+          <span className="text-muted-foreground text-xs">
+            {versions.installation.isFetching
+              ? "正在核验 WinGet 安装记录…"
+              : !versions.managerReady
+                ? "WinGet 不可用，无法核验安装记录。"
+                : versions.wingetVerified
+                  ? versions.scopeLabel + "范围内已确认安装记录"
+                  : "本机检测到的版本不在所选作用域的安装记录里；升级与移除需要先核验。"}
+          </span>
+        </div>
+      )}
+      <VersionList
+        title="已安装"
+        current={versions.rows.current}
+        installed={versions.rows.installed}
+        emptyKind={tool.status === "missing" ? "missing" : "empty"}
+        actionsFor={versions.actionsFor}
+        disabled={busy}
+        onAct={(operation, version) => void versions.act(operation, version)}
+      />
+      <section className="space-y-2" aria-label="可安装">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">可安装</h2>
+          <span className="text-muted-foreground text-xs">
+            {versions.versions === null ? "查询后显示管理器返回的版本" : "已读取管理器返回的版本列表"}
+          </span>
+          <div className="ms-auto flex items-center gap-1.5">
             <Button
               variant="outline"
-              disabled={!managerReady || busy || running || provider === "rustup"}
-              onClick={() => void listVersions()}
+              size="sm"
+              disabled={!versions.managerReady || busy}
+              onClick={() => void versions.refresh()}
             >
-              {busy ? <Spinner size="sm" /> : <List className="h-4 w-4" />}
-              {versions === null ? "查询可用版本" : "刷新可用版本"}
+              {versions.busy ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
+              {versions.versions === null ? "查询可用版本" : "刷新版本列表"}
             </Button>
+            {versions.versions !== null && <RawOutputDialog title="版本查询原始输出" output={versions.versions} />}
           </div>
         </div>
-        <p className="text-muted-foreground text-xs">
-          {provider === "rustup"
-            ? "渠道在执行时解析；已安装工具链按完整名称区分。"
-            : "已安装版本来自最近一次环境检测；查询可用版本可能连接管理器的软件源。"}
-        </p>
-        {provider === "winget" && (
-          <div className="space-y-2">
-            <Label htmlFor="development-scope">安装作用域</Label>
-            <Select
-              value={scope}
-              onValueChange={(value) => {
-                setScope(value);
-                setOperation("");
-                setPlan(null);
-              }}
-              disabled={busy || running}
-            >
-              <SelectTrigger id="development-scope">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="user">当前用户</SelectItem>
-                <SelectItem value="machine">计算机 · 可能需要管理员权限</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-muted-foreground text-xs">
-              仅使用所选作用域；包不支持该作用域时由 WinGet 报告，不自动扩大权限。
-            </p>
-          </div>
-        )}
-        {provider === "winget" && (
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs" role="status">
-                {installation.isFetching
-                  ? "正在核验 WinGet 安装记录…"
-                  : !managerReady
-                    ? "WinGet 不可用，无法核验安装记录。"
-                    : check?.status === "verified"
-                      ? scopeLabel + "范围内已确认安装记录"
-                      : check?.status === "not_found"
-                        ? `${scopeLabel}范围：${STATE_COPY["no-results"].title}`
-                        : check?.status === "unparsed"
-                          ? "安装记录格式无法识别，请查看核验输出。"
-                          : "安装记录尚未确认"}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs"
-                disabled={!managerReady || installation.isFetching || busy || running}
-                onClick={() => void installation.refetch()}
-              >
-                重新核验
-              </Button>
-              {check && (
-                <RawOutputDialog
-                  title={"WinGet 安装核验 · " + check.packageId + " · " + scopeLabel}
-                  label="核验输出"
-                  output={check.evidence}
-                />
-              )}
-            </div>
-            {installation.isError && (
-              <p role="alert" className="text-destructive text-sm">
-                {String(installation.error)}
-              </p>
-            )}
-          </div>
-        )}
-        {provider !== "winget" && !installed.known && (
-          <p className="text-muted-foreground text-sm">尚未取得该管理器的已安装版本记录，请刷新检测。</p>
-        )}
-        <VersionPicker key={provider} rows={rows} value={version} onSelect={selectVersion} output={versions} />
-        <details className="text-sm">
-          <summary className="cursor-pointer">手动指定版本{provider === "rustup" ? "或工具链" : ""}</summary>
-          <div className="mt-2 space-y-2">
-            <Label htmlFor="development-version">目标版本{provider === "rustup" ? "或工具链" : ""}</Label>
+        <VersionList
+          title="可安装"
+          current={versions.installable}
+          installed={[]}
+          emptyKind={versions.versions === null ? "empty" : "no-results"}
+          actionsFor={versions.actionsFor}
+          disabled={busy}
+          onAct={(operation, version) => void versions.act(operation, version)}
+        />
+      </section>
+      <details className="text-sm">
+        <summary className="cursor-pointer">手动指定版本{versions.provider === "rustup" ? "或工具链" : ""}</summary>
+        <div className="mt-2 space-y-2">
+          <Label htmlFor="development-version">目标版本{versions.provider === "rustup" ? "或工具链" : ""}</Label>
+          <div className="flex gap-2">
             <Input
               id="development-version"
-              value={version}
-              onChange={(event) => selectVersion(event.target.value)}
+              value={manual}
+              onChange={(event) => setManual(event.target.value)}
               maxLength={80}
               className="font-mono"
             />
-            <p className="text-muted-foreground text-xs">
-              填写完整版本号{provider === "rustup" ? "、渠道或完整工具链名称" : ""}；安装记录在预览时核验。
-            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!versions.managerReady || busy || !manual.trim()}
+              onClick={() => void versions.act("install", manual.trim())}
+            >
+              使用此版本
+            </Button>
           </div>
-        </details>
-        {version.trim() && (
-          <div className="space-y-2">
-            <p className="text-sm">
-              已选版本：<strong className="font-mono">{version.trim()}</strong>
-            </p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="版本操作">
-              {actions.map((id) => (
-                <Button
-                  key={id}
-                  variant={effectiveOperation === id ? "secondary" : "outline"}
-                  aria-pressed={effectiveOperation === id}
-                  onClick={() => {
-                    setOperation(id);
-                    setPlan(null);
-                  }}
-                >
-                  {OPERATION_LABELS[id]}
-                </Button>
-              ))}
-            </div>
-            {effectiveOperation === "uninstall" && selectedVersion?.active && (
-              <p className="text-destructive text-sm">所选版本正在使用，移除后依赖它的终端或项目可能无法运行。</p>
-            )}
-            {!actions.length && <p className="text-muted-foreground text-sm">该版本当前没有可用操作。</p>}
-          </div>
-        )}
-        {!managerReady && (
-          <Alert variant="warning">
-            <AlertDescription>
-              {selected?.label} 当前不可用。
-              {manager && manager.id !== tool.id ? (
-                <Button
-                  type="button"
-                  variant="link"
-                  size="bare"
-                  className="ml-1"
-                  onClick={() => onOpenTool(manager.id)}
-                >
-                  查看管理器安装
-                </Button>
-              ) : (
-                "请先检查管理器路径或安装 Windows App Installer。"
-              )}
-            </AlertDescription>
-          </Alert>
-        )}
-        <Button
-          onClick={() => void preview()}
-          disabled={busy || running || !managerReady || !version.trim() || !effectiveOperation || verificationBlocked}
-        >
-          {busy ? <Spinner size="sm" /> : <ArrowRight className="h-4 w-4" />}预览变更
-        </Button>
-        {running && <p className="text-muted-foreground text-sm">另一个管理操作正在执行，完成后可提交新计划。</p>}
-      </fieldset>
-      {error && (
+        </div>
+      </details>
+      {versions.installation.isError && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{String(versions.installation.error)}</AlertDescription>
         </Alert>
       )}
-      <Dialog
-        open={!!plan}
+      {running && <p className="text-muted-foreground text-sm">另一个管理操作正在执行，完成后可提交新计划。</p>}
+      {versions.error && (
+        <Alert variant="destructive">
+          <AlertDescription>{versions.error}</AlertDescription>
+        </Alert>
+      )}
+      <VersionPlanDialog
+        tool={tool}
+        plan={versions.plan}
+        pending={versions.pending}
         busy={busy}
-        onOpenChange={(open) => {
-          if (!open) setPlan(null);
-        }}
-      >
-        <DialogContent size="wide">
-          <DialogHeader>
-            <DialogTitle>
-              {plan ? OPERATION_LABELS[plan.request.operation] : "变更"} · {tool.label}
-            </DialogTitle>
-            <DialogDescription>核对命令与影响范围后执行；预览五分钟内有效，执行只接受该计划的令牌。</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            {plan && (
-              <>
-                <div className="space-y-2 text-sm">
-                  <p>目标：{plan.request.version || "所选作用域内的已安装包"}</p>
-                  <p>
-                    工作目录：<span className="font-mono text-xs break-all">{plan.directory}</span>
-                  </p>
-                  <pre className="bg-muted max-h-40 overflow-auto rounded-md p-3 font-mono text-xs break-all whitespace-pre-wrap">
-                    {plan.program}
-                    {"\n"}
-                    {plan.args.join(" ")}
-                  </pre>
-                </div>
-                <ul className="list-disc space-y-2 pl-5 text-sm">
-                  {plan.impact.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-                <details className="rounded-md border p-3">
-                  <summary className="cursor-pointer text-sm">安装记录</summary>
-                  <pre className="mt-3 font-mono text-xs break-all whitespace-pre-wrap">
-                    {plan.evidence || "管理器未返回内容。"}
-                  </pre>
-                </details>
-              </>
-            )}
-          </DialogBody>
-          {plan && (
-            <DialogFooter>
-              <Button variant="outline" disabled={busy} onClick={() => setPlan(null)}>
-                取消
-              </Button>
-              <Button
-                variant={plan.request.operation === "uninstall" ? "destructive" : "default"}
-                disabled={busy || running}
-                onClick={() => void start()}
-              >
-                {busy && <Spinner size="sm" />}确认执行
-              </Button>
-            </DialogFooter>
-          )}
-        </DialogContent>
-      </Dialog>
-    </section>
+        onCancel={versions.dismiss}
+        onConfirm={() => void versions.run()}
+      />
+    </div>
   );
 }
 
@@ -486,7 +433,7 @@ function RecentOperations({ tool }: { tool: WorkbenchTool }) {
               >
                 {OPERATION_STATES[operation.state] ?? operation.state}
               </span>
-              <span className="text-muted-foreground ml-auto text-xs">
+              <span className="text-muted-foreground ms-auto text-xs">
                 {new Date(operation.startedAtMs).toLocaleString()}
               </span>
             </summary>
@@ -496,11 +443,6 @@ function RecentOperations({ tool }: { tool: WorkbenchTool }) {
             >
               {operation.logs || "等待命令输出…"}
             </pre>
-            {operation.verification && (
-              <pre className="mt-2 max-h-40 overflow-auto text-xs break-all whitespace-pre-wrap">
-                {operation.verification}
-              </pre>
-            )}
           </details>
         ))}
       </div>
@@ -512,24 +454,39 @@ export function ToolDetailSheet({
   tool,
   tools,
   facts,
+  sources,
   running,
+  initialTab = "overview",
   onOpenTool,
+  onOpenSource,
   onClose,
 }: {
   tool: WorkbenchTool;
   tools: WorkbenchTool[];
   facts: WorkbenchFact[];
+  sources: WorkbenchSource[];
   running: boolean;
+  initialTab?: DetailTab;
   onOpenTool: (id: string) => void;
+  onOpenSource: (id: string) => void;
   onClose: () => void;
 }) {
+  const client = useQueryClient();
   const latest = useDevelopmentOperations();
   const busy = latest.data?.some(isDevelopmentOperationActive) ?? false;
   const active = tool.instances.find((instance) => instance.active);
   const toolFacts = facts.filter((fact) => fact.toolId === tool.id);
+  const relatedSources = sources.filter((source) => source.ecosystem === tool.ecosystem);
+  const [tab, setTab] = useState<DetailTab>(initialTab);
+  const tabs: { id: DetailTab; label: string }[] = [
+    { id: "overview", label: "概览" },
+    { id: "versions", label: "版本" },
+    { id: "sources", label: "软件源" },
+    { id: "evidence", label: "证据" },
+  ];
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-6 sm:max-w-[38rem]">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-6 sm:max-w-[40rem]">
         <SheetHeader>
           <SheetTitle>{tool.label}</SheetTitle>
           <SheetDescription className="font-mono text-xs break-all">
@@ -537,31 +494,62 @@ export function ToolDetailSheet({
             {active ? ` · ${managerLabel(active.manager)}` : ""}
           </SheetDescription>
         </SheetHeader>
-        <div className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
-          <section className="space-y-2" aria-labelledby="development-install-instances">
-            <h2 id="development-install-instances" className="text-sm font-semibold">
-              安装实例 · {tool.instances.length}
-            </h2>
-            <ToolInstances tool={tool} />
-          </section>
-          <RecentOperations tool={tool} />
-          <VersionManager tool={tool} tools={tools} facts={facts} running={running || busy} onOpenTool={onOpenTool} />
-          <details className="rounded-md border p-3">
-            <summary className="cursor-pointer text-sm font-medium">检测证据 · {toolFacts.length}</summary>
-            <div className="mt-3 space-y-3">
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as DetailTab)}
+          className="mt-3 flex min-h-0 flex-1 flex-col"
+        >
+          <TabsList aria-label="工具详情" className="w-full justify-start">
+            {tabs.map((item) => (
+              <TabsTrigger key={item.id} value={item.id}>
+                {item.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="overview" className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+            <OverviewPanel
+              tool={tool}
+              tools={tools}
+              sources={sources}
+              onOpenTool={onOpenTool}
+              onOpenSource={onOpenSource}
+              onComponentFixed={() => {
+                void client.invalidateQueries({ queryKey: developmentKeys.scan });
+                void client.invalidateQueries({ queryKey: ["toolchain"] });
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="versions" className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <VersionsPanel tool={tool} tools={tools} facts={facts} running={running || busy} onOpenTool={onOpenTool} />
+          </TabsContent>
+          <TabsContent value="sources" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            <RelatedSourcesList sources={relatedSources} onOpenSource={onOpenSource} actionLabel="修改地址" />
+          </TabsContent>
+          <TabsContent value="evidence" className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+            <section className="space-y-2" aria-labelledby="development-install-instances">
+              <h2 id="development-install-instances" className="text-sm font-semibold">
+                安装实例 · {tool.instances.length}
+              </h2>
+              <ToolInstances tool={tool} />
+            </section>
+            <section className="space-y-2" aria-labelledby="development-tool-facts">
+              <h2 id="development-tool-facts" className="text-sm font-semibold">
+                检测证据 · {toolFacts.length}
+              </h2>
               {toolFacts.length === 0 && <p className="text-muted-foreground text-sm">没有该工具的额外运行时证据。</p>}
               {toolFacts.map((fact) => (
-                <div key={`${fact.toolId}-${fact.label}`}>
-                  <h3 className="mb-1 text-xs font-medium">
+                <div key={`${fact.toolId}-${fact.label}`} className="rounded-md border p-3">
+                  <p className="text-xs font-medium">
                     {fact.label}
                     {fact.status === "unknown" ? " · 未确认" : ""}
-                  </h3>
+                  </p>
                   <RawOutputDialog title={fact.label} output={fact.value} />
                 </div>
               ))}
-            </div>
-          </details>
-        </div>
+            </section>
+            <RecentOperations tool={tool} />
+          </TabsContent>
+        </Tabs>
       </SheetContent>
     </Sheet>
   );

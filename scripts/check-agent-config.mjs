@@ -60,7 +60,11 @@ function linksOf(file) {
     const hash = target.indexOf("#");
     if (hash >= 0) target = target.slice(0, hash);
     if (!target || /^(https?:|mailto:|#|\/)/.test(target)) continue;
-    try { target = decodeURIComponent(target); } catch { /* keep raw */ }
+    try {
+      target = decodeURIComponent(target);
+    } catch {
+      /* keep raw */
+    }
     links.push(path.posix.normalize(path.posix.join(path.posix.dirname(file), target)));
   }
   return links;
@@ -122,6 +126,31 @@ else {
 const indexCss = fs.readFileSync(path.join(root, "src/index.css"), "utf8");
 if (indexCss.includes("@ui-sdk/core/web.css")) errors.push("src/index.css 不得引入 @ui-sdk/core/web.css");
 
+// 6. Shared development components: no ad-hoc rows or native buttons.
+// New row layouts belong in WorkbenchListRow; new status marks in WorkbenchStatus.
+const sharedDirs = ["src/components/development/", "src/pages/toolchains/"];
+const sharedFiles = tracked.filter(
+  (file) =>
+    file.endsWith(".tsx") &&
+    sharedDirs.some((prefix) => file.startsWith(prefix)) &&
+    file !== "src/components/development/WorkbenchListRow.tsx",
+);
+for (const file of sharedFiles) {
+  // 已跟踪但本次已删除的文件（git rm 之前）不参与扫描。
+  if (!fs.existsSync(path.join(root, file))) continue;
+  const lines = fs.readFileSync(path.join(root, file), "utf8").split("\n");
+  lines.forEach((line, index) => {
+    if (line.includes("border-t px-3 py-2")) {
+      errors.push(`列表行复用 WorkbenchListRow，不复制行边框与间距: ${file}:${index + 1}`);
+    }
+    if (line.includes("<button")) {
+      errors.push(
+        `原生 <button> 只用于窗口 chrome、整行点击项或浮层 part；改用 Button 或 WorkbenchListRow: ${file}:${index + 1}`,
+      );
+    }
+  });
+}
+
 if (errors.length > 0) {
   console.error(`agent-config check failed (${errors.length}):`);
   for (const error of errors) console.error(`  - ${error}`);
@@ -129,7 +158,11 @@ if (errors.length > 0) {
 }
 
 const docsBytes = markdown.reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0);
-console.log(`agent-config check passed: ${markdown.length} tracked Markdown, ${reached.size} reachable, ${docsBytes} bytes; AGENTS.md ${agentsLines} lines / ${agentsBytes} bytes.`);
+console.log(
+  `agent-config check passed: ${markdown.length} tracked Markdown, ${reached.size} reachable, ${docsBytes} bytes; AGENTS.md ${agentsLines} lines / ${agentsBytes} bytes.`,
+);
 if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ markdown: markdown.length, reachable: reached.size, docsBytes, agentsLines, agentsBytes }));
+  console.log(
+    JSON.stringify({ markdown: markdown.length, reachable: reached.size, docsBytes, agentsLines, agentsBytes }),
+  );
 }

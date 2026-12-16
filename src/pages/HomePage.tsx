@@ -43,7 +43,7 @@ import { setDesktopTask } from "@/lib/desktop-tasks";
 import { formatError } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
 
-const EnvironmentScenesPanel = lazy(() => import("@/components/env/EnvironmentScenesPanel"));
+const ScenarioEditor = lazy(() => import("@/components/scenarios/ScenarioEditor"));
 
 function PublicIpStatus() {
   const lookup = useQuery({
@@ -113,6 +113,20 @@ export default function HomePage() {
     retry: false,
     refetchInterval: (query) => (query.state.data?.state === "running" ? 1000 : 10_000),
   });
+  const observedRunFinish = useRef<number | null>(null);
+  const latestRunFinish = lastRun.data?.finished_at_ms ?? null;
+  useEffect(() => {
+    if (latestRunFinish === null) return;
+    if (observedRunFinish.current === null) {
+      observedRunFinish.current = latestRunFinish;
+      return;
+    }
+    if (observedRunFinish.current === latestRunFinish) return;
+    observedRunFinish.current = latestRunFinish;
+    for (const queryKey of [["workbench-home"], ["environment-scenes"], ["env"], ["net"], ["development-workbench"]]) {
+      void client.invalidateQueries({ queryKey });
+    }
+  }, [client, latestRunFinish]);
   const network = useQuery({
     queryKey: ["workbench-home", "network"],
     queryFn: getNetworkInterfaceDetails,
@@ -510,8 +524,9 @@ export default function HomePage() {
                 </div>
               }
             >
-              <EnvironmentScenesPanel
+              <ScenarioEditor
                 key={editing.id}
+                variant="dialog"
                 mode={editing}
                 onBusyChange={setEditingBusy}
                 onDirtyChange={setEditingDirty}

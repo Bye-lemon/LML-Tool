@@ -192,6 +192,18 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/components/development/**/*.{ts,tsx}", "src/pages/toolchains/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: 'JSXOpeningElement[name.name="button"]',
+          message: "开发环境与工具链页面使用 Button 或 WorkbenchListRow，不手写按钮结构。",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/components/ui/file-dropzone.tsx"],
     rules: { "no-restricted-syntax": "off" },
   },

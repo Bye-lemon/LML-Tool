@@ -158,7 +158,6 @@ pub const CONFIG_FILE_NAME: &str = "config.toml";
 pub fn migrate_application_settings() -> Result<(), String> {
     crate::commands::get_network_proxy()?;
     crate::commands::nlp_cache_settings()?;
-    crate::project_session::list()?;
     crate::toolchain::workbench::custom_sources::list()?;
     Ok(())
 }

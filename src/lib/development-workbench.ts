@@ -134,13 +134,18 @@ export interface ManagementProvider {
   operations: string[];
 }
 const winget: ManagementProvider = { id: "winget", label: "WinGet", operations: ["install", "upgrade", "uninstall"] };
+/**
+ * 归属：管理器由 WinGet 安装；运行时（Node/Python/Rust）由各自管理器安装并管多版本；
+ * 没有管理器的工具（Go、Git、GitHub CLI、Bun）由 WinGet 单版本安装/升级；
+ * 组件（npm、Corepack、pnpm、pip、Cargo）跟随宿主，不单独出现在来源里。
+ */
 export function providersForTool(tool: string): ManagementProvider[] {
-  if (tool === "node")
-    return [{ id: "nvm", label: "nvm-windows", operations: ["install", "use", "uninstall"] }, winget];
+  if (tool === "node") return [{ id: "nvm", label: "nvm-windows", operations: ["install", "use", "uninstall"] }];
   if (tool === "python") return [{ id: "uv", label: "uv", operations: ["install", "use", "uninstall"] }];
   if (tool === "rustc")
     return [{ id: "rustup", label: "rustup", operations: ["install", "upgrade", "use", "uninstall"] }];
-  if (["pnpm", "nvm", "bun", "uv", "git", "gh", "rustup", "go"].includes(tool)) return [winget];
+  if (["nvm", "uv", "rustup"].includes(tool)) return [winget];
+  if (["bun", "git", "gh", "go"].includes(tool)) return [winget];
   return [];
 }
 

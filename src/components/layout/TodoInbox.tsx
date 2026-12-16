@@ -6,7 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { listen } from "@tauri-apps/api/event";
 import { cleanKnownHosts, EC2_SSH_EVENT } from "@/lib/ec2-ssh-api";
 import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
 import { addInboxItem, clearInbox, dismissInboxItem, useInboxItems } from "@/lib/todo-inbox";
 
 interface Ec2SshChange {
@@ -135,14 +134,16 @@ export function TodoInbox() {
                       </Button>
                     )}
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     aria-label="忽略这条待办"
-                    className={cn("text-muted-foreground hover:text-foreground shrink-0 rounded p-1")}
+                    className="text-muted-foreground hover:text-foreground size-7 shrink-0"
                     onClick={() => dismissInboxItem(item.id)}
                   >
                     <X className="size-3.5" />
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}

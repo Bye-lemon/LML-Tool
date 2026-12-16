@@ -2,6 +2,7 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import EnvPage from "@/pages/EnvPage";
 import { ConfirmProvider } from "@/components/layout/ConfirmProvider";
 import { UnsavedChangesProvider } from "@/components/settings/UnsavedChangesProvider";
@@ -41,9 +42,17 @@ it("opens configuration in the existing tab row and guards tab changes and brows
     ],
     { initialEntries: ["/env/projects"] },
   );
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   expect(screen.getAllByRole("tablist")).toHaveLength(1);
-  expect(screen.getAllByRole("tab")).toHaveLength(5);
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "用户环境变量",
+    "项目管理",
+    "Profile 管理",
+  ]);
   expect(await screen.findByRole("tab", { name: "项目管理" })).toHaveAttribute("data-state", "active");
   fireEvent.change(screen.getByLabelText("env-projects"), { target: { value: "draft" } });
   await act(async () => {

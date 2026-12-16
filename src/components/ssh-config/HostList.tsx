@@ -101,14 +101,16 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
             );
             const active = host.id === selectedId;
             return (
-              <button
+              <Button
                 key={host.id}
                 type="button"
+                variant="outline"
+                size="bare"
                 aria-pressed={active}
                 onClick={() => onSelect(host)}
                 className={cn(
-                  "focus-windows w-full rounded-lg border px-3 py-2 text-left transition-colors",
-                  active ? "border-primary/50 bg-accent" : "hover:bg-accent/50",
+                  "interactive-card w-full rounded-lg px-3 py-2 text-left whitespace-normal",
+                  active ? "border-primary/50 bg-accent hover:bg-accent" : "bg-control/40",
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2">
@@ -129,7 +131,7 @@ export function SshHostList({ hosts, selectedId, issues, search, onSearchChange,
                 <span className="text-muted-foreground mt-0.5 block truncate font-mono text-xs">
                   {hostTarget(host)}
                 </span>
-              </button>
+              </Button>
             );
           })
         )}

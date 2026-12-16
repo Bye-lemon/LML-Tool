@@ -53,7 +53,6 @@ fn application_json_settings_migrate_once_and_keep_other_sections() {
             "nlp-cache.json",
             serde_json::json!({"directory": dir.join("cache").to_string_lossy()}),
         ),
-        ("project-sessions.json", serde_json::json!([])),
         (
             "development-sources.json",
             serde_json::json!({"schema": 1, "items": []}),
@@ -70,18 +69,12 @@ fn application_json_settings_migrate_once_and_keep_other_sections() {
         crate::commands::nlp_cache_settings().unwrap().directory,
         dir.join("cache").to_string_lossy()
     );
-    assert!(crate::project_session::list().unwrap().is_empty());
     assert!(crate::toolchain::workbench::custom_sources::list()
         .unwrap()
         .is_empty());
     let root = read_full_value().unwrap();
     assert_eq!(root["extension"]["keep"].as_str(), Some("unchanged"));
-    for section in [
-        "network_proxy",
-        "nlp_cache",
-        "project_sessions",
-        "development_sources",
-    ] {
+    for section in ["network_proxy", "nlp_cache", "development_sources"] {
         assert!(root.get(section).is_some());
         assert_eq!(root["config_migrations"][section].as_bool(), Some(true));
     }

@@ -103,19 +103,12 @@ export default function DatasetLabPage() {
     <PageShell wide>
       <ToolPageHead title="数据集实验室" />
       <Stepper value={String(step)} onValueChange={(value) => go(Number(value))} activationMode="manual">
-        <StepperList
-          aria-label="数据集分析步骤"
-          className="bg-background/90 sticky top-0 z-20 mb-4 grid min-w-0 grid-cols-3 gap-1 border-b py-2 backdrop-blur-sm"
-        >
+        <StepperList aria-label="数据集分析步骤" className="bg-background/90 sticky top-0 z-20 mb-4 backdrop-blur-sm">
           {["准备数据", "选择分析", "计算与结果"].map((label, i) => (
             <StepperItem key={label} value={String(i + 1)} disabled={i > 0 && !ready}>
-              <StepperTrigger
-                aria-current={step === i + 1 ? "step" : undefined}
-                disabled={i > 0 && !ready}
-                className="focus-windows hover:bg-accent data-[state=active]:bg-accent data-[state=active]:text-foreground data-[state=active]:after:bg-primary disabled:text-text-disabled relative h-auto min-h-11 w-full min-w-0 justify-start gap-2 rounded-md px-2 py-2 text-left whitespace-normal after:absolute after:right-2 after:bottom-0 after:left-2 after:h-0.5 after:rounded-full disabled:opacity-100"
-              >
-                <StepperIndicator className="size-6 font-mono" />
-                <StepperTitle className="min-w-0 text-xs leading-5 sm:text-sm">{label}</StepperTitle>
+              <StepperTrigger aria-current={step === i + 1 ? "step" : undefined} disabled={i > 0 && !ready}>
+                <StepperIndicator />
+                <StepperTitle className="min-w-0 truncate">{label}</StepperTitle>
               </StepperTrigger>
             </StepperItem>
           ))}

@@ -46,6 +46,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
       { id: "net-proxy", toolId: "net", label: "本地代理", path: "/net/proxy" },
       { id: "net-interface", toolId: "net", label: "网卡配置", path: "/net/interface" },
       { id: "env", toolId: "env", label: "环境变量", path: "/env" },
+      { id: "scenarios", toolId: "scenarios", label: "情景模式", path: "/scenarios" },
       { id: "ports", toolId: "ports", label: "端口管理", path: "/ports" },
       { id: "ssh-config", toolId: "ssh-config", label: "SSH 配置", path: "/ssh" },
       { id: "port-forward", toolId: "port-forward", label: "端口转发", path: "/ssh/forward" },

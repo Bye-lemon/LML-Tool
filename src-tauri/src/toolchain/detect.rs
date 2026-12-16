@@ -22,7 +22,21 @@ pub(super) fn run_command_timeout(
     args: &[&str],
     timeout: Duration,
 ) -> Result<CmdOutput, String> {
-    crate::process::run(Command::new(program).args(args), timeout).map(output_to_cmd)
+    run_command_timeout_env(program, args, &[], timeout)
+}
+
+pub(super) fn run_command_timeout_env(
+    program: &str,
+    args: &[&str],
+    envs: &[(&str, &str)],
+    timeout: Duration,
+) -> Result<CmdOutput, String> {
+    let mut command = Command::new(program);
+    command.args(args);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    crate::process::run(&mut command, timeout).map(output_to_cmd)
 }
 
 /// nvm-windows 为 cmd 脚本，统一经 `cmd /C nvm ...` 调用。

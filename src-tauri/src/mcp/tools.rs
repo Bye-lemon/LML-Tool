@@ -245,7 +245,7 @@ pub(super) async fn handle_tools_call(
             let backup_id = get("backup_id").ok_or("缺少 backup_id")?;
             let plan = crate::toolchain::workbench::sources::preview_restore(backup_id)?;
             let token = plan.token.clone();
-            let message = crate::toolchain::workbench::sources::apply_config(token)?;
+            let message = crate::toolchain::workbench::sources::apply_config_layers(token)?;
             Ok(serde_json::to_string_pretty(&serde_json::json!({
                 "plan": plan,
                 "message": message,

@@ -33,7 +33,6 @@ mod port_forward;
 mod ports;
 mod process;
 mod progress_channel;
-mod project_session;
 mod ssh_config;
 mod ssh_program;
 mod ssh_session;
@@ -47,6 +46,7 @@ mod unified_config;
 mod voice_input;
 mod webstack_mirror;
 mod webstack_scheduler;
+mod wifi_triggers;
 mod window_backdrop;
 mod window_chrome;
 mod window_state;
@@ -235,10 +235,8 @@ pub fn run() {
             commands::preview_environment_scene,
             commands::apply_environment_scene,
             commands::get_environment_scene_run,
-            commands::list_project_sessions,
-            commands::save_project_session,
-            commands::preview_project_session,
-            commands::start_project_session,
+            wifi_triggers::get_wifi_trigger_status,
+            wifi_triggers::list_wifi_ssid_options,
             commands::read_network_diagnostics,
             commands::run_network_probe,
             commands::capture_port_monitor_snapshot,
@@ -430,6 +428,7 @@ pub fn run() {
         })
         .setup(move |app| {
             webstack_scheduler::start(app.handle().clone());
+            wifi_triggers::start();
             // 端口转发：先挂状态，再在后台拉起随应用启动的隧道。
             let port_forward_state = port_forward::PortForwardState::new(app.handle().clone());
             port_forward_state.publish_global();

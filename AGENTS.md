@@ -74,6 +74,7 @@ npm run tauri:dev
 - 页面与组件只从 `src/components/ui/` 取控件；禁止 import `@ui-sdk/react|core`、`@radix-ui/*`、`@base-ui/*`、`lucide-react`、`recharts`（ESLint）。
 - 文件导入只用 `FileDropzone`，不写原生 `<input type="file">`；页面不新增裸 `<select>`（ESLint）。
 - 视图不拼 `invoke`/`invokeCommand`，不调 `window.confirm|alert`；确认用 `ConfirmProvider/useModals`，反馈用 `feedback.ts`/`toast`（ESLint）。
+- 开发环境与工具链页面只从 `src/components/ui/` 和领域共享件（`WorkbenchListRow`、`RelatedSourcesList`、`WorkbenchStatus`）取控件；新的行样式、状态标记先落共享件。裸 `<button>` 与重复的 `border-t px-3 py-2` 行标记由 ESLint 和 `npm run check:agent` 拦住。
 - `@ui-sdk/react` 与 `@ui-sdk/core` 必须精确同版本，不引 `@ui-sdk/core/web.css`；文档目录、链接和体积见 `npm run check:agent`。
 - React Compiler 覆盖全部 `src/**/*.tsx`，范围唯一来源 `scripts/react-compiler-scope.mjs`。派生值直接算；输入重置用组件内条件调整；Effect 只做外部同步与取消。
 
