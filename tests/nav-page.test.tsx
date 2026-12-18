@@ -206,6 +206,10 @@ it("uses the mirror TOC to render and scroll to an offscreen virtual section", a
     return this.hasAttribute("data-index") ? 280 : 400;
   });
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-index") ? 280 : 400;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(30000);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
     height: 280,

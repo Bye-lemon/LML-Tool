@@ -55,5 +55,5 @@
 - [x] hf-xet 已升级到 1.8.2（2026-12-13）：当前 `native-tls` + `no-default-cache` 组合下不再引入 chrono/humantime（`cargo tree -i humantime` 无此包），`XetSessionBuilder` 等公开 API 未变，`--ignored` 的真实网络冒烟用例通过。
 - [x] tokei 已升级到 15.0.0（2026-12-13）：项目用 `default-features = false`，`serde_yaml` 是可选 `yaml` 特性、不参与编译；锁文件只动 tokei / toml / toml_datetime，`code_stats` 单测全过。
 - [ ] tokenizers：卡点是 1.0.0-rc.6 的 `Encoding` 去掉了 token 文本与 offsets（`tk-encode` 只剩 ids/type_ids/attention_mask），分词高亮无法实现；0.23.2 仅多一个 `paste` 的 unmaintained 提示。触发条件：1.0 恢复 offsets/token 文本并发布正式版。
-- [ ] @tanstack/react-virtual 固定在 3.14.3：3.14.31 在 jsdom 下让虚拟化导航列表清空可见区间；3.15 发布后验证并在测试里重新覆盖该行为。
+- [x] @tanstack/react-virtual 已升级到 3.15.3（2026-12-18，virtual-core 3.22.1）：`getRect` 改读 `clientWidth`/`clientHeight`，`tests/nav-page.test.tsx` 补齐几何 mock 后原用例通过。
 - [x] eslint 已升级到 10.17.0（2026-12-13）：`eslint-plugin-jsx-a11y@6.10.2` 的 peer 仍停在 ^9，但规则在 ESLint 10 下实测正常，用 `package.json` 的 `overrides` 指向根 eslint 版本越过；`@eslint/js` 在 ESLint 10 不再是传递依赖，已显式声明。

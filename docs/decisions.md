@@ -19,11 +19,11 @@
 
 | 项 | 状态 | 原因 / 触发条件 |
 | --- | --- | --- |
-| `@tanstack/react-virtual` | 固定 `3.14.3` | 3.14.31 在 jsdom 下让虚拟化导航列表渲染后清空可见区间（`tests/nav-page.test.tsx`）；3.15 发布后验证并恢复覆盖再升级。 |
 | `chrono` | 不迁移 | 0.4.46 有 RUSTSEC-2026-0543（unmaintained）。xet 自 1.8.2 起已不再拉 chrono；残留来自本项目直用与 `tera`（tokei 的构建依赖，经 chrono-tz → chrono）。迁移本项目调用无法移除该 crate，等 tokei 的构建依赖不再用 chrono-tz，或本项目改用 time/jiff 且不牵动该链路。 |
 | `tokenizers` | 暂不升级 | 0.23.2 的 `Encoding` 提供 token 文本与 offsets，分词高亮依赖它们；1.0.0-rc.6 的 `Encoding`（`tk-encode`）只剩 `ids`/`type_ids`/`attention_mask`，两者都没有。自己按解码结果重对齐要在 byte-level BPE 上处理被切断的 UTF-8 与 normalizer 改写，等于重写库内部映射，不可靠。代价只剩 `paste`（unmaintained advisory，`cargo audit` 默认不因此失败）。触发条件：`tk-encode` 的 `Encoding` 重新提供 offsets 或 token 文本，且 `tokenizers` 发布 1.0 正式版。 |
 | `pin-utils`（AWS SDK） | 暂缓 | 需整条 AWS SDK 升级才可能移除，成本高于收益。 |
 
+- 解除记录（2026-12-18）：`@tanstack/react-virtual` 升级到 `3.15.3`（`@tanstack/virtual-core` `3.22.1`）；`getRect` 改读 `clientWidth`/`clientHeight`，`tests/nav-page.test.tsx` 补齐几何 mock 后原用例通过。
 - 安全审计：`npm audit --registry=https://registry.npmjs.org`（镜像源不实现 audit API）与 `cargo audit --file src-tauri/Cargo.lock`；CI 每次推送执行。
 - DSH 沙箱内 `cargo update/fetch` 可能因 schannel 报 `SEC_E_NO_CREDENTIALS`，`npm` 缓存需指向工作区；这是环境限制，不是依赖故障。
 
