@@ -1,7 +1,13 @@
 use super::diagnostics::{self, Diagnostic, Timings};
 use super::{
-    audio::Recording, context::ContextReader, delivery, hotkey::Action, keyboard::Hook,
-    session::Session, settings, signal,
+    audio::Recording,
+    context::ContextReader,
+    delivery,
+    hotkey::Action,
+    keyboard::Hook,
+    segments::{OrderedChunks, Segment, Segmenter},
+    session::Session,
+    settings, signal,
 };
 use serde::Serialize;
 use std::{
@@ -182,7 +188,7 @@ impl Service {
     }
     pub fn configure(&self, mut config: settings::Settings) -> Result<(), String> {
         config.validate()?;
-        config.provider = Some("minimax".into());
+        config.provider = Some("deepseek".into());
         settings::save(config.clone())?;
         self.enabled.store(false, Ordering::Release);
         self.cancelled.store(true, Ordering::Release);
@@ -214,6 +220,151 @@ fn publish(status: &Mutex<Status>, session: &Session, context_available: bool) {
     }
 }
 
+struct TurnState {
+    id: u64,
+    ordered: OrderedChunks,
+    raw: String,
+    next_chunk: usize,
+    total_chunks: Option<usize>,
+    transcribe_started: Option<Instant>,
+    polish_started: bool,
+}
+
+impl TurnState {
+    fn new(id: u64) -> Self {
+        Self {
+            id,
+            ordered: OrderedChunks::new(),
+            raw: String::new(),
+            next_chunk: 0,
+            total_chunks: None,
+            transcribe_started: None,
+            polish_started: false,
+        }
+    }
+
+    fn append_ready(&mut self, ready: Vec<String>) {
+        for piece in ready {
+            append_transcript(&mut self.raw, &piece);
+        }
+    }
+
+    fn all_chunks_ready(&self) -> bool {
+        self.total_chunks.is_some() && self.ordered.is_complete()
+    }
+}
+
+struct PendingDelivery {
+    id: u64,
+    raw_text: String,
+    polished_text: String,
+    text: String,
+    warning: Option<String>,
+}
+
+enum WorkResult {
+    Transcribed {
+        id: u64,
+        index: usize,
+        result: Result<String, String>,
+        elapsed_ms: u64,
+    },
+    Polished {
+        id: u64,
+        polished: String,
+        warning: Option<String>,
+        elapsed_ms: u64,
+    },
+}
+
+/// 分片在停顿处切开；英文跨段时补一个空格，中文直接拼接，避免把两个词粘在一起。
+fn append_transcript(dst: &mut String, piece: &str) {
+    if piece.is_empty() {
+        return;
+    }
+    let boundary = dst
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+        && piece
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric());
+    if boundary {
+        dst.push(' ');
+    }
+    dst.push_str(piece);
+}
+
+fn submit_segment(
+    active_turn: &mut TurnState,
+    segment: Segment,
+    sample_rate: u32,
+    cancelled: &Arc<AtomicBool>,
+    work_tx: &mpsc::Sender<WorkResult>,
+) {
+    let index = active_turn.next_chunk;
+    active_turn.next_chunk += 1;
+    if active_turn.transcribe_started.is_none() {
+        active_turn.transcribe_started = Some(Instant::now());
+    }
+    let id = active_turn.id;
+    let abort = cancelled.clone();
+    let tx = work_tx.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let result = match signal::prepare(&segment.samples, sample_rate) {
+            Ok(pcm) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                super::provider::transcribe(&pcm, &abort)
+            }))
+            .unwrap_or_else(|_| Err("语音识别工作线程异常".into())),
+            Err(error) => Err(error),
+        };
+        let _ = tx.send(WorkResult::Transcribed {
+            id,
+            index,
+            result,
+            elapsed_ms: diagnostics::milliseconds(started.elapsed()),
+        });
+    });
+}
+
+fn submit_polish(
+    id: u64,
+    raw: String,
+    context: Option<String>,
+    scene: settings::Scene,
+    config: settings::Settings,
+    cancelled: &Arc<AtomicBool>,
+    work_tx: &mpsc::Sender<WorkResult>,
+) {
+    let abort = cancelled.clone();
+    let tx = work_tx.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            super::provider::polish(&raw, context.as_deref(), &scene, &config, &abort)
+        }));
+        let (polished, warning) = match result {
+            Ok(Ok(text)) => (text, None),
+            Ok(Err(error)) => (
+                raw.clone(),
+                Some(format!("整理未完成，已使用原转写：{error}")),
+            ),
+            Err(_) => (
+                raw.clone(),
+                Some("整理未完成，已使用原转写：语音整理工作线程异常".into()),
+            ),
+        };
+        let _ = tx.send(WorkResult::Polished {
+            id,
+            polished,
+            warning,
+            elapsed_ms: diagnostics::milliseconds(started.elapsed()),
+        });
+    });
+}
+
 fn run(
     receiver: mpsc::Receiver<Action>,
     status: Arc<Mutex<Status>>,
@@ -224,19 +375,24 @@ fn run(
 ) {
     let mut session = Session::default();
     let mut overlay_active = false;
+    let mut reposition_overlay = false;
     let mut feedback: Option<Feedback> = None;
     let mut position_guard = false;
-    let mut capture_notice: Option<String> = None;
+    let mut capture_notice = None;
     let mut observed_phase = super::session::Phase::Idle;
     let mut last_activity_phase = activity_phase(super::session::Phase::Idle);
     let mut recording: Option<Recording> = None;
     let mut prepared: Option<Recording> = None;
+    let mut segmenter: Option<Segmenter> = None;
+    let mut turn: Option<TurnState> = None;
+    let mut pending_delivery: Option<PendingDelivery> = None;
+    let mut sample_rate = 16_000u32;
     let mut id = 0;
     let mut context_available = false;
     let mut context_text = None;
     let mut scene = settings::Scene::Plain;
     let mut executable = String::new();
-    let mut raw_text = None;
+    let mut raw_text: Option<String> = None;
     let mut timings = Timings::default();
     let mut started = Instant::now();
     let mut released = None::<Instant>;
@@ -244,38 +400,36 @@ fn run(
     let mut method = settings::DeliveryMethod::Unicode;
     let mut matched_rule = false;
     let mut delivery_state = String::new();
-    let (stage_tx, stage_rx) = mpsc::channel::<(u64, String, bool, u64)>();
+    let (work_tx, work_rx) = mpsc::channel::<WorkResult>();
     let mut config = settings::load().unwrap_or_default();
-    let mut active_job = None;
-    let (result_tx, result_rx) =
-        mpsc::channel::<(u64, Result<(String, Option<String>), String>, Timings)>();
+    let mut overlay_status = super::overlay::OverlayStatusPublisher::new(app.clone());
+
     loop {
         if config.enabled
             && prepared.is_none()
             && recording.is_none()
+            && turn.is_none()
+            && pending_delivery.is_none()
             && (session.phase == super::session::Phase::Idle
                 || (session.phase == super::session::Phase::Failed
                     && enabled.load(Ordering::Acquire)))
-            && active_job.is_none()
         {
-            let idle = active_job.is_none();
-            if idle {
-                enabled.store(false, Ordering::Release);
-                if let Ok(mut status) = status.lock() {
-                    status.phase = "preparing".into();
-                    status.recorder_ready = false;
-                    status.overlay_phase = feedback
-                        .as_ref()
-                        .filter(|f| Instant::now() < f.until)
-                        .map(|f| f.phase.clone())
-                        .unwrap_or_else(|| "preparing".into());
-                }
-                super::overlay::update(&app, true);
-                overlay_active = true;
+            enabled.store(false, Ordering::Release);
+            if let Ok(mut status) = status.lock() {
+                status.phase = "preparing".into();
+                status.recorder_ready = false;
+                status.overlay_phase = feedback
+                    .as_ref()
+                    .filter(|f| Instant::now() < f.until)
+                    .map(|f| f.phase.clone())
+                    .unwrap_or_else(|| "preparing".into());
             }
-            match Recording::prepare(
+            super::overlay::update(&app, true);
+            overlay_active = true;
+            match Recording::prepare_with_pre_roll(
                 config.microphone_id.as_deref(),
                 config.microphone.as_deref(),
+                config.pre_roll_enabled,
             ) {
                 Ok(stream) => {
                     prepared = Some(stream);
@@ -286,17 +440,16 @@ fn run(
                 }
                 Err(error) => {
                     enabled.store(false, Ordering::Release);
-                    if idle {
-                        session.phase = super::session::Phase::Failed;
-                        session.error = Some(format!("麦克风准备失败：{error}；重新准备后再输入"));
-                        feedback = Some(Feedback::new("failed"));
-                    }
+                    session.phase = super::session::Phase::Failed;
+                    session.error = Some(format!("麦克风准备失败：{error}；重新准备后再输入"));
+                    feedback = Some(Feedback::new("failed"));
                 }
             }
         }
+
         match receiver.recv_timeout(Duration::from_millis(15)) {
             Ok(Action::Begin) => {
-                if active_job.is_some() || recording.is_some() {
+                if turn.is_some() || pending_delivery.is_some() || recording.is_some() {
                     continue;
                 }
                 cancelled.store(false, Ordering::Release);
@@ -311,7 +464,6 @@ fn run(
                 let start = (|| -> Result<(), String> {
                     config = settings::load()?;
                     if !config.enabled {
-                        diagnostic_pending = false;
                         return Ok(());
                     }
                     let target = reader.target()?;
@@ -325,12 +477,14 @@ fn run(
                     if executable.is_empty() {
                         config.read_context = false;
                     }
-                    recording = Some(
-                        prepared
-                            .take()
-                            .ok_or("麦克风尚未准备，请重新准备后再输入")?
-                            .activate()?,
-                    );
+                    let activated = prepared
+                        .take()
+                        .ok_or("麦克风尚未准备，请重新准备后再输入")?
+                        .activate()?;
+                    sample_rate = activated.sample_rate();
+                    segmenter = Some(Segmenter::new(sample_rate));
+                    turn = Some(TurnState::new(id));
+                    recording = Some(activated);
                     timings.capture_start_ms = Some(diagnostics::milliseconds(started.elapsed()));
                     position_guard = reader.capture_position(&target)?;
                     context_text = if config.read_context
@@ -346,6 +500,9 @@ fn run(
                 })();
                 if let Err(error) = start {
                     recording = None;
+                    segmenter = None;
+                    turn = None;
+                    pending_delivery = None;
                     feedback = Some(Feedback::new("failed"));
                     if prepared.is_none() && recording.is_none() {
                         enabled.store(false, Ordering::Release);
@@ -356,98 +513,54 @@ fn run(
                         session.error = Some(error);
                         session.phase = super::session::Phase::Failed;
                     }
+                } else if recording.is_some() {
+                    reposition_overlay = true;
                 }
             }
             Ok(Action::Release) => {
-                if let Some(recording) = recording.take() {
+                if let Some(active_recording) = recording.take() {
                     released = Some(Instant::now());
                     timings.recording_ms = Some(diagnostics::milliseconds(started.elapsed()));
-                    capture_notice = recording.notice();
-                    match recording
-                        .stop()
-                        .and_then(|(samples, rate)| signal::prepare(&samples, rate))
-                    {
-                        Ok(samples) => {
-                            if session.release(id, signal::has_signal(&samples)) {
-                                let tx = result_tx.clone();
-                                let config = config.clone();
-                                let abort = cancelled.clone();
-                                let job_id = id;
-                                active_job = Some(job_id);
-                                let context = context_text.clone();
-                                let scene = scene.clone();
-                                let executable = executable.clone();
-                                let stage_tx = stage_tx.clone();
-                                std::thread::spawn(move || {
-                                    let mut job_timings = Timings::default();
-                                    let result = std::panic::catch_unwind(
-                                        std::panic::AssertUnwindSafe(|| {
-                                            let transcribe_started = Instant::now();
-                                            let transcription = super::provider::transcribe(
-                                                &samples,
-                                                config.language.as_deref(),
-                                                &abort,
-                                            );
-                                            job_timings.transcribe_ms =
-                                                Some(diagnostics::milliseconds(
-                                                    transcribe_started.elapsed(),
-                                                ));
-                                            let text = transcription?;
-                                            let do_polish = config.polish
-                                                && !matches!(
-                                                    scene,
-                                                    settings::Scene::Code
-                                                        | settings::Scene::Terminal
-                                                );
-                                            let _ = stage_tx.send((
-                                                job_id,
-                                                text.clone(),
-                                                do_polish,
-                                                job_timings.transcribe_ms.unwrap_or_default(),
-                                            ));
-                                            if do_polish && !text.is_empty() {
-                                                let polish_started = Instant::now();
-                                                let polished = super::provider::polish(
-                                                    &text,
-                                                    context.as_deref(),
-                                                    &scene,
-                                                    &config,
-                                                    &abort,
-                                                );
-                                                job_timings.polish_ms =
-                                                    Some(diagnostics::milliseconds(
-                                                        polish_started.elapsed(),
-                                                    ));
-                                                match polished {
-                                                    Ok(output) => Ok((output, None)),
-                                                    Err(error) => Ok((
-                                                        text,
-                                                        Some(format!(
-                                                            "整理未完成，已使用原转写：{error}"
-                                                        )),
-                                                    )),
-                                                }
-                                            } else {
-                                                Ok((text, None))
-                                            }
-                                        }),
-                                    )
-                                    .unwrap_or_else(|_| Err("语音识别工作线程异常".into()));
-                                    let result = result.map(|(text, warning)| {
-                                        (
-                                            super::text_rules::replace(
-                                                &text,
-                                                &executable,
-                                                &config.replacements,
-                                            ),
-                                            warning,
-                                        )
-                                    });
-                                    let _ = tx.send((job_id, result, job_timings));
-                                });
+                    capture_notice = active_recording.notice();
+                    match active_recording.stop() {
+                        Ok((samples, _)) => {
+                            let mut final_segments = Vec::new();
+                            if let Some(mut active_segmenter) = segmenter.take() {
+                                let mut produced = active_segmenter.push(&samples);
+                                final_segments.append(&mut produced);
+                                final_segments.append(&mut active_segmenter.finish());
+                            }
+                            let mut clear_turn = false;
+                            if let Some(active_turn) = turn.as_mut() {
+                                if active_turn.next_chunk == 0 && final_segments.is_empty() {
+                                    session.release(id, false);
+                                    raw_text = None;
+                                    clear_turn = true;
+                                } else if session.release(id, true) {
+                                    for segment in final_segments {
+                                        submit_segment(
+                                            active_turn,
+                                            segment,
+                                            sample_rate,
+                                            &cancelled,
+                                            &work_tx,
+                                        );
+                                    }
+                                    let total = active_turn.next_chunk;
+                                    active_turn.total_chunks = Some(total);
+                                    let ready = active_turn.ordered.seal(total);
+                                    active_turn.append_ready(ready);
+                                } else {
+                                    clear_turn = true;
+                                }
+                            }
+                            if clear_turn {
+                                turn = None;
                             }
                         }
                         Err(error) => {
+                            segmenter = None;
+                            turn = None;
                             session.fail(id, error);
                         }
                     }
@@ -462,6 +575,9 @@ fn run(
                 ) {
                     cancelled.store(true, Ordering::Release);
                     recording = None;
+                    segmenter = None;
+                    turn = None;
+                    pending_delivery = None;
                     session.cancel();
                     raw_text = None;
                     feedback = Some(Feedback::new("cancelled"));
@@ -470,6 +586,9 @@ fn run(
             Ok(Action::Configure) => {
                 recording = None;
                 prepared = None;
+                segmenter = None;
+                turn = None;
+                pending_delivery = None;
                 session.cancel();
                 raw_text = None;
                 feedback = None;
@@ -488,112 +607,221 @@ fn run(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
-        while let Ok((job_id, text, polish, elapsed)) = stage_rx.try_recv() {
-            if active_job == Some(job_id) && session.phase == super::session::Phase::Recognizing {
-                raw_text = Some(text);
-                timings.transcribe_ms = Some(elapsed);
-                if polish {
-                    session.polishing(job_id);
+
+        // 录音中持续消费尚未处理的新采样，切出停顿片段并发给转写。
+        if let (Some(active_recording), Some(active_segmenter), Some(active_turn)) =
+            (recording.as_ref(), segmenter.as_mut(), turn.as_mut())
+        {
+            let samples = active_recording.drain();
+            if !samples.is_empty() {
+                let produced = active_segmenter.push(&samples);
+                for segment in produced {
+                    submit_segment(active_turn, segment, sample_rate, &cancelled, &work_tx);
                 }
             }
         }
-        while let Ok((job_id, result, job_timings)) = result_rx.try_recv() {
-            if active_job == Some(job_id) {
-                timings.transcribe_ms = job_timings.transcribe_ms.or(timings.transcribe_ms);
-                timings.polish_ms = job_timings.polish_ms;
-                active_job = None;
-                if cancelled.load(Ordering::Acquire) {
-                    session.cancel();
-                    raw_text = None;
-                    continue;
-                }
-            }
+
+        while let Ok(result) = work_rx.try_recv() {
             match result {
-                Ok((text, warning)) => {
-                    if session.complete(job_id, text) {
-                        let delivery_started = Instant::now();
-                        let delivery = reader.target().and_then(|current| {
-                            if !session.claim_delivery(job_id, &current) {
-                                #[cfg(debug_assertions)]
-                                eprintln!("Voice input target changed: expected={:?}, current={current:?}", session.target);
-                                return Err("输入目标已变化，结果已保留".into());
+                WorkResult::Transcribed {
+                    id: job_id,
+                    index,
+                    result,
+                    elapsed_ms,
+                } => {
+                    if !turn.as_ref().is_some_and(|state| state.id == job_id) {
+                        continue;
+                    }
+                    match result {
+                        Ok(text) => {
+                            if let Some(active_turn) = turn.as_mut() {
+                                let ready = active_turn.ordered.insert(index, text);
+                                active_turn.append_ready(ready);
                             }
-                            delivery::validate_text(
-                                &scene,
-                                method != settings::DeliveryMethod::Unicode,
-                                session.text.as_deref().unwrap_or_default(),
-                            )?;
-                            if method != settings::DeliveryMethod::Unicode {
-                                let owner = app
-                                    .get_webview_window("main")
-                                    .ok_or("主窗口不可用")?
-                                    .hwnd()
-                                    .map_err(|e| e.to_string())?;
-                                super::clipboard::paste_with_method(
-                                    &reader,
-                                    &current,
-                                    windows::Win32::Foundation::HWND(
-                                        owner.0,
-                                    ),
-                                    session.text.as_deref().unwrap_or_default(),
-                                    &cancelled,
-                                    method,
-                                )
-                            } else {
-                                delivery::type_text(
-                                    &reader,
-                                    &current,
-                                    session.text.as_deref().unwrap_or_default(),
-                                    &cancelled,
-                                )
-                            }
-                        });
-                        timings.delivery_ms =
-                            Some(diagnostics::milliseconds(delivery_started.elapsed()));
-                        timings.release_to_delivery_ms =
-                            released.map(|v| diagnostics::milliseconds(v.elapsed()));
-                        if cancelled.load(Ordering::Acquire) {
-                            session.cancel();
+                        }
+                        Err(error) => {
+                            timings.transcribe_ms.get_or_insert(elapsed_ms);
+                            session.fail(job_id, format!("第 {} 段转写失败：{error}", index + 1));
+                            // 录音中也可能有分片先失败；必须同时停掉当前采集，
+                            // 否则 recording 会一直占着麦克风，下一次 Begin 也被挡住。
+                            recording = None;
+                            turn = None;
+                            segmenter = None;
                             raw_text = None;
-                        } else {
-                            match delivery {
-                                Ok(()) => {
-                                    delivery_state =
-                                        if method == settings::DeliveryMethod::CopyOnly {
-                                            "copied"
-                                        } else {
-                                            "sent"
-                                        }
-                                        .into();
-                                    session.inserted(job_id);
-                                    session.error = warning;
-                                    feedback = Some(Feedback::new(if session.error.is_some() {
-                                        "warning"
-                                    } else {
-                                        &delivery_state
-                                    }));
-                                }
-                                Err(error) => {
-                                    delivery_state = "blocked".into();
-                                    #[cfg(debug_assertions)]
-                                    eprintln!("Voice input delivery failed: {error}");
-                                    session.fail(job_id, error);
-                                    feedback = Some(Feedback::new("blocked"));
-                                }
-                            }
                         }
                     }
                 }
-                Err(error) => {
-                    session.fail(job_id, error);
+                WorkResult::Polished {
+                    id: job_id,
+                    polished,
+                    warning,
+                    elapsed_ms,
+                } => {
+                    if !turn.as_ref().is_some_and(|state| state.id == job_id) {
+                        continue;
+                    }
+                    timings.polish_ms = Some(elapsed_ms);
+                    if let Some(active_turn) = turn.take() {
+                        let text = super::text_rules::replace(
+                            &polished,
+                            &executable,
+                            &config.replacements,
+                        );
+                        pending_delivery = Some(PendingDelivery {
+                            id: job_id,
+                            raw_text: active_turn.raw,
+                            polished_text: polished,
+                            text,
+                            warning,
+                        });
+                    }
                 }
             }
         }
+
+        if pending_delivery.is_none()
+            && turn
+                .as_ref()
+                .is_some_and(|state| !state.polish_started && state.all_chunks_ready())
+        {
+            if let Some(mut active_turn) = turn.take() {
+                let raw = std::mem::take(&mut active_turn.raw);
+                raw_text = Some(raw.clone());
+                timings.transcribe_ms = Some(diagnostics::milliseconds(
+                    active_turn.transcribe_started.unwrap_or(started).elapsed(),
+                ));
+                let do_polish = config.polish
+                    && !matches!(scene, settings::Scene::Code | settings::Scene::Terminal)
+                    && !raw.is_empty();
+                if do_polish {
+                    if session.polishing(id) {
+                        active_turn.polish_started = true;
+                        submit_polish(
+                            id,
+                            raw,
+                            context_text.clone(),
+                            scene.clone(),
+                            config.clone(),
+                            &cancelled,
+                            &work_tx,
+                        );
+                        turn = Some(active_turn);
+                    }
+                } else {
+                    let polished = raw.clone();
+                    let text = super::text_rules::replace(&raw, &executable, &config.replacements);
+                    pending_delivery = Some(PendingDelivery {
+                        id,
+                        raw_text: raw,
+                        polished_text: polished,
+                        text,
+                        warning: None,
+                    });
+                }
+            }
+        }
+
+        if let Some(pending) = pending_delivery.take() {
+            let job_id = pending.id;
+            if session.complete(job_id, pending.text.clone()) {
+                let delivery_started = Instant::now();
+                let delivery = reader.target().and_then(|current| {
+                    if !session.claim_delivery(job_id, &current) {
+                        #[cfg(debug_assertions)]
+                        eprintln!(
+                            "Voice input target changed: expected={:?}, current={current:?}",
+                            session.target
+                        );
+                        return Err("输入目标已变化，结果已保留".into());
+                    }
+                    delivery::validate_text(
+                        &scene,
+                        method != settings::DeliveryMethod::Unicode,
+                        session.text.as_deref().unwrap_or_default(),
+                    )?;
+                    if method != settings::DeliveryMethod::Unicode {
+                        let owner = app
+                            .get_webview_window("main")
+                            .ok_or("主窗口不可用")?
+                            .hwnd()
+                            .map_err(|e| e.to_string())?;
+                        super::clipboard::paste_with_method(
+                            &reader,
+                            &current,
+                            windows::Win32::Foundation::HWND(owner.0),
+                            session.text.as_deref().unwrap_or_default(),
+                            &cancelled,
+                            method,
+                        )
+                    } else {
+                        delivery::type_text(
+                            &reader,
+                            &current,
+                            session.text.as_deref().unwrap_or_default(),
+                            &cancelled,
+                        )
+                    }
+                });
+                timings.delivery_ms = Some(diagnostics::milliseconds(delivery_started.elapsed()));
+                timings.release_to_delivery_ms =
+                    released.map(|value| diagnostics::milliseconds(value.elapsed()));
+                if cancelled.load(Ordering::Acquire) {
+                    session.cancel();
+                    raw_text = None;
+                } else {
+                    match delivery {
+                        Ok(()) => {
+                            delivery_state = if method == settings::DeliveryMethod::CopyOnly {
+                                "copied"
+                            } else {
+                                "sent"
+                            }
+                            .into();
+                            // 只有真正交付成功后才把这次文本写成“自动写入结果”；
+                            // 切走窗口、校验失败或写入中被取消时只保留可恢复结果，不污染历史。
+                            let mut warning = pending.warning.clone();
+                            if let Err(error) =
+                                super::history::record(super::history::DictationRecord::new(
+                                    executable.clone(),
+                                    pending.raw_text.clone(),
+                                    pending.polished_text.clone(),
+                                    pending.text.clone(),
+                                ))
+                            {
+                                let note = format!("听写历史保存失败：{error}");
+                                warning = Some(match warning {
+                                    Some(existing) => format!("{existing}；{note}"),
+                                    None => note,
+                                });
+                            }
+                            session.inserted(job_id);
+                            session.error = warning;
+                            feedback = Some(Feedback::new(if session.error.is_some() {
+                                "warning"
+                            } else {
+                                &delivery_state
+                            }));
+                        }
+                        Err(error) => {
+                            delivery_state = "blocked".into();
+                            #[cfg(debug_assertions)]
+                            eprintln!("Voice input delivery failed: {error}");
+                            session.fail(job_id, error);
+                            feedback = Some(Feedback::new("blocked"));
+                        }
+                    }
+                }
+            }
+        }
+
         if let Some(error) = recording.as_ref().and_then(Recording::error) {
             recording = None;
+            segmenter = None;
+            turn = None;
             enabled.store(false, Ordering::Release);
             session.fail(id, error);
         }
+
         publish(&status, &session, context_available);
         if session.phase == super::session::Phase::Failed
             && observed_phase != super::session::Phase::Failed
@@ -649,7 +877,8 @@ fn run(
                         | super::session::Phase::Recognizing
                         | super::session::Phase::Polishing
                 )
-                && active_job.is_none()
+                && turn.is_none()
+                && pending_delivery.is_none()
             {
                 let outcome = if session.phase == super::session::Phase::Failed {
                     if delivery_state == "blocked" {
@@ -686,16 +915,23 @@ fn run(
                 diagnostic_pending = false;
             }
         }
-        // 状态锁在上面那个块结束时就放了；notify() 会重新列举，其中又要锁一次状态。
+        // 必须先释放状态锁再发事件：Tauri 的 emit 可能等待 WebView 主线程，
+        // 主线程上的 voice_input_status 又需要这把锁，持锁 emit 会形成锁反转。
+        let overlay_snapshot = status.lock().ok().map(|snapshot| snapshot.clone());
+        if let Some(snapshot) = overlay_snapshot {
+            overlay_status.publish(&snapshot);
+        }
+        // 状态锁在上面已经放了；notify() 会重新列举，其中又要锁一次状态。
         let current = activity_phase(session.phase);
         if current != last_activity_phase {
             last_activity_phase = current;
             crate::activity::notify();
         }
         let active = active || feedback.is_some();
-        if active != overlay_active {
+        if active != overlay_active || (active && reposition_overlay) {
             super::overlay::update(&app, active);
             overlay_active = active;
+            reposition_overlay = false;
         }
     }
 }
@@ -713,6 +949,17 @@ mod tests {
         assert_eq!(activity_phase(Phase::Idle), None);
         assert_eq!(activity_phase(Phase::Ready), None);
         assert_eq!(activity_phase(Phase::Failed), None);
+    }
+    #[test]
+    fn transcript_chunks_keep_chinese_together_and_separate_ascii_words() {
+        let mut text = String::from("今天讨论 say");
+        append_transcript(&mut text, "it 的延迟");
+        assert_eq!(text, "今天讨论 say it 的延迟");
+        let mut chinese = String::from("第一句");
+        append_transcript(&mut chinese, "第二句");
+        assert_eq!(chinese, "第一句第二句");
+        append_transcript(&mut chinese, "");
+        assert_eq!(chinese, "第一句第二句");
     }
     #[test]
     fn starting_or_cancelling_does_not_remove_recoverable_result() {

@@ -59,7 +59,7 @@ export default function LlmSettings() {
         reset(values);
         setSavedApiKey(values.api_key);
         disposeHomePageAgent();
-        toast.success("页面自动化模型已保存");
+        toast.success("模型配置已保存");
       } catch (e) {
         toast.error("保存失败", String(e));
       }
@@ -72,8 +72,8 @@ export default function LlmSettings() {
       <fieldset disabled={formStatus.isSubmitting || save.isPending} className="min-w-0">
         <SettingsSection
           id="general-llm-title"
-          title="页面自动化 LLM"
-          hint="OpenAI 兼容接口；测试连接会向该接口发送请求。"
+          title="模型服务"
+          hint="页面自动化与智能输入法共用接口地址、API Key 和模型。语音输入通过该地址的 DeepSeek 语音识别接口转写；测试连接只调用对话接口。"
         >
           <div className="space-y-4">
             <FormTextField
@@ -113,7 +113,7 @@ export default function LlmSettings() {
               name="model"
               label="模型"
               type="text"
-              placeholder="deepseek-chat"
+              placeholder="deepseek-flash"
               spellCheck={false}
               autoComplete="off"
             />

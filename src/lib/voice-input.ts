@@ -24,7 +24,6 @@ export interface VoiceSettings {
   /** 优先按设备 id 选择，找不到再按 microphone 名字；旧设置没有该字段。 */
   microphone_id?: string | null;
   provider: string | null;
-  language: string | null;
   vocabulary: string[];
   app_rules: {
     executable: string;
@@ -36,6 +35,10 @@ export interface VoiceSettings {
   replacements?: VoiceReplacement[];
   read_context: boolean;
   polish: boolean;
+  /** 预录缓冲：启用语音输入期间保持麦克风采集；默认关闭。 */
+  pre_roll_enabled: boolean;
+  /** 仅在本机保存听写历史；默认关闭。 */
+  save_history: boolean;
 }
 export interface VoiceStatus {
   phase: string;
@@ -61,8 +64,42 @@ export interface VoiceStatus {
   /** 录音中断等提示；不表示本次输入失败。 */
   notice?: string | null;
 }
+export interface VoiceProviderStatus {
+  ready: boolean;
+  model: string;
+  problem: string | null;
+}
+export interface VoiceHistoryEntry {
+  id: string;
+  /** 首次记录时间（Unix 毫秒）。 */
+  created_at: number;
+  /** 最后一次改成与自动结果不同内容的时间（Unix 毫秒）；未修正时为空。 */
+  corrected_at: number | null;
+  /** 听写时的前台进程名；未知时为空串。 */
+  executable: string;
+  raw_text: string;
+  polished_text: string;
+  delivered_text: string;
+  final_text: string;
+}
+export interface VoiceCorrectionSuggestion {
+  from: string;
+  to: string;
+  /** 英文词等纯 ASCII 原词建议启用完整词匹配。 */
+  word_boundary: boolean;
+  /** 可另行勾选加入个人词典的短术语；仅为建议。 */
+  vocabulary: string | null;
+}
 export const loadVoiceSettings = () => invoke<VoiceSettings>("voice_input_settings");
 export const saveVoiceSettings = (settings: VoiceSettings) => invoke<void>("voice_input_save_settings", { settings });
 export const getVoiceStatus = () => invoke<VoiceStatus>("voice_input_status");
 export const cancelVoiceInput = () => invoke<void>("voice_input_cancel");
 export const getVoiceDevices = () => invoke<VoiceDevice[]>("voice_input_devices");
+export const getVoiceProviderStatus = () => invoke<VoiceProviderStatus>("voice_input_provider_status");
+export const listVoiceHistory = () => invoke<VoiceHistoryEntry[]>("voice_history_list");
+export const correctVoiceHistory = (id: string, finalText: string) =>
+  invoke<VoiceHistoryEntry>("voice_history_correct", { id, finalText });
+export const deleteVoiceHistory = (id: string) => invoke<void>("voice_history_delete", { id });
+export const clearVoiceHistory = () => invoke<void>("voice_history_clear");
+export const getVoiceCorrectionSuggestions = (id: string) =>
+  invoke<VoiceCorrectionSuggestion[]>("voice_history_suggestions", { id });

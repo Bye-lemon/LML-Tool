@@ -17,7 +17,7 @@ export interface NavGroupDef {
 export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
     key: "minimax",
-    title: "MMX 工具箱",
+    title: "智能输入",
     keepGroup: true,
     items: [{ id: "smart-input", toolId: "minimax", label: "智能输入法", path: "/minimax/smart-input" }],
   },

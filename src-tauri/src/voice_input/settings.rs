@@ -43,12 +43,15 @@ pub struct Settings {
     pub microphone_id: Option<String>,
     /// Legacy local settings must not silently start uploading microphone audio.
     pub provider: Option<String>,
-    pub language: Option<String>,
     pub vocabulary: Vec<String>,
     pub app_rules: Vec<AppRule>,
     pub read_context: bool,
     pub polish: bool,
     pub replacements: Vec<super::text_rules::Replacement>,
+    /// 预录缓冲：启用语音输入期间保持麦克风采集，默认关闭。
+    pub pre_roll_enabled: bool,
+    /// 本地听写历史：仅在用户明确开启后记录，默认关闭。
+    pub save_history: bool,
 }
 
 impl Settings {
@@ -86,7 +89,7 @@ impl Settings {
         checked.validate()
     }
     fn migrate_provider(mut self) -> Self {
-        if self.provider.as_deref() != Some("minimax") {
+        if self.provider.as_deref() != Some("deepseek") {
             self.enabled = false;
         }
         self
@@ -132,11 +135,6 @@ impl Settings {
             if !names.insert(rule.executable.to_ascii_lowercase()) {
                 return Err(format!("应用规则重复：{}", rule.executable));
             }
-        }
-        if self.language.as_ref().is_some_and(|v| {
-            v.len() > 16 || !v.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-')
-        }) {
-            return Err("语音语言必须使用语言代码".into());
         }
         if self
             .microphone_id
@@ -244,16 +242,21 @@ mod tests {
         assert!(settings.validate_loaded().is_err());
     }
     #[test]
-    fn legacy_settings_require_explicit_cloud_enablement() {
+    fn legacy_and_previous_provider_settings_require_explicit_cloud_enablement() {
         let legacy: Settings = serde_json::from_value(
             serde_json::json!({"enabled":true,"model_path":"old.bin","polish":true}),
         )
         .unwrap();
         assert!(!legacy.migrate_provider().enabled);
+        let previous: Settings = serde_json::from_value(
+            serde_json::json!({"enabled":true,"provider":"minimax","polish":true}),
+        )
+        .unwrap();
+        assert!(!previous.migrate_provider().enabled);
         assert!(
             Settings {
                 enabled: true,
-                provider: Some("minimax".into()),
+                provider: Some("deepseek".into()),
                 ..Default::default()
             }
             .migrate_provider()
@@ -301,6 +304,30 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(settings.scene("code.exe"), Scene::Document);
+    }
+    #[test]
+    fn history_and_pre_roll_default_off_and_roundtrip_without_breaking_legacy() {
+        // 旧设置没有这两个字段时必须按默认 false 反序列化。
+        let legacy: Settings = serde_json::from_value(
+            serde_json::json!({"enabled":true,"provider":"deepseek","polish":true}),
+        )
+        .unwrap();
+        assert!(!legacy.pre_roll_enabled);
+        assert!(!legacy.save_history);
+        assert!(legacy.validate().is_ok());
+        let defaults = Settings::default();
+        assert!(!defaults.pre_roll_enabled && !defaults.save_history);
+        let enabled = Settings {
+            pre_roll_enabled: true,
+            save_history: true,
+            ..Default::default()
+        };
+        assert!(enabled.validate().is_ok());
+        let roundtrip: Settings =
+            serde_json::from_value(serde_json::to_value(&enabled).unwrap()).unwrap();
+        assert!(roundtrip.pre_roll_enabled);
+        assert!(roundtrip.save_history);
+        assert!(roundtrip.validate().is_ok());
     }
     #[test]
     fn legacy_settings_without_device_id_keep_the_device_name() {

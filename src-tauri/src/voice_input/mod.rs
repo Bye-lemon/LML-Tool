@@ -8,6 +8,7 @@ pub mod context;
 #[cfg(windows)]
 pub mod delivery;
 pub mod diagnostics;
+pub mod history;
 pub mod hotkey;
 #[cfg(windows)]
 pub mod keyboard;
@@ -17,6 +18,7 @@ mod native_tests;
 pub mod overlay;
 #[cfg(windows)]
 pub mod provider;
+pub mod segments;
 #[cfg(windows)]
 pub mod service;
 pub mod session;

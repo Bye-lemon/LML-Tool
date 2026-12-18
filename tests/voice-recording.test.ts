@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pcmWave, spokenText } from "../src/lib/voice-recording";
-describe("MMX voice conversion", () => {
+describe("Voice conversion", () => {
   it("encodes mono signed PCM with bounded samples and a valid WAV header", async () => {
     const blob = pcmWave(new Float32Array([-2, 0, 2]), 16000);
     const buffer = await new Promise<ArrayBuffer>((resolve) => {

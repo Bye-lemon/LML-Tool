@@ -11,6 +11,14 @@ interface SettingsSaveBarProps {
   saveLabel?: string;
   className?: string;
   extra?: ReactNode;
+  /** Optional left-side status text, e.g. an unsaved notice. */
+  message?: ReactNode;
+  /** Optional secondary action rendered before the save button. */
+  onCancel?: () => void;
+  cancelLabel?: string;
+  cancelDisabled?: boolean;
+  /** Optional error shown in the bar, e.g. a failed save. */
+  error?: ReactNode;
 }
 
 export function SettingsSaveBar({
@@ -20,6 +28,11 @@ export function SettingsSaveBar({
   saveLabel = "保存",
   className,
   extra,
+  message,
+  onCancel,
+  cancelLabel = "撤销更改",
+  cancelDisabled,
+  error,
 }: SettingsSaveBarProps) {
   return (
     <div
@@ -28,8 +41,25 @@ export function SettingsSaveBar({
         className,
       )}
     >
-      {extra}
-      <div className="ml-auto">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        {message ? (
+          <span role="status" className="text-sm font-medium">
+            {message}
+          </span>
+        ) : null}
+        {extra}
+        {error ? (
+          <span role="alert" className="text-destructive text-sm">
+            {error}
+          </span>
+        ) : null}
+      </div>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        {onCancel ? (
+          <Button type="button" variant="outline" disabled={saving || cancelDisabled} onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        ) : null}
         <Button type="button" disabled={saving || disabled} onClick={onSave}>
           {saving ? <Spinner size="sm" /> : null}
           {saveLabel}

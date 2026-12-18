@@ -1,4 +1,17 @@
 {
-  "generation": "2026-12-13：第二轮（词表含 尚无/没有匹配/未找到/未配置）收敛完成，台账清零。ALLOWED 记录状态回退值、图表级 empty、combobox/命令面板内联提示、库内错误字符串与“来源尚未可用”提示。重建规则见测试文件头注释。",
-  "entries": []
+  "generation": "2026-12-17：登记三处不能改用 STATE_COPY 的空状态标题：契约规定保留的「还没有结果」「还没有听写记录」，以及既有基线 LicensesSettings 的「没有匹配的库」过滤空态。其余新增 voice 文案已接入 STATE_COPY 或作为状态/校验文案登记在 ALLOWED。",
+  "entries": [
+    {
+      "file": "src/pages/settings/LicensesSettings.tsx",
+      "text": "title=\"没有匹配的库\""
+    },
+    {
+      "file": "src/pages/voice-history/VoiceHistoryPanel.tsx",
+      "text": "title=\"还没有听写记录\""
+    },
+    {
+      "file": "src/pages/voice-input/VoiceConsoleTab.tsx",
+      "text": "title=\"还没有结果\""
+    }
+  ]
 }

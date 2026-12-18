@@ -602,6 +602,44 @@ api_key = "review-key"
 }
 
 #[test]
+fn disabled_mcp_with_missing_token_does_not_block_other_settings() {
+    let _t = TestConfigDir::new();
+    crate::secrets::delete("general/mcp_auth_token").unwrap();
+    let dir = test_config_dir();
+    fs::create_dir_all(&dir).unwrap();
+    // Older saves could leave the auth-required flag set after the matching
+    // credential was removed, even though the MCP server was already off.
+    fs::write(
+        config_path(),
+        r#"[general]
+close_behavior = "to_tray"
+autostart_enabled = false
+start_minimized = false
+mcp_enabled = false
+mcp_auth_required = true
+mcp_auth_token = ""
+[llm]
+base_url = "https://api.deepseek.com"
+api_key = "review-key"
+model = "review-model"
+"#,
+    )
+    .unwrap();
+
+    let root = read_full_value().expect("disabled MCP must not block config reads");
+    assert_eq!(root["general"]["mcp_enabled"].as_bool(), Some(false));
+    assert_eq!(root["llm"]["model"].as_str(), Some("review-model"));
+    let general = crate::general_settings::load_general_settings_checked().unwrap();
+    assert!(!general.mcp_enabled);
+    assert!(general.mcp_auth_token.as_deref().is_none_or(str::is_empty));
+
+    // Saving any section rewrites the stale flag from the missing token.
+    write_section("llm.toml", "[llm]\nmodel = \"review-model-2\"").unwrap();
+    let repaired = fs::read_to_string(config_path()).unwrap();
+    assert!(repaired.contains("mcp_auth_required = false"));
+}
+
+#[test]
 fn backup_roundtrip_includes_extensions_and_safety_snapshot() {
     let _t = TestConfigDir::new();
     write_full(

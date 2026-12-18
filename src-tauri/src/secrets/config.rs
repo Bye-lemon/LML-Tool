@@ -101,7 +101,14 @@ pub fn hydrate_root(root: &mut Value) -> Result<(), String> {
         let table = field_table(root, &path);
         // Legacy empty token fields represented a stored credential. New saves
         // record intent separately, so a missing credential cannot disable auth.
+        // The auth requirement only protects a running MCP server. With MCP
+        // disabled it must not block every other settings page from loading.
+        let mcp_enabled = table
+            .get("mcp_enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let required = field == "mcp_auth_token"
+            && mcp_enabled
             && table
                 .get("mcp_auth_required")
                 .and_then(Value::as_bool)

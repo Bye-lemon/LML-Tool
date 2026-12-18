@@ -43,7 +43,7 @@ export function SettingsSectionContent({
         {activeSection === "ai" && (
           <SectionTabs
             items={[
-              { id: "automation", label: "页面自动化", content: <Sections.LazyLlmSettings /> },
+              { id: "automation", label: "模型服务", content: <Sections.LazyLlmSettings /> },
               {
                 id: "image",
                 label: "图像生成服务",

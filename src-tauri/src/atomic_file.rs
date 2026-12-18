@@ -41,7 +41,8 @@ fn publish(temp: &Path, target: &Path) -> Result<(), windows::core::Error> {
     use windows::{
         core::PCWSTR,
         Win32::Storage::FileSystem::{
-            MoveFileExW, ReplaceFileW, MOVEFILE_WRITE_THROUGH, REPLACE_FILE_FLAGS,
+            MoveFileExW, ReplaceFileW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+            REPLACE_FILE_FLAGS,
         },
     };
     let from: Vec<_> = temp.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -49,13 +50,23 @@ fn publish(temp: &Path, target: &Path) -> Result<(), windows::core::Error> {
     // SAFETY: both buffers are NUL-terminated and stay alive for the call. Files share a volume.
     unsafe {
         if target.exists() {
-            ReplaceFileW(
+            let replaced = ReplaceFileW(
                 PCWSTR(to.as_ptr()),
                 PCWSTR(from.as_ptr()),
                 PCWSTR::null(),
                 REPLACE_FILE_FLAGS(0),
                 None,
                 None,
+            );
+            // 某些受管目录会拒绝 ReplaceFileW（ERROR_ACCESS_DENIED），
+            // 但 MoveFileExW 的同卷替换仍可用；失败时不会截断目标文件。
+            if replaced.is_ok() {
+                return Ok(());
+            }
+            MoveFileExW(
+                PCWSTR(from.as_ptr()),
+                PCWSTR(to.as_ptr()),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
             )
         } else {
             MoveFileExW(

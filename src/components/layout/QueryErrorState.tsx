@@ -8,11 +8,19 @@ interface QueryErrorStateProps {
   /** 覆盖错误原文：失败原因已知、需要给出恢复方式时使用。 */
   description?: string;
   onRetry?: () => void;
+  retryLabel?: string;
   className?: string;
 }
 
 /** 查询失败：EmptyState + 可选重试 */
-export function QueryErrorState({ title, error, description, onRetry, className }: QueryErrorStateProps) {
+export function QueryErrorState({
+  title,
+  error,
+  description,
+  onRetry,
+  retryLabel = "重试",
+  className,
+}: QueryErrorStateProps) {
   return (
     <EmptyState
       variant="error"
@@ -22,7 +30,7 @@ export function QueryErrorState({ title, error, description, onRetry, className 
       action={
         onRetry ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void onRetry()}>
-            重试
+            {retryLabel}
           </Button>
         ) : undefined
       }

@@ -10,11 +10,10 @@ const api = vi.hoisted(() => ({
   getVoiceStatus: vi.fn(),
   getVoiceDevices: vi.fn(),
   cancelVoiceInput: vi.fn(),
-  minimaxStatus: vi.fn(),
+  getVoiceProviderStatus: vi.fn(),
 }));
 
 vi.mock("@/lib/voice-input", () => api);
-vi.mock("@/lib/minimax", () => ({ minimaxStatus: api.minimaxStatus }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -24,7 +23,6 @@ beforeEach(() => {
     clipboard_delivery: false,
     microphone: null,
     provider: null,
-    language: null,
     vocabulary: [],
     app_rules: [],
     read_context: false,
@@ -40,7 +38,7 @@ beforeEach(() => {
     executable: "",
     context_available: false,
   });
-  api.minimaxStatus.mockResolvedValue({ authenticated: true });
+  api.getVoiceProviderStatus.mockResolvedValue({ ready: true, model: "deepseek-flash", problem: null });
   api.saveVoiceSettings.mockResolvedValue(undefined);
   api.cancelVoiceInput.mockResolvedValue(undefined);
 });

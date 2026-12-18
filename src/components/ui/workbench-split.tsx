@@ -7,29 +7,36 @@ export function WorkbenchSplit({
   storageKey,
   label,
   defaultRatio = 38,
+  defaultFirstWidth,
   minFirst = 256,
   minSecond = 360,
   className,
+  onLayoutChange,
   children,
 }: {
   storageKey: string;
   label: string;
   defaultRatio?: number;
+  /** Initial first-pane width in pixels when the stored preference is absent. */
+  defaultFirstWidth?: number;
   minFirst?: number;
   minSecond?: number;
   className?: string;
+  /** Notifies callers when the panes stack or sit side by side. */
+  onLayoutChange?: (layout: "horizontal" | "vertical") => void;
   children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const id = useId();
   const key = `lml-tool-split:${storageKey}`;
-  const [ratio, setRatio] = useState(() => {
+  const [storedRatio, setStoredRatio] = useState<number | null>(() => {
     try {
       const raw = localStorage.getItem(key);
-      const value = raw === null ? defaultRatio : Number(raw);
-      return Number.isFinite(value) && value > 0 && value < 100 ? value : defaultRatio;
+      if (raw === null) return null;
+      const value = Number(raw);
+      return Number.isFinite(value) && value > 0 && value < 100 ? value : null;
     } catch {
-      return defaultRatio;
+      return null;
     }
   });
   const [width, setWidth] = useState(0);
@@ -48,14 +55,34 @@ export function WorkbenchSplit({
   }, []);
   const available = Math.max(1, width - 16);
   const wide = width >= minFirst + minSecond + 80;
+  const onLayoutChangeRef = useRef(onLayoutChange);
+  useEffect(() => {
+    onLayoutChangeRef.current = onLayoutChange;
+  });
+  useEffect(() => {
+    onLayoutChangeRef.current?.(wide ? "horizontal" : "vertical");
+  }, [wide]);
   const minimum = Math.ceil((minFirst / available) * 100);
   const maximum = Math.floor((1 - minSecond / available) * 100);
+  const pixelRatio =
+    defaultFirstWidth !== undefined && defaultFirstWidth > 0 && width > 0
+      ? (defaultFirstWidth / available) * 100
+      : null;
+  const ratio = storedRatio ?? pixelRatio ?? defaultRatio;
   const actual = wide ? Math.max(minimum, Math.min(maximum, ratio)) : ratio;
   const update = (value: number) => {
     const next = Math.max(minimum, Math.min(maximum, value));
-    setRatio(next);
+    setStoredRatio(next);
     try {
       localStorage.setItem(key, String(next));
+    } catch {
+      /* Layout remains usable when storage is unavailable. */
+    }
+  };
+  const reset = () => {
+    setStoredRatio(null);
+    try {
+      localStorage.removeItem(key);
     } catch {
       /* Layout remains usable when storage is unavailable. */
     }
@@ -85,11 +112,14 @@ export function WorkbenchSplit({
             aria-label={label}
             title="拖动或使用左右方向键调整；Enter 或双击恢复默认比例"
             className="group focus-visible:outline-ring flex min-h-16 w-4 cursor-col-resize touch-none items-center justify-center self-stretch rounded focus-visible:outline-2"
-            onDoubleClick={() => update(defaultRatio)}
+            onDoubleClick={(event) => {
+              event.preventDefault();
+              reset();
+            }}
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
-              update(defaultRatio);
+              reset();
             }}
           >
             <span className="bg-border group-hover:bg-primary h-12 w-1 rounded-full" />

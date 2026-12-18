@@ -91,11 +91,9 @@ const ALLOWED: LedgerEntry[] = [
     text: 'const date = (value: string | null) => (value ? new Date(value).toLocaleString() : "尚未检查");',
   },
   { file: "src/pages/StoreAppsPage.tsx", text: ': "尚未建立基准"}' },
-  { file: "src/pages/VoiceInputPage.tsx", text: '{dirty ? "尚未保存" : save.isSuccess ? "设置已保存" : ""}' },
-  {
-    file: "src/pages/VoiceInputPage.tsx",
-    text: '{checking ? "正在检查连接" : authenticated ? "已认证" : "尚未确认认证"}',
-  },
+  // 服务状态与交付状态标签：描述当前事实，不是空状态。
+  { file: "src/pages/voice-input/VoiceConsoleTab.tsx", text: '? "已复制到剪贴板，尚未写入"' },
+  { file: "src/pages/voice-input/VoiceConsoleTab.tsx", text: ': "尚未配置"}' },
   { file: "src/pages/nlp/UnicodePage.tsx", text: '{normalized === text ? "内容无变化" : "预览有变化，尚未修改输入"}' },
   {
     file: "src/pages/settings/NlpCacheSettings.tsx",
@@ -164,6 +162,10 @@ const ALLOWED: LedgerEntry[] = [
   },
   { file: "src/lib/nlp-vector-umap-engine.ts", text: 'if (!this.model) throw new Error("UMAP 尚未完成拟合。");' },
   { file: "src/lib/visual/workspace.ts", text: 'if (!image) throw new Error("当前结果尚未就绪，请检查图像与参数");' },
+  {
+    file: "src/pages/voice-input/voice-model.ts",
+    text: 'if (settings.enabled && !providerReady) return "DeepSeek 服务尚未就绪，不能保存启用设置。";',
+  },
   { file: "src/lib/webcam-capture/camera.ts", text: 'throw new Error("视频尚未就绪，无法冻结帧。");' },
   {
     file: "src/pages/HomePage.tsx",
@@ -181,7 +183,6 @@ const ALLOWED: LedgerEntry[] = [
     file: "src/pages/settings/ConfigEditorPanel.tsx",
     text: 'if (!configFormRef.current) throw new Error("配置表单尚未就绪，请稍后重试。");',
   },
-  { file: "src/pages/VoiceInputPage.tsx", text: '? "结果已复制，尚未自动写入。"' },
   { file: "src/components/model-inventory.tsx", text: 'title="本机还没有模型记录"' },
   {
     file: "src/components/dsh-plugins/ProfileSwitcher.tsx",

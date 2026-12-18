@@ -77,7 +77,7 @@ export const TOOLS: ToolDef[] = [
   {
     id: "minimax",
     label: "智能输入法",
-    tags: ["智能输入法", "Alt", "语音", "转录", "mmx"],
+    tags: ["智能输入法", "Alt", "语音", "转录", "DeepSeek"],
     desc: "按住左 Alt 录音，松开转写并按需整理，结果写入当前焦点",
   },
   {

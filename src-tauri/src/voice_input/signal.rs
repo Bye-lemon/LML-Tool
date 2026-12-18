@@ -1,12 +1,12 @@
-//! Bounded windowed-sinc resampling for short mono dictation recordings.
+//! 单声道听写录音的加窗 sinc 重采样；不设累计时长上限，输出长度只与输入长度成比例。
 const OUTPUT_RATE: u32 = 16_000;
 
 pub fn prepare(input: &[f32], rate: u32) -> Result<Vec<f32>, String> {
     if !(8_000..=192_000).contains(&rate) {
         return Err("不支持的麦克风采样率".into());
     }
-    if input.len() > rate as usize * 120 || input.iter().any(|x| !x.is_finite()) {
-        return Err("录音数据无效或超过两分钟".into());
+    if input.iter().any(|x| !x.is_finite()) {
+        return Err("录音数据无效".into());
     }
     if rate == OUTPUT_RATE {
         return Ok(input.to_vec());
@@ -48,6 +48,7 @@ pub fn prepare(input: &[f32], rate: u32) -> Result<Vec<f32>, String> {
 }
 
 /// Energy gate rejects digital silence only; it is not a speech classifier.
+#[cfg(test)]
 pub fn has_signal(samples: &[f32]) -> bool {
     samples
         .chunks(320)
@@ -87,5 +88,17 @@ mod tests {
         assert!(has_signal(&[0.1; 1600]));
         assert!(prepare(&[f32::NAN], 48_000).is_err());
         assert!(prepare(&[0.0], 0).is_err());
+    }
+    #[test]
+    fn long_recordings_are_not_rejected_by_the_old_two_minute_cap() {
+        let rate = 16_000;
+        let samples = vec![0.01f32; rate as usize * 121];
+        let output = prepare(&samples, rate).unwrap();
+        assert_eq!(output.len(), samples.len());
+        assert_eq!(output[0], 0.01);
+        // 非 16 kHz 的重采样同样不因累计时长超过 120 秒被拒绝。
+        let longer = vec![0.01f32; 8_000 * 121];
+        let resampled = prepare(&longer, 8_000).unwrap();
+        assert_eq!(resampled.len(), 16_000 * 121);
     }
 }

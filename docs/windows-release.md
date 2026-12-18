@@ -65,6 +65,6 @@ node node_modules/@tauri-apps/cli/tauri.js bundle --no-sign --ci --bundles nsis,
 
 ## 智能输入法与构建
 
-智能输入法已迁到 MMX，不再编译 Whisper、bindgen 或本地语音模型。语音功能运行时需要安装并登录 mmx-cli；它不影响普通应用编译。
+智能输入法直接调用 DeepSeek API：转写使用 `/v1/tools/asr`，可选整理使用 `/chat/completions`；不再编译 Whisper、bindgen 或本地语音模型，也不需要安装 mmx-cli。语音功能复用「设置 → AI 与集成 → 模型服务」的接口地址、API Key 与模型，运行时需要联网；它不影响普通应用编译。
 
-本地未签名 MSI：`node node_modules/@tauri-apps/cli/tauri.js build --bundles msi --no-sign --ci`。
+本地未签名 MSI：`node node_modules/@tauri-apps/cli/tauri.js build --bundles msi --no-sign --ci`，等价命令为 `npm run tauri:build:msi`。

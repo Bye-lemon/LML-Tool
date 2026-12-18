@@ -26,25 +26,71 @@ type ScrollAreaProps = Omit<React.ComponentProps<typeof UIScrollArea>, "classNam
   className?: string;
   children?: React.ReactNode;
   type?: "hover" | "scroll" | "auto" | "always";
+  /** Applied to the native scrolling viewport, where focus and keyboard scrolling happen. */
+  viewportClassName?: string;
+  viewportRef?: React.Ref<HTMLDivElement>;
 };
 
-const ScrollArea = React.forwardRef<HTMLDivElement, ScrollAreaProps>(({ className, children, type, ...props }, ref) => {
-  const always = useAlwaysVisibleScrollbars();
-  return (
-    <UIScrollArea
-      ref={ref}
-      type={always ? "always" : (type ?? "hover")}
-      className={cn("relative overflow-hidden", className)}
-      {...props}
-    >
-      <ScrollAreaViewport className="h-full w-full rounded-[inherit]">
-        <ScrollAreaContent>{children}</ScrollAreaContent>
-      </ScrollAreaViewport>
-      <ScrollBar />
-      <ScrollAreaCorner />
-    </UIScrollArea>
-  );
-});
+/**
+ * Focus utilities belong on the viewport: the overflow-hidden root is not the
+ * scroller and must not become an extra tab stop. The viewport also draws its
+ * focus ring inward (see scroll-area-inset-focus in index.css) so the clipped
+ * root cannot cut the ring off.
+ */
+function splitFocusClasses(className?: string): { root: string; viewport: string } {
+  const root: string[] = [];
+  const viewport: string[] = [];
+  for (const token of (className ?? "").split(/\s+/)) {
+    if (!token) continue;
+    if (/^focus(?:-|:|$)/.test(token)) viewport.push(token);
+    else root.push(token);
+  }
+  return { root: root.join(" "), viewport: viewport.join(" ") };
+}
+
+const ScrollArea = React.forwardRef<HTMLDivElement, ScrollAreaProps>(
+  (
+    {
+      className,
+      children,
+      type,
+      viewportClassName,
+      viewportRef,
+      role,
+      tabIndex,
+      "aria-label": ariaLabel,
+      "aria-labelledby": ariaLabelledBy,
+      "aria-describedby": ariaDescribedBy,
+      ...props
+    },
+    ref,
+  ) => {
+    const always = useAlwaysVisibleScrollbars();
+    const classes = splitFocusClasses(className);
+    return (
+      <UIScrollArea
+        ref={ref}
+        type={always ? "always" : (type ?? "hover")}
+        className={cn("relative overflow-hidden", classes.root)}
+        {...props}
+      >
+        <ScrollAreaViewport
+          ref={viewportRef}
+          role={role}
+          tabIndex={tabIndex}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          aria-describedby={ariaDescribedBy}
+          className={cn("scroll-area-inset-focus h-full w-full rounded-[inherit]", classes.viewport, viewportClassName)}
+        >
+          <ScrollAreaContent>{children}</ScrollAreaContent>
+        </ScrollAreaViewport>
+        <ScrollBar />
+        <ScrollAreaCorner />
+      </UIScrollArea>
+    );
+  },
+);
 ScrollArea.displayName = "ScrollArea";
 
 type ScrollBarProps = Omit<React.ComponentProps<typeof ScrollAreaScrollbar>, "className" | "orientation"> & {

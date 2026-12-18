@@ -1,9 +1,19 @@
-//! Memory-only WASAPI capture via CPAL. Recording is bounded to two minutes.
+//! 基于 CPAL 的内存录音：不再按累计时长截断，只限制尚未被 `drain` 消费的积压容量。
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
+    Arc, OnceLock,
+};
+use std::time::Duration;
 
-/// 单次录音最多保留的音频长度；超过后中止并提示分段。
-const MAX_SECONDS: u32 = 120;
+/// 预录环形缓冲保留的最近音频时长（毫秒）。
+pub const PRE_ROLL_MS: u32 = 400;
+/// 松键后继续采集尾音再停止数据流的时长（毫秒）。
+pub const TAIL_MS: u32 = 80;
+/// 本次会话允许的未消费积压上限（秒）；只限制未读积压，不限制累计录音时长。
+pub const BACKLOG_SECONDS: u32 = 120;
+/// 会话未读积压达到容量后的致命提示。
+const OVERRUN_MESSAGE: &str = "录音缓冲已满：未处理的音频超过积压上限，请重试";
 
 /// 设备列表条目。`id` 是 cpal 的稳定标识；`name` 保留给没有 id 的旧设置按名字迁移。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -21,25 +31,186 @@ pub struct Recording {
     stream: cpal::Stream,
     buffers: Buffers,
     rate: u32,
+    pre_roll: bool,
 }
 
 /// 音频回调与主线程共享的状态。
 struct Buffers {
-    samples: Arc<Mutex<Vec<f32>>>,
+    samples: Arc<SampleBuffer>,
     /// 致命错误会中止本次输入；中断类错误只写进 `notice`。
-    error: Arc<Mutex<Option<String>>>,
-    notice: Arc<Mutex<Option<String>>>,
+    error: Arc<OnceLock<String>>,
+    notice: Arc<OnceLock<String>>,
+    rate: u32,
 }
 
 impl Buffers {
-    fn new(rate: u32) -> Self {
+    fn new(rate: u32, pre_roll: bool) -> Self {
+        let pre_roll_samples = if pre_roll {
+            (rate as usize * PRE_ROLL_MS as usize / 1000).max(1)
+        } else {
+            0
+        };
+        let capacity = (rate as usize * BACKLOG_SECONDS as usize)
+            .max(pre_roll_samples)
+            .max(1);
+        Self::with_capacity(rate, pre_roll_samples, capacity)
+    }
+
+    fn with_capacity(rate: u32, pre_roll: usize, capacity: usize) -> Self {
         Self {
-            samples: Arc::new(Mutex::new(Vec::with_capacity(
-                rate as usize * MAX_SECONDS as usize,
-            ))),
-            error: Arc::new(Mutex::new(None)),
-            notice: Arc::new(Mutex::new(None)),
+            samples: Arc::new(SampleBuffer::new(capacity, pre_roll)),
+            error: Arc::new(OnceLock::new()),
+            notice: Arc::new(OnceLock::new()),
+            rate,
         }
+    }
+
+    fn error(&self) -> Option<String> {
+        if let Some(error) = self.error.get() {
+            return Some(error.clone());
+        }
+        self.samples
+            .overrun
+            .load(Ordering::Acquire)
+            .then(|| OVERRUN_MESSAGE.to_string())
+    }
+
+    fn notice(&self) -> Option<String> {
+        self.notice.get().cloned()
+    }
+
+    fn finish(&self) -> Result<(Vec<f32>, u32), String> {
+        if let Some(error) = self.error.get() {
+            return Err(error.clone());
+        }
+        if self.samples.overrun.load(Ordering::Acquire) {
+            return Err(OVERRUN_MESSAGE.into());
+        }
+        Ok((self.samples.take(), self.rate))
+    }
+}
+
+/// 单写者、单消费者的无锁采样环形缓冲。
+///
+/// 音频回调是唯一写者：先写槽位，再以 Release 发布新的写计数。
+/// `activate` 前处于预录模式，写者只覆盖环形缓冲，环形缓冲始终只保留最近的
+/// `pre_roll` 个采样；`begin_session` 后读指针从 `写计数 - pre_roll` 开始，
+/// 之后只有未读积压达到 `capacity` 才会拒绝写入并记录溢出。
+/// 读指针由会话线程用 Release 推进，写者用 Acquire 读取，因此双方都不会阻塞音频回调。
+struct SampleBuffer {
+    data: Box<[AtomicU32]>,
+    written: AtomicUsize,
+    read: AtomicUsize,
+    active: AtomicBool,
+    overrun: AtomicBool,
+    capacity: usize,
+    pre_roll: usize,
+}
+
+impl SampleBuffer {
+    fn new(capacity: usize, pre_roll: usize) -> Self {
+        let capacity = capacity.max(1);
+        let pre_roll = pre_roll.min(capacity);
+        let data = (0..capacity)
+            .map(|_| AtomicU32::new(0))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        Self {
+            data,
+            written: AtomicUsize::new(0),
+            read: AtomicUsize::new(0),
+            active: AtomicBool::new(false),
+            overrun: AtomicBool::new(false),
+            capacity,
+            pre_roll,
+        }
+    }
+
+    /// 激活前写者只覆盖环形缓冲；激活后未读积压达到容量时返回 false 并记录溢出，
+    /// 不覆盖任何尚未读取的数据。
+    fn push(&self, sample: f32) -> bool {
+        let head = self.written.load(Ordering::Relaxed);
+        if self.active.load(Ordering::Acquire) {
+            let tail = self.read.load(Ordering::Acquire);
+            if head.saturating_sub(tail) >= self.capacity {
+                self.overrun.store(true, Ordering::Release);
+                return false;
+            }
+        }
+        self.data[head % self.capacity].store(sample.to_bits(), Ordering::Relaxed);
+        // Release 保证任何观察到新写计数的读者都能看到对应槽位的采样。
+        self.written.store(head + 1, Ordering::Release);
+        true
+    }
+
+    /// 把本次录音的起点设为当前写计数之前最近 `pre_roll` 个采样。
+    /// 预录关闭（`pre_roll == 0`）时起点等于激活瞬间的写计数，激活前的采样不会进入会话。
+    fn begin_session(&self) {
+        let head = self.written.load(Ordering::Acquire);
+        let start = head.saturating_sub(self.pre_roll);
+        // 先发布会话起点，再发布激活标志；写者观察到 active 时必然能看到读指针。
+        self.read.store(start, Ordering::Release);
+        self.active.store(true, Ordering::Release);
+        // 极端调度下激活前可能已写入超过整环容量的采样，此时槽位已被覆盖，
+        // 只能报告缓冲满，绝不返回错序或残缺的音频。
+        let latest = self.written.load(Ordering::Acquire);
+        if latest.saturating_sub(start) > self.capacity {
+            self.overrun.store(true, Ordering::Release);
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        let head = self.written.load(Ordering::Acquire);
+        if self.active.load(Ordering::Acquire) {
+            let tail = self.read.load(Ordering::Acquire);
+            head.saturating_sub(tail).min(self.capacity)
+        } else {
+            head.min(self.pre_roll)
+        }
+    }
+
+    fn level(&self, count: usize) -> f32 {
+        let head = self.written.load(Ordering::Acquire);
+        let count = count.min(head).min(self.capacity);
+        if count == 0 {
+            return 0.0;
+        }
+        let start = head - count;
+        let energy = (0..count)
+            .map(|offset| {
+                let slot = (start + offset) % self.capacity;
+                let value = f32::from_bits(self.data[slot].load(Ordering::Relaxed));
+                value * value
+            })
+            .sum::<f32>();
+        (energy / count as f32).sqrt().clamp(0.0, 1.0)
+    }
+
+    /// 读取并消费本次会话尚未读取的采样；激活前或已被 drain 消费完时返回空。
+    /// 读取槽位完成后再推进读指针，写者不会覆盖正在复制的旧区间。
+    #[cfg(test)]
+    fn drain(&self) -> Vec<f32> {
+        self.take()
+    }
+
+    fn take(&self) -> Vec<f32> {
+        if !self.active.load(Ordering::Acquire) {
+            return Vec::new();
+        }
+        let tail = self.read.load(Ordering::Relaxed);
+        let head = self.written.load(Ordering::Acquire);
+        if head <= tail {
+            return Vec::new();
+        }
+        let available = (head - tail).min(self.capacity);
+        let mut samples = Vec::with_capacity(available);
+        for offset in 0..available {
+            let slot = (tail + offset) % self.capacity;
+            samples.push(f32::from_bits(self.data[slot].load(Ordering::Relaxed)));
+        }
+        self.read.store(tail + available, Ordering::Release);
+        samples
     }
 }
 
@@ -60,50 +231,42 @@ pub fn devices() -> Result<Vec<DeviceInfo>, String> {
 }
 
 impl Recording {
-    /// RMS from the most recent 50 ms; no additional audio copy or retention.
+    /// 最近 50 ms 的 RMS 音量；不额外复制或保留音频。
     pub fn level(&self) -> f32 {
-        self.buffers
-            .samples
-            .lock()
-            .map(|samples| {
-                let count = samples.len().min((self.rate / 20).max(1) as usize);
-                if count == 0 {
-                    return 0.0;
-                }
-                (samples[samples.len() - count..]
-                    .iter()
-                    .map(|v| v * v)
-                    .sum::<f32>()
-                    / count as f32)
-                    .sqrt()
-                    .clamp(0.0, 1.0)
-            })
-            .unwrap_or(0.0)
+        self.buffers.samples.level((self.rate / 20).max(1) as usize)
     }
     pub fn error(&self) -> Option<String> {
-        self.buffers
-            .error
-            .lock()
-            .ok()
-            .and_then(|error| error.clone())
+        self.buffers.error()
+    }
+    /// 本次录音的实际采样率（单声道 f32），供录音中的分片器初始化。
+    pub fn sample_rate(&self) -> u32 {
+        self.rate
     }
     /// 录音中断等可恢复问题；只用于提示，不中止本次输入。
     pub fn notice(&self) -> Option<String> {
-        self.buffers
-            .notice
-            .lock()
-            .ok()
-            .and_then(|notice| notice.clone())
+        self.buffers.notice()
     }
-    /// WASAPI client remains stopped until activate. A fresh stream is prepared
-    /// for each session so paused packet buffers cannot leak earlier audio.
+    /// 保持旧签名：关闭预录，`activate` 之前不采集。每次准备都新建独立数据流与缓冲，
+    /// 因此不会带上一次会话的声音。
     ///
     /// 设备选择顺序：`id` → 旧设置里的名字 → 系统默认设备。
+    #[cfg(test)]
     pub fn prepare(device_id: Option<&str>, name: Option<&str>) -> Result<Self, String> {
+        Self::prepare_with_pre_roll(device_id, name, false)
+    }
+
+    /// `pre_roll` 开启时，准备完成即启动数据流采集最近 [`PRE_ROLL_MS`] 的音频到有上限的
+    /// 预录环形缓冲，`activate` 把这段预录拼到本次会话开头；关闭时保持旧行为，
+    /// `activate` 才启动数据流。
+    pub fn prepare_with_pre_roll(
+        device_id: Option<&str>,
+        name: Option<&str>,
+        pre_roll: bool,
+    ) -> Result<Self, String> {
         let device = resolve_device(device_id, name)?;
         let supported = capture_config(&device)?;
         let config = cpal::StreamConfig::from(supported);
-        let buffers = Buffers::new(config.sample_rate);
+        let buffers = Buffers::new(config.sample_rate, pre_roll);
         let stream = match supported.sample_format() {
             cpal::SampleFormat::F32 => capture::<f32>(&device, config, &buffers)?,
             cpal::SampleFormat::I16 => capture::<i16>(&device, config, &buffers)?,
@@ -114,45 +277,72 @@ impl Recording {
             cpal::SampleFormat::U24 => capture::<cpal::U24>(&device, config, &buffers)?,
             other => return Err(format!("不支持的录音格式：{other}")),
         };
+        if pre_roll {
+            stream.play().map_err(audio_error)?;
+        }
         Ok(Self {
             stream,
             buffers,
             rate: config.sample_rate,
+            pre_roll,
         })
     }
 
+    /// 开始本次会话：预录开启时把最近 [`PRE_ROLL_MS`] 的采样接到会话开头；
+    /// 预录关闭时此时才启动数据流。
     pub fn activate(self) -> Result<Self, String> {
         if let Some(error) = self.error() {
             return Err(error);
         }
-        self.stream.play().map_err(audio_error)?;
+        self.buffers.samples.begin_session();
+        if let Some(error) = self.error() {
+            return Err(error);
+        }
+        if !self.pre_roll {
+            self.stream.play().map_err(audio_error)?;
+        }
         Ok(self)
     }
 
     #[cfg(test)]
     pub fn captured_samples(&self) -> usize {
-        self.buffers
-            .samples
-            .lock()
-            .map(|samples| samples.len())
-            .unwrap_or_default()
+        self.buffers.samples.len()
     }
 
-    pub fn stop(self) -> Result<(Vec<f32>, u32), String> {
-        drop(self.stream);
-        if let Some(error) = self
-            .buffers
-            .error
-            .lock()
-            .map_err(|_| "录音状态不可用")?
-            .take()
-        {
-            return Err(error);
-        }
-        let samples =
-            std::mem::take(&mut *self.buffers.samples.lock().map_err(|_| "录音缓冲不可用")?);
-        Ok((samples, self.rate))
+    /// 读取本次会话尚未消费的采样，供服务在录音中增量切段；激活前返回空。
+    /// 只能由一个消费者调用；读写指针通过原子计数协调，不阻塞音频回调。
+    pub fn drain(&self) -> Vec<f32> {
+        self.buffers.samples.take()
     }
+
+    /// 停止录音：松键后先继续采集 [`TAIL_MS`] 尾音，再停止数据流并返回尚未读取的会话采样。
+    pub fn stop(self) -> Result<(Vec<f32>, u32), String> {
+        self.stop_with_tail(Duration::from_millis(TAIL_MS as u64))
+    }
+
+    /// 与 [`Self::stop`] 相同，但可注入尾音等待时长；测试可传 `Duration::ZERO` 避免真等。
+    pub fn stop_with_tail(self, tail: Duration) -> Result<(Vec<f32>, u32), String> {
+        let Recording {
+            stream, buffers, ..
+        } = self;
+        finish_session(&buffers, || std::thread::sleep(tail), move || drop(stream))
+    }
+}
+
+/// 松键后的收尾顺序：等待尾音（期间数据流仍在采集）→ 停止并释放数据流 → 取回未读采样。
+/// 等待与停流动作可注入，单元测试无需真实设备或真实等待。
+fn finish_session<W, D>(
+    buffers: &Buffers,
+    wait: W,
+    stop_stream: D,
+) -> Result<(Vec<f32>, u32), String>
+where
+    W: FnOnce(),
+    D: FnOnce(),
+{
+    wait();
+    stop_stream();
+    buffers.finish()
 }
 
 /// 解析要打开的输入设备，不回退到与设置无关的设备而静默录音。
@@ -333,33 +523,27 @@ where
     f32: cpal::FromSample<T>,
 {
     let channels = config.channels as usize;
-    let limit = config.sample_rate as usize * MAX_SECONDS as usize;
     let samples = buffers.samples.clone();
-    let overflow = buffers.error.clone();
     let fatal = buffers.error.clone();
     let notice = buffers.notice.clone();
     device
         .build_input_stream(
             config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
-                if let Ok(mut output) = samples.lock() {
-                    for frame in data.chunks_exact(channels) {
-                        if output.len() >= limit {
-                            if let Ok(mut error) = overflow.lock() {
-                                *error = Some("单次录音超过两分钟，请分段输入".into());
-                            }
-                            break;
-                        }
-                        let value = frame
-                            .iter()
-                            .map(|v| <f32 as cpal::FromSample<T>>::from_sample_(*v))
-                            .sum::<f32>()
-                            / channels as f32;
-                        output.push(if value.is_finite() {
-                            value.clamp(-1.0, 1.0)
-                        } else {
-                            0.0
-                        });
+                for frame in data.chunks_exact(channels) {
+                    let value = frame
+                        .iter()
+                        .map(|v| <f32 as cpal::FromSample<T>>::from_sample_(*v))
+                        .sum::<f32>()
+                        / channels as f32;
+                    let value = if value.is_finite() {
+                        value.clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    if !samples.push(value) {
+                        // 采样缓冲已记录溢出并停止接收；本帧剩余采样不再写入。
+                        break;
                     }
                 }
             },
@@ -367,9 +551,8 @@ where
                 let notice_only = is_notice(error.kind());
                 let message = audio_error(error);
                 let slot = if notice_only { &notice } else { &fatal };
-                if let Ok(mut slot) = slot.lock() {
-                    *slot = Some(message);
-                }
+                // OnceLock::set 不阻塞；只保留第一条错误。
+                let _ = slot.set(message);
             },
             None,
         )
@@ -450,6 +633,239 @@ mod tests {
             cpal::SampleFormat::I8,
         );
         assert_eq!(config_score(unsupported, Some(48_000), Some(1)).0, 0);
+    }
+
+    #[test]
+    fn sample_buffer_preserves_audio_and_limits_level_window_without_locking() {
+        let buffer = SampleBuffer::new(4, 0);
+        assert_eq!(buffer.level(2), 0.0);
+        buffer.begin_session();
+        for sample in [0.0, 0.5, -0.5, 1.0] {
+            assert!(buffer.push(sample));
+        }
+        assert_eq!(buffer.len(), 4);
+        assert!(!buffer.push(0.25));
+        assert_eq!(buffer.len(), 4);
+        let expected = ((0.5f32 * 0.5 + 1.0) / 2.0).sqrt();
+        assert!((buffer.level(2) - expected).abs() < 1e-6);
+        assert_eq!(buffer.take(), vec![0.0, 0.5, -0.5, 1.0]);
+
+        let short = SampleBuffer::new(2, 0);
+        assert_eq!(short.level(1), 0.0);
+        short.begin_session();
+        assert!(short.push(1.0));
+        assert_eq!(short.level(100), 1.0);
+        assert_eq!(short.take(), vec![1.0]);
+        assert_eq!(SampleBuffer::new(1, 0).level(1), 0.0);
+    }
+
+    #[test]
+    fn pre_roll_keeps_only_the_most_recent_bounded_window() {
+        let buffer = SampleBuffer::new(16, 4);
+        for i in 0..50 {
+            assert!(buffer.push(i as f32));
+        }
+        assert_eq!(buffer.len(), 4, "预录只保留最近上限个采样");
+        assert!(buffer.drain().is_empty(), "激活前不能消费预录");
+        buffer.begin_session();
+        assert_eq!(buffer.drain(), vec![46.0, 47.0, 48.0, 49.0]);
+        assert!(buffer.drain().is_empty(), "同一批采样只能返回一次");
+    }
+
+    #[test]
+    fn activation_joins_pre_roll_and_live_samples_in_order_without_duplicates() {
+        let buffer = SampleBuffer::new(16, 4);
+        for i in 0..2 {
+            assert!(buffer.push(i as f32));
+        }
+        buffer.begin_session();
+        assert_eq!(buffer.drain(), vec![0.0, 1.0], "预录不足上限时全部保留");
+        for i in 2..6 {
+            assert!(buffer.push(i as f32));
+        }
+        assert_eq!(buffer.drain(), vec![2.0, 3.0, 4.0, 5.0]);
+        assert!(buffer.drain().is_empty());
+
+        let buffer = SampleBuffer::new(16, 4);
+        for i in 0..10 {
+            assert!(buffer.push(i as f32));
+        }
+        buffer.begin_session();
+        // 激活后继续写入，不得与预录重叠或乱序。
+        assert!(buffer.push(10.0));
+        assert!(buffer.push(11.0));
+        assert_eq!(buffer.drain(), vec![6.0, 7.0, 8.0, 9.0, 10.0, 11.0]);
+        assert!(buffer.push(12.0));
+        assert_eq!(buffer.drain(), vec![12.0]);
+    }
+
+    #[test]
+    fn pre_roll_disabled_keeps_samples_empty_until_activation() {
+        let buffer = SampleBuffer::new(16, 0);
+        assert_eq!(buffer.len(), 0);
+        assert_eq!(buffer.level(100), 0.0);
+        // 即使激活前发生意外写入，也不能进入本次会话。
+        assert!(buffer.push(9.0));
+        assert_eq!(buffer.len(), 0);
+        assert!(buffer.take().is_empty());
+        buffer.begin_session();
+        assert!(buffer.take().is_empty());
+        assert!(buffer.push(1.0));
+        assert_eq!(buffer.take(), vec![1.0]);
+    }
+
+    #[test]
+    fn a_new_session_reads_no_audio_from_the_previous_session() {
+        let first = SampleBuffer::new(16, 4);
+        for i in 0..4 {
+            assert!(first.push(i as f32));
+        }
+        first.begin_session();
+        assert_eq!(first.drain(), vec![0.0, 1.0, 2.0, 3.0]);
+        assert!(first.push(4.0));
+        assert_eq!(first.drain(), vec![4.0]);
+        drop(first);
+
+        // 每次 prepare 都创建新的缓冲与数据流，新会话从空白开始。
+        let second = SampleBuffer::new(16, 4);
+        assert_eq!(second.len(), 0);
+        assert!(second.drain().is_empty());
+        for i in 10..12 {
+            assert!(second.push(i as f32));
+        }
+        second.begin_session();
+        assert_eq!(second.drain(), vec![10.0, 11.0]);
+        assert!(second.drain().is_empty());
+    }
+
+    #[test]
+    fn drain_reads_incrementally_and_finish_returns_only_the_unread_tail() {
+        let buffers = Buffers::with_capacity(8_000, 0, 8_000);
+        let samples = &buffers.samples;
+        assert!(samples.drain().is_empty(), "未激活时不返回采样");
+        samples.begin_session();
+        for i in 0..4 {
+            assert!(samples.push(i as f32));
+        }
+        assert_eq!(samples.drain(), vec![0.0, 1.0, 2.0, 3.0]);
+        assert!(samples.drain().is_empty());
+        for i in 4..8 {
+            assert!(samples.push(i as f32));
+        }
+        assert_eq!(samples.drain(), vec![4.0, 5.0, 6.0, 7.0]);
+        for i in 8..10 {
+            assert!(samples.push(i as f32));
+        }
+        let (tail, rate) = buffers.finish().unwrap();
+        assert_eq!((tail, rate), (vec![8.0, 9.0], 8_000));
+    }
+
+    #[test]
+    fn long_session_with_periodic_drains_recycles_capacity_without_overrun() {
+        let buffer = SampleBuffer::new(8, 0);
+        buffer.begin_session();
+        let mut observed = Vec::new();
+        for i in 0..100 {
+            assert!(buffer.push(i as f32), "第 {i} 个采样应可写入");
+            observed.extend(buffer.drain());
+        }
+        assert_eq!(observed, (0..100).map(|i| i as f32).collect::<Vec<_>>());
+        assert!(buffer.drain().is_empty());
+        assert!(
+            !buffer.overrun.load(Ordering::Acquire),
+            "已及时消费不应报满"
+        );
+        // 不消费时写满容量即停，不覆盖未读数据。
+        for i in 100..108 {
+            assert!(buffer.push(i as f32));
+        }
+        assert_eq!(buffer.len(), 8);
+        assert!(!buffer.push(999.0));
+        assert!(buffer.overrun.load(Ordering::Acquire));
+        assert_eq!(
+            buffer.drain(),
+            (100..108).map(|i| i as f32).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn full_backlog_surfaces_through_error_instead_of_growing_or_overwriting() {
+        let buffers = Buffers::with_capacity(1_000, 0, 4);
+        buffers.samples.begin_session();
+        for i in 0..4 {
+            assert!(buffers.samples.push(i as f32));
+        }
+        assert!(buffers.error().is_none());
+        assert!(!buffers.samples.push(4.0));
+        let error = buffers.error().expect("缓冲满必须能通过 error() 读到");
+        assert!(error.contains("缓冲已满"), "{error}");
+        assert!(
+            buffers.notice().is_none(),
+            "缓冲满属于致命错误，不是可恢复提示"
+        );
+        assert!(buffers.finish().is_err());
+        // 已接受的未读采样仍然完整，没有被新采样覆盖。
+        assert_eq!(buffers.samples.drain(), vec![0.0, 1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn tail_audio_arriving_during_the_wait_is_included_before_the_stream_stops() {
+        let buffers = Buffers::with_capacity(8_000, 4, 8_000);
+        let samples = &buffers.samples;
+        for i in 0..4 {
+            assert!(samples.push(i as f32));
+        }
+        samples.begin_session();
+        assert_eq!(samples.drain(), vec![0.0, 1.0, 2.0, 3.0]);
+        for i in 4..6 {
+            assert!(samples.push(i as f32));
+        }
+        let events = std::cell::RefCell::new(Vec::new());
+        let result = finish_session(
+            &buffers,
+            || {
+                events.borrow_mut().push("wait");
+                // 尾音窗口内回调继续写入，松键后的最后采样不能丢。
+                for i in 6..9 {
+                    assert!(samples.push(i as f32));
+                }
+            },
+            || events.borrow_mut().push("stop_stream"),
+        );
+        assert_eq!(*events.borrow(), vec!["wait", "stop_stream"]);
+        assert_eq!(result.unwrap(), (vec![4.0, 5.0, 6.0, 7.0, 8.0], 8_000));
+        assert!(samples.drain().is_empty(), "收尾后不重复返回尾音");
+    }
+
+    #[test]
+    fn capture_timing_constants_and_ring_sizing_are_bounded() {
+        assert_eq!(PRE_ROLL_MS, 400);
+        assert_eq!(TAIL_MS, 80);
+        assert!((60..=80).contains(&TAIL_MS));
+        assert_eq!(BACKLOG_SECONDS, 120);
+        let on = Buffers::new(1_000, true);
+        assert_eq!(on.samples.pre_roll, 400);
+        assert_eq!(on.samples.capacity, 120_000);
+        let off = Buffers::new(1_000, false);
+        assert_eq!(off.samples.pre_roll, 0);
+        assert_eq!(off.samples.capacity, 120_000);
+    }
+
+    #[test]
+    fn legacy_entry_points_keep_their_signatures() {
+        type PrepareFn = fn(Option<&str>, Option<&str>) -> Result<Recording, String>;
+        type PrepareWithPreRollFn =
+            fn(Option<&str>, Option<&str>, bool) -> Result<Recording, String>;
+        type StopResult = Result<(Vec<f32>, u32), String>;
+        type StopFn = fn(Recording) -> StopResult;
+        type StopWithTailFn = fn(Recording, Duration) -> StopResult;
+        let _prepare: PrepareFn = Recording::prepare;
+        let _prepare_with_pre_roll: PrepareWithPreRollFn = Recording::prepare_with_pre_roll;
+        let _activate: fn(Recording) -> Result<Recording, String> = Recording::activate;
+        let _stop: StopFn = Recording::stop;
+        let _stop_with_tail: StopWithTailFn = Recording::stop_with_tail;
+        let _drain: fn(&Recording) -> Vec<f32> = Recording::drain;
+        let _sample_rate: fn(&Recording) -> u32 = Recording::sample_rate;
     }
 
     #[test]
