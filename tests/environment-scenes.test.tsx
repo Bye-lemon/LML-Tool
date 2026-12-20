@@ -27,6 +27,7 @@ const scene = {
   mirrors: [],
   proxy: null,
   network: null,
+  triggers: [],
 };
 beforeEach(() => {
   vi.resetAllMocks();
