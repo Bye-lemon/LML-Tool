@@ -1,6 +1,6 @@
 {
   "productName": "英平的工具箱",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "identifier": "com.lml-tool.desktop",
   "mainBinaryName": "lml-tool-desktop",
   "build": {
