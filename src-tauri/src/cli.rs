@@ -1,8 +1,108 @@
 mod args;
 
+#[cfg(test)]
+mod skill_manifest_acceptance_tests;
+
 use args::*;
-use clap::Parser;
+use clap::{Arg, ArgAction, Command, CommandFactory, Parser};
 use serde::Serialize;
+
+fn is_meta_arg(arg: &Arg) -> bool {
+    matches!(
+        arg.get_action(),
+        ArgAction::Help | ArgAction::HelpShort | ArgAction::HelpLong | ArgAction::Version
+    )
+}
+
+fn render_arg_fragment(arg: &Arg) -> Option<String> {
+    if arg.is_positional() || is_meta_arg(arg) {
+        return None;
+    }
+    let long = arg.get_long()?;
+    let action = arg.get_action();
+    let takes_value = action.takes_values();
+    let multiple = matches!(action, ArgAction::Append)
+        || arg
+            .get_num_args()
+            .map(|range| range.max_values() > 1)
+            .unwrap_or(false);
+    let core = if takes_value {
+        format!("--{long} <value>")
+    } else {
+        format!("--{long}")
+    };
+    if arg.is_required_set() {
+        if multiple && takes_value {
+            Some(format!("{core}..."))
+        } else {
+            Some(core)
+        }
+    } else {
+        let bracketed = format!("[{core}]");
+        if multiple {
+            Some(format!("{bracketed}..."))
+        } else {
+            Some(bracketed)
+        }
+    }
+}
+
+fn collect_command_lines(
+    command: &Command,
+    path: &mut Vec<String>,
+    globals: &mut Vec<String>,
+    out: &mut Vec<String>,
+) {
+    let global_start = globals.len();
+    for arg in command.get_arguments() {
+        if arg.is_positional() || is_meta_arg(arg) || !arg.is_global_set() {
+            continue;
+        }
+        if let Some(fragment) = render_arg_fragment(arg) {
+            if !globals.contains(&fragment) {
+                globals.push(fragment);
+            }
+        }
+    }
+
+    let subcommands: Vec<&Command> = command.get_subcommands().collect();
+    if subcommands.is_empty() {
+        if !path.is_empty() {
+            let mut tokens = vec!["lml-tool".to_string()];
+            tokens.extend(path.iter().cloned());
+            for arg in command.get_arguments() {
+                if arg.is_positional() || is_meta_arg(arg) || arg.is_global_set() {
+                    continue;
+                }
+                if let Some(fragment) = render_arg_fragment(arg) {
+                    tokens.push(fragment);
+                }
+            }
+            tokens.extend(globals.iter().cloned());
+            out.push(format!("- `{}`", tokens.join(" ")));
+        }
+    } else {
+        for subcommand in subcommands {
+            path.push(subcommand.get_name().to_string());
+            collect_command_lines(subcommand, path, globals, out);
+            path.pop();
+        }
+    }
+
+    globals.truncate(global_start);
+}
+
+pub(crate) fn render_commands_markdown(command: &Command) -> String {
+    let mut path = Vec::new();
+    let mut globals = Vec::new();
+    let mut lines = Vec::new();
+    collect_command_lines(command, &mut path, &mut globals, &mut lines);
+    lines.join("\n")
+}
+
+pub(crate) fn render_skill_commands_markdown() -> String {
+    render_commands_markdown(&Cli::command())
+}
 
 fn resolve_backup_password() -> Result<String, String> {
     std::env::var("LML_BACKUP_PASSWORD")
@@ -450,5 +550,83 @@ pub fn run_cli_from_args(args: Vec<String>) -> i32 {
             }
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_skill_render_tests {
+    use super::*;
+
+    #[test]
+    fn render_commands_markdown_uses_clap_metadata_only() {
+        let command = Command::new("demo")
+            .arg(
+                Arg::new("json")
+                    .long("json")
+                    .global(true)
+                    .action(ArgAction::SetTrue),
+            )
+            .subcommand(
+                Command::new("items").subcommand(
+                    Command::new("add")
+                        .arg(
+                            Arg::new("name")
+                                .long("name")
+                                .required(true)
+                                .action(ArgAction::Set),
+                        )
+                        .arg(Arg::new("tag").long("tag").action(ArgAction::Append))
+                        .arg(
+                            Arg::new("verbose")
+                                .long("verbose")
+                                .action(ArgAction::SetTrue),
+                        ),
+                ),
+            );
+        assert_eq!(
+            render_commands_markdown(&command),
+            "- `lml-tool items add --name <value> [--tag <value>]... [--verbose] [--json]`"
+        );
+    }
+
+    #[test]
+    fn render_commands_markdown_keeps_user_version_arg_and_skips_builtin_meta_args() {
+        let mut command = Command::new("lml-tool")
+            .version("1.0.0")
+            .disable_help_subcommand(true)
+            .arg(
+                Arg::new("json")
+                    .long("json")
+                    .global(true)
+                    .action(ArgAction::SetTrue),
+            )
+            .subcommand(
+                Command::new("node").subcommand(
+                    Command::new("use")
+                        .arg(
+                            Arg::new("version")
+                                .long("version")
+                                .required(true)
+                                .action(ArgAction::Set),
+                        )
+                        .arg(Arg::new("yes").long("yes").action(ArgAction::SetTrue)),
+                ),
+            );
+        command.build();
+        assert_eq!(
+            render_commands_markdown(&command),
+            "- `lml-tool node use --version <value> [--yes] [--json]`"
+        );
+    }
+
+    #[test]
+    fn render_skill_commands_emits_one_bullet_per_leaf_without_template_text() {
+        let rendered = render_skill_commands_markdown();
+        assert!(rendered.lines().count() >= 34);
+        assert!(rendered
+            .lines()
+            .all(|line| line.starts_with("- `lml-tool ") && line.ends_with('`')));
+        assert!(!rendered.ends_with('\n'));
+        assert!(!rendered.contains("## "));
     }
 }

@@ -10,7 +10,6 @@
 - [ ] **DSH 插件更新 TUI v2 的 6 项验收**：dry-run JSON、停机升级、私服缺版本回退、daemon 起不来回滚、无 TTY、主题与全最新；设计见 git 历史 `docs/dsh-plugin-update-tui-v2.md`。
 - [ ] **视觉工具箱计划剩余验收**：R1–R13 入口、共享导出信封 ≥5 页、VisualComparePreview ≥4 页、cv-bench 多图、EXIF 直方图。
 - [ ] **智能输入维护矩阵**：记事本 / VS Code / 浏览器文本框 / 聊天应用 / Windows Terminal × 中英数字、取消、焦点切换、Alt 组合、设备断开。
-- [ ] **CLI Skill 漂移**：`src-tauri/src/samples/lml_cli_skill.md` 的命令清单手工维护；用 CLI 的 clap help 生成或加一致性测试。
 
 ## 桌面集成
 

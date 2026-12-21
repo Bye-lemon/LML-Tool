@@ -9,36 +9,7 @@ description: 通过 lml-tool CLI 操作本机 EC2、网络、代理、镜像源�
 
 ## 可用命令
 
-- `lml-tool ec2 list-tenants [--json]`
-- `lml-tool ec2 list-instances --tenant <tenant_id> [--json]`
-- `lml-tool ec2 start --tenant <tenant_id> --instance <instance_id> [--json]`
-- `lml-tool ec2 stop --tenant <tenant_id> --instance <instance_id> [--force] [--json]`
-- `lml-tool ec2 reboot --tenant <tenant_id> --instance <instance_id> [--json]`
-- `lml-tool network interfaces [--json]`
-- `lml-tool network profiles [--json]`
-- `lml-tool network apply --profile <profile_id> [--interface <name>] [--json]`
-- `lml-tool proxy profiles [--json]`
-- `lml-tool proxy apply --profile <profile_id> [--json]`
-- `lml-tool proxy disable [--json]`
-- `lml-tool proxy state [--json]`
-- `lml-tool env profiles [--json]`
-- `lml-tool env state [--manager npm|pip|uv|rustup|openai] [--json]`
-- `lml-tool env apply --manager <id> --profile <profile_id> [--json]`
-- `lml-tool toolchain node detect [--project-dir .] [--json]`
-- `lml-tool toolchain node nvm list [--json]`
-- `lml-tool toolchain node nvm use --version <ver> [--yes] [--json]`
-- `lml-tool toolchain python detect [--project-dir .] [--json]`
-- `lml-tool toolchain bun detect [--project-dir .] [--json]`
-- `lml-tool toolchain git detect [--json]`
-- `lml-tool toolchain node install --tool pnpm|corepack [--yes] [--json]`
-- `lml-tool toolchain python install --tool uv [--yes] [--json]`
-- `lml-tool sources scan [--project-dir .] [--json]`
-- `lml-tool sources preview --source <id> --layers file,env --value <url> [--json]`
-- `lml-tool sources apply --token <token> [--json]`
-- `lml-tool sources backups [--json]`
-- `lml-tool sources restore --id <backup_id> [--json]`
-- `lml-tool config path [--json]`
-- `lml-tool config init [--json]`
+{{LML_TOOL_COMMANDS}}
 
 ## 使用规则
 
