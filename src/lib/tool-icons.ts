@@ -50,7 +50,6 @@ import {
 
 /** One icon identity for tools in navigation and visibility settings. */
 export const TOOL_ICONS: Record<string, FluentIconComponent> = {
-  minimax: Keyboard,
   "smart-input": Keyboard,
   ec2: Server,
   net: Globe,

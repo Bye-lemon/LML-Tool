@@ -16,10 +16,10 @@ export interface NavGroupDef {
 
 export const SIDEBAR_NAV_GROUPS: NavGroupDef[] = [
   {
-    key: "minimax",
+    key: "smart-input",
     title: "智能输入",
     keepGroup: true,
-    items: [{ id: "smart-input", toolId: "minimax", label: "智能输入法", path: "/minimax/smart-input" }],
+    items: [{ id: "smart-input", toolId: "smart-input", label: "智能输入法", path: "/smart-input" }],
   },
   {
     key: "assets",

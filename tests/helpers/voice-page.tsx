@@ -99,7 +99,7 @@ export function renderVoicePage() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/minimax/smart-input"]}>
+      <MemoryRouter initialEntries={["/smart-input"]}>
         <ConfirmProvider>
           <VoiceInputPage />
         </ConfirmProvider>

@@ -36,7 +36,7 @@ export function syncThemeColorMeta(resolvedTheme: "light" | "dark") {
 const UPGRADE_TOOLS_DISCOVERED_KEY = "lml-tool-upgrade-tools-discovered";
 const DEFAULT_ON_UPGRADE_TOOL_IDS = ["toolchains", "ports"] as const;
 const DISCOVERED_TOOLS = {
-  minimax: "lml-tool-minimax-discovered",
+  "smart-input": "lml-tool-smart-input-discovered",
   "code-stats": "lml-tool-code-stats-discovered",
   "doc-lint": "lml-tool-doc-lint-discovered",
   "font-lab": "lml-tool-font-lab-discovered",
@@ -45,6 +45,16 @@ const DISCOVERED_TOOLS = {
   "dsh-plugins": "lml-tool-dsh-plugins-discovered",
   scenarios: "lml-tool-scenarios-discovered",
 } as const;
+
+/** Old discovery keys still count as discovered so an explicit disable survives the rename. */
+const LEGACY_DISCOVERED_TOOL_KEYS: Record<string, readonly string[]> = {
+  "smart-input": ["lml-tool-minimax-discovered"],
+};
+
+function isToolDiscovered(id: string, key: string) {
+  if (localStorage.getItem(key) === "1") return true;
+  return (LEGACY_DISCOVERED_TOOL_KEYS[id] ?? []).some((legacyKey) => localStorage.getItem(legacyKey) === "1");
+}
 
 function markToolsDiscovered() {
   for (const key of Object.values(DISCOVERED_TOOLS)) localStorage.setItem(key, "1");
@@ -89,7 +99,7 @@ export function loadEnabledTools(): Set<string> | null {
 
     // Introduce each tool once, while preserving a later explicit disable.
     for (const [id, key] of Object.entries(DISCOVERED_TOOLS)) {
-      if (localStorage.getItem(key) === "1") continue;
+      if (isToolDiscovered(id, key)) continue;
       loaded.add(id);
       migrated = true;
     }
@@ -130,6 +140,10 @@ export function saveSidebarExpanded(expanded: boolean) {
   }
 }
 
+const LEGACY_SIDEBAR_GROUP_KEYS: Record<string, string> = {
+  minimax: "smart-input",
+};
+
 export function loadSidebarGroupsExpanded(): Record<string, boolean> {
   try {
     const raw = localStorage.getItem(SIDEBAR_GROUPS_KEY);
@@ -139,6 +153,11 @@ export function loadSidebarGroupsExpanded(): Record<string, boolean> {
     const result: Record<string, boolean> = {};
     for (const [key, value] of Object.entries(parsed)) {
       if (typeof value === "boolean") result[key] = value;
+    }
+    for (const [legacyKey, key] of Object.entries(LEGACY_SIDEBAR_GROUP_KEYS)) {
+      if (!(legacyKey in result)) continue;
+      if (!(key in result)) result[key] = result[legacyKey];
+      delete result[legacyKey];
     }
     return result;
   } catch {

@@ -31,7 +31,7 @@ import { loadSidebarGroupsExpanded, saveSidebarGroupsExpanded } from "@/lib/tool
 import { useDevelopmentIssueCount } from "@/hooks/useDevelopmentWorkbench";
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  minimax: Workflow,
+  "smart-input": Workflow,
   assets: Boxes,
   cloud: Cloud,
   nlp: Braces,

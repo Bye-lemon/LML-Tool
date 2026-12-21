@@ -154,8 +154,9 @@ const router = createHashRouter(
         />
         <Route path="tools/llm-benchmark" element={<LlmBenchmarkPage />} errorElement={routeErrorElement()} />
         <Route path="tools/decision-lab" element={<DecisionLabPage />} errorElement={routeErrorElement()} />
-        <Route path="minimax/smart-input" element={<VoiceInputPage />} errorElement={routeErrorElement()} />
-        <Route path="tools/voice-input" element={<Navigate to="/minimax/smart-input" replace />} />
+        <Route path="smart-input" element={<VoiceInputPage />} errorElement={routeErrorElement()} />
+        <Route path="minimax/smart-input" element={<Navigate to="/smart-input" replace />} />
+        <Route path="tools/voice-input" element={<Navigate to="/smart-input" replace />} />
         <Route path={ROUTES.ports} element={<PortsPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.ssh} element={<SshConfigPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.portForward} element={<PortForwardPage />} errorElement={routeErrorElement()} />

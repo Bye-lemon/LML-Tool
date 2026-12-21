@@ -66,7 +66,7 @@ export const ROUTES = {
 } as const;
 
 export const TOOL_ROUTE: Record<string, string> = {
-  "smart-input": "/minimax/smart-input",
+  "smart-input": "/smart-input",
   home: ROUTES.home,
   nlp: ROUTES.nlp,
   ec2: ROUTES.ec2,
@@ -102,7 +102,7 @@ export const TOOL_ROUTE: Record<string, string> = {
 };
 
 const ROUTE_TITLES: Record<string, string> = {
-  "minimax/smart-input": "智能输入法",
+  "smart-input": "智能输入法",
   ...Object.fromEntries(MANAGED_ROUTE_ENTRIES.map((entry) => [entry.path.slice(1), entry.label])),
   home: "Home",
   scenarios: "情景模式",

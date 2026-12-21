@@ -27,7 +27,7 @@ export const CONFIG_FEATURE_TO_TOOL_IDS: Record<string, string[]> = {
 };
 
 export type ToolId =
-  | "minimax"
+  | "smart-input"
   | "home"
   | "ec2"
   | "net"
@@ -75,7 +75,7 @@ export interface ToolDef {
 
 export const TOOLS: ToolDef[] = [
   {
-    id: "minimax",
+    id: "smart-input",
     label: "智能输入法",
     tags: ["智能输入法", "Alt", "语音", "转录", "DeepSeek"],
     desc: "按住左 Alt 录音，松开转写并按需整理，结果写入当前焦点",
@@ -273,6 +273,8 @@ export const TOOLS: ToolDef[] = [
 export const LEGACY_TOOL_ID_TO_HUB: Record<string, ToolId> = {
   /** The software-source module is now the second view of the development workbench. */
   mirrors: "toolchains",
+  /** The smart input module uses its product identity instead of the retired minimax provider name. */
+  minimax: "smart-input",
   "hsv-threshold": "color-lab",
   "image-hist": "analytics-lab",
   "threshold-contour": "segment-lab",

@@ -1,15 +1,18 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY } from "../src/lib/tools-constants";
+import { ENABLED_TOOLS_KEY, SIDEBAR_EXPANDED_KEY, SIDEBAR_GROUPS_KEY } from "../src/lib/tools-constants";
 
 import {
   loadEnabledTools,
   loadSidebarExpanded,
+  loadSidebarGroupsExpanded,
   saveEnabledTools,
   saveSidebarExpanded,
+  saveSidebarGroupsExpanded,
   syncThemeColorMeta,
 } from "../src/lib/tools";
+import { getPinnedToolIds, getRecentTools } from "../src/lib/toolbox-storage";
 
 const UPGRADE_TOOL_IDS = ["toolchains", "ports"] as const;
 
@@ -45,7 +48,7 @@ describe("tools persistence", () => {
       new Set([
         "ec2",
         "nav",
-        "minimax",
+        "smart-input",
         "code-stats",
         "font-lab",
         "ssh-config",
@@ -123,6 +126,76 @@ describe("tools persistence", () => {
   it("preserves an explicitly empty selection across restart", () => {
     saveEnabledTools([]);
     expect(loadEnabledTools()).toEqual(new Set());
+  });
+
+  it("AC-4 migrates an enabled legacy minimax id to smart-input and keeps it", () => {
+    saveEnabledTools(["ec2"]);
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2", "minimax"]));
+
+    const loaded = loadEnabledTools();
+
+    expect(loaded?.has("smart-input")).toBe(true);
+    expect(loaded?.has("minimax")).toBe(false);
+    expect(loaded?.has("ec2")).toBe(true);
+    const saved = JSON.parse(storage.get(ENABLED_TOOLS_KEY) ?? "[]") as string[];
+    expect(saved).toContain("smart-input");
+    expect(saved).not.toContain("minimax");
+  });
+
+  it("AC-4 migrates pinned and recent legacy minimax ids to smart-input", () => {
+    storage.set("lml-pinned-tools", JSON.stringify(["minimax", "ec2"]));
+    expect(getPinnedToolIds()).toEqual(["smart-input", "ec2"]);
+    expect(storage.get("lml-pinned-tools")).not.toContain("minimax");
+
+    storage.set(
+      "lml-recent-tools",
+      JSON.stringify([
+        { id: "minimax", at: 100 },
+        { id: "ec2", at: 200 },
+      ]),
+    );
+    expect(getRecentTools()).toEqual([
+      { id: "smart-input", at: 100 },
+      { id: "ec2", at: 200 },
+    ]);
+    expect(storage.get("lml-recent-tools")).not.toContain("minimax");
+  });
+
+  it("AC-4 keeps smart-input disabled when the legacy discovery marker exists", () => {
+    storage.set(ENABLED_TOOLS_KEY, JSON.stringify(["ec2"]));
+    storage.set("lml-tool-minimax-discovered", "1");
+
+    const loaded = loadEnabledTools();
+
+    expect(loaded?.has("smart-input"), "旧发现标记存在时不得重新启用 smart-input").toBe(false);
+    expect(loaded?.has("minimax")).toBe(false);
+    const saved = JSON.parse(storage.get(ENABLED_TOOLS_KEY) ?? "[]") as string[];
+    expect(saved).not.toContain("smart-input");
+    expect(saved).not.toContain("minimax");
+  });
+
+  it("AC-4 migrates the sidebar group expanded key from minimax to smart-input", () => {
+    storage.set(SIDEBAR_GROUPS_KEY, JSON.stringify({ minimax: false, tools: true }));
+
+    const loaded = loadSidebarGroupsExpanded();
+
+    expect(loaded).toEqual({ "smart-input": false, tools: true });
+    expect(loaded).not.toHaveProperty("minimax");
+
+    saveSidebarGroupsExpanded(loaded);
+    expect(storage.get(SIDEBAR_GROUPS_KEY)).not.toContain("minimax");
+    expect(JSON.parse(storage.get(SIDEBAR_GROUPS_KEY) ?? "{}")).toEqual({ "smart-input": false, tools: true });
+  });
+
+  it("AC-4 new saves contain no minimax identifier", () => {
+    saveEnabledTools(["ec2", "smart-input"]);
+    expect(storage.get(ENABLED_TOOLS_KEY)).not.toContain("minimax");
+    for (const key of storage.keys()) {
+      expect(key, "新写入的本地存储键仍含 minimax 标识").not.toContain("minimax");
+    }
+
+    saveSidebarGroupsExpanded({ "smart-input": false });
+    expect(storage.get(SIDEBAR_GROUPS_KEY)).not.toContain("minimax");
   });
 
   it("loadSidebarExpanded reads flag", () => {

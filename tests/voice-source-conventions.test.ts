@@ -100,15 +100,17 @@ describe("智能输入法源码约束（AC-2 / AC-15 / AC-19）", () => {
 });
 
 describe("智能输入法 IPC 契约（AC-17）", () => {
-  it("AC-17 旧路由 tools/voice-input 重定向到 /minimax/smart-input，原路由仍渲染页面", () => {
+  it("AC-2 /smart-input 渲染 VoiceInputPage，旧路由 tools/voice-input 与 /minimax/smart-input 重定向到 /smart-input", () => {
     const source = read(join(root, "src", "main.tsx"));
     const lines = source.split(/\r?\n/);
-    const redirect = lines.find((line) => line.includes('path="tools/voice-input"'));
-    expect(redirect, "缺少旧路由 tools/voice-input 的重定向").toBeTruthy();
-    expect(redirect).toContain('Navigate to="/minimax/smart-input"');
-    expect(redirect).toContain("replace");
-    const page = lines.find((line) => line.includes('path="minimax/smart-input"'));
-    expect(page, "缺少 /minimax/smart-input 页面路由").toBeTruthy();
+    for (const legacyPath of ["tools/voice-input", "minimax/smart-input"]) {
+      const redirect = lines.find((line) => line.includes(`path="${legacyPath}"`));
+      expect(redirect, `缺少旧路由 ${legacyPath} 的重定向`).toBeTruthy();
+      expect(redirect).toContain('Navigate to="/smart-input"');
+      expect(redirect).toContain("replace");
+    }
+    const page = lines.find((line) => line.includes('path="smart-input"'));
+    expect(page, "缺少 /smart-input 页面路由").toBeTruthy();
     expect(page).toContain("VoiceInputPage");
   });
 
