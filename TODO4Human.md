@@ -7,7 +7,6 @@
 原 plan、audit 与验收文档按「git 历史即档案」删除；以下未完成项保留在这里，逐项完成后再删。
 
 - [ ] **Office Lint 扩展**：PDF 文本层 / 假脱敏 / 敏感信息与机密标识，Word 分页与页码，Excel 列宽 / 行高 / 打印分页，PPT 对比度 / 页码 / 批注，批量队列与报告导出；细项见 git 历史 `docs/office-lint-todo.md`。
-- [ ] **DSH 插件更新 TUI v2 的 6 项验收**：dry-run JSON、停机升级、私服缺版本回退、daemon 起不来回滚、无 TTY、主题与全最新；设计见 git 历史 `docs/dsh-plugin-update-tui-v2.md`。
 - [ ] **视觉工具箱计划剩余验收**：R1–R13 入口、共享导出信封 ≥5 页、VisualComparePreview ≥4 页、cv-bench 多图、EXIF 直方图。
 - [ ] **智能输入维护矩阵**：记事本 / VS Code / 浏览器文本框 / 聊天应用 / Windows Terminal × 中英数字、取消、焦点切换、Alt 组合、设备断开。
 
