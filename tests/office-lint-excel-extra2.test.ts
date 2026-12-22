@@ -158,7 +158,7 @@ describe("office lint / excel advanced rules (second batch)", () => {
       "xlsx-external-hyperlinks": false,
       "xlsx-chart-title": false,
       "xlsx-broken-defined-name": true,
-      "xlsx-column-truncation": false,
+      "xlsx-column-truncation": true,
     };
     for (const [id, fixable] of Object.entries(fixableById)) {
       const rule = RULE_BY_ID.get(id);

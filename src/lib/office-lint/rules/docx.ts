@@ -6,6 +6,7 @@ import {
   SETTINGS_ORDER,
   TBLPR_ORDER,
   TRPR_ORDER,
+  WORD_NAMESPACE,
   createWordElement,
   docxText,
   paragraphHasDrawing,
@@ -21,7 +22,18 @@ import {
   type DocxSectionInfo,
   type DocxTableInfo,
 } from "../docx";
-import { elements, firstChild, firstElement, insertChildOrdered } from "../xml";
+import {
+  NS,
+  children,
+  elements,
+  firstChild,
+  firstElement,
+  insertChildOrdered,
+  parseXml,
+  relationshipsPath,
+  resolvePartPath,
+  serializeXml,
+} from "../xml";
 import {
   addCjkLatinSpacing,
   containsCjk,
@@ -310,6 +322,108 @@ function blankParagraphRuns(doc: DocxDocument): Element[][] {
   return runs;
 }
 
+const IGNORED_PAGE_START_ELEMENTS = new Set([
+  "pPr",
+  "rPr",
+  "bookmarkStart",
+  "bookmarkEnd",
+  "proofErr",
+  "lastRenderedPageBreak",
+  "commentRangeStart",
+  "commentRangeEnd",
+  "permStart",
+  "permEnd",
+]);
+
+const PAGE_START_CONTENT_ELEMENTS = new Set([
+  "drawing",
+  "pict",
+  "object",
+  "tab",
+  "sym",
+  "instrText",
+  "fldChar",
+  "fldSimple",
+  "footnoteReference",
+  "endnoteReference",
+  "commentReference",
+  "cr",
+  "noBreakHyphen",
+  "softHyphen",
+  "delText",
+  "del",
+  "moveFrom",
+]);
+
+/** Page breaks that occur before any visible content of a paragraph. */
+function leadingPageBreaks(paragraph: Element): Element[] {
+  const breaks: Element[] = [];
+  let stopped = false;
+  const visit = (node: Node) => {
+    if (stopped || node.nodeType !== 1) return;
+    const element = node as Element;
+    const name = element.localName;
+    if (IGNORED_PAGE_START_ELEMENTS.has(name)) return;
+    if (name === "br") {
+      if (wordAttribute(element, "type") === "page") {
+        breaks.push(element);
+        return;
+      }
+      stopped = true;
+      return;
+    }
+    if (name === "t") {
+      if ((element.textContent ?? "").trim()) stopped = true;
+      return;
+    }
+    if (PAGE_START_CONTENT_ELEMENTS.has(name)) {
+      stopped = true;
+      return;
+    }
+    for (const child of Array.from(element.childNodes)) visit(child);
+  };
+  for (const child of Array.from(paragraph.childNodes)) visit(child);
+  return breaks;
+}
+
+function hasPageBreakBefore(paragraph: Element): boolean {
+  const properties = firstChild(paragraph, "pPr");
+  return wordOn(properties ? firstChild(properties, "pageBreakBefore") : null);
+}
+
+function hasSectionProperties(paragraph: Element): boolean {
+  const properties = firstChild(paragraph, "pPr");
+  return Boolean(properties && firstChild(properties, "sectPr"));
+}
+
+interface ManualBreakGroup {
+  blanks: Element[];
+  following: Element;
+}
+
+/** Consecutive blank body paragraphs directly before a page-break-starting paragraph. */
+function manualPageBreakGroups(doc: DocxDocument): ManualBreakGroup[] {
+  const groups: ManualBreakGroup[] = [];
+  let blanks: Element[] = [];
+  for (const block of doc.bodyBlocks()) {
+    if (block.localName === "p" && isBlankBodyParagraph(block)) {
+      blanks.push(block);
+      continue;
+    }
+    if (blanks.length > 0) {
+      if (
+        block.localName === "p" &&
+        !hasSectionProperties(block) &&
+        (hasPageBreakBefore(block) || leadingPageBreaks(block).length > 0)
+      ) {
+        groups.push({ blanks, following: block });
+      }
+      blanks = [];
+    }
+  }
+  return groups;
+}
+
 function marginDifferences(first: DocxSectionInfo, section: DocxSectionInfo): string[] {
   const differences: string[] = [];
   for (const [key, label] of SECTION_MARGIN_KEYS) {
@@ -359,6 +473,156 @@ function oversizedImages(doc: DocxDocument, textWidthEmu: number): OversizedImag
     images.push({ drawing, extent, cx, cy });
   }
   return images;
+}
+
+const FOOTER_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml";
+const FOOTER_RELATIONSHIP_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
+
+function referenceId(element: Element): string | null {
+  const namespaced = element.getAttributeNS(NS.relationships, "id");
+  if (namespaced !== null) return namespaced;
+  return element.hasAttribute("r:id") ? element.getAttribute("r:id") : null;
+}
+
+function hasPageField(footerDoc: Document): boolean {
+  for (const element of elements(footerDoc, "instrText")) {
+    if (PAGE_FIELD_PATTERN.test(element.textContent ?? "")) return true;
+  }
+  for (const element of elements(footerDoc, "fldSimple")) {
+    if (PAGE_FIELD_PATTERN.test(wordAttribute(element, "instr") ?? "")) return true;
+  }
+  return false;
+}
+
+function createFooterXml(): string {
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<w:ftr xmlns:w="' +
+    WORD_NAMESPACE +
+    '" xmlns:r="' +
+    NS.relationships +
+    '">' +
+    '<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' +
+    "</w:ftr>"
+  );
+}
+
+function createRelationshipsXml(): string {
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="' +
+    NS.packageRelationships +
+    '"></Relationships>'
+  );
+}
+
+function appendPageField(footerDoc: Document): void {
+  if (hasPageField(footerDoc)) return;
+  const paragraph = createWordElement(footerDoc, "p");
+  const field = createWordElement(footerDoc, "fldSimple");
+  setWordAttribute(field, "instr", " PAGE ");
+  const run = createWordElement(footerDoc, "r");
+  const text = createWordElement(footerDoc, "t");
+  text.textContent = "1";
+  run.appendChild(text);
+  field.appendChild(run);
+  paragraph.appendChild(field);
+  footerDoc.documentElement.appendChild(paragraph);
+}
+
+async function ensureFooterContentType(doc: DocxDocument, part: string): Promise<void> {
+  const contentTypes = await doc.package.optionalXml("[Content_Types].xml");
+  if (!contentTypes) return;
+  const target = "/" + part;
+  const exists = elements(contentTypes, "Override").some((element) => element.getAttribute("PartName") === target);
+  if (exists) return;
+  const override = contentTypes.createElementNS(NS.contentTypes, "Override");
+  override.setAttribute("PartName", target);
+  override.setAttribute("ContentType", FOOTER_CONTENT_TYPE);
+  contentTypes.documentElement.appendChild(override);
+  doc.package.setXml("[Content_Types].xml", contentTypes);
+}
+
+function nextRelationshipId(relationships: Document): string {
+  const used = new Set(
+    elements(relationships, "Relationship").map((relationship) => relationship.getAttribute("Id") ?? ""),
+  );
+  let index = 1;
+  while (used.has("rId" + index)) index += 1;
+  return "rId" + index;
+}
+
+function addFooterRelationship(relationships: Document, part: string): string {
+  const id = nextRelationshipId(relationships);
+  const relationship = relationships.createElementNS(NS.packageRelationships, "Relationship");
+  relationship.setAttribute("Id", id);
+  relationship.setAttribute("Type", FOOTER_RELATIONSHIP_TYPE);
+  relationship.setAttribute("Target", part.startsWith("word/") ? part.slice("word/".length) : part);
+  relationships.documentElement.appendChild(relationship);
+  return id;
+}
+
+function addFooterReference(document: Document, section: Element, relationshipId: string): void {
+  const reference = createWordElement(document, "footerReference");
+  setWordAttribute(reference, "type", "default");
+  const root = document.documentElement;
+  if (root && root.getAttribute("xmlns:r") === null) {
+    root.setAttribute("xmlns:r", NS.relationships);
+  }
+  reference.setAttributeNS(NS.relationships, "r:id", relationshipId);
+  insertChildOrdered(section, reference, SECTPR_ORDER);
+}
+
+function ensureDecimalPageNumbers(document: Document, section: Element): void {
+  if (firstChild(section, "pgNumType")) return;
+  const pageNumbers = createWordElement(document, "pgNumType");
+  setWordAttribute(pageNumbers, "fmt", "decimal");
+  insertChildOrdered(section, pageNumbers, SECTPR_ORDER);
+}
+
+async function isPageNumberDocument(doc: DocxDocument): Promise<boolean> {
+  return (await doc.paragraphs()).length > PAGE_NUMBER_MIN_PARAGRAPHS;
+}
+
+/** Current section properties only: paragraph-level breaks and the final body sectPr, ignoring revision history. */
+function currentSectionElements(doc: DocxDocument): Element[] {
+  const sections: Element[] = [];
+  for (const block of doc.bodyBlocks()) {
+    if (block.localName === "sectPr") {
+      sections.push(block);
+      continue;
+    }
+    if (block.localName !== "p") continue;
+    const properties = firstChild(block, "pPr");
+    const section = properties ? firstChild(properties, "sectPr") : null;
+    if (section) sections.push(section);
+  }
+  return sections;
+}
+
+/** Explicit default-type header or footer reference of a section; first/even types are not defaults. */
+function defaultReference(element: Element, localName: "headerReference" | "footerReference"): Element | null {
+  for (const reference of children(element, localName)) {
+    const type = wordAttribute(reference, "type");
+    if (!type || type === "default") return reference;
+  }
+  return null;
+}
+
+function referencePart(reference: Element | null, relationshipTargets: Map<string, string>): string | null {
+  if (!reference) return null;
+  const id = referenceId(reference);
+  if (!id) return null;
+  const target = relationshipTargets.get(id);
+  return target ? resolvePartPath(MAIN_DOCUMENT_PART, target) : null;
+}
+
+function setFooterReferenceId(document: Document, reference: Element, relationshipId: string): void {
+  const root = document.documentElement;
+  if (root && root.getAttribute("xmlns:r") === null) {
+    root.setAttribute("xmlns:r", NS.relationships);
+  }
+  reference.setAttributeNS(NS.relationships, "r:id", relationshipId);
 }
 
 export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
@@ -947,6 +1211,61 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
     },
   },
   {
+    id: "docx-manual-page-break",
+    label: "空段与分页",
+    description: "紧邻分页段落的空段落组应删除，分页改为后续段落的段前分页（pageBreakBefore）。",
+    category: "format",
+    format: "docx",
+    fixable: true,
+    defaultOn: true,
+    async run(doc) {
+      const groups = manualPageBreakGroups(doc);
+      if (groups.length === 0) return [];
+      return groups.map((group) => ({
+        severity: "info",
+        part: MAIN_DOCUMENT_PART,
+        message:
+          "正文有 " + group.blanks.length + " 个连续空段落紧邻分页段落，空段落会被删除，分页改为后续段落的段前分页。",
+      }));
+    },
+    async fix(doc) {
+      const groups = manualPageBreakGroups(doc);
+      if (groups.length === 0) return [];
+      let removed = 0;
+      let converted = 0;
+      for (const group of groups) {
+        for (const blank of group.blanks) {
+          blank.parentNode?.removeChild(blank);
+          removed += 1;
+        }
+        const following = group.following;
+        for (const pageBreak of leadingPageBreaks(following)) {
+          pageBreak.parentNode?.removeChild(pageBreak);
+        }
+        let properties = firstChild(following, "pPr");
+        if (!properties) {
+          properties = createWordElement(doc.document, "pPr");
+          following.insertBefore(properties, following.firstChild);
+        }
+        const pageBreakBefore = firstChild(properties, "pageBreakBefore");
+        if (!pageBreakBefore) {
+          const created = createWordElement(doc.document, "pageBreakBefore");
+          insertChildOrdered(properties, created, PPR_ORDER);
+        } else if (!wordOn(pageBreakBefore)) {
+          setWordAttribute(pageBreakBefore, "val", "true");
+        }
+        converted += 1;
+      }
+      if (removed === 0 && converted === 0) return [];
+      doc.package.setXml(MAIN_DOCUMENT_PART, doc.document);
+      return [
+        {
+          message: "删除 " + removed + " 个紧邻分页段的空段落，并将 " + converted + " 处分页保留为后续段落的段前分页",
+        },
+      ];
+    },
+  },
+  {
     id: "docx-section-margins",
     label: "分节页边距",
     description: "多个节的页边距应保持一致（容差 " + SECTION_MARGIN_TOLERANCE + " twip），修复时统一为第一节的页边距。",
@@ -1155,11 +1474,10 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
     description: "段落超过 " + PAGE_NUMBER_MIN_PARAGRAPHS + " 个的长文档应在页眉页脚放置 PAGE 页码域。",
     category: "format",
     format: "docx",
-    fixable: false,
+    fixable: true,
     defaultOn: true,
     async run(doc) {
-      const paragraphs = await doc.paragraphs();
-      if (paragraphs.length <= PAGE_NUMBER_MIN_PARAGRAPHS) return [];
+      if (!(await isPageNumberDocument(doc))) return [];
       const fields = await doc.headerFooterFields();
       const hasPageField = fields.some((entry) =>
         entry.instructions.some((instruction) => PAGE_FIELD_PATTERN.test(instruction)),
@@ -1173,6 +1491,111 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
             "正文段落超过 " +
             PAGE_NUMBER_MIN_PARAGRAPHS +
             " 个，但页眉页脚中没有 PAGE 页码域，打印或外发后不便引用页码。",
+        },
+      ];
+    },
+    async fix(doc) {
+      if (!(await isPageNumberDocument(doc))) return [];
+      let relationships = await doc.package.relationships(MAIN_DOCUMENT_PART);
+      const relationshipTargets = new Map<string, string>();
+      if (relationships) {
+        for (const relationship of elements(relationships, "Relationship")) {
+          const id = relationship.getAttribute("Id");
+          const target = relationship.getAttribute("Target");
+          if (id && target) relationshipTargets.set(id, target);
+        }
+      }
+      const pageParts = new Set<string>();
+      const partHasPageField = async (part: string): Promise<boolean> => {
+        if (pageParts.has(part)) return true;
+        if (!doc.package.has(part)) return false;
+        if (!hasPageField(await doc.xml(part))) return false;
+        pageParts.add(part);
+        return true;
+      };
+      const nextFooterPart = (): string => {
+        let index = 1;
+        while (doc.package.has("word/footer" + index + ".xml")) index += 1;
+        return "word/footer" + index + ".xml";
+      };
+      const addRelationshipsEntry = (part: string): string => {
+        if (!relationships) relationships = parseXml(createRelationshipsXml());
+        const relationshipId = addFooterRelationship(relationships, part);
+        doc.package.setXml(relationshipsPath(MAIN_DOCUMENT_PART), relationships);
+        return relationshipId;
+      };
+
+      let modifiedSections = 0;
+      let createdFooters = 0;
+      let reusedFooters = 0;
+      let previousHeader: string | null = null;
+      let previousFooter: string | null = null;
+      for (const element of currentSectionElements(doc)) {
+        const headerReference = defaultReference(element, "headerReference");
+        const footerReference = defaultReference(element, "footerReference");
+        const explicitHeader = referencePart(headerReference, relationshipTargets);
+        const explicitFooter = referencePart(footerReference, relationshipTargets);
+        const effectiveHeader: string | null = headerReference ? explicitHeader : previousHeader;
+        const effectiveFooter: string | null = footerReference ? explicitFooter : previousFooter;
+
+        const headerHasPage = effectiveHeader ? await partHasPageField(effectiveHeader) : false;
+        const footerHasPage = effectiveFooter ? await partHasPageField(effectiveFooter) : false;
+        if (headerHasPage || footerHasPage) {
+          previousHeader = effectiveHeader;
+          previousFooter = effectiveFooter;
+          continue;
+        }
+
+        let activeFooter: string;
+        if (footerReference && explicitFooter) {
+          const footerDoc = doc.package.has(explicitFooter)
+            ? await doc.xml(explicitFooter)
+            : parseXml(createFooterXml());
+          appendPageField(footerDoc);
+          doc.package.setXml(explicitFooter, footerDoc);
+          await ensureFooterContentType(doc, explicitFooter);
+          activeFooter = explicitFooter;
+          reusedFooters += 1;
+        } else if (!footerReference && effectiveFooter && doc.package.has(effectiveFooter)) {
+          const inheritedFooter = await doc.xml(effectiveFooter);
+          const copiedFooter = parseXml(serializeXml(inheritedFooter));
+          appendPageField(copiedFooter);
+          const part = nextFooterPart();
+          doc.package.setXml(part, copiedFooter);
+          const relationshipId = addRelationshipsEntry(part);
+          await ensureFooterContentType(doc, part);
+          addFooterReference(doc.document, element, relationshipId);
+          activeFooter = part;
+          createdFooters += 1;
+        } else {
+          const part = nextFooterPart();
+          doc.package.setXml(part, parseXml(createFooterXml()));
+          const relationshipId = addRelationshipsEntry(part);
+          await ensureFooterContentType(doc, part);
+          if (footerReference) setFooterReferenceId(doc.document, footerReference, relationshipId);
+          else addFooterReference(doc.document, element, relationshipId);
+          activeFooter = part;
+          createdFooters += 1;
+        }
+        pageParts.add(activeFooter);
+        ensureDecimalPageNumbers(doc.document, element);
+        modifiedSections += 1;
+        previousHeader = effectiveHeader;
+        previousFooter = activeFooter;
+      }
+
+      if (modifiedSections === 0) return [];
+      doc.package.setXml(MAIN_DOCUMENT_PART, doc.document);
+      return [
+        {
+          message:
+            "为 " +
+            modifiedSections +
+            " 个缺少 PAGE 页码域的节补充页脚（新建 " +
+            createdFooters +
+            " 个页脚，复用 " +
+            reusedFooters +
+            " 个页脚）",
         },
       ];
     },

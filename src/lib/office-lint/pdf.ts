@@ -3,6 +3,7 @@ import {
   PDFDocument as PdfLibDocument,
   PDFHexString,
   PDFName,
+  PDFRef,
   PDFString,
   type PDFContext,
   type PDFObject,
@@ -169,11 +170,24 @@ export class PdfDocument implements OfficeDocument {
     return this.catalog.get(PDFName.of(XMP_METADATA_KEY));
   }
 
-  /** Removes the catalog `/Metadata` reference; returns true only when it existed. */
+  /**
+   * Removes the catalog `/Metadata` reference and the XMP stream object itself.
+   * pdf-lib serializes every indirect object it knows about, so deleting only the catalog entry would
+   * leave the XMP package bytes in the saved file. Returns true only when the catalog entry existed.
+   */
   clearXmpMetadata(): boolean {
     const key = PDFName.of(XMP_METADATA_KEY);
-    if (this.catalog.get(key) === undefined) return false;
+    const value = this.catalog.get(key);
+    if (value === undefined) return false;
     this.catalog.delete(key);
+    const context = this.document.context;
+    if (value instanceof PDFRef) {
+      context.delete(value);
+    } else {
+      const resolved = context.lookup(value);
+      const ref = resolved === undefined ? undefined : context.getObjectRef(resolved);
+      if (ref) context.delete(ref);
+    }
     return true;
   }
 

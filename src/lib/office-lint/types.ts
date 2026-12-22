@@ -48,6 +48,16 @@ export interface RuleDefinition<D = any> {
 
 export type RuleMeta = Omit<RuleDefinition<unknown>, "run" | "fix">;
 
+export interface StyleCount {
+  label: string;
+  count: number;
+}
+
+export interface StyleSummary {
+  fontSize: StyleCount[];
+  colors: StyleCount[];
+}
+
 export interface LintReport {
   format: FileFormat;
   fileName: string;
@@ -56,6 +66,8 @@ export interface LintReport {
   fixableCount: number;
   counts: Record<Severity, number>;
   durationMs: number;
+  /** Explicit font sizes and colors found in the document; omitted for PDF. */
+  styleSummary?: StyleSummary;
 }
 
 export interface FixResult {

@@ -1,6 +1,9 @@
 import { RULE_BY_ID } from "./engine";
 import type { FixChange, LintIssue, LintReport, Severity } from "./types";
 
+export { summarizeDocumentStyles, topStyleCounts } from "./style-summary";
+export type { StyleCount, StyleSummary } from "./types";
+
 const SEVERITY_LABEL: Record<Severity, string> = { error: "错误", warning: "警告", info: "提示" };
 const FORMAT_LABEL: Record<LintReport["format"], string> = {
   xlsx: "Excel",

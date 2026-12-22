@@ -205,6 +205,105 @@ export function deleteCustomPreset(id: string): boolean {
   return true;
 }
 
+interface PresetExportEntry {
+  name: string;
+  description: string;
+  enabledRuleIds: string[];
+}
+
+/** Versioned JSON representation of custom presets shown in exports. */
+export function exportPresetsJson(): string {
+  const presets: PresetExportEntry[] = loadCustomPresets().map((preset) => ({
+    name: preset.name,
+    description: preset.description,
+    enabledRuleIds: [...preset.enabledRuleIds],
+  }));
+  return JSON.stringify({ version: 1, presets }, null, 2);
+}
+
+interface ValidatedImportEntry {
+  name: string;
+  description: string;
+  enabledRuleIds: string[];
+}
+
+function parseImportEntry(value: unknown): ValidatedImportEntry {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("预设文件中的条目格式无效。");
+  }
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.name !== "string") throw new Error("预设名称必须是字符串。");
+  const name = candidate.name.trim();
+  const nameLength = Array.from(name).length;
+  if (nameLength === 0) throw new Error("预设名称不能为空。");
+  if (nameLength > MAX_PRESET_NAME_LENGTH) {
+    throw new Error("预设名称最多 " + MAX_PRESET_NAME_LENGTH + " 个字。");
+  }
+  if (!Array.isArray(candidate.enabledRuleIds) || !candidate.enabledRuleIds.every((id) => typeof id === "string")) {
+    throw new Error("预设的规则列表必须是字符串数组。");
+  }
+  return {
+    name,
+    description: typeof candidate.description === "string" ? candidate.description : "",
+    enabledRuleIds: candidate.enabledRuleIds as string[],
+  };
+}
+
+/**
+ * Imports presets from versioned JSON. The whole batch is validated before anything is written.
+ * Unknown rule ids are dropped, duplicate names and entries beyond the custom preset limit are
+ * skipped (and counted), and accepted presets receive fresh ids.
+ */
+export function importPresetsJson(text: string): { imported: number; skipped: number } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    throw new Error("预设文件不是有效的 JSON。");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("预设文件格式无效。");
+  }
+  const payload = parsed as Record<string, unknown>;
+  if (payload.version !== 1) throw new Error("预设文件版本不受支持。");
+  if (!Array.isArray(payload.presets)) throw new Error("预设列表格式无效。");
+  const entries = payload.presets.map(parseImportEntry);
+
+  const catalog = new Set(catalogRuleIds());
+  const existing = loadCustomPresets();
+  const names = new Set<string>();
+  for (const preset of builtinPresets()) names.add(normalizeName(preset.name));
+  for (const preset of existing) names.add(normalizeName(preset.name));
+
+  const accepted: RulePreset[] = [];
+  let skipped = 0;
+  for (const entry of entries) {
+    const normalized = normalizeName(entry.name);
+    if (names.has(normalized) || existing.length + accepted.length >= MAX_CUSTOM_PRESETS) {
+      skipped += 1;
+      continue;
+    }
+    const enabledRuleIds = normalizeRuleIds(entry.enabledRuleIds).filter((id) => catalog.has(id));
+    const preset: RulePreset = {
+      id: createCustomPresetId([...existing, ...accepted]),
+      name: entry.name,
+      description: entry.description,
+      enabledRuleIds,
+      builtin: false,
+    };
+    names.add(normalized);
+    accepted.push(preset);
+  }
+  if (accepted.length > 0) {
+    try {
+      writeCustomPresets([...existing, ...accepted]);
+    } catch (error) {
+      throw new Error("无法写入本地存储，导入的预设未保存。", { cause: error });
+    }
+  }
+  return { imported: accepted.length, skipped };
+}
+
 /** Rule ids from allRuleIds that the preset does not enable. */
 export function presetDisabledIds(preset: RulePreset, allRuleIds: readonly string[]): Set<string> {
   const enabled = new Set(preset.enabledRuleIds);

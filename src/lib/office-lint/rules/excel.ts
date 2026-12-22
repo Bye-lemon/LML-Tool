@@ -4,7 +4,9 @@ import {
   quoteSheetName,
   XlsxDocument,
   type XlsxCell,
+  type XlsxRow,
   type XlsxSheet,
+  type XlsxStyleSheet,
   type XlsxUsedRange,
 } from "../excel";
 import {
@@ -14,6 +16,7 @@ import {
   firstChild,
   firstElement,
   insertChildOrdered,
+  parseXml,
   relationshipsPath,
   textOf,
 } from "../xml";
@@ -74,6 +77,8 @@ const SHEET_ORDER = [
   "tableParts",
   "extLst",
 ];
+
+const XF_CHILD_ORDER = ["alignment", "protection", "extLst"];
 
 const WORKBOOK_ORDER = [
   "fileVersion",
@@ -1725,53 +1730,316 @@ export const XLSX_RULES: RuleDefinition<XlsxDocument>[] = [
   },
   {
     id: "xlsx-column-truncation",
-    label: "数字超出列宽",
-    description: "按列宽与字号估算，数字会显示为 #### 或被截断，需要加宽列或调整数字格式。",
+    label: "数字与文字超出列宽",
+    description: "按列宽与字号估算，数字可能显示为 ####，文字可能被截断；需要加宽列或调整数字格式。",
     category: "format",
     format: "xlsx",
-    fixable: false,
+    fixable: true,
     defaultOn: false,
     async run(doc) {
       const styles = await doc.styles();
       const findings: RuleFinding[] = [];
       for (const sheet of doc.sheets) {
         const sheetDoc = await doc.sheetXml(sheet);
-        const widths = sheetColumnWidths(sheetDoc);
-        if (widths.size === 0) continue;
-        const merged = mergedCellRectangles(sheetDoc);
-        const truncated: string[] = [];
-        for (const row of await doc.rows(sheet)) {
-          for (const cell of row.cells) {
-            const width = widths.get(cell.column);
-            if (!width) continue;
-            if (cell.type === "s" || cell.type === "inlineStr" || cell.type === "str") continue;
-            if (cell.type === "e" || cell.type === "b") continue;
-            const value = cell.value.trim();
-            if (!value || !Number.isFinite(Number(value))) continue;
-            if (merged.some((rectangle) => insideRectangle(cell.row, cell.column, rectangle))) continue;
-            const format = styles.formats[cell.styleIndex];
-            if (!format || format.wrapText) continue;
-            const code =
-              styles.numberFormats.get(format.numFmtId) ?? BUILTIN_NUMBER_FORMATS[format.numFmtId] ?? "General";
-            const estimate = numberDisplayEstimate(value, code);
-            if (!estimate) continue;
-            const font = styles.fonts[format.fontId];
-            const fontSize = font?.size && font.size > 0 ? font.size : 11;
-            const allowed = (width * 11) / fontSize;
-            if (estimate.length <= allowed + 1.5) continue;
-            truncated.push(cell.address + "「" + estimate.text + "」（列宽 " + Math.round(width * 10) / 10 + "）");
-          }
-        }
-        if (truncated.length === 0) continue;
+        const rows = await doc.rows(sheet);
+        const candidates = columnTruncationCandidates(sheetDoc, rows, styles);
+        if (candidates.length === 0) continue;
+        const truncated = candidates.map(
+          (candidate) =>
+            candidate.cell.address +
+            "「" +
+            (candidate.numericText ?? safeText(candidate.cell.value, 20)) +
+            "」（列宽 " +
+            Math.round(candidate.columnWidth * 10) / 10 +
+            "）",
+        );
+        const allNumeric = candidates.every((candidate) => candidate.numericText !== null);
         findings.push({
           severity: "warning",
           sheet: sheet.name,
           message:
             "本页有 " +
             truncated.length +
-            " 个数字超出列宽，可能显示为 #### 或被截断：" +
+            (allNumeric ? " 个数字超出列宽" : " 处内容超出列宽") +
+            "，可能显示为 #### 或被截断：" +
             compactList(truncated, 5) +
             "。",
+        });
+      }
+      return findings;
+    },
+    async fix(doc) {
+      const styles = await doc.styles();
+      const changes: FixAction[] = [];
+      for (const sheet of doc.sheets) {
+        const sheetDoc = await doc.sheetXml(sheet);
+        const rows = await doc.rows(sheet);
+        const candidates = columnTruncationCandidates(sheetDoc, rows, styles);
+        if (candidates.length === 0) continue;
+        const merged = mergedCellRectangles(sheetDoc);
+        const mergedColumns = new Set<number>();
+        for (const rectangle of merged) {
+          for (let column = rectangle.minColumn; column <= rectangle.maxColumn; column += 1) {
+            mergedColumns.add(column);
+          }
+        }
+        const targets = new Map<number, number>();
+        for (const candidate of candidates) {
+          if (mergedColumns.has(candidate.cell.column)) continue;
+          const required =
+            candidate.numericText === null
+              ? candidate.displayWidth + COLUMN_WIDTH_PADDING
+              : Math.ceil(((candidate.displayWidth + COLUMN_WIDTH_PADDING) * candidate.fontSize) / 11);
+          const clamped = Math.min(MAX_FIX_COLUMN_WIDTH, Math.max(1, Math.round(required * 100) / 100));
+          const current = targets.get(candidate.cell.column) ?? 0;
+          if (clamped > current) targets.set(candidate.cell.column, clamped);
+        }
+        let changed = 0;
+        for (const [column, requiredWidth] of Array.from(targets.entries()).sort((left, right) => left[0] - right[0])) {
+          if (applyColumnWidth(sheetDoc, column, requiredWidth)) changed += 1;
+        }
+        if (changed === 0) continue;
+        doc.package.setXml(sheet.path, sheetDoc);
+        changes.push({ message: "工作表「" + sheet.name + "」加宽了 " + changed + " 列" });
+      }
+      return changes;
+    },
+  },
+  {
+    id: "xlsx-wrap-text",
+    label: "自动换行",
+    description: "单元格文本超出列宽且右侧相邻单元格非空时，应开启自动换行并让行高自动调整。",
+    category: "format",
+    format: "xlsx",
+    fixable: true,
+    defaultOn: false,
+    async run(doc) {
+      const styles = await doc.styles();
+      const findings: RuleFinding[] = [];
+      for (const sheet of doc.sheets) {
+        const sheetDoc = await doc.sheetXml(sheet);
+        const rows = await doc.rows(sheet);
+        for (const cell of wrapTextCandidates(sheetDoc, rows, styles)) {
+          findings.push({
+            severity: "info",
+            sheet: sheet.name,
+            cell: cell.address,
+            message: "单元格 " + cell.address + " 的文本超出列宽且右侧相邻单元格非空，建议开启自动换行。",
+          });
+        }
+      }
+      return findings;
+    },
+    async fix(doc) {
+      const styles = await doc.styles();
+      let stylesDoc = await doc.package.optionalXml(STYLES_PART);
+      let cellXfs = stylesDoc ? firstElement(stylesDoc, "cellXfs") : null;
+      const wrappedByStyle = new Map<number, number>();
+      let stylesDirty = false;
+      const ensureStyles = async (): Promise<void> => {
+        if (!stylesDoc) {
+          stylesDoc = createMinimalStylesDoc();
+          await ensureStylesRelationship(doc);
+          await ensureStylesContentType(doc);
+          doc.package.setXml(STYLES_PART, stylesDoc);
+          stylesDirty = true;
+        }
+        if (!cellXfs) {
+          cellXfs = ensureStylesCellXfs(stylesDoc);
+          stylesDirty = true;
+        }
+      };
+      const wrappedStyleIndex = (styleIndex: number): number | null => {
+        const cached = wrappedByStyle.get(styleIndex);
+        if (cached !== undefined) return cached;
+        if (!stylesDoc || !cellXfs) return null;
+        const xfElements = children(cellXfs, "xf");
+        const base = xfElements[styleIndex] ?? xfElements[xfElements.length - 1];
+        if (!base) return null;
+        const clone = base.cloneNode(true) as Element;
+        let alignment = firstChild(clone, "alignment");
+        if (!alignment) {
+          alignment = stylesDoc.createElementNS(NS.spreadsheet, "alignment");
+          insertChildOrdered(clone, alignment, XF_CHILD_ORDER);
+        }
+        alignment.setAttribute("wrapText", "1");
+        clone.setAttribute("applyAlignment", "1");
+        cellXfs.appendChild(clone);
+        const newIndex = children(cellXfs, "xf").length - 1;
+        wrappedByStyle.set(styleIndex, newIndex);
+        stylesDirty = true;
+        return newIndex;
+      };
+      const changes: FixAction[] = [];
+      for (const sheet of doc.sheets) {
+        const sheetDoc = await doc.sheetXml(sheet);
+        const rows = await doc.rows(sheet);
+        const candidates = wrapTextCandidates(sheetDoc, rows, styles);
+        if (candidates.length === 0) continue;
+        await ensureStyles();
+        const cellElements = sheetCellElements(sheetDoc);
+        const affectedRows = new Set<number>();
+        let changedCells = 0;
+        for (const candidate of candidates) {
+          const styleIndex = wrappedStyleIndex(candidate.styleIndex);
+          if (styleIndex === null) continue;
+          const element = cellElements.get(candidate.address);
+          if (!element) continue;
+          element.setAttribute("s", String(styleIndex));
+          affectedRows.add(candidate.row);
+          changedCells += 1;
+        }
+        if (changedCells === 0) continue;
+        const sheetData = firstElement(sheetDoc, "sheetData");
+        if (sheetData) {
+          let rowIndex = 0;
+          for (const rowElement of children(sheetData, "row")) {
+            const declared = Number(rowElement.getAttribute("r"));
+            rowIndex = Number.isFinite(declared) && declared > 0 ? declared : rowIndex + 1;
+            if (!affectedRows.has(rowIndex)) continue;
+            rowElement.removeAttribute("ht");
+            rowElement.removeAttribute("customHeight");
+          }
+        }
+        doc.package.setXml(sheet.path, sheetDoc);
+        changes.push({
+          message: "工作表「" + sheet.name + "」为 " + changedCells + " 个单元格开启自动换行并恢复行高",
+        });
+      }
+      if (stylesDirty && stylesDoc && cellXfs) {
+        cellXfs.setAttribute("count", String(children(cellXfs, "xf").length));
+        doc.package.setXml(STYLES_PART, stylesDoc);
+        doc.refreshStyles();
+      }
+      if (changes.length > 0) doc.invalidateRows();
+      return changes;
+    },
+  },
+  {
+    id: "xlsx-print-pagination",
+    label: "打印分页",
+    description: "按纸张、方向、边距、缩放与行高估算分页位置，跨越页高且没有手动分页符时提示插入。",
+    category: "format",
+    format: "xlsx",
+    fixable: false,
+    defaultOn: true,
+    async run(doc) {
+      const findings: RuleFinding[] = [];
+      for (const sheet of doc.sheets) {
+        const sheetDoc = await doc.sheetXml(sheet);
+        const sheetPr = firstElement(sheetDoc, "sheetPr");
+        const pageSetupPr = sheetPr ? firstChild(sheetPr, "pageSetUpPr") : null;
+        if (pageSetupPr?.getAttribute("fitToPage") === "1") continue;
+        const rows = await doc.rows(sheet);
+        const dataRows: number[] = [];
+        for (const row of rows) {
+          if (row.cells.some((cell) => cell.value.trim() !== "" || cell.formula !== "")) dataRows.push(row.index);
+        }
+        if (dataRows.length === 0) continue;
+        const firstDataRow = Math.min(...dataRows);
+        let lastRow = Math.max(...dataRows);
+        const printArea = await doc.printArea(sheet);
+        if (printArea) {
+          const ranges = parsePrintAreaRanges(printArea);
+          if (ranges && ranges.length > 0) {
+            const areaLastRow = Math.max(...ranges.map((range) => range.maxRow));
+            if (areaLastRow >= firstDataRow) lastRow = areaLastRow;
+          }
+        }
+        const sheetData = firstElement(sheetDoc, "sheetData");
+        const rowElements = new Map<number, Element>();
+        if (sheetData) {
+          let rowIndex = 0;
+          for (const rowElement of children(sheetData, "row")) {
+            const declared = Number(rowElement.getAttribute("r"));
+            rowIndex = Number.isFinite(declared) && declared > 0 ? declared : rowIndex + 1;
+            rowElements.set(rowIndex, rowElement);
+          }
+        }
+        const setup = firstElement(sheetDoc, "pageSetup");
+        const margins = firstElement(sheetDoc, "pageMargins");
+        const paperNumber = parseAttributeNumber(setup, "paperSize") ?? DEFAULT_PAGE_PAPER_SIZE;
+        const paper = PAPER_SIZE_POINTS[Math.trunc(paperNumber)] ?? PAPER_SIZE_POINTS[DEFAULT_PAGE_PAPER_SIZE];
+        const landscape = (setup?.getAttribute("orientation") ?? "portrait") === "landscape";
+        const pageHeight = landscape ? paper.width : paper.height;
+        const top = parseAttributeNumber(margins, "top") ?? 0.75;
+        const bottom = parseAttributeNumber(margins, "bottom") ?? 0.75;
+        const header = parseAttributeNumber(margins, "header") ?? 0.3;
+        const footer = parseAttributeNumber(margins, "footer") ?? 0.3;
+        const available = pageHeight - (top + bottom + header + footer) * POINTS_PER_INCH;
+        if (!(available > 0)) continue;
+        const scale = parseAttributeNumber(setup, "scale");
+        const scaleFactor = scale !== null && scale > 0 ? scale / 100 : 1;
+        const defaultRowHeight = parseAttributeNumber(firstElement(sheetDoc, "sheetFormatPr"), "defaultRowHeight");
+        const rowHeightDefault = defaultRowHeight !== null && defaultRowHeight > 0 ? defaultRowHeight : 15;
+        const rowBreaks = firstElement(sheetDoc, "rowBreaks");
+        const manualBreaks = new Set<number>();
+        if (rowBreaks) {
+          for (const brk of children(rowBreaks, "brk")) {
+            const id = Number(brk.getAttribute("id"));
+            if (Number.isFinite(id)) manualBreaks.add(id);
+          }
+        }
+        let used = 0;
+        for (let rowIndex = firstDataRow; rowIndex <= lastRow; rowIndex += 1) {
+          const rowElement = rowElements.get(rowIndex) ?? null;
+          if (rowElement?.getAttribute("hidden") === "1") continue;
+          const ht = parseAttributeNumber(rowElement, "ht");
+          const height = ht !== null && ht > 0 ? ht : rowHeightDefault;
+          const effective = height * scaleFactor;
+          if (used > 0 && used + effective > available + 1e-6) {
+            if (!manualBreaks.has(rowIndex) && !manualBreaks.has(rowIndex - 1)) {
+              findings.push({
+                severity: "info",
+                sheet: sheet.name,
+                cell: "A" + rowIndex,
+                message: "工作表「" + sheet.name + "」预计在第 " + rowIndex + " 行前跨页，该处建议手动插入分页符。",
+              });
+            }
+            used = 0;
+          }
+          used += effective;
+        }
+      }
+      return findings;
+    },
+  },
+  {
+    id: "xlsx-chart-readability",
+    label: "图表可读性",
+    description: "图表应提供坐标轴标题、多系列图例与数据系列名称，便于读者理解图表内容。",
+    category: "content",
+    format: "xlsx",
+    fixable: false,
+    defaultOn: true,
+    async run(doc) {
+      const findings: RuleFinding[] = [];
+      for (const part of doc.package.parts("xl/charts/")) {
+        if (!part.toLowerCase().endsWith(".xml")) continue;
+        const chartDoc = await doc.package.xml(part);
+        if (chartDoc.documentElement.namespaceURI !== CHART_NAMESPACE) continue;
+        const chart = firstElement(chartDoc, "chart");
+        const plotArea = firstElement(chartDoc, "plotArea");
+        if (!chart || !plotArea) continue;
+        for (const axis of elements(plotArea, "catAx")) {
+          if (elementHasVisibleTitle(axis)) continue;
+          findings.push({ severity: "info", part, message: "图表 " + part + " 的分类轴缺少标题。" });
+        }
+        for (const axis of elements(plotArea, "valAx")) {
+          if (elementHasVisibleTitle(axis)) continue;
+          findings.push({ severity: "info", part, message: "图表 " + part + " 的数值轴缺少标题。" });
+        }
+        const series = elements(plotArea, "ser");
+        if (series.length >= 2 && !firstChild(chart, "legend")) {
+          findings.push({ severity: "info", part, message: "图表 " + part + " 有多个数据系列但缺少图例。" });
+        }
+        series.forEach((entry, index) => {
+          if (seriesHasName(entry)) return;
+          findings.push({
+            severity: "info",
+            part,
+            message: "图表 " + part + " 的第 " + (index + 1) + " 个数据系列缺少名称。",
+          });
         });
       }
       return findings;
@@ -1979,4 +2247,351 @@ function numberDisplayEstimate(value: string, code: string): { text: string; len
   }).format(Math.abs(scaled));
   const text = (scaled < 0 ? "-" : "") + currency + rounded + (percent ? "%" : "");
   return { text, length: text.length };
+}
+
+const STYLES_PART = "xl/styles.xml";
+const STYLES_RELATIONSHIP_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
+const STYLES_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+const STYLESHEET_ORDER = [
+  "numFmts",
+  "fonts",
+  "fills",
+  "borders",
+  "cellStyleXfs",
+  "cellXfs",
+  "cellStyles",
+  "dxfs",
+  "tableStyles",
+  "colors",
+  "extLst",
+];
+
+function createMinimalStylesDoc(): Document {
+  return parseXml(
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<styleSheet xmlns="' +
+      NS.spreadsheet +
+      '">' +
+      '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+      "</styleSheet>",
+  );
+}
+
+function ensureStylesCellXfs(stylesDoc: Document): Element {
+  const existing = firstElement(stylesDoc, "cellXfs");
+  if (existing) return existing;
+  const cellXfs = stylesDoc.createElementNS(NS.spreadsheet, "cellXfs");
+  cellXfs.setAttribute("count", "1");
+  const xf = stylesDoc.createElementNS(NS.spreadsheet, "xf");
+  xf.setAttribute("numFmtId", "0");
+  xf.setAttribute("fontId", "0");
+  xf.setAttribute("fillId", "0");
+  xf.setAttribute("borderId", "0");
+  xf.setAttribute("xfId", "0");
+  cellXfs.appendChild(xf);
+  insertChildOrdered(stylesDoc.documentElement, cellXfs, STYLESHEET_ORDER);
+  return cellXfs;
+}
+
+async function ensureStylesRelationship(doc: XlsxDocument): Promise<void> {
+  const relsPart = relationshipsPath("xl/workbook.xml");
+  const rels = await doc.package.optionalXml(relsPart);
+  if (!rels) {
+    const created = parseXml(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' +
+        NS.packageRelationships +
+        '"></Relationships>',
+    );
+    await appendStylesRelationship(doc, created, relsPart);
+    return;
+  }
+  if (
+    elements(rels, "Relationship").some((relationship) => (relationship.getAttribute("Type") ?? "").endsWith("/styles"))
+  ) {
+    return;
+  }
+  await appendStylesRelationship(doc, rels, relsPart);
+}
+
+async function appendStylesRelationship(doc: XlsxDocument, rels: Document, relsPart: string): Promise<void> {
+  const used = new Set(elements(rels, "Relationship").map((relationship) => relationship.getAttribute("Id") ?? ""));
+  let index = 1;
+  while (used.has("rId" + index)) index += 1;
+  const relationship = rels.createElementNS(NS.packageRelationships, "Relationship");
+  relationship.setAttribute("Id", "rId" + index);
+  relationship.setAttribute("Type", STYLES_RELATIONSHIP_TYPE);
+  relationship.setAttribute("Target", "styles.xml");
+  rels.documentElement.appendChild(relationship);
+  doc.package.setXml(relsPart, rels);
+}
+
+async function ensureStylesContentType(doc: XlsxDocument): Promise<void> {
+  const contentTypes = await doc.package.optionalXml("[Content_Types].xml");
+  if (!contentTypes) {
+    throw new Error("无法补充 xl/styles.xml 的内容类型：[Content_Types].xml 缺失。");
+  }
+  const exists = elements(contentTypes, "Override").some(
+    (element) => element.getAttribute("PartName") === "/xl/styles.xml",
+  );
+  if (exists) return;
+  const override = contentTypes.createElementNS(NS.contentTypes, "Override");
+  override.setAttribute("PartName", "/xl/styles.xml");
+  override.setAttribute("ContentType", STYLES_CONTENT_TYPE);
+  contentTypes.documentElement.appendChild(override);
+  doc.package.setXml("[Content_Types].xml", contentTypes);
+}
+
+const DEFAULT_COLUMN_WIDTH = 8.43;
+const MAX_FIX_COLUMN_WIDTH = 60;
+const COLUMN_WIDTH_PADDING = 2;
+const POINTS_PER_INCH = 72;
+const POINTS_PER_MM = 72 / 25.4;
+const DEFAULT_PAGE_PAPER_SIZE = 9; // A4
+const PAPER_SIZE_POINTS: Record<number, { width: number; height: number }> = {
+  1: { width: 8.5 * POINTS_PER_INCH, height: 11 * POINTS_PER_INCH },
+  5: { width: 8.5 * POINTS_PER_INCH, height: 14 * POINTS_PER_INCH },
+  8: { width: 297 * POINTS_PER_MM, height: 420 * POINTS_PER_MM },
+  9: { width: 210 * POINTS_PER_MM, height: 297 * POINTS_PER_MM },
+  11: { width: 148 * POINTS_PER_MM, height: 210 * POINTS_PER_MM },
+};
+
+function parseAttributeNumber(element: Element | null, name: string): number | null {
+  if (!element) return null;
+  const raw = element.getAttribute(name);
+  if (raw === null || raw.trim() === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+function isWideCodePoint(codePoint: number): boolean {
+  return (
+    (codePoint >= 0x1100 && codePoint <= 0x115f) ||
+    (codePoint >= 0x2e80 && codePoint <= 0xa4cf) ||
+    (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
+    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+    (codePoint >= 0xfe30 && codePoint <= 0xfe4f) ||
+    (codePoint >= 0xff00 && codePoint <= 0xff60) ||
+    (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
+    (codePoint >= 0x1f300 && codePoint <= 0x1faff) ||
+    (codePoint >= 0x20000 && codePoint <= 0x3fffd)
+  );
+}
+
+/** Visible column width of a text value: CJK and full-width characters count as two units. */
+function textDisplayWidth(text: string): number {
+  let widest = 0;
+  for (const line of text.split(/\r?\n/)) {
+    let width = 0;
+    for (const char of line) {
+      const codePoint = char.codePointAt(0) ?? 0;
+      width += isWideCodePoint(codePoint) ? 2 : 1;
+    }
+    if (width > widest) widest = width;
+  }
+  return widest;
+}
+
+function sheetDefaultColumnWidth(sheetDoc: Document): number {
+  const format = firstElement(sheetDoc, "sheetFormatPr");
+  if (format) {
+    const defaultWidth = parseAttributeNumber(format, "defaultColWidth");
+    if (defaultWidth !== null && defaultWidth > 0) return defaultWidth;
+    const baseWidth = parseAttributeNumber(format, "baseColWidth");
+    if (baseWidth !== null && baseWidth > 0) return baseWidth;
+  }
+  return DEFAULT_COLUMN_WIDTH;
+}
+
+function isTextLikeCell(cell: XlsxCell): boolean {
+  return cell.type === "s" || cell.type === "inlineStr" || cell.type === "str";
+}
+
+function nonEmptyColumnsByRow(rows: XlsxRow[]): Map<number, Set<number>> {
+  const result = new Map<number, Set<number>>();
+  for (const row of rows) {
+    for (const cell of row.cells) {
+      if (!cell.value.trim() && !cell.formula) continue;
+      let columns = result.get(row.index);
+      if (!columns) {
+        columns = new Set<number>();
+        result.set(row.index, columns);
+      }
+      columns.add(cell.column);
+    }
+  }
+  return result;
+}
+
+function hasNonEmptyRightNeighbour(nonEmpty: Map<number, Set<number>>, row: number, column: number): boolean {
+  return nonEmpty.get(row)?.has(column + 1) ?? false;
+}
+
+function wrapTextCandidates(sheetDoc: Document, rows: XlsxRow[], styles: XlsxStyleSheet): XlsxCell[] {
+  const widths = sheetColumnWidths(sheetDoc);
+  const defaultWidth = sheetDefaultColumnWidth(sheetDoc);
+  const merged = mergedCellRectangles(sheetDoc);
+  const nonEmpty = nonEmptyColumnsByRow(rows);
+  const candidates: XlsxCell[] = [];
+  for (const row of rows) {
+    for (const cell of row.cells) {
+      if (!isTextLikeCell(cell) || cell.formula || !cell.value.trim()) continue;
+      if (merged.some((rectangle) => insideRectangle(cell.row, cell.column, rectangle))) continue;
+      const format = styles.formats[cell.styleIndex];
+      if (format?.wrapText) continue;
+      const width = widths.get(cell.column) ?? defaultWidth;
+      if (!width || width <= 0) continue;
+      if (textDisplayWidth(cell.value) <= width) continue;
+      if (!hasNonEmptyRightNeighbour(nonEmpty, cell.row, cell.column)) continue;
+      candidates.push(cell);
+    }
+  }
+  return candidates;
+}
+
+interface ColumnTruncationCandidate {
+  cell: XlsxCell;
+  columnWidth: number;
+  displayWidth: number;
+  numericText: string | null;
+  fontSize: number;
+}
+
+function columnTruncationCandidates(
+  sheetDoc: Document,
+  rows: XlsxRow[],
+  styles: XlsxStyleSheet,
+): ColumnTruncationCandidate[] {
+  const widths = sheetColumnWidths(sheetDoc);
+  const defaultWidth = sheetDefaultColumnWidth(sheetDoc);
+  const mergedColumns = new Set<number>();
+  for (const rectangle of mergedCellRectangles(sheetDoc)) {
+    for (let column = rectangle.minColumn; column <= rectangle.maxColumn; column += 1) mergedColumns.add(column);
+  }
+  const nonEmpty = nonEmptyColumnsByRow(rows);
+  const candidates: ColumnTruncationCandidate[] = [];
+  for (const row of rows) {
+    for (const cell of row.cells) {
+      if (mergedColumns.has(cell.column)) continue;
+      if (isTextLikeCell(cell)) {
+        if (cell.formula || !cell.value.trim()) continue;
+        const format = styles.formats[cell.styleIndex];
+        if (format?.wrapText) continue;
+        const width = widths.get(cell.column) ?? defaultWidth;
+        if (!width || width <= 0) continue;
+        const displayWidth = textDisplayWidth(cell.value);
+        if (displayWidth <= width) continue;
+        if (hasNonEmptyRightNeighbour(nonEmpty, cell.row, cell.column)) continue;
+        candidates.push({ cell, columnWidth: width, displayWidth, numericText: null, fontSize: 0 });
+        continue;
+      }
+      if (cell.type === "e" || cell.type === "b") continue;
+      const width = widths.get(cell.column);
+      if (!width) continue;
+      const value = cell.value.trim();
+      if (!value || !Number.isFinite(Number(value))) continue;
+      const format = styles.formats[cell.styleIndex];
+      if (!format || format.wrapText) continue;
+      const code = styles.numberFormats.get(format.numFmtId) ?? BUILTIN_NUMBER_FORMATS[format.numFmtId] ?? "General";
+      const estimate = numberDisplayEstimate(value, code);
+      if (!estimate) continue;
+      const font = styles.fonts[format.fontId];
+      const fontSize = font?.size && font.size > 0 ? font.size : 11;
+      const allowed = (width * 11) / fontSize;
+      if (estimate.length <= allowed + 1.5) continue;
+      candidates.push({
+        cell,
+        columnWidth: width,
+        displayWidth: estimate.length,
+        numericText: estimate.text,
+        fontSize,
+      });
+    }
+  }
+  return candidates;
+}
+
+function formatColumnWidthValue(value: number): string {
+  return String(Math.round(value * 100) / 100);
+}
+
+function cloneColElement(source: Element, min: number, max: number): Element | null {
+  if (min > max) return null;
+  const clone = source.cloneNode(true) as Element;
+  clone.setAttribute("min", String(min));
+  clone.setAttribute("max", String(max));
+  return clone;
+}
+
+/** Raise a column width (0-based column index) to the required value and keep other columns untouched. */
+function applyColumnWidth(sheetDoc: Document, column: number, requiredWidth: number): boolean {
+  const targetNumber = column + 1;
+  let cols = firstElement(sheetDoc, "cols");
+  if (!cols) {
+    cols = sheetDoc.createElementNS(NS.spreadsheet, "cols");
+    insertChildOrdered(sheetDoc.documentElement, cols, SHEET_ORDER);
+  }
+  for (const col of children(cols, "col")) {
+    const min = Number(col.getAttribute("min"));
+    const max = Number(col.getAttribute("max"));
+    if (!Number.isFinite(min) || !Number.isFinite(max)) continue;
+    if (targetNumber < min || targetNumber > max) continue;
+    const current = parseAttributeNumber(col, "width");
+    const currentWidth = current !== null && current > 0 ? current : sheetDefaultColumnWidth(sheetDoc);
+    if (requiredWidth <= currentWidth) return false;
+    if (min === max) {
+      col.setAttribute("width", formatColumnWidthValue(requiredWidth));
+      col.setAttribute("customWidth", "1");
+      return true;
+    }
+    const before = cloneColElement(col, min, targetNumber - 1);
+    const target = cloneColElement(col, targetNumber, targetNumber);
+    const after = cloneColElement(col, targetNumber + 1, max);
+    if (before) cols.insertBefore(before, col);
+    if (target) {
+      target.setAttribute("width", formatColumnWidthValue(requiredWidth));
+      target.setAttribute("customWidth", "1");
+      cols.insertBefore(target, col);
+    }
+    if (after) cols.insertBefore(after, col);
+    cols.removeChild(col);
+    return true;
+  }
+  const created = sheetDoc.createElementNS(NS.spreadsheet, "col");
+  created.setAttribute("min", String(targetNumber));
+  created.setAttribute("max", String(targetNumber));
+  created.setAttribute("width", formatColumnWidthValue(requiredWidth));
+  created.setAttribute("customWidth", "1");
+  for (const existing of children(cols, "col")) {
+    const existingMin = Number(existing.getAttribute("min"));
+    if (Number.isFinite(existingMin) && existingMin > targetNumber) {
+      cols.insertBefore(created, existing);
+      return true;
+    }
+  }
+  cols.appendChild(created);
+  return true;
+}
+
+function elementHasVisibleTitle(element: Element): boolean {
+  const title = firstChild(element, "title");
+  if (!title) return false;
+  const text = elements(title, "t")
+    .map((entry) => entry.textContent ?? "")
+    .join("")
+    .trim();
+  if (text) return true;
+  if (firstElement(title, "f")?.textContent?.trim()) return true;
+  return Boolean(firstElement(title, "v")?.textContent?.trim());
+}
+
+function seriesHasName(series: Element): boolean {
+  const tx = firstChild(series, "tx");
+  if (!tx) return false;
+  if (firstElement(tx, "f")?.textContent?.trim()) return true;
+  return elements(tx, "v").some((value) => (value.textContent ?? "").trim().length > 0);
 }

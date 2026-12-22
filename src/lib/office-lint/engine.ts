@@ -7,6 +7,7 @@ import { DOCX_RULES } from "./rules/docx";
 import { XLSX_RULES } from "./rules/excel";
 import { PDF_RULES } from "./rules/pdf";
 import { PPTX_RULES } from "./rules/pptx";
+import { summarizeDocumentStyles } from "./style-summary";
 import { parseXml } from "./xml";
 import { ZipArchive } from "./zip";
 
@@ -164,6 +165,8 @@ export async function lintOfficeFile(
   const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   for (const issue of issues) counts[issue.severity] += 1;
   const fixableCount = issues.filter((issue) => RULE_BY_ID.get(issue.ruleId)?.fixable).length;
+  const styleSummary = format === "pdf" ? undefined : await summarizeDocumentStyles(doc);
+  throwIfAborted(options?.signal);
   return {
     format,
     fileName,
@@ -172,6 +175,7 @@ export async function lintOfficeFile(
     fixableCount,
     counts,
     durationMs: performance.now() - started,
+    ...(styleSummary ? { styleSummary } : {}),
   };
 }
 

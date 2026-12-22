@@ -73,7 +73,7 @@ describe("PDF 进阶规则注册", () => {
 });
 
 describe("pdf-xmp-metadata", () => {
-  it("reports XMP, removes only the catalog reference and is idempotent", async () => {
+  it("reports XMP, removes the catalog reference and XMP stream while keeping Info, and is idempotent", async () => {
     const pdf = await PDFDocument.create();
     pdf.setTitle("季度总结");
     pdf.setAuthor("张三");
@@ -95,6 +95,10 @@ describe("pdf-xmp-metadata", () => {
     const fixed = await fixOfficeFile(bytes, "sample.pdf", EXTRA_RULE_IDS);
     expect(fixChanges(fixed.changes, "pdf-xmp-metadata")).toHaveLength(1);
     expect(String.fromCharCode(...fixed.bytes.subarray(0, 5))).toBe("%PDF-");
+    // Removing only the catalog entry would leave the serialized XMP stream behind.
+    const rawText = new TextDecoder("latin1").decode(fixed.bytes);
+    expect(rawText).not.toContain("x:xmpmeta");
+    expect(rawText).not.toContain("rdf:RDF");
 
     const reopened = await PdfDocument.open(fixed.bytes);
     expect(reopened.xmpMetadata()).toBeUndefined();

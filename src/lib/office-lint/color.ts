@@ -186,6 +186,123 @@ const PRESET_COLORS: Record<string, string> = {
   orange: "FFA500",
 };
 
+function clampChannel(value: number): number {
+  return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+/** HSL (h in degrees, s and l in 0..1) to rounded sRGB. */
+function hslToRgb(h: number, s: number, l: number): Rgb {
+  if (s === 0) {
+    const gray = clampChannel(l * 255);
+    return { r: gray, g: gray, b: gray };
+  }
+  const hue = (((h % 360) + 360) % 360) / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t: number): number => {
+    let value = t;
+    if (value < 0) value += 1;
+    if (value > 1) value -= 1;
+    if (value < 1 / 6) return p + (q - p) * 6 * value;
+    if (value < 1 / 2) return q;
+    if (value < 2 / 3) return p + (q - p) * (2 / 3 - value) * 6;
+    return p;
+  };
+  return {
+    r: clampChannel(channel(hue + 1 / 3) * 255),
+    g: clampChannel(channel(hue) * 255),
+    b: clampChannel(channel(hue - 1 / 3) * 255),
+  };
+}
+
+export interface DrawingColor {
+  rgb: Rgb;
+  /** Opacity in 0..1 after alpha / alphaMod / alphaOff transforms; 1 means opaque. */
+  alpha: number;
+}
+
+function clampAlpha(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/**
+ * Resolve a DrawingML color element together with its child transforms.
+ * lumMod/lumOff scale and offset HSL lightness; tint mixes toward white and
+ * shade scales channels, using the percentage value (100000 = 100%).
+ * alpha sets opacity, alphaMod multiplies it and alphaOff adds to it.
+ * schemeClr phClr resolves against placeholder (the fill style reference color).
+ */
+export function resolveDrawingColorAlpha(
+  element: Element,
+  theme: Rgb[],
+  placeholder: DrawingColor | null = null,
+): DrawingColor | null {
+  let rgb: Rgb | null;
+  let alpha = 1;
+  if (element.localName === "schemeClr" && element.getAttribute("val") === "phClr") {
+    if (!placeholder) return null;
+    rgb = placeholder.rgb;
+    alpha = placeholder.alpha;
+  } else {
+    rgb = resolveColorNode(element, theme);
+  }
+  if (!rgb) return null;
+  for (const child of Array.from(element.children)) {
+    const name = child.localName;
+    const value = Number(child.getAttribute("val"));
+    if (!Number.isFinite(value)) continue;
+    if (name === "alpha" || name === "alphaMod" || name === "alphaOff") {
+      const amount = value / 100000;
+      if (name === "alpha") alpha = clampAlpha(amount);
+      else if (name === "alphaMod") alpha = clampAlpha(alpha * amount);
+      else alpha = clampAlpha(alpha + amount);
+      continue;
+    }
+    const ratio = Math.max(0, Math.min(1, value / 100000));
+    if (name === "lumMod") {
+      const hsl = rgbToHsl(rgb);
+      rgb = hslToRgb(hsl.h, hsl.s, hsl.l * ratio);
+    } else if (name === "lumOff") {
+      const hsl = rgbToHsl(rgb);
+      rgb = hslToRgb(hsl.h, hsl.s, Math.min(1, hsl.l + ratio));
+    } else if (name === "tint") {
+      rgb = {
+        r: clampChannel(rgb.r + (255 - rgb.r) * ratio),
+        g: clampChannel(rgb.g + (255 - rgb.g) * ratio),
+        b: clampChannel(rgb.b + (255 - rgb.b) * ratio),
+      };
+    } else if (name === "shade") {
+      rgb = {
+        r: clampChannel(rgb.r * ratio),
+        g: clampChannel(rgb.g * ratio),
+        b: clampChannel(rgb.b * ratio),
+      };
+    }
+  }
+  return { rgb, alpha };
+}
+
+/** Resolve a DrawingML color element, ignoring its alpha transforms. */
+export function resolveDrawingColor(element: Element, theme: Rgb[]): Rgb | null {
+  return resolveDrawingColorAlpha(element, theme)?.rgb ?? null;
+}
+
+/** WCAG 2.x relative luminance of an sRGB color. */
+export function relativeLuminance(rgb: Rgb): number {
+  const linear = (channel: number): number => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b);
+}
+
+/** WCAG contrast ratio between two opaque colors, in the range 1..21. */
+export function contrastRatio(first: Rgb, second: Rgb): number {
+  const a = relativeLuminance(first);
+  const b = relativeLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 /** Convert a spreadsheet theme part into the ordered 12-color scheme. */
 export function parseThemeColors(themeDoc: Document | null): Rgb[] {
   if (!themeDoc) return [];

@@ -1,13 +1,13 @@
 import { formatFileSize } from "@/lib/base64";
 import { downloadBytes } from "@/lib/browser-download";
-import { notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
+import { copyTextToClipboard, notifyOperationError, notifyOperationSuccess } from "@/lib/feedback";
 import { toast } from "@/lib/toast";
+import { isEditableTarget } from "@/lib/editable-target";
+import { CartesianChart } from "@/components/charts/CartesianChart";
+import { detectOfficeFormatInWorker, fixOfficeFileInWorker, lintOfficeFileInWorker } from "@/lib/office-lint/client";
 import {
   RULE_BY_ID,
-  detectFormat,
-  fixOfficeFile,
   formatFromName,
-  lintOfficeFile,
   rulesForFormat,
   suggestedFixName,
   type LintProgress,
@@ -15,14 +15,24 @@ import {
 import {
   builtinPresets,
   deleteCustomPreset,
+  exportPresetsJson,
+  importPresetsJson,
   loadCustomPresets,
   presetDisabledIds,
   presetSelectedCount,
   saveCustomPreset,
   type RulePreset,
 } from "@/lib/office-lint/presets";
-import { buildLintReportMarkdown } from "@/lib/office-lint/report";
-import type { FileFormat, FixChange, LintIssue, LintReport, RuleCategory, Severity } from "@/lib/office-lint/types";
+import { buildLintReportMarkdown, issueLocationText } from "@/lib/office-lint/report";
+import type {
+  FileFormat,
+  FixChange,
+  LintIssue,
+  LintReport,
+  RuleCategory,
+  Severity,
+  StyleCount,
+} from "@/lib/office-lint/types";
 import { PageShell } from "@/components/layout/PageShell";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { useModals } from "@/components/layout/ConfirmProvider";
@@ -128,12 +138,12 @@ function loadDisabledRules(): Set<string> {
   }
 }
 
-function locationText(issue: LintIssue): string {
-  const location = issue.location;
-  if (!location) return "";
-  if (location.slide) return "第 " + location.slide + " 页" + (location.shape ? " · " + location.shape : "");
-  if (location.sheet) return location.sheet + (location.cell ? " · " + location.cell : "");
-  return "";
+function hasOpenDialog(): boolean {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')).some((element) => {
+    if (element.closest('[hidden], [inert], [aria-hidden="true"], [data-state="closed"], [data-closed]')) return false;
+    const style = getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse";
+  });
 }
 
 function severityBadgeVariant(severity: Severity): "destructive" | "warning" | "outline" {
@@ -155,6 +165,26 @@ function SeverityIcon({ severity, className }: { severity: Severity; className?:
   if (severity === "warning")
     return <TriangleAlert className={cn("text-warning size-4 shrink-0", className)} aria-hidden="true" />;
   return <Info className={cn("text-muted-foreground size-4 shrink-0", className)} aria-hidden="true" />;
+}
+
+function StyleDistribution({ title, counts, emptyText }: { title: string; counts: StyleCount[]; emptyText: string }) {
+  return (
+    <div className="min-w-0 space-y-1">
+      <p className="text-muted-foreground text-[11px] font-medium">{title}</p>
+      {counts.length > 0 ? (
+        <CartesianChart
+          height={140}
+          ariaLabel={title}
+          data={counts.map((entry) => ({ label: entry.label, count: entry.count }))}
+          x={{ key: "label" }}
+          y={{ integer: true }}
+          series={[{ key: "count", label: "出现次数", kind: "bar" }]}
+        />
+      ) : (
+        <p className="text-muted-foreground text-xs">{emptyText}</p>
+      )}
+    </div>
+  );
 }
 
 function SummaryTile({
@@ -201,7 +231,9 @@ export default function DocLintPage() {
   const [source, setSource] = useState<LoadedFile | null>(null);
   const [disabledIds, setDisabledIds] = useState<Set<string>>(loadDisabledRules);
   const [report, setReport] = useState<LintReport | null>(null);
-  const [, setReportMode] = useState<"original" | "fixed">("original");
+  const [reportMode, setReportMode] = useState<"original" | "fixed">("original");
+  const [originalReport, setOriginalReport] = useState<LintReport | null>(null);
+  const [issueQuery, setIssueQuery] = useState("");
   // 规则改动后不打断当前结果，只把它标记为"待重检"，由用户手动重检。
   const [rulesDirty, setRulesDirty] = useState(false);
   const [fixed, setFixed] = useState<{ bytes: Uint8Array; changes: FixChange[] } | null>(null);
@@ -220,6 +252,10 @@ export default function DocLintPage() {
   const [progress, setProgress] = useState<LintProgress | null>(null);
   const revision = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  // 仅在“Ctrl+O 已确认 → 同一文件选择器确实选回文件”这一条链路内有效；选择器取消或拖拽/粘贴都不沿用。
+  const replaceConfirmedRef = useRef(false);
+  const pickerSelectionRef = useRef(false);
+  const mainDropzoneRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -231,10 +267,35 @@ export default function DocLintPage() {
 
   useEffect(
     () => () => {
+      revision.current += 1;
       abortRef.current?.abort();
     },
     [],
   );
+
+  useEffect(() => {
+    const node = mainDropzoneRef.current;
+    if (!node) return;
+    // 原生 change 只来自文件选择器；拖拽与粘贴走 SDK 的 drop/paste 路径，不触发 change。
+    const handleChange = () => {
+      pickerSelectionRef.current = true;
+      queueMicrotask(() => {
+        // 变更事件没有走到 onFiles（文件类型被拒绝等）时，不保留 Ctrl+O 的预确认。
+        if (pickerSelectionRef.current) replaceConfirmedRef.current = false;
+        pickerSelectionRef.current = false;
+      });
+    };
+    // 系统选择器被取消时不触发 change，必须在这里清掉预先确认的状态。
+    const handleCancel = () => {
+      replaceConfirmedRef.current = false;
+    };
+    node.addEventListener("change", handleChange, true);
+    node.addEventListener("cancel", handleCancel, true);
+    return () => {
+      node.removeEventListener("change", handleChange, true);
+      node.removeEventListener("cancel", handleCancel, true);
+    };
+  }, []);
 
   const selectedIdsFor = useCallback(
     (format: FileFormat) =>
@@ -254,7 +315,7 @@ export default function DocLintPage() {
       setError("");
       setProgress({ phase: "parse", completed: 0, total: 1, label: "解析文件" });
       try {
-        const next = await lintOfficeFile(target.bytes, target.name, ids, {
+        const next = await lintOfficeFileInWorker(target.bytes, target.name, ids, {
           signal: controller.signal,
           onProgress: setProgress,
         });
@@ -288,13 +349,26 @@ export default function DocLintPage() {
     async (files: File[]) => {
       const file = files[0];
       if (!file) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const ticket = ++revision.current;
+      // 旧一轮检查/修复已被取消，它不会再清忙碌状态，这里负责复位。
+      setBusy(false);
+      setFixing(false);
+      setProgress(null);
+      const stale = () => ticket !== revision.current || controller.signal.aborted;
       if (file.size > MAX_FILE_BYTES) {
         setError("文件超过 50 MB，请先压缩或拆分后再检查。");
         return;
       }
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const format = formatFromName(file.name) ?? (await detectFormat(bytes, file.name));
+        if (stale()) return;
+        const format =
+          formatFromName(file.name) ??
+          (await detectOfficeFormatInWorker(bytes, file.name, { signal: controller.signal }));
+        if (stale()) return;
         if (!format) {
           setError("仅支持 .xlsx / .xlsm / .pptx / .pptm / .docx / .docm / .pdf 文件。");
           return;
@@ -304,16 +378,20 @@ export default function DocLintPage() {
           return;
         }
         const loaded: LoadedFile = { name: file.name, bytes, format, size: file.size };
+        replaceConfirmedRef.current = false;
         setSource(loaded);
         setFixed(null);
         setReport(null);
+        setOriginalReport(null);
         setReportMode("original");
         setSeverityFilter(new Set());
         setFixableIssuesOnly(false);
+        setIssueQuery("");
         setMobileRulesOpen(false);
         setRulesDirty(false);
         await runLint(loaded, selectedIdsFor(format), "original");
       } catch (caught) {
+        if (stale()) return;
         notifyOperationError("读取文件失败", caught);
         setError(caught instanceof Error ? caught.message : String(caught));
       }
@@ -323,8 +401,10 @@ export default function DocLintPage() {
 
   const reset = useCallback(() => {
     revision.current += 1;
+    abortRef.current?.abort();
     setSource(null);
     setReport(null);
+    setOriginalReport(null);
     setReportMode("original");
     setFixed(null);
     setError("");
@@ -332,8 +412,10 @@ export default function DocLintPage() {
     setFixing(false);
     setSeverityFilter(new Set());
     setFixableIssuesOnly(false);
+    setIssueQuery("");
     setMobileRulesOpen(false);
     setRulesDirty(false);
+    replaceConfirmedRef.current = false;
   }, []);
 
   const confirmDiscard = useCallback(
@@ -435,10 +517,20 @@ export default function DocLintPage() {
     }
   }
 
+  const normalizedIssueQuery = issueQuery.trim().toLowerCase();
+  const matchesIssueQuery = (issue: LintIssue) => {
+    if (!normalizedIssueQuery) return true;
+    const rule = RULE_BY_ID.get(issue.ruleId);
+    return [issue.message, issueLocationText(issue), rule?.label ?? issue.ruleId, issue.ruleId]
+      .join("\n")
+      .toLowerCase()
+      .includes(normalizedIssueQuery);
+  };
   const filteredIssues = reportIssues.filter(
     (issue) =>
       (severityFilter.size === 0 || severityFilter.has(issue.severity)) &&
-      (!fixableIssuesOnly || RULE_BY_ID.get(issue.ruleId)?.fixable === true),
+      (!fixableIssuesOnly || RULE_BY_ID.get(issue.ruleId)?.fixable === true) &&
+      matchesIssueQuery(issue),
   );
   const groupMap = new Map<string, IssueGroup>();
   for (const issue of filteredIssues) {
@@ -461,7 +553,7 @@ export default function DocLintPage() {
     (left, right) =>
       SEVERITY_ORDER[left.severity] - SEVERITY_ORDER[right.severity] || right.issues.length - left.issues.length,
   );
-  const activeFilters = severityFilter.size > 0 || fixableIssuesOnly;
+  const activeFilters = severityFilter.size > 0 || fixableIssuesOnly || normalizedIssueQuery.length > 0;
   const remainingIssues = report ? report.counts.error + report.counts.warning + report.counts.info : 0;
   const progressPercent =
     progress && progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) : null;
@@ -485,6 +577,13 @@ export default function DocLintPage() {
   const clearIssueFilters = useCallback(() => {
     setSeverityFilter(new Set());
     setFixableIssuesOnly(false);
+    setIssueQuery("");
+  }, []);
+
+  const copyIssueLocation = useCallback((issue: LintIssue) => {
+    const text = issueLocationText(issue);
+    if (!text) return;
+    void copyTextToClipboard(text, { successMessage: "已复制位置" });
   }, []);
 
   const scopeRuleList = () => (source ? [source.format] : [...ALL_FORMATS]).flatMap((format) => rulesForFormat(format));
@@ -538,7 +637,7 @@ export default function DocLintPage() {
       setProgress({ phase: "fix", completed: 0, total: 1, label: "准备修复" });
       try {
         const working = fixed ? { bytes: fixed.bytes, name: suggestedFixName(source.name) } : source;
-        const result = await fixOfficeFile(working.bytes, working.name, ids, {
+        const result = await fixOfficeFileInWorker(working.bytes, working.name, ids, {
           signal: controller.signal,
           onProgress: setProgress,
         });
@@ -570,6 +669,7 @@ export default function DocLintPage() {
   const confirmFix = useCallback(async () => {
     if (!pendingFix || !source) return;
     const applied = pendingFix.changes.filter((change) => !change.message.startsWith("修复失败")).length;
+    if (!fixed && report) setOriginalReport(report);
     setFixed({ bytes: pendingFix.bytes, changes: pendingFix.changes });
     setPendingFix(null);
     const ids = rulesForFormat(source.format)
@@ -577,12 +677,53 @@ export default function DocLintPage() {
       .map((rule) => rule.id);
     await runLint({ name: suggestedFixName(source.name), bytes: pendingFix.bytes }, ids, "fixed");
     notifyOperationSuccess("已生成修复副本", applied + " 项修改，原文件保持不变");
-  }, [disabledIds, pendingFix, runLint, source]);
+  }, [disabledIds, fixed, pendingFix, report, runLint, source]);
 
   const applyFixes = useCallback(() => {
     if (!source) return;
     void prepareFix(selectedIdsFor(source.format));
   }, [prepareFix, selectedIdsFor, source]);
+
+  const openFilePicker = useCallback(() => {
+    mainDropzoneRef.current?.querySelector<HTMLInputElement>('input[type="file"]')?.click();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (!event.ctrlKey || event.altKey || event.metaKey) return;
+      if (isEditableTarget(event.target)) return;
+      if (hasOpenDialog() || pendingFix !== null) return;
+      const key = event.key.toLowerCase();
+      if (key === "enter" && !event.shiftKey) {
+        if (!source || busy || fixing) return;
+        event.preventDefault();
+        rerun();
+        return;
+      }
+      if (key === "f" && event.shiftKey) {
+        if (!canFix) return;
+        event.preventDefault();
+        void applyFixes();
+        return;
+      }
+      if (key === "o" && !event.shiftKey) {
+        if (busy || fixing) return;
+        event.preventDefault();
+        if (!source) {
+          openFilePicker();
+          return;
+        }
+        void (async () => {
+          if (!(await confirmDiscard("replace"))) return;
+          replaceConfirmedRef.current = true;
+          openFilePicker();
+        })();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [applyFixes, busy, canFix, confirmDiscard, fixing, openFilePicker, pendingFix, rerun, source]);
 
   const ruleControls = (
     <div className="space-y-2">
@@ -749,9 +890,37 @@ export default function DocLintPage() {
     setCustomPresets(loadCustomPresets());
     toast.info("已删除预设");
   };
+  const exportPresets = () => {
+    if (customPresets.length === 0) return;
+    void downloadBytes(new TextEncoder().encode(exportPresetsJson()), "application/json", "doc-lint-presets.json");
+  };
+  const importPresetsFile = async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    try {
+      const text = new TextDecoder().decode(new Uint8Array(await file.arrayBuffer()));
+      const result = importPresetsJson(text);
+      setCustomPresets(loadCustomPresets());
+      toast.success("已导入 " + result.imported + " 个预设，跳过 " + result.skipped + " 个");
+    } catch (caught) {
+      toast.error("导入预设失败", caught instanceof Error ? caught.message : String(caught));
+    }
+  };
 
   const presetsBody = (
     <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" disabled={customPresets.length === 0} onClick={exportPresets}>
+          导出预设
+        </Button>
+        <FileDropzone
+          variant="button"
+          label="导入预设"
+          inputLabel="导入预设"
+          accept=".json,application/json"
+          onFiles={(files) => void importPresetsFile(files)}
+        />
+      </div>
       <p className="text-muted-foreground text-[11px]">应用预设会覆盖当前勾选；按新规则重检后才会更新结果。</p>
       {allPresets.map((preset) => {
         const active = isPresetActive(preset);
@@ -879,71 +1048,83 @@ export default function DocLintPage() {
         <div className="min-w-0 space-y-3">
           <Card>
             <CardContent className="p-3">
-              {source ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="bg-muted text-muted-foreground flex size-11 shrink-0 items-center justify-center rounded-lg">
-                    <FormatIcon format={source.format} className="size-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="max-w-full truncate text-sm font-semibold" title={source.name}>
-                        {source.name}
+              <div ref={mainDropzoneRef}>
+                {source ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="bg-muted text-muted-foreground flex size-11 shrink-0 items-center justify-center rounded-lg">
+                      <FormatIcon format={source.format} className="size-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="max-w-full truncate text-sm font-semibold" title={source.name}>
+                          {source.name}
+                        </p>
+                        <Badge variant="outline">{FORMAT_LABEL[source.format]}</Badge>
+                        {fixed && <Badge variant="success">修复副本</Badge>}
+                      </div>
+                      <p className="text-muted-foreground mt-0.5 text-xs">
+                        {formatFileSize(source.size)} · 生效 {selectedIds.length}/{totalRules} 条规则
                       </p>
-                      <Badge variant="outline">{FORMAT_LABEL[source.format]}</Badge>
-                      {fixed && <Badge variant="success">修复副本</Badge>}
                     </div>
-                    <p className="text-muted-foreground mt-0.5 text-xs">
-                      {formatFileSize(source.size)} · 生效 {selectedIds.length}/{totalRules} 条规则
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <FileDropzone
+                        variant="button"
+                        label="更换文件"
+                        accept={ACCEPTED_FILES}
+                        disabled={busy || fixing}
+                        onNativePick={() => {
+                          replaceConfirmedRef.current = false;
+                          openFilePicker();
+                        }}
+                        onFiles={(files) => {
+                          const confirmed = replaceConfirmedRef.current && pickerSelectionRef.current;
+                          replaceConfirmedRef.current = false;
+                          pickerSelectionRef.current = false;
+                          if (confirmed) void handleFiles(files);
+                          else void requestReplace(files);
+                        }}
+                      />
+                      <Button variant="outline" size="sm" disabled={busy || fixing} onClick={rerun}>
+                        <RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
+                        {rulesDirty ? "按新规则重检" : "重新检查"}
+                      </Button>
+                      <Button size="sm" disabled={!canFix} onClick={() => void applyFixes()}>
+                        {fixing ? <Spinner className="size-4" /> : <Wand2 className="size-4" aria-hidden="true" />}
+                        自动修复{report && report.fixableCount > 0 ? " " + report.fixableCount : ""}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={!report || busy || fixing} onClick={exportReport}>
+                        <Download className="size-4" aria-hidden="true" />
+                        导出报告
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="移除文件"
+                        tooltip="移除文件"
+                        data-agent-confirm={report || fixed ? "移除当前文件、检测报告与修复副本" : undefined}
+                        onClick={() => void requestReset()}
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                ) : (
+                  <div className="flex flex-col items-center gap-4 px-2 py-8 text-center">
+                    <span className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full">
+                      <FileCheck2 className="size-6" aria-hidden="true" />
+                    </span>
+                    <p className="text-base font-semibold">拖入文档开始体检</p>
                     <FileDropzone
-                      variant="button"
-                      label="更换文件"
+                      label="选择待检查文件"
                       accept={ACCEPTED_FILES}
-                      disabled={busy || fixing}
-                      onFiles={(files) => void requestReplace(files)}
+                      hint="支持 Word、Excel、PowerPoint、PDF；单文件最大 50 MB。"
+                      disabled={busy}
+                      className="w-full max-w-xl"
+                      onFiles={(files) => void handleFiles(files)}
                     />
-                    <Button variant="outline" size="sm" disabled={busy || fixing} onClick={rerun}>
-                      <RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
-                      {rulesDirty ? "按新规则重检" : "重新检查"}
-                    </Button>
-                    <Button size="sm" disabled={!canFix} onClick={() => void applyFixes()}>
-                      {fixing ? <Spinner className="size-4" /> : <Wand2 className="size-4" aria-hidden="true" />}
-                      自动修复{report && report.fixableCount > 0 ? " " + report.fixableCount : ""}
-                    </Button>
-                    <Button variant="outline" size="sm" disabled={!report || busy || fixing} onClick={exportReport}>
-                      <Download className="size-4" aria-hidden="true" />
-                      导出报告
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="移除文件"
-                      tooltip="移除文件"
-                      data-agent-confirm={report || fixed ? "移除当前文件、检测报告与修复副本" : undefined}
-                      onClick={() => void requestReset()}
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </Button>
                   </div>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-4 px-2 py-8 text-center">
-                  <span className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full">
-                    <FileCheck2 className="size-6" aria-hidden="true" />
-                  </span>
-                  <p className="text-base font-semibold">拖入文档开始体检</p>
-                  <FileDropzone
-                    label="选择待检查文件"
-                    accept={ACCEPTED_FILES}
-                    hint="支持 Word、Excel、PowerPoint、PDF；单文件最大 50 MB。"
-                    disabled={busy}
-                    className="w-full max-w-xl"
-                    onFiles={(files) => void handleFiles(files)}
-                  />
-                </div>
-              )}
+                )}
+              </div>
               {error && (
                 <p role="alert" className="text-destructive mt-3 text-sm">
                   {error}
@@ -1026,6 +1207,42 @@ export default function DocLintPage() {
                       />
                     </div>
 
+                    <div className="rounded-md border p-3">
+                      <p className="text-xs font-semibold">概览</p>
+                      {report.format === "pdf" ? (
+                        <p className="text-muted-foreground mt-1 text-xs">该格式不提供字号/颜色统计</p>
+                      ) : (
+                        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                          <StyleDistribution
+                            title="字号分布"
+                            counts={report.styleSummary?.fontSize ?? []}
+                            emptyText="未设置显式字号"
+                          />
+                          <StyleDistribution
+                            title="颜色分布"
+                            counts={report.styleSummary?.colors ?? []}
+                            emptyText="未设置显式颜色"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {fixed && originalReport && report && reportMode === "fixed" && (
+                      <div className="rounded-md border p-3">
+                        <p className="text-xs font-semibold">修复前后对比</p>
+                        <div className="mt-1 grid gap-1 text-xs sm:grid-cols-2">
+                          <p>
+                            修复前：共 {originalReport.issues.length} 个问题，错误 {originalReport.counts.error}，警告{" "}
+                            {originalReport.counts.warning}，提示 {originalReport.counts.info}
+                          </p>
+                          <p>
+                            修复后：共 {report.issues.length} 个问题，错误 {report.counts.error}，警告{" "}
+                            {report.counts.warning}，提示 {report.counts.info}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     {fixed && (
                       <div className="border-success/30 bg-success-surface/60 rounded-md border p-3">
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1060,6 +1277,13 @@ export default function DocLintPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          value={issueQuery}
+                          onChange={(event) => setIssueQuery(event.target.value)}
+                          placeholder="搜索问题"
+                          aria-label="搜索问题"
+                          className="h-8 w-52 text-xs"
+                        />
                         {activeFilters && (
                           <Button variant="ghost" size="sm" onClick={clearIssueFilters}>
                             清除筛选
@@ -1084,7 +1308,7 @@ export default function DocLintPage() {
                           className="py-6"
                           illustration={<SearchArt className="w-[160px]" />}
                           title={STATE_COPY["no-results"].title}
-                          description="当前严重级别与可修复筛选下没有留下问题。"
+                          description="当前搜索、严重级别与可修复筛选下没有留下问题。"
                           quote={STATE_COPY["no-results"].quote}
                           quoteBy={STATE_COPY["no-results"].quoteBy}
                           action={
@@ -1140,12 +1364,12 @@ export default function DocLintPage() {
                                       key={group.ruleId + "-" + index}
                                       className="flex items-start gap-2 px-3 py-2 text-xs"
                                     >
-                                      {locationText(issue) && (
+                                      {issueLocationText(issue) && (
                                         <Badge
                                           variant="outline"
                                           className="mt-0.5 shrink-0 px-1 py-0 text-[10px] font-normal"
                                         >
-                                          {locationText(issue)}
+                                          {issueLocationText(issue)}
                                         </Badge>
                                       )}
                                       <div className="min-w-0 flex-1">
@@ -1156,6 +1380,16 @@ export default function DocLintPage() {
                                           </pre>
                                         )}
                                       </div>
+                                      {issueLocationText(issue) && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-auto shrink-0 px-1.5 py-0.5 text-[10px]"
+                                          onClick={() => copyIssueLocation(issue)}
+                                        >
+                                          复制位置
+                                        </Button>
+                                      )}
                                     </li>
                                   ))}
                                 </ul>
@@ -1198,7 +1432,7 @@ export default function DocLintPage() {
                   const rule = RULE_BY_ID.get(id);
                   const count = pendingChanges.filter((change) => change.ruleId === id).length;
                   const issues = reportIssues.filter((issue) => issue.ruleId === id);
-                  const locations = issues.slice(0, 3).map(locationText).filter(Boolean);
+                  const locations = issues.slice(0, 3).map(issueLocationText).filter(Boolean);
                   return (
                     <li key={id} className="rounded-md border px-2 py-1.5">
                       <div className="flex items-center justify-between gap-2">

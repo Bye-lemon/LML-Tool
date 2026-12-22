@@ -8,6 +8,8 @@ export class OfficePackage {
   private readonly removedParts = new Set<string>();
   /** Only parts written through setXml are reserialized; untouched parts keep their original bytes. */
   private readonly dirtyParts = new Set<string>();
+  /** Parts created by setXml that do not exist in the original archive. */
+  private readonly addedParts = new Set<string>();
 
   constructor(zip: ZipArchive) {
     this.zip = zip;
@@ -18,17 +20,18 @@ export class OfficePackage {
   }
 
   has(part: string): boolean {
-    return !this.removedParts.has(part) && this.zip.has(part);
+    return !this.removedParts.has(part) && (this.zip.has(part) || this.addedParts.has(part));
   }
 
   parts(prefix = ""): string[] {
-    return this.zip.names().filter((name) => name.startsWith(prefix) && !this.removedParts.has(name));
+    const names = [...this.zip.names(), ...this.addedParts];
+    return names.filter((name) => name.startsWith(prefix) && !this.removedParts.has(name));
   }
 
   async xml(part: string): Promise<Document> {
     const cached = this.xmlDocs.get(part);
     if (cached) return cached;
-    if (!this.has(part)) throw new Error(`Office 文档缺少部件：${part}`);
+    if (!this.has(part) || !this.zip.has(part)) throw new Error(`Office 文档缺少部件：${part}`);
     const doc = parseXml(await this.zip.text(part));
     this.xmlDocs.set(part, doc);
     return doc;
@@ -39,10 +42,16 @@ export class OfficePackage {
   }
 
   async text(part: string): Promise<string> {
+    if (!this.zip.has(part) && this.has(part)) {
+      const doc = this.xmlDocs.get(part);
+      if (!doc) throw new Error(`Office 文档缺少部件：${part}`);
+      return serializeXml(doc);
+    }
     return this.zip.text(part);
   }
 
   setXml(part: string, doc: Document): void {
+    if (!this.zip.has(part)) this.addedParts.add(part);
     this.xmlDocs.set(part, doc);
     this.removedParts.delete(part);
     this.dirtyParts.add(part);
@@ -55,6 +64,7 @@ export class OfficePackage {
 
   remove(part: string): void {
     this.removedParts.add(part);
+    this.addedParts.delete(part);
     this.xmlDocs.delete(part);
     this.dirtyParts.delete(part);
   }
@@ -80,10 +90,14 @@ export class OfficePackage {
   async save(): Promise<Uint8Array> {
     const encoder = new TextEncoder();
     const entries = [];
-    for (const name of this.zip.names()) {
+    const names = [...this.zip.names(), ...Array.from(this.addedParts).filter((name) => !this.zip.has(name))];
+    for (const name of names) {
       if (this.removedParts.has(name)) continue;
       const doc = this.dirtyParts.has(name) ? this.xmlDocs.get(name) : undefined;
-      const data = doc ? encoder.encode(serializeXml(doc)) : await this.zip.read(name);
+      let data: Uint8Array;
+      if (doc) data = encoder.encode(serializeXml(doc));
+      else if (this.zip.has(name)) data = await this.zip.read(name);
+      else throw new Error(`Office 文档缺少部件：${name}`);
       entries.push({ name, data });
     }
     return writeZip(entries);

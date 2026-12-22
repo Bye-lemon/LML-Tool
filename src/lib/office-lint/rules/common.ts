@@ -120,13 +120,15 @@ export async function clearMetadata(pkg: OfficePackage): Promise<FixAction[]> {
   return changes;
 }
 
+/** Confidentiality markings shared by Word/Excel/PowerPoint headers and PDF text. */
+export const CONFIDENTIAL_MARK_PATTERN = /(社外秘|社内秘|機密|机密|内部资料|内部資料|Confidential|CONFIDENTIAL)/;
+
 /** True when any header/footer/slide text carries a confidentiality marking. */
 export async function hasConfidentialMark(pkg: OfficePackage, parts: string[]): Promise<boolean> {
-  const pattern = /(社外秘|社内秘|機密|机密|内部资料|内部資料|Confidential|CONFIDENTIAL)/;
   for (const part of parts) {
     if (!pkg.has(part)) continue;
     const text = await pkg.text(part);
-    if (pattern.test(text)) return true;
+    if (CONFIDENTIAL_MARK_PATTERN.test(text)) return true;
   }
   return false;
 }

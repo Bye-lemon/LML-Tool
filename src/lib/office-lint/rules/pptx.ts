@@ -1,6 +1,15 @@
 import { PptxDocument, type PptxLayout, type PptxPicture, type PptxSlide } from "../pptx";
 import { children, elements, firstChild, firstElement, relationshipsPath, resolvePartPath, textOf } from "../xml";
-import { isBlueHue, isNeutralColor, resolveColorNode, toHex } from "../color";
+import {
+  contrastRatio,
+  isBlueHue,
+  isNeutralColor,
+  resolveColorNode,
+  resolveDrawingColorAlpha,
+  toHex,
+  type DrawingColor,
+  type Rgb,
+} from "../color";
 import {
   addCjkLatinSpacing,
   detectLanguage,
@@ -151,6 +160,8 @@ const MAX_PICTURE_DPI = 600;
 const OVERLAP_RATIO_LIMIT = 0.25;
 const BACKGROUND_SHAPE_RATIO = 0.85;
 const OVERLAP_LIMIT_PER_SLIDE = 3;
+const MIN_TEXT_CONTRAST = 3;
+const SLIDE_NUMBER_POSITION_TOLERANCE = Math.round(0.05 * EMU_PER_INCH);
 
 interface SlidePlaceholder {
   shape: Element;
@@ -1395,6 +1406,164 @@ export const PPTX_RULES: RuleDefinition<PptxDocument>[] = [
       return findings;
     },
   },
+  {
+    id: "pptx-text-contrast",
+    label: "文本对比度",
+    description:
+      "文字颜色与所在背景的对比度应不低于 3:1，保证投影与打印时可读。仅检查带显式文字颜色的文本框（不推断占位符或母版继承色，不含表格单元格）；图片、渐变、透明或无法解析的背景（含 bgRef）跳过。",
+    category: "format",
+    format: "pptx",
+    fixable: false,
+    defaultOn: true,
+    async run(doc) {
+      return textContrastFindings(doc);
+    },
+  },
+  {
+    id: "pptx-slide-number-position",
+    label: "页码位置",
+    description: "各页页码占位符的位置与尺寸应一致，发现偏移时统一到多数页面的位置。",
+    category: "format",
+    format: "pptx",
+    fixable: true,
+    defaultOn: true,
+    async run(doc) {
+      const placements = await collectSlideNumberPlacements(doc);
+      if (!hasComparablePlacements(placements)) return [];
+      const target = majorityPlacement(placements);
+      const inconsistent = placements.filter(
+        (placement) => !samePlacement(placement, target, SLIDE_NUMBER_POSITION_TOLERANCE),
+      );
+      if (inconsistent.length === 0) return [];
+      const pages = Array.from(new Set(inconsistent.map((placement) => placement.slideIndex + 1)));
+      return [
+        {
+          severity: "info",
+          message:
+            "第 " + pages.join("、") + " 页的页码占位符位置或尺寸与多数页面不一致，建议统一为多数页面的位置与尺寸。",
+        },
+      ];
+    },
+    async fix(doc) {
+      const placements = await collectSlideNumberPlacements(doc);
+      if (!hasComparablePlacements(placements)) return [];
+      const target = majorityPlacement(placements);
+      const touched = new Set<string>();
+      let changed = 0;
+      for (const placement of placements) {
+        if (
+          placement.x === target.x &&
+          placement.y === target.y &&
+          placement.cx === target.cx &&
+          placement.cy === target.cy
+        ) {
+          continue;
+        }
+        placement.offset.setAttribute("x", String(target.x));
+        placement.offset.setAttribute("y", String(target.y));
+        placement.extent.setAttribute("cx", String(target.cx));
+        placement.extent.setAttribute("cy", String(target.cy));
+        placement.x = target.x;
+        placement.y = target.y;
+        placement.cx = target.cx;
+        placement.cy = target.cy;
+        changed += 1;
+        touched.add(placement.slidePath);
+      }
+      if (changed === 0) return [];
+      for (const slide of doc.slides) {
+        if (touched.has(slide.path)) doc.package.setXml(slide.path, await doc.slideXml(slide));
+      }
+      return [{ message: "统一 " + changed + " 页页码占位符的位置与尺寸" }];
+    },
+  },
+  {
+    id: "pptx-comments",
+    label: "批注",
+    description: "幻灯片中残留的批注会在外发时暴露评审内容，建议外发前确认并清理。",
+    category: "content",
+    format: "pptx",
+    fixable: true,
+    defaultOn: true,
+    async run(doc) {
+      const findings: RuleFinding[] = [];
+      for (const slide of doc.slides) {
+        const count = await slideCommentCount(doc, slide);
+        if (count <= 0) continue;
+        findings.push({
+          severity: "warning",
+          slide: slide.index + 1,
+          message: "第 " + (slide.index + 1) + " 页有 " + count + " 条批注，外发前请确认是否需要保留。",
+        });
+      }
+      return findings;
+    },
+    async fix(doc) {
+      let removedSlides = 0;
+      let removedParts = 0;
+      for (const slide of doc.slides) {
+        const rels = await doc.package.relationships(slide.path);
+        if (!rels) continue;
+        let touched = false;
+        for (const relationship of Array.from(elements(rels, "Relationship"))) {
+          const type = relationship.getAttribute("Type") ?? "";
+          if (!type.endsWith("/comments")) continue;
+          const target = relationship.getAttribute("Target");
+          relationship.parentNode?.removeChild(relationship);
+          touched = true;
+          if (!target) continue;
+          const part = resolvePartPath(slide.path, target);
+          if (doc.package.has(part)) {
+            doc.package.remove(part);
+            removedParts += 1;
+          }
+          const relsPart = relationshipsPath(part);
+          if (doc.package.has(relsPart)) doc.package.remove(relsPart);
+          await doc.package.removeContentTypeOverride(part);
+        }
+        if (touched) {
+          doc.package.setXml(relationshipsPath(slide.path), rels);
+          removedSlides += 1;
+        }
+      }
+      if (removedSlides === 0 && removedParts === 0) return [];
+      let authorsRemoved = false;
+      const remainingComments = commentParts(doc).length > 0;
+      if (!remainingComments) {
+        const authorsPart = "ppt/commentAuthors.xml";
+        if (doc.package.has(authorsPart)) {
+          doc.package.remove(authorsPart);
+          const authorsRels = relationshipsPath(authorsPart);
+          if (doc.package.has(authorsRels)) doc.package.remove(authorsRels);
+          await doc.package.removeContentTypeOverride(authorsPart);
+          authorsRemoved = true;
+        }
+        const presentationPart = "ppt/presentation.xml";
+        const presentationRels = await doc.package.relationships(presentationPart);
+        if (presentationRels) {
+          let touched = false;
+          for (const relationship of Array.from(elements(presentationRels, "Relationship"))) {
+            const type = relationship.getAttribute("Type") ?? "";
+            if (!type.endsWith("/commentAuthors")) continue;
+            relationship.parentNode?.removeChild(relationship);
+            touched = true;
+          }
+          if (touched) doc.package.setXml(relationshipsPath(presentationPart), presentationRels);
+        }
+      }
+      return [
+        {
+          message:
+            "删除 " +
+            removedSlides +
+            " 页的 " +
+            removedParts +
+            " 个批注部件" +
+            (authorsRemoved ? "及批注作者信息" : ""),
+        },
+      ];
+    },
+  },
 ];
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -1407,4 +1576,274 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 export function slideText(slideDoc: Document): string {
   return textOf(slideDoc.documentElement);
+}
+
+type ShapeBackground = { kind: "color"; rgb: Rgb } | { kind: "skip" };
+
+const WHITE: Rgb = { r: 255, g: 255, b: 255 };
+const COLOR_CHILD_NAMES = ["srgbClr", "schemeClr", "sysClr", "prstClr"];
+
+function colorChild(element: Element): Element | null {
+  return Array.from(element.children).find((child) => COLOR_CHILD_NAMES.includes(child.localName)) ?? null;
+}
+
+/** Resolve the color of a solidFill element, including its alpha transforms. */
+function solidColorOf(fill: Element, theme: Rgb[], placeholder: DrawingColor | null = null): DrawingColor | null {
+  const colorElement = colorChild(fill);
+  return colorElement ? resolveDrawingColorAlpha(colorElement, theme, placeholder) : null;
+}
+
+/** A solid fill counts as a background only when its color resolves and is fully opaque. */
+function solidBackgroundColor(fill: Element, theme: Rgb[], placeholder: DrawingColor | null = null): ShapeBackground {
+  const color = solidColorOf(fill, theme, placeholder);
+  if (!color || color.alpha < 1) return { kind: "skip" };
+  return { kind: "color", rgb: color.rgb };
+}
+
+/** Resolve a p:bg element; images, gradients, transparent fills, bgRef and unknown references skip. */
+function backgroundFromElement(background: Element, theme: Rgb[]): ShapeBackground {
+  const properties = firstChild(background, "bgPr");
+  if (!properties) return { kind: "skip" };
+  const solid = firstChild(properties, "solidFill");
+  if (!solid) return { kind: "skip" };
+  return solidBackgroundColor(solid, theme);
+}
+
+/** Theme fmtScheme fillStyleLst entries in fillRef idx order (idx starts at 1). */
+async function themeFillStyles(doc: PptxDocument): Promise<Element[]> {
+  const themePart = doc.package.parts("ppt/theme/").find((part) => part.endsWith(".xml"));
+  if (!themePart) return [];
+  const xml = await doc.package.optionalXml(themePart);
+  if (!xml) return [];
+  const scheme = firstElement(xml, "fmtScheme");
+  const list = scheme ? firstChild(scheme, "fillStyleLst") : null;
+  return list ? Array.from(list.children) : [];
+}
+
+/**
+ * Resolve p:style/a:fillRef through the theme fillStyleLst.
+ * idx 0 and a noFill style mean no fill (inherit the slide); non-solid styles
+ * and references that cannot be resolved skip the shape instead.
+ */
+function styleBackground(shape: Element, theme: Rgb[], fillStyles: Element[]): ShapeBackground | null {
+  const style = firstChild(shape, "style");
+  const fillRef = style ? firstChild(style, "fillRef") : null;
+  if (!fillRef) return null;
+  const rawIndex = fillRef.getAttribute("idx");
+  if (rawIndex === null || rawIndex.trim().length === 0) return { kind: "skip" };
+  const index = Number(rawIndex);
+  if (!Number.isInteger(index) || index < 0) return { kind: "skip" };
+  if (index === 0) return null;
+  const styleFill = fillStyles[index - 1];
+  if (!styleFill) return { kind: "skip" };
+  if (styleFill.localName === "noFill") return null;
+  if (styleFill.localName !== "solidFill") return { kind: "skip" };
+  const referenceElement = colorChild(fillRef);
+  const referenceColor = referenceElement ? resolveDrawingColorAlpha(referenceElement, theme) : null;
+  return solidBackgroundColor(styleFill, theme, referenceColor);
+}
+
+/**
+ * Shape fill: explicit spPr fill wins, then p:style fillRef; noFill or no
+ * fill reference inherits the slide, remaining fills skip.
+ */
+function shapeBackground(shape: Element, theme: Rgb[], fillStyles: Element[]): ShapeBackground | null {
+  const properties = firstChild(shape, "spPr");
+  if (properties) {
+    const solid = firstChild(properties, "solidFill");
+    if (solid) return solidBackgroundColor(solid, theme);
+    if (firstChild(properties, "noFill")) return null;
+    if (["gradFill", "blipFill", "pattFill", "grpFill"].some((name) => firstChild(properties, name))) {
+      return { kind: "skip" };
+    }
+  }
+  return styleBackground(shape, theme, fillStyles);
+}
+
+async function partBackground(
+  doc: PptxDocument,
+  part: string,
+  theme: Rgb[],
+  cache: Map<string, ShapeBackground | null>,
+): Promise<ShapeBackground | null> {
+  if (cache.has(part)) return cache.get(part) ?? null;
+  const xml = await doc.package.optionalXml(part);
+  let result: ShapeBackground | null = null;
+  if (xml) {
+    const container = firstElement(xml, "cSld");
+    const background = container ? firstChild(container, "bg") : null;
+    if (background) result = backgroundFromElement(background, theme);
+  }
+  cache.set(part, result);
+  return result;
+}
+
+async function slideBackground(
+  doc: PptxDocument,
+  slide: PptxSlide,
+  theme: Rgb[],
+  cache: Map<string, ShapeBackground | null>,
+): Promise<ShapeBackground> {
+  const direct = await partBackground(doc, slide.path, theme, cache);
+  if (direct) return direct;
+  if (slide.layoutPath) {
+    const layout = await partBackground(doc, slide.layoutPath, theme, cache);
+    if (layout) return layout;
+    const layoutInfo = doc.layouts.find((entry) => entry.path === slide.layoutPath);
+    if (layoutInfo?.masterPath) {
+      const master = await partBackground(doc, layoutInfo.masterPath, theme, cache);
+      if (master) return master;
+    }
+  }
+  return { kind: "color", rgb: WHITE };
+}
+
+async function textContrastFindings(doc: PptxDocument): Promise<RuleFinding[]> {
+  const findings: RuleFinding[] = [];
+  const theme = await doc.themeColors();
+  const fillStyles = await themeFillStyles(doc);
+  const cache = new Map<string, ShapeBackground | null>();
+  for (const slide of doc.slides) {
+    const xml = await doc.slideXml(slide);
+    const inherited = await slideBackground(doc, slide, theme, cache);
+    for (const shape of elements(xml, "sp")) {
+      const textBody = firstChild(shape, "txBody");
+      if (!textBody || textOf(textBody).trim().length === 0) continue;
+      const own = shapeBackground(shape, theme, fillStyles);
+      const background = own ?? inherited;
+      if (background.kind === "skip") continue;
+      let worst: number | null = null;
+      for (const run of [...elements(textBody, "r"), ...elements(textBody, "fld")]) {
+        const textElement = firstChild(run, "t");
+        if (!textElement || (textElement.textContent ?? "").trim().length === 0) continue;
+        const runProperties = firstChild(run, "rPr");
+        const solid = runProperties ? firstChild(runProperties, "solidFill") : null;
+        if (!solid) continue;
+        const foreground = solidColorOf(solid, theme);
+        if (!foreground || foreground.alpha < 1) continue;
+        const ratio = contrastRatio(foreground.rgb, background.rgb);
+        if (ratio >= MIN_TEXT_CONTRAST) continue;
+        if (worst === null || ratio < worst) worst = ratio;
+      }
+      if (worst === null) continue;
+      const name = firstElement(shape, "cNvPr")?.getAttribute("name") ?? "文本框";
+      findings.push({
+        severity: "warning",
+        slide: slide.index + 1,
+        shape: name,
+        message:
+          "第 " +
+          (slide.index + 1) +
+          " 页形状「" +
+          name +
+          "」文字对比度 " +
+          worst.toFixed(2) +
+          ":1，低于 " +
+          MIN_TEXT_CONTRAST +
+          " 的最低要求，建议加深文字或调整背景。",
+      });
+    }
+  }
+  return findings;
+}
+
+interface SlideNumberPlacement {
+  slideIndex: number;
+  slidePath: string;
+  offset: Element;
+  extent: Element;
+  x: number;
+  y: number;
+  cx: number;
+  cy: number;
+}
+
+function numericAttribute(element: Element, name: string): number {
+  const value = element.getAttribute(name);
+  if (value === null || value.trim().length === 0) return Number.NaN;
+  return Number(value);
+}
+
+function hasComparablePlacements(placements: SlideNumberPlacement[]): boolean {
+  if (placements.length < 2) return false;
+  return new Set(placements.map((placement) => placement.slideIndex)).size >= 2;
+}
+
+async function collectSlideNumberPlacements(doc: PptxDocument): Promise<SlideNumberPlacement[]> {
+  const placements: SlideNumberPlacement[] = [];
+  for (const slide of doc.slides) {
+    const xml = await doc.slideXml(slide);
+    for (const shape of elements(xml, "sp")) {
+      const placeholder = firstElement(shape, "ph");
+      if (placeholder?.getAttribute("type") !== "sldNum") continue;
+      const properties = firstChild(shape, "spPr");
+      const transform = properties ? firstChild(properties, "xfrm") : null;
+      if (!transform) continue;
+      const offset = firstChild(transform, "off");
+      const extent = firstChild(transform, "ext");
+      if (!offset || !extent) continue;
+      const x = numericAttribute(offset, "x");
+      const y = numericAttribute(offset, "y");
+      const cx = numericAttribute(extent, "cx");
+      const cy = numericAttribute(extent, "cy");
+      if (![x, y, cx, cy].every(Number.isFinite)) continue;
+      placements.push({ slideIndex: slide.index, slidePath: slide.path, offset, extent, x, y, cx, cy });
+    }
+  }
+  return placements;
+}
+
+function samePlacement(
+  first: Pick<SlideNumberPlacement, "x" | "y" | "cx" | "cy">,
+  second: Pick<SlideNumberPlacement, "x" | "y" | "cx" | "cy">,
+  tolerance: number,
+): boolean {
+  return (
+    Math.abs(first.x - second.x) <= tolerance &&
+    Math.abs(first.y - second.y) <= tolerance &&
+    Math.abs(first.cx - second.cx) <= tolerance &&
+    Math.abs(first.cy - second.cy) <= tolerance
+  );
+}
+
+/** The placement shared by the most slides; ties keep the earliest placement. */
+function majorityPlacement(placements: SlideNumberPlacement[]): SlideNumberPlacement {
+  const groups: Array<{ representative: SlideNumberPlacement; count: number }> = [];
+  for (const placement of placements) {
+    const group = groups.find((entry) =>
+      samePlacement(placement, entry.representative, SLIDE_NUMBER_POSITION_TOLERANCE),
+    );
+    if (group) group.count += 1;
+    else groups.push({ representative: placement, count: 1 });
+  }
+  let best = groups[0];
+  for (const group of groups) {
+    if (group.count > best.count) best = group;
+  }
+  return best.representative;
+}
+
+function commentParts(doc: PptxDocument): string[] {
+  return doc.package.parts("ppt/comments/").filter((part) => {
+    const name = part.split("/").pop() ?? "";
+    return name.startsWith("comment") && name.toLowerCase().endsWith(".xml");
+  });
+}
+
+async function slideCommentCount(doc: PptxDocument, slide: PptxSlide): Promise<number> {
+  const rels = await doc.package.relationships(slide.path);
+  if (!rels) return 0;
+  let count = 0;
+  for (const relationship of elements(rels, "Relationship")) {
+    const type = relationship.getAttribute("Type") ?? "";
+    if (!type.endsWith("/comments")) continue;
+    const target = relationship.getAttribute("Target");
+    if (!target) continue;
+    const part = resolvePartPath(slide.path, target);
+    if (!doc.package.has(part)) continue;
+    const xml = await doc.package.optionalXml(part);
+    if (!xml) continue;
+    count += elements(xml, "cm").length;
+  }
+  return count;
 }

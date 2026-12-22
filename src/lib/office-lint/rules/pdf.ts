@@ -4,6 +4,7 @@ import {
   PDFDict,
   PDFHexString,
   PDFName,
+  PDFNumber,
   PDFRawStream,
   PDFStream,
   PDFString,
@@ -12,8 +13,17 @@ import {
   type PDFObject,
 } from "pdf-lib";
 import type { PdfDocument } from "../pdf";
-import type { RuleDefinition, RuleFinding } from "../types";
-import { compactList } from "./common";
+import {
+  analyzePdfPages,
+  buildPdfPageText,
+  extractPdfText,
+  rectUnionArea,
+  type PdfBBox,
+  type PdfPaint,
+} from "../pdf-text";
+import { findSensitiveInfo, summarizeSensitiveMatches } from "../sensitive";
+import type { FixAction, RuleDefinition, RuleFinding } from "../types";
+import { CONFIDENTIAL_MARK_PATTERN, compactList } from "./common";
 
 const LONG_DOCUMENT_PAGES = 10;
 const SIZE_TOLERANCE_POINTS = 1;
@@ -170,6 +180,11 @@ function asStream(context: PDFContext, value: PDFObject | undefined): PDFStream 
 function asName(context: PDFContext, value: PDFObject | undefined): string | undefined {
   const resolved = resolveObject(context, value);
   return resolved instanceof PDFName ? resolved.decodeText() : undefined;
+}
+
+function asNumber(context: PDFContext, value: PDFObject | undefined): number | undefined {
+  const resolved = resolveObject(context, value);
+  return resolved instanceof PDFNumber ? resolved.asNumber() : undefined;
 }
 
 function dictionaryEntries(context: PDFContext, dict: PDFDict | undefined): PDFDict[] {
@@ -791,6 +806,601 @@ function rotationFindings(doc: PdfDocument): RuleFinding[] {
   ];
 }
 
+const FAKE_REDACTION_BG_EXEMPT_RATIO = 0.9;
+const FAKE_REDACTION_COVER_RATIO = 0.6;
+
+function rectIntersectionArea(
+  left: { x: number; y: number; width: number; height: number },
+  right: { x: number; y: number; width: number; height: number },
+): number {
+  const x = Math.max(0, Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x));
+  const y = Math.max(0, Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y));
+  return x * y;
+}
+
+function clipBoxToPage(
+  box: { x: number; y: number; width: number; height: number },
+  pageWidth: number,
+  pageHeight: number,
+): { x: number; y: number; width: number; height: number } {
+  const left = Math.max(0, box.x);
+  const top = Math.max(0, box.y);
+  const right = Math.min(pageWidth, box.x + box.width);
+  const bottom = Math.min(pageHeight, box.y + box.height);
+  return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+function intersectBoxes(left: PdfBBox, right: PdfBBox): PdfBBox {
+  const x = Math.max(left.x, right.x);
+  const y = Math.max(left.y, right.y);
+  const maxX = Math.min(left.x + left.width, right.x + right.width);
+  const maxY = Math.min(left.y + left.height, right.y + right.height);
+  return { x, y, width: Math.max(0, maxX - x), height: Math.max(0, maxY - y) };
+}
+
+async function fakeRedactionFindings(doc: PdfDocument): Promise<RuleFinding[]> {
+  if (doc.encrypted || doc.bytes.length === 0) return [];
+  const pages = await analyzePdfPages(doc.bytes);
+  const findings: RuleFinding[] = [];
+  for (const page of pages) {
+    const pageArea = page.width * page.height;
+    if (pageArea <= 0) continue;
+    const opaquePaints = page.paints
+      .filter((paint) => paint.opaque)
+      .map((paint) => ({
+        paint,
+        box: clipBoxToPage(paint.bbox, page.width, page.height),
+      }));
+    for (const run of page.runs) {
+      if (run.text.trim().length === 0) continue;
+      const runBox = clipBoxToPage(run.bbox, page.width, page.height);
+      const textArea = runBox.width * runBox.height;
+      if (textArea <= 0) continue;
+      const laterPaints = opaquePaints.filter(({ paint }) => paint.order > run.order);
+      // Opaque paints after the text whose union covers most of the visible page form a
+      // background, not a redaction. The exemption takes precedence over the coverage check.
+      if (rectUnionArea(laterPaints.map(({ box }) => box)) / pageArea >= FAKE_REDACTION_BG_EXEMPT_RATIO) {
+        continue;
+      }
+      const pieces: PdfBBox[] = [];
+      let cover: PdfPaint | undefined;
+      let coverOverlap = 0;
+      for (const { paint, box: paintBox } of laterPaints) {
+        const overlap = rectIntersectionArea(runBox, paintBox);
+        if (overlap <= 0) continue;
+        pieces.push(intersectBoxes(runBox, paintBox));
+        if (overlap > coverOverlap) {
+          coverOverlap = overlap;
+          cover = paint;
+        }
+      }
+      if (!cover) continue;
+      // Count overlapping paints once: covered area is the union of their intersections with the run.
+      const covered = rectUnionArea(pieces);
+      if (Math.min(1, covered / textArea) < FAKE_REDACTION_COVER_RATIO) continue;
+      const { x, y, width, height } = cover.bbox;
+      findings.push({
+        severity: "warning",
+        message: "疑似假脱敏，请人工确认",
+        part: `page:${page.page}`,
+        detail: `覆盖区域：x=${x.toFixed(1)} y=${y.toFixed(1)} w=${width.toFixed(1)} h=${height.toFixed(1)}（pt）`,
+      });
+      // One finding per page keeps the report actionable and never repeats hidden text.
+      break;
+    }
+  }
+  return findings;
+}
+
+async function sensitiveInfoFindings(doc: PdfDocument): Promise<RuleFinding[]> {
+  if (doc.encrypted || doc.bytes.length === 0) return [];
+  const pages = await extractPdfText(doc.bytes);
+  const findings: RuleFinding[] = [];
+  for (const page of pages) {
+    const text = buildPdfPageText(page).lines;
+    if (text.trim().length === 0) continue;
+    const matches = findSensitiveInfo(text);
+    if (matches.length === 0) continue;
+    findings.push({
+      severity: "warning",
+      message: `第 ${page.page} 页发现 ${summarizeSensitiveMatches(matches)}。`,
+      part: `page:${page.page}`,
+    });
+  }
+  return findings;
+}
+
+async function confidentialMarkFindings(doc: PdfDocument): Promise<RuleFinding[]> {
+  if (doc.encrypted || doc.bytes.length === 0) return [];
+  const pages = await extractPdfText(doc.bytes);
+  const texts = pages.map((page) => buildPdfPageText(page).flat);
+  if (texts.every((text) => text.trim().length === 0)) return [];
+  if (texts.some((text) => CONFIDENTIAL_MARK_PATTERN.test(text))) return [];
+  return [
+    {
+      severity: "info",
+      message: "未发现机密性标识，对外发送前建议确认文档是否需要添加机密性标识。",
+      part: "pages",
+    },
+  ];
+}
+
+const FLATTEN_QUAD_SUBTYPES = new Set(["Highlight", "Underline", "StrikeOut", "Squiggly"]);
+/**
+ * Only review-comment annotations that render into the page may be flattened.
+ * Widgets, links, popups, Redact, Screen and other non-comment or action/redaction
+ * annotations are never reported or removed.
+ */
+const FLATTENABLE_SUBTYPES = new Set([
+  "Highlight",
+  "Underline",
+  "StrikeOut",
+  "Squiggly",
+  "Text",
+  "FreeText",
+  "Ink",
+  "Square",
+  "Circle",
+  "Line",
+  "Polygon",
+  "PolyLine",
+  "Stamp",
+  "Caret",
+  "FileAttachment",
+]);
+/** Invisible (1), Hidden (2) and NoView (32) annotations are not visible and must stay untouched. */
+const INVISIBLE_ANNOTATION_FLAGS = 1 | 2 | 32;
+const FLATTEN_AREA_EPSILON = 1e-6;
+
+type PdfMatrix = [number, number, number, number, number, number];
+type FlattenPoint = [number, number];
+const IDENTITY_PDF_MATRIX: PdfMatrix = [1, 0, 0, 1, 0, 0];
+
+interface FlattenRect {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+interface FlattenQuad {
+  /** PDF QuadPoints order: upper-left, upper-right, lower-left, lower-right. */
+  points: [FlattenPoint, FlattenPoint, FlattenPoint, FlattenPoint];
+}
+
+type FlattenTarget =
+  | { kind: "quads"; subtype: string; quads: FlattenQuad[]; color: number[]; alpha: number }
+  | { kind: "appearance"; stream: PDFStream; rect: FlattenRect; alpha: number; matrix: PdfMatrix };
+
+function numbersFromArray(context: PDFContext, array: PDFArray, limit = array.size()): number[] {
+  const values: number[] = [];
+  for (let index = 0; index < array.size() && index < limit; index += 1) {
+    const resolved = resolveObject(context, array.get(index));
+    if (resolved instanceof PDFNumber) values.push(resolved.asNumber());
+  }
+  return values;
+}
+
+function rectFromNumbers(values: number[]): FlattenRect | undefined {
+  if (values.length < 4) return undefined;
+  const [x1, y1, x2, y2] = values;
+  return { minX: Math.min(x1, x2), minY: Math.min(y1, y2), maxX: Math.max(x1, x2), maxY: Math.max(y1, y2) };
+}
+
+function rectHasArea(rect: FlattenRect): boolean {
+  return rect.maxX - rect.minX > FLATTEN_AREA_EPSILON && rect.maxY - rect.minY > FLATTEN_AREA_EPSILON;
+}
+
+function annotationRect(context: PDFContext, dict: PDFDict): FlattenRect | undefined {
+  const array = asArray(context, dict.get(PDFName.of("Rect")));
+  if (!array) return undefined;
+  return rectFromNumbers(numbersFromArray(context, array, 4));
+}
+
+function rectToQuad(rect: FlattenRect): FlattenQuad {
+  return {
+    points: [
+      [rect.minX, rect.maxY],
+      [rect.maxX, rect.maxY],
+      [rect.minX, rect.minY],
+      [rect.maxX, rect.minY],
+    ],
+  };
+}
+
+function quadPolygon(quad: FlattenQuad): FlattenPoint[] {
+  return [quad.points[0], quad.points[1], quad.points[3], quad.points[2]];
+}
+
+function polygonArea(points: FlattenPoint[]): number {
+  let sum = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    sum += current[0] * next[1] - next[0] * current[1];
+  }
+  return Math.abs(sum) / 2;
+}
+
+function annotationQuads(context: PDFContext, dict: PDFDict): { quads: FlattenQuad[]; fromQuadPoints: boolean } {
+  const array = asArray(context, dict.get(PDFName.of("QuadPoints")));
+  if (array) {
+    const values = numbersFromArray(context, array);
+    const quads: FlattenQuad[] = [];
+    for (let index = 0; index + 7 < values.length; index += 8) {
+      const quad: FlattenQuad = {
+        points: [
+          [values[index], values[index + 1]],
+          [values[index + 2], values[index + 3]],
+          [values[index + 4], values[index + 5]],
+          [values[index + 6], values[index + 7]],
+        ],
+      };
+      if (polygonArea(quadPolygon(quad)) > FLATTEN_AREA_EPSILON) quads.push(quad);
+    }
+    return { quads, fromQuadPoints: true };
+  }
+  const rect = annotationRect(context, dict);
+  if (rect && rectHasArea(rect)) return { quads: [rectToQuad(rect)], fromQuadPoints: false };
+  return { quads: [], fromQuadPoints: false };
+}
+
+function annotationColor(context: PDFContext, dict: PDFDict): number[] {
+  const array = asArray(context, dict.get(PDFName.of("C")));
+  if (!array) return [1, 1, 0];
+  const color = numbersFromArray(context, array, 4);
+  if (color.length === 1 || color.length === 3 || color.length === 4) return color;
+  return [1, 1, 0];
+}
+
+function annotationAlpha(context: PDFContext, dict: PDFDict): number {
+  const resolved = resolveObject(context, dict.get(PDFName.of("CA")));
+  if (resolved instanceof PDFNumber) return Math.max(0, Math.min(1, resolved.asNumber()));
+  return 1;
+}
+
+function annotationIsInvisible(context: PDFContext, dict: PDFDict): boolean {
+  const resolved = resolveObject(context, dict.get(PDFName.of("F")) ?? dict.get(PDFName.of("Flags")));
+  if (!(resolved instanceof PDFNumber)) return false;
+  const flags = Math.trunc(resolved.asNumber());
+  return (flags & INVISIBLE_ANNOTATION_FLAGS) !== 0;
+}
+
+function appearanceStream(context: PDFContext, dict: PDFDict): PDFStream | undefined {
+  const appearance = asDict(context, dict.get(PDFName.of("AP")));
+  if (!appearance) return undefined;
+  const normal = appearance.get(PDFName.of("N"));
+  const direct = asStream(context, normal);
+  if (direct) return direct;
+  const states = asDict(context, normal);
+  if (!states) return undefined;
+  const stateName = asName(context, dict.get(PDFName.of("AS")));
+  if (!stateName) return undefined;
+  return asStream(context, states.get(PDFName.of(stateName)));
+}
+
+function streamRect(context: PDFContext, stream: PDFStream): FlattenRect | undefined {
+  const bbox = asArray(context, stream.dict.get(PDFName.of("BBox")));
+  if (!bbox) return undefined;
+  return rectFromNumbers(numbersFromArray(context, bbox, 4));
+}
+
+function streamMatrix(context: PDFContext, stream: PDFStream): PdfMatrix {
+  const array = asArray(context, stream.dict.get(PDFName.of("Matrix")));
+  if (!array || array.size() < 6) return IDENTITY_PDF_MATRIX;
+  const values: number[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    const value = asNumber(context, array.get(index));
+    if (value === undefined) return IDENTITY_PDF_MATRIX;
+    values.push(value);
+  }
+  return values as PdfMatrix;
+}
+
+function applyPdfMatrix(matrix: PdfMatrix, x: number, y: number): FlattenPoint {
+  return [matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5]];
+}
+
+function transformRect(rect: FlattenRect, matrix: PdfMatrix): FlattenRect {
+  const corners: FlattenPoint[] = [
+    [rect.minX, rect.minY],
+    [rect.maxX, rect.minY],
+    [rect.maxX, rect.maxY],
+    [rect.minX, rect.maxY],
+  ].map(([x, y]) => applyPdfMatrix(matrix, x, y));
+  const xs = corners.map((point) => point[0]);
+  const ys = corners.map((point) => point[1]);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+}
+
+function flattenTarget(context: PDFContext, dict: PDFDict): FlattenTarget | undefined {
+  const subtype = asName(context, dict.get(PDFName.of("Subtype")));
+  if (!subtype || !FLATTENABLE_SUBTYPES.has(subtype)) return undefined;
+  if (annotationIsInvisible(context, dict)) return undefined;
+  if (FLATTEN_QUAD_SUBTYPES.has(subtype)) {
+    const { quads, fromQuadPoints } = annotationQuads(context, dict);
+    if (quads.length > 0) {
+      return {
+        kind: "quads",
+        subtype,
+        quads,
+        color: annotationColor(context, dict),
+        alpha: annotationAlpha(context, dict),
+      };
+    }
+    // Degenerate QuadPoints carry no drawable geometry; do not fall back to the bounding Rect.
+    if (fromQuadPoints) return undefined;
+  }
+  const stream = appearanceStream(context, dict);
+  if (!stream) return undefined;
+  const rect = annotationRect(context, dict) ?? streamRect(context, stream);
+  if (!rect || !rectHasArea(rect)) return undefined;
+  const bbox = streamRect(context, stream);
+  if (!bbox || !rectHasArea(bbox)) return undefined;
+  const matrix = streamMatrix(context, stream);
+  if (!rectHasArea(transformRect(bbox, matrix))) return undefined;
+  return { kind: "appearance", stream, rect, alpha: annotationAlpha(context, dict), matrix };
+}
+
+interface PageFlattenTarget {
+  index: number;
+  target: FlattenTarget;
+}
+
+function pageFlattenTargets(doc: PdfDocument, pageIndex: number): PageFlattenTarget[] {
+  const context = doc.context;
+  let annotations: PDFArray | undefined;
+  try {
+    annotations = doc.pages[pageIndex].node.Annots();
+  } catch {
+    return [];
+  }
+  if (!annotations) return [];
+  const targets: PageFlattenTarget[] = [];
+  for (let index = 0; index < annotations.size(); index += 1) {
+    const dict = asDict(context, annotations.get(index));
+    if (!dict) continue;
+    const target = flattenTarget(context, dict);
+    if (target) targets.push({ index, target });
+  }
+  return targets;
+}
+
+async function flattenAnnotationFindings(doc: PdfDocument): Promise<RuleFinding[]> {
+  if (doc.encrypted) return [];
+  const findings: RuleFinding[] = [];
+  for (let index = 0; index < doc.pageCount; index += 1) {
+    const targets = pageFlattenTargets(doc, index);
+    if (targets.length === 0) continue;
+    findings.push({
+      severity: "info",
+      message: `第 ${index + 1} 页包含 ${targets.length} 处可展平批注，修复后会绘制进页面内容流并从批注列表移除。`,
+      part: `page:${index + 1}`,
+    });
+  }
+  return findings;
+}
+
+function formatPdfNumber(value: number): string {
+  const rounded = Math.round(value * 1000) / 1000;
+  if (Object.is(rounded, -0)) return "0";
+  return String(rounded);
+}
+
+function fillColorOperator(color: number[]): string {
+  if (color.length === 1) return `${formatPdfNumber(color[0])} g`;
+  if (color.length === 3) return `${color.map((value) => formatPdfNumber(value)).join(" ")} rg`;
+  if (color.length === 4) return `${color.map((value) => formatPdfNumber(value)).join(" ")} k`;
+  return "0 g";
+}
+
+function strokeColorOperator(color: number[]): string {
+  if (color.length === 1) return `${formatPdfNumber(color[0])} G`;
+  if (color.length === 3) return `${color.map((value) => formatPdfNumber(value)).join(" ")} RG`;
+  if (color.length === 4) return `${color.map((value) => formatPdfNumber(value)).join(" ")} K`;
+  return "0 G";
+}
+
+function uniqueResourceName(dict: PDFDict, base: string): string {
+  let suffix = 1;
+  for (;;) {
+    const name = suffix === 1 ? base : `${base}${suffix}`;
+    if (dict.get(PDFName.of(name)) === undefined) return name;
+    suffix += 1;
+  }
+}
+
+function ensurePageResources(doc: PdfDocument, pageIndex: number): PDFDict {
+  const context = doc.context;
+  const page = doc.pages[pageIndex];
+  const own = page.node.get(PDFName.of("Resources"));
+  if (own) {
+    const resolved = resolveObject(context, own);
+    if (resolved instanceof PDFDict) return resolved;
+  }
+  const inherited = page.node.Resources();
+  const created = inherited ? inherited.clone() : context.obj({});
+  page.node.set(PDFName.of("Resources"), created);
+  return created;
+}
+
+function ensureSubResourceDict(context: PDFContext, resources: PDFDict, category: string): PDFDict {
+  const key = PDFName.of(category);
+  const existing = asDict(context, resources.get(key));
+  if (existing) return existing;
+  const created = context.obj({});
+  resources.set(key, created);
+  return created;
+}
+
+function appendContentStream(doc: PdfDocument, pageIndex: number, content: string): void {
+  const context = doc.context;
+  const page = doc.pages[pageIndex];
+  const bytes = Uint8Array.from(content, (character) => character.charCodeAt(0) & 0xff);
+  const streamRef = context.register(context.stream(bytes, { Length: bytes.length }));
+  const key = PDFName.of("Contents");
+  const existing = page.node.get(key);
+  if (!existing) {
+    page.node.set(key, streamRef);
+    return;
+  }
+  const resolved = context.lookup(existing);
+  if (resolved instanceof PDFArray) {
+    resolved.push(streamRef);
+    return;
+  }
+  page.node.set(key, context.obj([existing, streamRef]));
+}
+
+function formatPoint(point: FlattenPoint): string {
+  return `${formatPdfNumber(point[0])} ${formatPdfNumber(point[1])}`;
+}
+
+function midpoint(left: FlattenPoint, right: FlattenPoint): FlattenPoint {
+  return [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2];
+}
+
+function distance(left: FlattenPoint, right: FlattenPoint): number {
+  return Math.hypot(right[0] - left[0], right[1] - left[1]);
+}
+
+function buildQuadOps(
+  target: Extract<FlattenTarget, { kind: "quads" }>,
+  alphaNameFor: (alpha: number) => string | undefined,
+): string[] {
+  const alphaName = alphaNameFor(target.alpha);
+  const alphaOp = alphaName ? ` /${alphaName} gs` : "";
+  const ops: string[] = [];
+  for (const quad of target.quads) {
+    const [upperLeft, upperRight, lowerLeft, lowerRight] = quad.points;
+    const height = (distance(upperLeft, lowerLeft) + distance(upperRight, lowerRight)) / 2;
+    if (polygonArea(quadPolygon(quad)) <= FLATTEN_AREA_EPSILON) continue;
+    if (target.subtype === "Highlight") {
+      const path = `${formatPoint(upperLeft)} m ${formatPoint(upperRight)} l ${formatPoint(lowerRight)} l ${formatPoint(lowerLeft)} l h f`;
+      ops.push(`q${alphaOp} ${fillColorOperator(target.color)} ${path} Q`);
+      continue;
+    }
+    const lineWidth = Math.max(0.8, height * (target.subtype === "Squiggly" ? 0.05 : 0.06));
+    if (target.subtype === "Underline") {
+      const path = `${formatPoint(lowerLeft)} m ${formatPoint(lowerRight)} l`;
+      ops.push(`q${alphaOp} ${strokeColorOperator(target.color)} ${formatPdfNumber(lineWidth)} w ${path} S Q`);
+      continue;
+    }
+    if (target.subtype === "StrikeOut") {
+      const leftMid = midpoint(upperLeft, lowerLeft);
+      const rightMid = midpoint(upperRight, lowerRight);
+      const path = `${formatPoint(leftMid)} m ${formatPoint(rightMid)} l`;
+      ops.push(`q${alphaOp} ${strokeColorOperator(target.color)} ${formatPdfNumber(lineWidth)} w ${path} S Q`);
+      continue;
+    }
+    // Squiggly: a zigzag stroke along the quad's lower edge.
+    const length = distance(lowerLeft, lowerRight);
+    if (length <= 0) continue;
+    const ux = (lowerRight[0] - lowerLeft[0]) / length;
+    const uy = (lowerRight[1] - lowerLeft[1]) / length;
+    const nx = -uy;
+    const ny = ux;
+    const amplitude = Math.max(0.5, height * 0.08);
+    const step = Math.max(2, height / 6);
+    let path = `${formatPoint(lowerLeft)} m`;
+    let up = true;
+    for (let offset = step; offset < length; offset += step) {
+      const sign = up ? amplitude : 0;
+      const px = lowerLeft[0] + ux * offset + nx * sign;
+      const py = lowerLeft[1] + uy * offset + ny * sign;
+      path += ` ${formatPdfNumber(px)} ${formatPdfNumber(py)} l`;
+      up = !up;
+    }
+    path += ` ${formatPoint(lowerRight)} l`;
+    ops.push(`q${alphaOp} ${strokeColorOperator(target.color)} ${formatPdfNumber(lineWidth)} w ${path} S Q`);
+  }
+  return ops;
+}
+
+function buildAppearanceOp(
+  context: PDFContext,
+  getResources: () => PDFDict,
+  target: Extract<FlattenTarget, { kind: "appearance" }>,
+  alphaNameFor: (alpha: number) => string | undefined,
+): string | undefined {
+  const bbox = streamRect(context, target.stream);
+  if (!bbox || !rectHasArea(bbox) || !rectHasArea(target.rect)) return undefined;
+  const transformedBBox = transformRect(bbox, target.matrix);
+  if (!rectHasArea(transformedBBox)) return undefined;
+  const boxWidth = transformedBBox.maxX - transformedBBox.minX;
+  const boxHeight = transformedBBox.maxY - transformedBBox.minY;
+  const rectWidth = target.rect.maxX - target.rect.minX;
+  const rectHeight = target.rect.maxY - target.rect.minY;
+  const scaleX = rectWidth / boxWidth;
+  const scaleY = rectHeight / boxHeight;
+  const translateX = target.rect.minX - transformedBBox.minX * scaleX;
+  const translateY = target.rect.minY - transformedBBox.minY * scaleY;
+  const resources = getResources();
+  const xObjects = ensureSubResourceDict(context, resources, "XObject");
+  const name = uniqueResourceName(xObjects, "FlattenAP");
+  const ref = context.getObjectRef(target.stream) ?? context.register(target.stream);
+  xObjects.set(PDFName.of(name), ref);
+  const alphaName = alphaNameFor(target.alpha);
+  const alphaOp = alphaName ? ` /${alphaName} gs` : "";
+  return `q${alphaOp} ${formatPdfNumber(scaleX)} 0 0 ${formatPdfNumber(scaleY)} ${formatPdfNumber(translateX)} ${formatPdfNumber(translateY)} cm /${name} Do Q`;
+}
+
+function flattenAnnotations(doc: PdfDocument): FixAction[] {
+  // Re-serializing an encrypted document would corrupt it, so never touch it.
+  if (doc.encrypted) return [];
+  const context = doc.context;
+  const changes: FixAction[] = [];
+  for (let pageIndex = 0; pageIndex < doc.pageCount; pageIndex += 1) {
+    const targets = pageFlattenTargets(doc, pageIndex);
+    if (targets.length === 0) continue;
+    let resources: PDFDict | undefined;
+    const getResources = (): PDFDict => {
+      if (!resources) resources = ensurePageResources(doc, pageIndex);
+      return resources;
+    };
+    const alphaNames = new Map<string, string>();
+    const alphaNameFor = (alpha: number): string | undefined => {
+      if (alpha >= 0.999) return undefined;
+      const key = alpha.toFixed(3);
+      const existing = alphaNames.get(key);
+      if (existing) return existing;
+      const extGStates = ensureSubResourceDict(context, getResources(), "ExtGState");
+      const name = uniqueResourceName(extGStates, "FlattenAlpha");
+      extGStates.set(PDFName.of(name), context.register(context.obj({ Type: "ExtGState", ca: alpha, CA: alpha })));
+      alphaNames.set(key, name);
+      return name;
+    };
+    const ops: string[] = [];
+    const flattenedIndexes: number[] = [];
+    for (const entry of targets) {
+      const targetOps: string[] = [];
+      if (entry.target.kind === "quads") {
+        targetOps.push(...buildQuadOps(entry.target, alphaNameFor));
+      } else {
+        const op = buildAppearanceOp(context, getResources, entry.target, alphaNameFor);
+        if (op) targetOps.push(op);
+      }
+      if (targetOps.length === 0) continue;
+      ops.push(...targetOps);
+      flattenedIndexes.push(entry.index);
+    }
+    if (flattenedIndexes.length === 0) continue;
+    appendContentStream(doc, pageIndex, ops.join("\n"));
+    let annotations: PDFArray | undefined;
+    try {
+      annotations = doc.pages[pageIndex].node.Annots();
+    } catch {
+      annotations = undefined;
+    }
+    if (annotations) {
+      const sorted = [...flattenedIndexes].sort((left, right) => right - left);
+      for (const index of sorted) annotations.remove(index);
+    }
+    changes.push({ message: `展平第 ${pageIndex + 1} 页 ${flattenedIndexes.length} 处批注` });
+  }
+  return changes;
+}
+
 export const PDF_RULES: RuleDefinition<PdfDocument>[] = [
   {
     id: "pdf-metadata",
@@ -943,7 +1553,7 @@ export const PDF_RULES: RuleDefinition<PdfDocument>[] = [
     id: "pdf-xmp-metadata",
     label: "XMP 元数据残留",
     description:
-      "检查文档目录中的 XMP 元数据流（/Metadata），可移除；只删除 catalog 引用，不改动 Info 文档属性（标题保留）。",
+      "检查文档目录中的 XMP 元数据流（/Metadata），可移除 catalog 引用与 XMP 流对象；不改动 Info 文档属性（标题保留）。",
     category: "content",
     format: "pdf",
     fixable: true,
@@ -1029,6 +1639,59 @@ export const PDF_RULES: RuleDefinition<PdfDocument>[] = [
     defaultOn: true,
     run(doc) {
       return rotationFindings(doc);
+    },
+  },
+  {
+    id: "pdf-fake-redaction",
+    label: "疑似假脱敏",
+    description:
+      "检查页面文本是否被后绘制的不透明填充矩形或图片覆盖 60% 以上（整页背景除外），提示人工确认遮盖是否可移除，仅检查。",
+    category: "content",
+    format: "pdf",
+    fixable: false,
+    defaultOn: true,
+    run(doc) {
+      return fakeRedactionFindings(doc);
+    },
+  },
+  {
+    id: "pdf-sensitive-info",
+    label: "客户信息",
+    description: "提取 PDF 文本层，查找邮箱、电话与公司名等客户信息；报告值已打码，仅检查。",
+    category: "content",
+    format: "pdf",
+    fixable: false,
+    defaultOn: true,
+    run(doc) {
+      return sensitiveInfoFindings(doc);
+    },
+  },
+  {
+    id: "pdf-confidential-mark",
+    label: "机密性标识",
+    description: "在 PDF 可提取文本中查找社外秘、机密、内部资料、Confidential 等机密性标识；缺失时提示，仅检查。",
+    category: "content",
+    format: "pdf",
+    fixable: false,
+    defaultOn: false,
+    run(doc) {
+      return confidentialMarkFindings(doc);
+    },
+  },
+  {
+    id: "pdf-flatten-annotations",
+    label: "批注展平",
+    description:
+      "检查可展平的高亮、下划线、删除线、波浪线及带 /AP /N 外观流的批注；可绘制进页面内容流并移除批注（Widget、链接等不可渲染批注保留）。",
+    category: "format",
+    format: "pdf",
+    fixable: true,
+    defaultOn: false,
+    run(doc) {
+      return flattenAnnotationFindings(doc);
+    },
+    fix(doc) {
+      return flattenAnnotations(doc);
     },
   },
 ];

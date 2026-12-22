@@ -31,10 +31,11 @@ const FIXABLE_IDS = [
   "docx-empty-paragraph-runs",
   "docx-section-margins",
   "docx-table-width",
+  "docx-page-number",
   "docx-inline-image-width",
 ];
 
-const CHECK_ONLY_IDS = ["docx-font-size-count", "docx-page-number"];
+const CHECK_ONLY_IDS = ["docx-font-size-count"];
 
 function readFixture(name: string): Uint8Array {
   return new Uint8Array(fs.readFileSync(path.join(FIXTURES, name)));

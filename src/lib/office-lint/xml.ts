@@ -1,4 +1,5 @@
 /** Namespace-agnostic XML helpers shared by the Excel and PowerPoint parsers. */
+import { parseXmlText, serializeXmlDocument, type XmlDocument } from "./xml-dom";
 
 export const NS = {
   spreadsheet: "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
@@ -10,14 +11,11 @@ export const NS = {
 } as const;
 
 export function parseXml(text: string): Document {
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  if (doc.getElementsByTagName("parsererror").length > 0) throw new Error("Office 文档中的 XML 已损坏。");
-  return doc;
+  return parseXmlText(text) as unknown as Document;
 }
 
 export function serializeXml(doc: Document): string {
-  const body = new XMLSerializer().serializeToString(doc);
-  return body.startsWith("<?xml") ? body : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n${body}`;
+  return serializeXmlDocument(doc as unknown as XmlDocument);
 }
 
 export function elements(root: Document | Element, localName: string): Element[] {
