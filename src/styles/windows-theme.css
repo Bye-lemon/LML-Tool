@@ -41,7 +41,7 @@
   --control-disabled: #f3f3f3;
   --text-disabled: #9b9b9b;
   --ring: #1a1a1a;
-  --focus-inner: #ffffff;
+  --focus-inner: rgb(255 255 255 / 70%);
   --overlay: rgb(0 0 0 / 30%);
   --selection: #005fb8;
   --selection-text: #ffffff;
@@ -59,13 +59,19 @@
   --chart-8: #5a6570;
   --content-layer: rgb(255 255 255 / 50%);
   --surface-stroke: rgb(0 0 0 / 8%);
+  /* Layered Fluent strokes: a light top edge and a slightly stronger bottom edge. */
+  --control-stroke-top: rgb(0 0 0 / 6%);
+  --control-stroke-bottom: rgb(0 0 0 / 16%);
+  --divider-stroke: rgb(0 0 0 / 6%);
+  --flyout-stroke: rgb(0 0 0 / 6%);
+  --input-stroke-bottom: rgb(0 0 0 / 45%);
   --radius: 0.25rem;
   --shell-sidebar-w: 76px;
   --shell-sidebar-expanded-w: 220px;
   --shell-sidebar-current-w: var(--shell-sidebar-w);
   --shell-titlebar-h: 32px;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 4%);
-  --shadow-popover: 0 8px 16px rgb(0 0 0 / 14%);
+  --shadow-popover: 0 0 2px rgb(0 0 0 / 12%), 0 2px 4px rgb(0 0 0 / 12%), 0 8px 10px 1px rgb(0 0 0 / 12%);
   --shadow-modal: 0 16px 40px rgb(0 0 0 / 22%);
 }
 
@@ -77,6 +83,11 @@
   --surface-inset: rgb(0 0 0 / 12%);
   --content-layer: rgb(255 255 255 / 3%);
   --surface-stroke: rgb(255 255 255 / 8%);
+  --control-stroke-top: rgb(255 255 255 / 10%);
+  --control-stroke-bottom: rgb(255 255 255 / 7%);
+  --divider-stroke: rgb(255 255 255 / 8%);
+  --flyout-stroke: rgb(0 0 0 / 20%);
+  --input-stroke-bottom: rgb(255 255 255 / 55%);
   --foreground: #ffffff;
   --card: #2d2d2d;
   --popover: #2d2d2d;
@@ -107,7 +118,7 @@
   --control-disabled: #2d2d2d;
   --text-disabled: #9d9d9d;
   --ring: #ffffff;
-  --focus-inner: #272727;
+  --focus-inner: rgb(0 0 0 / 70%);
   --selection: #60cdff;
   --selection-text: #000000;
   --highlight-fill: #4a3d00;
@@ -122,7 +133,7 @@
   --chart-7: #ff99a4;
   --chart-8: #c5c5c5;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 16%);
-  --shadow-popover: 0 8px 16px rgb(0 0 0 / 28%);
+  --shadow-popover: 0 0 2px rgb(0 0 0 / 24%), 0 2px 4px rgb(0 0 0 / 24%), 0 8px 10px 1px rgb(0 0 0 / 28%);
   --shadow-modal: 0 16px 40px rgb(0 0 0 / 40%);
 }
 
@@ -174,6 +185,11 @@
   .dark {
     --content-layer: Canvas;
     --surface-stroke: CanvasText;
+    --control-stroke-top: ButtonText;
+    --control-stroke-bottom: ButtonText;
+    --divider-stroke: CanvasText;
+    --flyout-stroke: CanvasText;
+    --input-stroke-bottom: ButtonText;
     --surface-inset: Canvas;
     --surface-toolbar: Canvas;
     --background: Canvas;

@@ -6,6 +6,40 @@
 @import "./styles/windows-theme.css";
 @import "./styles/responsive-layout.css";
 
+/* Segoe UI Variable optical-size aliases: the installed family is selected by
+   name (Small / Text / Display), then pinned to the ui-sdk type-ramp opsz. */
+@font-face {
+  font-family: "LML Segoe UI Variable Small";
+  src: local("Segoe UI Variable Small");
+  font-weight: 100 900;
+  font-style: normal;
+  font-variation-settings: "opsz" 8;
+}
+
+@font-face {
+  font-family: "LML Segoe UI Variable Caption";
+  src: local("Segoe UI Variable Small");
+  font-weight: 100 900;
+  font-style: normal;
+  font-variation-settings: "opsz" 9;
+}
+
+@font-face {
+  font-family: "LML Segoe UI Variable Text";
+  src: local("Segoe UI Variable Text");
+  font-weight: 100 900;
+  font-style: normal;
+  font-variation-settings: "opsz" 10.5;
+}
+
+@font-face {
+  font-family: "LML Segoe UI Variable Display";
+  src: local("Segoe UI Variable Display");
+  font-weight: 100 900;
+  font-style: normal;
+  font-variation-settings: "opsz" 36;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /* Segoe Fluent Icons through a pseudo-element: labels and table cells keep
@@ -70,15 +104,19 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 4px);
   --radius-xl: calc(var(--radius) + 4px);
+  --font-sans-small:
+    "LML Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-sans-caption:
+    "LML Segoe UI Variable Caption", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+    "Noto Sans SC", system-ui, sans-serif;
   --font-sans:
-    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Noto Sans SC", system-ui,
-    sans-serif;
+    "LML Segoe UI Variable Text", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-sans-display:
+    "LML Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI",
+    "Noto Sans SC", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Geist Mono", "Microsoft YaHei UI", monospace;
-  --shadow-raised: 0 2px 2px rgba(0, 0, 0, 0.04);
-  --shadow-popover:
-    0 1px 1px rgba(0, 0, 0, 0.02), 0 4px 8px -4px rgba(0, 0, 0, 0.04), 0 16px 24px -8px rgba(0, 0, 0, 0.06);
-  --shadow-modal:
-    0 1px 1px rgba(0, 0, 0, 0.02), 0 8px 16px -4px rgba(0, 0, 0, 0.04), 0 24px 32px -8px rgba(0, 0, 0, 0.06);
   --animate-fade-in: fade-in var(--motion-duration-ui) var(--ease-expo-out) both;
   --animate-fade-in-up: fade-in-up var(--motion-duration-ui) var(--ease-expo-out) both;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
@@ -221,14 +259,14 @@ html[data-window-backdrop="mica"] .app-content {
 /* A real outline survives Windows forced-colors, unlike a shadow-only ring. */
 .focus-windows:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-inner);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--focus-inner);
 }
 
 /* ScrollArea clips content at its overflow-hidden root; keep its focus ring inside the viewport. */
 .scroll-area-inset-focus.focus-windows:focus-visible {
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 2px var(--focus-inner);
+  box-shadow: inset 0 0 0 1px var(--focus-inner);
 }
 
 .fluent-svg-control:focus-visible {
@@ -504,8 +542,9 @@ a:not([role="button"]):not([class]):any-link {
 }
 
 .windows-input {
-  border-color: var(--border);
-  border-bottom-color: var(--input);
+  border-color: var(--input);
+  border-top-color: var(--control-stroke-top);
+  border-bottom-color: var(--input-stroke-bottom);
 }
 
 .windows-input:disabled {
@@ -516,17 +555,42 @@ a:not([role="button"]):not([class]):any-link {
   background-color: var(--control-hover);
 }
 
+/* The 1px bottom border and the inset stroke read as one 2px accent bar. */
 .windows-input:focus-visible,
 .windows-input[data-open] {
   background-color: var(--card);
   border-bottom-color: var(--primary);
-  box-shadow: inset 0 -1px var(--primary);
+  box-shadow: inset 0 -1px 0 var(--primary);
 }
 
 @media (forced-colors: none) {
   .windows-button-primary:not(:disabled) {
     border-color: color-mix(in srgb, var(--primary-foreground) 8%, transparent);
     border-bottom-color: color-mix(in srgb, var(--primary-foreground) 22%, transparent);
+  }
+
+  /* Only the outline and secondary variants receive a layered stroke. */
+  .windows-button-outline:not(:disabled) {
+    border-color: var(--control-stroke-top);
+    border-top-color: var(--control-stroke-top);
+    border-bottom-color: var(--control-stroke-bottom);
+  }
+
+  /* Flyouts draw their outline as a 1px ring so the border stays a layout placeholder. */
+  .windows-flyout {
+    border-color: transparent;
+    box-shadow:
+      0 0 0 1px var(--flyout-stroke),
+      var(--shadow-popover);
+  }
+
+  /* Match the flyout ring radius to the rounded-xl / rounded-md controls inside it. */
+  .windows-flyout.rounded-xl {
+    border-radius: calc(var(--radius) + 3.5px);
+  }
+
+  .windows-flyout.rounded-md {
+    border-radius: calc(var(--radius) - 0.5px);
   }
 }
 
@@ -586,8 +650,8 @@ a:not([role="button"]):not([class]):any-link {
     html[data-window-backdrop="mica"] .windows-flyout {
       background: color-mix(in srgb, var(--popover) 86%, transparent);
       backdrop-filter: blur(24px) saturate(125%);
-      border-color: color-mix(in srgb, var(--foreground) 15%, transparent);
       box-shadow:
+        0 0 0 1px var(--flyout-stroke),
         var(--shadow-popover),
         inset 0 1px rgb(255 255 255 / 12%);
     }
@@ -716,12 +780,17 @@ a:not([role="button"]):not([class]):any-link {
     box-shadow: none !important;
   }
 
+  .windows-flyout,
   [role="dialog"],
   [role="alertdialog"],
   [role="menu"],
   [role="listbox"],
   [role="tooltip"],
-  [role="alert"],
+  [role="alert"] {
+    border: 2px solid CanvasText;
+    box-shadow: none;
+  }
+
   .interactive-card {
     border: 1px solid CanvasText;
   }

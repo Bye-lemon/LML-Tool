@@ -12,8 +12,10 @@ const buttonVariants = cva(
         default:
           "windows-button-primary bg-primary text-primary-foreground hover:bg-[var(--primary-hover)] active:bg-[var(--primary-pressed)]",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80",
-        outline: "border border-border bg-control text-foreground hover:bg-control-hover active:bg-control-pressed",
-        secondary: "border border-border bg-control text-foreground hover:bg-control-hover active:bg-control-pressed",
+        outline:
+          "windows-button-outline border border-border bg-control text-foreground hover:bg-control-hover active:bg-control-pressed",
+        secondary:
+          "windows-button-outline border border-border bg-control text-foreground hover:bg-control-hover active:bg-control-pressed",
         ghost: "text-foreground hover:bg-muted active:bg-accent",
         link: "text-link underline-offset-4 hover:underline",
       },
