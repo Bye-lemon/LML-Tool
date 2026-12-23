@@ -6,7 +6,7 @@
 
 原 plan、audit 与验收文档按「git 历史即档案」删除；以下未完成项保留在这里，逐项完成后再删。
 
-- [ ] **Office Lint 扩展**：PDF 文本层 / 假脱敏 / 敏感信息与机密标识，Word 分页与页码，Excel 列宽 / 行高 / 打印分页，PPT 对比度 / 页码 / 批注，批量队列与报告导出；细项见 git 历史 `docs/office-lint-todo.md`。
+- [x] **Office Lint 扩展**：PDF 文本层 / 假脱敏 / 敏感信息与机密标识 / XMP / 批注展平，Word 分页与页码修复，Excel 列宽 / 行高 / 打印分页 / 图表可读性，PPT 对比度 / 页码 / 批注，统一字体设置（西文 + CJK，Excel 单字体，PDF 不纳入），颜色预览、按页 / 工作表筛选、预设导入导出、问题搜索、快捷键、Web Worker 与可视化摘要；批量队列与报告导出按要求未做，字体嵌入 / 子集化未做；细项见 git 历史 `docs/office-lint-todo.md` 与提交历史。
 - [ ] **视觉工具箱计划剩余验收**：R1–R13 入口、共享导出信封 ≥5 页、VisualComparePreview ≥4 页、cv-bench 多图、EXIF 直方图。
 - [ ] **智能输入维护矩阵**：记事本 / VS Code / 浏览器文本框 / 聊天应用 / Windows Terminal × 中英数字、取消、焦点切换、Alt 组合、设备断开。
 
