@@ -12,24 +12,15 @@ import {
 } from "../color";
 import {
   addCjkLatinSpacing,
-  detectLanguage,
-  expectedFont,
   hasCjkLatinGap,
   hasFullwidthAlnum,
   isCompliantFont,
   isSymbolFont,
   toHalfwidthAlnum,
-  type TextLanguage,
 } from "../text";
+import { normalizeUnifiedFonts, type UnifiedFonts } from "../unified-fonts";
 import type { RuleDefinition, RuleFinding } from "../types";
-import {
-  clearMetadata,
-  collectText,
-  compactList,
-  hasConfidentialMark,
-  metadataFindings,
-  transformTextElements,
-} from "./common";
+import { clearMetadata, compactList, hasConfidentialMark, metadataFindings, transformTextElements } from "./common";
 import { findSensitiveInfo, maskSensitiveValue, summarizeSensitiveMatches, type SensitiveMatch } from "../sensitive";
 
 const EMU_PER_PIXEL = 9525;
@@ -75,24 +66,6 @@ function shapeBoxes(slideDoc: Document): ShapeBox[] {
     boxes.push({ kind: element.localName, name, left, top, width, height });
   }
   return boxes;
-}
-
-function slideDocumentLanguage(text: string): TextLanguage {
-  return detectLanguage(text);
-}
-
-async function documentText(doc: PptxDocument): Promise<string> {
-  const parts: string[] = [];
-  for (const slide of doc.slides) {
-    parts.push(collectText(await doc.slideXml(slide)));
-    const notes = await doc.notesText(slide);
-    if (notes) parts.push(notes);
-  }
-  for (const layout of doc.layouts) {
-    const xml = await doc.package.optionalXml(layout.path);
-    if (xml) parts.push(collectText(xml));
-  }
-  return parts.join("\n");
 }
 
 async function removeNotes(doc: PptxDocument, slide: PptxSlide): Promise<boolean> {
@@ -214,10 +187,14 @@ function themeParts(doc: PptxDocument): string[] {
   return doc.package.parts("ppt/theme/").filter((part) => part.endsWith(".xml"));
 }
 
-function needsThemeFontFix(node: ThemeFontNode, language: TextLanguage): boolean {
+function themeFontTarget(node: ThemeFontNode, fonts: UnifiedFonts): string {
+  return node.kind === "ea" ? fonts.cjk : fonts.latin;
+}
+
+function needsThemeFontFix(node: ThemeFontNode, fonts: UnifiedFonts): boolean {
   const typeface = node.typeface.trim();
   if (typeface.startsWith("+") || isSymbolFont(typeface)) return false;
-  return !isCompliantFont(typeface, language);
+  return !isCompliantFont(typeface, themeFontTarget(node, fonts));
 }
 
 function formatMegabytes(bytes: number): string {
@@ -607,54 +584,68 @@ export const PPTX_RULES: RuleDefinition<PptxDocument>[] = [
   {
     id: "pptx-font-family",
     label: "字体规范",
-    description: "中文材料使用阿里巴巴普惠体，日文材料使用 Meiryo 或 Meiryo UI。",
+    description: "按统一字体设置检查幻灯片中的西文字体与 CJK 字体槽位。",
     category: "format",
     format: "pptx",
     fixable: true,
     defaultOn: true,
-    async run(doc) {
-      const language = slideDocumentLanguage(await documentText(doc));
-      const bad = new Set<string>();
+    async run(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
+      const latinBad = new Set<string>();
+      const cjkBad = new Set<string>();
+      const collect = (xml: Document, kind: "latin" | "ea", bucket: Set<string>, target: string) => {
+        for (const element of elements(xml, kind)) {
+          const typeface = (element.getAttribute("typeface") ?? "").trim();
+          if (!typeface || typeface.startsWith("+") || isSymbolFont(typeface)) continue;
+          if (!isCompliantFont(typeface, target)) bucket.add(typeface);
+        }
+      };
       for (const slide of doc.slides) {
         const xml = await doc.slideXml(slide);
-        for (const element of [...elements(xml, "ea"), ...elements(xml, "latin")]) {
-          const typeface = element.getAttribute("typeface") ?? "";
-          if (!typeface || typeface.startsWith("+") || isSymbolFont(typeface)) continue;
-          if (!isCompliantFont(typeface, language)) bad.add(typeface);
-        }
+        collect(xml, "latin", latinBad, fonts.latin);
+        collect(xml, "ea", cjkBad, fonts.cjk);
       }
-      if (bad.size === 0) return [];
+      if (latinBad.size === 0 && cjkBad.size === 0) return [];
+      const details: string[] = [];
+      if (latinBad.size > 0) {
+        details.push("西文字体 " + compactList(Array.from(latinBad)) + "（应为 " + fonts.latin + "）");
+      }
+      if (cjkBad.size > 0) {
+        details.push("CJK 字体 " + compactList(Array.from(cjkBad)) + "（应为 " + fonts.cjk + "）");
+      }
       return [
         {
           severity: "warning",
-          message:
-            "字体不符合" +
-            (language === "ja" ? "日文" : "中文") +
-            "材料规范：" +
-            compactList(Array.from(bad)) +
-            "（应为 " +
-            expectedFont(language) +
-            "）",
+          message: "字体不符合材料规范：" + details.join("；"),
         },
       ];
     },
-    async fix(doc) {
-      const language = slideDocumentLanguage(await documentText(doc));
-      const target = expectedFont(language);
+    async fix(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
       let changed = 0;
       for (const slide of doc.slides) {
         const xml = await doc.slideXml(slide);
-        for (const element of [...elements(xml, "ea"), ...elements(xml, "latin")]) {
-          const typeface = element.getAttribute("typeface") ?? "";
-          if (!typeface || typeface.startsWith("+") || isSymbolFont(typeface)) continue;
-          if (!isCompliantFont(typeface, language)) {
+        let touched = false;
+        for (const kind of ["latin", "ea"] as const) {
+          const target = kind === "latin" ? fonts.latin : fonts.cjk;
+          for (const element of elements(xml, kind)) {
+            const typeface = (element.getAttribute("typeface") ?? "").trim();
+            if (!typeface || typeface.startsWith("+") || isSymbolFont(typeface)) continue;
+            if (isCompliantFont(typeface, target)) continue;
             element.setAttribute("typeface", target);
             changed += 1;
+            touched = true;
           }
         }
-        if (changed > 0) doc.package.setXml(slide.path, xml);
+        if (touched) doc.package.setXml(slide.path, xml);
       }
-      return changed ? [{ message: "将 " + changed + " 处字体改为 " + target }] : [];
+      return changed
+        ? [
+            {
+              message: "将 " + changed + " 处字体改为 西文字体 " + fonts.latin + "、CJK 字体 " + fonts.cjk,
+            },
+          ]
+        : [];
     },
   },
   {
@@ -1060,18 +1051,17 @@ export const PPTX_RULES: RuleDefinition<PptxDocument>[] = [
   {
     id: "pptx-theme-font",
     label: "主题字体",
-    description: "主题字体方案使用中文阿里巴巴普惠体、日文 Meiryo，统一全篇字体。",
+    description: "按统一字体设置检查主题字体方案中的西文字体与 CJK 字体槽位。",
     category: "format",
     format: "pptx",
     fixable: true,
     defaultOn: true,
-    async run(doc) {
-      const language = slideDocumentLanguage(await documentText(doc));
-      if (language === "neutral") return [];
+    async run(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
       const bad: string[] = [];
       for (const part of themeParts(doc)) {
         for (const node of themeFontNodes(await doc.package.xml(part))) {
-          if (!needsThemeFontFix(node, language)) continue;
+          if (!needsThemeFontFix(node, fonts)) continue;
           bad.push(node.variant + " " + node.kind + " " + (node.typeface.trim() || "未设置"));
         }
       }
@@ -1080,33 +1070,37 @@ export const PPTX_RULES: RuleDefinition<PptxDocument>[] = [
         {
           severity: "warning",
           message:
-            "主题字体方案中的字体不符合" +
-            (language === "ja" ? "日文" : "中文") +
-            "材料规范：" +
+            "主题字体方案中的字体不符合规范：" +
             compactList(bad) +
-            "（应为 " +
-            expectedFont(language) +
+            "（西文字体应为 " +
+            fonts.latin +
+            "，CJK 字体应为 " +
+            fonts.cjk +
             "）",
         },
       ];
     },
-    async fix(doc) {
-      const language = slideDocumentLanguage(await documentText(doc));
-      if (language === "neutral") return [];
-      const target = expectedFont(language);
+    async fix(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
       let changed = 0;
       for (const part of themeParts(doc)) {
         const xml = await doc.package.xml(part);
         let touched = false;
         for (const node of themeFontNodes(xml)) {
-          if (!needsThemeFontFix(node, language)) continue;
-          node.element.setAttribute("typeface", target);
+          if (!needsThemeFontFix(node, fonts)) continue;
+          node.element.setAttribute("typeface", themeFontTarget(node, fonts));
           changed += 1;
           touched = true;
         }
         if (touched) doc.package.setXml(part, xml);
       }
-      return changed ? [{ message: "将 " + changed + " 处主题字体改为 " + target }] : [];
+      return changed
+        ? [
+            {
+              message: "将 " + changed + " 处主题字体改为 西文字体 " + fonts.latin + "、CJK 字体 " + fonts.cjk,
+            },
+          ]
+        : [];
     },
   },
   {

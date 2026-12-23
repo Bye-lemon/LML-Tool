@@ -1,3 +1,5 @@
+import type { UnifiedFonts } from "./unified-fonts";
+
 export type FileFormat = "xlsx" | "pptx" | "docx" | "pdf";
 export type RuleCategory = "format" | "content" | "suggestion";
 export type Severity = "error" | "warning" | "info";
@@ -32,6 +34,10 @@ export interface OfficeDocument {
   save(): Promise<Uint8Array>;
 }
 
+export interface RuleRunContext {
+  fonts: UnifiedFonts;
+}
+
 // Rule implementations are format-specific; the registry keeps them loosely typed.
 export interface RuleDefinition<D = any> {
   id: string;
@@ -42,8 +48,8 @@ export interface RuleDefinition<D = any> {
   /** True when the rule can rewrite the document and produce a fixed copy. */
   fixable: boolean;
   defaultOn: boolean;
-  run(doc: D): RuleFinding[] | Promise<RuleFinding[]>;
-  fix?(doc: D): FixAction[] | Promise<FixAction[]>;
+  run(doc: D, context?: RuleRunContext): RuleFinding[] | Promise<RuleFinding[]>;
+  fix?(doc: D, context?: RuleRunContext): FixAction[] | Promise<FixAction[]>;
 }
 
 export type RuleMeta = Omit<RuleDefinition<unknown>, "run" | "fix">;

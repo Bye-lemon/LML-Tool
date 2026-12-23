@@ -5,6 +5,15 @@ import { toast } from "@/lib/toast";
 import { isEditableTarget } from "@/lib/editable-target";
 import { CartesianChart } from "@/components/charts/CartesianChart";
 import { detectOfficeFormatInWorker, fixOfficeFileInWorker, lintOfficeFileInWorker } from "@/lib/office-lint/client";
+import { UnifiedFontPicker } from "@/components/office-lint/UnifiedFontPicker";
+import { listSystemFonts } from "@/lib/tauri-commands";
+import { isTauriRuntime } from "@/lib/tools-constants";
+import {
+  DEFAULT_UNIFIED_FONTS,
+  loadUnifiedFonts,
+  saveUnifiedFonts,
+  type UnifiedFonts,
+} from "@/lib/office-lint/unified-fonts";
 import {
   RULE_BY_ID,
   formatFromName,
@@ -40,10 +49,19 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { SearchArt } from "@/components/layout/state-art";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { toggleVariants } from "@/components/ui/toggle";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Combobox,
+  ComboboxAnchor,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@/components/ui/combobox";
 import {
   Dialog,
   DialogBody,
@@ -78,7 +96,7 @@ import {
   TriangleAlert,
   Wand2,
 } from "@/components/ui/fluent-icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 const STORAGE_KEY = "doc-lint-disabled-rules";
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -112,6 +130,50 @@ const TONE_CLASS: Record<"error" | "warning" | "info" | "success", string> = {
   info: "text-muted-foreground",
   success: "text-success",
 };
+const COLOR_COUNT_RULE_IDS = new Set(["xlsx-color-count", "pptx-color-count", "docx-color-count"]);
+const COLOR_LIST_MARKER = "种非中性色：";
+
+export function ColorSwatch({ hex, className }: { hex: string; className?: string }) {
+  const color = hex.startsWith("#") ? hex.toUpperCase() : "#" + hex.toUpperCase();
+  return (
+    <span
+      data-color-swatch={color}
+      aria-hidden="true"
+      className={cn("border-border inline-block size-2.5 shrink-0 rounded-sm border", className)}
+      style={{ backgroundColor: color, forcedColorAdjust: "none" }}
+    />
+  );
+}
+
+function ColorTickLabel({ value }: { value: string }) {
+  if (!/^#[0-9a-f]{6}$/i.test(value)) return value;
+  return (
+    <>
+      <ColorSwatch hex={value} />
+      <span>{value}</span>
+    </>
+  );
+}
+
+function renderIssueMessage(ruleId: string, message: string): ReactNode {
+  if (!COLOR_COUNT_RULE_IDS.has(ruleId)) return message;
+  const markerIndex = message.indexOf(COLOR_LIST_MARKER);
+  if (markerIndex < 0) return message;
+  const nodes: ReactNode[] = [message.slice(0, markerIndex + COLOR_LIST_MARKER.length)];
+  message
+    .slice(markerIndex + COLOR_LIST_MARKER.length)
+    .split("、")
+    .forEach((item, index) => {
+      if (index > 0) nodes.push("、");
+      const token = /^([0-9a-fA-F]{6})(?![0-9a-fA-F])/.exec(item);
+      if (!token) {
+        nodes.push(item);
+        return;
+      }
+      nodes.push(<ColorSwatch key={"swatch-" + index} hex={token[1]!} className="mr-1 align-[-1px]" />, item);
+    });
+  return nodes;
+}
 
 interface LoadedFile {
   name: string;
@@ -126,6 +188,55 @@ interface IssueGroup {
   severity: Severity;
   fixable: boolean;
   issues: LintIssue[];
+}
+
+const ALL_PAGE_FILTER = "__all__";
+
+interface PageFilterOption {
+  value: string;
+  label: string;
+}
+
+export function pageFilterOptions(report: LintReport): PageFilterOption[] {
+  const options: PageFilterOption[] = [];
+  if (report.format === "xlsx") {
+    const seen = new Set<string>();
+    for (const issue of report.issues) {
+      const sheet = issue.location?.sheet;
+      if (!sheet || seen.has(sheet)) continue;
+      seen.add(sheet);
+      options.push({ value: "sheet:" + sheet, label: sheet });
+    }
+    return options;
+  }
+  const pages = new Set<number>();
+  if (report.format === "pptx") {
+    for (const issue of report.issues) {
+      const slide = issue.location?.slide;
+      if (typeof slide === "number" && Number.isFinite(slide)) pages.add(slide);
+    }
+  } else if (report.format === "pdf") {
+    for (const issue of report.issues) {
+      const match = /^page:(\d+)$/.exec(issue.location?.part ?? "");
+      if (match) pages.add(Number(match[1]));
+    }
+  }
+  const prefix = report.format === "pptx" ? "slide:" : "pdf:";
+  for (const page of Array.from(pages).sort((left, right) => left - right)) {
+    options.push({ value: prefix + page, label: "第 " + page + " 页" });
+  }
+  return options;
+}
+
+export function matchesPageFilter(issue: LintIssue, value: string): boolean {
+  if (value === ALL_PAGE_FILTER) return true;
+  if (value.startsWith("sheet:")) return issue.location?.sheet === value.slice("sheet:".length);
+  if (value.startsWith("slide:")) return issue.location?.slide === Number(value.slice("slide:".length));
+  if (value.startsWith("pdf:")) {
+    const match = /^page:(\d+)$/.exec(issue.location?.part ?? "");
+    return match !== null && Number(match[1]) === Number(value.slice("pdf:".length));
+  }
+  return false;
 }
 
 function loadDisabledRules(): Set<string> {
@@ -167,7 +278,17 @@ function SeverityIcon({ severity, className }: { severity: Severity; className?:
   return <Info className={cn("text-muted-foreground size-4 shrink-0", className)} aria-hidden="true" />;
 }
 
-function StyleDistribution({ title, counts, emptyText }: { title: string; counts: StyleCount[]; emptyText: string }) {
+function StyleDistribution({
+  title,
+  counts,
+  emptyText,
+  colorLabels = false,
+}: {
+  title: string;
+  counts: StyleCount[];
+  emptyText: string;
+  colorLabels?: boolean;
+}) {
   return (
     <div className="min-w-0 space-y-1">
       <p className="text-muted-foreground text-[11px] font-medium">{title}</p>
@@ -179,6 +300,7 @@ function StyleDistribution({ title, counts, emptyText }: { title: string; counts
           x={{ key: "label" }}
           y={{ integer: true }}
           series={[{ key: "count", label: "出现次数", kind: "bar" }]}
+          renderXTickLabel={colorLabels ? (value) => <ColorTickLabel value={value} /> : undefined}
         />
       ) : (
         <p className="text-muted-foreground text-xs">{emptyText}</p>
@@ -194,6 +316,7 @@ function SummaryTile({
   active,
   disabled,
   onClick,
+  className,
 }: {
   label: string;
   count: number;
@@ -201,6 +324,7 @@ function SummaryTile({
   active: boolean;
   disabled: boolean;
   onClick: () => void;
+  className?: string;
 }) {
   const Icon = tone === "error" ? CircleAlert : tone === "warning" ? TriangleAlert : tone === "success" ? Wand2 : Info;
   return (
@@ -212,15 +336,26 @@ function SummaryTile({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        toggleVariants({ variant: "default" }),
-        "bg-control/40 data-pressed:bg-primary/10 disabled:bg-control-disabled flex min-w-0 items-center justify-start gap-2 rounded-lg px-3 py-2 text-left font-normal disabled:cursor-default",
-        active && "border-primary/60 bg-primary/10",
+        "flex min-w-0 items-center justify-start gap-2 rounded-md px-3 py-2 text-left font-normal disabled:cursor-default",
+        active
+          ? "border-primary bg-primary/10 hover:bg-primary/10 active:bg-primary/10"
+          : "bg-control border-border hover:bg-control-hover",
+        className,
       )}
     >
-      <Icon className={cn("size-4 shrink-0", TONE_CLASS[tone])} aria-hidden="true" />
+      <Icon className={cn("size-4 shrink-0", disabled ? "text-text-disabled" : TONE_CLASS[tone])} aria-hidden="true" />
       <span className="min-w-0">
-        <span className="text-muted-foreground block text-[11px] leading-none">{label}</span>
-        <span className="mt-0.5 block text-lg leading-none font-semibold tabular-nums">{count}</span>
+        <span className={cn("block text-xs leading-none", disabled ? "text-text-disabled" : "text-muted-foreground")}>
+          {label}
+        </span>
+        <span
+          className={cn(
+            "mt-1 block font-mono text-2xl leading-none font-semibold tabular-nums",
+            disabled && "text-text-disabled",
+          )}
+        >
+          {count}
+        </span>
       </span>
     </Button>
   );
@@ -229,6 +364,8 @@ function SummaryTile({
 export default function DocLintPage() {
   const { showConfirm } = useModals();
   const [source, setSource] = useState<LoadedFile | null>(null);
+  const [unifiedFonts, setUnifiedFonts] = useState<UnifiedFonts>(loadUnifiedFonts);
+  const [installedFontFamilies, setInstalledFontFamilies] = useState<string[]>([]);
   const [disabledIds, setDisabledIds] = useState<Set<string>>(loadDisabledRules);
   const [report, setReport] = useState<LintReport | null>(null);
   const [reportMode, setReportMode] = useState<"original" | "fixed">("original");
@@ -244,6 +381,7 @@ export default function DocLintPage() {
   const [onlyFixableRules, setOnlyFixableRules] = useState(false);
   const [severityFilter, setSeverityFilter] = useState<Set<Severity>>(new Set());
   const [fixableIssuesOnly, setFixableIssuesOnly] = useState(false);
+  const [pageFilter, setPageFilter] = useState(ALL_PAGE_FILTER);
   const [mobileRulesOpen, setMobileRulesOpen] = useState(false);
   const [rulesTab, setRulesTab] = useState<"rules" | "presets">("rules");
   const [customPresets, setCustomPresets] = useState<RulePreset[]>(loadCustomPresets);
@@ -264,6 +402,34 @@ export default function DocLintPage() {
       /* ignore */
     }
   }, [disabledIds]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+    // 同步抛错（mock 或 invoke 同步异常）与异步拒绝走同一条降级路径：保持默认选项并忽略错误。
+    void Promise.resolve()
+      .then(() => listSystemFonts())
+      .then((fonts) => {
+        if (cancelled) return;
+        const families: string[] = [];
+        const seen = new Set<string>();
+        for (const font of fonts) {
+          const family = (font.family || font.name.split("·")[0] || font.name).trim();
+          if (!family) continue;
+          const key = family.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          families.push(family);
+        }
+        setInstalledFontFamilies(families);
+      })
+      .catch(() => {
+        /* ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -318,11 +484,17 @@ export default function DocLintPage() {
         const next = await lintOfficeFileInWorker(target.bytes, target.name, ids, {
           signal: controller.signal,
           onProgress: setProgress,
+          fonts: unifiedFonts,
         });
         if (ticket !== revision.current) return;
         setReport(next);
         setReportMode(mode);
         setRulesDirty(false);
+        setPageFilter((current) =>
+          current === ALL_PAGE_FILTER || pageFilterOptions(next).some((option) => option.value === current)
+            ? current
+            : ALL_PAGE_FILTER,
+        );
       } catch (caught) {
         if (ticket !== revision.current) return;
         if (isAbortError(caught)) {
@@ -338,7 +510,7 @@ export default function DocLintPage() {
         }
       }
     },
-    [],
+    [unifiedFonts],
   );
 
   const cancelRun = useCallback(() => {
@@ -386,6 +558,7 @@ export default function DocLintPage() {
         setReportMode("original");
         setSeverityFilter(new Set());
         setFixableIssuesOnly(false);
+        setPageFilter(ALL_PAGE_FILTER);
         setIssueQuery("");
         setMobileRulesOpen(false);
         setRulesDirty(false);
@@ -412,6 +585,7 @@ export default function DocLintPage() {
     setFixing(false);
     setSeverityFilter(new Set());
     setFixableIssuesOnly(false);
+    setPageFilter(ALL_PAGE_FILTER);
     setIssueQuery("");
     setMobileRulesOpen(false);
     setRulesDirty(false);
@@ -443,6 +617,16 @@ export default function DocLintPage() {
       await handleFiles(files);
     },
     [confirmDiscard, handleFiles],
+  );
+
+  const changeUnifiedFont = useCallback(
+    (slot: keyof UnifiedFonts, value: string) => {
+      const next = saveUnifiedFonts(slot === "latin" ? { latin: value } : { cjk: value });
+      if (next.latin === unifiedFonts.latin && next.cjk === unifiedFonts.cjk) return;
+      setUnifiedFonts(next);
+      if (source) setRulesDirty(true);
+    },
+    [source, unifiedFonts],
   );
 
   const commitDisabled = useCallback(
@@ -526,11 +710,16 @@ export default function DocLintPage() {
       .toLowerCase()
       .includes(normalizedIssueQuery);
   };
+  const reportPageOptions = report ? pageFilterOptions(report) : [];
+  const selectedPageFilter = reportPageOptions.some((option) => option.value === pageFilter)
+    ? pageFilter
+    : ALL_PAGE_FILTER;
   const filteredIssues = reportIssues.filter(
     (issue) =>
       (severityFilter.size === 0 || severityFilter.has(issue.severity)) &&
       (!fixableIssuesOnly || RULE_BY_ID.get(issue.ruleId)?.fixable === true) &&
-      matchesIssueQuery(issue),
+      matchesIssueQuery(issue) &&
+      matchesPageFilter(issue, selectedPageFilter),
   );
   const groupMap = new Map<string, IssueGroup>();
   for (const issue of filteredIssues) {
@@ -553,7 +742,11 @@ export default function DocLintPage() {
     (left, right) =>
       SEVERITY_ORDER[left.severity] - SEVERITY_ORDER[right.severity] || right.issues.length - left.issues.length,
   );
-  const activeFilters = severityFilter.size > 0 || fixableIssuesOnly || normalizedIssueQuery.length > 0;
+  const activeFilters =
+    severityFilter.size > 0 ||
+    fixableIssuesOnly ||
+    normalizedIssueQuery.length > 0 ||
+    selectedPageFilter !== ALL_PAGE_FILTER;
   const remainingIssues = report ? report.counts.error + report.counts.warning + report.counts.info : 0;
   const progressPercent =
     progress && progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) : null;
@@ -577,6 +770,7 @@ export default function DocLintPage() {
   const clearIssueFilters = useCallback(() => {
     setSeverityFilter(new Set());
     setFixableIssuesOnly(false);
+    setPageFilter(ALL_PAGE_FILTER);
     setIssueQuery("");
   }, []);
 
@@ -640,6 +834,7 @@ export default function DocLintPage() {
         const result = await fixOfficeFileInWorker(working.bytes, working.name, ids, {
           signal: controller.signal,
           onProgress: setProgress,
+          fonts: unifiedFonts,
         });
         if (ticket !== revision.current) return;
         const applied = result.changes.filter((change) => !change.message.startsWith("修复失败"));
@@ -663,7 +858,7 @@ export default function DocLintPage() {
         }
       }
     },
-    [fixed, source],
+    [fixed, source, unifiedFonts],
   );
 
   const confirmFix = useCallback(async () => {
@@ -727,6 +922,38 @@ export default function DocLintPage() {
 
   const ruleControls = (
     <div className="space-y-2">
+      <div className="space-y-2 border-b pb-2">
+        <p className="text-xs font-medium">统一字体</p>
+        {source?.format === "xlsx" ? (
+          <UnifiedFontPicker
+            label="统一字体"
+            value={unifiedFonts.cjk}
+            installedFamilies={installedFontFamilies}
+            defaults={[DEFAULT_UNIFIED_FONTS.cjk]}
+            disabled={rulesLocked}
+            onChange={(value) => changeUnifiedFont("cjk", value)}
+          />
+        ) : (
+          <>
+            <UnifiedFontPicker
+              label="西文字体"
+              value={unifiedFonts.latin}
+              installedFamilies={installedFontFamilies}
+              defaults={[DEFAULT_UNIFIED_FONTS.latin]}
+              disabled={rulesLocked}
+              onChange={(value) => changeUnifiedFont("latin", value)}
+            />
+            <UnifiedFontPicker
+              label="CJK 字体"
+              value={unifiedFonts.cjk}
+              installedFamilies={installedFontFamilies}
+              defaults={[DEFAULT_UNIFIED_FONTS.cjk]}
+              disabled={rulesLocked}
+              onChange={(value) => changeUnifiedFont("cjk", value)}
+            />
+          </>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-1">
         <Button variant="outline" size="sm" disabled={rulesLocked} onClick={selectAllRules} tooltip="全选当前范围">
           全选
@@ -1172,39 +1399,44 @@ export default function DocLintPage() {
                 )}
                 {report && (
                   <>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      <SummaryTile
-                        label="错误"
-                        count={report.counts.error}
-                        tone="error"
-                        active={severityFilter.has("error")}
-                        disabled={report.counts.error === 0}
-                        onClick={() => toggleSeverity("error")}
-                      />
-                      <SummaryTile
-                        label="警告"
-                        count={report.counts.warning}
-                        tone="warning"
-                        active={severityFilter.has("warning")}
-                        disabled={report.counts.warning === 0}
-                        onClick={() => toggleSeverity("warning")}
-                      />
-                      <SummaryTile
-                        label="提示"
-                        count={report.counts.info}
-                        tone="info"
-                        active={severityFilter.has("info")}
-                        disabled={report.counts.info === 0}
-                        onClick={() => toggleSeverity("info")}
-                      />
-                      <SummaryTile
-                        label="可修复"
-                        count={report.fixableCount}
-                        tone="success"
-                        active={fixableIssuesOnly}
-                        disabled={report.fixableCount === 0}
-                        onClick={() => setFixableIssuesOnly((value) => !value)}
-                      />
+                    <div className="responsive-metrics gap-2">
+                      <div data-tile-group="severity" className="contents">
+                        <SummaryTile
+                          label="错误"
+                          count={report.counts.error}
+                          tone="error"
+                          active={severityFilter.has("error")}
+                          disabled={report.counts.error === 0}
+                          onClick={() => toggleSeverity("error")}
+                        />
+                        <SummaryTile
+                          label="警告"
+                          count={report.counts.warning}
+                          tone="warning"
+                          active={severityFilter.has("warning")}
+                          disabled={report.counts.warning === 0}
+                          onClick={() => toggleSeverity("warning")}
+                        />
+                        <SummaryTile
+                          label="提示"
+                          count={report.counts.info}
+                          tone="info"
+                          active={severityFilter.has("info")}
+                          disabled={report.counts.info === 0}
+                          onClick={() => toggleSeverity("info")}
+                        />
+                      </div>
+                      <div data-tile-group="fixable" className="contents">
+                        <SummaryTile
+                          label="可修复"
+                          count={report.fixableCount}
+                          tone="success"
+                          active={fixableIssuesOnly}
+                          disabled={report.fixableCount === 0}
+                          onClick={() => setFixableIssuesOnly((value) => !value)}
+                          className="ml-2"
+                        />
+                      </div>
                     </div>
 
                     <div className="rounded-md border p-3">
@@ -1222,6 +1454,7 @@ export default function DocLintPage() {
                             title="颜色分布"
                             counts={report.styleSummary?.colors ?? []}
                             emptyText="未设置显式颜色"
+                            colorLabels
                           />
                         </div>
                       )}
@@ -1284,6 +1517,40 @@ export default function DocLintPage() {
                           aria-label="搜索问题"
                           className="h-8 w-52 text-xs"
                         />
+                        {reportPageOptions.length > 0 && (
+                          <Combobox
+                            value={selectedPageFilter}
+                            itemToLabel={(value) =>
+                              reportPageOptions.find((option) => option.value === value)?.label ?? "全部"
+                            }
+                            onValueChange={(next) => {
+                              if (typeof next === "string" && next) setPageFilter(next);
+                            }}
+                            className="w-36"
+                          >
+                            <ComboboxAnchor>
+                              <ComboboxInput
+                                aria-label="按页/工作表筛选"
+                                className="h-8 pr-8 text-xs"
+                                placeholder="全部"
+                              />
+                              <ComboboxTrigger aria-label="展开按页/工作表筛选" />
+                            </ComboboxAnchor>
+                            <ComboboxContent>
+                              <ComboboxEmpty>{STATE_COPY["no-results"].title}</ComboboxEmpty>
+                              <ComboboxList>
+                                <ComboboxItem value={ALL_PAGE_FILTER} label="全部">
+                                  全部
+                                </ComboboxItem>
+                                {reportPageOptions.map((option) => (
+                                  <ComboboxItem key={option.value} value={option.value} label={option.label}>
+                                    {option.label}
+                                  </ComboboxItem>
+                                ))}
+                              </ComboboxList>
+                            </ComboboxContent>
+                          </Combobox>
+                        )}
                         {activeFilters && (
                           <Button variant="ghost" size="sm" onClick={clearIssueFilters}>
                             清除筛选
@@ -1373,7 +1640,9 @@ export default function DocLintPage() {
                                         </Badge>
                                       )}
                                       <div className="min-w-0 flex-1">
-                                        <p className="leading-relaxed">{issue.message}</p>
+                                        <p className="leading-relaxed">
+                                          {renderIssueMessage(issue.ruleId, issue.message)}
+                                        </p>
                                         {issue.detail && (
                                           <pre className="bg-muted/50 mt-1 max-h-28 overflow-auto rounded px-2 py-1 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
                                             {issue.detail}

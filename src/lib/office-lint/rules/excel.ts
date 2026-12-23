@@ -23,15 +23,13 @@ import {
 import { isBlueHue, isNeutralColor, toHex } from "../color";
 import {
   addCjkLatinSpacing,
-  detectLanguage,
-  expectedFont,
   hasCjkLatinGap,
   hasFullwidthAlnum,
   isCompliantFont,
   isSymbolFont,
   toHalfwidthAlnum,
-  type TextLanguage,
 } from "../text";
+import { normalizeUnifiedFonts } from "../unified-fonts";
 import type { FixAction, RuleDefinition, RuleFinding } from "../types";
 import {
   clearMetadata,
@@ -143,19 +141,6 @@ function ensureWorkbookView(workbook: Document): Element {
     views.appendChild(view);
   }
   return view;
-}
-
-export async function detectDocumentLanguage(doc: XlsxDocument): Promise<TextLanguage> {
-  for (const sheet of doc.sheets) {
-    const rows = await doc.rows(sheet);
-    for (const row of rows) {
-      for (const cell of row.cells) {
-        if (!cell.value) continue;
-        if (detectLanguage(cell.value) === "ja") return "ja";
-      }
-    }
-  }
-  return "zh";
 }
 
 function textCells(rows: Awaited<ReturnType<XlsxDocument["rows"]>>): XlsxCell[] {
@@ -776,43 +761,36 @@ export const XLSX_RULES: RuleDefinition<XlsxDocument>[] = [
   {
     id: "xlsx-font-family",
     label: "字体规范",
-    description: "中文材料使用阿里巴巴普惠体，日文材料使用 Meiryo 或 Meiryo UI。",
+    description: "按统一字体设置检查工作表字体名，以 CJK 字体作为单一目标统一全部字体。",
     category: "format",
     format: "xlsx",
     fixable: true,
     defaultOn: true,
-    async run(doc) {
-      const language = await detectDocumentLanguage(doc);
-      const styles = await doc.styles();
-      const bad = styles.fonts
-        .map((font) => font.name)
-        .filter((name) => name && !isSymbolFont(name) && !isCompliantFont(name, language));
+    async run(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
+      const target = fonts.cjk;
+      const stylesDoc = await doc.package.optionalXml("xl/styles.xml");
+      if (!stylesDoc) return [];
+      const bad = styleFontNames(stylesDoc)
+        .map((name) => name.getAttribute("val") ?? "")
+        .filter((name) => name && !isSymbolFont(name) && !isCompliantFont(name, target));
       if (bad.length === 0) return [];
       return [
         {
           severity: "warning",
-          message:
-            "字体不符合" +
-            (language === "ja" ? "日文" : "中文") +
-            "材料规范：" +
-            compactList(bad) +
-            "（应为 " +
-            expectedFont(language) +
-            "）",
+          message: "字体不符合规范：" + compactList(bad) + "（应为 " + target + "）",
         },
       ];
     },
-    async fix(doc) {
-      const language = await detectDocumentLanguage(doc);
-      const target = expectedFont(language);
+    async fix(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
+      const target = fonts.cjk;
       const stylesDoc = await doc.package.optionalXml("xl/styles.xml");
       if (!stylesDoc) return [];
       let changed = 0;
-      for (const font of elements(stylesDoc, "font")) {
-        const name = firstChild(font, "name");
-        if (!name) continue;
+      for (const name of styleFontNames(stylesDoc)) {
         const current = name.getAttribute("val") ?? "";
-        if (current && !isSymbolFont(current) && !isCompliantFont(current, language)) {
+        if (current && !isSymbolFont(current) && !isCompliantFont(current, target)) {
           name.setAttribute("val", target);
           changed += 1;
         }
@@ -2265,6 +2243,16 @@ const STYLESHEET_ORDER = [
   "colors",
   "extLst",
 ];
+
+/** Every <font><name> in xl/styles.xml, including fonts inside <dxfs><dxf>. */
+function styleFontNames(stylesDoc: Document): Element[] {
+  const names: Element[] = [];
+  for (const font of elements(stylesDoc, "font")) {
+    const name = firstChild(font, "name");
+    if (name) names.push(name);
+  }
+  return names;
+}
 
 function createMinimalStylesDoc(): Document {
   return parseXml(

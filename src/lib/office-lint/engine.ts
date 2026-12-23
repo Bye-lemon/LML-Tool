@@ -1,4 +1,5 @@
-import type { FixResult, FileFormat, LintIssue, LintReport, RuleDefinition, Severity } from "./types";
+import type { FixResult, FileFormat, LintIssue, LintReport, RuleDefinition, RuleRunContext, Severity } from "./types";
+import { normalizeUnifiedFonts, type UnifiedFonts } from "./unified-fonts";
 import { DocxDocument } from "./docx";
 import { XlsxDocument } from "./excel";
 import { PdfDocument } from "./pdf";
@@ -30,6 +31,8 @@ export interface RunOptions {
   signal?: AbortSignal;
   /** Called synchronously as each step finishes; keep it cheap and non-blocking. */
   onProgress?: (progress: LintProgress) => void;
+  /** Unified Latin/CJK target fonts; missing or blank fields fall back to defaults. */
+  fonts?: Partial<UnifiedFonts>;
 }
 
 const XLSX_EXTENSIONS = new Set(["xlsx", "xlsm", "xltx", "xltm"]);
@@ -139,6 +142,7 @@ export async function lintOfficeFile(
   const selected = new Set(enabledRuleIds);
   const { format, doc } = await openForRun(bytes, fileName, options);
   const rules = rulesForFormat(format).filter((rule) => selected.has(rule.id));
+  const context: RuleRunContext = { fonts: normalizeUnifiedFonts(options?.fonts) };
   const issues: LintIssue[] = [];
   reportProgress(options, { phase: "rules", completed: 0, total: rules.length });
   for (let index = 0; index < rules.length; index += 1) {
@@ -146,7 +150,7 @@ export async function lintOfficeFile(
     throwIfAborted(options?.signal);
     const rule = rules[index];
     try {
-      const findings = await rule.run(doc);
+      const findings = await rule.run(doc, context);
       for (const finding of findings) {
         const { sheet, cell, slide, shape, part, ...rest } = finding;
         const location = sheet || cell || slide || shape || part ? { sheet, cell, slide, shape, part } : undefined;
@@ -190,6 +194,7 @@ export async function fixOfficeFile(
   const rules = rulesForFormat(format).filter(
     (rule) => selected.has(rule.id) && rule.fixable && typeof rule.fix === "function",
   );
+  const context: RuleRunContext = { fonts: normalizeUnifiedFonts(options?.fonts) };
   const changes = [];
   reportProgress(options, { phase: "fix", completed: 0, total: rules.length });
   for (let index = 0; index < rules.length; index += 1) {
@@ -198,7 +203,7 @@ export async function fixOfficeFile(
     const rule = rules[index];
     if (!rule.fix) continue;
     try {
-      const applied = await rule.fix(doc);
+      const applied = await rule.fix(doc, context);
       for (const change of applied) changes.push({ ruleId: rule.id, ...change });
     } catch (error) {
       changes.push({

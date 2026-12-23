@@ -1,7 +1,6 @@
 import {
   MAIN_DOCUMENT_PART,
   PPR_ORDER,
-  RPR_ORDER,
   SECTPR_ORDER,
   SETTINGS_ORDER,
   TBLPR_ORDER,
@@ -36,16 +35,14 @@ import {
 } from "../xml";
 import {
   addCjkLatinSpacing,
-  containsCjk,
-  containsKana,
-  expectedFont,
   hasCjkLatinGap,
   hasFullwidthAlnum,
   isCompliantFont,
   isSymbolFont,
   toHalfwidthAlnum,
-  type TextLanguage,
 } from "../text";
+import { normalizeUnifiedFonts, type UnifiedFonts } from "../unified-fonts";
+import { isBlueHue, isNeutralColor, parseRgb, toHex, type Rgb } from "../color";
 import type { RuleDefinition, RuleFinding } from "../types";
 import {
   clearMetadata,
@@ -107,14 +104,6 @@ function safeText(value: string, limit = DETAIL_SNIPPET_LIMIT): string {
   return text;
 }
 
-function ensureRunProperties(doc: Document, run: Element): Element {
-  const existing = firstChild(run, "rPr");
-  if (existing) return existing;
-  const properties = createWordElement(doc, "rPr");
-  run.insertBefore(properties, run.firstChild);
-  return properties;
-}
-
 function ensureParagraphProperties(doc: Document, paragraph: Element): Element {
   const existing = firstChild(paragraph, "pPr");
   if (existing) return existing;
@@ -137,42 +126,26 @@ function ensureRowProperties(doc: Document, row: Element): Element {
   return properties;
 }
 
-/** Explicit font used for CJK glyphs; null means inherited from the style and therefore not checked. */
-function cjkFontOf(run: DocxRunInfo): string | null {
-  const eastAsia = run.fonts.eastAsia;
-  if (eastAsia && !eastAsia.startsWith("+")) return eastAsia;
-  for (const candidate of [run.fonts.ascii, run.fonts.hAnsi]) {
-    if (candidate && !candidate.startsWith("+") && !isSymbolFont(candidate)) return candidate;
-  }
-  return null;
+type DocxFontSlot = "ascii" | "hAnsi" | "eastAsia";
+
+interface BadDocxFontSlot {
+  slot: DocxFontSlot;
+  font: string;
+  target: string;
 }
 
-function runLanguage(run: DocxRunInfo): TextLanguage | null {
-  if (!containsCjk(run.text)) return null;
-  return containsKana(run.text) ? "ja" : "zh";
-}
-
-const CJK_FONT_NAME = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
-const CJK_FONT_ALIASES =
-  /^(?:SimSun|NSimSun|SimHei|Microsoft\s*YaHei|Microsoft\s*JhengHei|DengXian|KaiTi|FangSong|MS\s*(?:Gothic|Mincho)|Yu\s*(?:Gothic|Mincho)|Meiryo|Noto\s*(?:Sans|Serif)\s*(?:CJK|SC|TC|JP))/i;
-
-function isCjkFontName(name: string): boolean {
-  return CJK_FONT_NAME.test(name) || CJK_FONT_ALIASES.test(name.trim());
-}
-
-function applyEastAsiaFont(doc: Document, run: Element, language: TextLanguage): void {
-  const properties = ensureRunProperties(doc, run);
-  let fonts = firstChild(properties, "rFonts");
-  if (!fonts) {
-    fonts = createWordElement(doc, "rFonts");
-    insertChildOrdered(properties, fonts, RPR_ORDER);
+/** Explicit run slots that are present, non-symbol and non-theme, but do not match their target. */
+function badFontSlots(run: DocxRunInfo, fonts: UnifiedFonts): BadDocxFontSlot[] {
+  const bad: BadDocxFontSlot[] = [];
+  for (const slot of ["ascii", "hAnsi", "eastAsia"] as const) {
+    const font = run.fonts[slot];
+    if (!font) continue;
+    const trimmed = font.trim();
+    if (!trimmed || trimmed.startsWith("+") || isSymbolFont(trimmed)) continue;
+    const target = slot === "eastAsia" ? fonts.cjk : fonts.latin;
+    if (!isCompliantFont(trimmed, target)) bad.push({ slot, font: trimmed, target });
   }
-  const target = expectedFont(language);
-  setWordAttribute(fonts, "eastAsia", target);
-  for (const name of ["ascii", "hAnsi"] as const) {
-    const current = wordAttribute(fonts, name);
-    if (current && isCjkFontName(current)) setWordAttribute(fonts, name, target);
-  }
+  return bad;
 }
 
 const LEADING_SPACE = /^[\u0020\u00a0\u3000]+/;
@@ -644,36 +617,36 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
   {
     id: "docx-font-family",
     label: "字体规范",
-    description: "中日文材料分别使用阿里巴巴普惠体与 Meiryo，跳过西文与符号字体。",
+    description: "按统一字体设置检查正文的西文字体与 CJK 字体槽位，跳过符号字体与主题引用。",
     category: "format",
     format: "docx",
     fixable: true,
     defaultOn: true,
-    async run(doc) {
-      const groups = new Map<TextLanguage, Set<string>>();
+    async run(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
+      const latinBad = new Set<string>();
+      const cjkBad = new Set<string>();
       const examples: string[] = [];
       for (const paragraph of await doc.paragraphs()) {
         for (const run of paragraph.runs) {
-          const language = runLanguage(run);
-          if (!language) continue;
-          const font = cjkFontOf(run);
-          if (!font || isSymbolFont(font) || isCompliantFont(font, language)) continue;
-          const fonts = groups.get(language) ?? new Set<string>();
-          fonts.add(font);
-          groups.set(language, fonts);
-          examples.push(font + "「" + safeText(run.text, 30) + "」");
+          const bad = badFontSlots(run, fonts);
+          if (bad.length === 0) continue;
+          for (const entry of bad) {
+            const bucket = entry.slot === "eastAsia" ? cjkBad : latinBad;
+            bucket.add(entry.font);
+          }
+          const example = bad.find((entry) => entry.slot === "eastAsia") ?? bad[0];
+          examples.push(example.font + "「" + safeText(run.text, 30) + "」");
         }
       }
-      if (groups.size === 0) return [];
-      const details = Array.from(groups.entries()).map(
-        ([language, fonts]) =>
-          (language === "ja" ? "日文" : "中文") +
-          "字体 " +
-          compactList(Array.from(fonts)) +
-          "（应为 " +
-          expectedFont(language) +
-          "）",
-      );
+      if (latinBad.size === 0 && cjkBad.size === 0) return [];
+      const details: string[] = [];
+      if (latinBad.size > 0) {
+        details.push("西文字体 " + compactList(Array.from(latinBad)) + "（应为 " + fonts.latin + "）");
+      }
+      if (cjkBad.size > 0) {
+        details.push("CJK 字体 " + compactList(Array.from(cjkBad)) + "（应为 " + fonts.cjk + "）");
+      }
       return [
         {
           severity: "warning",
@@ -683,23 +656,27 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
         },
       ];
     },
-    async fix(doc) {
+    async fix(doc, context) {
+      const fonts = normalizeUnifiedFonts(context?.fonts);
       let changed = 0;
-      const targets = new Set<string>();
       for (const paragraph of await doc.paragraphs()) {
         for (const run of paragraph.runs) {
-          const language = runLanguage(run);
-          if (!language) continue;
-          const font = cjkFontOf(run);
-          if (!font || isSymbolFont(font) || isCompliantFont(font, language)) continue;
-          applyEastAsiaFont(doc.document, run.element, language);
-          targets.add(expectedFont(language));
-          changed += 1;
+          for (const entry of badFontSlots(run, fonts)) {
+            const properties = firstChild(run.element, "rPr");
+            const fontsElement = properties ? firstChild(properties, "rFonts") : null;
+            if (!fontsElement) continue;
+            setWordAttribute(fontsElement, entry.slot, entry.target);
+            changed += 1;
+          }
         }
       }
       if (changed === 0) return [];
       doc.package.setXml(MAIN_DOCUMENT_PART, doc.document);
-      return [{ message: "将 " + changed + " 处中日文字体改为 " + compactList(Array.from(targets)) }];
+      return [
+        {
+          message: "将 " + changed + " 处字体改为 西文字体 " + fonts.latin + "、CJK 字体 " + fonts.cjk,
+        },
+      ];
     },
   },
   {
@@ -1466,6 +1443,46 @@ export const DOCX_RULES: RuleDefinition<DocxDocument>[] = [
           ),
         },
       ];
+    },
+  },
+  {
+    id: "docx-color-count",
+    label: "颜色数量",
+    description: "正文以蓝色系为主，且不超过三种非中性色。",
+    category: "format",
+    format: "docx",
+    fixable: false,
+    defaultOn: true,
+    async run(doc) {
+      const colors = new Map<string, Rgb>();
+      for (const paragraph of await doc.bodyParagraphs()) {
+        for (const run of paragraph.runs) {
+          if (!run.text.trim()) continue;
+          const properties = firstChild(run.element, "rPr");
+          const colorElement = properties ? firstChild(properties, "color") : null;
+          const value = wordAttribute(colorElement, "val")?.trim();
+          if (!value || value.toLowerCase() === "auto" || !/^[0-9a-f]{6}$/i.test(value)) continue;
+          const rgb = parseRgb(value);
+          if (!rgb || isNeutralColor(rgb)) continue;
+          colors.set(toHex(rgb), rgb);
+        }
+      }
+      const findings: RuleFinding[] = [];
+      if (colors.size > 3) {
+        findings.push({
+          severity: "warning",
+          part: MAIN_DOCUMENT_PART,
+          message: "正文使用了 " + colors.size + " 种非中性色：" + compactList(Array.from(colors.keys())),
+        });
+      }
+      if (colors.size > 0 && !Array.from(colors.values()).some((rgb) => isBlueHue(rgb))) {
+        findings.push({
+          severity: "info",
+          part: MAIN_DOCUMENT_PART,
+          message: "正文没有使用蓝色系主色，默认要求为蓝色系。",
+        });
+      }
+      return findings;
     },
   },
   {

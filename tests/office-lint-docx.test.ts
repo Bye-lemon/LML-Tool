@@ -123,7 +123,7 @@ describe("office lint / docx", () => {
     const chineseRun = bodyParagraphs.find((paragraph) => paragraph.text.includes("这是正文内容"))?.runs[0];
     expect(chineseRun?.fonts.eastAsia).toBe("阿里巴巴普惠体");
     const japaneseRun = bodyParagraphs.find((paragraph) => paragraph.text.includes("これはテスト資料"))?.runs[0];
-    expect(japaneseRun?.fonts.eastAsia).toBe("Meiryo");
+    expect(japaneseRun?.fonts.eastAsia).toBe("阿里巴巴普惠体");
     const latinRun = bodyParagraphs.find((paragraph) => paragraph.text.includes("This paragraph uses Arial only"))
       ?.runs[0];
     expect(latinRun?.fonts.ascii).toBe("Arial");

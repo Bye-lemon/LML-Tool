@@ -16,6 +16,7 @@ self.onmessage = (event: MessageEvent<OfficeLintRequest>) => {
       const options = {
         onProgress: (progress: Extract<OfficeLintResponse, { kind: "progress" }>["progress"]) =>
           reply({ kind: "progress", progress }),
+        fonts: request.fonts,
       };
       if (request.kind === "lint") {
         const result = await lintOfficeFile(request.bytes, request.fileName, request.enabledRuleIds, options);

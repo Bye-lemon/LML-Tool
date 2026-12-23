@@ -1,10 +1,12 @@
 import { detectFormat, fixOfficeFile, lintOfficeFile, type LintProgress } from "./engine";
 import type { FileFormat, FixResult, LintReport } from "./types";
+import type { UnifiedFonts } from "./unified-fonts";
 import type { OfficeLintRequest, OfficeLintResponse } from "./worker-protocol";
 
 export interface OfficeLintRunOptions {
   signal?: AbortSignal;
   onProgress?: (progress: LintProgress) => void;
+  fonts?: Partial<UnifiedFonts>;
 }
 
 const ABORT_MESSAGE = "文档处理已取消。";
@@ -93,7 +95,10 @@ export async function lintOfficeFileInWorker(
   if (!hasWorker()) {
     return lintOfficeFile(bytes, fileName, enabledRuleIds, options);
   }
-  return runInWorker<LintReport>({ kind: "lint", bytes, fileName, enabledRuleIds }, options);
+  return runInWorker<LintReport>(
+    { kind: "lint", bytes, fileName, enabledRuleIds, ...(options.fonts ? { fonts: options.fonts } : {}) },
+    options,
+  );
 }
 
 /** Applies fixes and saves the copy on the Worker thread; falls back when unavailable. */
@@ -106,5 +111,8 @@ export async function fixOfficeFileInWorker(
   if (!hasWorker()) {
     return fixOfficeFile(bytes, fileName, enabledRuleIds, options);
   }
-  return runInWorker<FixResult>({ kind: "fix", bytes, fileName, enabledRuleIds }, options);
+  return runInWorker<FixResult>(
+    { kind: "fix", bytes, fileName, enabledRuleIds, ...(options.fonts ? { fonts: options.fonts } : {}) },
+    options,
+  );
 }

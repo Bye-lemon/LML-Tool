@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createChartScene } from "@tanstack/charts";
 import { renderChartSvg } from "@tanstack/charts/svg";
-import { cartesianDefinition, chartRows, finiteValue, type ChartSeries } from "@/components/charts/chart-model";
+import {
+  cartesianDefinition,
+  chartCategories,
+  chartCategoryTicks,
+  chartRows,
+  finiteValue,
+  type ChartSeries,
+} from "@/components/charts/chart-model";
 
 describe("production TanStack chart contracts", () => {
   it("omits categorical references outside a zoomed interval", () => {
@@ -90,6 +97,24 @@ describe("production TanStack chart contracts", () => {
     expect(svg).toContain("阈值");
     expect(svg).not.toMatch(/NaN|Infinity/);
     expect((svg.match(/stroke="#112233"/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+  it("separates raw category values from x.format display labels", () => {
+    const data = [
+      { x: 1, a: 2 },
+      { x: 2, a: 4 },
+    ];
+    const x = { key: "x", format: (value: number | string) => `${String(value)}类` };
+    const series: ChartSeries[] = [{ key: "a", kind: "bar" }];
+    const ticks = chartCategoryTicks(data, series, x);
+    expect(ticks).toEqual([
+      { value: 1, label: "1类" },
+      { value: 2, label: "2类" },
+    ]);
+    expect(chartCategories(data, series, x)).toEqual(["1类", "2类"]);
+    const scene = createChartScene(cartesianDefinition({ data, x, series }), { width: 640, height: 240 });
+    expect(scene.scales.x.domain).toEqual([1, 2]);
+    expect(ticks.every((tick) => Number.isFinite(scene.scales.x.map(tick.value)))).toBe(true);
+    expect(Number.isFinite(scene.scales.x.map(ticks[0]!.label))).toBe(false);
   });
   it("preserves explicit physical ranges and step-after thresholds", () => {
     const definition = cartesianDefinition({

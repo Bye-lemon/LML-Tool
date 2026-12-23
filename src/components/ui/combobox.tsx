@@ -82,7 +82,7 @@ const ComboboxContent = React.forwardRef<HTMLDivElement, React.ComponentProps<ty
 ComboboxContent.displayName = "ComboboxContent";
 
 const ComboboxList = React.forwardRef<HTMLDivElement, React.ComponentProps<typeof UIComboboxList>>(
-  ({ className, ...props }, ref) => <UIComboboxList ref={ref} className={cn("p-1", className)} {...props} />,
+  ({ className, ...props }, ref) => <UIComboboxList ref={ref} className={className} {...props} />,
 );
 ComboboxList.displayName = "ComboboxList";
 
@@ -106,7 +106,7 @@ const ComboboxEmpty = React.forwardRef<HTMLDivElement, React.ComponentProps<type
   ({ className, ...props }, ref) => (
     <UIComboboxEmpty
       ref={ref}
-      className={cn("text-muted-foreground px-2 py-6 text-center text-sm", className)}
+      className={cn("text-muted-foreground px-2 text-center text-sm data-empty:py-6", className)}
       {...props}
     />
   ),

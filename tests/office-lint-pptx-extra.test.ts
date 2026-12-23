@@ -227,9 +227,9 @@ describe("office lint / pptx extra rules", () => {
     expect(scheme).not.toBeNull();
     const major = firstElement(scheme!, "majorFont");
     const minor = firstElement(scheme!, "minorFont");
-    expect(firstChild(major!, "latin")?.getAttribute("typeface")).toBe(THEME_FONT);
+    expect(firstChild(major!, "latin")?.getAttribute("typeface")).toBe("Arial");
     expect(firstChild(major!, "ea")?.getAttribute("typeface")).toBe(THEME_FONT);
-    expect(firstChild(minor!, "latin")?.getAttribute("typeface")).toBe(THEME_FONT);
+    expect(firstChild(minor!, "latin")?.getAttribute("typeface")).toBe("Arial");
     expect(firstChild(minor!, "ea")?.getAttribute("typeface")).toBe(THEME_FONT);
   });
 
@@ -288,14 +288,15 @@ describe("office lint / pptx extra rules", () => {
     expect(reopened.slides).toHaveLength(3);
   });
 
-  it("fixes the theme font to Meiryo for Japanese decks", async () => {
+  it("fixes the theme font to the default Latin/CJK targets for Japanese decks", async () => {
     const slide = slideXml(textShape(2, "Title 1", '<p:ph type="title"/>', "テスト資料"));
     const source = await pack(deckParts([slide]));
     const before = await lintOfficeFile(source, "japanese.pptx", defaultRuleIds("pptx"));
     const themeIssues = issuesOf(before, "pptx-theme-font");
     expect(themeIssues).toHaveLength(1);
-    expect(themeIssues[0].message).toContain("日文");
-    expect(themeIssues[0].message).toContain("Meiryo");
+    expect(themeIssues[0].message).not.toContain("日文");
+    expect(themeIssues[0].message).toContain("Arial");
+    expect(themeIssues[0].message).toContain(THEME_FONT);
 
     const fixed = await fixOfficeFile(source, "japanese.pptx", defaultRuleIds("pptx"));
     expect(fixed.changes.some((change) => change.ruleId === "pptx-theme-font")).toBe(true);
@@ -307,21 +308,22 @@ describe("office lint / pptx extra rules", () => {
     const themeXml = await reopened.package.xml("ppt/theme/theme1.xml");
     const scheme = firstElement(themeXml, "fontScheme");
     const major = firstElement(scheme!, "majorFont");
-    expect(firstChild(major!, "latin")?.getAttribute("typeface")).toBe("Meiryo");
-    expect(firstChild(major!, "ea")?.getAttribute("typeface")).toBe("Meiryo");
+    expect(firstChild(major!, "latin")?.getAttribute("typeface")).toBe("Arial");
+    expect(firstChild(major!, "ea")?.getAttribute("typeface")).toBe(THEME_FONT);
   });
 
   it("leaves theme font references and symbol fonts untouched", async () => {
     const slide = slideXml(textShape(2, "Title 1", '<p:ph type="title"/>', "季度回顾"));
     const parts = deckParts([slide]);
     parts["ppt/theme/theme1.xml"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Office"><a:majorFont><a:latin typeface="+mn-lt"/><a:ea typeface="Wingdings"/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`;
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Office"><a:majorFont><a:latin typeface="+mn-lt"/><a:ea typeface="Wingdings"/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`;
 
     const before = await lintOfficeFile(await pack(parts), "theme-refs.pptx", defaultRuleIds("pptx"));
     const themeIssues = issuesOf(before, "pptx-theme-font");
     expect(themeIssues).toHaveLength(1);
     expect(themeIssues[0].message).not.toContain("+mn-lt");
     expect(themeIssues[0].message).not.toContain("Wingdings");
+    expect(themeIssues[0].message).toContain("未设置");
 
     const fixed = await fixOfficeFile(await pack(parts), "theme-refs.pptx", defaultRuleIds("pptx"));
     const after = await lintOfficeFile(fixed.bytes, "theme-refs.pptx", defaultRuleIds("pptx"));
@@ -334,7 +336,8 @@ describe("office lint / pptx extra rules", () => {
     const minor = firstElement(scheme!, "minorFont");
     expect(firstChild(major!, "latin")?.getAttribute("typeface")).toBe("+mn-lt");
     expect(firstChild(major!, "ea")?.getAttribute("typeface")).toBe("Wingdings");
-    expect(firstChild(minor!, "latin")?.getAttribute("typeface")).toBe(THEME_FONT);
+    expect(firstChild(minor!, "latin")?.getAttribute("typeface")).toBe("Arial");
+    expect(firstChild(minor!, "ea")?.getAttribute("typeface")).toBe(THEME_FONT);
   });
 
   it("ignores empty slide-number, date, footer and header placeholders", async () => {

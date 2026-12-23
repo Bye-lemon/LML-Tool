@@ -40,20 +40,17 @@ export function detectLanguage(value: string): TextLanguage {
   return "neutral";
 }
 
-export const CHINESE_FONT = "阿里巴巴普惠体";
-export const JAPANESE_FONT = "Meiryo";
+const PUHUITI_TARGET = /^(?:阿里巴巴普惠体|Alibaba\s*PuHuiTi)$/i;
+const PUHUITI_ALIAS = /阿里巴巴普惠体|Alibaba\s*PuHuiTi/i;
+const MEIRYO_TARGET = /^Meiryo(?:\s*UI)?$/i;
 
-const CHINESE_FONT_PATTERN = /阿里巴巴普惠体|Alibaba\s*PuHuiTi/i;
-const JAPANESE_FONT_PATTERN = /^Meiryo(?:\s*UI)?$/i;
-
-export function isCompliantFont(typeface: string, language: TextLanguage): boolean {
-  if (language === "ja") return JAPANESE_FONT_PATTERN.test(typeface.trim());
-  if (language === "zh") return CHINESE_FONT_PATTERN.test(typeface.trim());
-  return true;
-}
-
-export function expectedFont(language: TextLanguage): string {
-  return language === "ja" ? JAPANESE_FONT : CHINESE_FONT;
+/** Whether a typeface name satisfies a unified target font, including the documented family aliases. */
+export function isCompliantFont(typeface: string, target: string): boolean {
+  const trimmedTarget = target.trim();
+  const trimmedTypeface = typeface.trim();
+  if (PUHUITI_TARGET.test(trimmedTarget)) return PUHUITI_ALIAS.test(trimmedTypeface);
+  if (MEIRYO_TARGET.test(trimmedTarget)) return MEIRYO_TARGET.test(trimmedTypeface);
+  return trimmedTypeface.toLowerCase() === trimmedTarget.toLowerCase();
 }
 
 /** Symbol and icon fonts are intentional; the body-font rule never rewrites them. */

@@ -53,6 +53,8 @@ export type ChartAxis = {
   ticks?: number[];
   integer?: boolean;
   unit?: string;
+  /** Render category labels as HTML outside the SVG; the host positions them from the resolved scale. */
+  htmlTickLabels?: boolean;
 };
 export type NestedSpec<T> = T | false | null | undefined | readonly NestedSpec<T>[];
 export function flattenSpecs<T>(items: readonly NestedSpec<T>[]): T[] {
@@ -85,6 +87,36 @@ const field = (row: object, key: string | undefined): unknown =>
   key ? (row as Record<string, unknown>)[key] : undefined;
 export function finiteValue(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+export type ChartCategoryTick = {
+  /** Raw category value used to look up the resolved scale position. */
+  value: number | string;
+  /** Display text, formatted by the axis when x.format is provided. */
+  label: string;
+};
+export function chartCategoryTicks<T extends object>(
+  data: readonly T[],
+  series: readonly ChartSeries[],
+  axis: ChartAxis,
+): ChartCategoryTick[] {
+  const ticks: ChartCategoryTick[] = [];
+  const seen = new Set<number | string>();
+  for (const row of chartRows(data, series, axis)) {
+    if (seen.has(row.category)) continue;
+    seen.add(row.category);
+    ticks.push({
+      value: row.category,
+      label: axis.format ? String(axis.format(row.category)) : String(row.category),
+    });
+  }
+  return ticks;
+}
+export function chartCategories<T extends object>(
+  data: readonly T[],
+  series: readonly ChartSeries[],
+  axis: ChartAxis,
+): string[] {
+  return chartCategoryTicks(data, series, axis).map((tick) => tick.label);
 }
 export function chartRows<T extends object>(
   data: readonly T[],
@@ -177,6 +209,7 @@ export function cartesianDefinition<T extends object>(input: ChartInput<T>) {
   const horizontal = input.horizontal ?? false;
   const bars = series.some((item) => item.kind === "bar");
   const categorical = bars || !input.x.numeric;
+  const htmlTickLabels = categorical && input.x.htmlTickLabels === true;
   const categories = [...new Set(rows.map((row) => row.category))];
   const categoryAxis: ChartPositionScaleOptions = categorical
     ? {
@@ -190,7 +223,7 @@ export function cartesianDefinition<T extends object>(input: ChartInput<T>) {
             format: (v) => (input.x.format ? String(input.x.format(v as number | string)) : String(v)),
           },
           line: false,
-          tickLabels: { fontSize: 11 },
+          tickLabels: htmlTickLabels ? false : { fontSize: 11 },
         },
       }
     : numberAxis(
@@ -299,6 +332,7 @@ export function cartesianDefinition<T extends object>(input: ChartInput<T>) {
     }
   }
   return defineChart({
+    ...(htmlTickLabels ? { margin: { bottom: 32 } } : {}),
     marks,
     scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
     theme: {
