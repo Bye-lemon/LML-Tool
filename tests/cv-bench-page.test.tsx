@@ -7,6 +7,8 @@ import { formControl } from "./helpers/form-control";
 const mocks = vi.hoisted(() => ({
   readA: vi.fn(),
   readB: vi.fn(),
+  readC: vi.fn(),
+  batchReads: [vi.fn(), vi.fn(), vi.fn()],
   download: vi.fn(),
   process: vi.fn(),
   encode: vi.fn(),
@@ -32,16 +34,29 @@ vi.mock("@/lib/visual/image-io", async (original) => ({
 }));
 vi.mock("@/components/visual/VisualImageDropzone", () => ({
   VisualImageDropzone: ({ onFiles }: { onFiles: (files: File[]) => void }) => (
-    <button
-      onClick={() =>
-        onFiles([
-          { name: "first.png", arrayBuffer: mocks.readA } as unknown as File,
-          { name: "second.png", arrayBuffer: mocks.readB } as unknown as File,
-        ])
-      }
-    >
-      加载测试图片
-    </button>
+    <div>
+      <button
+        onClick={() =>
+          onFiles([
+            { name: "first.png", arrayBuffer: mocks.readA } as unknown as File,
+            { name: "second.png", arrayBuffer: mocks.readB } as unknown as File,
+          ])
+        }
+      >
+        加载测试图片
+      </button>
+      <button
+        onClick={() =>
+          onFiles(
+            ["first.png", "second.png", "third.png"].map(
+              (name, i) => ({ name, arrayBuffer: mocks.batchReads[i] }) as unknown as File,
+            ),
+          )
+        }
+      >
+        加载三张测试图片
+      </button>
+    </div>
   ),
 }));
 vi.mock("@/components/visual/VisualComparePreview", () => ({
@@ -56,6 +71,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.readA.mockResolvedValue(new Uint8Array([10]).buffer);
   mocks.readB.mockResolvedValue(new Uint8Array([200]).buffer);
+  mocks.readC.mockResolvedValue(new Uint8Array([120]).buffer);
+  mocks.batchReads[0] = mocks.readA;
+  mocks.batchReads[1] = mocks.readB;
+  mocks.batchReads[2] = mocks.readC;
+  mocks.download.mockResolvedValue(true);
   mocks.process.mockImplementation(async (image: ImageData) => image);
   mocks.encode.mockImplementation(async (image: ImageData) => new Uint8Array([image.data[0]]));
 });
@@ -133,6 +153,35 @@ describe("CV bench image queue", () => {
     await waitFor(() =>
       expect(mocks.download).toHaveBeenCalledWith(new Uint8Array([200]), "image/png", "result_second.png"),
     );
+  });
+
+  it("AC-05 exports all 3 images with matching filenames and pixel content", async () => {
+    render(<CvBenchPage />);
+    fireEvent.click(screen.getByRole("button", { name: "加载三张测试图片" }));
+    expect(screen.getByText("3 张")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("preview")).toHaveTextContent("10"));
+    expect(mocks.readA).toHaveBeenCalledOnce();
+    expect(mocks.readB).not.toHaveBeenCalled();
+    expect(mocks.readC).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "导出全部结果" }));
+    await waitFor(() => expect(screen.getByText("已提交浏览器下载 3/3 张")).toBeInTheDocument());
+
+    expect(mocks.download).toHaveBeenCalledTimes(3);
+    expect(mocks.download.mock.calls).toEqual([
+      [new Uint8Array([10]), "image/png", "result_first.png"],
+      [new Uint8Array([200]), "image/png", "result_second.png"],
+      [new Uint8Array([120]), "image/png", "result_third.png"],
+    ]);
+    // first.png is read twice: once for the selected preview, once for the batch;
+    // the other two images are decoded only when the batch reaches them.
+    expect(mocks.readA).toHaveBeenCalledTimes(2);
+    expect(mocks.readB).toHaveBeenCalledOnce();
+    expect(mocks.readC).toHaveBeenCalledOnce();
+    expect(mocks.process).toHaveBeenCalledTimes(3);
+    expect(mocks.encode).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("已提交浏览器下载 3/3 张")).toHaveAttribute("role", "status");
   });
 
   it("cancels an active batch without decoding its next file", async () => {
