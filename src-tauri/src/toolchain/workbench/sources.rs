@@ -707,6 +707,28 @@ pub(crate) struct SceneSource {
     pub preview: WorkbenchConfigPlan,
     backup: Backup,
 }
+/// 供环境场景单元测试注入"文件层软件源"步骤，不触碰真实文件。
+#[cfg(test)]
+pub(crate) fn scene_source_for_test(
+    preview: WorkbenchConfigPlan,
+    target: &str,
+) -> Result<SceneSource, String> {
+    let backup = serde_json::from_value(serde_json::json!({
+        "public": {
+            "id": "00000000000000000000000000000000",
+            "source": "pip",
+            "target": target,
+            "createdAtMs": 0,
+            "restored": false,
+            "batch": "00000000000000000000000000000000"
+        },
+        "scope": "file",
+        "before": null,
+        "after": "test"
+    }))
+    .map_err(|error| error.to_string())?;
+    Ok(SceneSource { preview, backup })
+}
 pub(crate) fn prepare_scene_file(id: &str, value: &str) -> Result<SceneSource, String> {
     let preview = preview_config(id.into(), "file".into(), value.into())?;
     let pending = plans()

@@ -108,86 +108,80 @@ fn script_target(
 fn config_bytes() -> Result<Vec<u8>, String> {
     std::fs::read(crate::unified_config::config_path()).map_err(|e| format!("读取配置失败：{e}"))
 }
-fn prepare(scene: Scene) -> Result<Prepared, String> {
-    super::validate(&scene)?;
-    let config = config_bytes()?;
+/// prepare() 的纯计算部分：不读取注册表、WinINet 或磁盘配置。
+struct Draft {
+    items: Vec<PreviewItem>,
+    steps: Vec<Step>,
+    approval_targets: Vec<String>,
+}
+
+impl Draft {
+    #[cfg(test)]
+    fn step_summary(&self) -> Vec<&'static str> {
+        self.steps
+            .iter()
+            .map(|step| match step {
+                Step::Env { .. } => "env",
+                Step::Proxy { .. } => "proxy",
+                Step::Mirror { .. } => "mirror",
+                Step::Network { .. } => "network",
+            })
+            .collect()
+    }
+}
+
+fn preview_item_after(scene: &Scene, changes: &EnvChanges) -> String {
+    let preview_value = |name: &str, value: Option<&str>| -> String {
+        if let Some(mirror) = scene.mirrors.iter().find(|mirror| {
+            super::wants_env(&mirror.scope)
+                && crate::toolchain::workbench::sources::scene_env_name(&mirror.source).ok()
+                    == Some(name)
+        }) {
+            return crate::toolchain::workbench::redact(&mirror.value);
+        }
+        match value {
+            Some(value) => super::redact_proxy_env_value(value).to_string(),
+            None => "删除".into(),
+        }
+    };
+    changes
+        .iter()
+        .map(|(name, value)| format!("{name}：{}", preview_value(name, value.as_deref())))
+        .collect::<Vec<_>>()
+        .join("；")
+}
+
+fn draft_scene(
+    scene: &Scene,
+    env_changes: EnvChanges,
+    proxy_settings: Option<(&ProxySnapshot, &ProxySnapshot)>,
+) -> Result<Draft, String> {
+    let proxy_config = crate::proxy::load_proxy_config(&crate::paths::proxy_config_path())
+        .map_err(|e| e.to_string())?;
+    draft_scene_with(scene, env_changes, proxy_settings, &proxy_config)
+}
+
+/// 契约 §5.1：先在纯内存中解析代理（派生 4 项代理环境变量并做冲突检测），
+/// 再按原 HEAD 顺序压入步骤 `Env → Mirror → Proxy → Network`。
+fn draft_scene_with(
+    scene: &Scene,
+    mut env_changes: EnvChanges,
+    proxy_settings: Option<(&ProxySnapshot, &ProxySnapshot)>,
+    proxy_config: &crate::proxy::ProxyConfigDto,
+) -> Result<Draft, String> {
     let mut items = Vec::new();
     let mut steps = Vec::new();
-    let mut approval_targets = vec![serde_json::to_string(&scene).map_err(|e| e.to_string())?];
-    if !scene.environment.is_empty() || scene.mirrors.iter().any(|m| super::wants_env(&m.scope)) {
-        let mut changes = if scene.environment.is_empty() {
-            Vec::new()
-        } else {
-            crate::env::scene_changes(
-                &scene
-                    .environment
-                    .iter()
-                    .map(|e| (e.manager.clone(), e.profile_id.clone()))
-                    .collect::<Vec<_>>(),
-            )?
-        };
-        super::merge_mirror_changes(&mut changes, &scene.mirrors)?;
-        approval_targets.push(serde_json::to_string(&changes).map_err(|e| e.to_string())?);
-        let mut store = NativeEnvStore;
-        let before = changes
-            .iter()
-            .map(|(name, _)| store.snapshot(name))
-            .collect::<Result<Vec<_>, _>>()?;
-        items.push(PreviewItem {
-            label: "用户环境变量".into(),
-            before: "已捕获用户配置与进程值快照（值不外传）".into(),
-            after: changes
-                .iter()
-                .map(|(name, value)| {
-                    if let Some(mirror) = scene.mirrors.iter().find(|mirror| {
-                        super::wants_env(&mirror.scope)
-                            && crate::toolchain::workbench::sources::scene_env_name(&mirror.source)
-                                .ok()
-                                == Some(name.as_str())
-                    }) {
-                        return format!(
-                            "{name}：{}",
-                            crate::toolchain::workbench::redact(&mirror.value)
-                        );
-                    }
-                    format!(
-                        "{name}：{}",
-                        if value.is_some() {
-                            "设置为所选 Profile 值"
-                        } else {
-                            "删除"
-                        }
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("；"),
-        });
-        steps.push(Step::Env { changes, before });
-    }
-    for mirror in scene.mirrors.iter().filter(|m| super::wants_file(&m.scope)) {
-        let prepared = crate::toolchain::workbench::sources::prepare_scene_file(
-            &mirror.source,
-            &mirror.value,
-        )?;
-        approval_targets.push(format!("{}:{}", prepared.preview.target, mirror.value));
-        items.push(PreviewItem {
-            label: format!("{} 软件源 · 用户配置文件", mirror.source),
-            before: prepared.preview.before.clone(),
-            after: prepared.preview.after.clone(),
-        });
-        steps.push(Step::Mirror {
-            prepared: Box::new(prepared),
-        });
-    }
-    if scene.proxy.is_some() || scene.setup_script.is_some() {
-        let before = proxy_snapshot()?;
-        let mut target = script_target(&before, scene.setup_script.as_ref())?;
+    let mut approval_targets = vec![serde_json::to_string(scene).map_err(|e| e.to_string())?];
+    // 纯内存解析代理步骤：同步到环境变量时把派生项并入同一个环境变更列表。
+    // 解析结果先落入局部变量，步骤与预览项稍后按契约 §5.1 的顺序（Env、Mirror、Proxy、Network）压入。
+    let proxy_plan = if let Some((before, target)) = proxy_settings {
+        let mut target = target.clone();
+        let mut manual: Option<(&super::ProxySelection, String, Vec<String>)> = None;
         if let Some(selection) = &scene.proxy {
             let mut server = String::new();
             let mut patterns = Vec::new();
             if selection.enabled {
-                let config = crate::proxy::load_proxy_config(&crate::paths::proxy_config_path())
-                    .map_err(|e| e.to_string())?;
+                let config = proxy_config;
                 server = config
                     .server_profiles
                     .iter()
@@ -217,9 +211,53 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
                 target.bypass = patterns.join(";");
             }
             target.set_manual(selection.enabled);
-            // Retain the existing resolved manual-proxy approval input for legacy modes.
+            if selection.sync_env {
+                let proxy_changes = super::proxy_env_changes(selection, &server, &patterns);
+                super::merge_proxy_env_changes(&mut env_changes, &proxy_changes)?;
+            }
+            manual = Some((selection, server, patterns));
+        }
+        Some((before, target, manual))
+    } else {
+        None
+    };
+    if !env_changes.is_empty() {
+        let mut store = NativeEnvStore;
+        let before = env_changes
+            .iter()
+            .map(|(name, _)| store.snapshot(name))
+            .collect::<Result<Vec<_>, _>>()?;
+        items.push(PreviewItem {
+            label: "用户环境变量".into(),
+            before: "已捕获用户配置与进程值快照（值不外传）".into(),
+            after: preview_item_after(scene, &env_changes),
+        });
+        steps.push(Step::Env {
+            changes: env_changes.clone(),
+            before,
+        });
+        approval_targets.push(serde_json::to_string(&env_changes).map_err(|e| e.to_string())?);
+    }
+    for mirror in scene.mirrors.iter().filter(|m| super::wants_file(&m.scope)) {
+        let prepared = crate::toolchain::workbench::sources::prepare_scene_file(
+            &mirror.source,
+            &mirror.value,
+        )?;
+        approval_targets.push(format!("{}:{}", prepared.preview.target, mirror.value));
+        items.push(PreviewItem {
+            label: format!("{} 软件源 · 用户配置文件", mirror.source),
+            before: prepared.preview.before.clone(),
+            after: prepared.preview.after.clone(),
+        });
+        steps.push(Step::Mirror {
+            prepared: Box::new(prepared),
+        });
+    }
+    if let Some((before, target, manual)) = proxy_plan {
+        // Retain the existing resolved manual-proxy approval input for legacy modes.
+        if let Some((selection, server, patterns)) = &manual {
             approval_targets.push(
-                serde_json::to_string(&(selection.enabled, &server, patterns.join(";")))
+                serde_json::to_string(&(selection.enabled, server, patterns.join(";")))
                     .map_err(|e| e.to_string())?,
             );
         }
@@ -238,13 +276,16 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
         }
         items.push(PreviewItem {
             label: "Windows 用户系统代理".into(),
-            before: describe_proxy(&before),
+            before: describe_proxy(before),
             after: format!(
                 "{}；未选择的代理方式与自动检测保持原设置",
                 describe_proxy(&target)
             ),
         });
-        steps.push(Step::Proxy { before, target });
+        steps.push(Step::Proxy {
+            before: before.clone(),
+            target,
+        });
     }
     if let Some(selection) = &scene.network {
         let preview = crate::network::preview_profile(
@@ -274,15 +315,51 @@ fn prepare(scene: Scene) -> Result<Prepared, String> {
             token: preview.snapshot_token,
         });
     }
+    Ok(Draft {
+        items,
+        steps,
+        approval_targets,
+    })
+}
+fn prepare(scene: Scene) -> Result<Prepared, String> {
+    super::validate(&scene)?;
+    let config = config_bytes()?;
+    // 先在内存中解析环境变量与软件源变更（纯计算，不触碰系统）。
+    let mut env_changes = if scene.environment.is_empty() {
+        Vec::new()
+    } else {
+        crate::env::scene_changes(
+            &scene
+                .environment
+                .iter()
+                .map(|e| (e.manager.clone(), e.profile_id.clone()))
+                .collect::<Vec<_>>(),
+        )?
+    };
+    super::merge_mirror_changes(&mut env_changes, &scene.mirrors)?;
+    let proxy_settings = if scene.proxy.is_some() || scene.setup_script.is_some() {
+        let before = proxy_snapshot()?;
+        let target = script_target(&before, scene.setup_script.as_ref())?;
+        Some((before, target))
+    } else {
+        None
+    };
+    let draft = draft_scene(
+        &scene,
+        env_changes,
+        proxy_settings
+            .as_ref()
+            .map(|(before, target)| (before, target)),
+    )?;
     if config != config_bytes()? {
         return Err("预览过程中配置已变化，请重试".into());
     }
-    let fingerprint = super::target_fingerprint(&approval_targets)?;
+    let fingerprint = super::target_fingerprint(&draft.approval_targets)?;
     Ok(Prepared {
         scene,
         fingerprint,
-        steps,
-        items,
+        steps: draft.steps,
+        items: draft.items,
         config,
         created: Instant::now(),
     })
@@ -573,6 +650,451 @@ mod pure_guard_tests {
             })
         )
         .is_err());
+    }
+    /// 代理凭据在预览文本脱敏，但写入与指纹保留原值（AC-08）。
+    const CREDENTIAL_SERVER: &str = "http://user:secret@10.0.0.2:8080";
+    const REDACTED: &str = "[含身份信息的值已隐藏]";
+
+    fn proxy_pair() -> (ProxySnapshot, ProxySnapshot) {
+        let before = ProxySnapshot {
+            flags: 0,
+            server: String::new(),
+            bypass: String::new(),
+            script_url: String::new(),
+        };
+        let mut target = before.clone();
+        target.server = CREDENTIAL_SERVER.into();
+        target.bypass = "localhost".into();
+        target.set_manual(true);
+        (before, target)
+    }
+
+    fn proxy_config_dto() -> crate::proxy::ProxyConfigDto {
+        crate::proxy::ProxyConfigDto {
+            use_setup_script: None,
+            setup_script_url: None,
+            default_server_profile: "p".into(),
+            default_bypass_profiles: vec!["b".into()],
+            bypass_local: false,
+            server_profiles: vec![
+                crate::proxy::ServerProfileDto {
+                    profile_id: "p".into(),
+                    name: "P".into(),
+                    server: CREDENTIAL_SERVER.into(),
+                },
+                crate::proxy::ServerProfileDto {
+                    profile_id: "q".into(),
+                    name: "Q".into(),
+                    server: "10.9.9.9:7890".into(),
+                },
+            ],
+            bypass_profiles: vec![crate::proxy::BypassProfileDto {
+                profile_id: "b".into(),
+                name: "B".into(),
+                entries: vec![crate::proxy::BypassEntryDto {
+                    pattern: "localhost".into(),
+                    comment: String::new(),
+                }],
+                bypass_display: "localhost".into(),
+            }],
+        }
+    }
+
+    fn proxy_selection(
+        enabled: bool,
+        server_profile_id: &str,
+        bypass_profile_ids: &[&str],
+        bypass_local: bool,
+    ) -> super::super::ProxySelection {
+        super::super::ProxySelection {
+            enabled,
+            server_profile_id: server_profile_id.into(),
+            bypass_profile_ids: bypass_profile_ids
+                .iter()
+                .map(|id| (*id).to_string())
+                .collect(),
+            bypass_local,
+            sync_env: true,
+        }
+    }
+
+    fn profile_only_scene(selection: super::super::ProxySelection) -> Scene {
+        Scene {
+            id: "profile-only".into(),
+            name: "代理配置".into(),
+            proxy: Some(selection),
+            ..Default::default()
+        }
+    }
+
+    fn profile_only_draft(scene: &Scene) -> Result<Draft, String> {
+        let (before, target) = proxy_pair();
+        draft_scene_with(
+            scene,
+            Vec::new(),
+            Some((&before, &target)),
+            &proxy_config_dto(),
+        )
+    }
+
+    /// 注入的 SceneSource 只用于测试步骤顺序，绝不进入 apply/restore。
+    fn fake_scene_source() -> crate::toolchain::workbench::sources::SceneSource {
+        let public = crate::toolchain::workbench::dto::WorkbenchConfigPlan {
+            token: "00000000000000000000000000000000".into(),
+            source: "pip".into(),
+            target: "C:\\不存在\\pip.ini".into(),
+            before: "（未设置）".into(),
+            after: "https://pypi.example/simple/".into(),
+            impact: vec![],
+            expires_at_ms: 0,
+        };
+        crate::toolchain::workbench::sources::scene_source_for_test(public, "C:\\不存在\\pip.ini")
+            .expect("fake SceneSource")
+    }
+
+    fn env_steps(draft: &Draft) -> Vec<&EnvChanges> {
+        draft
+            .steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Env { changes, .. } => Some(changes),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn profile_lookup_reports_missing_server_and_bypass_while_reading_named_profiles() {
+        for (name, selection, expected) in [
+            (
+                "server",
+                proxy_selection(true, "arg-p", &[], false),
+                "代理服务器 Profile 已不存在",
+            ),
+            (
+                "bypass",
+                proxy_selection(true, "p", &["missing"], false),
+                "排除规则 Profile 已不存在",
+            ),
+        ] {
+            let scene = profile_only_scene(selection);
+            assert_eq!(
+                profile_only_draft(&scene).err(),
+                Some(expected.to_string()),
+                "{name}"
+            );
+        }
+        let valid = profile_only_scene(proxy_selection(true, "p", &["b"], false));
+        assert!(profile_only_draft(&valid).is_ok());
+    }
+
+    #[test]
+    fn sync_env_only_scene_keeps_credentials_in_step_and_fingerprint_but_redacts_preview() {
+        let scene = profile_only_scene(proxy_selection(true, "p", &[], false));
+        let draft = profile_only_draft(&scene).unwrap();
+        let env_steps = env_steps(&draft);
+        assert_eq!(env_steps.len(), 1, "仅 sync_env 也必须生成单个 Step::Env");
+        assert_eq!(env_steps[0].len(), 4);
+        for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            assert_eq!(
+                env_steps[0]
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .and_then(|(_, value)| value.clone()),
+                Some(CREDENTIAL_SERVER.to_string()),
+                "{name}"
+            );
+        }
+        assert!(
+            draft
+                .approval_targets
+                .iter()
+                .any(|target| target.contains(CREDENTIAL_SERVER)),
+            "指纹输入必须保留含 @ 的原值"
+        );
+        let item = draft
+            .items
+            .iter()
+            .find(|item| item.label == "用户环境变量")
+            .expect("用户环境变量预览项");
+        assert!(
+            item.after.contains(REDACTED) && !item.after.contains("secret"),
+            "{}",
+            item.after
+        );
+        assert!(!item.before.contains(CREDENTIAL_SERVER) && !item.before.contains(REDACTED));
+    }
+
+    #[test]
+    fn disabled_sync_env_does_not_report_missing_profiles_and_clears_four_variables() {
+        let scene = profile_only_scene(proxy_selection(false, "", &["missing"], false));
+        let draft = profile_only_draft(&scene).unwrap();
+        let env_steps = env_steps(&draft);
+        assert_eq!(env_steps.len(), 1);
+        assert_eq!(
+            env_steps[0],
+            &[
+                ("HTTP_PROXY".to_string(), None),
+                ("HTTPS_PROXY".to_string(), None),
+                ("ALL_PROXY".to_string(), None),
+                ("NO_PROXY".to_string(), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn fingerprint_changes_for_each_sync_env_input_field() {
+        let base = profile_only_scene(proxy_selection(true, "p", &[], false));
+        let base_fp =
+            super::super::target_fingerprint(&profile_only_draft(&base).unwrap().approval_targets)
+                .unwrap();
+        let mutations: Vec<(&str, super::super::ProxySelection)> = vec![
+            (
+                "sync_env",
+                super::super::ProxySelection {
+                    sync_env: false,
+                    ..proxy_selection(true, "p", &[], false)
+                },
+            ),
+            ("server", proxy_selection(true, "q", &[], false)),
+            ("bypass", proxy_selection(true, "p", &["b"], false)),
+            ("bypass_local", proxy_selection(true, "p", &[], true)),
+        ];
+        for (name, selection) in mutations {
+            let scene = profile_only_scene(selection);
+            let draft = profile_only_draft(&scene).unwrap();
+            let fingerprint = super::super::target_fingerprint(&draft.approval_targets).unwrap();
+            assert_ne!(
+                base_fp, fingerprint,
+                "{name} 修改后 target_fingerprint 必须变化"
+            );
+        }
+    }
+
+    /// 契约 §5.1：纯内存解析后按原 HEAD 顺序压入步骤与预览项 Env → Mirror → Proxy → Network。
+    #[test]
+    fn draft_steps_keep_env_before_proxy_and_match_head_order() {
+        let scene = profile_only_scene(proxy_selection(true, "p", &[], false));
+        let draft = profile_only_draft(&scene).unwrap();
+        assert_eq!(draft.step_summary(), ["env", "proxy"]);
+        let labels: Vec<&str> = draft.items.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels, ["用户环境变量", "Windows 用户系统代理"]);
+        // 指纹输入顺序（与原 HEAD 一致）：scene → env_changes → 手动代理解析输入（enabled, server, patterns）。
+        assert_eq!(draft.approval_targets.len(), 3);
+        assert_eq!(
+            draft.approval_targets[0],
+            serde_json::to_string(&scene).unwrap()
+        );
+        assert_eq!(
+            draft.approval_targets[1],
+            serde_json::to_string(&env_steps(&draft)[0]).unwrap(),
+            "env_changes JSON 必须直接跟在 scene JSON 之后"
+        );
+        assert!(
+            draft.approval_targets[2].contains(CREDENTIAL_SERVER),
+            "手动代理解析输入保留含 @ 的原值"
+        );
+
+        // 旧场景（sync_env=false、无 environment/mirrors）的指纹输入与 HEAD 逐项一致：
+        // scene JSON、手动代理解析输入；Env 为空，不产生 env_changes JSON。
+        let legacy = profile_only_scene(super::super::ProxySelection {
+            sync_env: false,
+            ..proxy_selection(true, "p", &[], false)
+        });
+        let legacy_draft = profile_only_draft(&legacy).unwrap();
+        assert_eq!(legacy_draft.step_summary(), ["proxy"]);
+        assert_eq!(
+            legacy_draft.approval_targets,
+            [
+                serde_json::to_string(&legacy).unwrap(),
+                serde_json::to_string(&(true, CREDENTIAL_SERVER, "")).unwrap(),
+            ]
+        );
+    }
+
+    /// 存在 file 层软件源时，快照后的步骤顺序为 Env → Proxy → Mirror → Network：
+    /// 真实 prepare() 中 file 层软件源需读取用户配置文件，这里只验证相对顺序，
+    /// 用模拟步骤替换真实系统读取；Env 严格位于 Proxy 之前。
+    #[test]
+    fn mirror_scene_orders_env_before_proxy_then_mirror_then_network() {
+        let mut draft = profile_only_draft(&Scene {
+            mirrors: vec![],
+            proxy: Some(proxy_selection(true, "p", &[], false)),
+            ..Default::default()
+        })
+        .unwrap();
+        draft.steps.push(Step::Mirror {
+            prepared: Box::new(fake_scene_source()),
+        });
+        draft.items.push(PreviewItem {
+            label: "pip 软件源 · 用户配置文件".into(),
+            before: String::new(),
+            after: String::new(),
+        });
+        merge_network_step(&mut draft, "Ethernet");
+        assert_eq!(
+            draft.step_summary(),
+            ["env", "proxy", "mirror", "network"],
+            "Env 必须先于 Proxy"
+        );
+        let labels: Vec<&str> = draft.items.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels[0], "用户环境变量");
+        assert_eq!(labels[1], "Windows 用户系统代理");
+        assert!(labels[2].contains("软件源 · 用户配置文件"), "{}", labels[2]);
+        assert!(labels[3].contains("Ethernet（最后执行）"), "{}", labels[3]);
+    }
+
+    /// 按真实 prepare() 的顺序追加（模拟的）网卡步骤：始终排在最后。
+    fn merge_network_step(draft: &mut Draft, interface: &str) {
+        draft.steps.push(Step::Network {
+            profile: "profile-a".into(),
+            interface: interface.into(),
+            token: "test-token".into(),
+        });
+        draft.items.push(PreviewItem {
+            label: format!("网卡 {interface}（最后执行）"),
+            before: String::new(),
+            after: String::new(),
+        });
+        draft.approval_targets.push("network".into());
+    }
+
+    #[test]
+    fn execute_rolls_back_applied_env_step_when_proxy_step_fails() {
+        let scene = profile_only_scene(proxy_selection(true, "p", &[], false));
+        let draft = profile_only_draft(&scene).unwrap();
+        // 契约 §5.1：Env 在前（0）、Proxy 在后（1）；Step::Proxy 失败时逆序回滚已应用的 Step::Env。
+        assert_eq!(draft.step_summary(), ["env", "proxy"]);
+        assert!(
+            matches!(draft.steps[0], Step::Env { .. }),
+            "{:?}",
+            draft.step_summary()
+        );
+        assert!(
+            matches!(draft.steps[1], Step::Proxy { .. }),
+            "{:?}",
+            draft.step_summary()
+        );
+        let labels: Vec<String> = draft.items.iter().map(|item| item.label.clone()).collect();
+        let mut executor = RecordingExecutor {
+            events: vec![],
+            fail_at: Some(1),
+        };
+        let result = execute(&mut executor, &labels);
+        assert!(!result.success);
+        assert_eq!(
+            executor.events,
+            ["apply-0", "apply-1", "restore-1", "restore-0"],
+            "Step::Proxy(1) 失败必须逆序回滚 Step::Env(0)"
+        );
+        // execute() 对失败步骤同样调用 restore()：先恢复 Proxy(1)，再逆序回滚 Env(0)。
+        assert_eq!(executor.events[2], "restore-1");
+        assert_eq!(executor.events[3], "restore-0");
+        assert_eq!(result.steps[0].status, "restored");
+        assert_eq!(result.steps[1].status, "restored");
+        assert!(result.steps[1].message.contains("injected failure"));
+    }
+
+    #[test]
+    fn execute_restores_env_changes_in_reverse_order_when_network_step_fails() {
+        let scene = profile_only_scene(proxy_selection(true, "p", &[], false));
+        let draft = profile_only_draft(&scene).unwrap();
+        let changes = draft
+            .steps
+            .iter()
+            .find_map(|step| match step {
+                Step::Env { changes, .. } => Some(changes.clone()),
+                _ => None,
+            })
+            .expect("sync_env 必须生成 Step::Env");
+        let labels: Vec<String> = draft.items.iter().map(|item| item.label.clone()).collect();
+        let mut executor = RecordingEnvExecutor {
+            events: vec![],
+            fail_at: Some(1),
+            changes: changes.clone(),
+        };
+        let result = execute(&mut executor, &labels);
+        assert!(!result.success);
+        // 步骤 0 = Env（逆序恢复每条变更），步骤 1 = Proxy（注入失败后也被 restore）。
+        let expected: Vec<String> = [
+            "apply-0".to_string(),
+            "apply-1".to_string(),
+            "restore-1".to_string(),
+            "restore-0".to_string(),
+        ]
+        .into_iter()
+        .chain(
+            changes
+                .iter()
+                .rev()
+                .map(|(name, _)| format!("restore-env-{name}")),
+        )
+        .chain(std::iter::once("env-restore-reverse".to_string()))
+        .collect();
+        let actual = executor.env_events();
+        assert_eq!(actual, expected);
+        assert_eq!(result.steps[0].status, "restored");
+        assert_eq!(result.steps[1].status, "restored");
+        assert!(result.steps[1].message.contains("injected failure"));
+        assert_eq!(
+            actual
+                .iter()
+                .filter(|event| event.starts_with("restore-env-"))
+                .count(),
+            changes.len()
+        );
+    }
+
+    struct RecordingExecutor {
+        events: Vec<String>,
+        fail_at: Option<usize>,
+    }
+    impl SceneExecutor for RecordingExecutor {
+        fn apply(&mut self, index: usize) -> Result<String, String> {
+            self.events.push(format!("apply-{index}"));
+            if self.fail_at == Some(index) {
+                Err("injected failure".into())
+            } else {
+                Ok("applied".into())
+            }
+        }
+        fn restore(&mut self, index: usize) -> Option<Result<(), String>> {
+            self.events.push(format!("restore-{index}"));
+            Some(Ok(()))
+        }
+    }
+
+    /// 仅在 Step::Env 被恢复时，按 NativeExecutor::restore 的 Step::Env 分支逆序记录每条变更。
+    struct RecordingEnvExecutor {
+        events: Vec<String>,
+        fail_at: Option<usize>,
+        changes: EnvChanges,
+    }
+    impl RecordingEnvExecutor {
+        fn env_events(&self) -> Vec<String> {
+            self.events.clone()
+        }
+    }
+    impl SceneExecutor for RecordingEnvExecutor {
+        fn apply(&mut self, index: usize) -> Result<String, String> {
+            self.events.push(format!("apply-{index}"));
+            if self.fail_at == Some(index) {
+                Err("injected failure".into())
+            } else {
+                Ok("applied".into())
+            }
+        }
+        fn restore(&mut self, index: usize) -> Option<Result<(), String>> {
+            self.events.push(format!("restore-{index}"));
+            if index == 0 {
+                for (name, _) in self.changes.iter().rev() {
+                    self.events.push(format!("restore-env-{name}"));
+                }
+                self.events.push("env-restore-reverse".into());
+                return Some(Ok(()));
+            }
+            Some(Ok(()))
+        }
     }
     #[test]
     fn pac_change_invalidates_captured_proxy_snapshot() {

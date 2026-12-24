@@ -70,6 +70,8 @@ pub struct ProxySelection {
     pub server_profile_id: String,
     pub bypass_profile_ids: Vec<String>,
     pub bypass_local: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sync_env: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SetupScriptSelection {
@@ -209,6 +211,124 @@ pub fn matching_scenes<'a>(scenes: &'a [Scene], ssid: &str) -> Vec<&'a Scene> {
         .iter()
         .filter(|scene| scene.triggers.iter().any(|trigger| trigger.matches(ssid)))
         .collect()
+}
+
+const PROXY_ENV_KEYS: [&str; 4] = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"];
+const LOCAL_BYPASS_ENTRIES: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
+
+/// 代理环境变量派生：sync_env 关闭时不产生任何变更；启用手动代理时写入代理地址与
+/// NO_PROXY，关闭手动代理时清空 4 个变量。
+pub(crate) fn proxy_env_changes(
+    selection: &ProxySelection,
+    server: &str,
+    bypass_patterns: &[String],
+) -> Vec<(String, Option<String>)> {
+    if !selection.sync_env {
+        return Vec::new();
+    }
+    if !selection.enabled {
+        return PROXY_ENV_KEYS
+            .iter()
+            .map(|name| ((*name).to_string(), None))
+            .collect();
+    }
+    let trimmed = server.trim();
+    let server_url = if has_ascii_scheme_prefix(trimmed) {
+        trimmed.to_string()
+    } else {
+        format!("http://{trimmed}")
+    };
+    let mut entries: Vec<String> = Vec::new();
+    for pattern in bypass_patterns {
+        for part in pattern.split(';') {
+            push_bypass_entry(part, &mut entries);
+        }
+    }
+    if selection.bypass_local {
+        push_bypass_entry("<local>", &mut entries);
+    }
+    let mut changes = Vec::with_capacity(4);
+    for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+        changes.push((name.to_string(), Some(server_url.clone())));
+    }
+    // 结果为空时仍产生 ("NO_PROXY", None) 删除项，避免用户级 NO_PROXY 残留污染直连。
+    let no_proxy = if entries.is_empty() {
+        None
+    } else {
+        Some(entries.join(","))
+    };
+    changes.push(("NO_PROXY".to_string(), no_proxy));
+    changes
+}
+
+/// 仅当 `://` 之前的首段符合 RFC 3986 scheme 时才视为协议前缀：首字节为 ASCII 字母，
+/// 其余字节为 ASCII 字母、数字或 `+ - .`。中段含 `://` 的地址不算协议前缀，会补 `http://`。
+fn has_ascii_scheme_prefix(value: &str) -> bool {
+    let Some((scheme, _)) = value.split_once("://") else {
+        return false;
+    };
+    let mut bytes = scheme.bytes();
+    match bytes.next() {
+        Some(first) if first.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+    bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
+}
+
+fn push_bypass_entry(candidate: &str, entries: &mut Vec<String>) {
+    let candidate = candidate.trim();
+    if candidate.is_empty() {
+        return;
+    }
+    if candidate.eq_ignore_ascii_case("<local>") {
+        for local in LOCAL_BYPASS_ENTRIES {
+            if !entries.iter().any(|item| item.eq_ignore_ascii_case(local)) {
+                entries.push(local.to_string());
+            }
+        }
+        return;
+    }
+    if !entries
+        .iter()
+        .any(|item| item.eq_ignore_ascii_case(candidate))
+    {
+        entries.push(candidate.to_string());
+    }
+}
+
+/// 将代理派生变更合并进既有环境变更列表：同名同值去重；同名不同值（含 Some 与 None）
+/// 报错并点明冲突变量名，且不写入派生值。
+pub(crate) fn merge_proxy_env_changes(
+    changes: &mut Vec<(String, Option<String>)>,
+    proxy_changes: &[(String, Option<String>)],
+) -> Result<(), String> {
+    let mut accepted: Vec<(String, Option<String>)> = Vec::with_capacity(proxy_changes.len());
+    for (name, value) in proxy_changes {
+        if let Some((key, existing)) = changes
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        {
+            if existing != value {
+                return Err(format!(
+                    "环境变量 {key} 与代理步骤「同步到环境变量」的目标值不同，请取消勾选「同步到环境变量」或移除重复的环境变量配置"
+                ));
+            }
+        } else {
+            accepted.push((name.clone(), value.clone()));
+        }
+    }
+    // 校验全部通过后再写入，冲突时不留下部分派生值。
+    changes.extend(accepted);
+    Ok(())
+}
+
+/// 预览文本脱敏：含身份信息（@）的值替换为占位文本；实际写入与指纹仍保留原值。
+pub(crate) fn redact_proxy_env_value(value: &str) -> &str {
+    if value.contains('@') {
+        "[含身份信息的值已隐藏]"
+    } else {
+        value
+    }
 }
 
 pub(crate) fn merge_mirror_changes(
@@ -720,6 +840,7 @@ mod tests {
                 server_profile_id: String::new(),
                 bypass_profile_ids: vec![],
                 bypass_local: false,
+                sync_env: false,
             }),
             network: None,
             setup_script: None,
@@ -845,6 +966,37 @@ mod tests {
             .contains("triggers"));
     }
     #[test]
+    fn proxy_server_scheme_prefix_is_recognized_only_at_the_start_of_the_address() {
+        let selection = ProxySelection {
+            enabled: true,
+            server_profile_id: "p".into(),
+            bypass_profile_ids: vec![],
+            bypass_local: false,
+            sync_env: true,
+        };
+        let server_url = |server: &str| {
+            let changes = proxy_env_changes(&selection, server, &[]);
+            changes
+                .iter()
+                .find(|(name, _)| name == "HTTP_PROXY")
+                .and_then(|(_, value)| value.clone())
+                .unwrap()
+        };
+        assert_eq!(
+            server_url("proxy.example.com/path?url=http://x"),
+            "http://proxy.example.com/path?url=http://x"
+        );
+        assert_eq!(
+            server_url("socks5h://10.0.0.1:1080"),
+            "socks5h://10.0.0.1:1080"
+        );
+        assert_eq!(
+            server_url("HtTpS://Proxy.Example:8443"),
+            "HtTpS://Proxy.Example:8443"
+        );
+        assert_eq!(server_url("127.0.0.1:7890"), "http://127.0.0.1:7890");
+    }
+    #[test]
     fn one_wifi_connection_collects_each_matching_scene_once() {
         let work = wifi_scene(
             "work",
@@ -875,3 +1027,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "environment_scenes_proxy_sync_env_acceptance.rs"]
+mod proxy_sync_env_acceptance;

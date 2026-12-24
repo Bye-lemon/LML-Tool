@@ -31,7 +31,13 @@ export interface EnvironmentScene {
   name: string;
   environment: { manager: string; profile_id: string }[];
   mirrors?: { source: string; scope: "env" | "file" | "both"; value: string }[];
-  proxy: null | { enabled: boolean; server_profile_id: string; bypass_profile_ids: string[]; bypass_local: boolean };
+  proxy: null | {
+    enabled: boolean;
+    server_profile_id: string;
+    bypass_profile_ids: string[];
+    bypass_local: boolean;
+    sync_env?: boolean;
+  };
   setup_script?: null | { enabled: boolean; url: string };
   network: null | { profile_id: string; interface: string };
   triggers?: WifiTrigger[];

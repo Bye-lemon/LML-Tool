@@ -450,6 +450,7 @@ export default function ScenarioEditor({
                               server_profile_id: "",
                               bypass_profile_ids: [],
                               bypass_local: false,
+                              sync_env: false,
                             },
                     })
                   }
@@ -507,6 +508,23 @@ export default function ScenarioEditor({
                       />
                       本地地址不走代理
                     </label>
+                  </div>
+                )}
+                {draft.proxy && (
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={draft.proxy.sync_env === true}
+                        onCheckedChange={(checked) =>
+                          edit({ ...draft, proxy: { ...draft.proxy!, sync_env: checked === true } })
+                        }
+                      />
+                      同步到环境变量
+                    </label>
+                    <p className="text-muted-foreground text-xs">
+                      写入或清空用户环境变量
+                      HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY；仅对新开终端与新启动进程生效。
+                    </p>
                   </div>
                 )}
                 <div className="space-y-3 border-t pt-3">

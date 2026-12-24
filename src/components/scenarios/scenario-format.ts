@@ -78,9 +78,10 @@ function envManager(configs: ScenarioConfigs, id: string) {
 
 export function proxyCardValue(scene: EnvironmentScene, configs: ScenarioConfigs) {
   if (scene.proxy) {
-    if (!scene.proxy.enabled) return "关闭";
+    const syncSuffix = scene.proxy.sync_env === true ? " · 同步环境变量" : "";
+    if (!scene.proxy.enabled) return `关闭${syncSuffix}`;
     const server = configs.proxy?.server_profiles.find((item) => item.profile_id === scene.proxy?.server_profile_id);
-    return server ? proxyDisplay(server.server) : scene.proxy.server_profile_id || "启用";
+    return `${server ? proxyDisplay(server.server) : scene.proxy.server_profile_id || "启用"}${syncSuffix}`;
   }
   if (scene.setup_script) return scene.setup_script.enabled ? "PAC 脚本" : "关闭";
   return "不改动";
@@ -137,6 +138,7 @@ export function buildScenarioDetails(scene: EnvironmentScene, configs: ScenarioC
   } else {
     proxyRows.push({ key: "手动代理", value: scene.proxy ? "关闭" : "不改动" });
   }
+  if (scene.proxy?.sync_env === true) proxyRows.push({ key: "环境变量", value: "同步环境变量" });
   proxyRows.push({
     key: "PAC 脚本",
     value: !scene.setup_script ? "不改动" : scene.setup_script.enabled ? "启用" : "关闭",
