@@ -1,7 +1,11 @@
 //! 备份/恢复的配置段定义。
 
 pub const FORMAT: &str = "lml-tool-backup";
-pub const FORMAT_VERSION: u32 = 1;
+/// 导出写入的格式版本；解密兼容 v1 与 v2，v1 没有 extra_files 与 frontend_prefs 字段。
+pub const FORMAT_VERSION: u32 = 2;
+
+/// 前端 localStorage 偏好段的 section id。
+pub const UI_PREFERENCES_SECTION: &str = "ui_preferences";
 
 pub struct BackupSectionDef {
     pub id: &'static str,
@@ -76,11 +80,71 @@ pub const SECTIONS: &[BackupSectionDef] = &[
         root_keys: &["environment_scenes"],
     },
     BackupSectionDef {
+        id: "voice_input",
+        label: "智能输入",
+        root_keys: &["voice_input"],
+    },
+    BackupSectionDef {
+        id: "port_forward",
+        label: "SSH 端口转发",
+        root_keys: &[],
+    },
+    BackupSectionDef {
+        id: "ec2_ssh",
+        label: "EC2 SSH 绑定",
+        root_keys: &[],
+    },
+    BackupSectionDef {
+        id: "dsh_plugins",
+        label: "DSH 插件设置",
+        root_keys: &[],
+    },
+    BackupSectionDef {
+        id: "store_favorites",
+        label: "商店收藏",
+        root_keys: &[],
+    },
+    BackupSectionDef {
+        id: "desktop_destinations",
+        label: "桌面跳转目的",
+        root_keys: &[],
+    },
+    BackupSectionDef {
+        id: "ui_preferences",
+        label: "界面与工具偏好",
+        root_keys: &[],
+    },
+    BackupSectionDef {
         id: "other",
         label: "其他扩展配置",
         root_keys: &[],
     },
 ];
+
+/// section id → 配置目录下的固定文件名。备份内容只能通过本表解析目标文件，禁止任意路径。
+const EXTRA_FILE_SECTIONS: &[(&str, &str)] = &[
+    ("port_forward", "port-forward.json"),
+    ("ec2_ssh", "ec2-ssh.json"),
+    ("dsh_plugins", "dsh-plugins.toml"),
+    ("store_favorites", "store-favorites.json"),
+    ("desktop_destinations", "desktop-destinations.json"),
+];
+
+/// 段对应的独立配置文件名；非独立配置文件段返回 None。
+pub fn extra_file_for_section(id: &str) -> Option<&'static str> {
+    EXTRA_FILE_SECTIONS
+        .iter()
+        .find(|(section, _)| *section == id)
+        .map(|(_, file)| *file)
+}
+
+/// 独立配置文件段对应的 section id；未知文件名返回 None。
+pub fn section_for_extra_file(name: &str) -> Option<&'static str> {
+    EXTRA_FILE_SECTIONS
+        .iter()
+        .find(|(_, file)| *file == name)
+        .map(|(section, _)| *section)
+}
 
 pub fn all_section_ids() -> Vec<String> {
     SECTIONS.iter().map(|s| s.id.to_string()).collect()

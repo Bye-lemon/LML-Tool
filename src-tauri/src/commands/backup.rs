@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::backup::{
-    self, all_section_ids, export_backup_to_path, import_backup_from_path, preview_backup,
-    ConfigBackupImportMode, ConfigBackupImportResult, ConfigBackupPreview,
+    self, all_section_ids, export_backup_to_path, export_backup_with_frontend_prefs,
+    import_backup_from_path, preview_backup, ConfigBackupImportMode, ConfigBackupImportResult,
+    ConfigBackupPreview,
 };
 
 #[tauri::command]
@@ -23,9 +25,17 @@ pub async fn export_config_backup(
     path: String,
     password: String,
     sections: Vec<String>,
+    frontend_prefs: Option<BTreeMap<String, String>>,
 ) -> Result<(), String> {
-    crate::blocking::run(move || export_backup_to_path(Path::new(&path), &password, &sections))
-        .await?
+    crate::blocking::run(move || {
+        export_backup_with_frontend_prefs(
+            Path::new(&path),
+            &password,
+            &sections,
+            frontend_prefs.as_ref(),
+        )
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -78,7 +88,18 @@ pub fn cli_import_config_backup(
         "replace" => ConfigBackupImportMode::Replace,
         _ => ConfigBackupImportMode::Merge,
     };
-    import_backup_from_path(Path::new(path), password, import_mode, sections)
+    let mut result = import_backup_from_path(Path::new(path), password, import_mode, sections)?;
+    // CLI 导入时前端 ui_preferences 段可能未被选中（imported_frontend_prefs 为空），
+    // 因此直接读取备份中的 frontend_prefs 数量来生成提示；仅 CLI 路径使用该文案，
+    // GUI 路径已通过 imported_frontend_prefs 当场应用。
+    let prefs_in_backup = backup::count_frontend_prefs_in_backup(Path::new(path), password)?;
+    if prefs_in_backup > 0 {
+        result.message.push_str(&format!(
+            "；备份含 {} 项前端偏好（请在桌面端导入后生效）",
+            prefs_in_backup
+        ));
+    }
+    Ok(result)
 }
 
 pub fn cli_all_backup_section_ids() -> Vec<String> {

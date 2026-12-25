@@ -449,13 +449,20 @@ export interface ImportBackupResultDto {
   sections: string[];
   pre_import_backup?: string | null;
   message: string;
+  imported_frontend_prefs?: Record<string, string>;
+  imported_theme_mode?: string | null;
 }
 
 export async function listConfigBackupSections(): Promise<BackupSectionDefDto[]> {
   return invoke<BackupSectionDefDto[]>("list_config_backup_sections");
 }
 
-export async function exportConfigBackup(args: { path: string; password: string; sections: string[] }): Promise<void> {
+export async function exportConfigBackup(args: {
+  path: string;
+  password: string;
+  sections: string[];
+  frontend_prefs?: Record<string, string>;
+}): Promise<void> {
   return invoke("export_config_backup", args);
 }
 

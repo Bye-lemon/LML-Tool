@@ -220,7 +220,12 @@ export function useMcpIntegrationMutation() {
 
 export function useExportConfigBackupMutation() {
   return useMutation({
-    mutationFn: (args: { path: string; password: string; sections: string[] }) => api.exportConfigBackup(args),
+    mutationFn: (args: {
+      path: string;
+      password: string;
+      sections: string[];
+      frontend_prefs?: Record<string, string>;
+    }) => api.exportConfigBackup(args),
   });
 }
 

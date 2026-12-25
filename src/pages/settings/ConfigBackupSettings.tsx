@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { useTheme } from "next-themes";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Copy, Download, Eye, Upload } from "@/components/ui/fluent-icons";
 import { toast } from "@/lib/toast";
@@ -19,14 +20,35 @@ import {
   useImportConfigBackupMutation,
   usePreviewConfigBackupMutation,
 } from "@/hooks/useMutations";
-import type { BackupPreviewDto } from "@/lib/tauri-commands";
+import type { BackupPreviewDto, ImportBackupResultDto } from "@/lib/tauri-commands";
 import { isTauriRuntime } from "@/lib/tools";
+import { applyImportedFrontendPrefs, collectBackupFrontendPrefs } from "@/lib/backup-frontend-prefs";
 
 type ImportMode = "merge" | "replace";
 
 interface ImportResultView {
   message: string;
   backupPath: string | null;
+  frontendPrefsCount: number;
+  themeMode: string | null;
+}
+
+/**
+ * 把导入结果中的前端偏好写回 localStorage，并同步 next-themes 的实时主题状态。
+ * 返回应传给 next-themes setTheme 的目标主题（无同步需求时为 null）。
+ */
+function applyBackupResultPrefs(result: ImportBackupResultDto, mode: ImportMode): string | null {
+  const prefs = result.imported_frontend_prefs ?? {};
+  if (Object.keys(prefs).length === 0 && !result.imported_theme_mode) return null;
+  applyImportedFrontendPrefs(mode, prefs, result.imported_theme_mode ?? undefined);
+  const themeKey = "lml-tool-theme";
+  const explicitTheme = prefs[themeKey];
+  const importedThemeMode = result.imported_theme_mode;
+  if (typeof explicitTheme === "string" && explicitTheme.length > 0) return explicitTheme;
+  if (importedThemeMode === "light" || importedThemeMode === "dark" || importedThemeMode === "system") {
+    return importedThemeMode;
+  }
+  return null;
 }
 
 const PRE_IMPORT_BACKUP_HINT = "%USERPROFILE%\\.lml-tool\\backups";
@@ -42,6 +64,8 @@ export default function ConfigBackupSettings() {
   const exportBackup = useExportConfigBackupMutation();
   const previewBackup = usePreviewConfigBackupMutation();
   const importBackup = useImportConfigBackupMutation();
+  // next-themes 在无 ThemeProvider 时（如单测直接渲染本组件）返回 no-op setTheme，不会抛错。
+  const { setTheme } = useTheme();
 
   const [exportSections, setExportSections] = useState<Set<string>>(
     () => new Set(sections.map((section) => section.id)),
@@ -116,10 +140,12 @@ export default function ConfigBackupSettings() {
       if (!path) return;
 
       setExportStatus("正在加载密钥并加密配置…");
+      const frontendPrefs = exportSections.has("ui_preferences") ? collectBackupFrontendPrefs() : undefined;
       await exportBackup.mutateAsync({
         path,
         password: exportPassword,
         sections: Array.from(exportSections),
+        frontend_prefs: frontendPrefs,
       });
       toast.success("配置备份已导出");
     } catch (e) {
@@ -184,13 +210,20 @@ export default function ConfigBackupSettings() {
         mode: importMode,
         sections: Array.from(importSections),
       });
+      const nextTheme = applyBackupResultPrefs(result, importMode);
+      if (nextTheme) setTheme(nextTheme);
       toast.success(result.message);
-      setImportResult({ message: result.message, backupPath: result.pre_import_backup ?? null });
+      setImportResult({
+        message: result.message,
+        backupPath: result.pre_import_backup ?? null,
+        frontendPrefsCount: Object.keys(result.imported_frontend_prefs ?? {}).length,
+        themeMode: result.imported_theme_mode ?? null,
+      });
       setBackupCopied(false);
     } catch (e) {
       toast.error(String(e));
     }
-  }, [importPath, importPassword, importMode, importSections, preview, importBackup]);
+  }, [importPath, importPassword, importMode, importSections, preview, importBackup, setTheme]);
 
   const copyBackupPath = useCallback(async (path: string) => {
     try {
@@ -397,6 +430,14 @@ export default function ConfigBackupSettings() {
           {importResult ? (
             <div className="bg-muted/30 space-y-3 rounded-md border p-4 text-sm" role="status" aria-live="polite">
               <p className="font-medium">{importResult.message}</p>
+              {importResult.frontendPrefsCount > 0 || importResult.themeMode ? (
+                <p className="text-muted-foreground">
+                  {importResult.frontendPrefsCount > 0
+                    ? `已同步 ${importResult.frontendPrefsCount} 项前端偏好到本机`
+                    : "已同步主题设置到本机"}
+                  {importResult.themeMode ? `（主题：${importResult.themeMode}）` : ""}
+                </p>
+              ) : null}
               {importResult.backupPath ? (
                 <div className="space-y-2">
                   <p className="text-muted-foreground">导入前的自动备份</p>

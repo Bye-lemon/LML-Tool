@@ -184,13 +184,13 @@ fn effective_config_dir() -> PathBuf {
 }
 
 #[cfg(test)]
-fn set_test_home(home: PathBuf) {
+pub(crate) fn set_test_home(home: PathBuf) {
     let mut guard = TEST_HOME_DIR.lock().expect("test home lock");
     *guard = Some(home);
 }
 
 #[cfg(test)]
-fn clear_test_home() {
+pub(crate) fn clear_test_home() {
     let mut guard = TEST_HOME_DIR.lock().expect("test home lock");
     *guard = None;
 }
