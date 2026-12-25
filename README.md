@@ -22,7 +22,7 @@
 
 ### 下载 Windows 安装包
 
-从 [GitHub Releases](https://github.com/Bye-lemon/lml-tookits/releases) 选择 Windows x64 安装包：NSIS 用于常规安装，MSI 用于 Windows Installer 部署。当前源码版本为 `3.0.16`，不代表对应安装包已发布；可下载的公开版本仍为 2026-10-10 核查到的 v0.2.9：
+从 [GitHub Releases](https://github.com/Bye-lemon/lml-tookits/releases) 选择 Windows x64 安装包：NSIS 用于常规安装，MSI 用于 Windows Installer 部署。当前源码版本为 `3.2.0`，不代表对应安装包已发布；可下载的公开版本仍为 2026-10-10 核查到的 v0.2.9：
 
 - [v0.2.9 · NSIS 安装程序](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64-setup.exe)
 - [v0.2.9 · MSI 安装程序](https://github.com/Bye-lemon/lml-tookits/releases/download/v0.2.9/lml-tool_0.2.9_x64_zh-CN.msi)
@@ -31,7 +31,7 @@
 
 ### 从源码运行
 
-准备 [Node.js 22.12.0 或更新版本](https://nodejs.org/)、[Rust](https://www.rust-lang.org/tools/install) 及 [Tauri 的 Windows 开发依赖](https://v2.tauri.app/start/prerequisites/)（C++ 构建工具与 WebView2）。
+准备 [Node.js 22.18.0 或更新版本](https://nodejs.org/)、[Rust](https://www.rust-lang.org/tools/install) 及 [Tauri 的 Windows 开发依赖](https://v2.tauri.app/start/prerequisites/)（C++ 构建工具与 WebView2）。
 
 ```powershell
 npm install

@@ -24,6 +24,7 @@ npm run lint:compiler
 npm run format:check
 npm test                 # Vitest + pre-commit hook 测试
 npm run test:affected    # 只跑改动影响的测试；命中共享面自动回退全量
+npm run bump -- patch    # 只同步版本并提交；手动 PR，合并后按 windows-release.md 打标签
 cd src-tauri; cargo test --lib
 npx tauri build --bundles msi   # 只构建 MSI；允许一次 danger-full-access
 ```

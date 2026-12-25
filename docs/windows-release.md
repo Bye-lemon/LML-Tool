@@ -4,9 +4,26 @@
 
 下载入口与安装包状态见 [README：开始使用](../README.md#开始使用)。源码版本以 `package.json` 为准，最新已发布版本以 GitHub Releases 为准。本地验收包、源码标签和失败的 Release 工作流都不构成公开发布。
 
-`Bye-lemon/lml-tookits` 的 [Release 工作流](../.github/workflows/release.yml) 配置为：执行质量检查，构建 NSIS/MSI 并上传到草稿 Release（`releaseDraft: true`）。审核安装、升级和卸载结果后再发布草稿，发布前不会进入 `releases/latest` 更新通道。
+`Bye-lemon/lml-tookits` 的 [Release 工作流](../.github/workflows/release.yml) 在推送版本标签后校验该提交已通过 CI，构建 NSIS/MSI 并上传到草稿 Release（`releaseDraft: true`）。审核安装、升级和卸载结果后再发布草稿，发布前不会进入 `releases/latest` 更新通道。
 
-发布必须使用与应用版本一致的标签，格式为 `v<应用版本>`；当前源码版本对应 `v3.0.12`。标签存在不表示发布成功。手动运行工作流也需选择对应标签；分支触发、版本不匹配或缺少签名配置会在构建发布产物前明确失败。
+发布必须使用与应用版本一致的标签，格式为 `v<应用版本>`。标签存在不表示发布成功。手动运行工作流也需选择对应标签；分支触发、版本不匹配、标签提交未通过 CI 或缺少签名配置会在构建发布产物前明确失败。
+
+## 版本升级与标签
+
+根目录 [bumpp 配置](../bump.config.ts) 把版本号同步到 `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock`。`bumpp` 固定为开发依赖，只创建版本提交，不创建标签，也不推送。
+
+先确保工作区干净并同步 `master`，再从它建立发布分支，例如 `release/v3.2.1`。在仓库根目录按升级幅度运行 `npm run bump -- patch`，或传入确切版本号 `npm run bump -- 3.2.1`。确认后 bumpp 生成提交信息为 `chore(release): 发布 <版本>` 的提交；核对 diff 并完成相应验证后，推送发布分支并手动创建合入 `master` 的 PR。
+
+PR 合并并且合并提交在 `master` 上的 CI 通过后，再在该提交上创建与版本一致的附注标签并推送：
+
+```powershell
+git switch master
+git pull --ff-only
+git tag -a v3.2.1 -m "lml-tool 3.2.1"
+git push origin v3.2.1
+```
+
+推送 `v*` 标签会触发 Release 工作流。不要在 PR 合并前打标签，因为升级提交不是合并提交，提前发布的标签不会指向 `master` 的合并结果。
 
 工作流的 Release 说明模板使用 `lml-tool_*_x64-setup.exe` 和 `lml-tool_*_x64.msi`。GitHub 会把非 ASCII 的产品名从资产文件名里清掉（产品名是「英平的工具箱」），所以工作流用 `releaseAssetNamePattern` 固定 ASCII 前缀 `lml-tool`；安装后的显示名、快捷方式与窗口标题仍是中文。已发布 `v0.2.9` 的附件同样使用 `lml-tool_0.2.9_*`。
 

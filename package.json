@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "ipc:generate": "node scripts/generate-ipc-types.mjs",
@@ -27,6 +27,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.{ts,tsx,mjs}\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "check:agent": "node scripts/check-agent-config.mjs",
+    "bump": "bumpp",
     "knip": "knip",
     "licenses:generate": "node scripts/generate-third-party-licenses.mjs",
     "licenses:check": "node scripts/generate-third-party-licenses.mjs --check",
@@ -67,6 +68,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "babel-plugin-react-compiler": "1.0.0",
+    "bumpp": "12.3.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
