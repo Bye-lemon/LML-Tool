@@ -1,11 +1,21 @@
 //! Read-only diagnostics and explicitly requested probes. Tests use injected executors.
+#[path = "network_diagnostics/dns.rs"]
+mod dns;
+#[path = "network_diagnostics/icmp.rs"]
+mod icmp;
 #[path = "network_diagnostics/probe.rs"]
 mod probe;
+#[path = "network_diagnostics/routes.rs"]
+mod routes;
 #[path = "network_diagnostics/snapshots.rs"]
 mod snapshots;
 
-pub use probe::{ProbeRequest, ProbeResult};
+#[allow(unused_imports)]
+pub use probe::{PingReply, PingReport, PingTarget, ProbeRequest, ProbeResult};
 pub use snapshots::{NetworkDiagnostics, PortMonitorSnapshot};
+
+/// Shared by DNS/TCP/ICMP probes: at most two native probes may run at once.
+static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 #[tauri::command]
 pub async fn read_network_diagnostics() -> Result<NetworkDiagnostics, String> {
@@ -23,13 +33,19 @@ pub async fn read_network_diagnostics() -> Result<NetworkDiagnostics, String> {
 
 #[tauri::command]
 pub async fn run_network_probe(request: ProbeRequest) -> Result<ProbeResult, String> {
-    static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     // Invalid targets never reach a native executor or consume a queued slot.
     probe::validate_request(&request)?;
     let _permit = PROBES
         .try_acquire()
         .map_err(|_| "已有两个探测正在进行，请等待完成")?;
     probe::run(&probe::NativeProbe, request).await
+}
+
+/// Flushes the Windows DNS Client resolver cache. Only the native call's acceptance is
+/// reported; the API does not expose how many entries were removed.
+#[tauri::command]
+pub async fn flush_dns_cache() -> Result<(), String> {
+    crate::blocking::run(dns::flush_cache).await?
 }
 
 #[tauri::command]

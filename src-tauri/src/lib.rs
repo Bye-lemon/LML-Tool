@@ -246,6 +246,7 @@ pub fn run() {
             wifi_triggers::list_wifi_ssid_options,
             commands::read_network_diagnostics,
             commands::run_network_probe,
+            commands::flush_dns_cache,
             commands::capture_port_monitor_snapshot,
             commands::list_image_gen_tasks,
             commands::enqueue_image_gen_task,

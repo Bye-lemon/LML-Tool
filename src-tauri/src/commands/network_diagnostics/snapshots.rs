@@ -12,12 +12,18 @@ pub struct Adapter {
     pub description: String,
     pub addresses: Vec<String>,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Route {
     pub interface: String,
     pub destination: String,
     pub next_hop: String,
     pub metric: u32,
+    /// "ipv4" or "ipv6".
+    pub family: String,
+    /// True when the next hop is the unspecified all-zero address (directly connected).
+    pub on_link: bool,
+    /// True for a zero-length destination prefix (0.0.0.0/0 or ::/0).
+    pub is_default: bool,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Dns {
@@ -95,9 +101,9 @@ pub(super) fn read_network() -> Result<NetworkDiagnostics, String> {
                 })
                 .collect()
         });
-        let routes = section(|| {
-            Wmi::connect(r"ROOT\StandardCimv2")?.query("SELECT * FROM MSFT_NetRoute WHERE DestinationPrefix = '0.0.0.0/0' OR DestinationPrefix = '::/0'")?.iter().map(|row| Ok(Route { interface: row.string("InterfaceAlias")?, destination: row.string("DestinationPrefix")?, next_hop: row.string("NextHop")?, metric: row.number("RouteMetric")? })).collect()
-        });
+        // Full active IPv4 + IPv6 table through IP Helper; a read failure stays a partial
+        // section error instead of an empty successful list.
+        let routes = section(super::routes::read_routes);
         let dns = section(|| {
             Wmi::connect(r"ROOT\StandardCimv2")?
                 .query("SELECT * FROM MSFT_DNSClientServerAddress")?
@@ -267,5 +273,31 @@ mod tests {
         ] {
             assert!(parse_ports(&invalid).is_err());
         }
+    }
+    #[test]
+    fn routes_keep_snake_case_fields_and_expose_family_on_link_default_flags() {
+        let report = parse_network(r#"{"captured_at":"mock-time","adapters":{"data":[],"error":null},"routes":{"data":[{"interface":"以太网","destination":"0.0.0.0/0","next_hop":"192.168.1.1","metric":25,"family":"ipv4","on_link":false,"is_default":true},{"interface":"以太网","destination":"192.168.1.0/24","next_hop":"0.0.0.0","metric":0,"family":"ipv4","on_link":true,"is_default":false},{"interface":"以太网","destination":"fe80::/64","next_hop":"::","metric":256,"family":"ipv6","on_link":true,"is_default":false}],"error":null},"dns":{"data":[],"error":null},"proxy":{"data":null,"error":"mock"}}"#).unwrap();
+        let routes = report.routes.data.unwrap();
+        assert_eq!(routes.len(), 3);
+        assert_eq!(routes[0].family, "ipv4");
+        assert!(routes[0].is_default);
+        assert!(!routes[0].on_link);
+        assert_eq!(routes[1].destination, "192.168.1.0/24");
+        assert!(routes[1].on_link);
+        assert!(!routes[1].is_default);
+        assert_eq!(routes[2].family, "ipv6");
+        assert_eq!(routes[2].next_hop, "::");
+        assert!(routes[2].on_link);
+
+        let json = serde_json::to_value(&routes[1]).unwrap();
+        assert_eq!(json["interface"], "以太网");
+        assert_eq!(json["next_hop"], "0.0.0.0");
+        assert_eq!(json["family"], "ipv4");
+        assert_eq!(json["on_link"], true);
+        assert_eq!(json["is_default"], false);
+        assert!(json.get("onLink").is_none() && json.get("nextHop").is_none());
+        // A route payload without the new flags is rejected instead of silently defaulting.
+        let legacy = r#"{"interface":"以太网","destination":"0.0.0.0/0","next_hop":"192.168.1.1","metric":25}"#;
+        assert!(serde_json::from_str::<Route>(legacy).is_err());
     }
 }

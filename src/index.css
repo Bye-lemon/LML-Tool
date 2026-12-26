@@ -292,11 +292,12 @@ html[data-window-backdrop="mica"] .app-content {
 }
 
 .animate-shimmer {
+  /* muted equals the card surface in dark themes; derive the sweep from muted-foreground so it stays visible. */
   background-image: linear-gradient(
     90deg,
-    var(--muted) 0%,
-    color-mix(in srgb, var(--muted) 55%, transparent) 45%,
-    var(--muted) 90%
+    color-mix(in srgb, var(--muted-foreground) 14%, transparent) 0%,
+    color-mix(in srgb, var(--muted-foreground) 28%, transparent) 45%,
+    color-mix(in srgb, var(--muted-foreground) 14%, transparent) 90%
   );
   background-size: 200% 100%;
 }
