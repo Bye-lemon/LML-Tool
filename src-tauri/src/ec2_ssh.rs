@@ -22,6 +22,14 @@ fn store_lock() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum SshIpSource {
+    #[default]
+    Public,
+    Private,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Binding {
@@ -30,18 +38,14 @@ pub struct Binding {
     #[serde(default)]
     pub instance_id: String,
     pub ssh_host: String,
-    #[serde(default = "default_source")]
-    pub source: String,
+    #[serde(default)]
+    pub source: SshIpSource,
     #[serde(default)]
     pub auto_sync: bool,
     #[serde(default)]
     pub last_ip: String,
     #[serde(default)]
     pub last_synced_at: u64,
-}
-
-fn default_source() -> String {
-    "public".to_string()
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -215,7 +219,7 @@ pub struct SyncResult {
 }
 
 pub(crate) async fn current_ip(binding: &Binding) -> Result<String, String> {
-    if binding.source == "private" {
+    if binding.source == SshIpSource::Private {
         let detail =
             get_ec2_instance_detail_impl(binding.tenant_id.clone(), binding.machine_key.clone())
                 .await?;
@@ -393,7 +397,7 @@ pub(crate) async fn sync_all() -> Vec<(Binding, SyncResult)> {
             }
         };
         for binding in items {
-            let ip = if binding.source == "private" {
+            let ip = if binding.source == SshIpSource::Private {
                 match get_ec2_instance_detail_impl(
                     binding.tenant_id.clone(),
                     binding.machine_key.clone(),
@@ -689,7 +693,7 @@ mod tests {
             machine_key: "web".into(),
             instance_id: "i-1".into(),
             ssh_host: "prod-web".into(),
-            source: "public".into(),
+            source: SshIpSource::Public,
             auto_sync: true,
             last_ip: last_ip.into(),
             last_synced_at: 0,

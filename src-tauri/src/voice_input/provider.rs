@@ -63,12 +63,16 @@ impl VoiceProviderSettings {
     }
 }
 
-pub fn load_provider_settings() -> Result<VoiceProviderSettings, String> {
-    if let Some(cfg) = unified_config::read_settings(
+pub(crate) fn load_stored_provider_settings() -> Result<Option<VoiceProviderSettings>, String> {
+    unified_config::read_settings(
         "voice_service",
         "voice-service.json",
         VoiceProviderSettings::validate,
-    )? {
+    )
+}
+
+pub fn load_provider_settings() -> Result<VoiceProviderSettings, String> {
+    if let Some(cfg) = load_stored_provider_settings()? {
         return Ok(cfg);
     }
     // Zero-loss upgrade: if not yet configured independently, mirror the current LLM registry.
@@ -97,6 +101,15 @@ pub fn save_provider_settings(cfg: VoiceProviderSettings) -> Result<(), String> 
         VoiceProviderSettings::validate,
         |_| Ok((normalized, ())),
     )
+}
+
+pub(crate) fn clear_stored_provider_settings() -> Result<(), String> {
+    unified_config::update_config(|root| {
+        if let Some(table) = root.as_table_mut() {
+            table.remove("voice_service");
+        }
+        Ok(())
+    })
 }
 
 fn resolve_llm_settings(cfg: &VoiceProviderSettings) -> Result<llm::LlmSettings, String> {
@@ -192,7 +205,7 @@ impl DeepSeekConfig {
 
 /// 页面自动化的接口地址同时用于语音输入：聊天走 OpenAI 兼容路径，转写走
 /// DeepSeek 的 `/v1/tools/asr`。只接受可推导出这两个路径的根地址。
-fn endpoints(raw: &str) -> Result<(String, String), String> {
+pub(crate) fn endpoints(raw: &str) -> Result<(String, String), String> {
     let raw = raw.trim();
     if raw.is_empty() {
         return Err("DeepSeek 接口地址不能为空。".into());

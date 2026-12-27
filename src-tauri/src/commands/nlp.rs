@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -12,7 +12,8 @@ use tokenizers::Tokenizer;
 
 const MAX_FILE: usize = 64 * 1024 * 1024;
 type Loaded = HashMap<String, Arc<Tokenizer>>;
-static LOADED: OnceLock<Mutex<Loaded>> = OnceLock::new();
+#[derive(Clone, Default)]
+pub struct LoadedTokenizers(Arc<Mutex<Loaded>>);
 pub(super) static DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static PROGRESS: Mutex<Option<DownloadProgress>> = Mutex::new(None);
 static TOKENIZER_OPERATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -200,11 +201,8 @@ pub(super) fn parse(id: &str, bytes: &[u8]) -> Result<(TokenizerInfo, Tokenizer)
     Ok((info, tokenizer))
 }
 
-fn remember(id: String, tokenizer: Tokenizer) -> Result<(), String> {
-    let mut loaded = LOADED
-        .get_or_init(Default::default)
-        .lock()
-        .map_err(|e| e.to_string())?;
+fn remember(loaded: &LoadedTokenizers, id: String, tokenizer: Tokenizer) -> Result<(), String> {
+    let mut loaded = loaded.0.lock().map_err(|e| e.to_string())?;
     if loaded.len() >= 4 {
         loaded.clear();
     }
@@ -214,15 +212,17 @@ fn remember(id: String, tokenizer: Tokenizer) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn nlp_load_tokenizer(
+    loaded: tauri::State<'_, LoadedTokenizers>,
     model: String,
     source: String,
     on_progress: tauri::ipc::Channel<DownloadProgress>,
 ) -> Result<TokenizerInfo, crate::error::AppError> {
-    nlp_load_tokenizer_cmd_inner(model, source, on_progress)
+    nlp_load_tokenizer_cmd_inner(loaded.inner().clone(), model, source, on_progress)
         .await
         .map_err(crate::error::AppError::Internal)
 }
 async fn nlp_load_tokenizer_cmd_inner(
+    loaded: LoadedTokenizers,
     model: String,
     source: String,
     on_progress: tauri::ipc::Channel<DownloadProgress>,
@@ -262,7 +262,7 @@ async fn nlp_load_tokenizer_cmd_inner(
     ));
     *TOKENIZER_ACTIVITY.lock().map_err(|e| e.to_string())? = Some(activity.clone());
     publish_progress(true);
-    let result = load_tokenizer_file(id, origin).await;
+    let result = load_tokenizer_file(&loaded, id, origin).await;
     let cancelled = tokenizer_cancelled();
     if let Ok(mut state) = PROGRESS.lock() {
         if let Some(state) = state.as_mut() {
@@ -387,7 +387,11 @@ pub(super) async fn fetch_bytes(client: &reqwest::Client, url: &str) -> Result<V
     Ok(bytes)
 }
 
-async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo, String> {
+async fn load_tokenizer_file(
+    loaded: &LoadedTokenizers,
+    id: String,
+    origin: String,
+) -> Result<TokenizerInfo, String> {
     // 等缓存锁时也要能被取消：embedding 下载可能已经占着这把锁很久。
     let lock = DOWNLOAD.lock();
     tokio::pin!(lock);
@@ -454,13 +458,13 @@ async fn load_tokenizer_file(id: String, origin: String) -> Result<TokenizerInfo
         Ok(())
     })
     .await??;
-    remember(id, tokenizer)?;
+    remember(loaded, id, tokenizer)?;
     Ok(info)
 }
 
 #[tauri::command]
 pub fn nlp_list_tokenizers() -> Result<Vec<TokenizerInfo>, crate::error::AppError> {
-    nlp_list_tokenizers_cmd_inner().map_err(crate::error::AppError::Internal)
+    nlp_list_tokenizers_cmd_inner().map_err(crate::error::AppError::Io)
 }
 fn nlp_list_tokenizers_cmd_inner() -> Result<Vec<TokenizerInfo>, String> {
     let dir = super::nlp_cache::cache_root()?;
@@ -537,15 +541,17 @@ fn encode(tokenizer: &Tokenizer, text: &str, special: bool) -> Result<TokenResul
 
 #[tauri::command]
 pub async fn nlp_encode(
+    loaded: tauri::State<'_, LoadedTokenizers>,
     model: String,
     text: String,
     special: bool,
 ) -> Result<TokenResult, crate::error::AppError> {
-    nlp_encode_cmd_inner(model, text, special)
+    nlp_encode_cmd_inner(loaded.inner().clone(), model, text, special)
         .await
         .map_err(crate::error::AppError::Internal)
 }
 async fn nlp_encode_cmd_inner(
+    loaded: LoadedTokenizers,
     model: String,
     text: String,
     special: bool,
@@ -555,8 +561,8 @@ async fn nlp_encode_cmd_inner(
     }
     let id = model_id(&model)?;
     crate::blocking::run(move || {
-        let tokenizer = LOADED
-            .get_or_init(Default::default)
+        let tokenizer = loaded
+            .0
             .lock()
             .map_err(|e| e.to_string())?
             .get(&id)
@@ -567,10 +573,9 @@ async fn nlp_encode_cmd_inner(
                 let bytes =
                     std::fs::read(cache_file(&id)?).map_err(|_| "请先下载并加载 Tokenizer")?;
                 let (_, tokenizer) = parse(&id, &bytes)?;
-                remember(id.clone(), tokenizer)?;
-                LOADED
-                    .get()
-                    .unwrap()
+                remember(&loaded, id.clone(), tokenizer)?;
+                loaded
+                    .0
                     .lock()
                     .map_err(|e| e.to_string())?
                     .get(&id)

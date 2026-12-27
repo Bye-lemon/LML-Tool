@@ -51,6 +51,22 @@ vi.mock("@/lib/tauri-commands", () => ({
     ],
   }),
   listNetworkInterfaces: async () => ["Ethernet"],
+  getLlmRegistry: async () => ({
+    active: "deepseek",
+    services: {
+      deepseek: {
+        label: "DeepSeek 官方",
+        base_url: "https://api.deepseek.com/v1",
+        api_key: "",
+        model: "deepseek-flash",
+      },
+      openai: { label: "OpenAI", base_url: "https://api.openai.com/v1", api_key: "", model: "gpt-4o-mini" },
+    },
+  }),
+  getImageGenServices: async () => ({
+    active: "img_main",
+    services: [{ id: "img_main", label: "主生图服务", model: "gpt-image-2", base_url: "https://api.openai.com/v1" }],
+  }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: () => {

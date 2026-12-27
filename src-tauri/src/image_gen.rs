@@ -2,11 +2,10 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use base64::Engine;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -17,21 +16,16 @@ const ERR_BODY_MAX: usize = 800;
 const MAX_EDIT_IMAGES: usize = 16;
 const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_RESPONSE_IMAGES: usize = 16;
-
-fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
-        // Some compatible gateways reject requests without a User-Agent before authentication.
-        .user_agent(concat!("lml-tool/", env!("CARGO_PKG_VERSION")))
-        .use_rustls_tls()
-        .timeout(Duration::from_secs(300))
-        .connect_timeout(Duration::from_secs(30))
-}
+const IMAGE_GEN_USER_AGENT: &str = concat!("lml-tool/", env!("CARGO_PKG_VERSION"));
+const IMAGE_GEN_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Image generation may involve long prompts and large base64 response bodies.
-/// Use a dedicated client with extended timeout and body size limit.
-fn http_client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| client_builder().build().expect("image gen reqwest client"))
+/// Reuse the shared client pool while overriding User-Agent and request timeout.
+fn post_request(url: &str) -> Result<reqwest::RequestBuilder, String> {
+    Ok(crate::http_client::shared()?
+        .post(url)
+        .header(USER_AGENT, IMAGE_GEN_USER_AGENT)
+        .timeout(IMAGE_GEN_TIMEOUT))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, specta::Type)]
@@ -556,8 +550,7 @@ pub async fn generate_images(req: &ImageGenRequest) -> Result<Vec<GeneratedImage
         }
     }
 
-    let resp = http_client()
-        .post(&url)
+    let resp = post_request(&url)?
         .headers(headers)
         .json(&body)
         .send()
@@ -661,8 +654,7 @@ pub async fn edit_images(req: &ImageEditRequest) -> Result<Vec<GeneratedImage>, 
         form = form.part("mask", part);
     }
 
-    let resp = http_client()
-        .post(&url)
+    let resp = post_request(&url)?
         .header(AUTHORIZATION, format!("Bearer {key}"))
         .multipart(form)
         .send()
@@ -724,12 +716,13 @@ mod tests {
                 .unwrap();
             String::from_utf8(request).unwrap().to_lowercase()
         });
-        client_builder()
+        reqwest::Client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(5))
             .build()
             .unwrap()
             .post(format!("http://{address}/v1/images/generations"))
+            .header(USER_AGENT, IMAGE_GEN_USER_AGENT)
             .send()
             .await
             .unwrap();

@@ -19,8 +19,36 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup_script: Option<SetupScriptSelection>,
     pub network: Option<NetworkSelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<ModelsSelection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub triggers: Vec<WifiTrigger>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+pub struct ModelsSelection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llm_service_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_gen_service_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_llm_service_id: Option<String>,
+}
+
+impl ModelsSelection {
+    pub fn is_empty(&self) -> bool {
+        self.llm_service_id
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+            && self
+                .image_gen_service_id
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+            && self
+                .voice_llm_service_id
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct WifiTrigger {
@@ -122,6 +150,7 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
         && scene.proxy.is_none()
         && scene.setup_script.is_none()
         && scene.network.is_none()
+        && scene.models.as_ref().is_none_or(ModelsSelection::is_empty)
     {
         return Err("请选择至少一项变更".into());
     }
@@ -162,6 +191,23 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
         .is_some_and(|n| n.profile_id.is_empty() || n.interface.trim().is_empty())
     {
         return Err("网络变更需要 Profile 和目标网卡".into());
+    }
+    if let Some(models) = &scene.models {
+        for (label, value) in [
+            ("模型服务（LLM）", &models.llm_service_id),
+            ("图像生成服务", &models.image_gen_service_id),
+            ("语音服务", &models.voice_llm_service_id),
+        ] {
+            if let Some(id) = value {
+                if id.is_empty()
+                    || id.trim() != id
+                    || id.chars().count() > 80
+                    || id.chars().any(char::is_control)
+                {
+                    return Err(format!("{label} 的服务 ID 无效"));
+                }
+            }
+        }
     }
     validate_wifi_triggers(&scene.triggers)?;
     Ok(())
@@ -553,6 +599,41 @@ pub mod native;
 mod tests {
     use super::*;
     #[test]
+    fn models_only_scene_validates_and_preserves_legacy_serialization() {
+        let legacy = r#"{"id":"old","name":"旧模式","environment":[],"mirrors":[],"proxy":null,"network":null}"#;
+        let old: Scene = serde_json::from_str(legacy).unwrap();
+        assert!(old.models.is_none());
+        assert_eq!(serde_json::to_string(&old).unwrap(), legacy);
+
+        let models_scene = Scene {
+            id: "ai-dev".into(),
+            name: "AI 模式".into(),
+            models: Some(ModelsSelection {
+                llm_service_id: Some("deepseek".into()),
+                image_gen_service_id: Some("openai".into()),
+                voice_llm_service_id: Some("deepseek".into()),
+            }),
+            ..Default::default()
+        };
+        assert!(validate(&models_scene).is_ok());
+
+        let bad_models = Scene {
+            models: Some(ModelsSelection {
+                llm_service_id: Some(" bad ".into()),
+                ..Default::default()
+            }),
+            ..models_scene.clone()
+        };
+        assert!(validate(&bad_models).is_err());
+
+        let empty_models = Scene {
+            models: Some(ModelsSelection::default()),
+            ..models_scene
+        };
+        assert!(validate(&empty_models).is_err());
+    }
+
+    #[test]
     fn pac_mode_save_reads_back_address_and_resets_only_its_approval() {
         let _config = crate::unified_config::tests::TestConfigDir::new();
         crate::unified_config::write_full("[extension]\nkeep = true\n").unwrap();
@@ -844,6 +925,7 @@ mod tests {
                 sync_env: false,
             }),
             network: None,
+            models: None,
             setup_script: None,
             mirrors: vec![],
             triggers: vec![],

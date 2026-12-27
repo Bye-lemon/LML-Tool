@@ -1,5 +1,6 @@
 //! Public Ollama Library: the official registry v2 manifest/blob protocol, no daemon required.
 use super::*;
+use std::collections::HashMap;
 use std::path::Path;
 const REGISTRY: &str = "https://registry.ollama.ai";
 const MANIFEST_TYPE: &str = "application/vnd.docker.distribution.manifest.v2+json";

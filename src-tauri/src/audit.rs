@@ -51,12 +51,15 @@ fn append_log_line_to(path: &Path, line: &str) {
     let mut file = match OpenOptions::new().create(true).append(true).open(path) {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("audit_log: failed to open log file {:?}: {}", path, e);
+            crate::logging::error(
+                "audit",
+                format!("failed to open log file {:?}: {}", path, e),
+            );
             return;
         }
     };
     if let Err(e) = writeln!(file, "{line}") {
-        eprintln!("audit_log: failed to write log line: {}", e);
+        crate::logging::error("audit", format!("failed to write log line: {}", e));
     }
 }
 
@@ -72,13 +75,16 @@ fn write_log_line(filename: &str, kind: &str, data: serde_json::Value) {
     });
     let dir = log_dir();
     if let Err(e) = fs::create_dir_all(&dir) {
-        eprintln!("audit_log: failed to create log dir {:?}: {}", dir, e);
+        crate::logging::error(
+            "audit",
+            format!("failed to create log dir {:?}: {}", dir, e),
+        );
         return;
     }
     let line = match serde_json::to_string(&record) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("audit_log: failed to serialize record: {}", e);
+            crate::logging::error("audit", format!("failed to serialize record: {}", e));
             return;
         }
     };

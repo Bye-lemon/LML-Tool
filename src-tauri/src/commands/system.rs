@@ -342,7 +342,7 @@ pub fn nav_links_for_jump_list() -> Vec<(String, String)> {
 pub fn list_operation_logs(
     limit: Option<usize>,
 ) -> Result<Vec<AuditLogEntry>, crate::error::AppError> {
-    list_operation_logs_cmd_inner(limit).map_err(crate::error::AppError::Internal)
+    list_operation_logs_cmd_inner(limit).map_err(crate::error::AppError::Io)
 }
 fn list_operation_logs_cmd_inner(limit: Option<usize>) -> Result<Vec<AuditLogEntry>, String> {
     audit::read_operation_logs(limit.unwrap_or(100))

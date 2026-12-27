@@ -3,7 +3,8 @@ use serde_json::json;
 use crate::audit::{audit_command_err, audit_command_ok};
 use crate::error::AppError;
 use crate::ports::{
-    kill_process, list_listeners, lookup_port, KillProcessResultDto, PortListenerDto, PortLookupDto,
+    kill_process, list_listeners, lookup_port, KillProcessResultDto, PortKillState,
+    PortListenerDto, PortLookupDto,
 };
 
 #[tauri::command]
@@ -21,9 +22,11 @@ pub fn lookup_port_cmd(port: u16) -> Result<PortLookupDto, AppError> {
 
 #[tauri::command]
 pub async fn preview_kill_port_process_cmd(
+    state: tauri::State<'_, PortKillState>,
     listener: PortListenerDto,
 ) -> Result<crate::ports::KillProcessPreviewDto, AppError> {
-    crate::blocking::run(move || crate::ports::preview_kill_process(listener))
+    let state = state.inner().clone();
+    crate::blocking::run(move || crate::ports::preview_kill_process(&state, listener))
         .await
         .map_err(AppError::Internal)?
         .map_err(AppError::InvalidInput)
@@ -31,11 +34,13 @@ pub async fn preview_kill_port_process_cmd(
 
 #[tauri::command]
 pub async fn kill_port_process_cmd(
+    state: tauri::State<'_, PortKillState>,
     pid: u32,
     force: bool,
     confirm_token: String,
 ) -> Result<KillProcessResultDto, AppError> {
-    let res = crate::blocking::run(move || kill_process(pid, force, confirm_token))
+    let state = state.inner().clone();
+    let res = crate::blocking::run(move || kill_process(&state, pid, force, confirm_token))
         .await
         .map_err(AppError::Internal)?;
     match &res {

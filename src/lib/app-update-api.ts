@@ -4,7 +4,7 @@ import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 
 export interface UpdateInfo {
   version: string;
-  notes?: string;
+  notes: string | null;
 }
 export interface UpdateProgress {
   phase: "downloading" | "installing";
@@ -19,7 +19,7 @@ export function getUpdateChannelStatus() {
   return wrapSpecta(spectaCommands.getUpdateChannelStatus());
 }
 export function checkAppUpdate(): Promise<UpdateInfo | null> {
-  return wrapSpecta(spectaCommands.checkAppUpdate()) as Promise<UpdateInfo | null>;
+  return wrapSpecta(spectaCommands.checkAppUpdate());
 }
 export function installAppUpdate(version: string, onProgress: (progress: UpdateProgress) => void) {
   const channel = new Channel<UpdateProgress>();

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES } from "@/lib/routes";
-import { Download, RefreshCw } from "@/components/ui/fluent-icons";
+import { Download, RefreshCw, Search } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -10,12 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HealthMark, EvidenceMark } from "@/components/development/WorkbenchStatus";
+import { HealthMark } from "@/components/development/WorkbenchStatus";
 import { EcosystemPanel } from "@/components/development/EcosystemPanel";
 import { EcosystemRail } from "@/components/development/EcosystemRail";
+import { PathEvidenceDialog } from "@/components/development/PathEvidenceDialog";
 import { SourceEditor } from "@/components/development/SourceEditor";
+import { SourceTreeRail } from "@/components/development/SourceTreeRail";
 import { ToolDetailSheet } from "@/components/development/ToolDetailSheet";
-import { WorkbenchListRow } from "@/components/development/WorkbenchListRow";
 import { OperationsSheet } from "@/components/development/OperationsSheet";
 import { BackupsSheet } from "@/components/development/BackupsSheet";
 import {
@@ -31,11 +32,7 @@ import { developmentKeys, useDevelopmentOperations, useDevelopmentScan } from "@
 import { downloadDevelopmentReport, isDevelopmentOperationActive, toolHealth } from "@/lib/development-workbench";
 import { STATE_COPY } from "@/lib/state-copy";
 import * as api from "@/lib/development-workbench-api";
-import type {
-  WorkbenchOperation,
-  WorkbenchSource_Serialize as WorkbenchSource,
-  WorkbenchTool,
-} from "@/lib/generated/specta-bindings";
+import type { WorkbenchOperation, WorkbenchTool } from "@/lib/generated/specta-bindings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Tab = "tools" | "sources";
@@ -47,7 +44,7 @@ export default function DevelopmentWorkbenchPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [panel, setPanel] = useState<"operations" | "backups" | null>(null);
+  const [panel, setPanel] = useState<"operations" | "backups" | "path" | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
   const [expanded, setExpanded] = useState<{ group: WorkbenchGroupId; tool: string } | null>(null);
   const tab: Tab = params.get("tab") === "sources" ? "sources" : "tools";
@@ -71,9 +68,9 @@ export default function DevelopmentWorkbenchPage() {
   );
   const groupIssueCount = panelTools.filter((tool) => healthOf(tool) === "issue").length;
   const toolCounts = toolCountsByGroup(allTools);
+  const issueCounts = issueCountsByGroup(allTools, issueToolIds);
   const groupSources = sourcesOfGroup(allSources, group);
-  const visibleSources = filterSources(groupSources, search);
-  const selectedSource = groupSources.find((source) => source.id === sourceId) ?? visibleSources[0] ?? groupSources[0];
+  const selectedSource = allSources.find((source) => source.id === sourceId) ?? groupSources[0] ?? allSources[0];
   const running = operations.data?.some(isDevelopmentOperationActive) ?? false;
   const latestByTool = new Map<string, WorkbenchOperation>();
   for (const operation of operations.data ?? []) {
@@ -101,8 +98,8 @@ export default function DevelopmentWorkbenchPage() {
     setDetailTab("overview");
     update({ tab: "tools", ecosystem: group.id });
   }
-  function openSource(id: string) {
-    update({ tab: "sources", source: id, ecosystem: group.id });
+  function openSource(id: string, nextGroup: WorkbenchGroupId = group.id) {
+    update({ tab: "sources", source: id, ecosystem: nextGroup });
   }
   function refresh() {
     void scan.refetch();
@@ -128,6 +125,11 @@ export default function DevelopmentWorkbenchPage() {
         help="管理器由 WinGet 安装，运行时由各自管理器管版本；没有管理器的工具按 WinGet 单版本升级。软件源显示的是证据强度，不是故障判定。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {scan.data && (
+              <Button variant="outline" size="sm" onClick={() => setPanel("path")}>
+                PATH · {scan.data.pathEntries.length}
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => setPanel("operations")}>
               操作记录 {operations.data?.length ?? 0}
             </Button>
@@ -147,7 +149,7 @@ export default function DevelopmentWorkbenchPage() {
           </div>
         }
       />
-      <div className="space-y-3">
+      <div className="@container/dev min-w-0 space-y-3">
         <Tabs value={tab} onValueChange={(value) => update({ tab: value, ecosystem: group.id })}>
           <TabsList aria-label="开发环境视图">
             <TabsTrigger value="tools">工具 {allTools.length}</TabsTrigger>
@@ -159,51 +161,62 @@ export default function DevelopmentWorkbenchPage() {
           <QueryErrorState title="软件源扫描失败" error={sources.error} onRetry={() => void sources.refetch()} />
         )}
         {!scan.error && tab === "tools" && (
-          <div className="flex items-start gap-3">
-            <EcosystemRail label="工具分组" counts={toolCounts} selected={group.id} onSelect={selectGroup} />
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              {groupIssueCount > 0 && (
-                <div
-                  role="group"
-                  aria-label="按可用性筛选"
-                  className="border-warning/40 bg-warning-surface/30 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2"
-                >
-                  <HealthMark health="issue" />
-                  <span className="text-sm">{groupIssueCount} 个工具需要处理</span>
-                  <div className="grow" />
-                  <Button
-                    size="sm"
-                    variant={onlyIssues ? "secondary" : "outline"}
-                    aria-pressed={onlyIssues}
-                    onClick={() =>
-                      update({
-                        tab,
-                        ecosystem: group.id,
-                        tool: toolId,
-                        source: sourceId,
-                        health: onlyIssues ? null : "issue",
-                      })
-                    }
-                  >
-                    {onlyIssues ? "看全部" : "只看需要处理"}
-                  </Button>
+          <div className="grid min-w-0 gap-3 @min-[44rem]/dev:grid-cols-[15rem_minmax(0,1fr)] @min-[44rem]/dev:items-start @min-[64rem]/dev:grid-cols-[16.5rem_minmax(0,1fr)]">
+            <EcosystemRail
+              label="工具分组"
+              counts={toolCounts}
+              issueCounts={issueCounts}
+              selected={group.id}
+              onSelect={selectGroup}
+              header={
+                <div className="relative flex items-center">
+                  <Search className="text-muted-foreground pointer-events-none absolute left-2.5 h-3.5 w-3.5" />
+                  <Input
+                    className="h-8 w-full pl-8 text-xs"
+                    aria-label="搜索工具、版本或路径"
+                    placeholder="搜索工具、版本或路径"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
                 </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  className="w-56"
-                  aria-label="搜索工具、版本或路径"
-                  placeholder="搜索工具、版本或路径"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
+              }
+            />
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-muted-foreground text-xs" role="status" aria-label="筛选结果">
-                  显示 {visiblePanels.length} / {panelTools.length} 个生态面板
+                  <span className="text-foreground font-medium">{group.label}</span>
+                  {" · "}显示 {visiblePanels.length} / {panelTools.length} 个生态面板
                   {scan.data && ` · 检查于 ${new Date(scan.data.checkedAtMs).toLocaleString()}`}
                 </p>
+                {groupIssueCount > 0 && (
+                  <div
+                    role="group"
+                    aria-label="按可用性筛选"
+                    className="border-warning/40 bg-warning-surface/30 flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-1"
+                  >
+                    <HealthMark health="issue" />
+                    <span className="text-xs">{groupIssueCount} 个工具需要处理</span>
+                    <Button
+                      size="sm"
+                      variant={onlyIssues ? "secondary" : "outline"}
+                      aria-pressed={onlyIssues}
+                      onClick={() =>
+                        update({
+                          tab,
+                          ecosystem: group.id,
+                          tool: toolId,
+                          source: sourceId,
+                          health: onlyIssues ? null : "issue",
+                        })
+                      }
+                    >
+                      {onlyIssues ? "看全部" : "只看需要处理"}
+                    </Button>
+                  </div>
+                )}
               </div>
               {scan.isPending ? (
-                <div className="flex items-center gap-3 rounded-md border p-6 text-sm" role="status">
+                <div className="flex items-center gap-3 rounded-lg border p-6 text-sm" role="status">
                   <Spinner />
                   正在检查工具路径和版本，首次检测可能需要几十秒。
                 </div>
@@ -235,142 +248,55 @@ export default function DevelopmentWorkbenchPage() {
                     issue={(scan.data?.issues ?? []).find((item) => item.toolId === tool.id)}
                     last={latestByTool.get(tool.id)}
                     running={running}
-                    expanded={activePanel === tool.id}
+                    collapsible={panelTools.length > 1}
+                    expanded={panelTools.length <= 1 || activePanel === tool.id}
                     onToggle={() =>
                       setExpanded(
                         activePanel === tool.id ? { group: group.id, tool: "" } : { group: group.id, tool: tool.id },
                       )
                     }
                     onOpenTool={openTool}
-                    onOpenSource={openSource}
+                    onOpenSource={(id) => openSource(id, group.id)}
                     onOpenEnv={() => navigate(ROUTES.env)}
                   />
                 ))
-              )}
-              {scan.data && (
-                <details className="rounded-md border p-3">
-                  <summary className="cursor-pointer text-sm">PATH · {scan.data.pathEntries.length}</summary>
-                  <p className="text-muted-foreground my-3 text-xs">
-                    {scan.data.context} · {scan.data.directory}
-                  </p>
-                  <div
-                    role="region"
-                    aria-label="当前应用进程 PATH 目录"
-                    tabIndex={scan.data.pathEntries.length > 0 ? 0 : undefined}
-                    className="focus-windows max-h-72 overflow-auto"
-                  >
-                    {scan.data.pathEntries.length > 0 ? (
-                      <ol className="space-y-1.5">
-                        {scan.data.pathEntries.map((entry) => (
-                          <li key={entry.index} className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                            <span>{entry.index + 1}.</span>
-                            <span className="break-all">{entry.path}</span>
-                            {!entry.exists && <span className="text-warning">当前不可访问</span>}
-                            {entry.duplicate && <span className="text-muted-foreground">重复项</span>}
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="text-muted-foreground py-2 text-sm">当前进程 PATH 中没有目录条目。</p>
-                    )}
-                  </div>
-                </details>
               )}
             </div>
           </div>
         )}
         {!sources.error && tab === "sources" && (
-          <div className="flex items-start gap-3">
-            <EcosystemRail
-              label="软件源分组"
-              counts={sourceCountsByGroup(allSources)}
-              selected={group.id}
-              onSelect={selectGroup}
+          <div className="grid min-w-0 gap-3 @min-[44rem]/dev:grid-cols-[16.5rem_minmax(0,1fr)] @min-[44rem]/dev:items-start @min-[64rem]/dev:grid-cols-[18rem_minmax(0,1fr)]">
+            <SourceTreeRail
+              sources={allSources}
+              selectedGroup={group.id}
+              selectedSourceId={selectedSource?.id}
+              search={search}
+              onSearchChange={setSearch}
+              onSelectSource={(nextGroup, id) => openSource(id, nextGroup)}
             />
-            {groupSources.length === 0 ? (
+            {sources.isPending ? (
+              <div className="flex items-center gap-3 rounded-lg border p-6 text-sm" role="status">
+                <Spinner />
+                正在读取软件源…
+              </div>
+            ) : selectedSource ? (
+              <SourceEditor
+                key={selectedSource.id}
+                source={selectedSource}
+                onApplied={() => {
+                  void sources.refetch();
+                  void client.invalidateQueries({ queryKey: ["env"] });
+                }}
+              />
+            ) : (
               <EmptyState
-                className="flex-1 self-start"
+                className="self-start"
                 illustration={<DrawerArt className="w-[168px]" />}
                 title={STATE_COPY.unconfigured.title}
                 description={STATE_COPY.unconfigured.description}
                 quote={STATE_COPY.unconfigured.quote}
                 quoteBy={STATE_COPY.unconfigured.quoteBy}
               />
-            ) : (
-              <div className="grid min-w-0 flex-1 gap-3 @min-[56rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-                <section className="space-y-2 self-start rounded-md border p-3.5" aria-label={`${group.label} 软件源`}>
-                  <header className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-semibold">{group.label}</h2>
-                    <span className="text-muted-foreground text-xs">{groupSources.length} 个源</span>
-                  </header>
-                  {sources.isPending ? (
-                    <div className="flex items-center gap-3 rounded-md border p-6 text-sm" role="status">
-                      <Spinner />
-                      正在读取软件源…
-                    </div>
-                  ) : (
-                    <>
-                      <Input
-                        className="w-full"
-                        aria-label="搜索软件源"
-                        placeholder="搜索软件源"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                      />
-                      <div className="rounded-md border">
-                        {visibleSources.map((source) => (
-                          <WorkbenchListRow
-                            key={source.id}
-                            title={<span className="font-medium">{source.label}</span>}
-                            description={source.value ?? "地址待确认"}
-                            meta={<EvidenceMark status={source.status} />}
-                            actions={
-                              <Button
-                                size="sm"
-                                variant={selectedSource?.id === source.id ? "secondary" : "outline"}
-                                aria-pressed={selectedSource?.id === source.id}
-                                aria-label={`配置 ${source.label}`}
-                                onClick={() => openSource(source.id)}
-                              >
-                                编辑
-                              </Button>
-                            }
-                          />
-                        ))}
-                        {visibleSources.length === 0 && (
-                          <EmptyState
-                            className="border-0 bg-transparent px-3 py-6"
-                            illustration={<SearchArt className="w-[132px]" />}
-                            title={search.trim() ? STATE_COPY["no-results"].title : STATE_COPY.empty.title}
-                            description={
-                              search.trim() ? STATE_COPY["no-results"].description : STATE_COPY.empty.description
-                            }
-                            quote={search.trim() ? STATE_COPY["no-results"].quote : STATE_COPY.empty.quote}
-                            quoteBy={search.trim() ? STATE_COPY["no-results"].quoteBy : STATE_COPY.empty.quoteBy}
-                            action={
-                              search.trim() ? (
-                                <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                                  {STATE_COPY["no-results"].action}
-                                </Button>
-                              ) : undefined
-                            }
-                          />
-                        )}
-                      </div>
-                    </>
-                  )}
-                </section>
-                {selectedSource && (
-                  <SourceEditor
-                    key={selectedSource.id}
-                    source={selectedSource}
-                    onApplied={() => {
-                      void sources.refetch();
-                      void client.invalidateQueries({ queryKey: ["env"] });
-                    }}
-                  />
-                )}
-              </div>
             )}
           </div>
         )}
@@ -385,10 +311,11 @@ export default function DevelopmentWorkbenchPage() {
           running={running}
           initialTab={detailTab}
           onOpenTool={openTool}
-          onOpenSource={openSource}
+          onOpenSource={(id) => openSource(id, group.id)}
           onClose={closeTool}
         />
       )}
+      {panel === "path" && scan.data && <PathEvidenceDialog scan={scan.data} onClose={() => setPanel(null)} />}
       {panel === "operations" && <OperationsSheet onClose={() => setPanel(null)} />}
       {panel === "backups" && <BackupsSheet onClose={() => setPanel(null)} />}
     </>
@@ -406,24 +333,18 @@ function matchesSearch(tool: WorkbenchTool, tools: WorkbenchTool[], search: stri
   ].some((value) => value.toLocaleLowerCase().includes(query));
 }
 
-function filterSources(sources: WorkbenchSource[], search: string) {
-  const query = search.trim().toLocaleLowerCase();
-  if (!query) return sources;
-  return sources.filter((source) =>
-    [source.id, source.label, source.value ?? "", source.origin].some((value) =>
-      value.toLocaleLowerCase().includes(query),
-    ),
-  );
-}
-
 function toolCountsByGroup(tools: WorkbenchTool[]) {
   const counts = { base: 0, javascript: 0, python: 0, rust: 0, go: 0 } as Record<WorkbenchGroupId, number>;
   for (const group of WORKBENCH_GROUPS) counts[group.id] = panelsOf(tools, group).length;
   return counts;
 }
 
-function sourceCountsByGroup(sources: WorkbenchSource[]) {
+function issueCountsByGroup(tools: WorkbenchTool[], issueToolIds: Set<string>) {
   const counts = { base: 0, javascript: 0, python: 0, rust: 0, go: 0 } as Record<WorkbenchGroupId, number>;
-  for (const group of WORKBENCH_GROUPS) counts[group.id] = sourcesOfGroup(sources, group).length;
+  for (const group of WORKBENCH_GROUPS) {
+    counts[group.id] = panelsOf(tools, group).filter(
+      (tool) => toolHealth(tool, issueToolIds.has(tool.id)) === "issue",
+    ).length;
+  }
   return counts;
 }

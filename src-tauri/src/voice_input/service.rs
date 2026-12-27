@@ -471,7 +471,7 @@ fn run(
                     }
                     let target = reader.target()?;
                     #[cfg(debug_assertions)]
-                    eprintln!("Voice input target: {target:?}");
+                    crate::logging::info("voice_input", format!("target: {target:?}"));
                     id = session.begin(target.clone()).map_err(str::to_owned)?;
                     raw_text = None;
                     executable = reader.executable(&target).unwrap_or_default();
@@ -510,8 +510,7 @@ fn run(
                     if prepared.is_none() && recording.is_none() {
                         enabled.store(false, Ordering::Release);
                     }
-                    #[cfg(debug_assertions)]
-                    eprintln!("Voice input start failed: {error}");
+                    crate::logging::error("voice_input", format!("start failed: {error}"));
                     if !session.fail(id, error.clone()) {
                         session.error = Some(error);
                         session.phase = super::session::Phase::Failed;
@@ -730,10 +729,12 @@ fn run(
                 let delivery_started = Instant::now();
                 let delivery = reader.target().and_then(|current| {
                     if !session.claim_delivery(job_id, &current) {
-                        #[cfg(debug_assertions)]
-                        eprintln!(
-                            "Voice input target changed: expected={:?}, current={current:?}",
-                            session.target
+                        crate::logging::warn(
+                            "voice_input",
+                            format!(
+                                "target changed: expected={:?}, current={current:?}",
+                                session.target
+                            ),
                         );
                         return Err("输入目标已变化，结果已保留".into());
                     }
@@ -807,8 +808,10 @@ fn run(
                         }
                         Err(error) => {
                             delivery_state = "blocked".into();
-                            #[cfg(debug_assertions)]
-                            eprintln!("Voice input delivery failed: {error}");
+                            crate::logging::error(
+                                "voice_input",
+                                format!("delivery failed: {error}"),
+                            );
                             session.fail(job_id, error);
                             feedback = Some(Feedback::new("blocked"));
                         }

@@ -14,6 +14,8 @@ vi.mock("@/lib/tauri-commands", () => ({
   loadProxyConfig: async () => ({ server_profiles: [], bypass_profiles: [] }),
   loadNetworkConfig: async () => ({ profiles: [] }),
   listNetworkInterfaces: async () => [],
+  getLlmRegistry: async () => ({ active: "", services: {} }),
+  getImageGenServices: async () => ({ active: "", services: [] }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: () => {

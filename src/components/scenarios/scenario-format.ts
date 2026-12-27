@@ -1,5 +1,10 @@
 import type { EnvironmentScene, SceneRun } from "@/lib/environment-scenes";
-import type { NetworkConfigDto, ProxyConfigDto } from "@/lib/tauri-commands";
+import type {
+  ImageGenServicesResponseDto,
+  LlmRegistryDto,
+  NetworkConfigDto,
+  ProxyConfigDto,
+} from "@/lib/tauri-commands";
 import { proxyDisplay } from "@/lib/workbench-home";
 import { wifiTriggerSummary } from "@/lib/wifi-trigger";
 
@@ -13,6 +18,8 @@ export interface ScenarioConfigs {
   managers?: ScenarioEnvManager[];
   proxy?: ProxyConfigDto | null;
   network?: NetworkConfigDto | null;
+  llm?: LlmRegistryDto | null;
+  imageGen?: ImageGenServicesResponseDto | null;
 }
 
 export interface ScenarioDetailRow {
@@ -25,6 +32,7 @@ export interface ScenarioDetails {
   mirrors: { count: number; rows: ScenarioDetailRow[] };
   proxy: { count: number; rows: ScenarioDetailRow[] };
   network: { count: number; rows: ScenarioDetailRow[] };
+  models: { count: number; rows: ScenarioDetailRow[] };
   total: number;
 }
 
@@ -93,12 +101,40 @@ export function networkCardValue(scene: EnvironmentScene, configs: ScenarioConfi
   return profile?.ip || profile?.name || scene.network.profile_id;
 }
 
+export function modelsCount(scene: EnvironmentScene) {
+  const m = scene.models;
+  if (!m) return 0;
+  return [m.llm_service_id, m.image_gen_service_id, m.voice_llm_service_id].filter((v) => v?.trim()).length;
+}
+
+function llmLabel(configs: ScenarioConfigs, id: string) {
+  const svc = configs.llm?.services?.[id];
+  return svc?.label?.trim() || id;
+}
+
+function imageGenLabel(configs: ScenarioConfigs, id: string) {
+  const svc = configs.imageGen?.services?.find((item) => item.id === id);
+  return svc?.label?.trim() || id;
+}
+
+export function modelsCardValue(scene: EnvironmentScene, configs: ScenarioConfigs) {
+  const count = modelsCount(scene);
+  if (count === 0) return "不改动";
+  const m = scene.models!;
+  const parts: string[] = [];
+  if (m.llm_service_id?.trim()) parts.push(llmLabel(configs, m.llm_service_id.trim()));
+  if (m.image_gen_service_id?.trim()) parts.push(imageGenLabel(configs, m.image_gen_service_id.trim()));
+  if (m.voice_llm_service_id?.trim()) parts.push(`语音:${llmLabel(configs, m.voice_llm_service_id.trim())}`);
+  return parts.join(" · ");
+}
+
 export function scenarioCardRows(scene: EnvironmentScene, configs: ScenarioConfigs) {
   return [
     { key: "环境变量", value: `${scene.environment.length} 项` },
     { key: "镜像源", value: `${scene.mirrors?.length ?? 0} 项` },
     { key: "代理", value: proxyCardValue(scene, configs) },
     { key: "IP · DNS", value: networkCardValue(scene, configs) },
+    { key: "大模型", value: modelsCardValue(scene, configs) },
     { key: "触发", value: wifiTriggerSummary(scene.triggers) },
   ];
 }
@@ -109,6 +145,7 @@ export function scenarioChips(scene: EnvironmentScene, configs: ScenarioConfigs)
     `镜像源 ${scene.mirrors?.length ?? 0}`,
     `代理 ${proxyCardValue(scene, configs)}`,
     `IP · DNS ${networkCardValue(scene, configs)}`,
+    `大模型 ${modelsCardValue(scene, configs)}`,
     `触发器 ${scene.triggers?.length ?? 0}`,
   ];
 }
@@ -166,6 +203,17 @@ export function buildScenarioDetails(scene: EnvironmentScene, configs: ScenarioC
   } else {
     networkRows.push({ key: "网卡", value: "不改动" }, { key: "DNS", value: "不改动" });
   }
+  const modelRows: ScenarioDetailRow[] = [];
+  const models = scene.models;
+  if (models?.llm_service_id?.trim()) {
+    modelRows.push({ key: "LLM", value: llmLabel(configs, models.llm_service_id.trim()) });
+  }
+  if (models?.image_gen_service_id?.trim()) {
+    modelRows.push({ key: "生图", value: imageGenLabel(configs, models.image_gen_service_id.trim()) });
+  }
+  if (models?.voice_llm_service_id?.trim()) {
+    modelRows.push({ key: "语音", value: llmLabel(configs, models.voice_llm_service_id.trim()) });
+  }
   const proxyCount = (scene.proxy ? 1 : 0) + (scene.setup_script ? 1 : 0);
   const networkCount = scene.network ? 1 : 0;
   return {
@@ -173,7 +221,8 @@ export function buildScenarioDetails(scene: EnvironmentScene, configs: ScenarioC
     mirrors: { count: mirrorRows.length, rows: mirrorRows },
     proxy: { count: proxyCount, rows: proxyRows },
     network: { count: networkCount, rows: networkRows },
-    total: envRows.length + mirrorRows.length + proxyCount + networkCount,
+    models: { count: modelRows.length, rows: modelRows },
+    total: envRows.length + mirrorRows.length + proxyCount + networkCount + modelRows.length,
   };
 }
 

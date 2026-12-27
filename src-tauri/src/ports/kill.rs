@@ -1,6 +1,6 @@
 use crate::ports::dto::{KillProcessPreviewDto, KillProcessResultDto, PortListenerDto};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,10 +15,8 @@ struct Pending {
     listeners: Vec<PortListenerDto>,
     created: Instant,
 }
-fn pending() -> &'static Mutex<HashMap<String, Pending>> {
-    static PENDING: OnceLock<Mutex<HashMap<String, Pending>>> = OnceLock::new();
-    PENDING.get_or_init(|| Mutex::new(HashMap::new()))
-}
+#[derive(Clone, Default)]
+pub struct PortKillState(Arc<Mutex<HashMap<String, Pending>>>);
 fn protect(pid: u32, identity: &Identity, own_pid: u32, own_path: &str) -> Result<(), String> {
     let name = identity
         .path
@@ -93,7 +91,10 @@ fn execute<C: ProcessControl>(
     }
     control.end(&handle, expected.pid, force)
 }
-pub fn preview_kill_process(listener: PortListenerDto) -> Result<KillProcessPreviewDto, String> {
+pub fn preview_kill_process(
+    state: &PortKillState,
+    listener: PortListenerDto,
+) -> Result<KillProcessPreviewDto, String> {
     let mut control = super::process_control::NativeControl;
     let handle = control.open(listener.pid, false)?;
     let identity = control.identity(&handle)?;
@@ -131,7 +132,7 @@ pub fn preview_kill_process(listener: PortListenerDto) -> Result<KillProcessPrev
         started_at: identity.started.to_string(),
         listeners: listeners.clone(),
     };
-    let mut entries = pending().lock().map_err(|_| "进程确认锁不可用")?;
+    let mut entries = state.0.lock().map_err(|_| "进程确认锁不可用")?;
     entries.retain(|_, p| p.created.elapsed() < Duration::from_secs(60));
     if entries.len() >= 128 {
         return Err("待确认操作过多，请稍后重试".into());
@@ -161,12 +162,13 @@ fn consume_confirmation(
     Ok(expected)
 }
 pub fn kill_process(
+    state: &PortKillState,
     pid: u32,
     force: bool,
     confirm_token: String,
 ) -> Result<KillProcessResultDto, String> {
     let expected = consume_confirmation(
-        &mut *pending().lock().map_err(|_| "进程确认锁不可用")?,
+        &mut *state.0.lock().map_err(|_| "进程确认锁不可用")?,
         pid,
         &confirm_token,
     )?;

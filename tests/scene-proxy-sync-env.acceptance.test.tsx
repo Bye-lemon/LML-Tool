@@ -51,6 +51,8 @@ vi.mock("@/lib/tauri-commands", () => ({
     ],
   }),
   listNetworkInterfaces: async () => ["Ethernet"],
+  getLlmRegistry: async () => ({ active: "", services: {} }),
+  getImageGenServices: async () => ({ active: "", services: [] }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: () => {

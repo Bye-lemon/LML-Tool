@@ -1,6 +1,6 @@
 use tauri::AppHandle;
 
-use crate::ec2_ssh::{self, Binding, Preview, SyncResult};
+use crate::ec2_ssh::{self, Binding, Preview, SshIpSource, SyncResult};
 use crate::error::AppError;
 
 fn find(tenant_id: &str, machine_key: &str) -> Result<Binding, AppError> {
@@ -21,7 +21,7 @@ pub fn ec2_ssh_bind(
     machine_key: String,
     instance_id: String,
     ssh_host: String,
-    source: String,
+    source: SshIpSource,
     auto_sync: bool,
 ) -> Result<Binding, AppError> {
     // 重新绑定时保留上次同步的 IP 与时间，避免列表/待办把它当成新绑定。
@@ -33,11 +33,7 @@ pub fn ec2_ssh_bind(
         machine_key,
         instance_id,
         ssh_host,
-        source: if source == "private" {
-            "private".to_string()
-        } else {
-            "public".to_string()
-        },
+        source,
         auto_sync,
         last_ip: previous
             .as_ref()

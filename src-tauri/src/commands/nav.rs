@@ -34,7 +34,7 @@ pub async fn sync_webstack_mirror(
 ) -> Result<webstack_mirror::WebstackMirrorPayloadDto, crate::error::AppError> {
     sync_webstack_mirror_cmd_inner()
         .await
-        .map_err(crate::error::AppError::Io)
+        .map_err(crate::error::AppError::Network)
 }
 async fn sync_webstack_mirror_cmd_inner(
 ) -> Result<webstack_mirror::WebstackMirrorPayloadDto, String> {
@@ -48,7 +48,7 @@ async fn sync_webstack_mirror_cmd_inner(
 pub async fn cache_webstack_logo(url: String) -> Result<String, crate::error::AppError> {
     cache_webstack_logo_cmd_inner(url)
         .await
-        .map_err(crate::error::AppError::Io)
+        .map_err(crate::error::AppError::Network)
 }
 async fn cache_webstack_logo_cmd_inner(url: String) -> Result<String, String> {
     webstack_mirror::cache_webstack_logo_url(&url).await
@@ -56,7 +56,7 @@ async fn cache_webstack_logo_cmd_inner(url: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn open_url(app: tauri::AppHandle, url: String) -> Result<(), crate::error::AppError> {
-    open_url_cmd_inner(app, url).map_err(crate::error::AppError::Io)
+    open_url_cmd_inner(app, url).map_err(crate::error::AppError::InvalidInput)
 }
 fn open_url_cmd_inner(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let url = crate::external_links::normalize_external_url(&url)?;

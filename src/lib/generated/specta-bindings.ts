@@ -322,7 +322,7 @@ export const commands = {
 	portForwardStop: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("port_forward_stop", { id }, options),
 	portForwardKeep: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<TunnelDto_Serialize>("port_forward_keep", { id }, options),
 	ec2SshBindings: (options?: InvokeOptions) => __TAURI_INVOKE<Binding_Serialize[]>("ec2_ssh_bindings", undefined, options),
-	ec2SshBind: (tenantId: string, machineKey: string, instanceId: string, sshHost: string, source: string, autoSync: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Binding_Serialize>("ec2_ssh_bind", { tenantId, machineKey, instanceId, sshHost, source, autoSync }, options),
+	ec2SshBind: (tenantId: string, machineKey: string, instanceId: string, sshHost: string, source: SshIpSource, autoSync: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Binding_Serialize>("ec2_ssh_bind", { tenantId, machineKey, instanceId, sshHost, source, autoSync }, options),
 	ec2SshUnbind: (tenantId: string, machineKey: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ec2_ssh_unbind", { tenantId, machineKey }, options),
 	ec2SshPreview: (tenantId: string, machineKey: string, options?: InvokeOptions) => __TAURI_INVOKE<Preview_Serialize>("ec2_ssh_preview", { tenantId, machineKey }, options),
 	ec2SshSync: (tenantId: string, machineKey: string, options?: InvokeOptions) => __TAURI_INVOKE<SyncResult_Serialize>("ec2_ssh_sync", { tenantId, machineKey }, options),
@@ -695,7 +695,7 @@ export type Binding_Deserialize = {
 	machineKey: string,
 	instanceId?: string,
 	sshHost: string,
-	source?: string,
+	source?: SshIpSource,
 	autoSync?: boolean,
 	lastIp?: string,
 	lastSyncedAt?: number,
@@ -706,7 +706,7 @@ export type Binding_Serialize = {
 	machineKey: string,
 	instanceId: string,
 	sshHost: string,
-	source: string,
+	source: SshIpSource,
 	autoSync: boolean,
 	lastIp: string,
 	lastSyncedAt: number,
@@ -1241,6 +1241,7 @@ export type EnvironmentScene_Deserialize = {
 	proxy?: ProxySelection_Deserialize | null,
 	setup_script?: SetupScriptSelection_Deserialize | null,
 	network?: NetworkSelection | null,
+	models?: ModelsSelection_Deserialize | null,
 	triggers?: WifiTrigger_Deserialize[],
 };
 
@@ -1252,6 +1253,7 @@ export type EnvironmentScene_Serialize = {
 	proxy: ProxySelection_Serialize | null,
 	setup_script?: SetupScriptSelection_Serialize,
 	network: NetworkSelection | null,
+	models?: ModelsSelection_Serialize,
 	triggers?: WifiTrigger_Serialize[],
 };
 
@@ -2345,6 +2347,20 @@ export type ModelSpec_Serialize = {
 	prefix: boolean,
 	protocol: Value,
 	hub?: HubOrigin,
+};
+
+export type ModelsSelection = ModelsSelection_Serialize | ModelsSelection_Deserialize;
+
+export type ModelsSelection_Deserialize = {
+	llm_service_id?: string | null,
+	image_gen_service_id?: string | null,
+	voice_llm_service_id?: string | null,
+};
+
+export type ModelsSelection_Serialize = {
+	llm_service_id?: string,
+	image_gen_service_id?: string,
+	voice_llm_service_id?: string,
 };
 
 export type NativeChange = NativeChange_Serialize | NativeChange_Deserialize;
@@ -3855,6 +3871,8 @@ export type SshConfigSnapshot_Serialize = {
 	modifiedMs: number | null,
 	backupDirectory: string,
 };
+
+export type SshIpSource = "public" | "private";
 
 export type SshPublicKeyDto = {
 	filename: string,

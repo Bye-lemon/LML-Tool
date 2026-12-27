@@ -342,7 +342,7 @@ pub async fn show_window_system_menu(
         window
             .run_on_main_thread(move || {
                 if let Err(e) = native::system_menu(target, at_cursor) {
-                    eprintln!("{e}");
+                    crate::logging::error("window_chrome", e);
                 }
             })
             .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;

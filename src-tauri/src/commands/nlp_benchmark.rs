@@ -666,7 +666,7 @@ pub fn nlp_benchmark_status() -> Result<Option<BenchmarkProgress>, crate::error:
 }
 #[tauri::command]
 pub fn nlp_benchmark_result(id: u64) -> Result<BenchmarkReport, crate::error::AppError> {
-    nlp_benchmark_result_cmd_inner(id).map_err(crate::error::AppError::Internal)
+    nlp_benchmark_result_cmd_inner(id).map_err(crate::error::AppError::NotFound)
 }
 fn nlp_benchmark_result_cmd_inner(id: u64) -> Result<BenchmarkReport, String> {
     let mut job = JOB.lock().unwrap_or_else(|error| error.into_inner());

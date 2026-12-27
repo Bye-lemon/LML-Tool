@@ -11,15 +11,14 @@ use std::io::Write;
 /// The caller supplies pixels encoded as PNG, never a destination path.
 #[tauri::command]
 pub fn stage_visual_image(input: String) -> Result<String, crate::error::AppError> {
-    stage_visual_image_cmd_inner(input).map_err(crate::error::AppError::Network)
-}
-fn stage_visual_image_cmd_inner(input: String) -> Result<String, String> {
     if input.len() > 90 * 1024 * 1024 {
-        return Err("共享图片编码超过 64 MB 限制".into());
+        return Err(crate::error::AppError::InvalidInput(
+            "共享图片编码超过 64 MB 限制".into(),
+        ));
     }
     let bytes = base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT
         .decode(input)
-        .map_err(|_| "共享图片编码无效".to_string())?;
+        .map_err(|_| crate::error::AppError::InvalidInput("共享图片编码无效".into()))?;
     stage_shared_image(&bytes)
 }
 
@@ -27,25 +26,24 @@ fn stage_visual_image_cmd_inner(input: String) -> Result<String, String> {
 pub async fn stage_visual_image_binary(
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, crate::error::AppError> {
-    stage_visual_image_binary_cmd_inner(request)
-        .await
-        .map_err(crate::error::AppError::Network)
-}
-async fn stage_visual_image_binary_cmd_inner(
-    request: tauri::ipc::Request<'_>,
-) -> Result<String, String> {
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) if bytes.len() <= 64 * 1024 * 1024 => bytes.clone(),
-        _ => return Err("共享图片须为不超过 64 MB 的 PNG 数据".into()),
+        _ => {
+            return Err(crate::error::AppError::InvalidInput(
+                "共享图片须为不超过 64 MB 的 PNG 数据".into(),
+            ))
+        }
     };
-    crate::blocking::run(move || stage_shared_image(&bytes)).await?
+    crate::blocking::run(move || stage_shared_image(&bytes))
+        .await
+        .map_err(crate::error::AppError::Internal)?
 }
 
-fn stage_shared_image(bytes: &[u8]) -> Result<String, String> {
-    validate_shared_png(bytes)?;
+fn stage_shared_image(bytes: &[u8]) -> Result<String, crate::error::AppError> {
+    validate_shared_png(bytes).map_err(crate::error::AppError::InvalidInput)?;
     let digest = format!("{:x}", crate::hash::hexd(Sha256::digest(bytes)));
     let directory = crate::paths::app_cache_dir().join("visual-resources");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&directory)?;
     let path = directory.join(format!("{digest}.png"));
     match std::fs::OpenOptions::new()
         .write(true)
@@ -57,16 +55,18 @@ fn stage_shared_image(bytes: &[u8]) -> Result<String, String> {
                 drop(file);
                 // Roll back only the new cache file created by this call.
                 let _ = std::fs::remove_file(&path);
-                return Err(error.to_string());
+                return Err(error.into());
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            let existing = std::fs::read(&path).map_err(|error| error.to_string())?;
+            let existing = std::fs::read(&path)?;
             if existing != bytes {
-                return Err("共享图片缓存不完整，请重新生成资源".into());
+                return Err(crate::error::AppError::Conflict(
+                    "共享图片缓存不完整，请重新生成资源".into(),
+                ));
             }
         }
-        Err(error) => return Err(error.to_string()),
+        Err(error) => return Err(error.into()),
     }
     Ok(path.to_string_lossy().to_string())
 }
@@ -114,7 +114,7 @@ mod visual_resource_tests {
 #[tauri::command]
 pub fn get_image_gen_services(
 ) -> Result<image_gen::ImageGenServicesResponse, crate::error::AppError> {
-    get_image_gen_services_cmd_inner().map_err(crate::error::AppError::Network)
+    get_image_gen_services_cmd_inner().map_err(crate::error::AppError::Internal)
 }
 fn get_image_gen_services_cmd_inner() -> Result<image_gen::ImageGenServicesResponse, String> {
     image_gen::list_services()
@@ -124,7 +124,7 @@ fn get_image_gen_services_cmd_inner() -> Result<image_gen::ImageGenServicesRespo
 pub fn save_image_gen_settings(
     cfg: image_gen::ImageGenSettings,
 ) -> Result<(), crate::error::AppError> {
-    save_image_gen_settings_cmd_inner(cfg).map_err(crate::error::AppError::Network)
+    save_image_gen_settings_cmd_inner(cfg).map_err(crate::error::AppError::InvalidInput)
 }
 fn save_image_gen_settings_cmd_inner(cfg: image_gen::ImageGenSettings) -> Result<(), String> {
     let res = image_gen::save_settings(&cfg);

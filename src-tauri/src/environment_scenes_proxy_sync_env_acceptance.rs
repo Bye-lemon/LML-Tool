@@ -472,6 +472,7 @@ fn ac_09_scene_change_and_serialization_distinguish_sync_env() {
         proxy: Some(selection(true, false, "p", &[], false)),
         setup_script: None,
         network: None,
+        models: None,
         triggers: vec![],
     };
     let mut on = base.clone();

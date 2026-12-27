@@ -27,6 +27,12 @@ export interface WifiSsidOptions {
   saved_error: string | null;
   visible_error: string | null;
 }
+export interface ModelsSelection {
+  llm_service_id?: string | null;
+  image_gen_service_id?: string | null;
+  voice_llm_service_id?: string | null;
+}
+
 export interface EnvironmentScene {
   id: string;
   name: string;
@@ -41,6 +47,7 @@ export interface EnvironmentScene {
   };
   setup_script?: null | { enabled: boolean; url: string };
   network: null | { profile_id: string; interface: string };
+  models?: ModelsSelection | null;
   triggers?: WifiTrigger[];
 }
 export interface ScenePreview {

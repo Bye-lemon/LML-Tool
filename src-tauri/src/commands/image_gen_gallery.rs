@@ -4,8 +4,17 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::{
     io::{BufReader, Cursor},
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::Arc,
 };
+
+#[derive(Clone)]
+pub struct ImageGenThumbnailSlots(Arc<tokio::sync::Semaphore>);
+
+impl Default for ImageGenThumbnailSlots {
+    fn default() -> Self {
+        Self(Arc::new(tokio::sync::Semaphore::new(2)))
+    }
+}
 
 const CACHE_BYTES: i64 = 64 * 1024 * 1024;
 
@@ -360,20 +369,20 @@ async fn set_image_gen_favorite_cmd_inner(
 }
 #[tauri::command]
 pub async fn read_image_gen_thumbnail(
+    slots: tauri::State<'_, ImageGenThumbnailSlots>,
     id: String,
     path: String,
 ) -> Result<String, crate::error::AppError> {
-    read_image_gen_thumbnail_cmd_inner(id, path)
+    read_image_gen_thumbnail_cmd_inner(slots.inner().clone(), id, path)
         .await
         .map_err(crate::error::AppError::Io)
 }
-async fn read_image_gen_thumbnail_cmd_inner(id: String, path: String) -> Result<String, String> {
-    static SLOTS: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
-    let _permit = SLOTS
-        .get_or_init(|| tokio::sync::Semaphore::new(2))
-        .acquire()
-        .await
-        .map_err(|e| e.to_string())?;
+async fn read_image_gen_thumbnail_cmd_inner(
+    slots: ImageGenThumbnailSlots,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let _permit = slots.0.acquire().await.map_err(|e| e.to_string())?;
     crate::blocking::run(move || thumbnail(&id, &path)).await?
 }
 

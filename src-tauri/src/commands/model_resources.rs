@@ -4,11 +4,11 @@ use crate::task_manager::TaskError;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     fs,
     io::{Read, Write},
     sync::{Arc, Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::Duration,
 };
 #[path = "model_resources_hubs.rs"]
 mod hubs;
@@ -25,41 +25,22 @@ static TAG_LOCK: Mutex<()> = Mutex::new(());
 
 static ACTIVE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static CANCELLED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-type DeletePlans = HashMap<String, (String, String, String, Instant)>;
-static DELETE_PLANS: OnceLock<Mutex<DeletePlans>> = OnceLock::new();
-fn delete_token(base: &str, model: &str, digest: &str) -> Result<String, String> {
-    let mut random = [0u8; 32];
-    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
-    let token = format!("{:x}", crate::hash::hexd(Sha256::digest(random)));
-    let mut plans = DELETE_PLANS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    plans.retain(|_, value| value.3.elapsed() < Duration::from_secs(300));
-    if plans.len() >= 128 {
-        return Err("删除预览过多，请稍后重试".into());
-    }
-    plans.insert(
-        token.clone(),
-        (base.into(), model.into(), digest.into(), Instant::now()),
-    );
-    Ok(token)
+const OLLAMA_DELETE_SCOPE: &str = "ollama-delete";
+
+fn delete_subject(base: &str, model: &str, digest: &str) -> String {
+    json!([base, model, digest]).to_string()
 }
+
+fn delete_token(base: &str, model: &str, digest: &str) -> Result<String, String> {
+    crate::confirm_token::issue(OLLAMA_DELETE_SCOPE, &delete_subject(base, model, digest))
+}
+
 fn consume_delete_token(token: &str, base: &str, model: &str, digest: &str) -> Result<(), String> {
-    let plan = DELETE_PLANS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(token)
-        .ok_or("删除确认已失效，请重新预览")?;
-    if plan.0 != base
-        || plan.1 != model
-        || plan.2 != digest
-        || plan.3.elapsed() >= Duration::from_secs(300)
-    {
-        return Err("删除目标已变化或预览过期，请重新预览并确认".into());
-    }
-    Ok(())
+    crate::confirm_token::consume(
+        OLLAMA_DELETE_SCOPE,
+        &delete_subject(base, model, digest),
+        token,
+    )
 }
 fn field<'a>(v: &'a Value, name: &str) -> Result<&'a str, String> {
     v.get(name)

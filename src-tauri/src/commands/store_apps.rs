@@ -522,7 +522,7 @@ fn normalize_note(note: Option<String>) -> Option<String> {
 
 #[tauri::command]
 pub fn github_favorites() -> Result<Vec<GithubFavorite>, crate::error::AppError> {
-    github_favorites_cmd_inner().map_err(crate::error::AppError::Network)
+    github_favorites_cmd_inner().map_err(crate::error::AppError::Io)
 }
 fn github_favorites_cmd_inner() -> Result<Vec<GithubFavorite>, String> {
     let _lock = FAVORITES_LOCK.lock().map_err(|_| "收藏文件锁不可用")?;
@@ -538,7 +538,7 @@ pub async fn github_favorite_add(
 ) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
     github_favorite_add_cmd_inner(owner, repo, note, include_prerelease)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn github_favorite_add_cmd_inner(
     owner: String,
@@ -585,7 +585,7 @@ pub async fn github_favorite_check(
 ) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
     github_favorite_check_cmd_inner(owner, repo)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn github_favorite_check_cmd_inner(
     owner: String,
@@ -630,7 +630,7 @@ pub fn github_favorite_update(
     include_prerelease: bool,
 ) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
     github_favorite_update_cmd_inner(owner, repo, note, include_prerelease)
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 fn github_favorite_update_cmd_inner(
     owner: String,
@@ -657,7 +657,7 @@ pub fn github_favorite_ack(
     expected_tag: String,
 ) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
     github_favorite_ack_cmd_inner(owner, repo, expected_tag)
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Conflict)
 }
 fn github_favorite_ack_cmd_inner(
     owner: String,
@@ -684,7 +684,7 @@ pub fn github_favorite_remove(
     owner: String,
     repo: String,
 ) -> Result<Vec<GithubFavorite>, crate::error::AppError> {
-    github_favorite_remove_cmd_inner(owner, repo).map_err(crate::error::AppError::Network)
+    github_favorite_remove_cmd_inner(owner, repo).map_err(crate::error::AppError::Io)
 }
 fn github_favorite_remove_cmd_inner(
     owner: String,
@@ -720,7 +720,7 @@ async fn store_query_cmd_inner(
 }
 #[tauri::command]
 pub fn store_favorites() -> Result<Vec<StoreFavorite>, crate::error::AppError> {
-    store_favorites_cmd_inner().map_err(crate::error::AppError::Network)
+    store_favorites_cmd_inner().map_err(crate::error::AppError::Io)
 }
 fn store_favorites_cmd_inner() -> Result<Vec<StoreFavorite>, String> {
     let _lock = FAVORITES_LOCK.lock().map_err(|_| "收藏文件锁不可用")?;
@@ -733,7 +733,7 @@ pub async fn store_favorite_add(
 ) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
     store_favorite_add_cmd_inner(input, architecture)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn store_favorite_add_cmd_inner(
     input: String,
@@ -786,7 +786,7 @@ pub async fn store_favorite_check(
 ) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
     store_favorite_check_cmd_inner(product_id, architecture)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn store_favorite_check_cmd_inner(
     product_id: String,
@@ -811,7 +811,7 @@ pub fn store_favorite_ack(
     expected_version: String,
 ) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
     store_favorite_ack_cmd_inner(product_id, architecture, expected_version)
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Conflict)
 }
 fn store_favorite_ack_cmd_inner(
     product_id: String,
@@ -835,8 +835,7 @@ pub fn store_favorite_remove(
     product_id: String,
     architecture: String,
 ) -> Result<Vec<StoreFavorite>, crate::error::AppError> {
-    store_favorite_remove_cmd_inner(product_id, architecture)
-        .map_err(crate::error::AppError::Network)
+    store_favorite_remove_cmd_inner(product_id, architecture).map_err(crate::error::AppError::Io)
 }
 fn store_favorite_remove_cmd_inner(
     product_id: String,

@@ -95,7 +95,7 @@ fn reserve(id: &str) -> Result<(Job, Arc<AtomicBool>), String> {
 }
 #[tauri::command]
 pub fn materials_cancel(id: String) -> Result<bool, crate::error::AppError> {
-    materials_cancel_cmd_inner(id).map_err(crate::error::AppError::Network)
+    materials_cancel_cmd_inner(id).map_err(crate::error::AppError::Internal)
 }
 fn materials_cancel_cmd_inner(id: String) -> Result<bool, String> {
     let all = jobs().lock().map_err(|_| "任务锁失败")?;
@@ -1228,7 +1228,7 @@ pub async fn materials_export(
 ) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
     materials_export_cmd_inner(app, id, request, output)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn materials_export_cmd_inner(
     app: tauri::AppHandle,
@@ -1315,7 +1315,7 @@ pub async fn materials_copy_svg(
 ) -> Result<String, crate::error::AppError> {
     materials_copy_svg_cmd_inner(asset, size, color)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::InvalidInput)
 }
 async fn materials_copy_svg_cmd_inner(
     asset: MaterialRef,
@@ -1373,7 +1373,7 @@ pub async fn materials_sketch_pack(
 ) -> Result<tauri::ipc::Response, crate::error::AppError> {
     materials_sketch_pack_cmd_inner(collection)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn materials_sketch_pack_cmd_inner(
     collection: String,
@@ -1414,7 +1414,7 @@ pub async fn materials_resolve(
 ) -> Result<Vec<MaterialItem>, crate::error::AppError> {
     materials_resolve_cmd_inner(items)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::NotFound)
 }
 async fn materials_resolve_cmd_inner(items: Vec<MaterialRef>) -> Result<Vec<MaterialItem>, String> {
     if items.is_empty() || items.len() > 512 {
@@ -1458,7 +1458,7 @@ pub async fn materials_copy_png(
 ) -> Result<(), crate::error::AppError> {
     materials_copy_png_cmd_inner(window, asset, long_edge, color)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Internal)
 }
 async fn materials_copy_png_cmd_inner(
     window: tauri::WebviewWindow,

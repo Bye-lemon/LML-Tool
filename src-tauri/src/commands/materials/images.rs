@@ -71,7 +71,7 @@ fn clear_cache(cache: &Mutex<Cache>) -> Result<(), String> {
 
 #[tauri::command]
 pub fn materials_images_source_status() -> Result<bool, crate::error::AppError> {
-    materials_images_source_status_cmd_inner().map_err(crate::error::AppError::Network)
+    materials_images_source_status_cmd_inner().map_err(crate::error::AppError::Internal)
 }
 fn materials_images_source_status_cmd_inner() -> Result<bool, String> {
     Ok(crate::secrets::get_checked(CREDENTIAL)?.is_some())
@@ -83,7 +83,7 @@ pub fn materials_images_set_access_key(
     access_key: String,
 ) -> Result<(), crate::error::AppError> {
     materials_images_set_access_key_cmd_inner(cache, access_key)
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::InvalidInput)
 }
 fn materials_images_set_access_key_cmd_inner(
     cache: State<'_, MaterialImageSearchCache>,
@@ -103,7 +103,7 @@ fn set_access_key_inner(cache: &Mutex<Cache>, access_key: String) -> Result<(), 
 pub fn materials_images_remove_access_key(
     cache: State<'_, MaterialImageSearchCache>,
 ) -> Result<(), crate::error::AppError> {
-    materials_images_remove_access_key_cmd_inner(cache).map_err(crate::error::AppError::Network)
+    materials_images_remove_access_key_cmd_inner(cache).map_err(crate::error::AppError::Internal)
 }
 fn materials_images_remove_access_key_cmd_inner(
     cache: State<'_, MaterialImageSearchCache>,

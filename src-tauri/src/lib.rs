@@ -124,6 +124,10 @@ pub fn run() {
         .manage(commands::PodmanActiveJob::default())
         .manage(commands::MaterialImageSearchCache::default())
         .manage(commands::LlmBenchmarkState::default())
+        .manage(ports::PortKillState::default())
+        .manage(commands::LoadedTokenizers::default())
+        .manage(commands::LogoCatalogState::default())
+        .manage(commands::ImageGenThumbnailSlots::default())
         .invoke_handler(ipc_bindings::builder().invoke_handler())
         .on_window_event(|window, event| {
             window_state::observe(window, event);

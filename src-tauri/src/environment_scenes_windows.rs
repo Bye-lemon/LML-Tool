@@ -18,6 +18,12 @@ enum Step {
     Mirror {
         prepared: Box<crate::toolchain::workbench::sources::SceneSource>,
     },
+    Models {
+        selection: super::ModelsSelection,
+        before_llm: Option<String>,
+        before_image_gen: Option<String>,
+        before_voice: Option<Option<crate::voice_input::provider::VoiceProviderSettings>>,
+    },
     Network {
         profile: String,
         interface: String,
@@ -124,6 +130,7 @@ impl Draft {
                 Step::Env { .. } => "env",
                 Step::Proxy { .. } => "proxy",
                 Step::Mirror { .. } => "mirror",
+                Step::Models { .. } => "models",
                 Step::Network { .. } => "network",
             })
             .collect()
@@ -287,6 +294,129 @@ fn draft_scene_with(
             target,
         });
     }
+    if let Some(selection) = scene.models.as_ref().filter(|m| !m.is_empty()) {
+        let llm_registry = crate::llm::load_registry()?;
+        let image_settings = crate::image_gen::load_settings()?;
+        let mut before_llm = None;
+        let mut before_image_gen = None;
+        let mut before_voice = None;
+        let mut summary_before = Vec::new();
+        let mut summary_after = Vec::new();
+
+        if let Some(target_id) = selection
+            .llm_service_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            let target = llm_registry
+                .services
+                .get(target_id)
+                .ok_or_else(|| format!("模型服务（LLM）「{target_id}」不存在"))?;
+            let current_label = llm_registry
+                .resolved_active()
+                .map(|(id, svc)| {
+                    if svc.label.trim().is_empty() {
+                        id.to_string()
+                    } else {
+                        svc.label.clone()
+                    }
+                })
+                .unwrap_or_else(|| "未设置".into());
+            let target_label = if target.label.trim().is_empty() {
+                target_id.to_string()
+            } else {
+                target.label.clone()
+            };
+            before_llm = Some(llm_registry.active.clone());
+            summary_before.push(format!("LLM：{current_label}"));
+            summary_after.push(format!("LLM：{target_label}"));
+            approval_targets.push(format!("models:llm:{target_id}"));
+        }
+
+        if let Some(target_id) = selection
+            .image_gen_service_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            let target = image_settings
+                .services
+                .get(target_id)
+                .ok_or_else(|| format!("图像生成服务「{target_id}」不存在"))?;
+            let current_label = if !image_settings.active.is_empty() {
+                image_settings
+                    .services
+                    .get(&image_settings.active)
+                    .map(|svc| {
+                        if svc.label.trim().is_empty() {
+                            image_settings.active.clone()
+                        } else {
+                            svc.label.clone()
+                        }
+                    })
+                    .unwrap_or_else(|| image_settings.active.clone())
+            } else {
+                "未设置".into()
+            };
+            let target_label = if target.label.trim().is_empty() {
+                target_id.to_string()
+            } else {
+                target.label.clone()
+            };
+            before_image_gen = Some(image_settings.active.clone());
+            summary_before.push(format!("生图：{current_label}"));
+            summary_after.push(format!("生图：{target_label}"));
+            approval_targets.push(format!("models:image_gen:{target_id}"));
+        }
+
+        if let Some(target_id) = selection
+            .voice_llm_service_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            let target = llm_registry
+                .services
+                .get(target_id)
+                .ok_or_else(|| format!("语音服务引用的模型服务「{target_id}」不存在"))?;
+            crate::voice_input::provider::endpoints(&target.base_url)?;
+            let stored = crate::voice_input::provider::load_stored_provider_settings()?;
+            let current_label = match &stored {
+                Some(cfg) if cfg.mode == "llm_service" => llm_registry
+                    .services
+                    .get(&cfg.llm_service_id)
+                    .map(|svc| {
+                        if svc.label.trim().is_empty() {
+                            cfg.llm_service_id.clone()
+                        } else {
+                            svc.label.clone()
+                        }
+                    })
+                    .unwrap_or_else(|| cfg.llm_service_id.clone()),
+                Some(_) => "独立配置".into(),
+                None => "跟随默认 LLM".into(),
+            };
+            let target_label = if target.label.trim().is_empty() {
+                target_id.to_string()
+            } else {
+                target.label.clone()
+            };
+            before_voice = Some(stored);
+            summary_before.push(format!("语音：{current_label}"));
+            summary_after.push(format!("语音：{target_label}"));
+            approval_targets.push(format!("models:voice:{target_id}"));
+        }
+
+        items.push(PreviewItem {
+            label: "大模型服务".into(),
+            before: summary_before.join("；"),
+            after: summary_after.join("；"),
+        });
+        steps.push(Step::Models {
+            selection: selection.clone(),
+            before_llm,
+            before_image_gen,
+            before_voice,
+        });
+    }
     if let Some(selection) = &scene.network {
         let preview = crate::network::preview_profile(
             &crate::paths::network_config_path(),
@@ -420,6 +550,7 @@ fn verify(prepared: &Prepared) -> Result<(), String> {
                     return Err("系统代理已变化，请重新预览".into());
                 }
             }
+            Step::Models { .. } => {}
             Step::Network {
                 profile,
                 interface,
@@ -469,6 +600,54 @@ impl SceneExecutor for NativeExecutor {
                 proxy_windows::apply(before, target)?;
                 Ok("手动代理与 PAC 脚本已读回确认".into())
             }
+            Step::Models { selection, .. } => {
+                let mut updated = Vec::new();
+                if let Some(id) = selection
+                    .llm_service_id
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    let mut reg = crate::llm::load_registry()?;
+                    if !reg.services.contains_key(id) {
+                        return Err(format!("模型服务（LLM）「{id}」已不存在"));
+                    }
+                    reg.active = id.to_string();
+                    crate::llm::save_registry(&reg)?;
+                    updated.push(format!("LLM → {id}"));
+                }
+                if let Some(id) = selection
+                    .image_gen_service_id
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    let mut settings = crate::image_gen::load_settings()?;
+                    if !settings.services.contains_key(id) {
+                        return Err(format!("图像生成服务「{id}」已不存在"));
+                    }
+                    settings.active = id.to_string();
+                    crate::image_gen::save_settings(&settings)?;
+                    updated.push(format!("生图 → {id}"));
+                }
+                if let Some(id) = selection
+                    .voice_llm_service_id
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    let reg = crate::llm::load_registry()?;
+                    if !reg.services.contains_key(id) {
+                        return Err(format!("语音服务引用的模型服务「{id}」已不存在"));
+                    }
+                    crate::voice_input::provider::save_provider_settings(
+                        crate::voice_input::provider::VoiceProviderSettings {
+                            mode: "llm_service".into(),
+                            llm_service_id: id.to_string(),
+                            ..Default::default()
+                        },
+                    )?;
+                    updated.push(format!("语音 → {id}"));
+                }
+                Ok(format!("已切换：{}", updated.join("，")))
+            }
             Step::Network {
                 profile,
                 interface,
@@ -478,6 +657,48 @@ impl SceneExecutor for NativeExecutor {
     }
     fn restore(&mut self, index: usize) -> Option<Result<(), String>> {
         match &self.steps[index] {
+            Step::Models {
+                before_llm,
+                before_image_gen,
+                before_voice,
+                ..
+            } => Some({
+                let mut errors = Vec::new();
+                if let Some(prev) = before_llm {
+                    if let Err(err) = (|| -> Result<(), String> {
+                        let mut reg = crate::llm::load_registry()?;
+                        reg.active = prev.clone();
+                        crate::llm::save_registry(&reg)
+                    })() {
+                        errors.push(format!("LLM: {err}"));
+                    }
+                }
+                if let Some(prev) = before_image_gen {
+                    if let Err(err) = (|| -> Result<(), String> {
+                        let mut settings = crate::image_gen::load_settings()?;
+                        settings.active = prev.clone();
+                        crate::image_gen::save_settings(&settings)
+                    })() {
+                        errors.push(format!("生图: {err}"));
+                    }
+                }
+                if let Some(prev) = before_voice {
+                    let res = match prev {
+                        Some(cfg) => {
+                            crate::voice_input::provider::save_provider_settings(cfg.clone())
+                        }
+                        None => crate::voice_input::provider::clear_stored_provider_settings(),
+                    };
+                    if let Err(err) = res {
+                        errors.push(format!("语音: {err}"));
+                    }
+                }
+                if errors.is_empty() {
+                    Ok(())
+                } else {
+                    Err(errors.join("；"))
+                }
+            }),
             Step::Network { .. } => None,
             Step::Mirror { prepared } => Some(
                 crate::toolchain::workbench::sources::restore_scene_file(prepared),

@@ -15,7 +15,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -26,8 +26,24 @@ const SOURCES: [&str; 3] = ["svgl", "svg-logos", "lobehub"];
 const MAX_JSON: usize = 8 * 1024 * 1024;
 const MAX_SVG: usize = 512 * 1024;
 const RIGHTS: &str = "Logo 的商标和版权属于各品牌。库的代码许可不授予品牌使用权；使用前请核对品牌规范，不得暗示官方认可。";
-static CATALOGS: OnceLock<Mutex<HashMap<String, Arc<Catalog>>>> = OnceLock::new();
-static LOCKS: OnceLock<HashMap<&'static str, tokio::sync::Mutex<()>>> = OnceLock::new();
+#[derive(Clone)]
+pub struct LogoCatalogState {
+    catalogs: Arc<Mutex<HashMap<String, Arc<Catalog>>>>,
+    locks: Arc<HashMap<&'static str, tokio::sync::Mutex<()>>>,
+}
+impl Default for LogoCatalogState {
+    fn default() -> Self {
+        Self {
+            catalogs: Arc::new(Mutex::new(HashMap::new())),
+            locks: Arc::new(
+                SOURCES
+                    .into_iter()
+                    .map(|s| (s, tokio::sync::Mutex::new(())))
+                    .collect(),
+            ),
+        }
+    }
+}
 static NONCE: AtomicU64 = AtomicU64::new(0);
 fn nonce() -> String {
     format!(
@@ -36,17 +52,6 @@ fn nonce() -> String {
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default(),
         NONCE.fetch_add(1, Ordering::Relaxed)
     )
-}
-fn locks() -> &'static HashMap<&'static str, tokio::sync::Mutex<()>> {
-    LOCKS.get_or_init(|| {
-        SOURCES
-            .into_iter()
-            .map(|s| (s, tokio::sync::Mutex::new(())))
-            .collect()
-    })
-}
-fn memory() -> &'static Mutex<HashMap<String, Arc<Catalog>>> {
-    CATALOGS.get_or_init(Default::default)
 }
 fn root() -> PathBuf {
     crate::paths::config_dir().join("materials/logos")
@@ -541,12 +546,14 @@ fn save_catalog(base: &Path, catalog: &Catalog) -> Result<(), String> {
     )
 }
 async fn catalog(
+    state: &LogoCatalogState,
     source: &str,
     refresh: bool,
     cancel: &AtomicBool,
 ) -> Result<(Arc<Catalog>, Option<String>), String> {
-    let _guard = tokio::select! { _ = super::cancelled(cancel) => return Err("任务已取消".into()), guard = locks().get(source).ok_or("未知来源")?.lock() => guard };
-    let old = memory()
+    let _guard = tokio::select! { _ = super::cancelled(cancel) => return Err("任务已取消".into()), guard = state.locks.get(source).ok_or("未知来源")?.lock() => guard };
+    let old = state
+        .catalogs
         .lock()
         .map_err(|_| "Logo 缓存锁失败")?
         .get(source)
@@ -566,7 +573,8 @@ async fn catalog(
             check(cancel)?;
             save_catalog(&root(), &c)?;
             let c = Arc::new(c);
-            memory()
+            state
+                .catalogs
                 .lock()
                 .map_err(|_| "Logo 缓存锁失败")?
                 .insert(source.into(), c.clone());
@@ -581,15 +589,17 @@ async fn catalog(
 }
 #[tauri::command]
 pub async fn materials_logos_search(
+    state: tauri::State<'_, LogoCatalogState>,
     id: String,
     request: MaterialLogoSearchRequest,
     output: Channel<MaterialProgress>,
 ) -> Result<MaterialLogoSearchResult, crate::error::AppError> {
-    materials_logos_search_cmd_inner(id, request, output)
+    materials_logos_search_cmd_inner(state.inner().clone(), id, request, output)
         .await
         .map_err(crate::error::AppError::Network)
 }
 async fn materials_logos_search_cmd_inner(
+    state: LogoCatalogState,
     id: String,
     request: MaterialLogoSearchRequest,
     output: Channel<MaterialProgress>,
@@ -607,11 +617,12 @@ async fn materials_logos_search_cmd_inner(
     let (_job, cancel) = reserve(&id)?;
     let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
     activity.detail(format!("搜索 {}", request.query.trim()));
-    let outcome = search_logos(request, output, cancel.clone(), &activity).await;
+    let outcome = search_logos(state, request, output, cancel.clone(), &activity).await;
     finish_transfer(activity, outcome.as_ref().err(), &cancel);
     outcome
 }
 async fn search_logos(
+    state: LogoCatalogState,
     request: MaterialLogoSearchRequest,
     output: Channel<MaterialProgress>,
     cancel: Arc<AtomicBool>,
@@ -621,6 +632,7 @@ async fn search_logos(
     let sources_done = AtomicU64::new(0);
     // Each source reports its own outcome; an unavailable source does not hide others.
     let read_source = |source: &'static str| {
+        let state = &state;
         let request = &request;
         let cancel = &cancel;
         let output = &output;
@@ -637,7 +649,7 @@ async fn search_logos(
                 total: 1,
                 error: None,
             });
-            let outcome = catalog(source, request.refresh, cancel).await;
+            let outcome = catalog(state, source, request.refresh, cancel).await;
             let mut info = definition(source)?;
             let mut available = Vec::new();
             match outcome {
@@ -1052,7 +1064,7 @@ pub async fn materials_logos_download(
 ) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
     materials_logos_download_cmd_inner(app, id, asset, format, size)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Io)
 }
 async fn materials_logos_download_cmd_inner(
     app: tauri::AppHandle,
@@ -1131,7 +1143,7 @@ pub async fn materials_logos_copy_png(
 ) -> Result<(), crate::error::AppError> {
     materials_logos_copy_png_cmd_inner(window, asset, size)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Internal)
 }
 async fn materials_logos_copy_png_cmd_inner(
     window: tauri::WebviewWindow,

@@ -135,23 +135,25 @@ fn require_sections(expected: &[&str]) {
 // ───────────────────────── AC-01 voice_input 显式成段 ─────────────────────────
 
 #[test]
-fn ac01_sections_define_voice_input_with_single_root_key() {
+fn ac01_sections_define_voice_input_root_keys() {
     let def = sections::SECTIONS
         .iter()
         .find(|s| s.id == "voice_input")
         .expect("SECTIONS 必须包含 id == voice_input 的独立配置段（AC-01）");
     assert_eq!(
         def.root_keys,
-        &["voice_input"],
-        "AC-01 root_keys 必须为 [\"voice_input\"]"
+        &["voice_input", "voice_service"],
+        "AC-01 root_keys 必须为 [\"voice_input\", \"voice_service\"]"
     );
-    // 其他段不得声明 voice_input 根键，保证 other 兜底不会重复归档。
+    // 其他段不得声明 voice_input / voice_service 根键，保证 other 兜底不会重复归档。
     for other in sections::SECTIONS.iter().filter(|s| s.id != "voice_input") {
-        assert!(
-            !other.root_keys.contains(&"voice_input"),
-            "段 {} 不得声明 voice_input 根键",
-            other.id
-        );
+        for key in ["voice_input", "voice_service"] {
+            assert!(
+                !other.root_keys.contains(&key),
+                "段 {} 不得声明 {key} 根键",
+                other.id
+            );
+        }
     }
 }
 

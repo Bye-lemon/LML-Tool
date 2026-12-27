@@ -39,7 +39,15 @@ import {
 } from "@/lib/environment-scenes";
 import { formatError } from "@/lib/feedback";
 import { STATE_COPY } from "@/lib/state-copy";
-import { loadEnvConfig, loadNetworkConfig, loadProxyConfig } from "@/lib/tauri-commands";
+import { disposeHomePageAgent } from "@/app/page-agent";
+import { queryKeys } from "@/lib/query-client";
+import {
+  getImageGenServices,
+  getLlmRegistry,
+  loadEnvConfig,
+  loadNetworkConfig,
+  loadProxyConfig,
+} from "@/lib/tauri-commands";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +96,16 @@ export default function ScenarioHomePage() {
     queryFn: loadNetworkConfig,
     retry: false,
   });
+  const llmQuery = useQuery({
+    queryKey: ["environment-scenes", "config", "llm"],
+    queryFn: getLlmRegistry,
+    retry: false,
+  });
+  const imageGenQuery = useQuery({
+    queryKey: ["environment-scenes", "config", "image-gen"],
+    queryFn: getImageGenServices,
+    retry: false,
+  });
   const [history, setHistory] = useState(readScenarioHistory);
   const [confirmation, setConfirmation] = useState<{ scene: EnvironmentScene; preview: ScenePreview } | null>(null);
   const [recordsOpen, setRecordsOpen] = useState(false);
@@ -113,6 +131,8 @@ export default function ScenarioHomePage() {
     managers: envQuery.data?.managers,
     proxy: proxyQuery.data,
     network: networkQuery.data,
+    llm: llmQuery.data,
+    imageGen: imageGenQuery.data,
   };
   const current =
     lastRun?.state === "succeeded" ? (scenes.find((scene) => scene.id === lastRun.scene_id) ?? null) : null;
@@ -122,7 +142,17 @@ export default function ScenarioHomePage() {
   const configError = envQuery.error || proxyQuery.error || networkQuery.error;
 
   const refreshAfterSwitch = () => {
-    for (const queryKey of [["environment-scenes", "run"], ["env"], ["net"], ["development-workbench"]]) {
+    disposeHomePageAgent();
+    for (const queryKey of [
+      ["environment-scenes", "run"],
+      ["env"],
+      ["net"],
+      ["development-workbench"],
+      queryKeys.settings.llm,
+      queryKeys.settings.llmRegistry,
+      queryKeys.settings.imageGenServices,
+      ["voice-provider"],
+    ]) {
       void client.invalidateQueries({ queryKey });
     }
   };
@@ -178,7 +208,7 @@ export default function ScenarioHomePage() {
   return (
     <PageShell>
       <div className="@container/scenarios space-y-4">
-        <ToolPageHead title="情景模式" lead="四类配置打包成一组，切换时一起生效。" />
+        <ToolPageHead title="情景模式" lead="五类配置打包成一组，切换时一起生效。" />
         {(error || scenesQuery.error || runQuery.error || (hasTriggers && triggerQuery.error)) && (
           <Alert variant="destructive">
             <AlertDescription>
@@ -445,6 +475,7 @@ function ScenarioDetails({ scene, configs }: { scene: EnvironmentScene; configs:
     { key: "mirrors", title: "镜像源", ...details.mirrors },
     { key: "proxy", title: "代理", ...details.proxy },
     { key: "network", title: "IP · DNS", ...details.network },
+    { key: "models", title: "大模型", ...details.models },
   ];
   return (
     <section aria-labelledby="scenario-details-heading" className="space-y-2">
@@ -454,7 +485,7 @@ function ScenarioDetails({ scene, configs }: { scene: EnvironmentScene; configs:
         </h2>
         <span className="text-muted-foreground ml-auto text-xs tabular-nums">{details.total} 项</span>
       </div>
-      <div className="grid gap-3 @min-[40rem]/scenarios:grid-cols-2 @min-[64rem]/scenarios:grid-cols-4">
+      <div className="grid gap-3 @min-[40rem]/scenarios:grid-cols-2 @min-[68rem]/scenarios:grid-cols-5">
         {cards.map((card) => (
           <DetailCard key={card.key} title={card.title} count={card.count} rows={card.rows} />
         ))}

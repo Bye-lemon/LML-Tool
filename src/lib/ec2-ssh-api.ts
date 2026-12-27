@@ -5,7 +5,7 @@ import { wrapSpecta, wrapSpectaVoid } from "@/lib/command-error";
 export const EC2_SSH_EVENT = "ec2-ssh-changed";
 
 export function listEc2SshBindings(): Promise<Ec2SshBinding[]> {
-  return wrapSpecta(spectaCommands.ec2SshBindings()) as Promise<Ec2SshBinding[]>;
+  return wrapSpecta(spectaCommands.ec2SshBindings());
 }
 
 export function bindEc2Ssh(input: {
@@ -25,7 +25,7 @@ export function bindEc2Ssh(input: {
       input.source,
       input.autoSync,
     ),
-  ) as Promise<Ec2SshBinding>;
+  );
 }
 
 export function unbindEc2Ssh(tenantId: string, machineKey: string): Promise<void> {

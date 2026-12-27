@@ -2,7 +2,7 @@
 //! The method follows the public hf-mem project (MIT, Alvaro Bartolome); see README.
 //! Only Safetensors headers are read, via HTTP Range requests. Weights are never downloaded.
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[path = "model_memory_gguf.rs"]
 pub(crate) mod gguf;

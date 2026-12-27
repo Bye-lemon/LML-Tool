@@ -1,7 +1,6 @@
 //! OpenAI 兼容 LLM 服务配置（config.toml 的 [llm] 段，支持多模型服务与默认项）。
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
@@ -13,18 +12,6 @@ use crate::unified_config;
 
 const ERR_BODY_MAX: usize = 800;
 const MAX_CONNECTION_TEST_RESPONSE_BYTES: usize = 1024 * 1024;
-
-fn http_client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .use_rustls_tls()
-            .timeout(Duration::from_secs(120))
-            .connect_timeout(Duration::from_secs(30))
-            .build()
-            .expect("reqwest client")
-    })
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, specta::Type)]
 pub struct LlmSettings {
@@ -405,8 +392,9 @@ pub async fn test_connection(cfg: &LlmSettings) -> Result<LlmConnectionTestResul
         "max_tokens": 32
     });
 
-    let resp = http_client()
+    let resp = crate::http_client::shared()?
         .post(&url)
+        .timeout(Duration::from_secs(120))
         .headers(headers)
         .json(&body)
         .send()

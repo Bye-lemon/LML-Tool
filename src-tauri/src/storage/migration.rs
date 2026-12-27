@@ -138,7 +138,7 @@ pub fn write_state(control: &Path, state: &MigrationState) -> Result<(), String>
 }
 
 fn validate_state(logical: &Path, state: &MigrationState) -> Result<(), String> {
-    if state.id.len() != 32
+    if !matches!(state.id.len(), 32 | 48)
         || !state.id.bytes().all(|b| b.is_ascii_hexdigit())
         || scan::normalized(Path::new(&state.plan.logical_path)) != scan::normalized(logical)
     {
@@ -194,9 +194,7 @@ pub fn schedule(
     if actual.revision != expected.revision {
         return Err("目录内容或目标已变化，请重新预览迁移范围".into());
     }
-    let mut random = [0_u8; 16];
-    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
-    let id: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let id = crate::confirm_token::random_token_hex()?;
     let state = MigrationState {
         staging: Path::new(&actual.destination)
             .parent()

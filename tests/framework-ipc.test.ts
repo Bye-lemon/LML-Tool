@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { readVectorPages } from "@/lib/vector-pages";
-import { asCommandError, invokeCommand } from "@/lib/command-error";
+import { asCommandError, wrapSpecta } from "@/lib/command-error";
 const mock = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 beforeEach(() => {
@@ -35,8 +35,11 @@ it("does not continue requesting pages after a route abort", async () => {
   expect(mock.invoke).toHaveBeenCalledOnce();
 });
 it("preserves structured errors and normalizes legacy failures without exposing object dumps", async () => {
-  mock.invoke.mockRejectedValue({ code: "busy", message: "请等待", retryable: true });
-  await expect(invokeCommand("work")).rejects.toMatchObject({ code: "busy", message: "请等待", retryable: true });
+  await expect(wrapSpecta(Promise.reject({ code: "busy", message: "请等待", retryable: true }))).rejects.toMatchObject({
+    code: "busy",
+    message: "请等待",
+    retryable: true,
+  });
   expect(asCommandError("旧错误").message).toBe("旧错误");
   expect(asCommandError({ private: "secret" }).message).not.toContain("secret");
 });

@@ -38,10 +38,14 @@ import { formatError } from "@/lib/feedback";
 import { sceneApi, type EnvironmentScene } from "@/lib/environment-scenes";
 import { wifiTriggerError } from "@/lib/wifi-trigger";
 import {
+  getImageGenServices,
+  getLlmRegistry,
   listNetworkInterfaces,
   loadEnvConfig,
   loadNetworkConfig,
   loadProxyConfig,
+  type ImageGenServicesResponseDto,
+  type LlmRegistryDto,
   type NetworkConfigDto,
   type ProxyConfigDto,
 } from "@/lib/tauri-commands";
@@ -55,6 +59,7 @@ const blank = (): EnvironmentScene => ({
   mirrors: [],
   proxy: null,
   network: null,
+  models: null,
   triggers: [],
 });
 
@@ -130,7 +135,7 @@ export default function ScenarioEditor({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const variantKind = variant;
-  const [stepId, setStepId] = useState<"env" | "mirrors" | "proxy" | "network" | "triggers">("env");
+  const [stepId, setStepId] = useState<"env" | "mirrors" | "proxy" | "network" | "models" | "triggers">("env");
   const modeId = mode?.id;
   const modeName = mode?.name;
   const navigate = useNavigate();
@@ -139,6 +144,8 @@ export default function ScenarioEditor({
   const [env, setEnv] = useState<EnvConfig>({ managers: [] });
   const [proxy, setProxy] = useState<ProxyConfigDto | null>(null);
   const [network, setNetwork] = useState<NetworkConfigDto | null>(null);
+  const [llm, setLlm] = useState<LlmRegistryDto | null>(null);
+  const [imageGen, setImageGen] = useState<ImageGenServicesResponseDto | null>(null);
   const [interfaces, setInterfaces] = useState<string[]>([]);
   const [draft, setDraft] = useState<EnvironmentScene>(blank);
   const [baseline, setBaseline] = useState<string | null>(null);
@@ -172,13 +179,17 @@ export default function ScenarioEditor({
       loadProxyConfig(),
       loadNetworkConfig(),
       listNetworkInterfaces(),
+      getLlmRegistry().catch(() => null),
+      getImageGenServices().catch(() => null),
     ])
-      .then(([saved, envConfig, proxyConfig, networkConfig, interfaceList]) => {
+      .then(([saved, envConfig, proxyConfig, networkConfig, interfaceList, llmConfig, imageGenConfig]) => {
         if (disposed) return;
         setEnv(envConfig);
         setProxy(proxyConfig);
         setNetwork(networkConfig);
         setInterfaces(interfaceList);
+        setLlm(llmConfig);
+        setImageGen(imageGenConfig);
         let next: EnvironmentScene;
         if (variantKind === "dialog" && modeId) {
           next = saved.scenes.find((item) => item.id === modeId) ?? {
@@ -287,17 +298,49 @@ export default function ScenarioEditor({
   const saveDisabled = busy || !loaded || !!scriptError || !!triggerError;
   const countCaption = (count: number) => (count === 0 ? "不改动" : `${count} 项`);
   const canDelete = variantKind === "page" && !!sceneId;
-  const steps: { id: "env" | "mirrors" | "proxy" | "network" | "triggers"; title: string; count: number }[] = [
-    { id: "env", title: "环境变量", count: draft.environment.length },
-    { id: "mirrors", title: "镜像源", count: draft.mirrors?.length ?? 0 },
-    { id: "proxy", title: "代理", count: (draft.proxy ? 1 : 0) + (draft.setup_script ? 1 : 0) },
-    { id: "network", title: "IP / DNS", count: draft.network ? 1 : 0 },
-    {
-      id: "triggers",
-      title: "自动触发",
-      count: (draft.triggers ?? []).filter((trigger) => trigger.enabled).length,
-    },
-  ];
+  const modelCount = [
+    draft.models?.llm_service_id,
+    draft.models?.image_gen_service_id,
+    draft.models?.voice_llm_service_id,
+  ].filter((value) => value?.trim()).length;
+  const llmOptions = Object.entries(llm?.services ?? {}).map(([id, svc]) => ({
+    value: id,
+    label: `${svc.label || id}${svc.model ? ` · ${svc.model}` : ""}`,
+  }));
+  const imageGenOptions = (imageGen?.services ?? []).map((svc) => ({
+    value: svc.id,
+    label: `${svc.label || svc.id}${svc.model ? ` · ${svc.model}` : ""}`,
+  }));
+  const selectedVoiceLlm = draft.models?.voice_llm_service_id
+    ? llm?.services?.[draft.models.voice_llm_service_id]
+    : undefined;
+  const voiceUrlIncompatible = Boolean(selectedVoiceLlm?.base_url?.trim().endsWith("#"));
+  const updateModelSlot = (
+    field: "llm_service_id" | "image_gen_service_id" | "voice_llm_service_id",
+    value: string,
+  ) => {
+    const next = {
+      ...(draft.models ?? {}),
+      [field]: value === "__keep" ? null : value,
+    };
+    const hasAny = Boolean(
+      next.llm_service_id?.trim() || next.image_gen_service_id?.trim() || next.voice_llm_service_id?.trim(),
+    );
+    edit({ ...draft, models: hasAny ? next : null });
+  };
+  const steps: { id: "env" | "mirrors" | "proxy" | "network" | "models" | "triggers"; title: string; count: number }[] =
+    [
+      { id: "env", title: "环境变量", count: draft.environment.length },
+      { id: "mirrors", title: "镜像源", count: draft.mirrors?.length ?? 0 },
+      { id: "proxy", title: "代理", count: (draft.proxy ? 1 : 0) + (draft.setup_script ? 1 : 0) },
+      { id: "network", title: "IP / DNS", count: draft.network ? 1 : 0 },
+      { id: "models", title: "大模型", count: modelCount },
+      {
+        id: "triggers",
+        title: "自动触发",
+        count: (draft.triggers ?? []).filter((trigger) => trigger.enabled).length,
+      },
+    ];
   const activeStep = Math.max(
     0,
     steps.findIndex((item) => item.id === stepId),
@@ -605,6 +648,59 @@ export default function ScenarioEditor({
                     <p className="text-muted-foreground text-xs">更改 IP 或 DNS 可能中断连接，网卡配置最后执行。</p>
                   </>
                 )}
+              </SectionCard>
+            </StepperContent>
+            <StepperContent value="models">
+              <SectionCard id="scene-models-heading" title="大模型" caption={countCaption(modelCount)}>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Choice
+                      label="模型服务（LLM）"
+                      value={draft.models?.llm_service_id || "__keep"}
+                      options={[keep, ...llmOptions]}
+                      onChange={(value) => updateModelSlot("llm_service_id", value)}
+                    />
+                    {llmOptions.length === 0 ? (
+                      <Button asChild variant="link" size="sm" className="h-auto p-0">
+                        <Link to="/settings/ai?tab=automation">去配置模型服务</Link>
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Choice
+                      label="图像生成服务"
+                      value={draft.models?.image_gen_service_id || "__keep"}
+                      options={[keep, ...imageGenOptions]}
+                      onChange={(value) => updateModelSlot("image_gen_service_id", value)}
+                    />
+                    {imageGenOptions.length === 0 ? (
+                      <Button asChild variant="link" size="sm" className="h-auto p-0">
+                        <Link to="/settings/ai?tab=image">去配置图像生成服务</Link>
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Choice
+                      label="语音服务"
+                      value={draft.models?.voice_llm_service_id || "__keep"}
+                      options={[keep, ...llmOptions]}
+                      onChange={(value) => updateModelSlot("voice_llm_service_id", value)}
+                    />
+                    {voiceUrlIncompatible ? (
+                      <p className="text-destructive text-xs">
+                        所选服务地址以 <code className="font-mono">#</code> 结尾，不兼容 DeepSeek 语音转写。
+                      </p>
+                    ) : (
+                      <p className="text-muted-foreground text-xs">
+                        切换后将把语音服务设为「复用所选模型服务」，独立配置可在{" "}
+                        <Link to="/settings/ai?tab=voice" className="underline">
+                          语音服务设置
+                        </Link>{" "}
+                        中管理。
+                      </p>
+                    )}
+                  </div>
+                </div>
               </SectionCard>
             </StepperContent>
             <StepperContent value="triggers">

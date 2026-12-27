@@ -67,6 +67,7 @@ export function EcosystemPanel({
   last,
   running,
   expanded,
+  collapsible = true,
   onToggle,
   onOpenTool,
   onOpenSource,
@@ -80,12 +81,13 @@ export function EcosystemPanel({
   last: WorkbenchOperation | undefined;
   running: boolean;
   expanded: boolean;
+  collapsible?: boolean;
   onToggle: () => void;
   onOpenTool: (id: string, tab?: DetailTab) => void;
   onOpenSource: (id: string) => void;
   onOpenEnv: () => void;
 }) {
-  if (!expanded) {
+  if (!expanded && collapsible) {
     return (
       <section className="rounded-md border" aria-label={`${tool.label} 生态面板`}>
         <WorkbenchListRow
@@ -113,6 +115,7 @@ export function EcosystemPanel({
       issue={issue}
       last={last}
       running={running}
+      collapsible={collapsible}
       onToggle={onToggle}
       onOpenTool={onOpenTool}
       onOpenSource={onOpenSource}
@@ -129,6 +132,7 @@ function ExpandedPanel({
   issue,
   last,
   running,
+  collapsible,
   onToggle,
   onOpenTool,
   onOpenSource,
@@ -141,6 +145,7 @@ function ExpandedPanel({
   issue: WorkbenchIssue | undefined;
   last: WorkbenchOperation | undefined;
   running: boolean;
+  collapsible: boolean;
   onToggle: () => void;
   onOpenTool: (id: string, tab?: DetailTab) => void;
   onOpenSource: (id: string) => void;
@@ -160,9 +165,9 @@ function ExpandedPanel({
     !versions.managerReady ||
     (versions.missing ? false : !versions.wingetVerified || versions.installation.isFetching);
   return (
-    <section className="space-y-3 rounded-md border p-3.5" aria-label={`${tool.label} 生态面板`}>
-      <header className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">{tool.label}</h2>
+    <section className="bg-card space-y-3 rounded-lg border p-4" aria-label={`${tool.label} 生态面板`}>
+      <header className="border-border flex flex-wrap items-center gap-2 border-b pb-2.5">
+        <h2 className="text-[15px] font-semibold">{tool.label}</h2>
         <Badge variant="secondary" className="font-normal">
           {ownershipLabel(tool, tools)}
         </Badge>
@@ -171,9 +176,11 @@ function ExpandedPanel({
           <Button size="sm" variant="ghost" onClick={() => onOpenTool(tool.id, "overview")}>
             详情
           </Button>
-          <Button size="icon" variant="ghost" aria-label={`收起 ${tool.label}`} onClick={onToggle}>
-            <ChevronUp />
-          </Button>
+          {collapsible ? (
+            <Button size="icon" variant="ghost" aria-label={`收起 ${tool.label}`} onClick={onToggle}>
+              <ChevronUp />
+            </Button>
+          ) : null}
         </div>
       </header>
       <div className="grid gap-4 @min-[56rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">

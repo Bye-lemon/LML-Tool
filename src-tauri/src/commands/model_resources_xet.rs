@@ -57,13 +57,15 @@ async fn transfer(
         activity,
         json!({"status":"xet-preparing", "completed":0, "total":size}),
     );
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|_| "无法初始化 Xet 元数据连接")?;
-    let response = wait(id, client.head(resolve_url.clone()).send()).await?;
+    let client = crate::http_client::no_redirect().map_err(|_| "无法初始化 Xet 元数据连接")?;
+    let response = wait(
+        id,
+        client
+            .head(resolve_url.clone())
+            .timeout(Duration::from_secs(30))
+            .send(),
+    )
+    .await?;
     if !response.status().is_success() && !response.status().is_redirection() {
         return Err(format!(
             "Xet 元数据请求 HTTP {}",

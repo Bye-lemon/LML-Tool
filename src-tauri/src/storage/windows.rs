@@ -147,7 +147,7 @@ pub fn available_bytes(_path: &Path) -> Result<u64, String> {
 }
 
 pub fn show_startup_error(message: &str) {
-    eprintln!("{message}");
+    crate::logging::error("storage", message);
     #[cfg(windows)]
     {
         #[link(name = "user32")]

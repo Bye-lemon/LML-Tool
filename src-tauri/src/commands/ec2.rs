@@ -34,7 +34,7 @@ fn tenant_summary(tenant: crate::ec2_model::TenantDto) -> Ec2TenantSummaryDto {
 
 #[tauri::command]
 pub fn load_ec2_config() -> Result<Vec<Ec2TenantSummaryDto>, crate::error::AppError> {
-    load_ec2_config_cmd_inner().map_err(crate::error::AppError::Network)
+    load_ec2_config_cmd_inner().map_err(crate::error::AppError::Io)
 }
 fn load_ec2_config_cmd_inner() -> Result<Vec<Ec2TenantSummaryDto>, String> {
     config::load_ec2_config(&ec2_config_path())

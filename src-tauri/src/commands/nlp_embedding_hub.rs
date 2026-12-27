@@ -23,7 +23,7 @@ pub async fn nlp_embedding_native_infer(
 ) -> Result<Value, crate::error::AppError> {
     nlp_embedding_native_infer_cmd_inner(job, model, message, on_progress)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Internal)
 }
 async fn nlp_embedding_native_infer_cmd_inner(
     job: u64,
@@ -54,7 +54,7 @@ pub async fn nlp_embedding_native_create_collection(
         on_progress,
     )
     .await
-    .map_err(crate::error::AppError::Network)
+    .map_err(crate::error::AppError::Internal)
 }
 async fn nlp_embedding_native_create_collection_cmd_inner(
     job: u64,
@@ -1112,7 +1112,7 @@ mod tests {
 pub async fn nlp_embedding_native_release(session: String) -> Result<(), crate::error::AppError> {
     nlp_embedding_native_release_cmd_inner(session)
         .await
-        .map_err(crate::error::AppError::Network)
+        .map_err(crate::error::AppError::Internal)
 }
 async fn nlp_embedding_native_release_cmd_inner(session: String) -> Result<(), String> {
     crate::blocking::run(move || native::resident::release(&session)).await?
