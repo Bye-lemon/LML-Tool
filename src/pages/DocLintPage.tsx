@@ -1172,7 +1172,7 @@ export default function DocLintPage() {
             <div className="mt-1 flex items-center gap-2">
               <span className="text-muted-foreground text-[10px]">{count} 条规则</span>
               {preset.builtin ? (
-                <Badge variant="outline" className="px-1 py-0 text-[10px]">
+                <Badge variant="outline" size="sm">
                   内置
                 </Badge>
               ) : (
@@ -1597,14 +1597,11 @@ export default function DocLintPage() {
                                 <CollapsibleTrigger className="hover:bg-muted/40 group flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left transition-colors">
                                   <SeverityIcon severity={group.severity} />
                                   <span className="text-xs font-medium">{group.label}</span>
-                                  <Badge
-                                    variant={severityBadgeVariant(group.severity)}
-                                    className="px-1 py-0 text-[10px]"
-                                  >
+                                  <Badge variant={severityBadgeVariant(group.severity)} size="sm">
                                     {group.issues.length}
                                   </Badge>
                                   {group.fixable && (
-                                    <Badge variant="success" className="px-1 py-0 text-[10px]">
+                                    <Badge variant="success" size="sm">
                                       可修复
                                     </Badge>
                                   )}
@@ -1706,7 +1703,7 @@ export default function DocLintPage() {
                     <li key={id} className="rounded-md border px-2 py-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium">{rule?.label ?? id}</span>
-                        <Badge variant="outline" className="px-1 py-0 text-[10px]">
+                        <Badge variant="outline" size="sm">
                           {count} 项
                         </Badge>
                       </div>

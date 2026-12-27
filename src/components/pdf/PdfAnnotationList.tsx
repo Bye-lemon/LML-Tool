@@ -70,7 +70,7 @@ export function PdfAnnotationList({
                     onClick={() => onSelect(row.index)}
                   >
                     <span className="text-muted-foreground text-xs">第 {annotation.pageNum} 页</span>
-                    <Badge variant="secondary" className="mt-1 font-mono text-[10px] uppercase">
+                    <Badge variant="secondary" size="sm" className="mt-1 font-mono uppercase">
                       {annotation.subtype}
                     </Badge>
                     <span className="mt-1 max-w-full truncate text-[13px]">

@@ -1,9 +1,8 @@
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
 import { WorkbenchListRow } from "@/components/development/WorkbenchListRow";
-import { badgeVariants } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { CircleAlert, CircleCheck, CircleHelp } from "@/components/ui/fluent-icons";
 import { HEALTH_LABEL, SOURCE_STATUS, managerLabel, type ResourceHealth } from "@/lib/development-workbench";
-import { cn } from "@/lib/utils";
 import type { WorkbenchTool } from "@/lib/generated/specta-bindings";
 
 /**
@@ -20,17 +19,14 @@ export function HealthMark({ health }: { health: ResourceHealth }) {
     );
   }
   const Icon = health === "issue" ? CircleAlert : health === "unknown" ? CircleHelp : null;
-  // 状态标记会出现在筛选按钮里，用 span + 共享变体，避免把 div 放进 button。
   return (
-    <span
-      className={cn(
-        badgeVariants({ variant: health === "issue" ? "warning" : health === "unknown" ? "outline" : "secondary" }),
-        "gap-1.5",
-      )}
+    <Badge
+      variant={health === "issue" ? "warning" : health === "unknown" ? "outline" : "secondary"}
+      className="gap-1.5"
     >
       {Icon && <Icon className="size-3.5 shrink-0" aria-hidden="true" />}
       {HEALTH_LABEL[health]}
-    </span>
+    </Badge>
   );
 }
 

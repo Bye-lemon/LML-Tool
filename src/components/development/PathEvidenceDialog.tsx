@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { SearchArt } from "@/components/layout/state-art";
+import { Button } from "@/components/ui/button";
 import { Search } from "@/components/ui/fluent-icons";
 import {
   Dialog,
@@ -9,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { STATE_COPY } from "@/lib/state-copy";
 import type { WorkbenchScan } from "@/lib/generated/specta-bindings";
 
 export function PathEvidenceDialog({ scan, onClose }: { scan: WorkbenchScan; onClose: () => void }) {
@@ -60,9 +64,21 @@ export function PathEvidenceDialog({ scan, onClose }: { scan: WorkbenchScan; onC
                 ))}
               </ol>
             ) : (
-              <p className="text-muted-foreground py-2 text-sm">
-                {trimmed ? "没有匹配的 PATH 目录。" : "当前进程 PATH 中没有目录条目。"}
-              </p>
+              <EmptyState
+                className="border-0 bg-transparent px-3 py-6"
+                illustration={trimmed ? <SearchArt className="w-[120px]" /> : undefined}
+                title={trimmed ? STATE_COPY["no-results"].title : STATE_COPY.empty.title}
+                description={trimmed ? STATE_COPY["no-results"].description : STATE_COPY.empty.description}
+                quote={trimmed ? STATE_COPY["no-results"].quote : STATE_COPY.empty.quote}
+                quoteBy={trimmed ? STATE_COPY["no-results"].quoteBy : STATE_COPY.empty.quoteBy}
+                action={
+                  trimmed ? (
+                    <Button type="button" size="sm" variant="outline" onClick={() => setFilter("")}>
+                      {STATE_COPY["no-results"].action}
+                    </Button>
+                  ) : undefined
+                }
+              />
             )}
           </div>
         </DialogBody>

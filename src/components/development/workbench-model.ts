@@ -31,7 +31,7 @@ export const WORKBENCH_GROUPS: readonly WorkbenchGroup[] = [
 ];
 
 /** 详情抽屉的分页。 */
-export type DetailTab = "overview" | "versions" | "sources" | "evidence";
+export type DetailTab = "overview" | "versions" | "evidence";
 
 export function groupOfEcosystem(ecosystem: string): WorkbenchGroupId {
   return WORKBENCH_GROUPS.find((group) => group.ecosystems.includes(ecosystem))?.id ?? "base";

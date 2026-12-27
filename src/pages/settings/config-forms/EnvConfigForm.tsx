@@ -332,7 +332,7 @@ export function EnvConfigForm({ initialData, onDirtyChange, ref }: ConfigFormPro
                                     {prof.name?.trim() || prof.id?.trim() || `Profile ${idx + 1}`}
                                   </span>
                                   {isRecorded ? (
-                                    <Badge variant="success" className="shrink-0 px-1.5 py-0 text-[10.5px]">
+                                    <Badge variant="success" size="sm" className="shrink-0">
                                       当前
                                     </Badge>
                                   ) : null}

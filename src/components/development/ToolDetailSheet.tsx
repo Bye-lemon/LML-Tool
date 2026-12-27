@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "@/components/ui/fluent-icons";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +19,6 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
-import { RelatedSourcesList } from "@/components/development/RelatedSourcesList";
 import { WorkbenchListRow } from "@/components/development/WorkbenchListRow";
 import { VersionList, VersionPlanDialog } from "@/components/development/VersionList";
 import { useToolVersions } from "@/components/development/useToolVersions";
@@ -32,18 +30,19 @@ import {
   versionFromText,
   type DetailTab,
 } from "@/components/development/workbench-model";
-import { ToolInstances } from "@/components/development/WorkbenchStatus";
+import { HealthMark, ToolInstances } from "@/components/development/WorkbenchStatus";
 import { developmentKeys, useDevelopmentOperations } from "@/hooks/useDevelopmentWorkbench";
 import {
   isDevelopmentOperationActive,
   OPERATION_LABELS,
   OPERATION_STATES,
   managerLabel,
+  relativeTime,
   toolPath,
   toolVersion,
 } from "@/lib/development-workbench";
 import * as api from "@/lib/development-workbench-api";
-import type { WorkbenchFact, WorkbenchSource, WorkbenchTool } from "@/lib/generated/specta-bindings";
+import type { WorkbenchFact, WorkbenchIssue, WorkbenchOperation, WorkbenchTool } from "@/lib/generated/specta-bindings";
 
 /** nvm-windows 把全局包放在各版本目录下，例如 ...\\nvm\\v22.20.0\\pnpm.cmd。 */
 function nvmVersionOf(path: string) {
@@ -140,73 +139,150 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function ownershipLabel(tool: WorkbenchTool, tools: WorkbenchTool[]): string {
+  const role = toolRole(tool.id);
+  if (role === "runtime") {
+    const manager = managerFor(tool, tools);
+    return manager ? `${manager.label} 管理` : "由安装它的来源维护";
+  }
+  if (role === "manager") return "WinGet 安装";
+  if (role === "single") return "WinGet 单版本";
+  if (role === "system") return "Windows 提供";
+  return "随宿主提供";
+}
+
 function OverviewPanel({
   tool,
   tools,
-  sources,
+  facts,
+  running,
+  showInstalledSummary = false,
   onOpenTool,
-  onOpenSource,
+  onOpenVersionsTab,
   onComponentFixed,
 }: {
   tool: WorkbenchTool;
   tools: WorkbenchTool[];
-  sources: WorkbenchSource[];
+  facts: WorkbenchFact[];
+  running: boolean;
+  showInstalledSummary?: boolean;
   onOpenTool: (id: string) => void;
-  onOpenSource: (id: string) => void;
+  onOpenVersionsTab?: () => void;
   onComponentFixed: () => void;
 }) {
+  const versions = useToolVersions({ tool, tools, facts, running });
   const role = toolRole(tool.id);
   const manager = managerFor(tool, tools);
   const chips = componentChips(tool, tools);
   const path = toolPath(tool);
-  const relatedSources = sources.filter((source) => source.ecosystem === tool.ecosystem);
+  const busy = versions.busy || running;
+  const singleAction = role === "manager" || role === "single";
+  const upgradeDisabled =
+    busy ||
+    !versions.managerReady ||
+    (versions.missing ? false : !versions.wingetVerified || versions.installation.isFetching);
   return (
     <div className="space-y-4">
-      <section className="space-y-2" aria-labelledby="development-overview-current">
-        <h2 id="development-overview-current" className="text-sm font-semibold">
-          当前与管理器
-        </h2>
-        <div>
-          <InfoRow label="当前">
-            <span className="font-mono text-base tabular-nums">{toolVersion(tool) ?? "—"}</span>
-          </InfoRow>
-          <InfoRow label="管理器">
-            {role === "runtime" ? (
-              manager ? (
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span>
-                    {manager.label}{" "}
-                    <span className="font-mono tabular-nums">{versionFromText(toolVersion(manager)) ?? ""}</span>
+      <div
+        className={
+          showInstalledSummary ? "grid gap-4 @min-[48rem]/detail:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]" : ""
+        }
+      >
+        <section className="space-y-2" aria-labelledby="development-overview-current">
+          <h2 id="development-overview-current" className="text-muted-foreground text-xs font-semibold">
+            管理器与路径
+          </h2>
+          <div>
+            <InfoRow label="管理器">
+              {role === "runtime" ? (
+                manager ? (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {manager.label}{" "}
+                      <span className="font-mono tabular-nums">{versionFromText(toolVersion(manager)) ?? ""}</span>
+                    </span>
+                    <Badge variant="outline" className="font-normal">
+                      WinGet
+                    </Badge>
+                    <Button size="sm" variant="link" onClick={() => onOpenTool(manager.id)}>
+                      管理器详情
+                    </Button>
                   </span>
-                  <Badge variant="outline" className="font-normal">
-                    WinGet
-                  </Badge>
-                  <Button size="sm" variant="link" onClick={() => onOpenTool(manager.id)}>
-                    管理器详情
-                  </Button>
-                </span>
+                ) : (
+                  <span className="text-muted-foreground">本机安装，没有受支持的管理器</span>
+                )
               ) : (
-                <span className="text-muted-foreground">本机安装，没有受支持的管理器</span>
-              )
-            ) : (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <span>{role === "system" ? "Windows 应用安装程序" : "WinGet"}</span>
-                {role === "single" && (
-                  <Badge variant="outline" className="font-normal">
-                    单版本
-                  </Badge>
-                )}
-              </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span>{role === "system" ? "Windows 应用安装程序" : "WinGet"}</span>
+                  {role === "single" && (
+                    <Badge variant="outline" className="font-normal">
+                      单版本
+                    </Badge>
+                  )}
+                </span>
+              )}
+            </InfoRow>
+            <InfoRow label="路径">
+              {path ? (
+                <MonospacePath value={path} />
+              ) : (
+                <span className="text-muted-foreground">当前 PATH 没有入口</span>
+              )}
+            </InfoRow>
+          </div>
+        </section>
+        {showInstalledSummary ? (
+          <div className="flex min-h-0 flex-col gap-2">
+            <VersionList
+              current={versions.rows.current}
+              installed={versions.rows.installed}
+              emptyKind={tool.status === "missing" ? "missing" : "empty"}
+              actionsFor={(row) =>
+                versions.actionsFor(row).filter((action) => action !== "install" && action !== "upgrade")
+              }
+              disabled={busy}
+              onAct={(operation, version) => void versions.act(operation, version)}
+              footer={
+                role === "runtime" && versions.provider && onOpenVersionsTab ? (
+                  <Button size="sm" variant="outline" disabled={busy} onClick={onOpenVersionsTab}>
+                    安装新版本
+                  </Button>
+                ) : singleAction && versions.provider ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={upgradeDisabled}
+                    onClick={() => void versions.upgradeLatest()}
+                  >
+                    {versions.missing ? "安装" : "升级"}
+                  </Button>
+                ) : undefined
+              }
+            />
+            {versions.error && (
+              <p role="alert" className="text-destructive text-xs">
+                {versions.error}
+              </p>
             )}
-          </InfoRow>
-          <InfoRow label="路径">
-            {path ? <MonospacePath value={path} /> : <span className="text-muted-foreground">当前 PATH 没有入口</span>}
-          </InfoRow>
-        </div>
-      </section>
+            {versions.installation.isError && (
+              <p role="alert" className="text-destructive text-xs">
+                {String(versions.installation.error)}
+              </p>
+            )}
+            <VersionPlanDialog
+              tool={tool}
+              plan={versions.plan}
+              pending={versions.pending}
+              busy={busy}
+              onCancel={versions.dismiss}
+              onConfirm={() => void versions.run()}
+            />
+          </div>
+        ) : null}
+      </div>
       {chips.length > 0 && (
         <section className="space-y-2" aria-labelledby="development-overview-components">
-          <h2 id="development-overview-components" className="text-sm font-semibold">
+          <h2 id="development-overview-components" className="text-muted-foreground text-xs font-semibold">
             随宿主组件 · {chips.length}
           </h2>
           <div className="rounded-md border">
@@ -235,12 +311,6 @@ function OverviewPanel({
           </div>
         </section>
       )}
-      <section className="space-y-2" aria-labelledby="development-related-sources">
-        <h2 id="development-related-sources" className="text-sm font-semibold">
-          相关软件源 · {relatedSources.length}
-        </h2>
-        <RelatedSourcesList sources={relatedSources} onOpenSource={onOpenSource} />
-      </section>
       <NodeVersionIsolation tool={tool} tools={tools} onDone={onComponentFixed} />
     </div>
   );
@@ -260,7 +330,6 @@ function VersionsPanel({
   onOpenTool: (id: string) => void;
 }) {
   const versions = useToolVersions({ tool, tools, facts, running });
-  const [manual, setManual] = useState("");
   const busy = versions.busy || running;
   const role = toolRole(tool.id);
   const ownerId = role === "component" ? hostOf(tool.id) : undefined;
@@ -333,13 +402,17 @@ function VersionsPanel({
         disabled={busy}
         onAct={(operation, version) => void versions.act(operation, version)}
       />
-      <section className="space-y-2" aria-label="可安装">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold">可安装</h2>
-          <span className="text-muted-foreground text-xs">
-            {versions.versions === null ? "查询后显示管理器返回的版本" : "已读取管理器返回的版本列表"}
-          </span>
-          <div className="ms-auto flex items-center gap-1.5">
+      <VersionList
+        title="可安装"
+        current={versions.installable}
+        installed={[]}
+        emptyKind={versions.versions === null ? "empty" : "no-results"}
+        actionsFor={versions.actionsFor}
+        disabled={busy}
+        onAct={(operation, version) => void versions.act(operation, version)}
+        onInstallManual={versions.managerReady ? (version) => void versions.act("install", version) : undefined}
+        headerActions={
+          <div className="flex items-center gap-1.5">
             <Button
               variant="outline"
               size="sm"
@@ -351,40 +424,8 @@ function VersionsPanel({
             </Button>
             {versions.versions !== null && <RawOutputDialog title="版本查询原始输出" output={versions.versions} />}
           </div>
-        </div>
-        <VersionList
-          title="可安装"
-          current={versions.installable}
-          installed={[]}
-          emptyKind={versions.versions === null ? "empty" : "no-results"}
-          actionsFor={versions.actionsFor}
-          disabled={busy}
-          onAct={(operation, version) => void versions.act(operation, version)}
-        />
-      </section>
-      <details className="text-sm">
-        <summary className="cursor-pointer">手动指定版本{versions.provider === "rustup" ? "或工具链" : ""}</summary>
-        <div className="mt-2 space-y-2">
-          <Label htmlFor="development-version">目标版本{versions.provider === "rustup" ? "或工具链" : ""}</Label>
-          <div className="flex gap-2">
-            <Input
-              id="development-version"
-              value={manual}
-              onChange={(event) => setManual(event.target.value)}
-              maxLength={80}
-              className="font-mono"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!versions.managerReady || busy || !manual.trim()}
-              onClick={() => void versions.act("install", manual.trim())}
-            >
-              使用此版本
-            </Button>
-          </div>
-        </div>
-      </details>
+        }
+      />
       {versions.installation.isError && (
         <Alert variant="destructive">
           <AlertDescription>{String(versions.installation.error)}</AlertDescription>
@@ -414,7 +455,7 @@ function RecentOperations({ tool }: { tool: WorkbenchTool }) {
   if (!rows.length) return null;
   return (
     <section className="space-y-2" aria-labelledby="development-recent-operations">
-      <h2 id="development-recent-operations" className="text-sm font-semibold">
+      <h2 id="development-recent-operations" className="text-muted-foreground text-xs font-semibold">
         最近操作
       </h2>
       <div className="space-y-1.5">
@@ -450,40 +491,177 @@ function RecentOperations({ tool }: { tool: WorkbenchTool }) {
   );
 }
 
+function ToolDetailTabs({
+  tool,
+  tools,
+  facts,
+  running,
+  initialTab = "overview",
+  inline = false,
+  onOpenTool,
+}: {
+  tool: WorkbenchTool;
+  tools: WorkbenchTool[];
+  facts: WorkbenchFact[];
+  running: boolean;
+  initialTab?: DetailTab;
+  inline?: boolean;
+  onOpenTool: (id: string) => void;
+}) {
+  const client = useQueryClient();
+  const latest = useDevelopmentOperations();
+  const busy = latest.data?.some(isDevelopmentOperationActive) ?? false;
+  const toolFacts = facts.filter((fact) => fact.toolId === tool.id);
+  const [tab, setTab] = useState<DetailTab>(initialTab);
+  const tabs: { id: DetailTab; label: string }[] = [
+    { id: "overview", label: "概览" },
+    { id: "versions", label: "版本" },
+    { id: "evidence", label: "证据" },
+  ];
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(value) => setTab(value as DetailTab)}
+      className={inline ? "space-y-3" : "mt-3 flex min-h-0 flex-1 flex-col"}
+    >
+      <TabsList aria-label="工具详情" className="w-full justify-start">
+        {tabs.map((item) => (
+          <TabsTrigger key={item.id} value={item.id}>
+            {item.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent
+        value="overview"
+        className={inline ? "mt-0 space-y-4" : "min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"}
+      >
+        <OverviewPanel
+          tool={tool}
+          tools={tools}
+          facts={facts}
+          running={running || busy}
+          showInstalledSummary={inline}
+          onOpenTool={onOpenTool}
+          onOpenVersionsTab={() => setTab("versions")}
+          onComponentFixed={() => {
+            void client.invalidateQueries({ queryKey: developmentKeys.scan });
+            void client.invalidateQueries({ queryKey: ["toolchain"] });
+          }}
+        />
+      </TabsContent>
+      <TabsContent value="versions" className={inline ? "mt-0" : "min-h-0 flex-1 overflow-y-auto pr-1"}>
+        <VersionsPanel tool={tool} tools={tools} facts={facts} running={running || busy} onOpenTool={onOpenTool} />
+      </TabsContent>
+      <TabsContent
+        value="evidence"
+        className={inline ? "mt-0 space-y-4" : "min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"}
+      >
+        <section className="space-y-2" aria-labelledby="development-install-instances">
+          <h2 id="development-install-instances" className="text-muted-foreground text-xs font-semibold">
+            安装实例 · {tool.instances.length}
+          </h2>
+          <ToolInstances tool={tool} />
+        </section>
+        <section className="space-y-2" aria-labelledby="development-tool-facts">
+          <h2 id="development-tool-facts" className="text-muted-foreground text-xs font-semibold">
+            检测证据 · {toolFacts.length}
+          </h2>
+          {toolFacts.length === 0 && <p className="text-muted-foreground text-sm">没有该工具的额外运行时证据。</p>}
+          {toolFacts.map((fact) => (
+            <div key={`${fact.toolId}-${fact.label}`} className="rounded-md border p-3">
+              <p className="text-xs font-medium">
+                {fact.label}
+                {fact.status === "unknown" ? " · 未确认" : ""}
+              </p>
+              <RawOutputDialog title={fact.label} output={fact.value} />
+            </div>
+          ))}
+        </section>
+        <RecentOperations tool={tool} />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** 右栏内联工具详情卡：把概览、版本查询/安装与检测证据直接展开在主工作区。 */
+export function ToolDetailPanel({
+  tool,
+  tools,
+  facts,
+  issue,
+  last,
+  running,
+  onOpenTool,
+  onOpenEnv,
+}: {
+  tool: WorkbenchTool;
+  tools: WorkbenchTool[];
+  facts: WorkbenchFact[];
+  issue: WorkbenchIssue | undefined;
+  last: WorkbenchOperation | undefined;
+  running: boolean;
+  onOpenTool: (id: string) => void;
+  onOpenEnv: () => void;
+}) {
+  return (
+    <Card as="section" className="@container/detail min-w-0 space-y-4 p-4" aria-label={`${tool.label} 生态面板`}>
+      <header className="border-border flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[15px] leading-6 font-semibold">{tool.label}</h2>
+            <Badge variant="secondary" className="font-normal">
+              {ownershipLabel(tool, tools)}
+            </Badge>
+            {issue && <HealthMark health="issue" />}
+          </div>
+          <p className="text-muted-foreground font-mono text-xs tabular-nums">
+            {toolVersion(tool) ?? "版本待确认"}
+            {last
+              ? ` · ${relativeTime(last.finishedAtMs ?? last.startedAtMs)} · ${OPERATION_STATES[last.state] ?? last.state}`
+              : ""}
+          </p>
+        </div>
+      </header>
+      {issue && (
+        <div
+          className="border-warning/50 bg-warning-surface/20 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border-s-2 py-2 ps-3 pe-2 text-sm"
+          role="group"
+          aria-label={`${tool.label} 需要处理`}
+        >
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{issue.title}</p>
+            <p className="text-muted-foreground text-xs break-all">{issue.action}</p>
+          </div>
+          {/PATH/i.test(issue.title) && (
+            <Button size="sm" variant="outline" onClick={onOpenEnv}>
+              打开环境变量
+            </Button>
+          )}
+        </div>
+      )}
+      <ToolDetailTabs tool={tool} tools={tools} facts={facts} running={running} inline onOpenTool={onOpenTool} />
+    </Card>
+  );
+}
+
 export function ToolDetailSheet({
   tool,
   tools,
   facts,
-  sources,
   running,
   initialTab = "overview",
   onOpenTool,
-  onOpenSource,
   onClose,
 }: {
   tool: WorkbenchTool;
   tools: WorkbenchTool[];
   facts: WorkbenchFact[];
-  sources: WorkbenchSource[];
   running: boolean;
   initialTab?: DetailTab;
   onOpenTool: (id: string) => void;
-  onOpenSource: (id: string) => void;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
-  const latest = useDevelopmentOperations();
-  const busy = latest.data?.some(isDevelopmentOperationActive) ?? false;
   const active = tool.instances.find((instance) => instance.active);
-  const toolFacts = facts.filter((fact) => fact.toolId === tool.id);
-  const relatedSources = sources.filter((source) => source.ecosystem === tool.ecosystem);
-  const [tab, setTab] = useState<DetailTab>(initialTab);
-  const tabs: { id: DetailTab; label: string }[] = [
-    { id: "overview", label: "概览" },
-    { id: "versions", label: "版本" },
-    { id: "sources", label: "软件源" },
-    { id: "evidence", label: "证据" },
-  ];
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-6 sm:max-w-[40rem]">
@@ -494,62 +672,14 @@ export function ToolDetailSheet({
             {active ? ` · ${managerLabel(active.manager)}` : ""}
           </SheetDescription>
         </SheetHeader>
-        <Tabs
-          value={tab}
-          onValueChange={(value) => setTab(value as DetailTab)}
-          className="mt-3 flex min-h-0 flex-1 flex-col"
-        >
-          <TabsList aria-label="工具详情" className="w-full justify-start">
-            {tabs.map((item) => (
-              <TabsTrigger key={item.id} value={item.id}>
-                {item.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <TabsContent value="overview" className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-            <OverviewPanel
-              tool={tool}
-              tools={tools}
-              sources={sources}
-              onOpenTool={onOpenTool}
-              onOpenSource={onOpenSource}
-              onComponentFixed={() => {
-                void client.invalidateQueries({ queryKey: developmentKeys.scan });
-                void client.invalidateQueries({ queryKey: ["toolchain"] });
-              }}
-            />
-          </TabsContent>
-          <TabsContent value="versions" className="min-h-0 flex-1 overflow-y-auto pr-1">
-            <VersionsPanel tool={tool} tools={tools} facts={facts} running={running || busy} onOpenTool={onOpenTool} />
-          </TabsContent>
-          <TabsContent value="sources" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-            <RelatedSourcesList sources={relatedSources} onOpenSource={onOpenSource} actionLabel="修改地址" />
-          </TabsContent>
-          <TabsContent value="evidence" className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-            <section className="space-y-2" aria-labelledby="development-install-instances">
-              <h2 id="development-install-instances" className="text-sm font-semibold">
-                安装实例 · {tool.instances.length}
-              </h2>
-              <ToolInstances tool={tool} />
-            </section>
-            <section className="space-y-2" aria-labelledby="development-tool-facts">
-              <h2 id="development-tool-facts" className="text-sm font-semibold">
-                检测证据 · {toolFacts.length}
-              </h2>
-              {toolFacts.length === 0 && <p className="text-muted-foreground text-sm">没有该工具的额外运行时证据。</p>}
-              {toolFacts.map((fact) => (
-                <div key={`${fact.toolId}-${fact.label}`} className="rounded-md border p-3">
-                  <p className="text-xs font-medium">
-                    {fact.label}
-                    {fact.status === "unknown" ? " · 未确认" : ""}
-                  </p>
-                  <RawOutputDialog title={fact.label} output={fact.value} />
-                </div>
-              ))}
-            </section>
-            <RecentOperations tool={tool} />
-          </TabsContent>
-        </Tabs>
+        <ToolDetailTabs
+          tool={tool}
+          tools={tools}
+          facts={facts}
+          running={running}
+          initialTab={initialTab}
+          onOpenTool={onOpenTool}
+        />
       </SheetContent>
     </Sheet>
   );

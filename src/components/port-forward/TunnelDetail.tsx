@@ -90,9 +90,9 @@ export function TunnelDetail({
   return (
     <div className="min-w-0">
       <div className="border-border flex flex-wrap items-center gap-2 border-b px-3 py-2.5">
-        <span className="border-border text-muted-foreground rounded border px-1.5 py-0.5 font-mono text-[11px] leading-4">
+        <Badge variant="outline" size="sm" className="text-muted-foreground font-mono">
           {meta.flag}
-        </span>
+        </Badge>
         <h2 className="max-w-[18rem] truncate text-sm font-semibold">{draft.name.trim() || "未命名隧道"}</h2>
         {status ? <Badge variant={status.variant}>{status.label}</Badge> : <Badge variant="outline">草稿</Badge>}
         {draft.ephemeral && <Badge variant="secondary">临时</Badge>}

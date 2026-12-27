@@ -462,8 +462,7 @@ describe("tool workbench", () => {
     expect(resultStatus()).toHaveTextContent("显示 8 / 8 个生态面板");
     await userEvent.click(within(availabilityGroup()).getByRole("button", { name: "只看需要处理" }));
     expect(resultStatus()).toHaveTextContent("显示 1 / 8 个生态面板");
-    await userEvent.click(within(panel).getByRole("button", { name: "详情" }));
-    await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
+    await userEvent.click(within(panel).getByRole("tab", { name: "版本" }));
     expect(await screen.findByRole("button", { name: "查询可用版本" })).toBeVisible();
     expect(mocks.preview).not.toHaveBeenCalled();
   });
@@ -598,22 +597,23 @@ describe("management plans", () => {
   it("previews Go version and impact, sends only the confirmed token, and records the operation", async () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
     await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
-    await userEvent.type(await screen.findByLabelText("目标版本"), "1.2.3");
-    await userEvent.click(screen.getByRole("button", { name: "使用此版本" }));
-    let dialog = await screen.findByRole("dialog", { name: /安装 1.2.3 · Go/ });
+    const installable = await screen.findByRole("region", { name: "可安装" });
+    await userEvent.type(within(installable).getByLabelText("筛选版本"), "1.2.4");
+    await userEvent.click(within(installable).getByRole("button", { name: "安装 1.2.4" }));
+    let dialog = await screen.findByRole("dialog", { name: /安装 1.2.4 · Go/ });
     expect(within(dialog).getByText("仅修改所选作用域")).toBeInTheDocument();
     expect(mocks.preview).toHaveBeenCalledWith({
       tool: "go",
       provider: "winget",
       operation: "install",
-      version: "1.2.3",
+      version: "1.2.4",
       scope: "user",
     });
     expect(mocks.start).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "取消" }));
     expect(mocks.start).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "使用此版本" }));
-    dialog = await screen.findByRole("dialog", { name: /安装 1.2.3 · Go/ });
+    await userEvent.click(within(installable).getByRole("button", { name: "安装 1.2.4" }));
+    dialog = await screen.findByRole("dialog", { name: /安装 1.2.4 · Go/ });
     await userEvent.click(within(dialog).getByRole("button", { name: "确认执行" }));
     await waitFor(() => expect(mocks.start).toHaveBeenCalledWith("bound-plan"));
     await userEvent.keyboard("{Escape}");
@@ -654,20 +654,20 @@ describe("management plans", () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&ecosystem=javascript");
     const panel = await screen.findByRole("region", { name: "node 生态面板" });
     await userEvent.click(within(panel).getByRole("button", { name: "安装新版本" }));
-    const dialog = await screen.findByRole("dialog", { name: "node" });
-    expect(await within(dialog).findByRole("button", { name: "查询可用版本" })).toBeVisible();
+    expect(await within(panel).findByRole("button", { name: "查询可用版本" })).toBeVisible();
   });
   it("requires a new preview after a rejected plan", async () => {
     mocks.start.mockRejectedValueOnce(new Error("管理器文件或 PATH 已变化，请重新预览"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools&tool=go");
     await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
-    await userEvent.type(await screen.findByLabelText("目标版本"), "1.2.3");
-    await userEvent.click(screen.getByRole("button", { name: "使用此版本" }));
+    const installable = await screen.findByRole("region", { name: "可安装" });
+    await userEvent.type(within(installable).getByLabelText("筛选版本"), "1.2.4");
+    await userEvent.click(within(installable).getByRole("button", { name: "安装 1.2.4" }));
     await userEvent.click(
-      within(await screen.findByRole("dialog", { name: /安装 1.2.3 · Go/ })).getByRole("button", { name: "确认执行" }),
+      within(await screen.findByRole("dialog", { name: /安装 1.2.4 · Go/ })).getByRole("button", { name: "确认执行" }),
     );
     expect(await screen.findByText(/管理器文件或 PATH 已变化/)).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: /安装 1.2.3 · Go/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /安装 1.2.4 · Go/ })).not.toBeInTheDocument();
   });
   it("does not enable Rust management when rustup is unavailable", async () => {
     mocks.scan.mockResolvedValueOnce({
@@ -759,11 +759,12 @@ describe("software sources and download diagnostics", () => {
     expect(within(list).getByText("Cargo crates.io 索引")).toBeInTheDocument();
     expect(within(list).queryByText("Go 模块代理")).not.toBeInTheDocument();
     expect(within(editor).getByRole("heading", { name: "Rust 工具链下载" })).toBeInTheDocument();
-    expect(within(editor).getByText("写在")).toBeInTheDocument();
     expect(mocks.test).not.toHaveBeenCalled();
     expect(mocks.customSources).not.toHaveBeenCalled();
     expect(within(editor).getByRole("group", { name: "内置预设" })).toBeVisible();
-    expect(within(editor).getByRole("region", { name: "我的镜像" })).toBeVisible();
+    expect(within(editor).getByRole("tab", { name: "我的镜像" })).toBeVisible();
+    await userEvent.click(within(editor).getByRole("tab", { name: "证据" }));
+    expect(within(editor).getByText("写入位置")).toBeInTheDocument();
   });
   it("retains the tested URL when the input changes", async () => {
     mocks.test.mockResolvedValueOnce({
@@ -775,7 +776,7 @@ describe("software sources and download diagnostics", () => {
       detail: "服务拒绝访问，不代表镜像失效",
     });
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=rust&source=rustup");
-    await userEvent.click(await screen.findByText("连接测试"));
+    await userEvent.click(await screen.findByRole("tab", { name: "证据" }));
     await userEvent.click(screen.getByRole("button", { name: "测试此地址" }));
     expect(await screen.findByText("访问被拒绝")).toBeInTheDocument();
     fireEvent.change(formControl(screen.getByLabelText("待测地址")), { target: { value: "https://other.example/" } });
@@ -785,7 +786,7 @@ describe("software sources and download diagnostics", () => {
   it("keeps a failed download-address test next to the input", async () => {
     mocks.test.mockRejectedValueOnce(new Error("DNS lookup failed"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=rust&source=rustup");
-    await userEvent.click(await screen.findByText("连接测试"));
+    await userEvent.click(await screen.findByRole("tab", { name: "证据" }));
     await userEvent.click(screen.getByRole("button", { name: "测试此地址" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("DNS lookup failed");
     expect(mocks.applyLayers).not.toHaveBeenCalled();
@@ -805,11 +806,12 @@ describe("software sources and download diagnostics", () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=rust&source=rustup");
     await userEvent.click(await screen.findByRole("radio", { name: "RsProxy" }));
     expect(formControl(screen.getByLabelText("新地址"))).toHaveValue("https://rsproxy.cn");
-    await userEvent.click(screen.getByText("连接测试"));
+    expect(screen.getByRole("link", { name: "RsProxy使用说明" })).toHaveAttribute("href", "https://rsproxy.cn/");
+    await userEvent.click(screen.getByRole("tab", { name: "证据" }));
     expect(formControl(screen.getByLabelText("待测地址"))).toHaveValue(
       "https://rsproxy.cn/dist/channel-rust-stable.toml.sha256",
     );
-    expect(screen.getByRole("link", { name: "RsProxy使用说明" })).toHaveAttribute("href", "https://rsproxy.cn/");
+    await userEvent.click(screen.getByRole("tab", { name: "配置" }));
     expect(mocks.test).not.toHaveBeenCalled();
     expect(mocks.configPreview).not.toHaveBeenCalled();
     expect(mocks.applyLayers).not.toHaveBeenCalled();
@@ -881,7 +883,7 @@ describe("saved company mirrors", () => {
       return saved;
     });
     const view = mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=go&source=go");
-    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "新增镜像" }));
     expect(formControl(screen.getByLabelText("测试地址（可选）"))).toHaveValue("");
     fireEvent.change(formControl(screen.getByLabelText("镜像名称")), { target: { value: saved.name } });
@@ -901,7 +903,7 @@ describe("saved company mirrors", () => {
     expect(formControl(screen.getByLabelText("新地址"))).toHaveValue(saved.value);
     view.unmount();
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=go&source=go");
-    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "选择镜像 公司 Go" }));
     expect(formControl(screen.getByLabelText("新地址"))).toHaveValue(saved.value);
     expect(mocks.configPreview).not.toHaveBeenCalled();
@@ -912,7 +914,7 @@ describe("saved company mirrors", () => {
     mocks.customSources.mockResolvedValue([saved]);
     mocks.saveCustom.mockRejectedValue(new Error("镜像记录已变化，请刷新后重新编辑"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=go&source=go");
-    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "编辑 公司 Go" }));
     fireEvent.change(formControl(screen.getByLabelText("镜像名称")), { target: { value: "公司新源" } });
     await userEvent.click(screen.getByRole("button", { name: "保存镜像" }));
@@ -930,7 +932,7 @@ describe("saved company mirrors", () => {
       rows = [];
     });
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=go&source=go");
-    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
     await userEvent.click(await screen.findByRole("button", { name: "删除 公司 Go" }));
     expect(within(screen.getByRole("dialog", { name: /删除/ })).getByText(/不修改工具当前配置/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
@@ -944,7 +946,7 @@ describe("saved company mirrors", () => {
   it("does not expose failed library reads as an empty editable library", async () => {
     mocks.customSources.mockRejectedValue(new Error("镜像库格式无效"));
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=sources&ecosystem=go&source=go");
-    await userEvent.click(await screen.findByRole("button", { name: "载入我的镜像" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "我的镜像" }));
     expect(await screen.findByText("镜像库读取失败")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新增镜像" })).toBeDisabled();
     expect(screen.queryByText(STATE_COPY.empty.title)).not.toBeInTheDocument();

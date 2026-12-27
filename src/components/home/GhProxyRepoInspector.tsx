@@ -309,7 +309,7 @@ export function GhProxyRepoInspector({
             <TabsTrigger value="releases" className="gap-1.5">
               <Package className="h-3.5 w-3.5" />
               Releases 版本
-              <Badge variant="secondary" className="px-1.5 py-0 text-xs tabular-nums">
+              <Badge variant="secondary" size="sm" className="tabular-nums">
                 {data.releases.length}
               </Badge>
             </TabsTrigger>
@@ -317,7 +317,7 @@ export function GhProxyRepoInspector({
               <GitPullRequestArrow className="h-3.5 w-3.5" />
               分支源码
               {allBranches.length > 0 && (
-                <Badge variant="secondary" className="px-1.5 py-0 text-xs tabular-nums">
+                <Badge variant="secondary" size="sm" className="tabular-nums">
                   {allBranches.length}
                 </Badge>
               )}
@@ -326,7 +326,7 @@ export function GhProxyRepoInspector({
               <FileText className="h-3.5 w-3.5" />
               README 文档
               {readmeFiles.length > 0 && (
-                <Badge variant="secondary" className="px-1.5 py-0 text-xs tabular-nums">
+                <Badge variant="secondary" size="sm" className="tabular-nums">
                   {readmeFiles.length}
                 </Badge>
               )}

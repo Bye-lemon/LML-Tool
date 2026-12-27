@@ -22,7 +22,7 @@ export function StatusBadge({ state, className }: StatusBadgeProps) {
   const variant = STATE_VARIANT[normalized] ?? "outline";
 
   return (
-    <Badge variant={variant} className={cn("font-mono text-[11px] tracking-wide uppercase", className)}>
+    <Badge variant={variant} size="sm" className={cn("font-mono tracking-wide uppercase", className)}>
       {normalized}
     </Badge>
   );

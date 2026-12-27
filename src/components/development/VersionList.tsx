@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -51,8 +52,16 @@ function VersionRow({
       title={<span className="font-mono text-sm tabular-nums">{row.version}</span>}
       meta={
         <span className="text-muted-foreground flex items-center gap-2 text-xs">
-          {row.active && <span className="text-primary whitespace-nowrap">当前使用</span>}
-          {row.default && <span className="whitespace-nowrap">默认</span>}
+          {row.active && (
+            <Badge variant="success" size="sm" className="whitespace-nowrap">
+              当前使用
+            </Badge>
+          )}
+          {row.default && (
+            <Badge variant="secondary" size="sm" className="whitespace-nowrap">
+              默认
+            </Badge>
+          )}
           <span className="truncate">{status}</span>
         </span>
       }
@@ -72,7 +81,7 @@ function VersionRow({
   );
 }
 
-/** 已安装版本列表：当前使用钉在顶部，其余按版本降序，上方筛选，底部是安装入口。 */
+/** 版本列表：支持筛选；开启 onInstallManual 时，输入列表外版本号可直接指定安装。 */
 export function VersionList({
   current,
   installed,
@@ -81,6 +90,8 @@ export function VersionList({
   disabled = false,
   disabledReason,
   onAct,
+  onInstallManual,
+  headerActions,
   footer,
   title = "已安装",
   ariaLabel = title,
@@ -92,6 +103,8 @@ export function VersionList({
   disabled?: boolean;
   disabledReason?: string;
   onAct: (operation: string, version: string) => void;
+  onInstallManual?: (version: string) => void;
+  headerActions?: ReactNode;
   footer?: ReactNode;
   title?: string;
   ariaLabel?: string;
@@ -100,33 +113,51 @@ export function VersionList({
   const pinned = filterVersionRows(current, query);
   const rest = filterVersionRows(installed, query);
   const visible = pinned.length + rest.length;
+  const trimmed = query.trim();
+  const hasExact =
+    trimmed.length > 0 &&
+    [...current, ...installed].some((row) => row.version.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
   const copy = STATE_COPY[emptyKind];
   return (
     <div className="flex min-h-0 flex-col gap-1.5" role="region" aria-label={ariaLabel}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-xs tabular-nums">
+        <span className="text-muted-foreground text-xs font-semibold tabular-nums">
           {title} · {current.length + installed.length}
         </span>
         <div className="grow" />
+        {headerActions}
         <Input
-          className="h-8 max-w-40"
+          className="h-8 max-w-44"
           aria-label="筛选版本"
-          placeholder="筛选版本"
+          placeholder={onInstallManual ? "筛选或输入版本号" : "筛选版本"}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
       <div className="max-h-72 min-h-24 overflow-auto rounded-md border">
-        {visible === 0 && (
+        {onInstallManual && trimmed && !hasExact ? (
+          <WorkbenchListRow
+            inline
+            className="bg-selected/25"
+            title={<span className="font-mono text-sm">{trimmed}</span>}
+            meta={<span className="text-muted-foreground text-xs">手动指定版本</span>}
+            actions={
+              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onInstallManual(trimmed)}>
+                安装 {trimmed}
+              </Button>
+            }
+          />
+        ) : null}
+        {visible === 0 && !(onInstallManual && trimmed && !hasExact) && (
           <EmptyState
             className="border-0 bg-transparent px-3 py-6"
-            illustration={query.trim() ? <SearchArt className="w-[120px]" /> : undefined}
-            title={query.trim() ? STATE_COPY["no-results"].title : copy.title}
+            illustration={trimmed ? <SearchArt className="w-[120px]" /> : undefined}
+            title={trimmed ? STATE_COPY["no-results"].title : copy.title}
             description={copy.description}
             quote={copy.quote}
             quoteBy={copy.quoteBy}
             action={
-              query.trim() ? (
+              trimmed ? (
                 <Button type="button" size="sm" variant="outline" onClick={() => setQuery("")}>
                   {STATE_COPY["no-results"].action}
                 </Button>

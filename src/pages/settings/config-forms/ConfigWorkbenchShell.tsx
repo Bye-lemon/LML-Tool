@@ -183,7 +183,7 @@ export function ConfigWorkbenchShell({
                         {item.hasError ? <span className="sr-only">（有校验错误）</span> : null}
                       </span>
                       {item.badge ? (
-                        <Badge variant={item.badgeVariant ?? "secondary"} className="shrink-0 px-1.5 py-0 text-[11px]">
+                        <Badge variant={item.badgeVariant ?? "secondary"} size="sm" className="shrink-0">
                           {item.badge}
                         </Badge>
                       ) : null}

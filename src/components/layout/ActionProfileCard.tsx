@@ -37,7 +37,7 @@ export function ActionProfileCard({
           <div className="flex flex-wrap items-center gap-2">
             <p className="leading-none font-medium">{name}</p>
             {active && (
-              <Badge variant="success" className="text-[10px]">
+              <Badge variant="success" size="sm">
                 当前
               </Badge>
             )}

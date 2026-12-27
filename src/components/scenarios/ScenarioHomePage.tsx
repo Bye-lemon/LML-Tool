@@ -393,9 +393,9 @@ function CurrentScenarioCard({
       </div>
       <div className="flex flex-wrap gap-1.5 @min-[64rem]/scenarios:max-w-[46%] @min-[64rem]/scenarios:justify-end">
         {scenarioChips(scene, configs).map((chip) => (
-          <span key={chip} className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[11px]">
+          <Badge key={chip} variant="secondary" size="sm" className="text-muted-foreground font-mono">
             {chip}
-          </span>
+          </Badge>
         ))}
       </div>
       <Button asChild variant="outline" size="sm" className="self-start @min-[64rem]/scenarios:self-auto">

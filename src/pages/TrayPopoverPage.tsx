@@ -16,6 +16,7 @@ import {
   Sun,
 } from "@/components/ui/fluent-icons";
 import { sceneApi, type EnvironmentScene, type ScenePreview } from "@/lib/environment-scenes";
+import { STATE_COPY } from "@/lib/state-copy";
 import { setWindowBackdrop } from "@/lib/tauri-commands";
 import {
   describeColorMode,
@@ -377,7 +378,9 @@ export default function TrayPopoverPage() {
               onClick={() => void openMainFromTray("/scenarios")}
               className="tray-popover-row tray-popover-muted flex w-full items-center justify-between rounded-md border px-2 py-2 text-left text-xs"
             >
-              <span>暂无情景模式，前往配置</span>
+              <span>
+                {STATE_COPY.unconfigured.title} · {STATE_COPY.unconfigured.action}
+              </span>
               <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
             </Button>
           ) : (

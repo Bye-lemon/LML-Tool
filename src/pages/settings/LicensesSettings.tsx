@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getThirdPartyLicenses } from "@/lib/tauri-commands";
 import type { ThirdPartyLicenses, ThirdPartyPackage, ThirdPartyLicenseText } from "@/lib/generated/specta-bindings";
 import { Search, X } from "@/components/ui/fluent-icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -185,9 +186,9 @@ export default function LicensesSettings() {
                     <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs">
                       <span className="text-muted-foreground truncate font-mono">{pkg.license}</span>
                       {pkg.licenseIds.length === 0 && (
-                        <span className="border-warning/30 bg-warning-surface text-warning ml-auto shrink-0 rounded border px-1 text-[10px] leading-4">
+                        <Badge variant="warning" size="sm" className="ml-auto shrink-0">
                           未附全文
-                        </span>
+                        </Badge>
                       )}
                     </span>
                   </Button>

@@ -96,7 +96,7 @@ function matchesFilter(row: PortListenerDto, filter: string): boolean {
 function categoryBadge(category: string | null | undefined) {
   if (!category || category === "unknown") return null;
   return (
-    <Badge variant="outline" className="text-[10px] font-normal">
+    <Badge variant="outline" size="sm" className="font-normal">
       {CATEGORY_LABELS[category] ?? category}
     </Badge>
   );
@@ -107,7 +107,7 @@ function riskBadge(level: PortListenerDto["risk_level"], reason: string | null |
   const variant = level === "critical" ? "destructive" : level === "warning" ? "warning" : "secondary";
   const label = level === "critical" ? "高危" : level === "warning" ? "警告" : "提示";
   const badge = (
-    <Badge variant={variant} className="text-[10px]">
+    <Badge variant={variant} size="sm">
       {label}
     </Badge>
   );
@@ -552,7 +552,7 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                           <span className="inline-flex items-center justify-center gap-1.5">
                             {row.port}
                             {isMcp && (
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge variant="secondary" size="sm">
                                 MCP
                               </Badge>
                             )}
@@ -562,7 +562,7 @@ function PortsListPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => voi
                                 title={`端口转发：${forwardByPort.get(row.port)!.name}（${forwardByPort.get(row.port)!.host}）`}
                                 onClick={() => routerNavigate(ROUTES.portForward)}
                               >
-                                <Badge variant="success" className="text-[10px]">
+                                <Badge variant="success" size="sm">
                                   转发
                                 </Badge>
                               </button>

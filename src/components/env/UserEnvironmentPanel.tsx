@@ -331,12 +331,12 @@ function ManagerSection({
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <code className="font-mono text-xs font-medium">{name}</code>
                       {item?.persisted && (
-                        <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                        <Badge variant="secondary" size="sm">
                           用户持久配置
                         </Badge>
                       )}
                       {item?.source === "process" && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                        <Badge variant="outline" size="sm">
                           应用进程继承
                         </Badge>
                       )}
@@ -402,7 +402,7 @@ function ManagerSection({
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-sm">{label}</span>
                           {isActive && (
-                            <Badge variant="success" className="shrink-0 gap-0.5 px-1.5 py-0 text-[10px]">
+                            <Badge variant="success" size="sm" className="shrink-0 gap-0.5">
                               <Check className="h-3 w-3" />
                               当前
                             </Badge>

@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { SettingsFormSkeleton } from "@/components/layout/PageSkeletons";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
+import { STATE_COPY } from "@/lib/state-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -150,9 +152,23 @@ export default function VoiceServiceSettings() {
         {draft.mode === "llm_service" ? (
           <ConfigFieldGroup title="选择复用的模型服务">
             {services.length === 0 ? (
-              <p className="text-muted-foreground text-xs">
-                尚未添加任何模型服务，请先在「模型服务」中添加，或切换到「独立配置」。
-              </p>
+              <EmptyState
+                className="px-4 py-6"
+                title={STATE_COPY.unconfigured.title}
+                description="请先在「模型服务」中添加，或切换到「独立配置」。"
+                quote={STATE_COPY.unconfigured.quote}
+                quoteBy={STATE_COPY.unconfigured.quoteBy}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setDraft({ ...draft, mode: "custom" })}
+                  >
+                    切换到独立配置
+                  </Button>
+                }
+              />
             ) : (
               <div className="space-y-2.5">
                 <div className="space-y-1.5">

@@ -251,6 +251,18 @@ const ALLOWED: LedgerEntry[] = [
     file: "src/pages/settings/LlmSettings.tsx",
     text: '{savedApiKey ? `已保存 ${llmMaskKey(savedApiKey)}` : "未配置"} · 存于 Windows 凭据管理器，不写入',
   },
+  {
+    file: "src/pages/settings/LlmSettings.tsx",
+    text: '{currentSavedKey ? `已保存 ${llmMaskKey(currentSavedKey)}` : "未配置"} · 存于 Windows',
+  },
+  {
+    file: "src/pages/settings/VoiceServiceSettings.tsx",
+    text: '{providerQuery.data?.api_key ? `已保存 ${llmMaskKey(providerQuery.data.api_key)}` : "未配置"} · 存于',
+  },
+  {
+    file: "src/lib/tray-popover.ts",
+    text: 'return fallback ? `直连 · ${fallback.name}` : "未配置";',
+  },
 ];
 
 function listSourceFiles(dir: string, found: string[] = []): string[] {

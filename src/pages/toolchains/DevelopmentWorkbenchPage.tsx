@@ -9,11 +9,10 @@ import { DrawerArt, SearchArt } from "@/components/layout/state-art";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EcosystemPanel } from "@/components/development/EcosystemPanel";
 import { PathEvidenceDialog } from "@/components/development/PathEvidenceDialog";
 import { SourceEditor } from "@/components/development/SourceEditor";
 import { SourceTreeRail } from "@/components/development/SourceTreeRail";
-import { ToolDetailSheet } from "@/components/development/ToolDetailSheet";
+import { ToolDetailPanel, ToolDetailSheet } from "@/components/development/ToolDetailSheet";
 import { ToolTreeRail } from "@/components/development/ToolTreeRail";
 import { OperationsSheet } from "@/components/development/OperationsSheet";
 import { BackupsSheet } from "@/components/development/BackupsSheet";
@@ -210,20 +209,15 @@ export default function DevelopmentWorkbenchPage() {
                   }
                 />
               ) : activePanelTool ? (
-                <EcosystemPanel
+                <ToolDetailPanel
                   key={activePanelTool.id}
                   tool={activePanelTool}
                   tools={allTools}
-                  sources={allSources}
                   facts={scan.data?.facts ?? []}
                   issue={(scan.data?.issues ?? []).find((item) => item.toolId === activePanelTool.id)}
                   last={latestByTool.get(activePanelTool.id)}
                   running={running}
-                  collapsible={false}
-                  expanded
-                  onToggle={() => {}}
                   onOpenTool={openTool}
-                  onOpenSource={(id) => openSource(id, group.id)}
                   onOpenEnv={() => navigate(ROUTES.env)}
                 />
               ) : null}
@@ -273,11 +267,9 @@ export default function DevelopmentWorkbenchPage() {
           tool={selectedTool}
           tools={allTools}
           facts={scan.data?.facts ?? []}
-          sources={allSources}
           running={running}
           initialTab={detailTab}
           onOpenTool={openTool}
-          onOpenSource={(id) => openSource(id, group.id)}
           onClose={closeTool}
         />
       )}

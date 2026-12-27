@@ -956,11 +956,7 @@ function ResolvedResult({ probe, stale }: { probe: NetworkProbeResult; stale: bo
   if (probe.request.kind === "dns") {
     return (
       <ResultFrame
-        badge={
-          <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">
-            已解析
-          </Badge>
-        }
+        badge={<Badge variant="info">已解析</Badge>}
         stale={stale}
         title={probe.request.host}
         subtitle={`系统 DNS · ${time}`}
