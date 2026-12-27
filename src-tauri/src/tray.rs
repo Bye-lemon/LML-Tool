@@ -191,16 +191,18 @@ mod tests {
                 clear += 1;
                 continue;
             }
-            // 单色：不透明像素都落在品牌青 #108078 附近，没有渐变或第二种颜色。
+            // 单色：不透明像素都落在品牌青 #14A89A 附近，没有渐变或第二种颜色。
+            // 抗锯齿边缘的低 alpha 像素经预乘再还原会有舍入误差，只检查 alpha 足够高的像素。
             assert!(
-                r.abs_diff(0x10) <= 2 && g.abs_diff(0x80) <= 2 && b.abs_diff(0x78) <= 2,
+                a < 128
+                    || (r.abs_diff(0x14) <= 3 && g.abs_diff(0xA8) <= 3 && b.abs_diff(0x9A) <= 3),
                 "托盘图标出现第二种颜色：{r},{g},{b}"
             );
             painted += 1;
         }
         assert!(clear > 0, "托盘图标必须有透明底");
-        assert!(painted > 30, "手提箱笔画太少：{painted}");
-        assert!(painted < 128, "托盘图标缺少留白：{painted}");
+        assert!(painted > 30, "六角螺母字形太小：{painted}");
+        assert!(painted < 160, "托盘图标缺少留白：{painted}");
     }
 
     #[test]
