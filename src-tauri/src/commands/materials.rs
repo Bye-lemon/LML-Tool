@@ -38,21 +38,24 @@ const WRITE_SPAN: f64 = 0.09;
 const WRITE_CHUNK: usize = 1024 * 1024;
 const LICENSE_PROVENANCE: &str = include_str!("../../resources/material-licenses/provenance.json");
 type Jobs = HashMap<String, Arc<AtomicBool>>;
-static JOBS: OnceLock<Mutex<Jobs>> = OnceLock::new();
-static CATALOGS: OnceLock<Mutex<HashMap<String, Arc<Catalog>>>> = OnceLock::new();
-static LOCKS: OnceLock<HashMap<&'static str, tokio::sync::Mutex<()>>> = OnceLock::new();
-fn jobs() -> &'static Mutex<Jobs> {
-    JOBS.get_or_init(Default::default)
+#[derive(Clone)]
+pub struct MaterialsState {
+    jobs: Arc<Mutex<Jobs>>,
+    catalogs: Arc<Mutex<HashMap<String, Arc<Catalog>>>>,
+    locks: Arc<HashMap<&'static str, tokio::sync::Mutex<()>>>,
 }
-fn memory() -> &'static Mutex<HashMap<String, Arc<Catalog>>> {
-    CATALOGS.get_or_init(Default::default)
-}
-fn locks() -> &'static HashMap<&'static str, tokio::sync::Mutex<()>> {
-    LOCKS.get_or_init(|| {
-        IDS.into_iter()
-            .map(|id| (id, tokio::sync::Mutex::new(())))
-            .collect()
-    })
+impl Default for MaterialsState {
+    fn default() -> Self {
+        Self {
+            jobs: Arc::new(Mutex::new(HashMap::new())),
+            catalogs: Arc::new(Mutex::new(HashMap::new())),
+            locks: Arc::new(
+                IDS.into_iter()
+                    .map(|id| (id, tokio::sync::Mutex::new(())))
+                    .collect(),
+            ),
+        }
+    }
 }
 fn root() -> PathBuf {
     crate::paths::config_dir().join("materials/catalogs")
@@ -72,33 +75,45 @@ async fn cancelled(cancel: &AtomicBool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
-struct Job(String);
+struct Job {
+    id: String,
+    jobs: Arc<Mutex<Jobs>>,
+}
 impl Drop for Job {
     fn drop(&mut self) {
-        if let Ok(mut jobs) = jobs().lock() {
-            jobs.remove(&self.0);
+        if let Ok(mut jobs) = self.jobs.lock() {
+            jobs.remove(&self.id);
         }
     }
 }
-fn reserve(id: &str) -> Result<(Job, Arc<AtomicBool>), String> {
+fn reserve(state: &MaterialsState, id: &str) -> Result<(Job, Arc<AtomicBool>), String> {
     if id.is_empty() || id.len() > 80 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
     {
         return Err("无效任务编号".into());
     }
-    let mut all = jobs().lock().map_err(|_| "任务锁失败")?;
+    let mut all = state.jobs.lock().map_err(|_| "任务锁失败")?;
     if all.contains_key(id) || all.len() >= 16 {
         return Err("素材任务正在运行，请稍后重试".into());
     }
     let cancel = Arc::new(AtomicBool::new(false));
     all.insert(id.into(), cancel.clone());
-    Ok((Job(id.into()), cancel))
+    Ok((
+        Job {
+            id: id.into(),
+            jobs: state.jobs.clone(),
+        },
+        cancel,
+    ))
 }
 #[tauri::command]
-pub fn materials_cancel(id: String) -> Result<bool, crate::error::AppError> {
-    materials_cancel_cmd_inner(id).map_err(crate::error::AppError::Internal)
+pub fn materials_cancel(
+    state: tauri::State<'_, MaterialsState>,
+    id: String,
+) -> Result<bool, crate::error::AppError> {
+    materials_cancel_cmd_inner(&state, id).map_err(crate::error::AppError::Internal)
 }
-fn materials_cancel_cmd_inner(id: String) -> Result<bool, String> {
-    let all = jobs().lock().map_err(|_| "任务锁失败")?;
+fn materials_cancel_cmd_inner(state: &MaterialsState, id: String) -> Result<bool, String> {
+    let all = state.jobs.lock().map_err(|_| "任务锁失败")?;
     if let Some(cancel) = all.get(&id) {
         cancel.store(true, Ordering::Release);
         return Ok(true);
@@ -375,8 +390,14 @@ fn read_catalog(path: &Path) -> Result<Arc<Catalog>, String> {
     catalog.validate()?;
     Ok(Arc::new(catalog))
 }
-fn cached(id: &str) -> Result<Option<Arc<Catalog>>, String> {
-    if let Some(catalog) = memory().lock().map_err(|_| "缓存锁失败")?.get(id).cloned() {
+fn cached(state: &MaterialsState, id: &str) -> Result<Option<Arc<Catalog>>, String> {
+    if let Some(catalog) = state
+        .catalogs
+        .lock()
+        .map_err(|_| "缓存锁失败")?
+        .get(id)
+        .cloned()
+    {
         return Ok(Some(catalog));
     }
     let directory = root().join(id);
@@ -397,7 +418,8 @@ fn cached(id: &str) -> Result<Option<Arc<Catalog>>, String> {
     for entry in paths {
         if let Ok(catalog) = read_catalog(&entry.path()) {
             if catalog.collection == id {
-                memory()
+                state
+                    .catalogs
                     .lock()
                     .map_err(|_| "缓存锁失败")?
                     .insert(id.into(), catalog.clone());
@@ -568,12 +590,17 @@ async fn fetch_catalog(id: &str, cancel: &AtomicBool) -> Result<Arc<Catalog>, St
     check(cancel)?;
     Ok(catalog)
 }
-async fn download_catalog(id: &str, cancel: &AtomicBool) -> Result<Arc<Catalog>, String> {
+async fn download_catalog(
+    state: &MaterialsState,
+    id: &str,
+    cancel: &AtomicBool,
+) -> Result<Arc<Catalog>, String> {
     let catalog = fetch_catalog(id, cancel).await?;
     let directory = root().join(id);
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     persist_catalog(&directory, &catalog)?;
-    memory()
+    state
+        .catalogs
         .lock()
         .map_err(|_| "缓存锁失败")?
         .insert(id.into(), catalog.clone());
@@ -644,6 +671,7 @@ fn notify(
     });
 }
 async fn load(
+    state: MaterialsState,
     id: &'static str,
     offline: bool,
     refresh: bool,
@@ -651,8 +679,9 @@ async fn load(
     output: Channel<MaterialProgress>,
 ) -> (Option<Arc<Catalog>>, MaterialCollection) {
     let mut status = definition(id).expect("curated source");
-    let lock = tokio::select! { _ = cancelled(&cancel) => return (None, status), lock = locks()[id].lock() => lock };
-    let (previous, cache_error) = match crate::blocking::run(move || cached(id))
+    let lock = tokio::select! { _ = cancelled(&cancel) => return (None, status), lock = state.locks[id].lock() => lock };
+    let cached_state = state.clone();
+    let (previous, cache_error) = match crate::blocking::run(move || cached(&cached_state, id))
         .await
         .and_then(|result| result)
     {
@@ -674,7 +703,7 @@ async fn load(
         return (None, status);
     }
     notify(&output, id, "downloading", 0, 1, None);
-    match download_catalog(id, &cancel).await {
+    match download_catalog(&state, id, &cancel).await {
         Ok(catalog) => {
             status = catalog.info().unwrap_or(status);
             notify(&output, id, "ready", 1, 1, None);
@@ -837,15 +866,17 @@ fn search_catalogs(
 }
 #[tauri::command]
 pub async fn materials_search(
+    state: tauri::State<'_, MaterialsState>,
     id: String,
     request: MaterialSearchRequest,
     output: Channel<MaterialProgress>,
 ) -> Result<MaterialSearchResult, crate::error::AppError> {
-    materials_search_cmd_inner(id, request, output)
+    materials_search_cmd_inner(state.inner().clone(), id, request, output)
         .await
         .map_err(crate::error::AppError::Network)
 }
 async fn materials_search_cmd_inner(
+    state: MaterialsState,
     id: String,
     request: MaterialSearchRequest,
     output: Channel<MaterialProgress>,
@@ -861,18 +892,19 @@ async fn materials_search_cmd_inner(
     if request.collection != "all" {
         definition(&request.collection)?;
     }
-    let (_job, cancel) = reserve(&id)?;
+    let (_job, cancel) = reserve(&state, &id)?;
     let activity = begin_transfer("素材搜索", cancel_hook(&cancel));
     activity.detail(if request.collection == "all" {
         format!("全部图标库 · {}", request.query.trim())
     } else {
         format!("{} · {}", request.collection, request.query.trim())
     });
-    let outcome = search_materials(request, output, cancel.clone(), &activity).await;
+    let outcome = search_materials(state, request, output, cancel.clone(), &activity).await;
     finish_transfer(activity, outcome.as_ref().err(), &cancel);
     outcome
 }
 async fn search_materials(
+    state: MaterialsState,
     request: MaterialSearchRequest,
     output: Channel<MaterialProgress>,
     cancel: Arc<AtomicBool>,
@@ -887,6 +919,7 @@ async fn search_materials(
     for source in IDS {
         if request.collection == "all" || request.collection == source {
             tasks.spawn(load(
+                state.clone(),
                 source,
                 request.offline,
                 request.refresh,
@@ -1222,22 +1255,24 @@ fn archive_with_catalogs(
 #[tauri::command]
 pub async fn materials_export(
     app: tauri::AppHandle,
+    state: tauri::State<'_, MaterialsState>,
     id: String,
     request: MaterialExportRequest,
     output: Channel<MaterialProgress>,
 ) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
-    materials_export_cmd_inner(app, id, request, output)
+    materials_export_cmd_inner(app, state.inner(), id, request, output)
         .await
         .map_err(crate::error::AppError::Io)
 }
 async fn materials_export_cmd_inner(
     app: tauri::AppHandle,
+    state: &MaterialsState,
     id: String,
     request: MaterialExportRequest,
     output: Channel<MaterialProgress>,
 ) -> Result<Option<MaterialExportResult>, String> {
     validate_export(&request)?;
-    let (job, cancel) = reserve(&id)?;
+    let (job, cancel) = reserve(state, &id)?;
     // 先登记这一行再弹保存对话框：用户挑路径的这段时间如果一行都没有，面板就
     // 看不出有个导出排在前面。取消钩子等路径定了再挂（arm），所以等待期间不给按钮。
     let activity = Arc::new(begin_transfer("素材导出", None));
@@ -1369,33 +1404,37 @@ fn sketch_pack(catalog: &Catalog) -> Result<Vec<u8>, String> {
 /// 把已缓存的图标库导出成手绘索引的输入包。不联网，未缓存时明确报错。
 #[tauri::command]
 pub async fn materials_sketch_pack(
+    state: tauri::State<'_, MaterialsState>,
     collection: String,
 ) -> Result<tauri::ipc::Response, crate::error::AppError> {
-    materials_sketch_pack_cmd_inner(collection)
+    materials_sketch_pack_cmd_inner(state.inner(), collection)
         .await
         .map_err(crate::error::AppError::Io)
 }
 async fn materials_sketch_pack_cmd_inner(
+    state: &MaterialsState,
     collection: String,
 ) -> Result<tauri::ipc::Response, String> {
     definition(&collection)?;
     let catalog = {
-        let cached_in_memory = memory()
+        let cached_in_memory = state
+            .catalogs
             .lock()
             .map_err(|_| "缓存锁失败")?
             .get(&collection)
             .cloned();
         match cached_in_memory {
             Some(catalog) => catalog,
-            None => cached(&collection)?.ok_or("图标库尚未缓存，请先联网更新图标库")?,
+            None => cached(state, &collection)?.ok_or("图标库尚未缓存，请先联网更新图标库")?,
         }
     };
     let bytes = crate::blocking::run(move || sketch_pack(&catalog)).await??;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-fn catalog_for(collection: &str) -> Result<Arc<Catalog>, String> {
-    if let Some(catalog) = memory()
+fn catalog_for(state: &MaterialsState, collection: &str) -> Result<Arc<Catalog>, String> {
+    if let Some(catalog) = state
+        .catalogs
         .lock()
         .map_err(|_| "缓存锁失败")?
         .get(collection)
@@ -1403,20 +1442,24 @@ fn catalog_for(collection: &str) -> Result<Arc<Catalog>, String> {
     {
         return Ok(catalog);
     }
-    cached(collection)?.ok_or_else(|| format!("图标库 {collection} 尚未缓存"))
+    cached(state, collection)?.ok_or_else(|| format!("图标库 {collection} 尚未缓存"))
 }
 
 /// 按引用取回完整图标：手绘与相似结果先拿到 id，再补齐 SVG、许可与来源。
 /// 手绘结果来自内存索引，只有集合与名称，所以这里按集合取当前缓存，不用 revision 定位文件。
 #[tauri::command]
 pub async fn materials_resolve(
+    state: tauri::State<'_, MaterialsState>,
     items: Vec<MaterialRef>,
 ) -> Result<Vec<MaterialItem>, crate::error::AppError> {
-    materials_resolve_cmd_inner(items)
+    materials_resolve_cmd_inner(state.inner().clone(), items)
         .await
         .map_err(crate::error::AppError::NotFound)
 }
-async fn materials_resolve_cmd_inner(items: Vec<MaterialRef>) -> Result<Vec<MaterialItem>, String> {
+async fn materials_resolve_cmd_inner(
+    state: MaterialsState,
+    items: Vec<MaterialRef>,
+) -> Result<Vec<MaterialItem>, String> {
     if items.is_empty() || items.len() > 512 {
         return Err("图标数量无效".into());
     }
@@ -1428,7 +1471,7 @@ async fn materials_resolve_cmd_inner(items: Vec<MaterialRef>) -> Result<Vec<Mate
             let catalog = match catalogs.get(&asset.collection).cloned() {
                 Some(catalog) => catalog,
                 None => {
-                    let catalog = catalog_for(&asset.collection)?;
+                    let catalog = catalog_for(&state, &asset.collection)?;
                     catalogs.insert(asset.collection.clone(), catalog.clone());
                     catalog
                 }

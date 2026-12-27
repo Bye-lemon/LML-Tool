@@ -541,6 +541,7 @@ pub(super) fn kv_bytes(cache: &[Cache], tokens: u64, batch: u64) -> (u64, String
 }
 
 pub async fn estimate(
+    meta_cache: &super::super::meta_cache::MetaCache,
     ctx: &Ctx,
     chosen: &[(String, u64)],
     files: &[(String, u64)],
@@ -571,9 +572,15 @@ pub async fn estimate(
         return Err("ONNX 文件没有可读取的权重".into());
     }
 
-    let config = fetch_json(&ctx.source, &ctx.repository, &ctx.revision, "config.json")
-        .await
-        .unwrap_or(Value::Null);
+    let config = fetch_json(
+        meta_cache,
+        &ctx.source,
+        &ctx.repository,
+        &ctx.revision,
+        "config.json",
+    )
+    .await
+    .unwrap_or(Value::Null);
     let declared = number(
         text_root(&config),
         &[

@@ -864,12 +864,12 @@ struct Ctx {
     state_capacity: u64,
 }
 
-pub async fn estimate_local(request: &Value) -> Result<Value, String> {
-    local::estimate(request).await
+pub async fn estimate_local(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
+    local::estimate(&state.memory_cache, request).await
 }
 
-pub async fn local_sweep(request: &Value) -> Result<Value, String> {
-    local::sweep(request).await
+pub async fn local_sweep(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
+    local::sweep(&state.memory_cache, request).await
 }
 
 /// Hugging Face is the default source; when it fails the same request is retried on HF-Mirror.
@@ -927,13 +927,13 @@ fn transport_failure(message: &str) -> bool {
     .any(|needle| lower.contains(needle))
 }
 
-pub async fn estimate(request: &Value) -> Result<Value, String> {
-    match estimate_source(request).await {
+pub async fn estimate(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
+    match estimate_source(state, request).await {
         Ok(value) => Ok(value),
         Err(error) if mirror_fallback(request) && transport_failure(&error) => {
             let mut retry = request.clone();
             retry["source"] = json!("hf-mirror");
-            match estimate_source(&retry).await {
+            match estimate_source(state, &retry).await {
                 Ok(mut value) => {
                     value["fallback"] = json!("hf-mirror");
                     if let Some(source) = value.get_mut("source") {
@@ -949,8 +949,8 @@ pub async fn estimate(request: &Value) -> Result<Value, String> {
 }
 
 /// Total memory across the context axis, so the UI can draw how the estimate moves.
-pub async fn sweep(request: &Value) -> Result<Value, String> {
-    let base = estimate(request).await?;
+pub async fn sweep(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
+    let base = estimate(state, request).await?;
     let declared = base["contextLength"].as_u64().unwrap_or(0);
     if declared < 64 {
         return Ok(json!({"points": [], "declaredTokens": declared}));
@@ -962,7 +962,7 @@ pub async fn sweep(request: &Value) -> Result<Value, String> {
         let tokens = tokens.clamp(32, declared);
         let mut retry = request.clone();
         retry["contextLength"] = json!(tokens);
-        if let Ok(value) = estimate(&retry).await {
+        if let Ok(value) = estimate(state, &retry).await {
             points.push(json!({
                 "tokens": tokens,
                 "total": value["total"],
@@ -977,7 +977,7 @@ pub async fn sweep(request: &Value) -> Result<Value, String> {
     }))
 }
 
-async fn estimate_source(request: &Value) -> Result<Value, String> {
+async fn estimate_source(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
     let source = hubs::source(request)?;
     let repository = field(request, "repository")?;
     let revision = field(request, "revision")?;
@@ -1032,7 +1032,7 @@ async fn estimate_source(request: &Value) -> Result<Value, String> {
     }
     let requested_files = weight_files(request)?;
 
-    let listing = listing(request).await?;
+    let listing = listing(state, request).await?;
     let sha = field(&listing, "sha")?.to_owned();
     if !pinned(&sha) {
         return Err("服务未返回可用的固定提交版本".into());
@@ -1056,12 +1056,12 @@ async fn estimate_source(request: &Value) -> Result<Value, String> {
     if let Some(names) = requested_files {
         let chosen = resolve_files(&names, &files)?;
         if chosen[0].0.ends_with(".gguf") {
-            return estimate_gguf(&ctx, &files, chosen).await;
+            return estimate_gguf(state, &ctx, &files, chosen).await;
         }
         if chosen[0].0.ends_with(".onnx") {
-            return onnx::estimate(&ctx, &chosen, &files).await;
+            return onnx::estimate(&state.meta_cache, &ctx, &chosen, &files).await;
         }
-        return estimate_safetensors(&ctx, &files, Some(chosen)).await;
+        return estimate_safetensors(state, &ctx, &files, Some(chosen)).await;
     }
     if files.iter().any(|(name, _)| name == "model_index.json") {
         return Err("暂不支持 Diffusers 管线的显存估算".into());
@@ -1070,13 +1070,13 @@ async fn estimate_source(request: &Value) -> Result<Value, String> {
         .iter()
         .any(|(name, size)| name.ends_with(".safetensors") && *size >= 8)
     {
-        return estimate_safetensors(&ctx, &files, None).await;
+        return estimate_safetensors(state, &ctx, &files, None).await;
     }
     if files
         .iter()
         .any(|(name, size)| name.ends_with(".gguf") && *size >= 8)
     {
-        return estimate_gguf(&ctx, &files, Vec::new()).await;
+        return estimate_gguf(state, &ctx, &files, Vec::new()).await;
     }
     if files
         .iter()
@@ -1084,7 +1084,7 @@ async fn estimate_source(request: &Value) -> Result<Value, String> {
     {
         let names = onnx::select(&files)?;
         let chosen = resolve_files(&names, &files)?;
-        return onnx::estimate(&ctx, &chosen, &files).await;
+        return onnx::estimate(&state.meta_cache, &ctx, &chosen, &files).await;
     }
     Err("仓库中没有 Safetensors、GGUF 或 ONNX 权重".into())
 }
@@ -1237,6 +1237,7 @@ fn select_gguf(files: &[(String, u64)]) -> Result<Vec<(String, u64)>, String> {
 }
 
 async fn estimate_safetensors(
+    state: &ModelResourcesState,
     ctx: &Ctx,
     files: &[(String, u64)],
     explicit: Option<Vec<(String, u64)>>,
@@ -1261,7 +1262,15 @@ async fn estimate_safetensors(
                 .iter()
                 .find(|(name, _)| name.ends_with(".safetensors.index.json"))
             {
-                match fetch_json(&ctx.source, &ctx.repository, &ctx.revision, index_file).await {
+                match fetch_json(
+                    &state.meta_cache,
+                    &ctx.source,
+                    &ctx.repository,
+                    &ctx.revision,
+                    index_file,
+                )
+                .await
+                {
                     Ok(index) => {
                         let listed: HashSet<&str> = index["weight_map"]
                             .as_object()
@@ -1291,8 +1300,14 @@ async fn estimate_safetensors(
         }
     };
 
-    let config_value =
-        fetch_json(&ctx.source, &ctx.repository, &ctx.revision, "config.json").await?;
+    let config_value = fetch_json(
+        &state.meta_cache,
+        &ctx.source,
+        &ctx.repository,
+        &ctx.revision,
+        "config.json",
+    )
+    .await?;
     let text = text_root(&config_value);
     let shape = model_shape(text, &config_value)?;
     let is_generative = generative(&config_value, text);
@@ -1303,6 +1318,7 @@ async fn estimate_safetensors(
     }
     let encoder = if shape.vision || config_value.get("audio_config").is_some() {
         let processor = fetch_json(
+            &state.meta_cache,
             &ctx.source,
             &ctx.repository,
             &ctx.revision,
@@ -1343,7 +1359,7 @@ async fn estimate_safetensors(
     let mut weights = Weights::default();
     let mut tensor_count = 0usize;
     for (name, size) in &selected {
-        let value = safetensors_header(ctx, &client, name, *size).await?;
+        let value = safetensors_header(&state.meta_cache, ctx, &client, name, *size).await?;
         let (part, count) = header_weights(&value)?;
         weights.params = weights.params.saturating_add(part.params);
         weights.bytes = weights.bytes.saturating_add(part.bytes);
@@ -1380,7 +1396,7 @@ async fn estimate_safetensors(
     };
     let names: Vec<&str> = selected.iter().map(|(name, _)| name.as_str()).collect();
     let key = model_key(ctx, "safetensors", &names);
-    let model = match cache_lookup(&key) {
+    let model = match state.memory_cache.lookup(&key) {
         Some(model) => model,
         None => {
             let model = Assembly {
@@ -1419,7 +1435,7 @@ async fn estimate_safetensors(
                 batched: kv::default_batched(kv::Engine::Vllm, 80.0),
                 state_capacity: 0,
             };
-            cache_store(key, model.clone());
+            state.memory_cache.store(key, model.clone());
             model
         }
     };
@@ -1472,12 +1488,12 @@ pub(super) fn apply_workload(
     model
 }
 
-pub(super) fn cached_model(key: &str) -> Option<Assembly> {
-    cache_lookup(key)
+pub(super) fn cached_model(cache: &ModelMemoryCache, key: &str) -> Option<Assembly> {
+    cache.lookup(key)
 }
 
-pub(super) fn remember_model(key: String, model: &Assembly) {
-    cache_store(key, model.clone());
+pub(super) fn remember_model(cache: &ModelMemoryCache, key: String, model: &Assembly) {
+    cache.store(key, model.clone());
 }
 
 fn model_key(ctx: &Ctx, format: &str, files: &[&str]) -> String {
@@ -1493,28 +1509,25 @@ fn model_key(ctx: &Ctx, format: &str, files: &[&str]) -> String {
 
 /// Parsed models are immutable per pinned revision, so re-estimating only replays the
 /// workload arithmetic instead of re-reading metadata.
-fn model_cache() -> &'static std::sync::Mutex<HashMap<String, Assembly>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<String, Assembly>>> =
-        std::sync::OnceLock::new();
-    CACHE.get_or_init(Default::default)
-}
+#[derive(Clone, Default)]
+pub struct ModelMemoryCache(std::sync::Arc<std::sync::Mutex<HashMap<String, Assembly>>>);
 
-fn cache_lookup(key: &str) -> Option<Assembly> {
-    model_cache()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .get(key)
-        .cloned()
-}
-
-fn cache_store(key: String, model: Assembly) {
-    let mut cache = model_cache()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    if cache.len() >= 8 && !cache.contains_key(&key) {
-        cache.clear();
+impl ModelMemoryCache {
+    fn lookup(&self, key: &str) -> Option<Assembly> {
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(key)
+            .cloned()
     }
-    cache.insert(key, model);
+
+    fn store(&self, key: String, model: Assembly) {
+        let mut cache = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if cache.len() >= 8 && !cache.contains_key(&key) {
+            cache.clear();
+        }
+        cache.insert(key, model);
+    }
 }
 
 fn state_summary(plan: &kv::Plan) -> (u64, bool) {
@@ -1827,6 +1840,7 @@ fn assemble(assembly: Assembly) -> Result<Value, String> {
 }
 
 async fn estimate_gguf(
+    state: &ModelResourcesState,
     ctx: &Ctx,
     files: &[(String, u64)],
     explicit: Vec<(String, u64)>,
@@ -1919,7 +1933,7 @@ async fn estimate_gguf(
     }
     let names: Vec<&str> = chosen.iter().map(|(name, _)| name.as_str()).collect();
     let key = model_key(ctx, "gguf", &names);
-    let model = match cache_lookup(&key) {
+    let model = match state.memory_cache.lookup(&key) {
         Some(model) => model,
         None => {
             let model = Assembly {
@@ -1954,7 +1968,7 @@ async fn estimate_gguf(
                 batched: kv::default_batched(kv::Engine::Vllm, 80.0),
                 state_capacity: 0,
             };
-            cache_store(key, model.clone());
+            state.memory_cache.store(key, model.clone());
             model
         }
     };
@@ -2205,13 +2219,13 @@ fn ggml_label(kind: u32) -> &'static str {
     }
 }
 
-pub async fn list_files(request: &Value) -> Result<Value, String> {
-    match list_files_source(request).await {
+pub async fn list_files(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
+    match list_files_source(state, request).await {
         Ok(value) => Ok(value),
         Err(error) if mirror_fallback(request) && transport_failure(&error) => {
             let mut retry = request.clone();
             retry["source"] = json!("hf-mirror");
-            list_files_source(&retry)
+            list_files_source(state, &retry)
                 .await
                 .map_err(|mirror| format!("{error}；HF-Mirror 回退失败：{mirror}"))
         }
@@ -2219,7 +2233,7 @@ pub async fn list_files(request: &Value) -> Result<Value, String> {
     }
 }
 
-async fn list_files_source(request: &Value) -> Result<Value, String> {
+async fn list_files_source(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
     let source = hubs::source(request)?;
     let repository = field(request, "repository")?;
     let revision = field(request, "revision")?;
@@ -2229,7 +2243,7 @@ async fn list_files_source(request: &Value) -> Result<Value, String> {
     if !safe_path(revision) {
         return Err("版本格式无效".into());
     }
-    let listing = listing(request).await?;
+    let listing = listing(state, request).await?;
     let sha = field(&listing, "sha")?.to_owned();
     if !pinned(&sha) {
         return Err("服务未返回可用的固定提交版本".into());
@@ -2247,7 +2261,9 @@ async fn list_files_source(request: &Value) -> Result<Value, String> {
             .iter()
             .find(|(name, _)| name.ends_with(".safetensors.index.json"))
         {
-            if let Ok(index) = fetch_json(source, repository, &sha, index_file).await {
+            if let Ok(index) =
+                fetch_json(&state.meta_cache, source, repository, &sha, index_file).await
+            {
                 let listed: HashSet<&str> = index["weight_map"]
                     .as_object()
                     .map(|map| map.values().filter_map(Value::as_str).collect())
@@ -2373,6 +2389,7 @@ async fn read_range(
 
 /// Reads a Safetensors header and caches it: auto-refresh re-reads the same shards.
 async fn safetensors_header(
+    meta_cache: &super::meta_cache::MetaCache,
     ctx: &Ctx,
     client: &reqwest::Client,
     name: &str,
@@ -2380,7 +2397,7 @@ async fn safetensors_header(
 ) -> Result<Value, String> {
     let cache_key =
         super::meta_cache::key(&["hdr", &ctx.source, &ctx.repository, &ctx.revision, name]);
-    if let Some(value) = super::meta_cache::get(&cache_key) {
+    if let Some(value) = meta_cache.get(&cache_key) {
         return Ok(value);
     }
     let url = hubs::download_url(&ctx.source, &ctx.repository, &ctx.revision, name)?;
@@ -2397,19 +2414,20 @@ async fn safetensors_header(
     let value: Value = serde_json::from_slice(&header)
         .map_err(|error| format!("{name} 的头部不是有效 JSON：{error}"))?;
     if length <= 8 * 1024 * 1024 {
-        super::meta_cache::put(&cache_key, value.clone());
+        meta_cache.put(&cache_key, value.clone());
     }
     Ok(value)
 }
 
 async fn fetch_json(
+    meta_cache: &super::meta_cache::MetaCache,
     source: &str,
     repository: &str,
     revision: &str,
     file: &str,
 ) -> Result<Value, String> {
     let cache_key = super::meta_cache::key(&["json", source, repository, revision, file]);
-    if let Some(value) = super::meta_cache::get(&cache_key) {
+    if let Some(value) = meta_cache.get(&cache_key) {
         return Ok(value);
     }
     let url = hubs::download_url(source, repository, revision, file)?;
@@ -2421,7 +2439,7 @@ async fn fetch_json(
     let value = bounded_json(response)
         .await
         .map_err(|error| format!("读取 {file} 失败：{error}"))?;
-    super::meta_cache::put(&cache_key, value.clone());
+    meta_cache.put(&cache_key, value.clone());
     Ok(value)
 }
 
@@ -2840,14 +2858,18 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires the app's configured proxy or direct Hugging Face access"]
     async fn live_hf_estimate_reads_headers_only() {
-        let result = estimate(&json!({
-            "action": "memory-estimate",
-            "source": "huggingface",
-            "repository": "Qwen/Qwen2.5-0.5B-Instruct",
-            "revision": "main",
-            "contextLength": 4096,
-            "batchSize": 1
-        }))
+        let state = ModelResourcesState::default();
+        let result = estimate(
+            &state,
+            &json!({
+                "action": "memory-estimate",
+                "source": "huggingface",
+                "repository": "Qwen/Qwen2.5-0.5B-Instruct",
+                "revision": "main",
+                "contextLength": 4096,
+                "batchSize": 1
+            }),
+        )
         .await
         .unwrap();
         let parameters = result["parameters"].as_u64().unwrap();
@@ -2982,7 +3004,8 @@ mod tests {
             json!({"action":"memory-estimate","repository":"a/b","revision":"main","contextLength":8}),
             json!({"action":"memory-estimate","repository":"a/b","revision":"main","weightDtype":"int8"}),
         ] {
-            assert!(runtime.block_on(estimate(&request)).is_err());
+            let state = ModelResourcesState::default();
+            assert!(runtime.block_on(estimate(&state, &request)).is_err());
         }
     }
 }

@@ -72,21 +72,17 @@ export interface SceneRun {
   warning: string | null;
 }
 export const sceneApi = {
-  list: () =>
-    wrapSpecta(spectaCommands.listEnvironmentScenes()) as Promise<{
-      scenes: EnvironmentScene[];
-      approvals: Record<string, string>;
-    }>,
+  list: () => wrapSpecta(spectaCommands.listEnvironmentScenes()),
   save: (scene: EnvironmentScene) => wrapSpectaVoid(spectaCommands.saveEnvironmentScene(scene)),
   remove: (id: string) => wrapSpectaVoid(spectaCommands.deleteEnvironmentScene(id)),
   preview: (scene: EnvironmentScene) =>
     wrapSpecta(spectaCommands.previewEnvironmentScene(scene)) as Promise<ScenePreview>,
   apply: (token: string, remember = false) =>
     wrapSpecta(spectaCommands.applyEnvironmentScene(token, remember)) as Promise<SceneResult>,
-  run: () => wrapSpecta(spectaCommands.getEnvironmentSceneRun()) as Promise<SceneRun | null>,
+  run: () => wrapSpecta(spectaCommands.getEnvironmentSceneRun()),
 };
 export const wifiTriggerApi = {
-  status: () => wrapSpecta(spectaCommands.getWifiTriggerStatus()) as Promise<WifiTriggerStatus>,
+  status: () => wrapSpecta(spectaCommands.getWifiTriggerStatus()),
 };
 export const wifiSsidApi = {
   options: () => wrapSpecta(spectaCommands.listWifiSsidOptions()),

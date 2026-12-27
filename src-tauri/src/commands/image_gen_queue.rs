@@ -20,11 +20,21 @@ pub enum Request {
     Generate(ImageGenRequest),
     Edit(ImageEditRequest),
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageGenTaskState {
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+    Interrupted,
+}
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct Task {
     pub id: String,
     pub request: Request,
-    pub state: String,
+    pub state: ImageGenTaskState,
     pub created_at: u64,
     pub started_at: Option<u64>,
     pub finished_at: Option<u64>,
@@ -120,8 +130,11 @@ impl Queue {
                 serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
                     .map_err(|_| "生图历史损坏，请检查历史目录".to_string())?;
             validate_manifest(&task)?;
-            if matches!(task.state.as_str(), "queued" | "running") {
-                task.state = "interrupted".into();
+            if matches!(
+                task.state,
+                ImageGenTaskState::Queued | ImageGenTaskState::Running
+            ) {
+                task.state = ImageGenTaskState::Interrupted;
                 task.finished_at = Some(now());
                 task.error = Some(
                     "上次应用会话已结束；未自动重发。请先核实服务端结果，再决定是否重新提交。"
@@ -162,17 +175,27 @@ impl Queue {
     }
     fn claim(&mut self) -> Result<Option<Task>, String> {
         if self.halted
-            || self.tasks.iter().filter(|t| t.state == "running").count() >= MAX_CONCURRENT_TASKS
+            || self
+                .tasks
+                .iter()
+                .filter(|t| t.state == ImageGenTaskState::Running)
+                .count()
+                >= MAX_CONCURRENT_TASKS
         {
             return Ok(None);
         }
-        let Some(mut task) = self.tasks.iter().find(|t| t.state == "queued").cloned() else {
+        let Some(mut task) = self
+            .tasks
+            .iter()
+            .find(|t| t.state == ImageGenTaskState::Queued)
+            .cloned()
+        else {
             return Ok(None);
         };
-        task.state = "running".into();
+        task.state = ImageGenTaskState::Running;
         task.started_at = Some(now());
         if let Err(error) = self.update(task.clone()) {
-            task.state = "failed".into();
+            task.state = ImageGenTaskState::Failed;
             task.finished_at = Some(now());
             task.error = Some(format!("任务未提交：保存执行状态失败：{error}"));
             if let Some(existing) = self.tasks.iter_mut().find(|t| t.id == task.id) {
@@ -213,23 +236,33 @@ impl Queue {
         if self
             .tasks
             .iter()
-            .filter(|t| matches!(t.state.as_str(), "queued" | "running"))
+            .filter(|t| {
+                matches!(
+                    t.state,
+                    ImageGenTaskState::Queued | ImageGenTaskState::Running
+                )
+            })
             .count()
             >= 20
         {
             return Err("队列最多 20 个未完成任务".into());
         }
         if let Some(source) = &retry_of {
-            if !self
-                .tasks
-                .iter()
-                .any(|t| t.id == *source && matches!(t.state.as_str(), "failed" | "interrupted"))
-            {
+            if !self.tasks.iter().any(|t| {
+                t.id == *source
+                    && matches!(
+                        t.state,
+                        ImageGenTaskState::Failed | ImageGenTaskState::Interrupted
+                    )
+            }) {
                 return Err("只有失败或中断任务可重试".into());
             }
             if self.tasks.iter().any(|t| {
                 t.retry_of.as_ref() == Some(source)
-                    && matches!(t.state.as_str(), "queued" | "running")
+                    && matches!(
+                        t.state,
+                        ImageGenTaskState::Queued | ImageGenTaskState::Running
+                    )
             }) {
                 return Err("该任务已有重试正在排队或执行".into());
             }
@@ -239,7 +272,7 @@ impl Queue {
             id,
             request,
             retry_of,
-            state: "queued".into(),
+            state: ImageGenTaskState::Queued,
             created_at: now(),
             started_at: None,
             finished_at: None,
@@ -251,7 +284,12 @@ impl Queue {
         let demand = self
             .tasks
             .iter()
-            .filter(|task| matches!(task.state.as_str(), "queued" | "running"))
+            .filter(|task| {
+                matches!(
+                    task.state,
+                    ImageGenTaskState::Queued | ImageGenTaskState::Running
+                )
+            })
             .count()
             .min(MAX_CONCURRENT_TASKS);
         let spawn = demand.saturating_sub(self.workers);
@@ -265,10 +303,10 @@ impl Queue {
             .find(|t| t.id == id)
             .cloned()
             .ok_or("任务不存在")?;
-        if task.state != "queued" {
+        if task.state != ImageGenTaskState::Queued {
             return Err("仅能取消尚未提交的排队任务；已提交请求无法保证服务端停止。".into());
         }
-        task.state = "cancelled".into();
+        task.state = ImageGenTaskState::Cancelled;
         task.finished_at = Some(now());
         self.update(task)
     }
@@ -288,10 +326,6 @@ fn validate_manifest(task: &Task) -> Result<(), String> {
         .retry_of
         .as_ref()
         .is_some_and(|id| valid_id(id).is_err())
-        || !matches!(
-            task.state.as_str(),
-            "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted"
-        )
         || task.error.as_ref().is_some_and(|e| e.len() > 4000)
         || task.results.len() > 10
     {
@@ -530,11 +564,11 @@ fn start_worker() {
                     match result {
                         Ok(images) => match save_results(&q.directory, &task, images) {
                             Ok(files) => {
-                                finished.state = "succeeded".into();
+                                finished.state = ImageGenTaskState::Succeeded;
                                 finished.results = files;
                             }
                             Err(error) => {
-                                finished.state = "failed".into();
+                                finished.state = ImageGenTaskState::Failed;
                                 finished.error = Some(format!(
                                     "服务已返回，保存结果失败：{error}；重试会再次提交请求。"
                                 ));
@@ -542,7 +576,7 @@ fn start_worker() {
                         },
                         // Keep safe status/category hints without persisting provider response bodies.
                         Err(error) => {
-                            finished.state = "failed".into();
+                            finished.state = ImageGenTaskState::Failed;
                             finished.error = Some(
                                 preflight_error
                                     .unwrap_or_else(|| image_gen::safe_task_error(&error)),
@@ -552,7 +586,7 @@ fn start_worker() {
                     if let Err(error) = q.update(finished.clone()) {
                         // In-flight requests still finish, but no worker may claim more work.
                         q.halted = true;
-                        finished.state = "interrupted".into();
+                        finished.state = ImageGenTaskState::Interrupted;
                         finished.error = Some(format!(
                         "请求已执行，但历史保存失败：{error}。队列已停止，请核实服务结果后再重试。"
                     ));
@@ -611,14 +645,14 @@ pub(crate) struct ActivityItem {
     pub error: Option<String>,
     pub prompt: Option<String>,
 }
-fn activity_state(state: &str) -> &'static str {
+fn activity_state(state: ImageGenTaskState) -> &'static str {
     match state {
-        "queued" => "queued",
-        "running" => "running",
-        "succeeded" => "succeeded",
-        "failed" => "failed",
-        "cancelled" => "cancelled",
-        _ => "interrupted",
+        ImageGenTaskState::Queued => "queued",
+        ImageGenTaskState::Running => "running",
+        ImageGenTaskState::Succeeded => "succeeded",
+        ImageGenTaskState::Failed => "failed",
+        ImageGenTaskState::Cancelled => "cancelled",
+        ImageGenTaskState::Interrupted => "interrupted",
     }
 }
 fn activity_prompt(request: &Request) -> String {
@@ -650,7 +684,7 @@ pub(crate) fn activity_items() -> Vec<ActivityItem> {
                 Request::Generate(_) => "generate",
                 Request::Edit(_) => "edit",
             },
-            state: activity_state(&task.state),
+            state: activity_state(task.state),
             created_at_ms: task.created_at,
             started_at_ms: task.started_at,
             finished_at_ms: task.finished_at,
@@ -824,7 +858,7 @@ mod queue_tests {
                 .find(|t| t.id == "task-0001")
                 .unwrap()
                 .state,
-            "interrupted"
+            ImageGenTaskState::Interrupted
         );
         assert_eq!(
             restarted
@@ -833,7 +867,7 @@ mod queue_tests {
                 .find(|t| t.id == "task-0002")
                 .unwrap()
                 .state,
-            "cancelled"
+            ImageGenTaskState::Cancelled
         );
     }
     #[test]
@@ -855,12 +889,15 @@ mod queue_tests {
         );
         assert!(q.claim().unwrap().is_none());
         q.cancel("task-0003").unwrap();
-        second.state = "succeeded".into();
+        second.state = ImageGenTaskState::Succeeded;
         q.update(second).unwrap();
         assert_eq!(q.claim_for_worker().unwrap().unwrap().id, "task-0004");
         assert!(q.claim().unwrap().is_none());
         assert_eq!(
-            q.tasks.iter().filter(|t| t.state == "running").count(),
+            q.tasks
+                .iter()
+                .filter(|t| t.state == ImageGenTaskState::Running)
+                .count(),
             MAX_CONCURRENT_TASKS
         );
     }
@@ -899,7 +936,7 @@ mod queue_tests {
                         wait.recv_timeout(Duration::from_secs(5)).unwrap();
                     }
                     completed.push(task.id.clone());
-                    task.state = "succeeded".into();
+                    task.state = ImageGenTaskState::Succeeded;
                     queue.lock().unwrap().update(task).unwrap();
                 }
                 completed
@@ -926,7 +963,10 @@ mod queue_tests {
         );
         let mut queue = queue.lock().unwrap();
         assert_eq!(queue.workers, 0);
-        assert!(queue.tasks.iter().all(|task| task.state == "succeeded"));
+        assert!(queue
+            .tasks
+            .iter()
+            .all(|task| task.state == ImageGenTaskState::Succeeded));
         assert_eq!(
             queue
                 .enqueue("next-0001".into(), request(), None)
@@ -949,7 +989,7 @@ mod queue_tests {
         assert!(q.halted);
         assert!(q.claim_for_worker().unwrap().is_none());
         assert_eq!(q.workers, 0);
-        assert_eq!(q.tasks[1].state, "queued");
+        assert_eq!(q.tasks[1].state, ImageGenTaskState::Queued);
         assert!(q.enqueue("task-0003".into(), request(), None).is_err());
     }
 
@@ -964,7 +1004,7 @@ mod queue_tests {
             .enqueue("retry-001".into(), request(), Some("task-0001".into()))
             .is_err());
         let mut failed = q.tasks[0].clone();
-        failed.state = "failed".into();
+        failed.state = ImageGenTaskState::Failed;
         q.update(failed).unwrap();
         q.enqueue("retry-001".into(), request(), Some("task-0001".into()))
             .unwrap();
@@ -983,7 +1023,7 @@ mod queue_tests {
         let mut q = Queue::load(dir.0.clone()).unwrap();
         q.enqueue("task-0001".into(), request(), None).unwrap();
         let mut restored = Queue::load(dir.0.clone()).unwrap();
-        assert_eq!(restored.tasks[0].state, "interrupted");
+        assert_eq!(restored.tasks[0].state, ImageGenTaskState::Interrupted);
         assert!(restored.claim().unwrap().is_none());
     }
     #[test]
@@ -1042,7 +1082,7 @@ mod queue_tests {
             }],
         )
         .unwrap();
-        task.state = "succeeded".into();
+        task.state = ImageGenTaskState::Succeeded;
         q.update(task.clone()).unwrap();
         assert_eq!(
             std::fs::read(&task.results[0].path).unwrap(),
@@ -1053,7 +1093,7 @@ mod queue_tests {
         assert!(!manifest.contains("b64"));
         assert_eq!(
             Queue::load(dir.0.clone()).unwrap().tasks[0].state,
-            "succeeded"
+            ImageGenTaskState::Succeeded
         );
     }
     #[test]
@@ -1074,7 +1114,7 @@ mod queue_tests {
         let dir = Fixture::new();
         let mut q = Queue::load(dir.0.clone()).unwrap();
         let (mut completed, _) = q.enqueue("task-0001".into(), request(), None).unwrap();
-        completed.state = "succeeded".into();
+        completed.state = ImageGenTaskState::Succeeded;
         q.tasks = vec![completed; MAX_HISTORY];
         assert!(q
             .enqueue("overflow-0001".into(), request(), None)
@@ -1138,7 +1178,7 @@ mod queue_tests {
             .map(|i| {
                 let mut stored = task.clone();
                 stored.id = format!("large-{i:04}");
-                stored.state = "succeeded".into();
+                stored.state = ImageGenTaskState::Succeeded;
                 stored
             })
             .collect();

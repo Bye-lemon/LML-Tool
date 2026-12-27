@@ -1,6 +1,7 @@
 //! Unsplash API: hotlinked previews, photographer credits, and download tracking.
 use super::{
     begin_transfer, cancel_hook, cancelled, check, digest, dto::*, finish_transfer, reserve,
+    MaterialsState,
 };
 use crate::activity::TransferHandle;
 use reqwest::{Client, Url};
@@ -460,20 +461,22 @@ fn filter_results(
 
 #[tauri::command]
 pub async fn materials_images_search(
+    materials: State<'_, MaterialsState>,
     cache: State<'_, MaterialImageSearchCache>,
     id: String,
     request: MaterialImageSearchRequest,
 ) -> Result<MaterialImageSearchResult, crate::error::AppError> {
-    materials_images_search_cmd_inner(cache, id, request)
+    materials_images_search_cmd_inner(materials, cache, id, request)
         .await
         .map_err(crate::error::AppError::Network)
 }
 async fn materials_images_search_cmd_inner(
+    materials: State<'_, MaterialsState>,
     cache: State<'_, MaterialImageSearchCache>,
     id: String,
     request: MaterialImageSearchRequest,
 ) -> Result<MaterialImageSearchResult, String> {
-    let (_job, cancel) = reserve(&id)?;
+    let (_job, cancel) = reserve(&materials, &id)?;
     let activity = begin_transfer("图片素材", cancel_hook(&cancel));
     activity.detail(format!("搜索 {}", request.query.trim()));
     let outcome = search_images(&cache.0, request, cancel.clone(), &activity).await;
@@ -898,22 +901,24 @@ async fn export_archive(
 #[tauri::command]
 pub async fn materials_images_export(
     app: tauri::AppHandle,
+    materials: State<'_, MaterialsState>,
     id: String,
     request: MaterialImageExportRequest,
     output: Channel<MaterialImageProgress>,
 ) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
-    materials_images_export_cmd_inner(app, id, request, output)
+    materials_images_export_cmd_inner(app, &materials, id, request, output)
         .await
         .map_err(crate::error::AppError::Network)
 }
 async fn materials_images_export_cmd_inner(
     app: tauri::AppHandle,
+    materials: &MaterialsState,
     id: String,
     request: MaterialImageExportRequest,
     output: Channel<MaterialImageProgress>,
 ) -> Result<Option<MaterialExportResult>, String> {
     validate_export(&request)?;
-    let (_job, cancel) = reserve(&id)?;
+    let (_job, cancel) = reserve(materials, &id)?;
     // 先登记再弹对话框：挑路径的这段时间面板上也看得见这一行。取消钩子等路径
     // 定了再挂，所以等待期间不给按钮；放弃选择时句柄一丢，行自动撤掉。
     let activity = begin_transfer("图片素材", None);

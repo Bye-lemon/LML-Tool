@@ -100,7 +100,13 @@ pub(super) async fn preview(request: &Value) -> Result<Value, String> {
         json!({"model":format!("{repo}:{tag}"),"digest":hash,"size":blobs.iter().map(|(_,n)|n).sum::<u64>(),"blobs":blobs.len(),"layers":std::iter::once(value["config"].clone()).chain(value["layers"].as_array().into_iter().flatten().cloned()).collect::<Vec<_>>()}),
     )
 }
-async fn hash_file(path: &Path, id: &str, size: u64, expected: &str) -> Result<(), String> {
+async fn hash_file(
+    state: &ModelResourcesState,
+    path: &Path,
+    id: &str,
+    size: u64,
+    expected: &str,
+) -> Result<(), String> {
     regular_cache_path(path)?;
     if fs::metadata(path).map_err(|e| e.to_string())?.len() != size {
         return Err("Library 文件大小校验失败，临时文件保留".into());
@@ -109,7 +115,7 @@ async fn hash_file(path: &Path, id: &str, size: u64, expected: &str) -> Result<(
     let mut hash = Sha256::new();
     let mut buffer = vec![0u8; 1024 * 1024];
     loop {
-        if cancelled(id) {
+        if state.cancelled(id) {
             return Err("任务已取消；已下载 Library 文件保留，可恢复".into());
         }
         let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
@@ -127,6 +133,7 @@ async fn hash_file(path: &Path, id: &str, size: u64, expected: &str) -> Result<(
 // 下载与活动镜像共用一份参数；拆结构体只会让调用处多一层转手。
 #[allow(clippy::too_many_arguments)]
 async fn blob(
+    state: &ModelResourcesState,
     (base, repo): (&str, &str),
     hash: &str,
     size: u64,
@@ -145,7 +152,7 @@ async fn blob(
     fs::create_dir_all(directory).map_err(|e| e.to_string())?;
     regular_cache_path(directory)?;
     if target.exists() {
-        return hash_file(&target, id, size, hash).await;
+        return hash_file(state, &target, id, size, hash).await;
     }
     let mut offset = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if offset > size {
@@ -153,6 +160,7 @@ async fn blob(
     }
     if offset < size {
         let mut response = cancellable(
+            state,
             id,
             client
                 .get(format!("{base}/v2/{repo}/blobs/{hash}"))
@@ -187,7 +195,7 @@ async fn blob(
             .append(offset > 0)
             .open(&part)
             .map_err(|e| e.to_string())?;
-        while let Some(chunk) = cancellable(id, response.chunk()).await? {
+        while let Some(chunk) = cancellable(state, id, response.chunk()).await? {
             if offset + chunk.len() as u64 > size {
                 return Err("Library 下载内容超过声明大小".into());
             }
@@ -208,7 +216,7 @@ async fn blob(
         activity,
         json!({"status":"verifying","digest":hash,"completed":offset,"total":size}),
     );
-    hash_file(&part, id, size, hash).await?;
+    hash_file(state, &part, id, size, hash).await?;
     for path in [&target, &part] {
         regular_cache_path(path)?;
     }
@@ -216,6 +224,7 @@ async fn blob(
     Ok(())
 }
 pub(super) async fn download(
+    state: &ModelResourcesState,
     request: &Value,
     channel: &Option<tauri::ipc::Channel<Value>>,
     activity: Option<&TransferHandle>,
@@ -225,11 +234,11 @@ pub(super) async fn download(
     let hex = digest(hash)?;
     let model = format!("{repo}:{tag}");
     let id = format!("ollama-library:{model}@{hash}");
-    let _guard = job(&id)?;
+    let _guard = state.job(&id)?;
     let client = client(false)?;
     // Ollama's public Library rejects raw manifest content hashes as manifest references.
     // Re-read the tag and require byte-identical content to the preview before any blob IO.
-    let bytes = cancellable(&id, get_manifest(REGISTRY, &repo, &tag, &client)).await?;
+    let bytes = cancellable(state, &id, get_manifest(REGISTRY, &repo, &tag, &client)).await?;
     let (_, _, blobs) = manifest(&bytes, Some(hash))?;
     let directory = root()?;
     let models = directory
@@ -261,6 +270,7 @@ pub(super) async fn download(
             json!({"status":"starting-blob","digest":blob_hash,"fileIndex":index+1,"fileCount":blobs.len(),"completed":0,"total":size}),
         );
         blob(
+            state,
             (REGISTRY, &repo),
             blob_hash,
             *size,
@@ -284,7 +294,7 @@ pub(super) async fn download(
             activity.progress(Some(done as f64 / total.max(1) as f64));
         }
     }
-    if cancelled(&id) {
+    if state.cancelled(&id) {
         return Err("任务已取消；Library 文件已保留，可恢复发布".into());
     }
     let parent = manifest_path.parent().ok_or("Library manifest 路径无效")?;
@@ -382,7 +392,9 @@ mod tests {
                 .contains("range: bytes=3-"));
             stream.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3\r\nContent-Range: bytes 3-5/6\r\nConnection: close\r\n\r\ndef").await.unwrap();
         });
+        let state = ModelResourcesState::default();
         blob(
+            &state,
             (&format!("http://{address}"), "library/test"),
             &hash,
             6,
@@ -398,6 +410,7 @@ mod tests {
         let target = directory.join(format!("sha256-{}", digest(&hash).unwrap()));
         assert_eq!(fs::read(&target).unwrap(), body);
         assert!(hash_file(
+            &state,
             &target,
             "fixture-library-resume",
             6,
@@ -412,17 +425,16 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let id = "fixture-library-cancel";
-        let _guard = job(id).unwrap();
+        let state = ModelResourcesState::default();
+        let _guard = state.job(id).unwrap();
+        let cancel_state = state.clone();
         let server = tokio::spawn(async move {
             let (_stream, _) = listener.accept().await.unwrap();
-            CANCELLED
-                .get_or_init(Default::default)
-                .lock()
-                .unwrap()
-                .insert(id.into());
+            cancel_state.mark_cancelled(id);
             tokio::time::sleep(Duration::from_millis(250)).await;
         });
         let result = cancellable(
+            &state,
             id,
             get_manifest(
                 &format!("http://{address}"),
@@ -437,7 +449,8 @@ mod tests {
     }
     #[test]
     fn library_futures_fit_normal_worker_stack() {
+        let state = ModelResourcesState::default();
         let request = json!({"model":"test","digest":format!("sha256:{}","a".repeat(64))});
-        assert!(std::mem::size_of_val(&download(&request, &None, None)) < 65536);
+        assert!(std::mem::size_of_val(&download(&state, &request, &None, None)) < 65536);
     }
 }

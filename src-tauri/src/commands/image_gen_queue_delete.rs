@@ -80,7 +80,10 @@ fn plan(q: &Queue, id: &str, result_path: Option<String>) -> Result<ImageDeleteP
         .iter()
         .find(|task| task.id == id)
         .ok_or("历史不存在")?;
-    if matches!(task.state.as_str(), "queued" | "running") {
+    if matches!(
+        task.state,
+        super::ImageGenTaskState::Queued | super::ImageGenTaskState::Running
+    ) {
         return Err("请先取消排队或等待任务结束，再删除历史".into());
     }
     if let Some(path) = &result_path {
@@ -388,7 +391,7 @@ mod tests {
                     background: None,
                     output_format: None,
                 }),
-                state: "succeeded".into(),
+                state: super::super::ImageGenTaskState::Succeeded,
                 created_at: 1,
                 started_at: Some(1),
                 finished_at: Some(2),
@@ -443,7 +446,7 @@ mod tests {
         let mut q = fixture.queue();
         let mut other = q.tasks[0].clone();
         other.id = "task-0002".into();
-        other.state = "failed".into();
+        other.state = super::super::ImageGenTaskState::Failed;
         other.results.clear();
         q.update(other).unwrap();
         std::fs::write(fixture.0.join("external.png"), b"external").unwrap();
@@ -463,11 +466,14 @@ mod tests {
     fn active_tasks_foreign_paths_and_stale_confirmations_are_rejected() {
         let fixture = Fixture::new();
         let mut q = fixture.queue();
-        for state in ["queued", "running"] {
-            q.tasks[0].state = state.into();
+        for state in [
+            super::super::ImageGenTaskState::Queued,
+            super::super::ImageGenTaskState::Running,
+        ] {
+            q.tasks[0].state = state;
             assert!(plan(&q, "task-0001", None).is_err());
         }
-        q.tasks[0].state = "succeeded".into();
+        q.tasks[0].state = super::super::ImageGenTaskState::Succeeded;
         assert!(plan(&q, "../task-0001", None).is_err());
         assert!(plan(&q, "task-0001", Some("foreign.png".into())).is_err());
         let preview = plan(&q, "task-0001", None).unwrap();

@@ -282,7 +282,8 @@ fn online_unsplash_search_and_archive() {
         let cache = Mutex::new(Cache::new());
         set_access_key_inner(&cache, key).unwrap();
         let name = format!("image-online-{}", chrono::Utc::now().timestamp_millis());
-        let (_job, cancel) = reserve(&name).unwrap();
+        let materials = MaterialsState::default();
+        let (_job, cancel) = reserve(&materials, &name).unwrap();
         let activity = begin_transfer("图片素材", cancel_hook(&cancel));
         let result = search_images(&cache, request(), cancel.clone(), &activity)
             .await

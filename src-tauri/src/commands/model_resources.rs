@@ -7,7 +7,7 @@ use std::{
     collections::HashSet,
     fs,
     io::{Read, Write},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 #[path = "model_resources_hubs.rs"]
@@ -23,8 +23,62 @@ mod xet;
 
 static TAG_LOCK: Mutex<()> = Mutex::new(());
 
-static ACTIVE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-static CANCELLED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+#[derive(Clone, Default)]
+pub struct ModelResourcesState {
+    active: Arc<Mutex<HashSet<String>>>,
+    cancelled: Arc<Mutex<HashSet<String>>>,
+    pub(super) meta_cache: meta_cache::MetaCache,
+    pub(super) memory_cache: memory::ModelMemoryCache,
+}
+impl ModelResourcesState {
+    fn cancelled(&self, job: &str) -> bool {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(job)
+    }
+    #[cfg(test)]
+    fn mark_cancelled(&self, job: &str) {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(job.to_owned());
+    }
+    #[cfg(test)]
+    fn clear_cancelled(&self, job: &str) {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(job);
+    }
+    fn job(&self, id: &str) -> Result<Job, String> {
+        if !self
+            .active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_owned())
+        {
+            return Err("该资源已有任务运行".into());
+        }
+        Ok(Job {
+            id: id.to_owned(),
+            state: self.clone(),
+        })
+    }
+    fn cancel_if_active(&self, id: &str) {
+        let running = self
+            .active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id);
+        if running {
+            self.cancelled
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id.to_owned());
+        }
+    }
+}
 const OLLAMA_DELETE_SCOPE: &str = "ollama-delete";
 
 fn delete_subject(base: &str, model: &str, digest: &str) -> String {
@@ -159,7 +213,7 @@ async fn bounded_bytes(mut response: reqwest::Response) -> Result<Vec<u8>, Strin
 async fn bounded_json(response: reqwest::Response) -> Result<Value, String> {
     serde_json::from_slice(&bounded_bytes(response).await?).map_err(|e| e.to_string())
 }
-async fn listing(request: &Value) -> Result<Value, String> {
+async fn listing(state: &ModelResourcesState, request: &Value) -> Result<Value, String> {
     let repo = field(request, "repository")?;
     let revision = field(request, "revision")?;
     if !safe_path(repo) || !safe_path(revision) {
@@ -169,14 +223,14 @@ async fn listing(request: &Value) -> Result<Value, String> {
     let cached = meta_cache::allowed(request);
     let cache_key = meta_cache::key(&["listing", source, repo, revision]);
     if cached {
-        if let Some(value) = meta_cache::get(&cache_key) {
+        if let Some(value) = state.meta_cache.get(&cache_key) {
             return Ok(value);
         }
     }
     if source == "modelscope" {
         let mut result = hubs::modelscope_listing(repo, revision).await?;
         if cached {
-            meta_cache::put(&cache_key, result.clone());
+            state.meta_cache.put(&cache_key, result.clone());
         }
         return Ok(std::mem::take(&mut result));
     }
@@ -198,24 +252,18 @@ async fn listing(request: &Value) -> Result<Value, String> {
     }
     result["source"] = json!(source);
     if cached {
-        meta_cache::put(&cache_key, result.clone());
+        state.meta_cache.put(&cache_key, result.clone());
     }
     Ok(result)
 }
-fn cancelled(job: &str) -> bool {
-    CANCELLED
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .contains(job)
-}
 async fn cancellable<T, E: std::fmt::Display>(
+    state: &ModelResourcesState,
     id: &str,
     future: impl std::future::Future<Output = Result<T, E>>,
 ) -> Result<T, String> {
     tokio::pin!(future);
     loop {
-        if cancelled(id) {
+        if state.cancelled(id) {
             return Err("任务已取消；已下载内容保留，服务端任务状态以服务端为准".into());
         }
         tokio::select! {
@@ -249,31 +297,23 @@ fn emit(
         let _ = c.send(value);
     }
 }
-struct Job(String);
+struct Job {
+    id: String,
+    state: ModelResourcesState,
+}
 impl Drop for Job {
     fn drop(&mut self) {
-        ACTIVE
-            .get_or_init(Default::default)
+        self.state
+            .active
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.0);
-        CANCELLED
-            .get_or_init(Default::default)
+            .remove(&self.id);
+        self.state
+            .cancelled
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.0);
+            .remove(&self.id);
     }
-}
-fn job(id: &str) -> Result<Job, String> {
-    if !ACTIVE
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id.to_owned())
-    {
-        return Err("该资源已有任务运行".into());
-    }
-    Ok(Job(id.to_owned()))
 }
 
 fn download_engine(request: &Value) -> Result<&str, String> {
@@ -298,9 +338,12 @@ fn transfer_detail(request: &Value) -> Option<String> {
         _ => None,
     }
 }
-/// The activity cancel closure only writes the same CANCELLED entry the
+/// The activity cancel closure only writes the same cancelled entry the
 /// existing cancel action writes, for the id the running download owns.
-fn transfer_cancel(request: &Value) -> Option<Arc<dyn Fn() + Send + Sync>> {
+fn transfer_cancel(
+    state: &ModelResourcesState,
+    request: &Value,
+) -> Option<Arc<dyn Fn() + Send + Sync>> {
     let id = match request["action"].as_str()? {
         "hf-download" => hubs::resource_id(
             hubs::source(request).ok()?,
@@ -317,21 +360,11 @@ fn transfer_cancel(request: &Value) -> Option<Arc<dyn Fn() + Send + Sync>> {
         }
         _ => return None,
     };
+    let state = state.clone();
     Some(Arc::new(move || {
         // Both guards are released before the activity feed is touched, so the
         // panel list() can never wait on a table this closure holds.
-        let running = ACTIVE
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains(&id);
-        if running {
-            CANCELLED
-                .get_or_init(Default::default)
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(id.clone());
-        }
+        state.cancel_if_active(&id);
     }))
 }
 
@@ -356,6 +389,7 @@ fn xet_fallback_reason(
 }
 
 async fn download(
+    state: &ModelResourcesState,
     request: &Value,
     channel: &Option<tauri::ipc::Channel<Value>>,
     activity: Option<&TransferHandle>,
@@ -372,8 +406,8 @@ async fn download(
         return Err("不支持该文件路径".into());
     }
     let id = hubs::resource_id(source, repo, revision, file);
-    let _guard = job(&id)?;
-    let listing = cancellable(&id, listing(request)).await?;
+    let _guard = state.job(&id)?;
+    let listing = cancellable(state, &id, listing(state, request)).await?;
     if field(&listing, "sha")? != revision {
         return Err("仓库提交版本发生变化".into());
     }
@@ -437,7 +471,7 @@ async fn download(
         // Windows UI thread's default stack even for unrelated command actions.
         let mut buffer = vec![0u8; 1024 * 1024];
         loop {
-            if cancelled(&id) {
+            if state.cancelled(&id) {
                 return Err("已取消；旧缓存保留，可恢复复制后的内容".into());
             }
             let n = source.read(&mut buffer).map_err(|e| e.to_string())?;
@@ -468,7 +502,11 @@ async fn download(
         } else {
             let url = hubs::download_url(source, repo, revision, file)?;
             // Keep the third-party transfer state out of the Tauri IPC future's stack.
-            match Box::pin(xet::try_download(&id, &url, size, &part, channel, activity)).await? {
+            match Box::pin(xet::try_download(
+                state, &id, &url, size, &part, channel, activity,
+            ))
+            .await?
+            {
                 xet::XetOutcome::Downloaded => {
                     offset = size;
                     metadata["transferEngine"] = json!("xet");
@@ -495,7 +533,7 @@ async fn download(
             .get(hubs::download_url(source, repo, revision, file)?)
             .header(reqwest::header::RANGE, format!("bytes={offset}-"))
             .send();
-        let mut response = cancellable(&id, request).await?;
+        let mut response = cancellable(state, &id, request).await?;
         if !response.status().is_success() {
             return Err(format!("下载返回 HTTP {}", response.status()));
         }
@@ -524,10 +562,10 @@ async fn download(
             .open(&part)
             .map_err(|e| e.to_string())?;
         loop {
-            if cancelled(&id) {
+            if state.cancelled(&id) {
                 return Err("已取消；保留已下载内容，再次下载将恢复".into());
             }
-            let chunk = cancellable(&id, response.chunk()).await?;
+            let chunk = cancellable(state, &id, response.chunk()).await?;
             let Some(chunk) = chunk else {
                 break;
             };
@@ -559,7 +597,7 @@ async fn download(
         json!({"status": "verifying", "completed": offset, "total": size}),
     );
     loop {
-        if cancelled(&id) {
+        if state.cancelled(&id) {
             return Err("已取消校验，可再次下载恢复".into());
         }
         let n = input.read(&mut buffer).map_err(|e| e.to_string())?;
@@ -594,14 +632,16 @@ async fn download(
 
 #[tauri::command]
 pub async fn model_resources(
+    state: tauri::State<'_, ModelResourcesState>,
     request: Value,
     on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, crate::error::AppError> {
-    model_resources_cmd_inner(request, on_progress)
+    model_resources_cmd_inner(state.inner().clone(), request, on_progress)
         .await
         .map_err(crate::error::AppError::Internal)
 }
 async fn model_resources_cmd_inner(
+    state: ModelResourcesState,
     request: Value,
     on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, String> {
@@ -611,7 +651,7 @@ async fn model_resources_cmd_inner(
         Some("hf-download" | "library-download")
     );
     // Side channel: a download behaves exactly as before when this is None.
-    let activity = transfer.then(|| begin_transfer("模型下载", transfer_cancel(&request)));
+    let activity = transfer.then(|| begin_transfer("模型下载", transfer_cancel(&state, &request)));
     if let Some(activity) = activity.as_ref() {
         if let Some(detail) = transfer_detail(&request) {
             activity.detail(detail);
@@ -624,7 +664,7 @@ async fn model_resources_cmd_inner(
             json!({"status": "starting", "completed": 0}),
         );
     }
-    let result = execute(request, &on_progress, activity.as_ref()).await;
+    let result = execute(&state, request, &on_progress, activity.as_ref()).await;
     if transfer {
         match &result {
             Ok(_) => emit(
@@ -649,6 +689,7 @@ async fn model_resources_cmd_inner(
     result
 }
 async fn execute(
+    state: &ModelResourcesState,
     request: Value,
     on_progress: &Option<tauri::ipc::Channel<Value>>,
     activity: Option<&TransferHandle>,
@@ -694,29 +735,20 @@ async fn execute(
             }
             return Ok(json!(tags));
         }
-        "hf-list" => return listing(&request).await,
-        "hf-download" => return download(&request, on_progress, activity).await,
-        "memory-estimate" => return memory::estimate(&request).await,
-        "memory-estimate-local" => return memory::estimate_local(&request).await,
-        "memory-sweep" => return memory::sweep(&request).await,
-        "memory-sweep-local" => return memory::local_sweep(&request).await,
-        "memory-files" => return memory::list_files(&request).await,
+        "hf-list" => return listing(state, &request).await,
+        "hf-download" => return download(state, &request, on_progress, activity).await,
+        "memory-estimate" => return memory::estimate(state, &request).await,
+        "memory-estimate-local" => return memory::estimate_local(state, &request).await,
+        "memory-sweep" => return memory::sweep(state, &request).await,
+        "memory-sweep-local" => return memory::local_sweep(state, &request).await,
+        "memory-files" => return memory::list_files(state, &request).await,
         "library-preview" => return library::preview(&request).await,
-        "library-download" => return library::download(&request, on_progress, activity).await,
+        "library-download" => {
+            return library::download(state, &request, on_progress, activity).await
+        }
         "cancel" => {
             let id = field(&request, "id")?;
-            if ACTIVE
-                .get_or_init(Default::default)
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .contains(id)
-            {
-                CANCELLED
-                    .get_or_init(Default::default)
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(id.to_owned());
-            }
+            state.cancel_if_active(id);
             return Ok(json!(true));
         }
         "records" => {
@@ -842,7 +874,8 @@ mod tests {
         }
         let request = json!({"action": "hf-download"});
         let progress = None;
-        let download_size = future_size(|| download(&request, &progress, None));
+        let state = ModelResourcesState::default();
+        let download_size = future_size(|| download(&state, &request, &progress, None));
         assert!(
             download_size < 64 * 1024,
             "download future occupies {download_size} bytes"
@@ -853,10 +886,11 @@ mod tests {
             .unwrap();
         let part = std::path::Path::new("unused-xet-stack-test.part");
         let xet_size =
-            future_size(|| xet::try_download("stack-test", &url, 1, part, &progress, None));
+            future_size(|| xet::try_download(&state, "stack-test", &url, 1, part, &progress, None));
         assert!(xet_size < 64 * 1024, "Xet future occupies {xet_size} bytes");
         let channel = tauri::ipc::Channel::<Value>::new(|_| Ok(()));
-        let command_size = future_size(|| model_resources(request, channel));
+        let command_size =
+            future_size(|| model_resources_cmd_inner(state.clone(), request, channel));
         assert!(
             command_size < 64 * 1024,
             "IPC future occupies {command_size} bytes"
@@ -908,15 +942,12 @@ mod tests {
     }
     #[tokio::test]
     async fn cancellation_interrupts_a_pending_network_future() {
+        let state = ModelResourcesState::default();
         let id = "model-resource-pending-request-test";
-        let _guard = job(id).unwrap();
-        CANCELLED
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap()
-            .insert(id.to_owned());
+        let _guard = state.job(id).unwrap();
+        state.mark_cancelled(id);
         let pending = std::future::pending::<Result<(), String>>();
-        let result = tokio::time::timeout(Duration::from_secs(1), cancellable(id, pending))
+        let result = tokio::time::timeout(Duration::from_secs(1), cancellable(&state, id, pending))
             .await
             .unwrap();
         assert!(result.unwrap_err().starts_with("任务已取消"));
@@ -999,16 +1030,13 @@ mod tests {
     }
     #[test]
     fn duplicate_job_and_cancellation_cleanup() {
-        let first = job("unit-model-resource").unwrap();
-        assert!(job("unit-model-resource").is_err());
-        CANCELLED
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap()
-            .insert("unit-model-resource".into());
-        assert!(cancelled("unit-model-resource"));
+        let state = ModelResourcesState::default();
+        let first = state.job("unit-model-resource").unwrap();
+        assert!(state.job("unit-model-resource").is_err());
+        state.mark_cancelled("unit-model-resource");
+        assert!(state.cancelled("unit-model-resource"));
         drop(first);
-        assert!(!cancelled("unit-model-resource"));
-        assert!(job("unit-model-resource").is_ok());
+        assert!(!state.cancelled("unit-model-resource"));
+        assert!(state.job("unit-model-resource").is_ok());
     }
 }

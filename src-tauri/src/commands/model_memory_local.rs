@@ -203,6 +203,7 @@ fn params(request: &Value) -> Result<Params, String> {
 }
 
 fn estimate_safetensors(
+    memory_cache: &ModelMemoryCache,
     root: &Path,
     files: &[(String, u64)],
     params: &Params,
@@ -252,7 +253,7 @@ fn estimate_safetensors(
     }
 
     let key = local_model_key(root, "safetensors", &selected);
-    if let Some(model) = cached_model(&key) {
+    if let Some(model) = cached_model(memory_cache, &key) {
         return assemble(apply_workload(
             model,
             &params.weight_dtype,
@@ -370,7 +371,7 @@ fn estimate_safetensors(
             batched: kv::default_batched(kv::Engine::Vllm, 80.0),
             state_capacity: 0,
         };
-        remember_model(key, &model);
+        remember_model(memory_cache, key, &model);
         model
     };
     assemble(apply_workload(
@@ -410,8 +411,8 @@ fn local_model_key(root: &Path, format: &str, files: &[(String, u64)]) -> String
 }
 
 /// Context sweep for a local directory; repeated calls reuse OS caches only.
-pub async fn sweep(request: &Value) -> Result<Value, String> {
-    let base = estimate(request).await?;
+pub async fn sweep(memory_cache: &ModelMemoryCache, request: &Value) -> Result<Value, String> {
+    let base = estimate(memory_cache, request).await?;
     let declared = base["contextLength"].as_u64().unwrap_or(0);
     if declared < 64 {
         return Ok(json!({"points": [], "declaredTokens": declared}));
@@ -423,7 +424,7 @@ pub async fn sweep(request: &Value) -> Result<Value, String> {
             ((declared as f64 * index as f64 / steps as f64).round() as u64).clamp(32, declared);
         let mut retry = request.clone();
         retry["contextLength"] = json!(tokens);
-        if let Ok(value) = estimate(&retry).await {
+        if let Ok(value) = estimate(memory_cache, &retry).await {
             points.push(json!({
                 "tokens": tokens,
                 "total": value["total"],
@@ -438,7 +439,7 @@ pub async fn sweep(request: &Value) -> Result<Value, String> {
     }))
 }
 
-pub async fn estimate(request: &Value) -> Result<Value, String> {
+pub async fn estimate(memory_cache: &ModelMemoryCache, request: &Value) -> Result<Value, String> {
     let raw = request["path"]
         .as_str()
         .map(str::trim)
@@ -469,7 +470,7 @@ pub async fn estimate(request: &Value) -> Result<Value, String> {
         return Err("目录同时包含 Safetensors 与 GGUF 权重，请分别放入独立目录".into());
     }
     if safetensors {
-        return estimate_safetensors(&root, &files, &params);
+        return estimate_safetensors(memory_cache, &root, &files, &params);
     }
     if gguf {
         return estimate_gguf(&root, &files, &params);
@@ -782,9 +783,10 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         write_model(&dir);
         let base = json!({"path": dir.to_string_lossy(), "batchSize": 1});
-        let single = estimate(&base).await.unwrap();
+        let cache = ModelMemoryCache::default();
+        let single = estimate(&cache, &base).await.unwrap();
         let declared = single["contextLength"].as_u64().unwrap();
-        let sweep = sweep(&base).await.unwrap();
+        let sweep = sweep(&cache, &base).await.unwrap();
         let points = sweep["points"].as_array().cloned().unwrap_or_default();
         let last = points.last().cloned().unwrap_or_default();
         assert_eq!(last["tokens"].as_u64().unwrap(), declared);
@@ -806,13 +808,14 @@ mod tests {
         write_model(&dir);
         let base = json!({"path": dir.to_string_lossy(), "contextLength": 128, "batchSize": 1});
         HEADER_READS.with(|count| count.set(0));
-        let first = estimate(&base).await.unwrap();
+        let cache = ModelMemoryCache::default();
+        let first = estimate(&cache, &base).await.unwrap();
         let reads = HEADER_READS.with(|count| count.get());
         assert!(reads >= 1);
 
         let mut second_request = base.clone();
         second_request["contextLength"] = json!(64);
-        let second = estimate(&second_request).await.unwrap();
+        let second = estimate(&cache, &second_request).await.unwrap();
         assert_eq!(
             HEADER_READS.with(|count| count.get()),
             reads,
@@ -830,11 +833,14 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         write_model(&dir);
-        let result = estimate(&json!({
-            "path": dir.to_string_lossy(),
-            "contextLength": 128,
-            "batchSize": 1
-        }))
+        let result = estimate(
+            &ModelMemoryCache::default(),
+            &json!({
+                "path": dir.to_string_lossy(),
+                "contextLength": 128,
+                "batchSize": 1
+            }),
+        )
         .await
         .unwrap();
         assert_eq!(result["source"], "local");
@@ -896,9 +902,12 @@ mod tests {
         .unwrap();
         fs::write(dir.join("model.onnx"), onnx_with_weights(&[4, 4], "w")).unwrap();
 
-        let result = estimate(&json!({"path": dir.to_string_lossy()}))
-            .await
-            .unwrap();
+        let result = estimate(
+            &ModelMemoryCache::default(),
+            &json!({"path": dir.to_string_lossy()}),
+        )
+        .await
+        .unwrap();
         assert_eq!(result["format"], "onnx");
         assert_eq!(result["parameters"], 16);
         assert_eq!(result["contextLength"], 2048);
@@ -914,7 +923,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         write_model(&dir);
         let base = json!({"path": dir.to_string_lossy(), "batchSize": 1});
-        let sweep = sweep(&base).await.unwrap();
+        let sweep = sweep(&ModelMemoryCache::default(), &base).await.unwrap();
         let points = sweep["points"].as_array().cloned().unwrap_or_default();
         assert!(points.len() >= 10);
         let first = points.first().unwrap()["total"].as_u64().unwrap();
@@ -925,9 +934,12 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_a_relative_path_before_touching_the_filesystem() {
-        let error = estimate(&json!({"path": "relative/model"}))
-            .await
-            .unwrap_err();
+        let error = estimate(
+            &ModelMemoryCache::default(),
+            &json!({"path": "relative/model"}),
+        )
+        .await
+        .unwrap_err();
         assert!(error.contains("绝对路径"));
     }
 }

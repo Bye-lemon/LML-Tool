@@ -3,6 +3,7 @@ use super::{
     begin_transfer, cancel_hook, check, clipboard, digest, finish_transfer, reserve, write_new,
     Job, MaterialExportResult, MaterialLogo, MaterialLogoPrepared, MaterialLogoRef,
     MaterialLogoSearchRequest, MaterialLogoSearchResult, MaterialLogoSource, MaterialProgress,
+    MaterialsState,
 };
 use crate::activity::TransferHandle;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -589,16 +590,24 @@ async fn catalog(
 }
 #[tauri::command]
 pub async fn materials_logos_search(
+    materials: tauri::State<'_, MaterialsState>,
     state: tauri::State<'_, LogoCatalogState>,
     id: String,
     request: MaterialLogoSearchRequest,
     output: Channel<MaterialProgress>,
 ) -> Result<MaterialLogoSearchResult, crate::error::AppError> {
-    materials_logos_search_cmd_inner(state.inner().clone(), id, request, output)
-        .await
-        .map_err(crate::error::AppError::Network)
+    materials_logos_search_cmd_inner(
+        materials.inner(),
+        state.inner().clone(),
+        id,
+        request,
+        output,
+    )
+    .await
+    .map_err(crate::error::AppError::Network)
 }
 async fn materials_logos_search_cmd_inner(
+    materials: &MaterialsState,
     state: LogoCatalogState,
     id: String,
     request: MaterialLogoSearchRequest,
@@ -614,7 +623,7 @@ async fn materials_logos_search_cmd_inner(
     if request.source != "all" {
         definition(&request.source)?;
     }
-    let (_job, cancel) = reserve(&id)?;
+    let (_job, cancel) = reserve(materials, &id)?;
     let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
     activity.detail(format!("搜索 {}", request.query.trim()));
     let outcome = search_logos(state, request, output, cancel.clone(), &activity).await;
@@ -941,18 +950,20 @@ fn annotated(
 }
 #[tauri::command]
 pub async fn materials_logos_prepare(
+    materials: tauri::State<'_, MaterialsState>,
     id: String,
     asset: MaterialLogoRef,
 ) -> Result<MaterialLogoPrepared, crate::error::AppError> {
-    materials_logos_prepare_cmd_inner(id, asset)
+    materials_logos_prepare_cmd_inner(&materials, id, asset)
         .await
         .map_err(crate::error::AppError::Network)
 }
 async fn materials_logos_prepare_cmd_inner(
+    materials: &MaterialsState,
     id: String,
     asset: MaterialLogoRef,
 ) -> Result<MaterialLogoPrepared, String> {
-    let (_job, cancel) = reserve(&id)?;
+    let (_job, cancel) = reserve(materials, &id)?;
     let activity = begin_transfer("Logo 素材", cancel_hook(&cancel));
     activity.detail(format!("{} · {}", asset.source, asset.id));
     // One SVG transfer with no byte progress channel: report state only.
@@ -1057,17 +1068,19 @@ fn copy_image(
 #[tauri::command]
 pub async fn materials_logos_download(
     app: tauri::AppHandle,
+    materials: tauri::State<'_, MaterialsState>,
     id: String,
     asset: MaterialLogoRef,
     format: String,
     size: u32,
 ) -> Result<Option<MaterialExportResult>, crate::error::AppError> {
-    materials_logos_download_cmd_inner(app, id, asset, format, size)
+    materials_logos_download_cmd_inner(app, &materials, id, asset, format, size)
         .await
         .map_err(crate::error::AppError::Io)
 }
 async fn materials_logos_download_cmd_inner(
     app: tauri::AppHandle,
+    materials: &MaterialsState,
     id: String,
     asset: MaterialLogoRef,
     format: String,
@@ -1076,7 +1089,7 @@ async fn materials_logos_download_cmd_inner(
     if !matches!(format.as_str(), "svg" | "png") {
         return Err("Logo 下载格式无效".into());
     }
-    let (job, cancel) = reserve(&id)?;
+    let (job, cancel) = reserve(materials, &id)?;
     let (_, item) = resolve(&root(), &asset)?;
     cached_svg(&root(), &asset, &item)?;
     let filename: String = item

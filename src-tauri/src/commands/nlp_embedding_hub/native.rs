@@ -365,6 +365,7 @@ async fn stream_file(
 }
 
 pub(super) async fn download(
+    cache: crate::commands::nlp_embedding_cache::EmbeddingVerifiedCache,
     job: u64,
     request: EmbeddingHubRequest,
     inspected: Inspected,
@@ -587,9 +588,9 @@ pub(super) async fn download(
         validate_protocol(&spec)?;
         let target = crate::commands::nlp_embedding_cache::directory_for(&spec)?;
         if target.exists() {
-            return crate::commands::nlp_embedding_cache::inspect(&spec.id, true).map_err(|_| {
-                "相同模型缓存已存在但不完整，请先在模型管理中查看并删除损坏缓存后重试".into()
-            });
+            return crate::commands::nlp_embedding_cache::inspect(&cache, &spec.id, true).map_err(
+                |_| "相同模型缓存已存在但不完整，请先在模型管理中查看并删除损坏缓存后重试".into(),
+            );
         }
         let dir = registry::registry_directory()?;
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -606,7 +607,7 @@ pub(super) async fn download(
             let _ = fs::remove_file(record);
             return Err(error.to_string());
         }
-        crate::commands::nlp_embedding_cache::inspect(&spec.id, true)
+        crate::commands::nlp_embedding_cache::inspect(&cache, &spec.id, true)
     }
     .await;
     if stage.exists() {

@@ -5,14 +5,24 @@ use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum WifiTriggerOutcome {
+    Applied,
+    Warning,
+    Failed,
+    NeedsConfirmation,
+    Conflict,
+    Skipped,
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, specta::Type)]
 pub struct WifiTriggerAttempt {
     pub at_ms: u64,
     pub ssid: String,
     pub scene_id: Option<String>,
     pub scene_name: Option<String>,
-    /// applied / warning / failed / needs_confirmation / conflict / skipped
-    pub outcome: String,
+    pub outcome: WifiTriggerOutcome,
     pub message: String,
 }
 
@@ -118,7 +128,7 @@ fn record_attempt(
     ssid: &str,
     scene_id: Option<&str>,
     scene_name: Option<&str>,
-    outcome: &str,
+    outcome: WifiTriggerOutcome,
     message: String,
 ) {
     let attempt = WifiTriggerAttempt {
@@ -126,7 +136,7 @@ fn record_attempt(
         ssid: ssid.into(),
         scene_id: scene_id.map(str::to_string),
         scene_name: scene_name.map(str::to_string),
-        outcome: outcome.into(),
+        outcome,
         message,
     };
     with_status(|status| status.last = Some(attempt));
@@ -470,11 +480,14 @@ mod windows_engine {
         result
     }
 
-    fn describe_result(result: &SceneResult, scene_name: &str) -> (String, String) {
+    fn describe_result(result: &SceneResult, scene_name: &str) -> (WifiTriggerOutcome, String) {
         if result.success {
             return match &result.warning {
-                Some(warning) => ("warning".into(), warning.clone()),
-                None => ("applied".into(), format!("已自动切换到「{scene_name}」")),
+                Some(warning) => (WifiTriggerOutcome::Warning, warning.clone()),
+                None => (
+                    WifiTriggerOutcome::Applied,
+                    format!("已自动切换到「{scene_name}」"),
+                ),
             };
         }
         let detail = result
@@ -485,7 +498,7 @@ mod windows_engine {
             .collect::<Vec<_>>()
             .join("；");
         (
-            "failed".into(),
+            WifiTriggerOutcome::Failed,
             if detail.is_empty() {
                 format!("「{scene_name}」未完整切换")
             } else {
@@ -498,7 +511,13 @@ mod windows_engine {
         let saved = match crate::environment_scenes::load() {
             Ok(saved) => saved,
             Err(error) => {
-                record_attempt(ssid, None, None, "failed", format!("读取情景失败：{error}"));
+                record_attempt(
+                    ssid,
+                    None,
+                    None,
+                    WifiTriggerOutcome::Failed,
+                    format!("读取情景失败：{error}"),
+                );
                 return;
             }
         };
@@ -545,7 +564,13 @@ mod windows_engine {
             for (_, preview) in &prepared {
                 crate::environment_scenes::native::discard_preview(&preview.token);
             }
-            record_attempt(ssid, Some(&scene_id), Some(&scene_name), "skipped", message);
+            record_attempt(
+                ssid,
+                Some(&scene_id),
+                Some(&scene_name),
+                WifiTriggerOutcome::Skipped,
+                message,
+            );
             return;
         }
         if prepared.len() > 1 {
@@ -561,7 +586,7 @@ mod windows_engine {
                 ssid,
                 None,
                 None,
-                "conflict",
+                WifiTriggerOutcome::Conflict,
                 format!("同时命中多个已授权的情景：{names}；未自动切换"),
             );
             return;
@@ -572,7 +597,7 @@ mod windows_engine {
                     ssid,
                     Some(&scene_id),
                     Some(&scene_name),
-                    "needs_confirmation",
+                    WifiTriggerOutcome::NeedsConfirmation,
                     message,
                 );
                 return;
@@ -582,7 +607,7 @@ mod windows_engine {
                 ssid,
                 Some(&scene.id),
                 Some(&scene.name),
-                "needs_confirmation",
+                WifiTriggerOutcome::NeedsConfirmation,
                 format!(
                     "「{}」还没有授权自动执行，请在情景模式页手动切换一次并选择「应用并记住」",
                     scene.name
@@ -596,14 +621,14 @@ mod windows_engine {
         match crate::environment_scenes::native::apply(preview.token, false) {
             Ok(result) => {
                 let (outcome, message) = describe_result(&result, &scene_name);
-                record_attempt(ssid, Some(&scene_id), Some(&scene_name), &outcome, message);
+                record_attempt(ssid, Some(&scene_id), Some(&scene_name), outcome, message);
             }
             Err(error) => {
                 record_attempt(
                     ssid,
                     Some(&scene_id),
                     Some(&scene_name),
-                    "failed",
+                    WifiTriggerOutcome::Failed,
                     format!("执行失败：{error}"),
                 );
             }

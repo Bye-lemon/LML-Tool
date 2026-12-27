@@ -554,25 +554,29 @@ pub async fn inspect_github_repo(
     tag: Option<String>,
     is_latest: Option<bool>,
 ) -> Result<GhProxyRepoInspection, crate::error::AppError> {
-    inspect_github_repo_cmd_inner(owner, repo, tag, is_latest)
-        .await
-        .map_err(crate::error::AppError::Network)
-}
-async fn inspect_github_repo_cmd_inner(
-    owner: String,
-    repo: String,
-    tag: Option<String>,
-    is_latest: Option<bool>,
-) -> Result<GhProxyRepoInspection, String> {
-    let owner = validate_repo_segment(&owner, "仓库所有者")?;
-    let repo = validate_repo_segment(&repo, "仓库名称")?;
+    use crate::error::AppError;
+    let owner = validate_repo_segment(&owner, "仓库所有者").map_err(AppError::InvalidInput)?;
+    let repo = validate_repo_segment(&repo, "仓库名称").map_err(AppError::InvalidInput)?;
     let tag = match tag {
-        Some(raw) if !raw.trim().is_empty() => Some(validate_ref_or_path(&raw, "Tag")?),
+        Some(raw) if !raw.trim().is_empty() => {
+            Some(validate_ref_or_path(&raw, "Tag").map_err(AppError::InvalidInput)?)
+        }
         _ => None,
     };
     let latest = is_latest.unwrap_or(false);
 
-    let client = build_client()?;
+    let client = build_client().map_err(AppError::Internal)?;
+    inspect_github_repo_fetch(&client, owner, repo, tag, latest)
+        .await
+        .map_err(AppError::Network)
+}
+async fn inspect_github_repo_fetch(
+    client: &reqwest::Client,
+    owner: String,
+    repo: String,
+    tag: Option<String>,
+    latest: bool,
+) -> Result<GhProxyRepoInspection, String> {
     let enc_owner = percent_encode_segment(&owner);
     let enc_repo = percent_encode_segment(&repo);
     let releases_path = if let Some(ref tag_value) = tag {
@@ -589,9 +593,9 @@ async fn inspect_github_repo_cmd_inner(
     let branches_path = format!("/repos/{enc_owner}/{enc_repo}/branches?per_page=100");
 
     let (releases_res, repo_res, branches_res) = tokio::join!(
-        fetch_github_api_json(&client, &releases_path, RELEASES_LIMIT),
-        fetch_github_api_json(&client, &repo_path, REPO_META_LIMIT),
-        fetch_github_api_json(&client, &branches_path, BRANCHES_LIMIT),
+        fetch_github_api_json(client, &releases_path, RELEASES_LIMIT),
+        fetch_github_api_json(client, &repo_path, REPO_META_LIMIT),
+        fetch_github_api_json(client, &branches_path, BRANCHES_LIMIT),
     );
 
     let mut releases_state = releases_res.ok();
@@ -601,7 +605,7 @@ async fn inspect_github_repo_cmd_inner(
             .is_some_and(|(status, data)| is_not_found(Some(*status), data.as_ref()))
     {
         let fallback_path = format!("/repos/{enc_owner}/{enc_repo}/releases");
-        if let Ok(fallback) = fetch_github_api_json(&client, &fallback_path, RELEASES_LIMIT).await {
+        if let Ok(fallback) = fetch_github_api_json(client, &fallback_path, RELEASES_LIMIT).await {
             if (200..300).contains(&fallback.0) && fallback.1.as_ref().is_some_and(Value::is_array)
             {
                 releases_state = Some(fallback);
@@ -731,30 +735,36 @@ pub async fn inspect_github_readme(
     path: Option<String>,
     proxy_domain: Option<String>,
 ) -> Result<GhProxyReadmeInspection, crate::error::AppError> {
-    inspect_github_readme_cmd_inner(owner, repo, branch, path, proxy_domain)
-        .await
-        .map_err(crate::error::AppError::Network)
-}
-async fn inspect_github_readme_cmd_inner(
-    owner: String,
-    repo: String,
-    branch: Option<String>,
-    path: Option<String>,
-    proxy_domain: Option<String>,
-) -> Result<GhProxyReadmeInspection, String> {
-    let owner = validate_repo_segment(&owner, "仓库所有者")?;
-    let repo = validate_repo_segment(&repo, "仓库名称")?;
+    use crate::error::AppError;
+    let owner = validate_repo_segment(&owner, "仓库所有者").map_err(AppError::InvalidInput)?;
+    let repo = validate_repo_segment(&repo, "仓库名称").map_err(AppError::InvalidInput)?;
     let branch = match branch {
-        Some(raw) if !raw.trim().is_empty() => Some(validate_ref_or_path(&raw, "分支名")?),
+        Some(raw) if !raw.trim().is_empty() => {
+            Some(validate_ref_or_path(&raw, "分支名").map_err(AppError::InvalidInput)?)
+        }
         _ => None,
     };
     let requested_path = match path {
-        Some(raw) if !raw.trim().is_empty() => Some(validate_ref_or_path(&raw, "README 路径")?),
+        Some(raw) if !raw.trim().is_empty() => {
+            Some(validate_ref_or_path(&raw, "README 路径").map_err(AppError::InvalidInput)?)
+        }
         _ => None,
     };
-    let domain = validate_proxy_domain(proxy_domain)?;
+    let domain = validate_proxy_domain(proxy_domain).map_err(AppError::InvalidInput)?;
 
-    let client = build_client()?;
+    let client = build_client().map_err(AppError::Internal)?;
+    inspect_github_readme_fetch(&client, owner, repo, branch, requested_path, domain)
+        .await
+        .map_err(AppError::Network)
+}
+async fn inspect_github_readme_fetch(
+    client: &reqwest::Client,
+    owner: String,
+    repo: String,
+    branch: Option<String>,
+    requested_path: Option<String>,
+    domain: &str,
+) -> Result<GhProxyReadmeInspection, String> {
     let enc_owner = percent_encode_segment(&owner);
     let enc_repo = percent_encode_segment(&repo);
     let ref_query = branch
@@ -767,7 +777,7 @@ async fn inspect_github_readme_cmd_inner(
 
     let contents_path = format!("/repos/{enc_owner}/{enc_repo}/contents{ref_query}");
     if let Ok((status, Some(Value::Array(items)))) =
-        fetch_github_api_json(&client, &contents_path, CONTENTS_LIMIT).await
+        fetch_github_api_json(client, &contents_path, CONTENTS_LIMIT).await
     {
         if (200..300).contains(&status) {
             for item in items {
@@ -786,7 +796,7 @@ async fn inspect_github_readme_cmd_inner(
     if discovered.is_empty() {
         let readme_api = format!("/repos/{enc_owner}/{enc_repo}/readme{ref_query}");
         if let Ok((status, Some(data))) =
-            fetch_github_api_json(&client, &readme_api, CONTENTS_LIMIT).await
+            fetch_github_api_json(client, &readme_api, CONTENTS_LIMIT).await
         {
             if (200..300).contains(&status) {
                 if let Some(found_path) = data.get("path").and_then(Value::as_str) {
@@ -827,7 +837,7 @@ async fn inspect_github_readme_cmd_inner(
         encode_path_segments(&target_path)
     );
 
-    let mut content = fetch_text_with_retry(&client, &raw_url, README_RAW_LIMIT).await;
+    let mut content = fetch_text_with_retry(client, &raw_url, README_RAW_LIMIT).await;
     if content.is_none() {
         if let Some((ref fallback_path, ref fallback_text)) = inline_fallback {
             if fallback_path.eq_ignore_ascii_case(&target_path) {
@@ -841,7 +851,7 @@ async fn inspect_github_readme_cmd_inner(
             encode_path_segments(&target_path)
         );
         if let Ok((status, Some(data))) =
-            fetch_github_api_json(&client, &content_api, CONTENTS_LIMIT).await
+            fetch_github_api_json(client, &content_api, CONTENTS_LIMIT).await
         {
             if (200..300).contains(&status) {
                 if let Some(encoded) = data.get("content").and_then(Value::as_str) {

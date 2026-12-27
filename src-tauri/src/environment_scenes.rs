@@ -82,10 +82,18 @@ impl WifiTrigger {
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum MirrorScope {
+    Env,
+    File,
+    Both,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct MirrorSelection {
     pub source: String,
-    pub scope: String,
+    pub scope: MirrorScope,
     pub value: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
@@ -114,11 +122,11 @@ pub struct NetworkSelection {
     pub interface: String,
 }
 /// 写入层按集合理解：`both` 表示同一地址同时写入配置文件与用户环境变量。
-pub(crate) fn wants_env(scope: &str) -> bool {
-    matches!(scope, "env" | "both")
+pub(crate) fn wants_env(scope: MirrorScope) -> bool {
+    matches!(scope, MirrorScope::Env | MirrorScope::Both)
 }
-pub(crate) fn wants_file(scope: &str) -> bool {
-    matches!(scope, "file" | "both")
+pub(crate) fn wants_file(scope: MirrorScope) -> bool {
+    matches!(scope, MirrorScope::File | MirrorScope::Both)
 }
 
 #[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
@@ -165,12 +173,10 @@ pub fn validate(scene: &Scene) -> Result<(), String> {
     }
     let mut sources = std::collections::HashSet::new();
     for mirror in &scene.mirrors {
-        if !sources.insert(&mirror.source)
-            || !["env", "file", "both"].contains(&mirror.scope.as_str())
-        {
+        if !sources.insert(&mirror.source) {
             return Err("软件源重复或写入层无效".into());
         }
-        if wants_file(&mirror.scope) && ["rustup", "go"].contains(&mirror.source.as_str()) {
+        if wants_file(mirror.scope) && ["rustup", "go"].contains(&mirror.source.as_str()) {
             return Err("Rust 工具链与 Go 模块源只能写用户环境变量".into());
         }
         crate::toolchain::workbench::sources::validate_source_value(&mirror.source, &mirror.value)?;
@@ -399,7 +405,7 @@ pub(crate) fn merge_mirror_changes(
                 mirror.source
             ));
         }
-        if wants_env(&mirror.scope) {
+        if wants_env(mirror.scope) {
             // 地址变量与它需要的信任声明一起进同一个环境变更集合，两者不能分头写。
             let previous =
                 pending_env_value(changes, name).or_else(|| crate::env::read_user_env(name));
@@ -696,7 +702,7 @@ mod tests {
             name: "居家模式".into(),
             mirrors: vec![MirrorSelection {
                 source: "npm".into(),
-                scope: "file".into(),
+                scope: MirrorScope::File,
                 value: "https://registry.npmjs.org/".into(),
             }],
             ..Default::default()
@@ -710,12 +716,12 @@ mod tests {
     }
     #[test]
     fn both_layers_share_one_value_and_reject_file_only_sources() {
-        assert!(wants_env("both") && wants_file("both"));
-        assert!(wants_env("env") && !wants_file("env"));
-        assert!(wants_file("file") && !wants_env("file"));
+        assert!(wants_env(MirrorScope::Both) && wants_file(MirrorScope::Both));
+        assert!(wants_env(MirrorScope::Env) && !wants_file(MirrorScope::Env));
+        assert!(wants_file(MirrorScope::File) && !wants_env(MirrorScope::File));
         let mirrors = vec![MirrorSelection {
             source: "npm".into(),
-            scope: "both".into(),
+            scope: MirrorScope::Both,
             value: "https://registry.npmjs.org/".into(),
         }];
         let mut changes = vec![("NPM_CONFIG_REGISTRY".into(), None)];
@@ -732,7 +738,7 @@ mod tests {
             name: "含 Go".into(),
             mirrors: vec![MirrorSelection {
                 source: "go".into(),
-                scope: "both".into(),
+                scope: MirrorScope::Both,
                 value: "https://goproxy.example/".into(),
             }],
             ..Default::default()
@@ -743,7 +749,7 @@ mod tests {
     fn rejects_conflicting_env_and_mirror_targets_without_writes() {
         let mirrors = vec![MirrorSelection {
             source: "npm".into(),
-            scope: "env".into(),
+            scope: MirrorScope::Env,
             value: "https://registry.npmjs.org/".into(),
         }];
         let mut changes = vec![(
@@ -768,7 +774,7 @@ mod tests {
     fn plain_http_mirror_keeps_its_trust_declaration_in_the_same_change_set() {
         let mirrors = vec![MirrorSelection {
             source: "pip".into(),
-            scope: "env".into(),
+            scope: MirrorScope::Env,
             value: "http://mirror.corp:8081/simple/".into(),
         }];
         let mut changes: Vec<(String, Option<String>)> = Vec::new();
@@ -819,7 +825,7 @@ mod tests {
             name: "居家模式".into(),
             mirrors: vec![MirrorSelection {
                 source: "npm".into(),
-                scope: "env".into(),
+                scope: MirrorScope::Env,
                 value: "https://registry.npmjs.org/".into(),
             }],
             ..Default::default()

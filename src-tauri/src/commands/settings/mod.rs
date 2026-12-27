@@ -80,21 +80,15 @@ pub async fn save_mcp_settings_and_restart(
     state: tauri::State<'_, McpState>,
     cfg: GeneralSettings,
 ) -> Result<(), crate::error::AppError> {
-    save_mcp_settings_and_restart_cmd_inner(state, cfg)
-        .await
-        .map_err(crate::error::AppError::InvalidInput)
-}
-async fn save_mcp_settings_and_restart_cmd_inner(
-    state: tauri::State<'_, McpState>,
-    cfg: GeneralSettings,
-) -> Result<(), String> {
+    use crate::error::AppError;
     let cfg = std::sync::Arc::new(cfg);
     let cfg_clone = std::sync::Arc::clone(&cfg);
     let save_res = crate::blocking::run(move || save_general_settings(cfg_clone.as_ref()))
-        .await?
-        .map_err(|e| e.to_string());
+        .await
+        .map_err(AppError::Internal)?
+        .map_err(|e| AppError::Io(e.to_string()));
     if let Err(err) = &save_res {
-        audit_command_err("save_mcp_settings", json!({}), err);
+        audit_command_err("save_mcp_settings", json!({}), &err.to_string());
         return save_res;
     }
     let restart_res = do_restart_mcp_server(&state);
@@ -102,23 +96,20 @@ async fn save_mcp_settings_and_restart_cmd_inner(
         Ok(()) => audit_command_ok("save_mcp_settings_and_restart", json!({})),
         Err(err) => audit_command_err("save_mcp_settings_and_restart", json!({}), err),
     }
-    restart_res
+    restart_res.map_err(AppError::Internal)
 }
 
 #[tauri::command]
 pub fn get_mcp_enabled() -> Result<bool, crate::error::AppError> {
-    get_mcp_enabled_cmd_inner().map_err(crate::error::AppError::InvalidInput)
-}
-fn get_mcp_enabled_cmd_inner() -> Result<bool, String> {
-    Ok(load_general_settings_checked()?.mcp_enabled)
+    load_general_settings_checked()
+        .map(|s| s.mcp_enabled)
+        .map_err(crate::error::AppError::Io)
 }
 
 #[tauri::command]
 pub fn toggle_mcp_server(state: tauri::State<McpState>) -> Result<bool, crate::error::AppError> {
-    toggle_mcp_server_cmd_inner(state).map_err(crate::error::AppError::InvalidInput)
-}
-fn toggle_mcp_server_cmd_inner(state: tauri::State<McpState>) -> Result<bool, String> {
-    let mut settings = load_general_settings_checked()?;
+    use crate::error::AppError;
+    let mut settings = load_general_settings_checked().map_err(AppError::Io)?;
     settings.mcp_enabled = !settings.mcp_enabled;
     if let Err(err) = save_general_settings(&settings).map_err(|e| e.to_string()) {
         audit_command_err(
@@ -126,37 +117,39 @@ fn toggle_mcp_server_cmd_inner(state: tauri::State<McpState>) -> Result<bool, St
             json!({ "enabled": settings.mcp_enabled }),
             &err,
         );
-        return Err(err);
+        return Err(AppError::Io(err));
     }
     let enabled = settings.mcp_enabled;
-    let restart_res = restart_mcp_server(state).map_err(String::from);
+    let restart_res = restart_mcp_server(state);
     match &restart_res {
         Ok(()) => audit_command_ok("toggle_mcp_server", json!({ "enabled": enabled })),
-        Err(err) => audit_command_err("toggle_mcp_server", json!({ "enabled": enabled }), err),
+        Err(err) => audit_command_err(
+            "toggle_mcp_server",
+            json!({ "enabled": enabled }),
+            &err.to_string(),
+        ),
     }
     restart_res.map(|_| enabled)
 }
 
 #[tauri::command]
 pub fn generate_mcp_auth_token() -> Result<String, crate::error::AppError> {
-    generate_mcp_auth_token_cmd_inner().map_err(crate::error::AppError::InvalidInput)
-}
-fn generate_mcp_auth_token_cmd_inner() -> Result<String, String> {
+    use crate::error::AppError;
     use base64::Engine;
     let mut buf = [0u8; 24];
-    getrandom::fill(&mut buf).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut buf).map_err(|e| AppError::Internal(e.to_string()))?;
     let token = base64::engine::general_purpose::STANDARD.encode(buf);
-    let mut settings = load_general_settings_checked()?;
+    let mut settings = load_general_settings_checked().map_err(AppError::Io)?;
     settings.mcp_auth_token = Some(token.clone());
-    let res = save_general_settings(&settings).map_err(|e| e.to_string());
-    match &res {
+    match save_general_settings(&settings) {
         Ok(()) => {
             audit_command_ok("generate_mcp_auth_token", json!({}));
             Ok(token)
         }
         Err(err) => {
-            audit_command_err("generate_mcp_auth_token", json!({}), err);
-            Err(err.clone())
+            let msg = err.to_string();
+            audit_command_err("generate_mcp_auth_token", json!({}), &msg);
+            Err(AppError::Io(msg))
         }
     }
 }

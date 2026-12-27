@@ -90,28 +90,21 @@ pub async fn run_decision_experiment(
     timeout_seconds: u64,
     long_context: Option<bool>,
 ) -> Result<DecisionResponse, crate::error::AppError> {
-    run_decision_experiment_cmd_inner(endpoint, api_key, payload, timeout_seconds, long_context)
-        .await
-        .map_err(crate::error::AppError::Network)
-}
-async fn run_decision_experiment_cmd_inner(
-    endpoint: String,
-    api_key: String,
-    payload: Value,
-    timeout_seconds: u64,
-    long_context: Option<bool>,
-) -> Result<DecisionResponse, String> {
-    let url = validate_endpoint(endpoint.trim())?;
+    use crate::error::AppError;
+    let url = validate_endpoint(endpoint.trim()).map_err(AppError::InvalidInput)?;
     if !(1..=300).contains(&timeout_seconds) {
-        return Err("超时须为 1–300 秒".into());
+        return Err(AppError::InvalidInput("超时须为 1–300 秒".into()));
     }
     if api_key.len() > 8192 || api_key.chars().any(char::is_control) {
-        return Err("API Key 格式无效".into());
+        return Err(AppError::InvalidInput("API Key 格式无效".into()));
     }
     if !api_key.trim().is_empty() && !crate::bounded_http::credential_url_is_transport_safe(&url) {
-        return Err("带 API Key 的接口须使用 HTTPS（localhost 可用 HTTP）".into());
+        return Err(AppError::InvalidInput(
+            "带 API Key 的接口须使用 HTTPS（localhost 可用 HTTP）".into(),
+        ));
     }
-    let body = serde_json::to_vec(&payload).map_err(|_| "请求序列化失败")?;
+    let body = serde_json::to_vec(&payload)
+        .map_err(|_| AppError::InvalidInput("请求序列化失败".into()))?;
     let system_one = payload.get("state").is_some();
     let request_limit = if system_one {
         MAX_IMAGE_REQUEST_BYTES
@@ -119,9 +112,12 @@ async fn run_decision_experiment_cmd_inner(
         MAX_BYTES
     };
     if body.len() > request_limit {
-        return Err(format!("请求不得超过 {} MiB", request_limit / 1024 / 1024));
+        return Err(AppError::InvalidInput(format!(
+            "请求不得超过 {} MiB",
+            request_limit / 1024 / 1024
+        )));
     }
-    let has_images = validate_image_assets(&payload)?;
+    let has_images = validate_image_assets(&payload).map_err(AppError::InvalidInput)?;
     let has_box = payload
         .get("questions")
         .and_then(Value::as_object)
@@ -131,7 +127,7 @@ async fn run_decision_experiment_cmd_inner(
                 .any(|q| q.get("type").and_then(Value::as_str) == Some("box"))
         });
     if has_box && !has_images {
-        return Err("Box 问题需要图片".into());
+        return Err(AppError::InvalidInput("Box 问题需要图片".into()));
     }
     if payload
         .get("model")
@@ -149,9 +145,11 @@ async fn run_decision_experiment_cmd_inner(
                     .get("questions")
                     .is_some_and(|v| v.as_array().is_some_and(|q| !q.is_empty())))
     {
-        return Err("请求须包含 model，以及 System One 的 state/questions 对象或 OpenAI 的 input/questions 数组".into());
+        return Err(AppError::InvalidInput(
+            "请求须包含 model，以及 System One 的 state/questions 对象或 OpenAI 的 input/questions 数组".into(),
+        ));
     }
-    let client = crate::http_client::no_redirect()?;
+    let client = crate::http_client::no_redirect().map_err(AppError::Internal)?;
     let mut request = client
         .post(url)
         .timeout(Duration::from_secs(timeout_seconds))
@@ -168,25 +166,29 @@ async fn run_decision_experiment_cmd_inner(
     }
     let started = Instant::now();
     let mut response = request.send().await.map_err(|e| {
-        if e.is_timeout() {
-            "请求超时"
-        } else {
-            "连接失败，请检查接口地址、代理和证书"
-        }
-        .to_string()
+        AppError::Network(
+            if e.is_timeout() {
+                "请求超时"
+            } else {
+                "连接失败，请检查接口地址、代理和证书"
+            }
+            .to_string(),
+        )
     })?;
     let status = response.status().as_u16();
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| {
-        if e.is_timeout() {
-            "读取响应超时"
-        } else {
-            "读取响应失败"
-        }
-        .to_string()
+        AppError::Network(
+            if e.is_timeout() {
+                "读取响应超时"
+            } else {
+                "读取响应失败"
+            }
+            .to_string(),
+        )
     })? {
         if bytes.len() + chunk.len() > MAX_BYTES {
-            return Err("响应超过 2 MiB，已停止读取".into());
+            return Err(AppError::Network("响应超过 2 MiB，已停止读取".into()));
         }
         bytes.extend_from_slice(&chunk);
     }

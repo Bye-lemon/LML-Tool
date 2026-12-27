@@ -128,6 +128,10 @@ pub fn run() {
         .manage(commands::LoadedTokenizers::default())
         .manage(commands::LogoCatalogState::default())
         .manage(commands::ImageGenThumbnailSlots::default())
+        .manage(commands::RetrievalCache::default())
+        .manage(commands::MaterialsState::default())
+        .manage(commands::EmbeddingVerifiedCache::default())
+        .manage(commands::model_resources::ModelResourcesState::default())
         .invoke_handler(ipc_bindings::builder().invoke_handler())
         .on_window_event(|window, event| {
             window_state::observe(window, event);

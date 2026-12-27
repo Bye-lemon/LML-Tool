@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 #[path = "nlp_retrieval/bm25.rs"]
 mod bm25;
@@ -216,7 +216,8 @@ fn bm25_explanation(
     })
 }
 type Cache = VecDeque<(String, Arc<LexicalIndex>)>;
-static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+#[derive(Clone, Default)]
+pub struct RetrievalCache(Arc<Mutex<Cache>>);
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -320,12 +321,13 @@ fn validate_documents(docs: &[RetrievalDocument]) -> Result<(), String> {
     Ok(())
 }
 fn index_for(
+    cache: &RetrievalCache,
     docs: &[RetrievalDocument],
     options: &LexicalOptions,
     fingerprint: &str,
     checkpoint: &dyn Fn() -> Result<(), String>,
 ) -> Result<(Arc<LexicalIndex>, bool), String> {
-    let cache = CACHE.get_or_init(|| Mutex::new(VecDeque::new()));
+    let cache = &cache.0;
     {
         let mut entries = cache.lock().map_err(err)?;
         if let Some(position) = entries.iter().position(|(key, _)| key == fingerprint) {
@@ -442,6 +444,7 @@ fn cosine(a: &[f32], b: &[f32]) -> Result<f64, String> {
     Ok((dot / divisor).clamp(-1., 1.))
 }
 fn explore(
+    cache: &RetrievalCache,
     request: RetrievalRequest,
     dataset: Option<VectorDataset>,
     checkpoint: &dyn Fn() -> Result<(), String>,
@@ -498,8 +501,13 @@ fn explore(
     );
     checkpoint()?;
     let index_start = Instant::now();
-    let (index, index_cache_hit) =
-        index_for(&docs, &request.lexical, &index_fingerprint, checkpoint)?;
+    let (index, index_cache_hit) = index_for(
+        cache,
+        &docs,
+        &request.lexical,
+        &index_fingerprint,
+        checkpoint,
+    )?;
     let index_ms = index_start.elapsed().as_secs_f64() * 1000.;
     let eligible: Vec<bool> = docs
         .iter()
@@ -650,12 +658,14 @@ fn explore(
 }
 #[tauri::command]
 pub async fn nlp_retrieval_explore(
+    cache: tauri::State<'_, RetrievalCache>,
     request: RetrievalRequest,
     on_task: crate::progress_channel::HostChannel<u64>,
 ) -> Result<RetrievalResult, TaskError> {
     if request.collection_id.is_some() == request.documents.is_some() {
         return Err(TaskError::invalid_input("请选择一种语料来源。"));
     }
+    let cache = cache.inner().clone();
     let task = manager()?.submit(TaskKind::RetrievalAnalysis, move |context: TaskContext| {
         context.checkpoint()?;
         let dataset = request
@@ -686,8 +696,10 @@ pub async fn nlp_retrieval_explore(
                 return Err(TaskError::invalid_input("向量维度与模型不一致。"));
             }
         }
-        let result = explore(request, dataset, &|| context.checkpoint().map_err(err))
-            .map_err(TaskError::failed)?;
+        let result = explore(&cache, request, dataset, &|| {
+            context.checkpoint().map_err(err)
+        })
+        .map_err(TaskError::failed)?;
         context.checkpoint()?;
         Ok(result)
     })?;
@@ -735,6 +747,7 @@ mod tests {
     #[test]
     fn tantivy_scores_equal_term_contributions_and_explain_length() {
         let result = explore(
+            &RetrievalCache::default(),
             request(
                 &["apple apple pear", "apple pear plum grape", "orange"],
                 "apple pear",
@@ -781,7 +794,7 @@ mod tests {
             field: "label".into(),
             value: Value::String("selected".into()),
         });
-        let result = explore(req, None, &|| Ok(())).unwrap();
+        let result = explore(&RetrievalCache::default(), req, None, &|| Ok(())).unwrap();
         assert_eq!(result.searched, 1);
         assert_eq!(result.hits[0].line, 2);
         assert_eq!(result.query_terms[0].document_frequency, 2);
@@ -800,14 +813,16 @@ mod tests {
             .collect();
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         let req = request(&refs, "apple pear 中英 unknown");
+        let cache = RetrievalCache::default();
         let (index, _) = index_for(
+            &cache,
             req.documents.as_ref().unwrap(),
             &req.lexical,
             "native-score-parity",
             &|| Ok(()),
         )
         .unwrap();
-        let result = explore(req, None, &|| Ok(())).unwrap();
+        let result = explore(&cache, req, None, &|| Ok(())).unwrap();
         let query = BooleanQuery::new(
             result
                 .query_terms
@@ -868,13 +883,14 @@ mod tests {
         let mut req = request(&texts, "apple");
         req.top_k = 1;
         req.candidate_k = 1;
-        let native_params = explore(req, None, &|| Ok(())).unwrap();
+        let cache = RetrievalCache::default();
+        let native_params = explore(&cache, req, None, &|| Ok(())).unwrap();
         assert_eq!(native_params.hits[0].line, 1);
         let mut req = request(&texts, "apple");
         req.top_k = 1;
         req.candidate_k = 1;
         req.bm25 = Bm25Params { k1: 2.0, b: 0.0 };
-        let custom = explore(req, None, &|| Ok(())).unwrap();
+        let custom = explore(&cache, req, None, &|| Ok(())).unwrap();
         // This document is outside the default top-1 pool, so default-pool reranking would fail.
         assert_eq!(custom.hits[0].line, 2);
         assert_eq!(native_params.index_fingerprint, custom.index_fingerprint);
@@ -907,7 +923,7 @@ mod tests {
             let mut value = legacy.clone();
             value["bm25"] = params;
             let req: RetrievalRequest = serde_json::from_value(value).unwrap();
-            assert!(explore(req, None, &|| Ok(()))
+            assert!(explore(&RetrievalCache::default(), req, None, &|| Ok(()))
                 .err()
                 .unwrap()
                 .contains("BM25"));
@@ -932,22 +948,31 @@ mod tests {
     fn empty_query_terms_and_oov_do_not_invent_lexical_matches() {
         let mut req = request(&["lexical empty stop", "only words"], "the");
         req.lexical.stop_words = vec!["the".into()];
-        let result = explore(req, None, &|| Ok(())).unwrap();
+        let result = explore(&RetrievalCache::default(), req, None, &|| Ok(())).unwrap();
         assert!(result.query_terms.is_empty());
         assert!(result.hits.is_empty());
-        let result = explore(request(&["somewhere"], "nowhere"), None, &|| Ok(())).unwrap();
+        let result = explore(
+            &RetrievalCache::default(),
+            request(&["somewhere"], "nowhere"),
+            None,
+            &|| Ok(()),
+        )
+        .unwrap();
         assert_eq!(result.query_terms[0].document_frequency, 0);
         assert!(result.hits.is_empty());
     }
     #[test]
     fn fingerprint_changes_with_analyzer_and_not_query() {
+        let cache = RetrievalCache::default();
         let first = explore(
+            &cache,
             request(&["CacheFingerprintOne", "second"], "first"),
             None,
             &|| Ok(()),
         )
         .unwrap();
         let second = explore(
+            &cache,
             request(&["CacheFingerprintOne", "second"], "second"),
             None,
             &|| Ok(()),
@@ -957,23 +982,26 @@ mod tests {
         // Cache eviction by parallel tests is permitted; fingerprint identity is the contract.
         let mut req = request(&["CacheFingerprintOne", "second"], "first");
         req.lexical.lowercase = false;
-        let third = explore(req, None, &|| Ok(())).unwrap();
+        let third = explore(&cache, req, None, &|| Ok(())).unwrap();
         assert_eq!(first.corpus_fingerprint, third.corpus_fingerprint);
         assert_ne!(first.index_fingerprint, third.index_fingerprint);
     }
     #[test]
     fn cancellation_and_invalid_input_are_reported() {
-        let cancelled = explore(request(&["cancelled document"], "document"), None, &|| {
-            Err("cancelled".into())
-        });
+        let cancelled = explore(
+            &RetrievalCache::default(),
+            request(&["cancelled document"], "document"),
+            None,
+            &|| Err("cancelled".into()),
+        );
         assert!(cancelled.err().unwrap().contains("cancelled"));
         let mut req = request(&["duplicate", "another"], "text");
         req.documents.as_mut().unwrap()[1].line = 1;
-        assert!(explore(req, None, &|| Ok(())).is_err());
+        assert!(explore(&RetrievalCache::default(), req, None, &|| Ok(())).is_err());
         let mut req = request(&["x"], "x");
         req.candidate_k = 1;
         req.top_k = 2;
-        assert!(explore(req, None, &|| Ok(())).is_err());
+        assert!(explore(&RetrievalCache::default(), req, None, &|| Ok(())).is_err());
     }
     #[test]
     fn hybrid_keeps_independent_candidates_and_stable_ties() {
@@ -1015,7 +1043,7 @@ mod tests {
         req.vector = Some(vec![1., 0.]);
         req.candidate_k = 1;
         req.top_k = 1;
-        let result = explore(req, Some(dataset), &|| Ok(())).unwrap();
+        let result = explore(&RetrievalCache::default(), req, Some(dataset), &|| Ok(())).unwrap();
         assert_eq!(result.hits.len(), 2);
         let lexical = result.hits.iter().find(|h| h.id == "doc-0").unwrap();
         let dense = result.hits.iter().find(|h| h.id == "doc-1").unwrap();

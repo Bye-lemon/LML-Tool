@@ -7,10 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     future::Future,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        OnceLock,
-    },
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -239,17 +236,6 @@ pub(crate) fn status() -> ProviderStatus {
     }
 }
 
-fn http_client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .use_rustls_tls()
-            .connect_timeout(Duration::from_secs(15))
-            .build()
-            .expect("deepseek http client")
-    })
-}
-
 fn wav(samples: &[f32]) -> Result<Vec<u8>, String> {
     if samples.is_empty() || samples.len() > 16000 * 120 || samples.iter().any(|v| !v.is_finite()) {
         return Err("录音为空或格式无效".into());
@@ -374,7 +360,7 @@ fn transcribe_with(
         .mime_str("audio/wav")
         .map_err(|error| format!("构造转写请求失败：{error}"))?;
     let form = Form::new().part("file", part);
-    let request = http_client()
+    let request = crate::http_client::shared()?
         .post(&config.asr_url)
         .bearer_auth(&config.api_key)
         .multipart(form);
@@ -477,7 +463,7 @@ fn polish_with(
         context,
         &settings.vocabulary,
     );
-    let request = http_client()
+    let request = crate::http_client::shared()?
         .post(&config.chat_url)
         .bearer_auth(&config.api_key)
         .json(&body);

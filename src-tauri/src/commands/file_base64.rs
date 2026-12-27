@@ -369,7 +369,7 @@ pub async fn pick_file_for_base64(
 ) -> Result<Option<String>, crate::error::AppError> {
     pick_file_for_base64_cmd_inner(app, allow)
         .await
-        .map_err(crate::error::AppError::Io)
+        .map_err(crate::error::AppError::Internal)
 }
 async fn pick_file_for_base64_cmd_inner(
     app: tauri::AppHandle,
@@ -409,7 +409,7 @@ pub struct Base64DecodeWriteResult {
 pub fn inspect_base64_payload(
     input: String,
 ) -> Result<Base64DecodePreview, crate::error::AppError> {
-    inspect_base64_payload_cmd_inner(input).map_err(crate::error::AppError::Io)
+    inspect_base64_payload_cmd_inner(input).map_err(crate::error::AppError::InvalidInput)
 }
 fn inspect_base64_payload_cmd_inner(input: String) -> Result<Base64DecodePreview, String> {
     let (mime, payload) = split_base64_payload(&input)?;

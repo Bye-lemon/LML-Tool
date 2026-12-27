@@ -14,14 +14,12 @@ export interface QueuedImageTask {
   retry_of: string | null;
   results: { path: string; output_format: string; revised_prompt: string | null }[];
 }
-export const listImageGenTasks = (): Promise<QueuedImageTask[]> =>
-  wrapSpecta(spectaCommands.listImageGenTasks()) as Promise<QueuedImageTask[]>;
+export const listImageGenTasks = (): Promise<QueuedImageTask[]> => wrapSpecta(spectaCommands.listImageGenTasks());
 export const enqueueImageGenTask = (
   id: string,
   request: QueuedImageRequest,
   retryOf: string | null = null,
-): Promise<QueuedImageTask> =>
-  wrapSpecta(spectaCommands.enqueueImageGenTask(id, request, retryOf)) as Promise<QueuedImageTask>;
+): Promise<QueuedImageTask> => wrapSpecta(spectaCommands.enqueueImageGenTask(id, request, retryOf));
 export const cancelImageGenTask = (id: string) => wrapSpectaVoid(spectaCommands.cancelImageGenTask(id));
 export const readImageGenTaskResults = (id: string) => wrapSpecta(spectaCommands.readImageGenTaskResults(id));
 export const listImageGenFavorites = () => wrapSpecta(spectaCommands.listImageGenFavorites());
@@ -44,7 +42,7 @@ export interface ImageDeleteOutcome {
 export const planImageGenDeletion = (id: string, resultPath: string | null = null) =>
   wrapSpecta(spectaCommands.planImageGenDeletion(id, resultPath));
 export const deleteImageGenHistory = (expected: ImageDeletePlan): Promise<ImageDeleteOutcome> =>
-  wrapSpecta(spectaCommands.deleteImageGenHistory(expected)) as Promise<ImageDeleteOutcome>;
+  wrapSpecta(spectaCommands.deleteImageGenHistory(expected));
 export const imageTaskLabels: Record<QueuedImageTask["state"], string> = {
   queued: "排队中",
   running: "请求已提交",

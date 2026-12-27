@@ -26,6 +26,7 @@ impl Drop for SessionGuard {
 /// The caller gates this on the application System proxy policy. Xet currently has
 /// no per-session proxy override; changing process environment here would race.
 pub(super) async fn try_download(
+    state: &super::ModelResourcesState,
     id: &str,
     resolve_url: &Url,
     size: u64,
@@ -33,9 +34,9 @@ pub(super) async fn try_download(
     channel: &Option<Channel<Value>>,
     activity: Option<&crate::activity::TransferHandle>,
 ) -> Result<XetOutcome, String> {
-    checkpoint(id)?;
-    let result = transfer(id, resolve_url, size, part, channel, activity).await;
-    checkpoint(id)?;
+    checkpoint(state, id)?;
+    let result = transfer(state, id, resolve_url, size, part, channel, activity).await;
+    checkpoint(state, id)?;
     Ok(match result {
         Ok(()) => XetOutcome::Downloaded,
         Err(reason) => XetOutcome::Fallback(reason),
@@ -43,6 +44,7 @@ pub(super) async fn try_download(
 }
 
 async fn transfer(
+    state: &super::ModelResourcesState,
     id: &str,
     resolve_url: &Url,
     size: u64,
@@ -59,6 +61,7 @@ async fn transfer(
     );
     let client = crate::http_client::no_redirect().map_err(|_| "无法初始化 Xet 元数据连接")?;
     let response = wait(
+        state,
         id,
         client
             .head(resolve_url.clone())
@@ -88,6 +91,7 @@ async fn transfer(
             .map_err(|_| "无法初始化官方 Xet 会话")?,
     );
     transfer_stream(
+        state,
         id,
         size,
         channel,
@@ -98,7 +102,7 @@ async fn transfer(
         &mut staging,
     )
     .await?;
-    checkpoint(id)?;
+    checkpoint(state, id)?;
     staging.publish(part)
 }
 
@@ -122,6 +126,7 @@ fn bounded_config() -> Result<XetConfig, String> {
 // 传输参数本来就多，再加一条活动镜像不该迫使调用处包结构体。
 #[allow(clippy::too_many_arguments)]
 async fn transfer_stream(
+    state: &super::ModelResourcesState,
     id: &str,
     size: u64,
     channel: &Option<Channel<Value>>,
@@ -135,6 +140,7 @@ async fn transfer_stream(
         .new_download_stream_group()
         .map_err(|_| "无法初始化 Xet 下载组")?;
     let group = wait(
+        state,
         id,
         builder
             .with_token_refresh_url(refresh.to_string(), HeaderMap::new())
@@ -142,6 +148,7 @@ async fn transfer_stream(
     )
     .await?;
     let mut stream = wait(
+        state,
         id,
         group.download_stream(XetFileInfo::new(hash, size), None),
     )
@@ -149,8 +156,8 @@ async fn transfer_stream(
     let mut completed = 0u64;
     let mut reported_at = std::time::Instant::now();
     let result = async {
-        while let Some(chunk) = wait(id, stream.next()).await? {
-            checkpoint(id)?;
+        while let Some(chunk) = wait(state, id, stream.next()).await? {
+            checkpoint(state, id)?;
             completed = completed
                 .checked_add(chunk.len() as u64)
                 .filter(|n| *n <= size)
@@ -165,7 +172,7 @@ async fn transfer_stream(
                 reported_at = std::time::Instant::now();
             }
         }
-        checkpoint(id)?;
+        checkpoint(state, id)?;
         if completed != size {
             return Err("Xet 返回内容大小与仓库不符".to_owned());
         }
@@ -181,7 +188,7 @@ async fn transfer_stream(
         let _ = group.abort();
     }
     result?;
-    checkpoint(id)?;
+    checkpoint(state, id)?;
     Ok(())
 }
 
@@ -271,20 +278,21 @@ impl Drop for Staging {
     }
 }
 
-fn checkpoint(id: &str) -> Result<(), String> {
-    if super::cancelled(id) {
+fn checkpoint(state: &super::ModelResourcesState, id: &str) -> Result<(), String> {
+    if state.cancelled(id) {
         Err("任务已取消；Xet 独占暂存已清理".into())
     } else {
         Ok(())
     }
 }
 async fn wait<T, E>(
+    state: &super::ModelResourcesState,
     id: &str,
     future: impl std::future::Future<Output = Result<T, E>>,
 ) -> Result<T, String> {
     tokio::pin!(future);
     loop {
-        checkpoint(id)?;
+        checkpoint(state, id)?;
         tokio::select! {
             result = &mut future => return result.map_err(|_| "官方 Xet 请求失败或连接中断".into()),
             _ = tokio::time::sleep(Duration::from_millis(100)) => {}
@@ -383,7 +391,8 @@ mod tests {
             ))
             .unwrap();
             let id = format!("xet-smoke-{:032x}", rand::random::<u128>());
-            match try_download(&id, &resolve, size, &files.part, &None, None)
+            let state = super::super::ModelResourcesState::default();
+            match try_download(&state, &id, &resolve, size, &files.part, &None, None)
                 .await
                 .expect("Xet smoke cancelled")
             {
@@ -420,22 +429,15 @@ mod tests {
     }
     #[tokio::test]
     async fn cancellation_interrupts_a_pending_transport() {
+        let state = super::super::ModelResourcesState::default();
         let id = format!("xet-cancel-test-{:032x}", rand::random::<u128>());
-        super::super::CANCELLED
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap()
-            .insert(id.clone());
+        state.mark_cancelled(&id);
         let result = tokio::time::timeout(
             Duration::from_millis(500),
-            wait(&id, std::future::pending::<Result<(), ()>>()),
+            wait(&state, &id, std::future::pending::<Result<(), ()>>()),
         )
         .await;
-        super::super::CANCELLED
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap()
-            .remove(&id);
+        state.clear_cancelled(&id);
         assert!(result.unwrap().unwrap_err().contains("取消"));
     }
     #[test]

@@ -423,7 +423,7 @@ mod tests {
                         background: None,
                         output_format: None,
                     }),
-                    state: "succeeded".into(),
+                    state: super::super::ImageGenTaskState::Succeeded,
                     created_at: 1,
                     started_at: Some(1),
                     finished_at: Some(2),

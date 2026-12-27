@@ -3,11 +3,20 @@ use super::{Scene, SceneResult, StepResult};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SceneRunState {
+    Running,
+    Succeeded,
+    Failed,
+    Interrupted,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct SceneRun {
     pub scene_id: String,
     pub name: String,
-    pub state: String,
+    pub state: SceneRunState,
     pub started_at_ms: u64,
     pub finished_at_ms: Option<u64>,
     pub steps: Vec<StepResult>,
@@ -32,8 +41,8 @@ fn cache() -> &'static Mutex<Result<Option<SceneRun>, String>> {
             let mut run: SceneRun =
                 serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
                     .map_err(|e| format!("模式执行记录无效：{e}"))?;
-            if run.state == "running" {
-                run.state = "interrupted".into();
+            if run.state == SceneRunState::Running {
+                run.state = SceneRunState::Interrupted;
                 run.warning = Some("上次切换未记录完成结果，请核对实际环境后再切换".into());
             }
             Ok(Some(run))
@@ -52,7 +61,7 @@ pub fn begin(scene: &Scene) -> Result<(), String> {
     let result = persist(SceneRun {
         scene_id: scene.id.clone(),
         name: scene.name.clone(),
-        state: "running".into(),
+        state: SceneRunState::Running,
         started_at_ms: crate::toolchain::workbench::now_ms(),
         finished_at_ms: None,
         steps: vec![],
@@ -61,7 +70,7 @@ pub fn begin(scene: &Scene) -> Result<(), String> {
     if let Err(error) = &result {
         if let Ok(mut state) = cache().lock() {
             if let Ok(Some(run)) = state.as_mut() {
-                run.state = "failed".into();
+                run.state = SceneRunState::Failed;
                 run.finished_at_ms = Some(crate::toolchain::workbench::now_ms());
                 run.warning = Some(format!("执行记录写入失败，未执行变更：{error}"));
             }
@@ -74,11 +83,10 @@ pub fn finish(result: &SceneResult) -> Result<(), String> {
         return Err("模式执行记录缺失".into());
     };
     run.state = if result.success {
-        "succeeded"
+        SceneRunState::Succeeded
     } else {
-        "failed"
-    }
-    .into();
+        SceneRunState::Failed
+    };
     run.finished_at_ms = Some(crate::toolchain::workbench::now_ms());
     run.steps = result.steps.clone();
     run.warning = result.warning.clone();

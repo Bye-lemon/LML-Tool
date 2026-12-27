@@ -7,7 +7,7 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex},
 };
 
 #[derive(Serialize, specta::Type)]
@@ -26,7 +26,8 @@ pub struct ModelCache {
     pub files_verified: bool,
 }
 type VerifiedFiles = HashMap<PathBuf, (String, bool)>;
-static VERIFIED: OnceLock<Mutex<VerifiedFiles>> = OnceLock::new();
+#[derive(Clone, Default)]
+pub struct EmbeddingVerifiedCache(Arc<Mutex<VerifiedFiles>>);
 pub(super) fn directory_for(spec: &ModelSpec) -> Result<PathBuf, String> {
     let root = super::nlp_cache::cache_root()?;
     let base = root.join("embeddings");
@@ -52,7 +53,11 @@ fn hash_file(path: &Path) -> Result<String, String> {
     }
     Ok(format!("{:x}", crate::hash::hexd(hash.finalize())))
 }
-pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
+pub(super) fn inspect(
+    cache: &EmbeddingVerifiedCache,
+    model: &str,
+    verify: bool,
+) -> Result<ModelCache, String> {
     let spec = model_spec(model)?;
     let native = super::nlp_embedding_hub::native::is_native(&spec);
     let expected_files = super::nlp_embedding_hub::native::package_files(&spec)?;
@@ -115,7 +120,7 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
         fingerprint.update(stamp.as_bytes());
         if complete && expected.len() == 64 && expected.bytes().all(|byte| byte.is_ascii_hexdigit())
         {
-            let verified = VERIFIED.get_or_init(|| Mutex::new(HashMap::new()));
+            let verified = &cache.0;
             let previous = verified
                 .lock()
                 .map_err(|e| e.to_string())?
@@ -200,8 +205,8 @@ pub(super) fn inspect(model: &str, verify: bool) -> Result<ModelCache, String> {
         files_verified: valid == expected_files.len(),
     })
 }
-fn inspect_isolated(model: &str, verify: bool) -> ModelCache {
-    inspect(model, verify).unwrap_or_else(|error| {
+fn inspect_isolated(cache: &EmbeddingVerifiedCache, model: &str, verify: bool) -> ModelCache {
+    inspect(cache, model, verify).unwrap_or_else(|error| {
         let descriptor = model_spec(model).ok();
         ModelCache {
             model: model.into(),
@@ -224,20 +229,22 @@ fn inspect_isolated(model: &str, verify: bool) -> ModelCache {
 }
 #[tauri::command]
 pub async fn nlp_embedding_cache_list(
+    cache: tauri::State<'_, EmbeddingVerifiedCache>,
     verify: Option<bool>,
 ) -> Result<Vec<ModelCache>, crate::error::AppError> {
-    nlp_embedding_cache_list_cmd_inner(verify)
+    nlp_embedding_cache_list_cmd_inner(cache.inner().clone(), verify)
         .await
         .map_err(crate::error::AppError::Io)
 }
 async fn nlp_embedding_cache_list_cmd_inner(
+    cache: EmbeddingVerifiedCache,
     verify: Option<bool>,
 ) -> Result<Vec<ModelCache>, String> {
     let _guard = super::nlp::DOWNLOAD.lock().await;
     crate::blocking::run(move || {
         Ok(model_ids()?
             .iter()
-            .map(|model| inspect_isolated(model, verify.unwrap_or(false)))
+            .map(|model| inspect_isolated(&cache, model, verify.unwrap_or(false)))
             .collect())
     })
     .await?
@@ -245,37 +252,39 @@ async fn nlp_embedding_cache_list_cmd_inner(
 /// UI displays inspect.files/bytes and obtains confirmation first.
 #[tauri::command]
 pub async fn nlp_embedding_cache_remove(
+    cache: tauri::State<'_, EmbeddingVerifiedCache>,
     model: String,
     fingerprint: String,
 ) -> Result<(), crate::error::AppError> {
-    nlp_embedding_cache_remove_cmd_inner(model, fingerprint)
-        .await
-        .map_err(crate::error::AppError::Io)
-}
-async fn nlp_embedding_cache_remove_cmd_inner(
-    model: String,
-    fingerprint: String,
-) -> Result<(), String> {
+    use crate::error::AppError;
+    let cache = cache.inner().clone();
     let _guard = super::nlp::DOWNLOAD.lock().await;
     crate::blocking::run(move || {
-        let plan = inspect(&model, true)?;
+        let plan = inspect(&cache, &model, true).map_err(AppError::Io)?;
         if plan.fingerprint != fingerprint || fingerprint.is_empty() {
-            return Err("缓存已变化，请刷新删除影响清单后重试。".into());
+            return Err(AppError::Conflict(
+                "缓存已变化，请刷新删除影响清单后重试。".into(),
+            ));
         }
-        super::nlp_embedding_hub::release_native_runtime()?;
+        super::nlp_embedding_hub::release_native_runtime().map_err(AppError::Internal)?;
         for path in plan.files {
-            fs::remove_file(path).map_err(|e| e.to_string())?;
+            fs::remove_file(path)?;
         }
         Ok(())
     })
-    .await?
+    .await
+    .map_err(AppError::Internal)?
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn unreadable_model_is_isolated_from_other_models() {
-        let failure = inspect_isolated("not-registered/model", false);
+        let failure = inspect_isolated(
+            &EmbeddingVerifiedCache::default(),
+            "not-registered/model",
+            false,
+        );
         assert_eq!(failure.status, "unreadable");
         assert!(!failure.ready);
         assert!(!failure.error.is_empty());

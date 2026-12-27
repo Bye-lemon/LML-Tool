@@ -565,11 +565,13 @@ export type BenchmarkConfig_Serialize = {
 	includeUsage: boolean,
 };
 
+export type BenchmarkPhase = "queued" | "running" | "cancelling" | "complete" | "failed" | "cancelled";
+
 export type BenchmarkProgress = BenchmarkProgress_Serialize | BenchmarkProgress_Deserialize;
 
 export type BenchmarkProgress_Deserialize = {
 	id: number,
-	phase: string,
+	phase: BenchmarkPhase,
 	completed: number,
 	total: number,
 	current_model: string,
@@ -578,7 +580,7 @@ export type BenchmarkProgress_Deserialize = {
 
 export type BenchmarkProgress_Serialize = {
 	id: number,
-	phase: string,
+	phase: BenchmarkPhase,
 	completed: number,
 	total: number,
 	current_model: string,
@@ -1680,6 +1682,8 @@ export type ImageGenSettings_Serialize = {
 	services: { [key in string]: ImageGenService_Serialize },
 };
 
+export type ImageGenTaskState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
+
 export type InstallResultDto = {
 	tool: string,
 	success: boolean,
@@ -2233,9 +2237,11 @@ export type MigrationState_Serialize = {
 	verified_digest: string | null,
 };
 
+export type MirrorScope = "env" | "file" | "both";
+
 export type MirrorSelection = {
 	source: string,
-	scope: string,
+	scope: MirrorScope,
 	value: string,
 };
 
@@ -3671,10 +3677,12 @@ export type SceneResult_Serialize = {
 
 export type SceneRun = SceneRun_Serialize | SceneRun_Deserialize;
 
+export type SceneRunState = "running" | "succeeded" | "failed" | "interrupted";
+
 export type SceneRun_Deserialize = {
 	scene_id: string,
 	name: string,
-	state: string,
+	state: SceneRunState,
 	started_at_ms: number,
 	finished_at_ms?: number | null,
 	steps: StepResult[],
@@ -3684,7 +3692,7 @@ export type SceneRun_Deserialize = {
 export type SceneRun_Serialize = {
 	scene_id: string,
 	name: string,
-	state: string,
+	state: SceneRunState,
 	started_at_ms: number,
 	finished_at_ms: number | null,
 	steps: StepResult[],
@@ -4155,7 +4163,7 @@ export type TaskState = "queued" | "running" | "cancel_requested" | "succeeded" 
 export type Task_Deserialize = {
 	id: string,
 	request: Request_Deserialize,
-	state: string,
+	state: ImageGenTaskState,
 	created_at: number,
 	started_at?: number | null,
 	finished_at?: number | null,
@@ -4167,7 +4175,7 @@ export type Task_Deserialize = {
 export type Task_Serialize = {
 	id: string,
 	request: Request_Serialize,
-	state: string,
+	state: ImageGenTaskState,
 	created_at: number,
 	started_at: number | null,
 	finished_at: number | null,
@@ -4637,8 +4645,7 @@ export type WifiTriggerAttempt_Deserialize = {
 	ssid: string,
 	scene_id?: string | null,
 	scene_name?: string | null,
-	/**  applied / warning / failed / needs_confirmation / conflict / skipped */
-	outcome: string,
+	outcome: WifiTriggerOutcome,
 	message: string,
 };
 
@@ -4647,10 +4654,11 @@ export type WifiTriggerAttempt_Serialize = {
 	ssid: string,
 	scene_id: string | null,
 	scene_name: string | null,
-	/**  applied / warning / failed / needs_confirmation / conflict / skipped */
-	outcome: string,
+	outcome: WifiTriggerOutcome,
 	message: string,
 };
+
+export type WifiTriggerOutcome = "applied" | "warning" | "failed" | "needs_confirmation" | "conflict" | "skipped";
 
 export type WifiTriggerStatus = WifiTriggerStatus_Serialize | WifiTriggerStatus_Deserialize;
 

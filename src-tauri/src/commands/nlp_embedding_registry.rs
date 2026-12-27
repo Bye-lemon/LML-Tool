@@ -340,13 +340,15 @@ pub(super) fn validate_package_files(
     Ok((spec, files))
 }
 pub(super) fn import_package(
+    cache: &super::nlp_embedding_cache::EmbeddingVerifiedCache,
     root: &Path,
 ) -> Result<super::nlp_embedding_cache::ModelCache, String> {
     let (spec, files) = validate_package(root)?;
-    register_package(spec, files, || Ok(()))
+    register_package(cache, spec, files, || Ok(()))
 }
 
 pub(super) fn register_package(
+    cache: &super::nlp_embedding_cache::EmbeddingVerifiedCache,
     spec: ModelSpec,
     files: PackageFiles,
     checkpoint: impl Fn() -> Result<(), String>,
@@ -385,18 +387,20 @@ pub(super) fn register_package(
         serde_json::to_vec_pretty(&spec).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    super::nlp_embedding_cache::inspect(&spec.id, true)
+    super::nlp_embedding_cache::inspect(cache, &spec.id, true)
 }
 #[tauri::command]
 pub async fn nlp_embedding_import(
     app: tauri::AppHandle,
+    cache: tauri::State<'_, super::nlp_embedding_cache::EmbeddingVerifiedCache>,
 ) -> Result<Option<super::nlp_embedding_cache::ModelCache>, crate::error::AppError> {
-    nlp_embedding_import_cmd_inner(app)
+    nlp_embedding_import_cmd_inner(app, cache.inner().clone())
         .await
         .map_err(crate::error::AppError::InvalidInput)
 }
 async fn nlp_embedding_import_cmd_inner(
     app: tauri::AppHandle,
+    cache: super::nlp_embedding_cache::EmbeddingVerifiedCache,
 ) -> Result<Option<super::nlp_embedding_cache::ModelCache>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -409,19 +413,21 @@ async fn nlp_embedding_import_cmd_inner(
         return Ok(None);
     };
     let _guard = super::nlp::DOWNLOAD.lock().await;
-    crate::blocking::run(move || import_package(Path::new(&selected)).map(Some)).await?
+    crate::blocking::run(move || import_package(&cache, Path::new(&selected)).map(Some)).await?
 }
 #[tauri::command]
 pub async fn nlp_embedding_validate(
+    cache: tauri::State<'_, super::nlp_embedding_cache::EmbeddingVerifiedCache>,
     model: String,
     fingerprint: String,
     error: Option<String>,
 ) -> Result<super::nlp_embedding_cache::ModelCache, crate::error::AppError> {
-    nlp_embedding_validate_cmd_inner(model, fingerprint, error)
+    nlp_embedding_validate_cmd_inner(cache.inner().clone(), model, fingerprint, error)
         .await
         .map_err(crate::error::AppError::InvalidInput)
 }
 async fn nlp_embedding_validate_cmd_inner(
+    cache: super::nlp_embedding_cache::EmbeddingVerifiedCache,
     model: String,
     fingerprint: String,
     error: Option<String>,
@@ -434,7 +440,7 @@ async fn nlp_embedding_validate_cmd_inner(
         let error = error.map(|message| message.chars().take(4000).collect::<String>());
         let record = serde_json::json!({ "fingerprint": fingerprint, "verified": error.is_none(), "error": error });
         fs::write(&path, serde_json::to_vec(&record).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        super::nlp_embedding_cache::inspect(&model, true)
+        super::nlp_embedding_cache::inspect(&cache, &model, true)
     }).await?
 }
 

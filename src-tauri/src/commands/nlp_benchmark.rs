@@ -59,10 +59,21 @@ fn default_budget() -> usize {
 fn default_skip_special() -> bool {
     true
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BenchmarkPhase {
+    Queued,
+    Running,
+    Cancelling,
+    Complete,
+    Failed,
+    Cancelled,
+}
+
 #[derive(Clone, Debug, Serialize, specta::Type)]
 pub struct BenchmarkProgress {
     pub id: u64,
-    pub phase: String,
+    pub phase: BenchmarkPhase,
     pub completed: usize,
     pub total: usize,
     pub current_model: String,
@@ -551,8 +562,8 @@ pub fn nlp_benchmark_start(mut request: BenchmarkRequest) -> Result<u64, TaskErr
     }
     if job.as_ref().is_some_and(|j| {
         matches!(
-            j.progress.phase.as_str(),
-            "queued" | "running" | "cancelling"
+            j.progress.phase,
+            BenchmarkPhase::Queued | BenchmarkPhase::Running | BenchmarkPhase::Cancelling
         )
     }) {
         return Err(TaskError::busy("已有语料评估在后台运行"));
@@ -600,7 +611,7 @@ pub fn nlp_benchmark_start(mut request: BenchmarkRequest) -> Result<u64, TaskErr
         result: None,
         progress: BenchmarkProgress {
             id,
-            phase: "queued".into(),
+            phase: BenchmarkPhase::Queued,
             completed: 0,
             total,
             current_model: String::new(),
@@ -617,14 +628,13 @@ fn refresh_progress(job: &mut Job) {
 fn apply_task_status(job: &mut Job, status: Result<crate::task_manager::TaskSnapshot, TaskError>) {
     if let Ok(snapshot) = status {
         job.progress.phase = match snapshot.state {
-            TaskState::Queued => "queued",
-            TaskState::Running => "running",
-            TaskState::CancelRequested => "cancelling",
-            TaskState::Succeeded => "complete",
-            TaskState::Failed => "failed",
-            TaskState::Cancelled => "cancelled",
-        }
-        .into();
+            TaskState::Queued => BenchmarkPhase::Queued,
+            TaskState::Running => BenchmarkPhase::Running,
+            TaskState::CancelRequested => BenchmarkPhase::Cancelling,
+            TaskState::Succeeded => BenchmarkPhase::Complete,
+            TaskState::Failed => BenchmarkPhase::Failed,
+            TaskState::Cancelled => BenchmarkPhase::Cancelled,
+        };
         job.progress.error = snapshot
             .error
             .filter(|error| error.code != "cancelled")
@@ -633,16 +643,15 @@ fn apply_task_status(job: &mut Job, status: Result<crate::task_manager::TaskSnap
         // The shared manager evicts terminal history only. Keep the legacy
         // report usable and allow the next benchmark after that eviction.
         job.progress.phase = if job.cancel.load(Ordering::Acquire) {
-            "cancelled"
+            BenchmarkPhase::Cancelled
         } else if job.result.is_some() {
-            "complete"
+            BenchmarkPhase::Complete
         } else {
             job.progress.error = Some("任务已结束，状态历史已清理".into());
-            "failed"
-        }
-        .into();
+            BenchmarkPhase::Failed
+        };
     }
-    if job.progress.phase == "cancelled" {
+    if job.progress.phase == BenchmarkPhase::Cancelled {
         if let Some(report) = job.result.as_mut() {
             report.cancelled = true;
         } else {
@@ -680,23 +689,21 @@ fn nlp_benchmark_result_cmd_inner(id: u64) -> Result<BenchmarkReport, String> {
 }
 #[tauri::command]
 pub fn nlp_benchmark_cancel(id: u64) -> Result<(), crate::error::AppError> {
-    nlp_benchmark_cancel_cmd_inner(id).map_err(crate::error::AppError::Internal)
-}
-fn nlp_benchmark_cancel_cmd_inner(id: u64) -> Result<(), String> {
+    use crate::error::AppError;
     let mut registry = JOB.lock().unwrap_or_else(|error| error.into_inner());
     let job = registry
         .as_mut()
         .filter(|j| j.progress.id == id)
-        .ok_or("任务不存在")?;
+        .ok_or_else(|| AppError::NotFound("任务不存在".into()))?;
     refresh_progress(job);
     if matches!(
-        job.progress.phase.as_str(),
-        "queued" | "running" | "cancelling"
+        job.progress.phase,
+        BenchmarkPhase::Queued | BenchmarkPhase::Running | BenchmarkPhase::Cancelling
     ) {
         job.cancel.store(true, Ordering::Release);
-        job.progress.phase = "cancelling".into();
+        job.progress.phase = BenchmarkPhase::Cancelling;
         drop(registry);
-        task_cancel(id).map_err(|error| error.message)?;
+        task_cancel(id).map_err(|error| AppError::Conflict(error.message))?;
     }
     Ok(())
 }
@@ -766,7 +773,7 @@ mod tests {
             result: None,
             progress: BenchmarkProgress {
                 id: 17,
-                phase: "queued".into(),
+                phase: BenchmarkPhase::Queued,
                 completed: 0,
                 total: 8,
                 current_model: String::new(),
@@ -774,7 +781,7 @@ mod tests {
             },
         };
         apply_task_status(&mut job, Err(TaskError::failed("history evicted")));
-        assert_eq!(job.progress.phase, "cancelled");
+        assert_eq!(job.progress.phase, BenchmarkPhase::Cancelled);
         let report = job.result.as_ref().unwrap();
         assert!(report.cancelled);
         assert!(report.models.is_empty());
@@ -782,10 +789,10 @@ mod tests {
         job.cancel.store(false, Ordering::Release);
         job.result.as_mut().unwrap().cancelled = false;
         apply_task_status(&mut job, Err(TaskError::failed("history evicted")));
-        assert_eq!(job.progress.phase, "complete");
+        assert_eq!(job.progress.phase, BenchmarkPhase::Complete);
         job.result = None;
         apply_task_status(&mut job, Err(TaskError::failed("history evicted")));
-        assert_eq!(job.progress.phase, "failed");
+        assert_eq!(job.progress.phase, BenchmarkPhase::Failed);
         assert!(job.progress.error.is_some());
     }
     #[test]

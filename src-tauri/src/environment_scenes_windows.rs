@@ -140,7 +140,7 @@ impl Draft {
 fn preview_item_after(scene: &Scene, changes: &EnvChanges) -> String {
     let preview_value = |name: &str, value: Option<&str>| -> String {
         if let Some(mirror) = scene.mirrors.iter().find(|mirror| {
-            super::wants_env(&mirror.scope)
+            super::wants_env(mirror.scope)
                 && crate::toolchain::workbench::sources::scene_env_name(&mirror.source).ok()
                     == Some(name)
         }) {
@@ -245,7 +245,7 @@ fn draft_scene_with(
         });
         approval_targets.push(serde_json::to_string(&env_changes).map_err(|e| e.to_string())?);
     }
-    for mirror in scene.mirrors.iter().filter(|m| super::wants_file(&m.scope)) {
+    for mirror in scene.mirrors.iter().filter(|m| super::wants_file(m.scope)) {
         let prepared = crate::toolchain::workbench::sources::prepare_scene_file(
             &mirror.source,
             &mirror.value,

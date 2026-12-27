@@ -11,6 +11,7 @@ pub(crate) fn prepare_requested(message: &Value) -> bool {
 }
 
 pub(crate) async fn infer(
+    cache: crate::commands::nlp_embedding_cache::EmbeddingVerifiedCache,
     job: u64,
     model: String,
     message: Value,
@@ -29,7 +30,7 @@ pub(crate) async fn infer(
     if let Some(activity) = &activity {
         activity.detail(format!("{} · 第一次会慢，因为没有缓存", model));
     }
-    let result = infer_inner(job, model, message, channel).await;
+    let result = infer_inner(cache, job, model, message, channel).await;
     if let Some(activity) = activity {
         let cancelled = active(job).is_err();
         if let Ok(handle) = std::sync::Arc::try_unwrap(activity) {
@@ -46,6 +47,7 @@ pub(crate) async fn infer(
 }
 
 async fn infer_inner(
+    cache: crate::commands::nlp_embedding_cache::EmbeddingVerifiedCache,
     job: u64,
     model: String,
     message: Value,
@@ -63,7 +65,7 @@ async fn infer_inner(
     let cancelled = Arc::new(AtomicBool::new(false));
     let signal = cancelled.clone();
     let mut task =
-        tauri::async_runtime::spawn_blocking(move || run(spec, message, &signal, channel));
+        tauri::async_runtime::spawn_blocking(move || run(&cache, spec, message, &signal, channel));
 
     loop {
         tokio::select! {
@@ -85,13 +87,14 @@ async fn infer_inner(
 }
 
 fn run(
+    cache: &crate::commands::nlp_embedding_cache::EmbeddingVerifiedCache,
     spec: ModelSpec,
     message: Value,
     cancelled: &AtomicBool,
     channel: Option<crate::progress_channel::HostChannel<Value>>,
 ) -> Result<Value, String> {
     let model_dir = crate::commands::nlp_embedding_cache::directory_for(&spec)?;
-    let cache = crate::commands::nlp_embedding_cache::inspect(&spec.id, false)?;
+    let cache = crate::commands::nlp_embedding_cache::inspect(cache, &spec.id, false)?;
     if !cache.files_verified {
         return Err(format!(
             "模型文件不完整或校验失败，请重新添加模型：{}",

@@ -1,5 +1,5 @@
 use super::nlp_embedding::{active, cancellable, EmbeddingDownload, FILES};
-use super::nlp_embedding_cache::ModelCache;
+use super::nlp_embedding_cache::{EmbeddingVerifiedCache, ModelCache};
 use super::nlp_embedding_registry::{self as registry, HubOrigin, ImportManifest, LOCAL_MAX_BYTES};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,26 +16,30 @@ pub(super) fn release_native_runtime() -> Result<(), String> {
 
 #[tauri::command]
 pub async fn nlp_embedding_native_infer(
+    cache: tauri::State<'_, EmbeddingVerifiedCache>,
     job: u64,
     model: String,
     message: Value,
     on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, crate::error::AppError> {
-    nlp_embedding_native_infer_cmd_inner(job, model, message, on_progress)
+    nlp_embedding_native_infer_cmd_inner(cache.inner().clone(), job, model, message, on_progress)
         .await
         .map_err(crate::error::AppError::Internal)
 }
 async fn nlp_embedding_native_infer_cmd_inner(
+    cache: EmbeddingVerifiedCache,
     job: u64,
     model: String,
     message: Value,
     on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, String> {
-    native::runtime::infer(job, model, message, Some(on_progress)).await
+    native::runtime::infer(cache, job, model, message, Some(on_progress)).await
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn nlp_embedding_native_create_collection(
+    cache: tauri::State<'_, EmbeddingVerifiedCache>,
     job: u64,
     model: String,
     message: Value,
@@ -45,6 +49,7 @@ pub async fn nlp_embedding_native_create_collection(
     on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, crate::error::AppError> {
     nlp_embedding_native_create_collection_cmd_inner(
+        cache.inner().clone(),
         job,
         model,
         message,
@@ -56,7 +61,9 @@ pub async fn nlp_embedding_native_create_collection(
     .await
     .map_err(crate::error::AppError::Internal)
 }
+#[allow(clippy::too_many_arguments)]
 async fn nlp_embedding_native_create_collection_cmd_inner(
+    cache: EmbeddingVerifiedCache,
     job: u64,
     model: String,
     mut message: Value,
@@ -81,8 +88,14 @@ async fn nlp_embedding_native_create_collection_cmd_inner(
         items.push(serde_json::json!({"text":text,"index":line-1}));
     }
     message["items"] = Value::Array(items);
-    let result =
-        native::runtime::infer(job, model.clone(), message, Some(on_progress.clone())).await?;
+    let result = native::runtime::infer(
+        cache,
+        job,
+        model.clone(),
+        message,
+        Some(on_progress.clone()),
+    )
+    .await?;
     if let Err(error) = active(job) {
         if let Some(session) = result["runtimeSession"].as_str() {
             native::resident::release(session)?;
@@ -686,21 +699,30 @@ async fn nlp_embedding_hub_inspect_cmd_inner(
 
 #[tauri::command]
 pub async fn nlp_embedding_hub_download(
+    cache: tauri::State<'_, EmbeddingVerifiedCache>,
     job: u64,
     request: EmbeddingHubRequest,
     on_progress: tauri::ipc::Channel<EmbeddingDownload>,
 ) -> Result<ModelCache, crate::error::AppError> {
-    nlp_embedding_hub_download_cmd_inner(job, request, on_progress)
+    nlp_embedding_hub_download_cmd_inner(cache.inner().clone(), job, request, on_progress)
         .await
         .map_err(crate::error::AppError::Network)
 }
 async fn nlp_embedding_hub_download_cmd_inner(
+    cache: EmbeddingVerifiedCache,
     job: u64,
     request: EmbeddingHubRequest,
     on_progress: tauri::ipc::Channel<EmbeddingDownload>,
 ) -> Result<ModelCache, String> {
     let activity = begin_hub_activity(job, "Embedding 模型下载", &request.repository);
-    let result = download(job, request, Some(on_progress), Some(activity.clone())).await;
+    let result = download(
+        cache,
+        job,
+        request,
+        Some(on_progress),
+        Some(activity.clone()),
+    )
+    .await;
     finish_hub_activity(activity, job, &result);
     result
 }
@@ -737,6 +759,7 @@ fn finish_hub_activity<T>(
     }
 }
 pub(super) async fn download(
+    cache: EmbeddingVerifiedCache,
     job: u64,
     request: EmbeddingHubRequest,
     channel: Option<crate::progress_channel::HostChannel<EmbeddingDownload>>,
@@ -770,7 +793,7 @@ pub(super) async fn download(
     )
     .await?;
     if inspected.preview.backend != "wasm" {
-        return native::download(job, request, inspected, &client, &mut progress).await;
+        return native::download(cache, job, request, inspected, &client, &mut progress).await;
     }
     let preview = inspected.preview;
     if preview.revision != request.revision || request.max_tokens > preview.max_tokens {
@@ -817,7 +840,7 @@ pub(super) async fn download(
     crate::blocking::run(move || {
         active(job)?;
         let (spec, files) = registry::validate_package_files(manifest, files)?;
-        registry::register_package(spec, files, || active(job))
+        registry::register_package(&cache, spec, files, || active(job))
     })
     .await?
 }
