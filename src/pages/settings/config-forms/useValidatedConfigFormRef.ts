@@ -1,5 +1,5 @@
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { useImperativeHandle } from "react";
+import { useEffect, useImperativeHandle } from "react";
 import type { Ref } from "react";
 import { useFormStatus, validateForm, type FormValues, type FormModel } from "@/components/ui/form-model";
 import type { z } from "zod";
@@ -11,9 +11,13 @@ export function useValidatedConfigFormRef<T extends FormValues>(
   schema: z.ZodType<T>,
   serialize: (data: T) => Record<string, unknown>,
   reset: (values: T) => void,
+  onDirtyChange?: (dirty: boolean) => void,
 ) {
   const { isDirty } = useFormStatus(form);
   useUnsavedChanges(isDirty);
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   useImperativeHandle(ref, () => ({
     isDirty: () => !form.state.isDefaultValue,
     markSaved: () => reset(form.state.values),

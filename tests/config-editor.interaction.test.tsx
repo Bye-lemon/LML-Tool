@@ -184,9 +184,10 @@ describe("configuration draft integrity", () => {
         }),
     );
     await openRaw();
-    await userEvent.click(screen.getByRole("button", { name: "用默认模板创建" }));
+    await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "用默认模板创建" }));
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /用默认模板创建/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "更多操作" })).toBeDisabled();
     await act(async () => finish([{ id: "sample", content: 'name = "default"' }]));
     expect(mocks.write).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "保存" })).toBeEnabled();

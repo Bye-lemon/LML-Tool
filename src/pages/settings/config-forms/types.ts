@@ -23,6 +23,7 @@ export interface ConfigFormHandle {
 
 export interface ConfigFormProps {
   initialData: Record<string, unknown>;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export type ProxyServerRow = z.infer<typeof proxyServerSchema>;

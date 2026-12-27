@@ -9,12 +9,21 @@ import { FadeIn } from "@/components/layout/motion";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Copy, MoreHorizontal, RotateCcw } from "@/components/ui/fluent-icons";
 import { toast } from "@/lib/toast";
 import { parseTomlSafe, stringifyToml } from "@/lib/toml";
 import { useResolvedEditorTheme } from "@/hooks/useResolvedEditorTheme";
 import { useWriteConfigFileMutation } from "@/hooks/useMutations";
+import { cn } from "@/lib/utils";
 import * as api from "@/lib/tauri-commands";
 import { type ConfigFeature } from "./settingsConstants";
 import { REACT_CONFIG_FORM_COMPONENTS, hasReactConfigForm } from "./config-forms/registry";
@@ -58,7 +67,9 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
   const [mode, setMode] = useState<EditorMode>(isFullConfig ? RAW_MODE : EDITOR_MODE);
   const [rawContent, setRawContent] = useState("");
   const [rawDirty, setRawDirty] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   useUnsavedChanges(rawDirty);
+  const hasChanges = rawDirty || formDirty;
   const [lastLoadedContent, setLastLoadedContent] = useState("");
   const [saving, setSaving] = useState(false);
   const [usingDefault, setUsingDefault] = useState(false);
@@ -77,6 +88,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
     setPreviousFile(feature.file);
     setLoadState("loading");
     setRawDirty(false);
+    setFormDirty(false);
     setFormError(null);
   }
 
@@ -89,6 +101,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
         const value = content ?? "";
         setLastLoadedContent(value);
         setRawContent(value);
+        setFormDirty(false);
         const error = editorDataError(value, feature.id);
         if (error) {
           setMode(RAW_MODE);
@@ -176,6 +189,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
     )
       return;
     setRawDirty(false);
+    setFormDirty(false);
     setRawContent(lastLoadedContent);
     const error = editorDataError(lastLoadedContent, feature.id);
     if (error) {
@@ -207,6 +221,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
       if (!ok) return;
       await writeConfig.mutateAsync({ name: feature.file, content: defaultContent, featureId: feature.id });
       setRawDirty(false);
+      setFormDirty(false);
       setLastLoadedContent(defaultContent);
       setRawContent(defaultContent);
       toast.success(`已用默认模板更新 config.toml 的${feature.label}配置`);
@@ -255,6 +270,7 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
       setLastLoadedContent(savedContent);
       if (revision === editRevision.current) {
         setRawDirty(false);
+        setFormDirty(false);
         configFormRef.current?.markSaved?.();
       }
       toast.success("配置已保存");
@@ -267,6 +283,15 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
     } finally {
       writeInFlight.current = false;
       setSaving(false);
+    }
+  };
+
+  const handleCopyPath = async () => {
+    try {
+      await navigator.clipboard.writeText(configPath);
+      toast.success("已复制配置路径");
+    } catch (e) {
+      toast.error("复制失败", String(e));
     }
   };
 
@@ -315,33 +340,71 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
   const configNote =
     feature.id === "ec2" ? "AWS 敏感值由 Windows 凭据管理器保存，编辑器会读取敏感值，请勿分享编辑内容。" : "";
 
-  const title = feature.label;
   const leadText = isFullConfig ? "保存将覆盖 config.toml 的全部配置段。" : undefined;
 
   return (
     <>
-      <ToolPageHead
-        headingLevel={embedded ? 2 : 1}
-        title={title}
-        lead={leadText}
-        note={
-          <>
-            <span className="font-mono">{configPath}</span>
-            {configNote ? ` · ${configNote}` : null}
-          </>
-        }
-        className={embedded ? "mb-3" : undefined}
-        underline={!embedded}
-      />
+      {!embedded ? <ToolPageHead headingLevel={1} title={feature.label} lead={leadText} underline /> : null}
 
       <Tabs value={mode} onValueChange={handleModeChange} className="mb-4">
-        <TabsList>
-          <TabsTrigger value={RAW_MODE}>TOML</TabsTrigger>
-          {!isFullConfig && useReactForm ? <TabsTrigger value={EDITOR_MODE}>表单</TabsTrigger> : null}
-        </TabsList>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <TabsList className="h-auto">
+            {!isFullConfig && useReactForm ? <TabsTrigger value={EDITOR_MODE}>表单</TabsTrigger> : null}
+            <TabsTrigger value={RAW_MODE}>TOML</TabsTrigger>
+          </TabsList>
+
+          <span
+            className="border-border bg-card/60 text-muted-foreground inline-flex min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs"
+            title={configPath}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-1.5 w-1.5 shrink-0 rounded-full",
+                loadState === "error" ? "bg-destructive" : hasChanges ? "bg-warning" : "bg-success",
+              )}
+            />
+            <span className="truncate">{configPath}</span>
+          </span>
+
+          <div className="ml-auto flex items-center gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="更多操作"
+                  tooltip="更多操作"
+                  disabled={usingDefault}
+                >
+                  {usingDefault ? <Spinner size="sm" /> : <MoreHorizontal className="h-4 w-4" />}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[11rem]">
+                <DropdownMenuItem onClick={() => void handleCopyPath()}>
+                  <Copy className="h-4 w-4" />
+                  复制文件路径
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  disabled={loadState !== "ready" || saving || usingDefault}
+                  onClick={() => void handleUseDefault()}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  用默认模板创建
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {embedded && leadText ? <p className="text-muted-foreground mb-3 text-xs">{leadText}</p> : null}
+        {configNote ? <p className="text-muted-foreground mb-3 text-xs">{configNote}</p> : null}
 
         {formError ? (
-          <Alert variant="destructive" className="mb-4">
+          <Alert variant="destructive" className="mb-3">
             <AlertDescription>{formError}</AlertDescription>
             {loadState === "error" && (
               <Button
@@ -358,34 +421,11 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
           </Alert>
         ) : null}
 
-        <TabsContent value={RAW_MODE} forceMount className={mode === RAW_MODE ? "mt-0 min-w-0" : "mt-0 hidden min-w-0"}>
-          <FadeIn>
-            <Card className="overflow-hidden">
-              <CardContent className="config-codemirror-wrap p-0">
-                <CodeMirror
-                  value={rawContent}
-                  aria-label={isFullConfig ? "完整配置 TOML 编辑器" : `${feature.label} TOML 编辑器`}
-                  height={embedded ? "clamp(180px, calc(100dvh - 24rem), 480px)" : "min(60vh, 480px)"}
-                  theme={editorTheme === "dark" ? "none" : "light"}
-                  extensions={cmExtensions}
-                  onChange={(value) => {
-                    editRevision.current += 1;
-                    setRawContent(value);
-                    setRawDirty(value !== lastLoadedContent);
-                  }}
-                  editable={!editorLocked}
-                  basicSetup={{ lineNumbers: true, foldGutter: true }}
-                />
-              </CardContent>
-            </Card>
-          </FadeIn>
-        </TabsContent>
-
         {!isFullConfig && useReactForm && ReactConfigForm ? (
           <TabsContent
             value={EDITOR_MODE}
             forceMount
-            className={mode === EDITOR_MODE ? "mt-0 min-w-0 space-y-4" : "mt-0 hidden min-w-0 space-y-4"}
+            className={mode === EDITOR_MODE ? "mt-0 min-w-0" : "mt-0 hidden min-w-0"}
           >
             {loadState === "loading" && (
               <div className="flex justify-center py-12">
@@ -401,36 +441,85 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
                 }
               >
                 <fieldset
+                  className="min-w-0"
                   onChangeCapture={() => {
                     editRevision.current += 1;
                   }}
                   disabled={editorLocked}
                   inert={editorLocked}
                 >
-                  <ReactConfigForm key={editorMountKey} ref={configFormRef} initialData={editorInitialData} />
+                  <ReactConfigForm
+                    key={editorMountKey}
+                    ref={configFormRef}
+                    initialData={editorInitialData}
+                    onDirtyChange={setFormDirty}
+                  />
                 </fieldset>
               </Suspense>
             ) : null}
           </TabsContent>
         ) : null}
+
+        <TabsContent value={RAW_MODE} forceMount className={mode === RAW_MODE ? "mt-0 min-w-0" : "mt-0 hidden min-w-0"}>
+          <FadeIn>
+            <Card className="overflow-hidden">
+              <CardContent className="config-codemirror-wrap p-0">
+                <CodeMirror
+                  value={rawContent}
+                  aria-label={isFullConfig ? "完整配置 TOML 编辑器" : `${feature.label} TOML 编辑器`}
+                  height={embedded ? "clamp(220px, calc(100dvh - 21rem), 520px)" : "min(62vh, 520px)"}
+                  theme={editorTheme === "dark" ? "none" : "light"}
+                  extensions={cmExtensions}
+                  onChange={(value) => {
+                    editRevision.current += 1;
+                    setRawContent(value);
+                    setRawDirty(value !== lastLoadedContent);
+                  }}
+                  editable={!editorLocked}
+                  basicSetup={{ lineNumbers: true, foldGutter: true }}
+                />
+              </CardContent>
+            </Card>
+          </FadeIn>
+        </TabsContent>
       </Tabs>
 
-      <Card className="fluent-toolbar sticky bottom-0 z-10 mt-4" id="config-save-bar">
-        <CardContent className="flex flex-wrap items-center gap-3 p-4">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={loadState !== "ready" || saving || usingDefault}
-            onClick={handleUseDefault}
-          >
-            {usingDefault ? <Spinner size="sm" /> : null}
-            用默认模板创建
-          </Button>
-          <Button type="button" variant="outline" disabled={editorLocked} onClick={handleReset}>
-            重置
-          </Button>
+      <Card
+        className="fluent-toolbar border-border sticky bottom-0 z-10 mt-4 shadow-[var(--shadow-raised)]"
+        id="config-save-bar"
+      >
+        <CardContent className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+          <div role="status" className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-2 w-2 shrink-0 rounded-full",
+                usingDefault
+                  ? "bg-warning"
+                  : loadState === "error"
+                    ? "bg-destructive"
+                    : hasChanges
+                      ? "bg-warning"
+                      : "bg-success",
+              )}
+            />
+            <span className={cn(hasChanges && "text-foreground font-medium")}>
+              {usingDefault
+                ? "正在写入默认模板…"
+                : loadState === "loading"
+                  ? "正在加载配置…"
+                  : loadState === "error"
+                    ? "加载失败"
+                    : hasChanges
+                      ? "有未保存更改"
+                      : "已与磁盘同步"}
+            </span>
+          </div>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" disabled={editorLocked} onClick={handleReset}>
+              重置
+            </Button>
             <Button
               type="button"
               data-workbench-command="save"
@@ -441,6 +530,12 @@ export default function ConfigEditorPanel({ feature, embedded = false }: ConfigE
             >
               {saving ? <Spinner size="sm" /> : null}
               保存
+              <kbd
+                aria-hidden="true"
+                className="ml-1 hidden rounded border border-current/35 px-1 text-[10px] leading-4 font-normal opacity-80 sm:inline"
+              >
+                Ctrl+S
+              </kbd>
             </Button>
           </div>
         </CardContent>

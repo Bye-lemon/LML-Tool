@@ -131,10 +131,13 @@ it("clears cross-row duplicate errors after removing the conflicting earlier ten
       }}
     />,
   );
-  const ids = screen.getAllByRole("textbox", { name: "租户 ID" });
-  fireEvent.change(ids[1], { target: { value: "one" } });
-  fireEvent.blur(ids[1]);
+  const list = screen.getByRole("complementary", { name: "租户列表" });
+  fireEvent.click(within(list).getByRole("button", { name: /two/ }));
+  const secondId = screen.getByRole("textbox", { name: "租户 ID" });
+  fireEvent.change(secondId, { target: { value: "one" } });
+  fireEvent.blur(secondId);
   await waitFor(() => expect(screen.getByText(/ID.*重复/)).toBeInTheDocument());
+  fireEvent.click(within(list).getAllByRole("button", { name: /one/ })[0]);
   fireEvent.click(screen.getByRole("button", { name: "删除租户 1" }));
   await waitFor(() => expect(screen.queryByText(/ID.*重复/)).not.toBeInTheDocument());
   expect(ref.current!.getValue()).toMatchObject({ tenants: { one: { aws: { region: "us-west-2" } } } });

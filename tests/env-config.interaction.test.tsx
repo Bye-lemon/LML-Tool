@@ -91,11 +91,13 @@ describe("environment forms", () => {
         }}
       />,
     );
-    fireEvent.change(screen.getAllByLabelText("Profile ID")[1], { target: { value: "one" } });
+    await userEvent.click(screen.getByRole("button", { name: /two/ }));
+    fireEvent.change(screen.getByLabelText("Profile ID"), { target: { value: "one" } });
     await act(async () => {
       expect(() => ref.current?.getValue()).toThrow("重复");
     });
-    expect(screen.getByDisplayValue("a")).toBeInTheDocument();
     expect(screen.getByDisplayValue("b")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: /one/ })[0]);
+    expect(screen.getByDisplayValue("a")).toBeInTheDocument();
   });
 });

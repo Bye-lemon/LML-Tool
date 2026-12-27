@@ -141,7 +141,7 @@
    to the workspace so portalled dialogs and flyouts retain their own surfaces. */
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   html[data-window-backdrop="mica"] .app-content {
-    --surface-toolbar: rgb(255 255 255 / 65%);
+    --surface-toolbar: rgb(252 252 252 / 94%);
     --background: rgb(255 255 255 / 18%);
     --card: rgb(255 255 255 / 55%);
     --muted: rgb(0 0 0 / 3%);
@@ -156,7 +156,7 @@
   }
 
   html.dark[data-window-backdrop="mica"] .app-content {
-    --surface-toolbar: rgb(255 255 255 / 6%);
+    --surface-toolbar: rgb(43 43 43 / 94%);
     --background: rgb(255 255 255 / 2%);
     --card: rgb(255 255 255 / 5%);
     --muted: rgb(255 255 255 / 3%);
