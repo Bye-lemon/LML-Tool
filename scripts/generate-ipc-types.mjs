@@ -72,6 +72,10 @@ export const DTO_SOURCES = [
   ["src-tauri/src/commands/nlp_embedding.rs", ["EmbeddingDownload"]],
   ["src-tauri/src/commands/nlp_embedding_hub.rs", ["EmbeddingHubPreview", "EmbeddingHubRequest"]],
   ["src-tauri/src/third_party_licenses.rs", ["ThirdPartyLicenses", "ThirdPartyPackage", "ThirdPartyLicenseText"]],
+  [
+    "src-tauri/src/commands/gh_proxy.rs",
+    ["GhProxyReleaseAsset", "GhProxyRelease", "GhProxyRepoInspection", "GhProxyReadmeInspection"],
+  ],
 ];
 const OUTPUT = "src/lib/generated/ipc-types.ts";
 

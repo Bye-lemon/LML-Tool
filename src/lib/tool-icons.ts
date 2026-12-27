@@ -1,5 +1,6 @@
 import {
   Aperture,
+  ArrowUpRight,
   Keyboard,
   Boxes,
   Store,
@@ -76,6 +77,7 @@ export const TOOL_ICONS: Record<string, FluentIconComponent> = {
   "toolchains-install": Package,
   mirrors: Layers,
   nav: Link2,
+  "proxy-convert": ArrowUpRight,
   "pdf-viewer": ReportDocument,
   nlp: WholeWord,
   "nlp-datasets": TableProperties,

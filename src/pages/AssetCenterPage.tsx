@@ -5,6 +5,9 @@ export default function AssetCenterPage() {
   const [params] = useSearchParams();
   const tab = params.get("tab");
   return (
-    <Navigate to={tab === "images" ? "/assets/images" : tab === "store" ? "/assets/store" : "/assets/models"} replace />
+    <Navigate
+      to={tab === "images" ? "/assets/images" : tab === "store" ? "/proxy-convert?source=store" : "/assets/models"}
+      replace
+    />
   );
 }

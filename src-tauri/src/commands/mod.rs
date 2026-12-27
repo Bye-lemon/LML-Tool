@@ -29,6 +29,8 @@ pub use environment_scenes::*;
 pub use network_diagnostics::*;
 mod file_base64;
 mod font_lab;
+mod gh_proxy;
+pub use gh_proxy::*;
 mod image_gen;
 mod llm;
 mod nav;

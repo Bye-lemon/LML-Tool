@@ -1,10 +1,13 @@
-import { formControl } from "./helpers/form-control";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { STATE_COPY } from "@/lib/state-copy";
-import StoreAppsPage from "@/pages/StoreAppsPage";
 import { hasStoreUpdate, type StoreFavorite } from "@/lib/store-apps";
 import { openUrl } from "@/lib/tauri-commands";
+import ProxyConvertPage from "@/pages/ProxyConvertPage";
+
 const api = vi.hoisted(() => ({
   list: vi.fn(),
   add: vi.fn(),
@@ -12,8 +15,15 @@ const api = vi.hoisted(() => ({
   ack: vi.fn(),
   remove: vi.fn(),
   query: vi.fn(),
+  ghList: vi.fn(),
+  ghAdd: vi.fn(),
+  ghCheck: vi.fn(),
+  ghUpdate: vi.fn(),
+  ghAck: vi.fn(),
+  ghRemove: vi.fn(),
   confirm: vi.fn(),
 }));
+
 vi.mock("@/lib/store-apps", async (original) => ({
   ...(await original<object>()),
   storeFavorites: api.list,
@@ -23,8 +33,22 @@ vi.mock("@/lib/store-apps", async (original) => ({
   storeFavoriteRemove: api.remove,
   storeQuery: api.query,
 }));
+
+vi.mock("@/lib/github-favorites", async (original) => ({
+  ...(await original<object>()),
+  githubFavorites: api.ghList,
+  githubFavoriteAdd: api.ghAdd,
+  githubFavoriteCheck: api.ghCheck,
+  githubFavoriteUpdate: api.ghUpdate,
+  githubFavoriteAck: api.ghAck,
+  githubFavoriteRemove: api.ghRemove,
+}));
+
 vi.mock("@/lib/tauri-commands", () => ({ openUrl: vi.fn() }));
 vi.mock("@/components/layout/ConfirmProvider", () => ({ useModals: () => ({ showConfirm: api.confirm }) }));
+
+import { formControl } from "./helpers/form-control";
+
 const favorite: StoreFavorite = {
   productId: "9PLM9XGG6VKS",
   title: "ChatGPT",
@@ -34,12 +58,27 @@ const favorite: StoreFavorite = {
   checkedAt: "2026-09-30T00:00:00Z",
   error: null,
 };
+
+function mountStoreMode() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <MemoryRouter initialEntries={["/proxy-convert?source=store"]}>
+        <TooltipProvider>
+          <ProxyConvertPage />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   api.list.mockResolvedValue([favorite]);
+  api.ghList.mockResolvedValue([]);
   api.confirm.mockResolvedValue(true);
 });
 afterEach(cleanup);
+
 it("queries rg-adguard in the app and opens only the returned download link", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -62,7 +101,7 @@ it("queries rg-adguard in the app and opens only the returned download link", as
       },
     ],
   });
-  render(<StoreAppsPage />);
+  mountStoreMode();
   const row = await screen.findByRole("article", { name: "ChatGPT x64" });
   fireEvent.change(formControl(screen.getByLabelText("查询与下载渠道")), { target: { value: "rg-adguard" } });
   expect(screen.getByLabelText("架构")).toBeEnabled();
@@ -100,7 +139,7 @@ it("shows resolver errors and permits retry without opening a website", async ()
     checkedAt: favorite.checkedAt,
     packages: [],
   });
-  render(<StoreAppsPage />);
+  mountStoreMode();
   await screen.findByRole("article", { name: "ChatGPT x64" });
   fireEvent.change(formControl(screen.getByLabelText("查询与下载渠道")), { target: { value: "rg-adguard" } });
   fireEvent.change(screen.getByLabelText("商店链接或 Product ID"), {
@@ -120,13 +159,14 @@ it("shows resolver errors and permits retry without opening a website", async ()
   await screen.findByRole("heading", { name: `安装包查询结果 · ${favorite.productId}` });
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
 it("compares numeric versions and preserves an update until explicit acknowledgement", async () => {
   const updated = { ...favorite, latest: "1.10.0.0" };
   expect(hasStoreUpdate(updated)).toBe(true);
   expect(hasStoreUpdate({ ...favorite, latest: "1.8.0.0" })).toBe(false);
   api.check.mockResolvedValue([updated]);
   api.ack.mockResolvedValue([{ ...updated, baseline: updated.latest }]);
-  render(<StoreAppsPage />);
+  mountStoreMode();
   const row = await screen.findByRole("article", { name: "ChatGPT x64" });
   fireEvent.click(within(row).getByRole("button", { name: "检查更新" }));
   await within(row).findByText("有更新");
@@ -137,6 +177,7 @@ it("compares numeric versions and preserves an update until explicit acknowledge
   await within(row).findByText("未发现更新");
   expect(api.ack).toHaveBeenCalledWith(updated);
 });
+
 it("continues a batch after one item's error and keeps its previous versions", async () => {
   const second = { ...favorite, productId: "9NBLGGH4NNS1", title: "Another" };
   api.list.mockResolvedValue([favorite, second]);
@@ -144,7 +185,7 @@ it("continues a batch after one item's error and keeps its previous versions", a
     { ...favorite, error: "FE3 blocked" },
     { ...second, latest: "2.0.0.0" },
   ]);
-  render(<StoreAppsPage />);
+  mountStoreMode();
   await screen.findByRole("article", { name: "Another x64" });
   fireEvent.click(screen.getByRole("button", { name: "检查全部" }));
   await screen.findByText("检查完成：2 项，1 项失败。");
@@ -154,6 +195,7 @@ it("continues a batch after one item's error and keeps its previous versions", a
   expect(within(failed).getAllByText("1.9.0.0")).toHaveLength(2);
   expect(within(failed).getByRole("button", { name: "确认当前版本" })).toBeDisabled();
 });
+
 it("adds a URL and requests fresh links when opening a favorite", async () => {
   api.add.mockResolvedValue([favorite]);
   api.query.mockResolvedValue({
@@ -162,7 +204,7 @@ it("adds a URL and requests fresh links when opening a favorite", async () => {
     checkedAt: favorite.checkedAt,
     packages: [],
   });
-  render(<StoreAppsPage />);
+  mountStoreMode();
   const row = await screen.findByRole("article", { name: "ChatGPT x64" });
   const url = "https://www.microsoft.com/store/productId/9PLM9XGG6VKS";
   fireEvent.change(screen.getByLabelText("商店链接或 Product ID"), { target: { value: url } });
@@ -176,7 +218,7 @@ it("adds a URL and requests fresh links when opening a favorite", async () => {
 
 it("asks for confirmation before removing a favorite and keeps it when declined", async () => {
   api.confirm.mockResolvedValue(false);
-  render(<StoreAppsPage />);
+  mountStoreMode();
   const row = await screen.findByRole("article", { name: "ChatGPT x64" });
   fireEvent.click(within(row).getByRole("button", { name: "取消收藏" }));
   await waitFor(() => expect(api.confirm).toHaveBeenCalledOnce());
@@ -192,7 +234,7 @@ it("asks for confirmation before removing a favorite and keeps it when declined"
 
 it("removes a favorite only after the confirmation is accepted", async () => {
   api.remove.mockResolvedValue([]);
-  render(<StoreAppsPage />);
+  mountStoreMode();
   const row = await screen.findByRole("article", { name: "ChatGPT x64" });
   fireEvent.click(within(row).getByRole("button", { name: "取消收藏" }));
   await waitFor(() => expect(api.remove).toHaveBeenCalledWith(favorite));
@@ -201,7 +243,7 @@ it("removes a favorite only after the confirmation is accepted", async () => {
 });
 
 it("announces the visible favorite count as the filter changes", async () => {
-  render(<StoreAppsPage />);
+  mountStoreMode();
   await screen.findByRole("article", { name: "ChatGPT x64" });
 
   const filter = screen.getByRole("textbox", { name: "筛选收藏" });

@@ -31,6 +31,7 @@ vi.mock("@/lib/tauri-commands", () => ({
   loadProxyConfig: async () => ({ server_profiles: [], bypass_profiles: [] }),
   loadNetworkConfig: async () => ({ profiles: [{ profile_id: "dhcp", name: "自动获取" }] }),
   listNetworkInterfaces: async () => ["Ethernet"],
+  openUrl: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: () => {

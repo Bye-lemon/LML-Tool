@@ -41,7 +41,6 @@ const DevelopmentWorkbenchPage = lazy(() => import("@/pages/toolchains/Developme
 const LegacyToolchainRedirect = lazy(() =>
   import("@/pages/toolchains/LegacyToolchainRedirect").then((module) => ({ default: module.LegacyToolchainRedirect })),
 );
-const StoreAppsPage = lazy(() => import("@/pages/StoreAppsPage"));
 const MaterialsPage = lazy(() => import("@/pages/MaterialsPage"));
 const ModelResourcesPage = lazy(() => import("@/pages/ModelResourcesPage"));
 const ModelMemoryPage = lazy(() => import("@/pages/ModelMemoryPage"));
@@ -56,6 +55,7 @@ const SshConfigPage = lazy(() => import("@/pages/SshConfigPage"));
 const PortForwardPage = lazy(() => import("@/pages/PortForwardPage"));
 const NavPage = lazy(() => import("@/pages/NavPage"));
 const PdfViewerPage = lazy(() => import("@/pages/PdfViewerPage"));
+const ProxyConvertPage = lazy(() => import("@/pages/ProxyConvertPage"));
 const FileBase64Page = lazy(() => import("@/pages/FileBase64Page"));
 const DocLintPage = lazy(() => import("@/pages/DocLintPage"));
 const CodeStatsPage = lazy(() => import("@/pages/CodeStatsPage"));
@@ -145,7 +145,11 @@ const router = createHashRouter(
         <Route path="assets/models" element={<ModelResourcesPage />} errorElement={routeErrorElement()} />
         <Route path="assets/memory" element={<ModelMemoryPage />} errorElement={routeErrorElement()} />
         <Route path="assets/images" element={<PodmanImagesPage />} errorElement={routeErrorElement()} />
-        <Route path="assets/store" element={<StoreAppsPage />} errorElement={routeErrorElement()} />
+        <Route
+          path="assets/store"
+          element={<Navigate to="/proxy-convert?source=store" replace />}
+          errorElement={routeErrorElement()}
+        />
         <Route path="assets/materials" element={<MaterialsPage />} errorElement={routeErrorElement()} />
         <Route
           path="tools/model-resources"
@@ -165,6 +169,7 @@ const router = createHashRouter(
           <Route path="sync" element={null} />
         </Route>
         <Route path={ROUTES.pdfViewer} element={<PdfViewerPage />} errorElement={routeErrorElement()} />
+        <Route path={ROUTES.proxyConvert} element={<ProxyConvertPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.fileBase64} element={<FileBase64Page />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.docLint} element={<DocLintPage />} errorElement={routeErrorElement()} />
         <Route path={ROUTES.codeStats} element={<CodeStatsPage />} errorElement={routeErrorElement()} />

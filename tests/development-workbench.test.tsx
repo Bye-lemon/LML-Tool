@@ -252,8 +252,8 @@ describe("development maintenance navigation and models", () => {
       { id: "assets-models", toolId: "toolchains", label: "模型仓库", path: "/assets/models" },
       { id: "assets-memory", toolId: "toolchains", label: "显存估算", path: "/assets/memory" },
       { id: "assets-images", toolId: "toolchains", label: "容器镜像", path: "/assets/images" },
-      { id: "assets-store", toolId: "toolchains", label: "商店软件", path: "/assets/store" },
       { id: "assets-materials", toolId: "toolchains", label: "素材搜索", path: "/assets/materials" },
+      { id: "proxy-convert", toolId: "proxy-convert", label: "获取与加速", path: "/proxy-convert" },
     ]);
     expect(
       getVisibleNavGroups(new Set(["toolchains"]))

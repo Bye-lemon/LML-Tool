@@ -560,3 +560,43 @@ export interface ThirdPartyLicenseText {
   id: string;
   text: string;
 }
+
+// Source: src-tauri/src/commands/gh_proxy.rs
+export interface GhProxyReleaseAsset {
+  name: string;
+  size: number;
+  downloadCount: number;
+  browserDownloadUrl: string;
+}
+
+// Source: src-tauri/src/commands/gh_proxy.rs
+export interface GhProxyRelease {
+  id: number;
+  tagName: string;
+  name: string;
+  prerelease: boolean;
+  publishedAt: string;
+  body: string;
+  assets: GhProxyReleaseAsset[];
+}
+
+// Source: src-tauri/src/commands/gh_proxy.rs
+export interface GhProxyRepoInspection {
+  owner: string;
+  repo: string;
+  repoExists: boolean;
+  defaultBranch: string | null;
+  branches: string[];
+  releases: GhProxyRelease[];
+  releasesLoaded: boolean;
+  errorKind: string | null;
+  errorMessage: string | null;
+}
+
+// Source: src-tauri/src/commands/gh_proxy.rs
+export interface GhProxyReadmeInspection {
+  files: string[];
+  selectedPath: string | null;
+  content: string;
+  truncated: boolean;
+}

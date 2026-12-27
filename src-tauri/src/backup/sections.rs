@@ -101,7 +101,7 @@ pub const SECTIONS: &[BackupSectionDef] = &[
     },
     BackupSectionDef {
         id: "store_favorites",
-        label: "商店收藏",
+        label: "获取与加速收藏",
         root_keys: &[],
     },
     BackupSectionDef {

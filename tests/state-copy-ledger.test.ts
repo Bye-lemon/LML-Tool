@@ -87,10 +87,14 @@ const ALLOWED: LedgerEntry[] = [
   },
   { file: "src/pages/NavPage.tsx", text: ': "尚未同步"}' },
   {
-    file: "src/pages/StoreAppsPage.tsx",
-    text: 'const date = (value: string | null) => (value ? new Date(value).toLocaleString() : "尚未检查");',
+    file: "src/components/proxy-convert/StoreAcquirePanel.tsx",
+    text: 'const formatDate = (value: string | null) => (value ? new Date(value).toLocaleString() : "尚未检查");',
   },
-  { file: "src/pages/StoreAppsPage.tsx", text: ': "尚未建立基准"}' },
+  {
+    file: "src/components/proxy-convert/UnifiedFavoritesPanel.tsx",
+    text: 'const formatDate = (value: string | null) => (value ? new Date(value).toLocaleString() : "尚未检查");',
+  },
+  { file: "src/components/proxy-convert/UnifiedFavoritesPanel.tsx", text: 'return "尚未建立基准";' },
   // 服务状态与交付状态标签：描述当前事实，不是空状态。
   { file: "src/pages/voice-input/VoiceConsoleTab.tsx", text: '? "已复制到剪贴板，尚未写入"' },
   { file: "src/pages/voice-input/VoiceConsoleTab.tsx", text: ': "尚未配置"}' },
@@ -155,6 +159,10 @@ const ALLOWED: LedgerEntry[] = [
   {
     file: "src/components/settings/UnsavedChangesProvider.tsx",
     text: 'void showConfirm("离开未保存的配置", "当前修改尚未保存。离开将丢弃这些修改。", {',
+  },
+  {
+    file: "src/lib/gh-proxy-api.ts",
+    text: '? "未找到该 Tag 对应的 Release 版本或仓库不存在（404）"',
   },
   {
     file: "src/lib/nlp-input-templates.ts",

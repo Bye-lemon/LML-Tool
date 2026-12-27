@@ -6,7 +6,6 @@ describe("model toolchain navigation", () => {
   it.each([
     ["assets-models", "/assets/models", "模型仓库"],
     ["assets-images", "/assets/images", "容器镜像"],
-    ["assets-store", "/assets/store", "商店软件"],
     ["assets-materials", "/assets/materials", "素材搜索"],
     ["llm-benchmark", "/tools/llm-benchmark", "接口压测"],
   ])("resolves %s to an enabled toolchain page", (id, path, title) => {
@@ -30,6 +29,9 @@ it("keeps old model and image shortcuts pointing at the single asset entry", () 
   expect(pathFromToolId("model-resources")).toBe("/assets/models");
   expect(pathFromToolId("podman-images")).toBe("/assets/images");
   const items = getVisibleNavGroups(new Set(["toolchains"])).flatMap((g) => g.items);
-  expect(items.filter((i) => i.id.startsWith("assets-"))).toHaveLength(5);
+  expect(items.filter((i) => i.id.startsWith("assets-"))).toHaveLength(4);
+  expect(pathFromToolId("proxy-convert")).toBe("/proxy-convert");
+  expect(getRouteTitle("/proxy-convert")).toBe("获取与加速");
+  expect(getRouteTitle("/assets/store")).toBe("获取与加速");
   expect(items.some((i) => ["model-resources", "podman-images"].includes(i.id))).toBe(false);
 });

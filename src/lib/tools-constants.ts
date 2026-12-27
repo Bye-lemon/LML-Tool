@@ -40,6 +40,7 @@ export type ToolId =
   | "port-forward"
   | "nav"
   | "pdf-viewer"
+  | "proxy-convert"
   | "nlp"
   | "file-base64"
   | "doc-lint"
@@ -155,6 +156,13 @@ export const TOOLS: ToolDef[] = [
   { id: "nav", label: "网页导航", tags: ["导航", "链接"], desc: "按分组管理常用网址，点击即可打开" },
 
   { id: "pdf-viewer", label: "PDF 注释查看器", tags: ["文档", "PDF"], desc: "查看 PDF 注释和批注" },
+
+  {
+    id: "proxy-convert",
+    label: "获取与加速",
+    tags: ["代理", "加速", "GitHub", "Docker", "SourceForge", "微软商店", "Store", "gh-proxy", "镜像", "下载", "收藏"],
+    desc: "统一获取与加速 GitHub、Docker、SourceForge 与微软商店资源，并管理统一的关注收藏与更新检查",
+  },
 
   {
     id: "file-base64",

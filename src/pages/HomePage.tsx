@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
+import { GhProxyQuickCard } from "@/components/home/GhProxyQuickCard";
 import { WindowsColorModeSwitch } from "@/components/home/WindowsColorModeSwitch";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { sceneApi, type EnvironmentScene, type ScenePreview, type SceneResult } from "@/lib/environment-scenes";
@@ -506,6 +507,7 @@ export default function HomePage() {
           );
         })}
       </StaggerList>
+      <GhProxyQuickCard />
       <Dialog
         open={!!editing}
         busy={editingBusy}

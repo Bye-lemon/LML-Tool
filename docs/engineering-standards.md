@@ -35,7 +35,7 @@
 | 长列表虚拟化 | TanStack Virtual | 通过 `useVirtualizerSnapshot` 读取可变实例 |
 | 防抖、节流和批处理 | TanStack Pacer | `src/lib/pacing.ts` |
 | 应用级快捷键 | TanStack Hotkeys + 项目注册层 | `src/lib/shortcuts.ts`、`useAppShortcut` |
-| Markdown / 代码高亮 | TanStack Markdown / Highlight | `src/pages/minimax/ChatMessage.tsx`；`src/lib/code-highlight.ts`、`src/components/ui/code-highlight.tsx` |
+| Markdown / 代码高亮 | marked + DOMPurify + pele / TanStack Highlight | `src/lib/github-markdown.ts`、`src/components/home/GitHubMarkdownView.tsx`；`src/lib/code-highlight.ts`、`src/components/ui/code-highlight.tsx` |
 | 提示与错误 | Toast + `OverlayHost` + 共享反馈 | `src/components/ui/toast.tsx`、`src/lib/toast.ts`、`src/lib/feedback.ts`；查询失败用 `QueryErrorState` |
 | 确认对话框 | `ConfirmProvider` / `useModals` | 不新增 `window.confirm`、`alert` 或独立全局确认状态 |
 | 文件导入 | `FileDropzone` | 点击、键盘和拖拽共享校验；保留 Tauri 路径授权 |
