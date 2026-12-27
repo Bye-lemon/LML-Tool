@@ -1,8 +1,10 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetworkDiagnosticsPanel } from "@/components/network/NetworkDiagnosticsPanel";
 import { PortMonitorPanel } from "@/components/ports/PortMonitorPanel";
 import { formatDiagnostics } from "@/lib/network-diagnostics-api";
+import { STATE_COPY } from "@/lib/state-copy";
 import type {
   NetworkDiagnostics,
   NetworkProbeResult,
@@ -262,10 +264,9 @@ function tcpFailureFor(host: string, port: number, timeoutMs = 3000): NetworkPro
 async function loadReport(report: NetworkDiagnostics = fullReport, expected = "已读取") {
   mocks.read.mockResolvedValueOnce(report);
   const view = render(<NetworkDiagnosticsPanel />);
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "读取诊断状态" }));
-  });
-  expect(within(screen.getByRole("region", { name: "诊断概览" })).getByRole("status")).toHaveTextContent(expected);
+  await waitFor(() =>
+    expect(within(screen.getByRole("region", { name: "诊断概览" })).getByRole("status")).toHaveTextContent(expected),
+  );
   return view;
 }
 
@@ -283,15 +284,22 @@ afterEach(() => {
 });
 
 describe("NetworkDiagnosticsPanel initial and read states", () => {
-  it("首次进入保持未读取，不自动读取或探测，使用骨架和等待探测空态", () => {
+  it("首次进入自动读取，不自动探测，显示读取中骨架和项目空态，成功后展示全部信息", async () => {
+    let resolveRead!: (value: NetworkDiagnostics) => void;
+    mocks.read.mockReturnValueOnce(
+      new Promise<NetworkDiagnostics>((resolve) => {
+        resolveRead = resolve;
+      }),
+    );
     const view = render(<NetworkDiagnosticsPanel />);
-    expect(mocks.read).not.toHaveBeenCalled();
+    expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(mocks.probe).not.toHaveBeenCalled();
     expect(mocks.flush).not.toHaveBeenCalled();
     const overview = screen.getByRole("region", { name: "诊断概览" });
-    expect(within(overview).getByRole("status")).toHaveTextContent("未读取");
+    expect(within(overview).getByRole("status")).toHaveTextContent("读取中…");
     expect(within(overview).getAllByText("—")).toHaveLength(4);
-    expect(within(overview).getByRole("button", { name: "读取诊断状态" })).toBeEnabled();
+    expect(within(overview).getByRole("button", { name: "读取中…" })).toBeDisabled();
+    expect(within(overview).queryByRole("button", { name: "读取诊断状态" })).toBeNull();
     expect(within(overview).queryByRole("button", { name: "复制诊断结果" })).toBeNull();
     expect(within(overview).queryByRole("button", { name: "重新读取" })).toBeNull();
     expect(screen.queryByRole("button", { name: "刷新 DNS 缓存…" })).toBeNull();
@@ -304,35 +312,18 @@ describe("NetworkDiagnosticsPanel initial and read states", () => {
     expect(screen.getByText("自动检测")).toBeInTheDocument();
     expect(screen.getByText("绕过规则")).toBeInTheDocument();
     expect(screen.queryByText("状态未知")).toBeNull();
-    expect(screen.getByText("等待探测")).toBeInTheDocument();
+    const probe = screen.getByRole("region", { name: "指定目标探测" });
+    expect(within(probe).queryByText("等待探测")).toBeNull();
+    expect(within(probe).getByText(STATE_COPY.empty.title)).toBeInTheDocument();
+    expect(within(probe).getByText("输入目标 IP 或域名后发起探测，结果会显示在这里。")).toBeInTheDocument();
+    expect(within(probe).getByText(STATE_COPY.empty.quote)).toBeInTheDocument();
+    expect(within(probe).getByText(`—— ${STATE_COPY.empty.quoteBy}`)).toBeInTheDocument();
+    expect(probe.querySelector('svg[role="presentation"]')).not.toBeNull();
     const host = screen.getByLabelText("目标 IP 或域名") as HTMLInputElement;
     expect(host).toHaveValue("");
     expect(host).toHaveAttribute("placeholder", "例如 223.5.5.5 或 example.com");
     expect(screen.getByLabelText("总超时")).toHaveValue("3000");
     expect(screen.getByText("含域名解析")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "开始 Ping" })).toBeEnabled();
-  });
-
-  it("读取中禁用操作并显示进度，成功后显示概览、网卡、DNS、代理与默认路由，且重复点击只读取一次", async () => {
-    let resolveRead!: (value: NetworkDiagnostics) => void;
-    mocks.read.mockReturnValueOnce(
-      new Promise<NetworkDiagnostics>((resolve) => {
-        resolveRead = resolve;
-      }),
-    );
-    const view = render(<NetworkDiagnosticsPanel />);
-    const overview = screen.getByRole("region", { name: "诊断概览" });
-    const start = within(overview).getByRole("button", { name: "读取诊断状态" });
-    fireEvent.click(start);
-    fireEvent.click(start);
-    expect(mocks.read).toHaveBeenCalledTimes(1);
-    expect(within(overview).getByRole("status")).toHaveTextContent("读取中…");
-    expect(within(overview).getByRole("button", { name: "读取中…" })).toBeDisabled();
-    expect(within(overview).queryByRole("button", { name: "读取诊断状态" })).toBeNull();
-    expect(within(overview).queryByRole("button", { name: "复制诊断结果" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "刷新 DNS 缓存…" })).toBeNull();
-    expect(view.container.querySelectorAll("[data-skeleton]").length).toBeGreaterThan(0);
-    expect(screen.getByText("等待探测")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "开始 Ping" })).toBeEnabled();
     await act(async () => resolveRead(fullReport));
     expect(within(overview).getByRole("status")).toHaveTextContent("已读取");
@@ -373,14 +364,24 @@ describe("NetworkDiagnosticsPanel initial and read states", () => {
     expect(mocks.flush).not.toHaveBeenCalled();
   });
 
+  it("StrictMode 下自动读取仅发起一次并正常展示结果", async () => {
+    mocks.read.mockResolvedValueOnce(fullReport);
+    render(
+      <StrictMode>
+        <NetworkDiagnosticsPanel />
+      </StrictMode>,
+    );
+    const overview = screen.getByRole("region", { name: "诊断概览" });
+    await waitFor(() => expect(within(overview).getByRole("status")).toHaveTextContent("已读取"));
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    expect(within(overview).getByText("3 / 4 已连接")).toBeInTheDocument();
+  });
+
   it("首次读取失败显示错误空态与重试，重试成功后恢复", async () => {
     mocks.read.mockRejectedValueOnce(new Error("首次读取失败"));
     const view = render(<NetworkDiagnosticsPanel />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "读取诊断状态" }));
-    });
     const overview = screen.getByRole("region", { name: "诊断概览" });
-    expect(within(overview).getByRole("status")).toHaveTextContent("读取失败");
+    await waitFor(() => expect(within(overview).getByRole("status")).toHaveTextContent("读取失败"));
     expect(
       within(overview)
         .getAllByText("—")
@@ -391,7 +392,8 @@ describe("NetworkDiagnosticsPanel initial and read states", () => {
     expect(screen.queryByText("状态未知")).toBeNull();
     expect(view.container.querySelector("[data-skeleton]")).toBeNull();
     expect(screen.queryByRole("button", { name: "刷新 DNS 缓存…" })).toBeNull();
-    expect(screen.getByText("等待探测")).toBeInTheDocument();
+    expect(screen.getByText(STATE_COPY.empty.title)).toBeInTheDocument();
+    expect(screen.queryByText("等待探测")).toBeNull();
     expect(screen.getByRole("button", { name: "开始 Ping" })).toBeEnabled();
     mocks.read.mockResolvedValueOnce(fullReport);
     await act(async () => {
@@ -421,7 +423,7 @@ describe("NetworkDiagnosticsPanel initial and read states", () => {
     expect(within(overview).getByRole("button", { name: "重新读取" })).toBeEnabled();
   });
 
-  it("有旧报告时重新读取显示进度并禁用复制，成功后替换旧数据", async () => {
+  it("有旧报告时重新读取显示进度并禁用复制，重复点击只发起一次，成功后替换旧数据", async () => {
     await loadReport();
     let resolveRead!: (value: NetworkDiagnostics) => void;
     mocks.read.mockReturnValueOnce(
@@ -429,7 +431,10 @@ describe("NetworkDiagnosticsPanel initial and read states", () => {
         resolveRead = resolve;
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    const reread = screen.getByRole("button", { name: "重新读取" });
+    fireEvent.click(reread);
+    fireEvent.click(reread);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
     const overview = screen.getByRole("region", { name: "诊断概览" });
     expect(within(overview).getByRole("status")).toHaveTextContent("读取中…");
     expect(within(overview).getByRole("button", { name: "读取中…" })).toBeDisabled();
@@ -511,7 +516,7 @@ describe("NetworkDiagnosticsPanel partial failures", () => {
 
 describe("target probes", () => {
   it("ICMP 请求不携带 port，应答结果展示平均往返、丢包率与四次回显柱", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     const probe = screen.getByRole("region", { name: "指定目标探测" });
     expect(screen.getByRole("radio", { name: "ICMP Ping" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "DNS 解析" })).toHaveAttribute("aria-checked", "false");
@@ -544,7 +549,7 @@ describe("target probes", () => {
   });
 
   it("ICMP 多目标时紧凑列出每个地址的应答数与平均延迟", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     fireEvent.change(screen.getByLabelText("目标 IP 或域名"), { target: { value: "multi.test" } });
     mocks.probe.mockResolvedValueOnce(icmpMultiTargetFor("multi.test"));
     await act(async () => {
@@ -565,7 +570,7 @@ describe("target probes", () => {
   });
 
   it("ICMP 无应答显示 warning 丢包率与四个空心回显位，改用 TCP 保留 host 并标注过期", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     fireEvent.change(screen.getByLabelText("目标 IP 或域名"), { target: { value: "203.0.113.42" } });
     mocks.probe.mockResolvedValueOnce(icmpNoAnswerFor("203.0.113.42"));
     await act(async () => {
@@ -597,7 +602,7 @@ describe("target probes", () => {
   });
 
   it("ICMP 执行失败显示探测失败与原因，不伪装成无应答", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     fireEvent.change(screen.getByLabelText("目标 IP 或域名"), { target: { value: "203.0.113.42" } });
     const failure = icmpNoAnswerFor("203.0.113.42");
     failure.status = "failed";
@@ -638,7 +643,7 @@ describe("target probes", () => {
   });
 
   it("ICMP 预算耗尽未发送任何回显时显示未发送和空读数，不声称丢包 100%", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     fireEvent.change(screen.getByLabelText("目标 IP 或域名"), { target: { value: "203.0.113.42" } });
     const exhausted = icmpNoAnswerFor("203.0.113.42");
     exhausted.message = "探测达到总超时，未发送 ICMP 回显请求";
@@ -665,7 +670,7 @@ describe("target probes", () => {
   });
 
   it("校验目标、超时与 TCP 端口，切换类型清空错误且不发送无效请求", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     const host = screen.getByLabelText("目标 IP 或域名");
     const timeout = screen.getByLabelText("总超时");
     fireEvent.change(host, { target: { value: "https://invalid.test/path" } });
@@ -721,7 +726,7 @@ describe("target probes", () => {
   });
 
   it("DNS 与 TCP 成功结果按类型呈现，运行中禁用输入并防重复提交", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     selectKind("DNS 解析");
     fireEvent.change(screen.getByLabelText("目标 IP 或域名"), { target: { value: "valid.test" } });
     fireEvent.change(screen.getByLabelText("总超时"), { target: { value: "5000" } });
@@ -775,7 +780,7 @@ describe("target probes", () => {
   });
 
   it("DNS 与 TCP 失败和超时显示对应 Badge、耗时、message 与每地址尝试，保留原错误信息", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     selectKind("DNS 解析");
     const host = screen.getByLabelText("目标 IP 或域名");
     fireEvent.change(host, { target: { value: "missing.test" } });
@@ -834,7 +839,7 @@ describe("target probes", () => {
   });
 
   it("输入或类型变化使当前结果过期并显示提示，匹配后移除", async () => {
-    render(<NetworkDiagnosticsPanel />);
+    await loadReport();
     selectKind("DNS 解析");
     const host = screen.getByLabelText("目标 IP 或域名");
     const timeout = screen.getByLabelText("总超时");
@@ -1082,6 +1087,11 @@ describe("unmount safety", () => {
   it("卸载后忽略迟到的读取与探测响应", async () => {
     let resolveRead!: (value: NetworkDiagnostics) => void;
     let resolveProbe!: (value: NetworkProbeResult) => void;
+    mocks.read.mockReturnValueOnce(
+      new Promise<NetworkDiagnostics>((resolve) => {
+        resolveRead = resolve;
+      }),
+    );
     const view = render(<NetworkDiagnosticsPanel />);
     fireEvent.change(screen.getByLabelText("目标 IP 或域名"), { target: { value: "valid.test" } });
     mocks.probe.mockReturnValueOnce(
@@ -1090,12 +1100,6 @@ describe("unmount safety", () => {
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "开始 Ping" }));
-    mocks.read.mockReturnValueOnce(
-      new Promise<NetworkDiagnostics>((resolve) => {
-        resolveRead = resolve;
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "读取诊断状态" }));
     expect(mocks.probe).toHaveBeenCalledTimes(1);
     expect(mocks.read).toHaveBeenCalledTimes(1);
     view.unmount();

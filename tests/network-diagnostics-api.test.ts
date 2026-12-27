@@ -128,6 +128,38 @@ describe("network diagnostics IPC", () => {
     expect(invoke).toHaveBeenLastCalledWith("run_network_probe", { request });
     expect(invoke.mock.calls[1][1]).toEqual({ request: { kind: "icmp", host: "223.5.5.5", timeoutMs: 3000 } });
   });
+
+  it("readNetworkDiagnostics deduplicates concurrent calls and resets after resolve or reject", async () => {
+    let resolveFirst!: (value: NetworkDiagnostics) => void;
+    invoke.mockReturnValueOnce(
+      new Promise<NetworkDiagnostics>((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+    const first = readNetworkDiagnostics();
+    const second = readNetworkDiagnostics();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("read_network_diagnostics");
+    resolveFirst(REPORT);
+    await expect(Promise.all([first, second])).resolves.toEqual([REPORT, REPORT]);
+
+    let rejectNext!: (reason?: unknown) => void;
+    invoke.mockReturnValueOnce(
+      new Promise<NetworkDiagnostics>((_, reject) => {
+        rejectNext = reject;
+      }),
+    );
+    const failedA = readNetworkDiagnostics();
+    const failedB = readNetworkDiagnostics();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    rejectNext(new Error("read failed"));
+    await expect(failedA).rejects.toThrow("read failed");
+    await expect(failedB).rejects.toThrow("read failed");
+
+    invoke.mockResolvedValueOnce(REPORT);
+    await expect(readNetworkDiagnostics()).resolves.toBe(REPORT);
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("formatDiagnostics", () => {

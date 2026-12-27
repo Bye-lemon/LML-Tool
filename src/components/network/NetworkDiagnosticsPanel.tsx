@@ -45,7 +45,9 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
+import { DrawerArt } from "@/components/layout/state-art";
 import { copyTextToClipboard, formatError } from "@/lib/feedback";
+import { STATE_COPY } from "@/lib/state-copy";
 import {
   adapterStatusLabel,
   flushDnsCache,
@@ -1291,7 +1293,14 @@ function ProbeCard({
             ) : probe ? (
               <ProbeResultView probe={probe} stale={stale} onSwitchTcp={onSwitchTcp} />
             ) : (
-              <EmptyState icon={Activity} title="等待探测" className="min-h-48 flex-1 border-0 bg-transparent py-6" />
+              <EmptyState
+                className="min-h-48 flex-1 border-0 bg-transparent px-2 py-4"
+                illustration={<DrawerArt className="w-[160px]" />}
+                title={STATE_COPY.empty.title}
+                description="输入目标 IP 或域名后发起探测，结果会显示在这里。"
+                quote={STATE_COPY.empty.quote}
+                quoteBy={STATE_COPY.empty.quoteBy}
+              />
             )}
           </div>
         </div>
@@ -1381,7 +1390,7 @@ function FlushDnsDialog({
 
 export function NetworkDiagnosticsPanel() {
   const [report, setReport] = useState<NetworkDiagnostics | null>(null);
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState(true);
   const [readError, setReadError] = useState<string | null>(null);
   const [probe, setProbe] = useState<NetworkProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
@@ -1403,6 +1412,20 @@ export function NetworkDiagnosticsPanel() {
 
   useEffect(() => {
     alive.current = true;
+    if (!readLock.current) {
+      readLock.current = true;
+      void (async () => {
+        try {
+          const result = await readNetworkDiagnostics();
+          if (alive.current) setReport(result);
+        } catch (cause) {
+          if (alive.current) setReadError(formatError(cause));
+        } finally {
+          readLock.current = false;
+          if (alive.current) setReading(false);
+        }
+      })();
+    }
     return () => {
       alive.current = false;
     };

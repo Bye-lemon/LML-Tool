@@ -91,8 +91,16 @@ export interface NetworkProbeResult {
   icmp?: PingReport | null;
 }
 
+let inflightRead: Promise<NetworkDiagnostics> | null = null;
+
 export function readNetworkDiagnostics(): Promise<NetworkDiagnostics> {
-  return invoke<NetworkDiagnostics>("read_network_diagnostics");
+  if (!inflightRead) {
+    const current = invoke<NetworkDiagnostics>("read_network_diagnostics").finally(() => {
+      if (inflightRead === current) inflightRead = null;
+    });
+    inflightRead = current;
+  }
+  return inflightRead;
 }
 
 export function runNetworkProbe(request: NetworkProbeRequest): Promise<NetworkProbeResult> {
