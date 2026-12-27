@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RawOutputDialog } from "@/components/development/RawOutputDialog";
+import { WindowsColorModeSwitch } from "@/components/home/WindowsColorModeSwitch";
 import { useModals } from "@/components/layout/ConfirmProvider";
 import { sceneApi, type EnvironmentScene, type ScenePreview, type SceneResult } from "@/lib/environment-scenes";
 import { getCurrentProxyState, getEnvStates, getNetworkInterfaceDetails, getPublicIpInfo } from "@/lib/tauri-commands";
@@ -246,6 +247,7 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
             <PublicIpStatus />
             <DailyClock />
+            <WindowsColorModeSwitch />
             <Button
               variant="outline"
               size="icon"

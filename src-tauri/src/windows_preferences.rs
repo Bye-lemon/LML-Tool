@@ -92,3 +92,110 @@ pub fn read() -> WindowsPreferences {
 pub fn get_windows_preferences() -> WindowsPreferences {
     read()
 }
+
+/// Windows 全局亮/暗色：应用与系统（任务栏、开始菜单）两个开关。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsColorMode {
+    pub apps_dark: bool,
+    pub system_dark: bool,
+}
+
+#[cfg(windows)]
+const PERSONALIZE_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+
+#[tauri::command]
+pub fn get_windows_color_mode() -> WindowsColorMode {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(PERSONALIZE_KEY);
+        // 缺省值为亮色（1）；系统开关缺失时跟随应用开关。
+        let light = |name: &str| {
+            key.as_ref()
+                .ok()
+                .and_then(|k| k.get_value::<u32, _>(name).ok())
+        };
+        let apps_light = light("AppsUseLightTheme").unwrap_or(1);
+        let system_light = light("SystemUsesLightTheme").unwrap_or(apps_light);
+        WindowsColorMode {
+            apps_dark: apps_light == 0,
+            system_dark: system_light == 0,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        WindowsColorMode {
+            apps_dark: false,
+            system_dark: false,
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn set_windows_color_mode(dark: bool) -> Result<WindowsColorMode, String> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+            let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+                .create_subkey(PERSONALIZE_KEY)
+                .map_err(|e| format!("无法打开 Windows 个性化设置：{e}"))?;
+            let value = u32::from(!dark);
+            for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+                key.set_value(name, &value)
+                    .map_err(|e| format!("无法写入 {name}：{e}"))?;
+            }
+            broadcast_theme_change();
+            Ok(get_windows_color_mode())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dark;
+        Err("仅支持 Windows".into())
+    }
+}
+
+/// 通知资源管理器、任务栏与其他窗口主题已变；超时或挂起的窗口不阻塞。
+#[cfg(windows)]
+fn broadcast_theme_change() {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn SendMessageTimeoutW(
+            h_wnd: isize,
+            msg: u32,
+            wparam: usize,
+            lparam: *const u16,
+            flags: u32,
+            timeout: u32,
+            result: *mut usize,
+        ) -> isize;
+    }
+
+    const HWND_BROADCAST: isize = 0xFFFF;
+    const WM_SETTINGCHANGE: u32 = 0x001A;
+    const SMTO_ABORTIFHUNG: u32 = 0x0002;
+
+    let area: Vec<u16> = std::ffi::OsStr::new("ImmersiveColorSet")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut result = 0usize;
+    // SAFETY: `area` 以 NUL 结尾并活过调用；`result` 是栈上的合法输出位置。
+    unsafe {
+        SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            0,
+            area.as_ptr(),
+            SMTO_ABORTIFHUNG,
+            1000,
+            &mut result,
+        );
+    }
+}

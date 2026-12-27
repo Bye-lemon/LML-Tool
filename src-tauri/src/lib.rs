@@ -191,6 +191,8 @@ pub fn run() {
             window_chrome::install_window_chrome,
             window_chrome::show_window_system_menu,
             windows_preferences::get_windows_preferences,
+            windows_preferences::get_windows_color_mode,
+            windows_preferences::set_windows_color_mode,
             startup_nav::consume_startup_pdf,
             desktop_integration::reveal_in_explorer,
             third_party_licenses::get_third_party_licenses,
