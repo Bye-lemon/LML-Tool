@@ -93,6 +93,7 @@ export default defineConfig(({ mode }) => ({
       input: {
         main: path.resolve(__dirname, "index.html"),
         voiceOverlay: path.resolve(__dirname, "voice-overlay.html"),
+        trayPopover: path.resolve(__dirname, "tray-popover.html"),
       },
       output: {
         codeSplitting: {

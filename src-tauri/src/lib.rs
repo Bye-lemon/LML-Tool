@@ -43,6 +43,7 @@ mod text;
 mod third_party_licenses;
 mod toolchain;
 mod tray;
+mod tray_popover;
 mod unified_config;
 mod voice_input;
 mod webstack_mirror;
@@ -193,6 +194,10 @@ pub fn run() {
             native_changes::native_watch_subscribe,
             native_changes::native_watch_unsubscribe,
             window_backdrop::set_window_backdrop,
+            tray_popover::tray_popover_meta,
+            tray_popover::tray_popover_hide,
+            tray_popover::tray_popover_open_main,
+            tray_popover::tray_popover_resize,
             crash::crash_report_dir,
             window_chrome::install_window_chrome,
             window_chrome::show_window_system_menu,
@@ -430,6 +435,11 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+            if matches!(event, tauri::WindowEvent::Focused(false))
+                && window.label() == tray_popover::WINDOW_LABEL
+            {
+                tray_popover::hide(window.app_handle());
+            }
             if matches!(
                 event,
                 tauri::WindowEvent::Focused(_)
@@ -437,9 +447,14 @@ pub fn run() {
                     | tauri::WindowEvent::Destroyed
                     | tauri::WindowEvent::CloseRequested { .. }
             ) {
-                let visible = window.app_handle().webview_windows().values().any(|view| {
-                    view.is_visible().unwrap_or(true) && !view.is_minimized().unwrap_or(false)
-                });
+                let visible = window
+                    .app_handle()
+                    .webview_windows()
+                    .iter()
+                    .filter(|(label, _)| label.as_str() != tray_popover::WINDOW_LABEL)
+                    .any(|(_, view)| {
+                        view.is_visible().unwrap_or(true) && !view.is_minimized().unwrap_or(false)
+                    });
                 native_runtime::set_background(!visible);
             }
         })
@@ -454,7 +469,14 @@ pub fn run() {
             let _ = std::thread::Builder::new()
                 .name("port-forward-autostart".into())
                 .spawn(move || autostart_state.autostart());
-            tray::setup(app)?;
+            let popover_ready = match tray_popover::create(app.handle()) {
+                Ok(()) => true,
+                Err(error) => {
+                    eprintln!("Tray popover unavailable, falling back to native menu: {error}");
+                    false
+                }
+            };
+            tray::setup(app, popover_ready)?;
             #[cfg(windows)]
             if let Err(error) = voice_input::overlay::create(app.handle()) {
                 eprintln!("Voice overlay unavailable: {error}");

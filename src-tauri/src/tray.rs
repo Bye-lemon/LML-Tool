@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
-    tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager,
 };
 
@@ -83,7 +83,7 @@ pub(crate) fn refresh_icon(app: &tauri::AppHandle) {
     }
 }
 
-fn open(app: &tauri::AppHandle, destination: Option<&'static str>) {
+pub(crate) fn open(app: &tauri::AppHandle, destination: Option<&'static str>) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = crate::commands::show_main_window(app.clone()) {
@@ -102,7 +102,7 @@ fn open(app: &tauri::AppHandle, destination: Option<&'static str>) {
     });
 }
 
-pub(crate) fn setup(app: &tauri::App) -> tauri::Result<()> {
+fn build_fallback_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let open_item = item("open", "打开窗口")?;
     let home = item("home", "Home")?;
@@ -118,52 +118,90 @@ pub(crate) fn setup(app: &tauri::App) -> tauri::Result<()> {
     )?;
     let toggle = item("mcp-toggle", "切换 MCP 服务")?;
     let quit = item("quit", "退出")?;
-    let menu = Menu::with_items(
+    Menu::with_items(
         app,
         &[
             &open_item, &home, &settings, &health, &status, &toggle, &quit,
         ],
-    )?;
+    )
+}
+
+pub(crate) fn setup(app: &tauri::App, use_popover: bool) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("英平的工具箱")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(move |app, event| match event.id.as_ref() {
-            "open" => open(app, None),
-            "home" => open(app, Some("/home")),
-            "settings" => open(app, Some("/settings/general")),
-            "health" => open(app, Some("/settings/diagnostics")),
-            "mcp-toggle" => {
-                let app = app.clone();
-                let status = status.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    match crate::commands::toggle_mcp_server(app.state::<crate::McpState>()) {
-                        Ok(enabled) => {
-                            if let Err(error) = status.set_text(format!(
-                                "MCP 服务：{}",
-                                if enabled { "已开" } else { "已关" }
-                            )) {
-                                eprintln!("Tray MCP status update failed: {error}");
-                            }
-                        }
-                        Err(error) => eprintln!("Tray MCP toggle failed: {error}"),
-                    }
-                });
-            }
-            "quit" => crate::commands::quit_app(app.clone()),
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::DoubleClick {
-                    button: MouseButton::Left,
-                    ..
-                }
-            ) {
+        .show_menu_on_left_click(false);
+
+    if use_popover {
+        builder = builder.on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } => {
+                crate::tray_popover::hide(tray.app_handle());
                 open(tray.app_handle(), None);
             }
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Up,
+                rect,
+                position,
+                ..
+            } => {
+                crate::tray_popover::toggle(tray.app_handle(), rect, position);
+            }
+            _ => {}
         });
+    } else {
+        let menu = build_fallback_menu(app)?;
+        let status = menu
+            .get("mcp-status")
+            .and_then(|item| item.as_menuitem().cloned());
+        builder = builder
+            .menu(&menu)
+            .on_menu_event(move |app, event| match event.id.as_ref() {
+                "open" => open(app, None),
+                "home" => open(app, Some("/home")),
+                "settings" => open(app, Some("/settings/general")),
+                "health" => open(app, Some("/settings/diagnostics")),
+                "mcp-toggle" => {
+                    let app = app.clone();
+                    let status = status.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        match crate::commands::toggle_mcp_server(app.state::<crate::McpState>()) {
+                            Ok(enabled) => {
+                                if let Some(status) = status {
+                                    if let Err(error) = status.set_text(format!(
+                                        "MCP 服务：{}",
+                                        if enabled { "已开" } else { "已关" }
+                                    )) {
+                                        eprintln!("Tray MCP status update failed: {error}");
+                                    }
+                                }
+                            }
+                            Err(error) => eprintln!("Tray MCP toggle failed: {error}"),
+                        }
+                    });
+                }
+                "quit" => crate::commands::quit_app(app.clone()),
+                _ => {}
+            })
+            .on_tray_icon_event(|tray, event| {
+                if matches!(
+                    event,
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } | TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    }
+                ) {
+                    open(tray.app_handle(), None);
+                }
+            });
+    }
     let icon_size = tray_icon_size();
     if let Some(icon) = build_tray_icon(icon_size) {
         builder = builder.icon(icon);

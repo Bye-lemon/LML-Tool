@@ -1,0 +1,173 @@
+html:has(.tray-popover-root),
+body:has(.tray-popover-root) {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.tray-popover-card {
+  background: rgb(248 249 251 / 96%);
+  border-color: rgb(0 0 0 / 9%);
+}
+
+html[data-tray-backdrop="acrylic"] .tray-popover-card {
+  background: rgb(246 247 250 / 88%);
+}
+
+/* Deep neutral charcoal palette modeled after Windows 11 dark flyouts & Argus:
+   keep high surface opacity so bright windows behind Acrylic never wash the card out. */
+.dark .tray-popover-card {
+  background: #202125;
+  border-color: rgb(255 255 255 / 8%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+html[data-tray-backdrop="acrylic"].dark .tray-popover-card {
+  background: rgb(26 27 31 / 93%);
+}
+
+.tray-popover-icon-box {
+  background: rgb(0 0 0 / 4%);
+  border-color: rgb(0 0 0 / 7%);
+}
+
+.dark .tray-popover-icon-box {
+  background: #2a2c31;
+  border-color: rgb(255 255 255 / 7%);
+}
+
+.tray-popover-tile {
+  background: rgb(255 255 255 / 78%);
+  border-color: rgb(0 0 0 / 7%);
+}
+
+.tray-popover-tile:hover:not(:disabled) {
+  background: rgb(255 255 255 / 96%);
+  border-color: rgb(0 0 0 / 13%);
+}
+
+.tray-popover-tile[data-active="true"] {
+  background: rgb(20 168 154 / 11%);
+  border-color: rgb(20 168 154 / 38%);
+}
+
+.tray-popover-tile[data-active="true"]:hover:not(:disabled) {
+  background: rgb(20 168 154 / 17%);
+  border-color: rgb(20 168 154 / 52%);
+}
+
+.dark .tray-popover-tile {
+  background: #2b2d32;
+  border-color: rgb(255 255 255 / 6%);
+}
+
+.dark .tray-popover-tile:hover:not(:disabled) {
+  background: #33363c;
+  border-color: rgb(255 255 255 / 11%);
+}
+
+.dark .tray-popover-tile[data-active="true"] {
+  background: #263436;
+  border-color: rgb(45 212 191 / 32%);
+}
+
+.dark .tray-popover-tile[data-active="true"]:hover:not(:disabled) {
+  background: #2c3e40;
+  border-color: rgb(45 212 191 / 48%);
+}
+
+.tray-popover-row {
+  background: transparent;
+  border-color: transparent;
+}
+
+.tray-popover-row:hover:not(:disabled) {
+  background: rgb(0 0 0 / 5%);
+}
+
+.tray-popover-row[data-active="true"] {
+  background: rgb(20 168 154 / 10%);
+  border-color: rgb(20 168 154 / 32%);
+}
+
+.dark .tray-popover-row:hover:not(:disabled) {
+  background: rgb(255 255 255 / 6%);
+}
+
+.dark .tray-popover-row[data-active="true"] {
+  background: rgb(45 212 191 / 11%);
+  border-color: rgb(45 212 191 / 30%);
+}
+
+.tray-popover-brand-accent {
+  color: #0d9488;
+}
+
+.dark .tray-popover-brand-accent {
+  color: #2dd4bf;
+}
+
+.tray-popover-dot {
+  background: rgb(0 0 0 / 22%);
+}
+
+.dark .tray-popover-dot {
+  background: rgb(255 255 255 / 22%);
+}
+
+.tray-popover-dot[data-active="true"] {
+  background: #0d9488;
+}
+
+.dark .tray-popover-dot[data-active="true"] {
+  background: #2dd4bf;
+}
+
+.tray-popover-muted {
+  color: #646a73;
+}
+
+.dark .tray-popover-muted {
+  color: #9ba1ab;
+}
+
+.tray-popover-divider {
+  border-color: rgb(0 0 0 / 8%);
+}
+
+.dark .tray-popover-divider {
+  border-color: rgb(255 255 255 / 7%);
+}
+
+.dark .tray-popover-primary-btn {
+  background: #77c7d6;
+  color: #0f171a;
+}
+
+.dark .tray-popover-primary-btn:hover:not(:disabled) {
+  background: #8ad1de;
+}
+
+.dark .tray-popover-primary-btn:active:not(:disabled) {
+  background: #67bac9;
+}
+
+.tray-popover-confirm {
+  background: rgb(0 0 0 / 4%);
+  border-color: rgb(0 0 0 / 9%);
+}
+
+.dark .tray-popover-confirm {
+  background: #27292e;
+  border-color: rgb(255 255 255 / 9%);
+}
+
+@media (forced-colors: active) {
+  .tray-popover-card,
+  .tray-popover-icon-box,
+  .tray-popover-tile,
+  .tray-popover-row,
+  .tray-popover-confirm {
+    background: Canvas !important;
+    border-color: CanvasText !important;
+  }
+}

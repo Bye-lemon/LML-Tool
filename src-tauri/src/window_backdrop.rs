@@ -1,15 +1,12 @@
-/// Apply Mica through the documented Windows 11 22H2+ DWM API.
-/// A false result leaves the frontend's opaque surface in place.
-#[tauri::command]
-pub fn set_window_backdrop(
-    window: tauri::WebviewWindow,
+/// Apply Mica (main window) or Acrylic (transient tray popover) through the
+/// documented Windows 11 22H2+ DWM API. A false result leaves the frontend's
+/// opaque surface in place.
+pub(crate) fn apply_backdrop(
+    window: &tauri::WebviewWindow,
     dark: bool,
     enabled: bool,
+    transient: bool,
 ) -> Result<bool, String> {
-    if window.label() != "main" {
-        return Err("Window backdrop is unavailable for this window".into());
-    }
-
     let theme = if dark {
         tauri::Theme::Dark
     } else {
@@ -25,9 +22,9 @@ pub fn set_window_backdrop(
     {
         use windows::Win32::Graphics::Dwm::{
             DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMNCRP_ENABLED,
-            DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT,
-            DWMWA_NCRENDERING_POLICY, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+            DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_BORDER_COLOR,
+            DWMWA_COLOR_DEFAULT, DWMWA_NCRENDERING_POLICY, DWMWA_SYSTEMBACKDROP_TYPE,
+            DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
         };
         use windows::Win32::UI::Controls::MARGINS;
         let preferences = crate::windows_preferences::read();
@@ -39,10 +36,12 @@ pub fn set_window_backdrop(
         let hwnd =
             windows::Win32::Foundation::HWND(window.hwnd().map_err(|error| error.to_string())?.0);
         let dark = i32::from(dark);
-        let backdrop = if enabled {
-            DWMSBT_MAINWINDOW
-        } else {
+        let backdrop = if !enabled {
             DWMSBT_NONE
+        } else if transient {
+            DWMSBT_TRANSIENTWINDOW
+        } else {
+            DWMSBT_MAINWINDOW
         };
 
         // Keep the DWM frame active for the custom chrome: this is what gives an
@@ -107,4 +106,18 @@ pub fn set_window_backdrop(
         let _ = enabled;
         Ok(false)
     }
+}
+
+#[tauri::command]
+pub fn set_window_backdrop(
+    window: tauri::WebviewWindow,
+    dark: bool,
+    enabled: bool,
+) -> Result<bool, String> {
+    let transient = match window.label() {
+        "main" => false,
+        crate::tray_popover::WINDOW_LABEL => true,
+        _ => return Err("Window backdrop is unavailable for this window".into()),
+    };
+    apply_backdrop(&window, dark, enabled, transient)
 }

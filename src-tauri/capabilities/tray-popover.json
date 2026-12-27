@@ -1,0 +1,6 @@
+{
+  "identifier": "tray-popover",
+  "description": "System tray quick-control popover window",
+  "windows": ["tray-popover"],
+  "permissions": ["core:default"]
+}
