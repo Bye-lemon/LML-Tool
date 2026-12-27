@@ -1,22 +1,20 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES } from "@/lib/routes";
-import { Download, RefreshCw, Search } from "@/components/ui/fluent-icons";
+import { Download, RefreshCw } from "@/components/ui/fluent-icons";
 import { ToolPageHead } from "@/components/layout/ToolPageHead";
 import { QueryErrorState } from "@/components/layout/QueryErrorState";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { DrawerArt, SearchArt } from "@/components/layout/state-art";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { HealthMark } from "@/components/development/WorkbenchStatus";
 import { EcosystemPanel } from "@/components/development/EcosystemPanel";
-import { EcosystemRail } from "@/components/development/EcosystemRail";
 import { PathEvidenceDialog } from "@/components/development/PathEvidenceDialog";
 import { SourceEditor } from "@/components/development/SourceEditor";
 import { SourceTreeRail } from "@/components/development/SourceTreeRail";
 import { ToolDetailSheet } from "@/components/development/ToolDetailSheet";
+import { ToolTreeRail } from "@/components/development/ToolTreeRail";
 import { OperationsSheet } from "@/components/development/OperationsSheet";
 import { BackupsSheet } from "@/components/development/BackupsSheet";
 import {
@@ -46,7 +44,7 @@ export default function DevelopmentWorkbenchPage() {
   const [search, setSearch] = useState("");
   const [panel, setPanel] = useState<"operations" | "backups" | "path" | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("overview");
-  const [expanded, setExpanded] = useState<{ group: WorkbenchGroupId; tool: string } | null>(null);
+  const [selectedPanel, setSelectedPanel] = useState<{ group: WorkbenchGroupId; tool: string } | null>(null);
   const tab: Tab = params.get("tab") === "sources" ? "sources" : "tools";
   const group = resolveGroup(params.get("ecosystem"));
   const onlyIssues = params.get("health") === "issue";
@@ -62,13 +60,17 @@ export default function DevelopmentWorkbenchPage() {
   const allTools = scan.data?.tools ?? [];
   const allSources = sources.data ?? [];
   const healthOf = (tool: WorkbenchTool) => toolHealth(tool, issueToolIds.has(tool.id));
-  const panelTools = panelsOf(allTools, group);
-  const visiblePanels = panelTools.filter(
+  const allPanelTools = WORKBENCH_GROUPS.flatMap((g) => panelsOf(allTools, g));
+  const visiblePanelTools = allPanelTools.filter(
     (tool) => (!onlyIssues || healthOf(tool) === "issue") && matchesSearch(tool, allTools, search),
   );
-  const groupIssueCount = panelTools.filter((tool) => healthOf(tool) === "issue").length;
-  const toolCounts = toolCountsByGroup(allTools);
-  const issueCounts = issueCountsByGroup(allTools, issueToolIds);
+  const groupPanels = panelsOf(allTools, group);
+  const preferredToolId = selectedPanel?.group === group.id ? selectedPanel.tool : group.primary;
+  const activePanelTool =
+    visiblePanelTools.find((tool) => tool.id === preferredToolId) ??
+    visiblePanelTools.find((tool) => groupPanels.some((item) => item.id === tool.id)) ??
+    visiblePanelTools[0] ??
+    groupPanels[0];
   const groupSources = sourcesOfGroup(allSources, group);
   const selectedSource = allSources.find((source) => source.id === sourceId) ?? groupSources[0] ?? allSources[0];
   const running = operations.data?.some(isDevelopmentOperationActive) ?? false;
@@ -78,17 +80,15 @@ export default function DevelopmentWorkbenchPage() {
   }
   const selectedTool = allTools.find((tool) => tool.id === toolId);
   const fetching = scan.isFetching || sources.isFetching;
-  const activePanel = expanded?.group === group.id ? expanded.tool : group.primary;
 
   function update(next: Record<string, string | null>) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(next)) if (value) query.set(key, value);
     setParams(query, { replace: true });
   }
-  function selectGroup(id: WorkbenchGroupId) {
-    const next = WORKBENCH_GROUPS.find((item) => item.id === id);
-    const firstSource = allSources.find((source) => next?.ecosystems.includes(source.ecosystem));
-    update({ tab, ecosystem: id, tool: toolId, source: tab === "sources" ? (firstSource?.id ?? null) : sourceId });
+  function selectPanelTool(nextGroup: WorkbenchGroupId, id: string) {
+    setSelectedPanel({ group: nextGroup, tool: id });
+    update({ tab: "tools", ecosystem: nextGroup, tool: toolId, health: onlyIssues ? "issue" : null });
   }
   function openTool(id: string, targetTab: DetailTab = "overview") {
     setDetailTab(targetTab);
@@ -109,6 +109,15 @@ export default function DevelopmentWorkbenchPage() {
   function clearFilters() {
     setSearch("");
     update({ tab, ecosystem: group.id, source: sourceId });
+  }
+  function toggleIssues() {
+    update({
+      tab,
+      ecosystem: group.id,
+      tool: toolId,
+      source: sourceId,
+      health: onlyIssues ? null : "issue",
+    });
   }
   function exportView() {
     if (tab === "sources") {
@@ -161,66 +170,29 @@ export default function DevelopmentWorkbenchPage() {
           <QueryErrorState title="软件源扫描失败" error={sources.error} onRetry={() => void sources.refetch()} />
         )}
         {!scan.error && tab === "tools" && (
-          <div className="grid min-w-0 gap-3 @min-[44rem]/dev:grid-cols-[15rem_minmax(0,1fr)] @min-[44rem]/dev:items-start @min-[64rem]/dev:grid-cols-[16.5rem_minmax(0,1fr)]">
-            <EcosystemRail
-              label="工具分组"
-              counts={toolCounts}
-              issueCounts={issueCounts}
-              selected={group.id}
-              onSelect={selectGroup}
-              header={
-                <div className="relative flex items-center">
-                  <Search className="text-muted-foreground pointer-events-none absolute left-2.5 h-3.5 w-3.5" />
-                  <Input
-                    className="h-8 w-full pl-8 text-xs"
-                    aria-label="搜索工具、版本或路径"
-                    placeholder="搜索工具、版本或路径"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                </div>
-              }
+          <div className="grid min-w-0 gap-3 @min-[44rem]/dev:grid-cols-[16.5rem_minmax(0,1fr)] @min-[44rem]/dev:items-start @min-[64rem]/dev:grid-cols-[18rem_minmax(0,1fr)]">
+            <ToolTreeRail
+              tools={allTools}
+              issueToolIds={issueToolIds}
+              selectedGroup={group.id}
+              selectedToolId={activePanelTool?.id}
+              search={search}
+              onlyIssues={onlyIssues}
+              onSearchChange={setSearch}
+              onToggleIssues={toggleIssues}
+              onSelectTool={selectPanelTool}
             />
             <div className="flex min-w-0 flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-muted-foreground text-xs" role="status" aria-label="筛选结果">
-                  <span className="text-foreground font-medium">{group.label}</span>
-                  {" · "}显示 {visiblePanels.length} / {panelTools.length} 个生态面板
-                  {scan.data && ` · 检查于 ${new Date(scan.data.checkedAtMs).toLocaleString()}`}
-                </p>
-                {groupIssueCount > 0 && (
-                  <div
-                    role="group"
-                    aria-label="按可用性筛选"
-                    className="border-warning/40 bg-warning-surface/30 flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-1"
-                  >
-                    <HealthMark health="issue" />
-                    <span className="text-xs">{groupIssueCount} 个工具需要处理</span>
-                    <Button
-                      size="sm"
-                      variant={onlyIssues ? "secondary" : "outline"}
-                      aria-pressed={onlyIssues}
-                      onClick={() =>
-                        update({
-                          tab,
-                          ecosystem: group.id,
-                          tool: toolId,
-                          source: sourceId,
-                          health: onlyIssues ? null : "issue",
-                        })
-                      }
-                    >
-                      {onlyIssues ? "看全部" : "只看需要处理"}
-                    </Button>
-                  </div>
-                )}
-              </div>
+              <p className="text-muted-foreground text-xs" role="status" aria-label="筛选结果">
+                显示 {visiblePanelTools.length} / {allPanelTools.length} 个生态面板
+                {scan.data && ` · 检查于 ${new Date(scan.data.checkedAtMs).toLocaleString()}`}
+              </p>
               {scan.isPending ? (
                 <div className="flex items-center gap-3 rounded-lg border p-6 text-sm" role="status">
                   <Spinner />
                   正在检查工具路径和版本，首次检测可能需要几十秒。
                 </div>
-              ) : visiblePanels.length === 0 ? (
+              ) : visiblePanelTools.length === 0 ? (
                 <EmptyState
                   illustration={<SearchArt className="w-[160px]" />}
                   title={search.trim() || onlyIssues ? STATE_COPY["no-results"].title : STATE_COPY.empty.title}
@@ -237,30 +209,24 @@ export default function DevelopmentWorkbenchPage() {
                     ) : undefined
                   }
                 />
-              ) : (
-                visiblePanels.map((tool) => (
-                  <EcosystemPanel
-                    key={tool.id}
-                    tool={tool}
-                    tools={allTools}
-                    sources={allSources}
-                    facts={scan.data?.facts ?? []}
-                    issue={(scan.data?.issues ?? []).find((item) => item.toolId === tool.id)}
-                    last={latestByTool.get(tool.id)}
-                    running={running}
-                    collapsible={panelTools.length > 1}
-                    expanded={panelTools.length <= 1 || activePanel === tool.id}
-                    onToggle={() =>
-                      setExpanded(
-                        activePanel === tool.id ? { group: group.id, tool: "" } : { group: group.id, tool: tool.id },
-                      )
-                    }
-                    onOpenTool={openTool}
-                    onOpenSource={(id) => openSource(id, group.id)}
-                    onOpenEnv={() => navigate(ROUTES.env)}
-                  />
-                ))
-              )}
+              ) : activePanelTool ? (
+                <EcosystemPanel
+                  key={activePanelTool.id}
+                  tool={activePanelTool}
+                  tools={allTools}
+                  sources={allSources}
+                  facts={scan.data?.facts ?? []}
+                  issue={(scan.data?.issues ?? []).find((item) => item.toolId === activePanelTool.id)}
+                  last={latestByTool.get(activePanelTool.id)}
+                  running={running}
+                  collapsible={false}
+                  expanded
+                  onToggle={() => {}}
+                  onOpenTool={openTool}
+                  onOpenSource={(id) => openSource(id, group.id)}
+                  onOpenEnv={() => navigate(ROUTES.env)}
+                />
+              ) : null}
             </div>
           </div>
         )}
@@ -331,20 +297,4 @@ function matchesSearch(tool: WorkbenchTool, tools: WorkbenchTool[], search: stri
     ...tool.instances.flatMap((instance) => [instance.path, instance.version ?? "", instance.manager]),
     ...componentChips(tool, tools).flatMap((chip) => [chip.label, chip.version ?? ""]),
   ].some((value) => value.toLocaleLowerCase().includes(query));
-}
-
-function toolCountsByGroup(tools: WorkbenchTool[]) {
-  const counts = { base: 0, javascript: 0, python: 0, rust: 0, go: 0 } as Record<WorkbenchGroupId, number>;
-  for (const group of WORKBENCH_GROUPS) counts[group.id] = panelsOf(tools, group).length;
-  return counts;
-}
-
-function issueCountsByGroup(tools: WorkbenchTool[], issueToolIds: Set<string>) {
-  const counts = { base: 0, javascript: 0, python: 0, rust: 0, go: 0 } as Record<WorkbenchGroupId, number>;
-  for (const group of WORKBENCH_GROUPS) {
-    counts[group.id] = panelsOf(tools, group).filter(
-      (tool) => toolHealth(tool, issueToolIds.has(tool.id)) === "issue",
-    ).length;
-  }
-  return counts;
 }

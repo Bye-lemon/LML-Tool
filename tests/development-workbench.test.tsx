@@ -459,9 +459,9 @@ describe("tool workbench", () => {
     expect(panel).toHaveTextContent("需处理");
     expect(within(panel).getByText("pip 已发现，但当前 PATH 不可见")).toBeVisible();
     expect(within(availabilityGroup()).getByRole("button", { name: "只看需要处理" })).toBeInTheDocument();
-    expect(resultStatus()).toHaveTextContent("显示 2 / 2 个生态面板");
+    expect(resultStatus()).toHaveTextContent("显示 8 / 8 个生态面板");
     await userEvent.click(within(availabilityGroup()).getByRole("button", { name: "只看需要处理" }));
-    expect(resultStatus()).toHaveTextContent("显示 1 / 2 个生态面板");
+    expect(resultStatus()).toHaveTextContent("显示 1 / 8 个生态面板");
     await userEvent.click(within(panel).getByRole("button", { name: "详情" }));
     await userEvent.click(await screen.findByRole("tab", { name: "版本" }));
     expect(await screen.findByRole("button", { name: "查询可用版本" })).toBeVisible();
@@ -519,16 +519,15 @@ describe("tool workbench", () => {
     const panel = await screen.findByRole("region", { name: "Go 生态面板" });
     expect(await within(panel).findByText(/分钟前 · 验证通过/)).toBeInTheDocument();
   });
-  it("switches groups from the rail and filters panels by search", async () => {
+  it("switches tools from the collapsible tree and filters panels by search", async () => {
     mount(<DevelopmentWorkbenchPage />, "/toolchains?tab=tools");
     expect(await screen.findByRole("region", { name: "winget 生态面板" })).toBeInTheDocument();
-    expect(resultStatus()).toHaveTextContent("显示 1 / 1 个生态面板");
-    await userEvent.click(screen.getByRole("button", { name: /^Rust/ }));
+    expect(resultStatus()).toHaveTextContent("显示 8 / 8 个生态面板");
+    await userEvent.click(screen.getByRole("button", { name: "Rust" }));
     expect(await screen.findByRole("region", { name: "Rust 生态面板" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Go 生态面板" })).not.toBeInTheDocument();
-    expect(resultStatus()).toHaveTextContent("显示 2 / 2 个生态面板");
     await userEvent.type(screen.getByRole("textbox", { name: "搜索工具、版本或路径" }), "cargo");
-    expect(resultStatus()).toHaveTextContent("显示 1 / 2 个生态面板");
+    expect(resultStatus()).toHaveTextContent("显示 1 / 8 个生态面板");
     expect(screen.getByRole("region", { name: "Rust 生态面板" })).toBeInTheDocument();
   });
   it("shows a failed scan instead of treating it as a healthy empty system", async () => {
